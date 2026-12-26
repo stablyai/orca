@@ -45,8 +45,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-
-const subscribeNever = () => () => undefined
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 /** Never a message id, so Edit and Delete stay available while the request is out. */
 const COMMAND_STOP_KEY = '\u0000command-stop'
@@ -210,7 +209,7 @@ function QueuedMessageCardContents({
   const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
-    headLight?.subscribe ?? subscribeNever,
+    headLight?.subscribe ?? subscribeToNothing,
     () => headLight?.get() === true
   )
   return (

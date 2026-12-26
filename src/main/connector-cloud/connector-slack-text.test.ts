@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { validateSlackCard } from '../../shared/connector-slack-card'
 import { slackActionArgs } from './connector-slack-text'
 
-describe('slack reply card contract parity', () => {
-  it('redacts local paths including WSL UNC paths in chart labels while keeping them unique and valid', () => {
+describe('slackActionArgs', () => {
+  it('redacts local paths in a reply card, including WSL UNC paths in chart labels while keeping them unique and valid', () => {
     const card = {
       title:
         'Paths \\\\wsl$\\Ubuntu\\home\\Alice (Work)\\private\\report.txt,https://cdn.orca.dev/docs and https://cdn.orca.dev//wsl$/Ubuntu/home/a/x',

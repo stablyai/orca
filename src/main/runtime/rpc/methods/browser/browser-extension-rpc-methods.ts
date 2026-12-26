@@ -11,6 +11,7 @@ export const BROWSER_EXTENSION_METHODS = [
     name: 'browser.extensionList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ExtensionList,
     handler: async (params, { runtime }) => ({
       ...(await getRuntimeBrowserExtensions().list(params)),
@@ -21,6 +22,7 @@ export const BROWSER_EXTENSION_METHODS = [
     name: 'browser.extensionReload',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ExtensionReload,
     handler: async (params, { runtime }) => ({
       ...(await getRuntimeBrowserExtensions().reload(params)),

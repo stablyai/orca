@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { expect, it } from 'vitest'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraCommentResult } from '#shared/rpc-contract/jira/jira-rpc-results'
 import {
   deferred,
   flushPromises,
@@ -36,4 +37,33 @@ it('sends only the labels the user changed, so a label a teammate added stays', 
   expect(requests.map(({ labelOperations }) => labelOperations)).toEqual([
     { add: ['frontend'], remove: [] }
   ])
+})
+
+it('keeps an unsent comment with its own issue until Jira has taken it', async () => {
+  const refused = deferred<JiraCommentResult>()
+  const taken = deferred<JiraCommentResult>()
+  runtimeMocks.jiraAddIssueCommentForTarget
+    .mockReturnValueOnce(refused.promise)
+    .mockReturnValueOnce(taken.promise)
+  const issue = (key: string) =>
+    createElement(StoreBackedWorkspace, { key, initial: jiraIssue('Refund', { key }) })
+  const { rerender } = render(issue('ENG-1'))
+  const field = (): HTMLTextAreaElement => screen.getByLabelText('Add a Jira comment...')
+  const send = (): void => {
+    fireEvent.click(field().nextElementSibling ?? field())
+  }
+
+  fireEvent.change(field(), { target: { value: 'It fails on staging too' } })
+  send()
+  rerender(issue('ENG-2'))
+  expect(field().value).toBe('')
+  await act(async () => refused.resolve({ ok: false, error: 'offline' }))
+  rerender(issue('ENG-1'))
+  expect(field().value).toBe('It fails on staging too')
+
+  send()
+  rerender(issue('ENG-2'))
+  await act(async () => taken.resolve({ ok: true, id: 'comment-1' }))
+  rerender(issue('ENG-1'))
+  expect(field().value).toBe('')
 })

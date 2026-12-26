@@ -42,6 +42,7 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
   | {
@@ -296,8 +297,6 @@ function AgentEntryRow({
   )
 }
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
-
 function ItemEntryRow({
   entry,
   isFirst,
@@ -316,7 +315,7 @@ function ItemEntryRow({
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them, and none that Unreads keeps past its reply.
   const list = useBotNeedsYouItems(gone && keptLeft === undefined ? bot : null)
-  const watch = gone ? subscribeToBotChanges : NO_SUBSCRIPTION
+  const watch = gone ? subscribeToBotChanges : subscribeToNothing
   const live = useSyncExternalStore(watch, () => gone && readBotHostState(bot.hostId) === 'live')
   const botDropped = useSyncExternalStore(
     watch,
