@@ -3,7 +3,7 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -42,6 +42,15 @@ async function addCallingChatContextUsage(chats: BotChatRow[]): Promise<void> {
   const saved = await journalSqlReads(host.deps.journalDatabase.readers, sessionId)
     .optionsContext(live?.used?.kind === 'estimate' ? true : 'percentage')
     .catch(() => undefined)
+  const current = resolveLineageRunningSession(readAgentSessionRecordStore(), self.id)
+  if (
+    current.kind !== 'here' ||
+    current.sessionId !== sessionId ||
+    current.record.providerContextBoundary?.operationId !==
+      running.record.providerContextBoundary?.operationId
+  ) {
+    return
+  }
   const usage = selectStructuredAgentContextUsage([], saved?.contextUsage, 0, live)
   if (usage) {
     self.contextUsedPercent = usage.percentage
