@@ -53,7 +53,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
-import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
+import { getBotMcpWorkspaceKey, withBotChatKeyEnv } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -248,6 +248,7 @@ export function botStructuredSessionWiring(
     onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
+      // Looked up once, so the tools and the keys go to the same bot.
       const bot = botOfRecord(record)
       const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
         relays,
@@ -261,7 +262,8 @@ export function botStructuredSessionWiring(
       } else {
         launchedBotIds.delete(record.sessionId)
       }
-      return tools
+      // A bot's chat gets that bot's keys, for this launch's fence.
+      return withBotChatKeyEnv(tools, bot, record)
     },
     launchTools: {
       changed: async (id) => {

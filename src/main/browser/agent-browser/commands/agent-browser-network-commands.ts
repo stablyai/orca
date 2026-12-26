@@ -14,6 +14,7 @@ import {
 } from '../observation/agent-browser-log-entries'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { assertBrowserPasswordAgentMayRead } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export class AgentBrowserNetworkCommands {
   constructor(
@@ -28,9 +29,15 @@ export class AgentBrowserNetworkCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserInterceptEnableResult> {
-    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return { enabled: true, patterns: await this.executor.enableRoutes(sessionName, patterns) }
-    })
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        // A route sees the sign-in request, password included.
+        assertBrowserPasswordAgentMayRead(target.webContentsId, '`intercept enable`')
+        return { enabled: true, patterns: await this.executor.enableRoutes(sessionName, patterns) }
+      }
+    )
   }
 
   async interceptDisable(
@@ -60,15 +67,20 @@ export class AgentBrowserNetworkCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCaptureStartResult> {
-    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = await this.executor.execAgentBrowser<BrowserCaptureStartResult>(sessionName, [
-        'network',
-        'har',
-        'start'
-      ])
-      this.executor.sessions.get(sessionName)?.noteCapture(true)
-      return result
-    })
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        // A HAR records request bodies, so it would keep the sign-in request's password.
+        assertBrowserPasswordAgentMayRead(target.webContentsId, '`capture start`')
+        const result = await this.executor.execAgentBrowser<BrowserCaptureStartResult>(
+          sessionName,
+          ['network', 'har', 'start']
+        )
+        this.executor.sessions.get(sessionName)?.noteCapture(true)
+        return result
+      }
+    )
   }
 
   async captureStop(

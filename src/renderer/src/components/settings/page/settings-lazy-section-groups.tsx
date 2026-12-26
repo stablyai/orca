@@ -29,6 +29,7 @@ const CAPABILITY_SECTIONS = new Set([
   'orchestration',
   'linear',
   'computer-use',
+  'api-keys',
   'voice'
 ])
 

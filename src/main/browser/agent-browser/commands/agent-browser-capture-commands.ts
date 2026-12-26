@@ -27,6 +27,10 @@ import {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import {
+  captureUnlessBrowserPasswordAgentFilled,
+  claimBrowserPasswordAgentScript
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export class AgentBrowserCaptureCommands {
   constructor(
@@ -47,10 +51,8 @@ export class AgentBrowserCaptureCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.executor.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (sessionName, target) => {
+    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(target.webContentsId, '`screenshot`', async () => {
         const wc = this.executor.requireTargetWebContents(target)
         const raw = await this.executor.execAgentBrowser(
           sessionName,
@@ -61,7 +63,7 @@ export class AgentBrowserCaptureCommands {
         return readAgentBrowserScreenshot(raw, format, (bytes) =>
           encodeInCssPixels(bytes, format, wc)
         )
-      }
+      })
     )
   }
 
@@ -70,19 +72,21 @@ export class AgentBrowserCaptureCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.executor.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (_sessionName, target) => {
-        const wc = this.executor.requireTargetWebContents(target)
-        try {
-          return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-            this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
-          )
-        } catch (error) {
-          throw new BrowserError('browser_error', (error as Error).message)
+    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, (_sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(
+        target.webContentsId,
+        '`full screenshot`',
+        async () => {
+          const wc = this.executor.requireTargetWebContents(target)
+          try {
+            return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
+              this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
+            )
+          } catch (error) {
+            throw new BrowserError('browser_error', (error as Error).message)
+          }
         }
-      }
+      )
     )
   }
 
@@ -100,6 +104,8 @@ export class AgentBrowserCaptureCommands {
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.executor.requireTargetWebContents(target)
+        // Same tick as the CDP send: a saved-password fill and agent script never both pass.
+        claimBrowserPasswordAgentScript(target.webContentsId, 'eval')
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release
@@ -165,10 +171,8 @@ export class AgentBrowserCaptureCommands {
 
   async pdf(worktreeId?: string, browserPageId?: string): Promise<BrowserPdfResult> {
     // Native printing avoids helper CDP hangs and lays out undrawn pages without a paint hold.
-    return this.executor.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (_sessionName, target) => {
+    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, (_sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(target.webContentsId, '`pdf`', async () => {
         const wc = this.executor.getWebContents(target.webContentsId)
         if (!wc) {
           throw new BrowserError('browser_no_tab', 'Tab is no longer available')
@@ -177,7 +181,7 @@ export class AgentBrowserCaptureCommands {
           wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
         )
         return { data: buffer.toString('base64') }
-      }
+      })
     )
   }
 }
