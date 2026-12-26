@@ -1,6 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { listQuickOpenFiles } from './filesystem-list-files'
-import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
+import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
+import { searchQuickOpenFilePaths } from '../../../filesystem/search/filesystem-search-file-paths'
 import {
   isFileNameFilterQueryTooLarge,
   splitFileNameFilterTokens

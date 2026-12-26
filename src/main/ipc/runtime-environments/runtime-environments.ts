@@ -1,13 +1,13 @@
-import { holdLaunchReconnectOptOuts } from '../ssh/ssh-host-user-disconnect'
+import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
 import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
 import type {
   RetainedRemoteRuntimeSubscription,
   PendingRuntimeSubscription
-} from './subscriptions/runtime-environment-subscription-setup'
+} from '../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
 import { ipcMain } from 'electron'
-import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
@@ -17,25 +17,25 @@ import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from './connectivity/runtime-environment-connectivity-handlers'
-import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime-environment-manual-disconnect'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusOwner,
   getRuntimeEnvironmentStatusSnapshots
-} from './connections/runtime-environment-request-connections'
-import { createSavedRuntimeEnvironmentStatusActivator } from './status/runtime-environment-status-activation'
-import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { createSavedRuntimeEnvironmentStatusActivator } from '../../runtime/environments/status/runtime-environment-status-activation'
+import { setRefusedPairingHandlers } from '../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
-} from './connections/runtime-environment-transport-generation'
-import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
+} from '../../runtime/environments/connections/runtime-environment-transport-generation'
+import { resetSharedControlSupport } from '../../runtime/environments/connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
-import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
-import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
+import { retireStateOfRemovedEnvironments } from '../../runtime/environments/catalog/removed-runtime-environment-state'
+import { readKnownRuntimeHostIds } from '../../runtime/environments/catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
   clientHostRouteIdentities,
@@ -44,15 +44,15 @@ import {
 import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
-} from './catalog/runtime-environment-removed-transports'
-import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
+} from '../../runtime/environments/catalog/runtime-environment-removed-transports'
+import { listRuntimeEnvironmentTransportIds } from '../../runtime/environments/connections/runtime-environment-transport-retirement'
 import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
-import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
-import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
-import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
+import { advanceRuntimeEnvironmentCapabilityIncarnation } from '../../runtime/environments/connections/runtime-environment-capability-evidence'
+import { retireMobileDesktopRelayEnvironment } from '../../runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts'
+import { watchRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
+import { resetDesktopBrowserBridgeEnvironment } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
@@ -200,12 +200,12 @@ export async function startSavedRuntimeEnvironments(
   setRefusedPairingHandlers({
     recover: async (environmentId) => {
       const { recoverRefusedManagedPairing } =
-        await import('./pairing/runtime-environment-managed-pairing-refusal')
+        await import('../../runtime/environments/pairing/runtime-environment-managed-pairing-refusal')
       return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
     },
     sharedControl: async (environmentId, refusedPairingKey) => {
       const { handleManagedSharedControlRefusal } =
-        await import('./pairing/runtime-environment-managed-pairing-refusal')
+        await import('../../runtime/environments/pairing/runtime-environment-managed-pairing-refusal')
       return await handleManagedSharedControlRefusal(
         getUserDataPath(),
         environmentId,

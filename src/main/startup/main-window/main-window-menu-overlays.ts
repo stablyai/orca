@@ -3,7 +3,7 @@ import { isNativeBrowserPopupWindow } from '../../browser/guest-lifecycle/popups
 import { isNativeUpdateInstallUnderWay } from '../../updater/updater-service-slot'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { focusedFullWindow, mainWindow, windowOfSender } from '../../window/app-window-registry'
-import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 
 function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebContents | undefined {
   if (isNativeUpdateInstallUnderWay() || quitTeardownStartGate.hasStarted()) {

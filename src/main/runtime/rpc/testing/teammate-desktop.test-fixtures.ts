@@ -10,7 +10,7 @@ import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/rela
 import {
   relayControlChannelOpener,
   relayDialing
-} from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+} from '../../environments/connections/runtime-environment-relay-link'
 import type {
   startShareHostBehindCappedCell,
   TestShare

@@ -10,8 +10,8 @@ import {
 import { pushWslOrcadHostChatAutoName } from '../../wsl/orcad/wsl-orcad-host-chat-naming-push'
 import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/wsl-host-permission-seed'
 import { wslOrcadHostSupports } from '../../wsl/orcad/wsl-orcad-host-environments'
-import { onRuntimeEnvironmentRemoved } from '../runtime-environments/catalog/runtime-environment-removal-hooks'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 // Add waits for the seed, so a slow host must not hold the dialog for the default RPC timeout.
 export const SEED_DEADLINE_MS = 5_000

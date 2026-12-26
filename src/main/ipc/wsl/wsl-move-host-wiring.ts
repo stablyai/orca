@@ -13,7 +13,7 @@ import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migrati
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import {
   connectWslMoveHostService,
   wslMoveHostServerState,

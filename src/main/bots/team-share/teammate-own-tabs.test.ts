@@ -56,7 +56,7 @@ import { toSshExecutionHostId } from '../../../shared/execution-host/execution-h
 import {
   answerTeammateViewCall,
   setTeammateViewHost
-} from '../../ipc/runtime-environments/teammate-view/teammate-view-channel'
+} from '../../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import {

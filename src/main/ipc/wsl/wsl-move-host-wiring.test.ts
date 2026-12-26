@@ -31,7 +31,7 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', asyn
 vi.mock('../../../shared/remote-runtime/pairing/pairing', () => ({
   encodePairingOffer: () => 'code'
 }))
-vi.mock('../runtime-environments/status/runtime-environment-status-probe', () => ({
+vi.mock('../../runtime/environments/status/runtime-environment-status-probe', () => ({
   getRuntimeEnvironmentStatus: async () => ({
     ok: true,
     result: { runtimeId: 'started-server', capabilities: [] }

@@ -560,9 +560,9 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
-1 src/main/ipc/filesystem/search/filesystem-list-files.ts
-1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
-1 src/main/ipc/filesystem/search/markdown-documents.ts
+1 src/main/filesystem/search/filesystem-list-files.ts
+1 src/main/filesystem/search/filesystem-search-file-paths.ts
+1 src/main/filesystem/search/markdown-documents.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
@@ -604,11 +604,11 @@
 2 src/main/ipc/repos/repo-clone-lifecycle.ts
 2 src/main/ipc/repos/repo-creation-handlers.ts
 1 src/main/ipc/repos/repo-update-handler.ts
-2 src/main/ipc/runtime-environments/catalog/runtime-environment-preference.ts
-1 src/main/ipc/runtime-environments/catalog/runtime-environment-removed-transports.ts # one statSync in watchRuntimeEnvironmentRegistry when headless serve installs its registry watch at startup
-2 src/main/ipc/runtime-environments/connections/paired-desktop-account-declaration.ts
-1 src/main/ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
-1 src/main/ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
+2 src/main/runtime/environments/catalog/runtime-environment-preference.ts
+1 src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts # one statSync in watchRuntimeEnvironmentRegistry when headless serve installs its registry watch at startup
+2 src/main/runtime/environments/connections/paired-desktop-account-declaration.ts
+1 src/main/runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
+1 src/main/runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/ipc/runtime-environments/runtime-environments.ts
 1 src/main/ipc/settings/lazy-settings-import-and-app-icon-ipc.ts # app-icon charge moved from settings.ts; the module imports on first invoke, so existsSync never runs at boot
 2 src/main/ipc/settings/settings.ts

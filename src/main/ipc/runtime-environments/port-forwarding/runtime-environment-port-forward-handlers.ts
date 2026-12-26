@@ -3,8 +3,8 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
-import { runtimeHostKeyFingerprint } from '../catalog/runtime-environment-host-key'
+import { resolveManagedRuntimeEnvironment } from '../../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
+import { runtimeHostKeyFingerprint } from '../../../runtime/environments/catalog/runtime-environment-host-key'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -36,21 +36,21 @@ import {
   takeRestoredPairedPortForwardMoves
 } from '../../../ports/paired-forwards/paired-port-forward-saved'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
+import { onRuntimeEnvironmentStatusPublished } from '../../../runtime/environments/status/runtime-environment-status-owner'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
-} from '../connectivity/runtime-environment-manual-disconnect'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../connections/runtime-environment-transport-generation'
+} from '../../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../runtime/environments/connections/runtime-environment-transport-generation'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { trackRuntimeEnvironmentVerifiedTransitions } from '../status/runtime-environment-verified-transitions'
+import { trackRuntimeEnvironmentVerifiedTransitions } from '../../../runtime/environments/status/runtime-environment-verified-transitions'
 import {
   forwardHostKnown,
   relayedWslForwardHostsOf,
   relayedWslForwardMachine,
   relayedWslForwardSubscribe,
   RELAYED_WSL_FORWARD_NEEDS_UPDATE
-} from '../relayed-wsl/relayed-wsl-port-forward-route'
+} from '../../../runtime/environments/relayed-wsl/relayed-wsl-port-forward-route'
 
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
 const EnvironmentId = lazyZodSchema(() => z.string().trim().min(1).max(256))

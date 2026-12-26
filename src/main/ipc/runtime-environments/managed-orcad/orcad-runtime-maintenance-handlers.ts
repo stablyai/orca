@@ -7,7 +7,7 @@ import {
   reclaimManagedOrcadStaleLock,
   restartManagedOrcad,
   type ManagedOrcadActionOptions
-} from './managed-orcad-actions'
+} from '../../../runtime/environments/managed-orcad/managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 
 export function registerOrcadRuntimeMaintenanceHandlers(

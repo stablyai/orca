@@ -16,10 +16,10 @@ import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-
 import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
-} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+} from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { runtimeEnvironmentRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,

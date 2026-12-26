@@ -1,10 +1,13 @@
-import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import {
+  connectRelayedWslHost,
+  relayedWslHostCall
+} from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
-import { onRelayedWslHostListStale } from '../relayed-wsl/relayed-wsl-host-connection'
+import { listRelayedWslHosts } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-list'
+import { onRelayedWslHostListStale } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-connection'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
 import { BrowserWindow, ipcMain } from 'electron'
 import {
   bindPairedTeammateView,
@@ -15,8 +18,8 @@ import {
   callFromWindow,
   type RecordRuntimeEnvironmentAnswer,
   type WindowCallArgs
-} from './runtime-environment-window-call'
-import { manuallyDisconnectedResponse } from '../requests/runtime-environment-call-failure'
+} from '../../../runtime/environments/connectivity/runtime-environment-window-call'
+import { manuallyDisconnectedResponse } from '../../../runtime/environments/requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
   addEnvironmentFromPairingCode,
@@ -27,17 +30,17 @@ import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { connectThroughOwningService } from './runtime-environment-host-service-ops'
+import { connectThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
-import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
-import { publishVerifiedPairing } from '../pairing/runtime-environment-verified-pairing-publish'
-import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../../runtime/environments/catalog/runtime-environment-preference'
+import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
+import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
+import { getRuntimeEnvironmentStatusSnapshots } from '../../../runtime/environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   isRuntimeEnvironmentManuallyDisconnected
-} from './runtime-environment-manual-disconnect'
+} from '../../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   closeLegacySelectorTransport,
   registerRuntimeEnvironmentRemoveHandler,
@@ -50,22 +53,22 @@ import {
 import {
   prepareSharedHostOutboundParams,
   scopeSharedHostWindowResponse
-} from '../shared-host-folder-scope'
-import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+} from '../../../runtime/environments/shared-host-folder-scope'
+import { getRuntimeEnvironmentStatus } from '../../../runtime/environments/status/runtime-environment-status-probe'
 import {
   answerTeammateViewCall,
   answerTeammateViewStatus,
   isHostWindowDocument
-} from '../teammate-view/teammate-view-channel'
+} from '../../../runtime/environments/teammate-view/teammate-view-channel'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
-import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
-import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
+import { noteRuntimeEnvironmentConnectRequested } from '../../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
+import { publicRuntimeEnvironmentWithHostKey } from '../../../runtime/environments/catalog/runtime-environment-host-key'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
   disconnectRuntimeEnvironmentForUser,
   liftSshUserDisconnectForEnvironment
-} from '../../ssh/ssh-host-user-disconnect'
+} from '../../../ssh/application/ssh-host-user-disconnect'
 import { observeWslOrcadHostResponse } from '../../../wsl/orcad/wsl-orcad-host-environments'
 import { getWslHostService } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
