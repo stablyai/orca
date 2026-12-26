@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GROK_LAUNCH_SPEC } from '../../launch/acp-launch-registry'
+import { GROK_LAUNCH_SPEC } from '../../../agent-acp/acp-launch-registry'
 import { applyAcpPermission, assertAcpSessionPermissionAvailable } from './acp-session-permission'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
