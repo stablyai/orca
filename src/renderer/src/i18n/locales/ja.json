@@ -10601,7 +10601,6 @@
           "b5cfdc0198": "タブの順序"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "ファイルは存在しますが、Orca は有効な `scripts` または `issueCommand` 定義を見つけることができませんでした。",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "コマンドソースと orca.yaml",
           "c9bc1bfd8f": "詳細設定",

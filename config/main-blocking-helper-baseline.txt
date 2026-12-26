@@ -574,7 +574,6 @@
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
-1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 1 src/main/ipc/notebook-ipc-registration.ts # one-shot lazy notebook IPC registration moved from lazy-rare-ipc-handlers.ts (2 -> 1)
 3 src/main/ipc/notebook.ts
@@ -1337,7 +1336,6 @@
 2 src/main/runtime/push/push-unregister-outbox.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
-1 src/main/runtime/repositories/runtime-repository-issue-command.ts
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
@@ -1664,7 +1662,6 @@
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 2 src/main/workspace-hooks/hooks.ts
-1 src/main/workspace-hooks/issue-command-file.ts
 1 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 3 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts

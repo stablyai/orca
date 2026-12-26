@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import type { OrcaHookTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaScriptTrustKind } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import {
   checkRuntimeGroupHooks,
@@ -18,7 +18,7 @@ import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 export async function readHookScriptContentForApproval(args: {
   state: AppState
   repoId: string
-  scriptKind: OrcaHookTrustKind
+  scriptKind: OrcaScriptTrustKind
   inspectedHostId: ExecutionHostId
   groupId?: string
   createSource?: SetupHooksCreateSource
@@ -42,7 +42,7 @@ export async function readHookScriptContentForApproval(args: {
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
     const repo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
-    const localScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined =
+    const localScripts: Partial<Record<OrcaScriptTrustKind, string>> | undefined =
       repo?.hookSettings?.scripts
     const localScript = localScripts?.[args.scriptKind]?.trim()
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
@@ -65,7 +65,7 @@ export async function readHookScriptContentForApproval(args: {
       }
       yamlHooks = (result.hooks as OrcaHooks | null) ?? null
     }
-    const yamlScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined = yamlHooks?.scripts
+    const yamlScripts: Partial<Record<OrcaScriptTrustKind, string>> | undefined = yamlHooks?.scripts
     const scriptContent =
       args.scriptKind === 'setup'
         ? getSetupTrustContent(yamlHooks)

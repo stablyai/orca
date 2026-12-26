@@ -2,12 +2,15 @@ import { findHookRepo, hookRepoOwnerHostId } from './hook-owner-resolution'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { AppState } from '@/store/types'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { reposForPairedHookTrustHost } from './remote-orca-hook-trust'
+import {
+  capturePairedHookTrustPairing,
+  reposForPairedHookTrustHost
+} from './remote-orca-hook-trust'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import {
   canUseRepoWideTrust,
-  type OrcaHookTrustKind
+  type OrcaScriptTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { readHookScriptContentForApproval } from './ensure-hooks-inspection'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
@@ -15,7 +18,9 @@ import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
   confirmIssueCommandReadResult,
   readRuntimeIssueCommandForTrust,
-  type ConfirmedRuntimeIssueCommand
+  UNREADABLE_ISSUE_COMMAND,
+  type ConfirmedRuntimeIssueCommand,
+  type RepoCommandTrustKind
 } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
@@ -42,26 +47,40 @@ import {
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
+/** `getState`: trust can be revoked while the read or an earlier prompt is pending. */
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  trustKind?: RepoCommandTrustKind
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
-  return enqueueTrustPrompt(async () => ({
-    result,
-    template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
-      repoId,
-      hostId,
+  const pairing = capturePairedHookTrustPairing(hostId)
+  const read = await readRuntimeIssueCommandForTrust(
+    getState(),
+    repoId,
+    hostId,
+    trustKind === 'reviewCommand' ? 'review' : 'issue'
+  )
+  return enqueueTrustPrompt(async () => {
+    // A server paired again under the same host may be another machine, so its old text is unusable.
+    const result = pairing && !pairing.isCurrent() ? UNREADABLE_ISSUE_COMMAND : read
+    return {
       result,
-      isCancelled,
-      context
-    )
-  }))
+      template: getIssueCommandTrustContent(result),
+      trustDecision: await confirmIssueCommandReadResult(
+        getState(),
+        repoId,
+        hostId,
+        result,
+        isCancelled,
+        context,
+        trustKind,
+        pairing
+      )
+    }
+  })
 }
 
 export async function ensureHooksConfirmed(
@@ -204,7 +223,7 @@ export async function ensureHooksApproved(
   // Read current trust when dequeued so earlier prompts’ decisions apply.
   stateOrGetter: AppState | (() => AppState),
   repoId: string,
-  scriptKind: OrcaHookTrustKind,
+  scriptKind: OrcaScriptTrustKind,
   hostId?: ExecutionHostId,
   runtimeOwnerEnvironmentId?: string | null,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,

@@ -60,6 +60,15 @@ describe('issue-command atomic write', () => {
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
   })
 
+  it('does not bring back a cleared review override when an earlier save is still waiting', async () => {
+    await Promise.all([
+      writeIssueCommand(repoDir, 'old', {}, 'review'),
+      writeIssueCommand(repoDir, '', {}, 'review')
+    ])
+
+    expect(readdirSync(join(repoDir, '.orca'))).toEqual([])
+  })
+
   it.skipIf(process.platform === 'win32')(
     'writes through dotfiles symlinks instead of replacing them',
     async () => {

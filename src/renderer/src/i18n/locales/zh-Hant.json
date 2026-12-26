@@ -11786,7 +11786,6 @@
           "b5cfdc0198": "分頁順序"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "該檔案存在，但 Orca 找不到有效的 `scripts` 或 `issueCommand` 定義。",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "命令來源 & orca.yaml",
           "c9bc1bfd8f": "進階",

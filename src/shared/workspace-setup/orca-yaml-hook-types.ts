@@ -21,6 +21,7 @@ export type OrcaHooks = {
   }
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
   issueCommand?: string // Shared default command for linked GitHub issues
+  reviewCommand?: string // Shared default prompt for a linked pull/merge request
   defaultTabs?: OrcaDefaultTabTemplate[] // Terminal tabs to create once for a new worktree
   commands?: OrcaProjectCommand[] // Named on-demand project commands (test, lint, dev, etc.)
   secrets?: ProjectSecretDeclaration[] // Portable secret names only (never values or vault refs)
@@ -101,6 +102,8 @@ export type PersistedTrustedOrcaHookRepo = {
   commands?: PersistedTrustedOrcaHookEntry
   archive?: PersistedTrustedOrcaHookEntry
   issueCommand?: PersistedTrustedOrcaHookEntry
+  /** Approved only as the agent's prompt, never to run in a shell. */
+  reviewCommand?: PersistedTrustedOrcaHookEntry
   vmRecipe?: PersistedTrustedOrcaHookEntry
 }
 

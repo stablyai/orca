@@ -10566,7 +10566,6 @@
           "b5cfdc0198": "탭 순서"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "파일이 있지만 Orca가 유효한 `scripts` 또는 `issueCommand` 정의를 찾을 수 없습니다.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "명령 소스 및 orca.yaml",
           "c9bc1bfd8f": "고급",

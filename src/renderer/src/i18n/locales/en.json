@@ -9340,7 +9340,13 @@
           "newRefreshScript": "New refresh script",
           "refreshScript": "Refresh script",
           "newCommands": "New project commands",
-          "commands": "Project commands"
+          "commands": "Project commands",
+          "dontUsePrompt": "Don't use",
+          "usePrompt": "Use prompt",
+          "reviewPromptChangedTitle": "{{repo}}'s review prompt changed — use the new version?",
+          "reviewPromptUseTitle": "Use review prompt from {{repo}}?",
+          "reviewPromptUseBody": "Orca sends this text from the repository to the agent as its prompt when this workspace launches with a linked pull or merge request. Only use it if you trust <repo/>.",
+          "reviewPrompt": "Review prompt"
         },
         "PendingWorktreeRow": {
           "af21e953d1": "Cancel worktree creation",
@@ -11800,7 +11806,6 @@
           "b5cfdc0198": "Tab order"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "The file is present, but Orca could not find valid `scripts` or `issueCommand` definitions.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Command source & orca.yaml",
           "c9bc1bfd8f": "Advanced",
@@ -11877,7 +11882,15 @@
           "yamlNotDetected": "No <yaml>orca.yaml</yaml> detected",
           "yamlNotDetectedDescription": "Add one to share scripts with your team.",
           "copyTemplate": "Copy template",
-          "saveIssueCommandFailed": "Failed to save GitHub issue command."
+          "saveIssueCommandFailed": "Failed to save GitHub issue command.",
+          "reviewCommandTitle": "Custom review command",
+          "reviewCommandOverrideDescription": "Optional per-user override for the linked pull or merge request prompt.",
+          "noValidDefinitions": "The file is present, but Orca could not find valid `scripts`, `issueCommand`, or `reviewCommand` definitions.",
+          "reviewCommandPromptOnlyDescription": "Optional override. Orca sends this text to the agent as its prompt and never runs it as a command. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked pull or merge request URL.",
+          "reviewCommandPlaceholder": "Review {{artifact_url}}",
+          "saveReviewCommandFailed": "Failed to save review command.",
+          "readReviewCommandFailed": "Couldn't read the review command. This project's host may be running an older version of Orca.",
+          "reviewCommandUnavailable": "This project's review command can't be read from here, so it can't be edited."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Use {{value0}} repo color",
@@ -14176,7 +14189,11 @@
             "bbbe994528": "Remove project",
             "cedbe6c02c": "When to run setup",
             "eefc3e51ef": "GitHub account",
-            "f94afd4078": "Keep fork up to date"
+            "f94afd4078": "Keep fork up to date",
+            "reviewCommand": "review command",
+            "pullRequestCommand": "pull request command",
+            "mergeRequestCommand": "merge request command",
+            "reviewCommandFile": ".orca/review-command"
           }
         },
         "runtime": {

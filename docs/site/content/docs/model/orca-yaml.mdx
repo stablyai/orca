@@ -39,6 +39,7 @@ All keys are optional. Script, title, command, and path values must be strings; 
 | `scripts.archive`            | Nonempty script string. Runs in the worktree before archive/removal when hooks are enabled.                                                                                                           | No project archive script.                                                    |
 | `setupAgentStartupPolicy`    | Exactly `start-immediately` or `wait-for-setup`.                                                                                                                                                      | `start-immediately`; a local **wait** setting still takes precedence.         |
 | `issueCommand`               | Nonempty command template for linked GitHub/GitLab items in the create composer.                                                                                                                      | No project template; the composer can still supply its built-in agent prompt. |
+| `reviewCommand`              | Nonempty prompt template for linked GitHub pull requests and GitLab merge requests. Never run as a command.                                                                                           | The agent gets `Review {{artifact_url}}` as its draft prompt.                 |
 | `defaultTabs`                | List of mappings with optional `title`, `command`, and `color`. At least one valid field is required per entry. `color` accepts `#RGB` or `#RRGGBB`.                                                  | Normal initial terminal behavior.                                             |
 | `worktree.sharedDirectories` | List of repository-relative directory paths. Only existing, gitignored directories are shared.                                                                                                        | Only the user's Settings shared paths apply.                                  |
 | `environmentRecipes`         | List of per-workspace environment recipes. See [Cloud VMs](/docs/ways-to-run#4-cloud-vms-per-workspace-environments) and the `orca-per-workspace-env` skill for recipe fields and lifecycle commands. | No project recipes.                                                           |
@@ -69,6 +70,7 @@ The **primary checkout** is the repository folder registered in Orca. It may be 
 | Copy rules and their source files                     | The **primary checkout's** `.worktreeinclude` and filesystem.                                |
 | Archive script                                        | The **primary checkout's** `orca.yaml`, executed with the worktree as its working directory. |
 | Issue command                                         | The **primary checkout's** `.orca/issue-command`, then its `orca.yaml`.                      |
+| Review command                                        | The **primary checkout's** `.orca/review-command`, then its `orca.yaml`.                     |
 
 Changing a feature branch's `.worktreeinclude` or shared-directory list does not update the primary checkout. Before creating another worktree, make sure the primary checkout has the intended rules and the ignored source paths. Setup and tab defaults instead follow the revision checked out in the new worktree. These defaults are applied during creation; they do not synchronize existing tabs or files.
 
@@ -118,6 +120,13 @@ In the **desktop create composer**, an agent/startup command takes the first tem
 ```yaml
 issueCommand: |
   echo "Linked item: {{artifact_url}}"
+```
+
+`reviewCommand` is the prompt for a workspace created from a linked pull or merge request. With an agent selected and no note, it becomes the agent's draft prompt; it is never run as a command. It takes the same two tokens, and nonempty `.orca/review-command` content wins over YAML. Shared YAML text, or a `.orca/review-command` that Git tracks, needs your approval first; if you decline, the draft keeps the usual link without it.
+
+```yaml
+reviewCommand: |
+  Review {{artifact_url}} and list the risks you find.
 ```
 
 ## Sharing versus copying ignored paths

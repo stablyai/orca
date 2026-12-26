@@ -9,6 +9,7 @@ import {
   readWorkspaceSetupInspection,
   getComposerSetupInspectionCommit
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
+import { getReviewPromptTarget } from '@/lib/workspace/creation/composer-issue-command'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -44,8 +45,13 @@ export function useQuickSubmitPreparation(
   const { name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
-  const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
-    groups.asyncComposerState
+  const {
+    branchAutoNameRef,
+    checkedHooksContextKey,
+    lastAutoNoteRef,
+    revealSetupChoice,
+    setupDecision
+  } = groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
@@ -149,7 +155,10 @@ export function useQuickSubmitPreparation(
                 issueNumber: submitLinkedIssueNumber,
                 artifactUrl: submitLinkedWorkItem?.url ?? null
               }
-            : undefined
+            : undefined,
+        reviewPrompt: selectedRepoIsGit
+          ? getReviewPromptTarget(submitLinkedWorkItem, agent, note, lastAutoNoteRef.current)
+          : undefined
       }
 
       const linkedLinearIssue =
@@ -271,7 +280,8 @@ export function useQuickSubmitPreparation(
       setupDecision,
       setupPolicy,
       smartNameMode,
-      branchAutoNameRef
+      branchAutoNameRef,
+      lastAutoNoteRef
     ]
   )
 

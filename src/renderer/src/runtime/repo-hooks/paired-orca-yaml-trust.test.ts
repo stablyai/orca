@@ -3,7 +3,11 @@ import { createTestStore, seedStore } from '../../store/testing/app-store-test-f
 import { TEST_REPO } from '../../store/repos/repo.test-fixture'
 import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { replaceRuntimeEnvironmentRevisions } from '../rpc/environment-revisions/runtime-environment-revision'
-import { ensureHooksApproved, reviewOrcaYamlApproval } from './ensure-hooks-confirmed'
+import {
+  ensureHooksApproved,
+  readAndConfirmRuntimeIssueCommand,
+  reviewOrcaYamlApproval
+} from './ensure-hooks-confirmed'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { isPairedHookTrustPairing } from './remote-orca-hook-trust'
 import { confirmWorkspaceSetupDecision } from '../../lib/workspace/creation/setup/workspace-setup-trust'
@@ -129,6 +133,34 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
     if (confirmed !== 'cancelled') {
       expect(confirmed.approvedSetupHashes).toBeUndefined()
     }
+  })
+
+  it('drops a template read from a server that was paired again during the read', async () => {
+    const pairedHost = 'runtime:srv-1' as const
+    callRuntimeRpcMock.mockImplementation(async () => {
+      replaceRuntimeEnvironmentRevisions([{ id: 'srv-1', createdAt: 2 }])
+      return {
+        localContent: 'Old server prompt',
+        sharedContent: null,
+        effectiveContent: 'Old server prompt',
+        localFilePath: '/repo/.orca/review-command',
+        source: 'local',
+        localUntracked: true
+      }
+    })
+    const store = createTestStore()
+    seedStore(store, { repos: [{ ...TEST_REPO, executionHostId: pairedHost }] })
+
+    const confirmed = await readAndConfirmRuntimeIssueCommand(
+      store.getState,
+      TEST_REPO.id,
+      pairedHost,
+      () => false,
+      'workspace',
+      'reviewCommand'
+    )
+
+    expect(confirmed).toMatchObject({ template: '', trustDecision: 'skip' })
   })
 
   it('requires repo-wide Always trust in Settings even if an archive-only hash exists on the paired server', async () => {

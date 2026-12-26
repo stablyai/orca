@@ -11682,7 +11682,6 @@
           "b5cfdc0198": "Sekme Sırası"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Dosya mevcut, ancak Orca geçerli `scripts` veya `issueCommand` tanımları bulamadı.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Komut kaynağı ve orca.yaml",
           "c9bc1bfd8f": "Gelişmiş",

@@ -11501,7 +11501,6 @@
           "b5cfdc0198": "Ordre des onglets"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Le fichier est présent, mais Orca n'a pas trouvé de définitions valides de `scripts` ou d'`issueCommand`.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Source des commandes et orca.yaml",
           "c9bc1bfd8f": "Avancé",

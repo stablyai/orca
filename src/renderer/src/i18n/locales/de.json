@@ -11765,7 +11765,6 @@
           "b5cfdc0198": "Tab-Reihenfolge"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Die Datei ist vorhanden, aber Orca konnte keine gültigen Definitionen für `scripts` oder `issueCommand` finden.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Befehlsquelle & orca.yaml",
           "c9bc1bfd8f": "Erweitert",

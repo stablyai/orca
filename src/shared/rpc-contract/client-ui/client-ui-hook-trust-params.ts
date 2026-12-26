@@ -10,7 +10,16 @@ const SafeRepoId = lazyZodSchema(() =>
 )
 
 const HookTrustKind = lazyZodSchema(() =>
-  z.enum(['setup', 'initialize', 'refresh', 'commands', 'archive', 'issueCommand', 'vmRecipe'])
+  z.enum([
+    'setup',
+    'initialize',
+    'refresh',
+    'commands',
+    'archive',
+    'issueCommand',
+    'reviewCommand',
+    'vmRecipe'
+  ])
 )
 
 export const UiMutateOrcaHookTrust = lazyZodSchema(() =>
