@@ -10,3 +10,11 @@ import 'expo-router/entry'
 
 // Why here: only the app entry may load native modules; tests and desktop code reach the transport.
 providePairedE2EENativeBindings(loadPairedE2EENativeBindings)
+
+if (process.env.EXPO_OS === 'android' && process.env.EXPO_PUBLIC_ORCA_REAR_DISPLAY === '1') {
+  require('./src/rear-display/rear-storage').followHostActions()
+  require('react-native').AppRegistry.registerComponent(
+    'OrcaBoard',
+    () => require('./src/rear-display/RearBoard').RearBoard
+  )
+}

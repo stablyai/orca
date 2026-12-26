@@ -30,6 +30,7 @@ import {
 } from './host-client-context-state'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { notifyHostAction } from '../../host-catalog/host-action'
 import {
   isHostUserDisconnected,
   setHostUserDisconnected
@@ -162,6 +163,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         return null
       }
       setHostUserDisconnected(hostId, false)
+      if (!passive) {
+        notifyHostAction('connect', hostId)
+      }
       void openEntry(hostId)
       return null
     },
@@ -177,6 +181,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     (hostId: string) => {
       // Re-pairing or editing the computer is a Connect.
       setHostUserDisconnected(hostId, false)
+      notifyHostAction('replace', hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
       if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
         void openEntry(hostId)
@@ -188,6 +193,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const forgetHostClient = useCallback(
     (hostId: string) => {
       setHostUserDisconnected(hostId, false)
+      notifyHostAction('forget', hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
     },
@@ -197,6 +203,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const disconnectHostClient = useCallback(
     (hostId: string) => {
       setHostUserDisconnected(hostId, true)
+      notifyHostAction('disconnect', hostId)
       manualDemandRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
     },
@@ -269,6 +276,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const forceReconnect = useCallback(
     async (hostId: string) => {
       setHostUserDisconnected(hostId, false)
+      notifyHostAction('connect', hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {

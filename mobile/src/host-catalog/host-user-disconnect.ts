@@ -7,10 +7,13 @@ const userDisconnectedByHost = new Map<string, boolean>()
 export const isHostUserDisconnected = (hostId: string): boolean =>
   userDisconnectedByHost.get(hostId) === true
 
-/** The first read counts: a later one may predate the write of this session's own choice. */
-export function seedUserDisconnectedHosts(hosts: readonly StoredHostProfile[]): void {
+/** Only a read-only process following a different writer can replace a session's own choice. */
+export function seedUserDisconnectedHosts(
+  hosts: readonly StoredHostProfile[],
+  source: 'initial' | 'external' = 'initial'
+): void {
   for (const { id, userDisconnected } of hosts) {
-    if (!userDisconnectedByHost.has(id)) {
+    if (source === 'external' || !userDisconnectedByHost.has(id)) {
       userDisconnectedByHost.set(id, userDisconnected === true)
     }
   }

@@ -3,8 +3,14 @@
 const APS_ENVIRONMENT =
   process.env.ORCA_IOS_APS_ENVIRONMENT === 'production' ? 'production' : 'development'
 
+const rearDisplay = process.env.EXPO_PUBLIC_ORCA_REAR_DISPLAY === '1'
+
 module.exports = ({ config }) => ({
   ...config,
+  ...(rearDisplay && {
+    name: 'Orca Rear',
+    android: { ...config.android, package: 'dev.orca.app.rear', googleServicesFile: undefined }
+  }),
   // `expo run` installs a dev-client build cached for the current native fingerprint instead of
   // rebuilding; scripts/native-client.mjs populates the cache.
   buildCacheProvider: { plugin: './scripts/native-build-cache.cjs' },
@@ -12,7 +18,10 @@ module.exports = ({ config }) => ({
     ...config.ios,
     entitlements: { ...config.ios?.entitlements, 'aps-environment': APS_ENVIRONMENT }
   },
-  plugins: (config.plugins ?? []).map((plugin) =>
+  plugins: [
+    ...(rearDisplay ? ['./plugins/android-rear-display.js'] : []),
+    ...(config.plugins ?? [])
+  ].map((plugin) =>
     plugin === 'expo-notifications'
       ? [
           'expo-notifications',
