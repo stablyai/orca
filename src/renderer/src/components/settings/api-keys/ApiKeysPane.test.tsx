@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ApiKeyEditResult, ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
 import { ApiKeysPane } from './ApiKeysPane'
 
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => false
 }))
 
