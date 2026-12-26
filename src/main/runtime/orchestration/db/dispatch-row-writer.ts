@@ -106,7 +106,7 @@ const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    creator_turn_source, creator_answer_delivery_id, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
    origin_ref, for_message_id, chat_lineage, acts_for, starter_person
  )
- SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
+ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, ?, ?, ?, ?,
    -- A retry or follow-up the owner makes keeps the narrower stamp of the worker it continues.
    CASE WHEN ${OWNERS_STAMP_SQL}
      THEN COALESCE((SELECT prior.acts_for FROM dispatch_contexts prior WHERE prior.id = ?), creator.stamp)

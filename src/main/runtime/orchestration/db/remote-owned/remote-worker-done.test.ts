@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   peerMailAcknowledgment,
   peerWorkerReports,
   settleReadPeerWorkerReports
 } from '../peer-runs/peer-worker-reports'
+import { createPeerRunQueueTriggers } from '../peer-runs/peer-run-queue-sql'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
+import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
@@ -51,6 +53,7 @@ describe('worker_done from a worker on a paired server', () => {
     }).run_id
   })
   afterEach(() => {
+    vi.useRealTimers()
     home.close()
     server.close()
   })
@@ -60,6 +63,22 @@ describe('worker_done from a worker on a paired server', () => {
       server.tasks.createTask({ id: taskId, spec: 'work', runId: peerRunId })
     }
     return createRootDispatch(server, taskId, terminal).id
+  }
+
+  function pendingItems() {
+    return server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
+  }
+
+  function importQueue(): void {
+    for (const item of pendingItems()) {
+      importRemoteOwnedItem(home, remoteServerPin(SERVER), {
+        conversationId: link.conversation_id,
+        sequence: item.sequence,
+        messageId: item.message_id,
+        kind: item.kind,
+        payload: item.payload
+      })
+    }
   }
 
   /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
@@ -76,29 +95,93 @@ describe('worker_done from a worker on a paired server', () => {
       senderDispatchId: dispatchId
     })
     expect(sent.payload).toContain('workerSettings')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
-    const items = server.db
-      .prepare(
-        `SELECT sequence, message_id AS messageId, kind, payload FROM federation_relay_items
-         WHERE dispatch_id = ? AND direction = 'to_home' ORDER BY sequence`
-      )
-      .all(link.conversation_id) as {
-      sequence: number
-      messageId: string
-      kind: string
-      payload: string
-    }[]
-    for (const item of items) {
-      importRemoteOwnedItem(home, remoteServerPin(SERVER), {
-        ...item,
-        conversationId: link.conversation_id
-      })
-    }
+    importQueue()
     return {
       result: reconcileLifecycleMessage(home, home.inbox.getMessageById(sent.id)!),
       message: home.inbox.getMessageById(sent.id)!
     }
   }
+
+  function pendingWorker(): string {
+    server.tasks.createTask({ id: TASK, spec: 'work', runId: peerRunId })
+    return server.workerStarts.createStartingWorkerDispatch({
+      taskId: TASK,
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      startOptions: {}
+    }).dispatch.id
+  }
+
+  it('preserves the confirmed dispatch time across a delayed queue import', () => {
+    const id = pendingWorker()
+    expect(server.dispatches.getDispatchContextById(id)?.dispatched_at).toBeNull()
+    importQueue()
+    expect(getRemoteDispatch(home, id)?.dispatched_at).toBeNull()
+
+    vi.setSystemTime(new Date('2026-01-01T10:00:00Z'))
+    server.workerDispatches.markWorkerDispatchReady(id)
+    server.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed', completed_at = ? WHERE id = ?")
+      .run('2026-01-01T10:05:00Z', id)
+    importQueue()
+    expect(getRemoteDispatch(home, id)).toMatchObject({
+      dispatched_at: '2026-01-01T10:00:00.000Z',
+      completed_at: '2026-01-01T10:05:00Z'
+    })
+  })
+
+  it('refreshes an imported but unacknowledged legacy failure without rewriting its history', () => {
+    const id = pendingWorker()
+    vi.setSystemTime(new Date('2026-01-01T10:00:00Z'))
+    server.workerDispatches.markWorkerDispatchReady(id)
+    server.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'failed', last_failure = ?, completed_at = ? WHERE id = ?"
+      )
+      .run('unobserved prompt', '2026-01-01T10:01:00Z', id)
+    importQueue()
+    expect(getRemoteDispatch(home, id)?.completed_at).toBe('2026-01-01T10:01:00Z')
+
+    // A rolled-back server sends a correction without timestamps.
+    server.db.prepare('INSERT INTO peer_run_corrections (dispatch_id) VALUES (?)').run(id)
+    server.db
+      .prepare('UPDATE dispatch_contexts SET last_failure = ?, completed_at = ? WHERE id = ?')
+      .run('reported failure', '2026-01-01T10:05:00Z', id)
+    server.db.prepare('DELETE FROM peer_run_corrections WHERE dispatch_id = ?').run(id)
+    server.db.exec(`
+      UPDATE federation_relay_items
+      SET payload = json_remove(payload, '$.dispatch.dispatchedAt', '$.dispatch.completedAt')
+      WHERE kind = 'worker_state' AND json_extract(payload, '$.correctedUnobservedPrompt')
+    `)
+
+    importQueue()
+    expect(getRemoteDispatch(home, id)).toMatchObject({
+      last_failure: 'reported failure',
+      dispatched_at: '2026-01-01T10:00:00.000Z',
+      completed_at: null
+    })
+    const before = pendingItems()
+    createPeerRunQueueTriggers(server.db)
+    createPeerRunQueueTriggers(server.db)
+    importQueue()
+    expect(getRemoteDispatch(home, id)).toMatchObject({
+      last_failure: 'reported failure',
+      dispatched_at: '2026-01-01T10:00:00.000Z',
+      completed_at: '2026-01-01T10:05:00Z'
+    })
+    expect(pendingItems().slice(0, before.length)).toEqual(before)
+    expect(pendingItems()).toHaveLength(before.length + 1)
+  })
+
+  it('does not export a legacy pending timestamp when a worker fails to start', () => {
+    const id = pendingWorker()
+    server.db
+      .prepare('UPDATE dispatch_contexts SET dispatched_at = created_at WHERE id = ?')
+      .run(id)
+    server.workerDispatches.failWorkerStart(id, 'launch', 'failed to launch')
+    importQueue()
+    expect(getRemoteDispatch(home, id)).toMatchObject({ status: 'failed', dispatched_at: null })
+  })
 
   it('keeps an acknowledged worker report unread until its own coordinator reads it', async () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
