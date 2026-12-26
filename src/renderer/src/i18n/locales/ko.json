@@ -30754,7 +30754,8 @@
       "openSome": "{{n}}개 열기",
       "open": "열기",
       "later": "나중에",
-      "hide": "다시 표시하지 않기"
+      "hide": "다시 표시하지 않기",
+      "handedOver_other": "편집 {{count}}개가 이제 WSL 호스트의 원래 워크스페이스에 있습니다. 거기에 보이지 않으면 Orca를 다시 시작하세요."
     },
     "leftOut": {
       "remove": "이 컴퓨터에서 제거",
