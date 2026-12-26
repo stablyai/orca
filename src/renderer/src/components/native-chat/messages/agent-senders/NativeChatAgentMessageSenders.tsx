@@ -350,7 +350,7 @@ function useSenderOpen(
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   const { origin } = sender
   if (origin) {
-    return () => void openOnOrcaHost(origin.hostId, origin.address, label)
+    return () => void openOnOrcaHost(origin.verifiedHostId, origin.address, label)
   }
   return opens && chatWorktreeId
     ? () => void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)

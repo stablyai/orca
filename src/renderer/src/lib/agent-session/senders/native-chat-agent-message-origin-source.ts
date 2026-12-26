@@ -31,7 +31,7 @@ function originSourceSelector(
     if (inputs.some((value, index) => value !== hostInputs[index])) {
       hostInputs = inputs
       const target = runtimeTargetForInstallation(state, statuses, hostId)
-      host = target ? executionHostIdForStructuredTarget(target) : null
+      host = target && target !== 'unsure' ? executionHostIdForStructuredTarget(target) : null
     }
     const tab = host ? findTab(state, sessionId, host) : undefined
     if (host !== previous.host || tab !== previous.tab) {
@@ -67,7 +67,7 @@ export function useSenderOriginSource(
   findTab: FindTab
 ): ((state: AppState) => LabelSource) | null {
   const origin = sender?.bot ? undefined : sender?.origin
-  const hostId = origin?.hostId
+  const hostId = origin?.verifiedHostId
   const sessionId = origin ? parseOrcaSessionAddress(origin.address) : null
   const statuses = useOriginHostStatuses(Boolean(hostId && sessionId))
   return useMemo(

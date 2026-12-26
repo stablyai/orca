@@ -58,7 +58,7 @@ describe('peerMailSenderSnapshot', () => {
     expect(sender?.botHostId).toBe('install_verified_studio')
   })
 
-  it('keeps where a sender opens only for a chat or terminal of another, checked Orca', () => {
+  it('opens a sender only on the Orca its mail was verified to come from, never the one it names', () => {
     const chat = 'orca_session_id:0d31576f-309e-42f7-8cf4-7e79e47a2cc2'
     const originOf = (address: string, options?: PeerMailSenderSnapshotOptions) =>
       parseSnapshot(
@@ -69,13 +69,13 @@ describe('peerMailSenderSnapshot', () => {
         )
       )?.origin
     const own = { ownInstallationId: 'install_b' }
-    expect(originOf(chat, own)).toEqual({ hostId: 'install_a', address: chat })
+    expect(originOf(chat, own)).toEqual({ address: chat })
     expect(originOf('term_a1', { ...own, verifiedHostId: 'install_v' })).toEqual({
-      hostId: 'install_v',
+      verifiedHostId: 'install_v',
       address: 'term_a1'
     })
-    expect(originOf(chat, { ownInstallationId: 'install_a' })).toBeUndefined()
-    expect(originOf(chat)).toBeUndefined()
+    expect(originOf(chat, { ...own, verifiedHostId: 'install_b' })).toEqual({ address: chat })
+    expect(originOf(chat, { verifiedHostId: 'install_v' })).toEqual({ address: chat })
     expect(originOf(chat, { ...own, teammate: true })).toBeUndefined()
     expect(originOf('dispatch:ctx_1', own)).toBeUndefined()
   })

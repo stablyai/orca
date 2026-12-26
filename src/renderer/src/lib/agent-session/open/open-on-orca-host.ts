@@ -27,17 +27,26 @@ export function openOrcaAddress(
   return openOrchestrationDispatch(address, label, host, { open: notice })
 }
 
-/** Opens a chat or terminal by its address on the Orca with this installation id. */
+/** Opens a chat or terminal by its address on the Orca with this verified installation id; without
+ *  one, or when several hosts claim it, says so and opens nothing. */
 export async function openOnOrcaHost(
-  installationId: string,
+  installationId: string | undefined,
   address: string,
   label: string
 ): Promise<void> {
-  const host = runtimeTargetForInstallation(
-    useAppStore.getState(),
-    readRuntimeStatuses(),
-    installationId
-  )
+  const host = installationId
+    ? runtimeTargetForInstallation(useAppStore.getState(), readRuntimeStatuses(), installationId)
+    : 'unsure'
+  if (host === 'unsure') {
+    toast.info(
+      translate(
+        'components.native-chat.agentMessage.hostUnconfirmed',
+        "Orca can't confirm which computer {{name}} is on. Open it from the sidebar.",
+        { name: label }
+      )
+    )
+    return
+  }
   if (!host) {
     toast.info(
       translate(
