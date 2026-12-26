@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import type { Bot, BotAgent } from '../../../../../shared/bot-types'
-import { botErrorMessage } from '../bot-presentation'
-import { startAndOpenBotChat } from '../bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { startAndOpenBotChat } from './bot-session-open'
 import {
   resolveWorkspaceAction,
   startWorkspaceAgentSession,

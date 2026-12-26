@@ -47,8 +47,8 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
   const worktreeOf = (wt: string) => listWorkerCreatedWorktrees(db, [wt]).get(wt)
 
   function startDispatch(wt: string, startOptions: Record<string, unknown> = {}) {
-    const task = db.createTask({ spec: wt, runId: activeRunId })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: wt, runId: activeRunId })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       taskId: task.id,
       startOptions,
       creator: { kind: 'system' },
@@ -68,7 +68,12 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         ...(hostScope !== undefined ? { hostScope } : {})
       }
     ]
-    db.recordWorkerStage({ dispatchId, stage: 'worktree_created', worktreeId: wt, effects })
+    db.workerStages.recordWorkerStage({
+      dispatchId,
+      stage: 'worktree_created',
+      worktreeId: wt,
+      effects
+    })
     return { dispatchId, effects }
   }
 
@@ -79,18 +84,20 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     const sessionId = '11111111-2222-4333-8444-555555555555'
     const { dispatchId, effects } = startLocal(wt, 1_700_000_005_000)
     effects.push({ kind: 'terminal', role: 'agent', action: 'created', id: handle, sessionId })
-    db.recordWorkerStage({
+    db.workerStages.recordWorkerStage({
       dispatchId,
       stage: 'terminal_readying',
       worktreeId: wt,
       terminalHandle: handle,
       effects
     })
-    db.failWorkerStart(dispatchId, 'setup_wait', 'setup hook exited 1')
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    db.workerDispatches.failWorkerStart(dispatchId, 'setup_wait', 'setup hook exited 1')
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
 
     await expectRetained(dispatchId, 'identity_unproven')
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
       stage: 'setup_wait',
       agent_terminal_handle: handle
     })
@@ -135,7 +142,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
 
     closeShouldFail = false
     await expectState(release(dispatchId), dispatchId, 'released')
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'failed',
       stage: 'released',
       agent_terminal_handle: null
@@ -148,21 +155,21 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     setup()
     const heldWt = 'repo::/wt/sibling-null-wt-terminal'
     const { dispatchId: creatorId } = startLocal(heldWt, 1_700_000_005_000)
-    db.failWorkerStart(creatorId, 'terminal_create', 'first failed')
+    db.workerDispatches.failWorkerStart(creatorId, 'terminal_create', 'first failed')
     await release(creatorId)
     expect(listWorkerCreatedWorktrees(db, [heldWt]).get(heldWt)?.released).toBe(true)
 
     const { taskId: sibTaskId, dispatchId: sibId } = startDispatch(heldWt, {
       resolvedWorktreeId: heldWt
     })
-    db.recordWorkerStage({
+    db.workerStages.recordWorkerStage({
       dispatchId: sibId,
       stage: 'terminal_readying',
       worktreeId: heldWt,
       terminalHandle: 'term_sib'
     })
-    db.markWorkerDispatchReady(sibId)
-    db.settleWorkerReport({
+    db.workerDispatches.markWorkerDispatchReady(sibId)
+    db.workerReports.settleWorkerReport({
       taskId: sibTaskId,
       dispatchId: sibId,
       outcome: 'succeeded',
@@ -177,10 +184,10 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
 
     const cleanWt = 'repo::/wt/non-creating-followup'
     const { dispatchId: origId } = startLocal(cleanWt, 1_700_000_005_000)
-    db.failWorkerStart(origId, 'terminal_create', 'orig failed')
+    db.workerDispatches.failWorkerStart(origId, 'terminal_create', 'orig failed')
     await release(origId)
     const { dispatchId: fuId } = startDispatch(cleanWt, { resolvedWorktreeId: cleanWt })
-    db.failWorkerStart(fuId, 'terminal_create', 'non-creating retry failed')
+    db.workerDispatches.failWorkerStart(fuId, 'terminal_create', 'non-creating retry failed')
     expect(worktreeOf(cleanWt)?.released).toBe(true)
   })
 
@@ -190,11 +197,11 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     await expect(release(startingId)).rejects.toThrow(/only a settled worker/i)
 
     const { dispatchId: unknownId } = startLocal('repo::/wt/start-unknown')
-    db.markWorkerStartUnknown(unknownId, 'dispatch_input', 'timed out')
+    db.workerDispatches.markWorkerStartUnknown(unknownId, 'dispatch_input', 'timed out')
     await expect(release(unknownId)).rejects.toThrow(/only a settled worker/i)
 
     const { dispatchId: abandonedId } = startLocal('repo::/wt/abandoned')
-    db.abandonWorkerDispatch(abandonedId, 'epoch-1')
+    db.workerAbandonment.abandonWorkerDispatch(abandonedId, 'epoch-1')
     await expectRetained(abandonedId)
 
     // Post-spawn provisioning failure inside createManagedWorktree persists the spawned PTY handle so release stays retained.
@@ -207,14 +214,16 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       badgeColor: '#000',
       addedAt: 0
     } as never)
-    vi.spyOn(runtime, 'createManagedWorktree').mockImplementation((args) => {
-      args.onStartupTerminalCreated?.({
-        handle: 'term_leaked_pty',
-        worktreeId: 'repo::/wt/post-spawn-fail',
-        title: 'agent'
-      })
-      return Promise.reject(new Error('pasteDraft failed after spawn'))
-    })
+    vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree').mockImplementation(
+      (args) => {
+        args.onStartupTerminalCreated?.({
+          handle: 'term_leaked_pty',
+          worktreeId: 'repo::/wt/post-spawn-fail',
+          title: 'agent'
+        })
+        return Promise.reject(new Error('pasteDraft failed after spawn'))
+      }
+    )
     await expect(
       createWorkerWorktree({
         runtime,
@@ -229,8 +238,14 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         effects: []
       })
     ).rejects.toThrow(/pasteDraft failed/)
-    db.failWorkerStart(postSpawnId, 'worktree_create', 'pasteDraft failed after spawn')
-    expect(db.getWorkerDispatch(postSpawnId)?.agent_terminal_handle).toBe('term_leaked_pty')
+    db.workerDispatches.failWorkerStart(
+      postSpawnId,
+      'worktree_create',
+      'pasteDraft failed after spawn'
+    )
+    expect(db.workerDispatches.getWorkerDispatch(postSpawnId)?.agent_terminal_handle).toBe(
+      'term_leaked_pty'
+    )
     await expectRetained(postSpawnId)
 
     const { dispatchId: legacyId } = startLocal('repo::/wt/legacy')
@@ -239,13 +254,13 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         "UPDATE dispatch_contexts SET assignee_handle = 'term_legacy', process_incarnation = 'pty:11111111-1111-4111-8111-111111111111' WHERE id = ?"
       )
       .run(legacyId)
-    db.failWorkerStart(legacyId, 'agent_readiness', 'legacy failure')
+    db.workerDispatches.failWorkerStart(legacyId, 'agent_readiness', 'legacy failure')
     await expectRetained(legacyId)
 
     const { dispatchId: priorId } = await fixture.startSettledWorker()
     const { dispatchId: succId } = startDispatch('successor', { terminal: 'term_worker' })
-    const priorRes = db.getWorkerTerminalResourceByOwner(priorId)!
-    db.transferWorkerTerminalResourceStatement({
+    const priorRes = db.workerTerminals.getWorkerTerminalResourceByOwner(priorId)!
+    db.workerTerminals.transferWorkerTerminalResourceStatement({
       resourceId: priorRes.id,
       toDispatchId: succId,
       terminalHandle: priorRes.terminal_handle,
@@ -255,27 +270,27 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     })
     await expectRetained(priorId, 'ownership_transferred')
 
-    const unsupTask = db.createTask({ spec: 'unsupervised', runId: activeRunId })
-    const unsup = db.createDispatchContext({
+    const unsupTask = db.tasks.createTask({ spec: 'unsupervised', runId: activeRunId })
+    const unsup = db.dispatches.createDispatchContext({
       taskId: unsupTask.id,
       assigneeHandle: 'term_manual',
       creator: { kind: 'system' },
       maxDepth: 4
     })
-    db.completeDispatch(unsup.id)
+    db.dispatchCompletion.completeDispatch(unsup.id)
     await expectRetained(unsup.id)
 
     const sshWt = 'repo::/wt/ssh-effect'
     const { dispatchId: sshId } = startLocal(sshWt, 1_700_000_005_000, SSH_SCOPE)
-    db.failWorkerStart(sshId, 'terminal_create', 'ssh failed')
+    db.workerDispatches.failWorkerStart(sshId, 'terminal_create', 'ssh failed')
     expect(worktreeOf(sshWt)).toBeUndefined()
 
     const sharedWt = 'repo::/wt/shared-local-ssh'
     const { dispatchId: localId } = startLocal(sharedWt, 1_700_000_005_000, LOCAL_SCOPE)
-    db.failWorkerStart(localId, 'terminal_create', 'local failed')
+    db.workerDispatches.failWorkerStart(localId, 'terminal_create', 'local failed')
     await release(localId)
     const { dispatchId: sshSharedId } = startLocal(sharedWt, 1_700_000_006_000, SSH_SCOPE)
-    db.failWorkerStart(sshSharedId, 'terminal_create', 'ssh failed')
+    db.workerDispatches.failWorkerStart(sshSharedId, 'terminal_create', 'ssh failed')
     expect(worktreeOf(sharedWt)).toEqual({ workerStartedAt: 1_700_000_005_000, released: true })
 
     const fedWt = 'repo::/wt/federated-shadow'
@@ -285,7 +300,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         "INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version) VALUES (?, 'env-1', 'Remote Mac', 'peer-1', 1)"
       )
       .run(fedId)
-    db.failWorkerStart(fedId, 'remote_attach', 'remote failed')
+    db.workerDispatches.failWorkerStart(fedId, 'remote_attach', 'remote failed')
     expect(worktreeOf(fedWt)).toBeUndefined()
   })
 })

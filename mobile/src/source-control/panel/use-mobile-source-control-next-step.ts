@@ -71,6 +71,7 @@ export function useMobileSourceControlNextStep({
 }: Params) {
   const t = useMobileTranslation()
   const { client, connState, status, createPrAction, primaryActionArgs, busyAction } = state
+  const { heldUpstreamStatus } = state
   const readyPr = prState.kind === 'ready' ? prState.data : null
   const provider = readyPr?.provider ?? 'github'
   const prNumber = readyPr?.pr.number ?? 0
@@ -133,7 +134,7 @@ export function useMobileSourceControlNextStep({
     })
     const next = resolveSourceControlNextStep({
       local: resolveSourceControlCommitAreaPrimaryActionDecision(
-        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, review })
+        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, heldUpstreamStatus, review })
       ),
       conflictOperation: status?.conflictOperation,
       hasUnresolvedConflicts: primaryActionArgs.hasUnresolvedConflicts,
@@ -150,6 +151,7 @@ export function useMobileSourceControlNextStep({
   }, [
     createPrAction.eligible,
     createPrAction.pushFirst,
+    heldUpstreamStatus,
     pr,
     prState.kind,
     primaryActionArgs,

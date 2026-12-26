@@ -17,14 +17,14 @@ import {
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
-import type { BotSidebarRowSelection } from '../../BotSidebarRow'
-import { BotSidebarChats } from '../../BotSidebarChats'
+import type { BotSidebarRowSelection } from './BotSidebarRow'
+import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
-import { botSidebarEntryKey } from '../../bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -225,6 +225,7 @@ export function BotSidebarList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
+  const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (chatTree.state === 'ready') {
@@ -260,6 +261,7 @@ export function BotSidebarList({
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
+        ownChats={ownChats}
         workspaces={workspaces}
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}

@@ -38,26 +38,16 @@ import {
   projectMemberCount,
   trackMultiRepoProjectChanged
 } from '../../telemetry/multi-repo-project-telemetry'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type NestedRepoScanIpcModule = {
   activeNestedRepoScans: typeof activeNestedRepoScans
   runNestedRepoScanForIpc: typeof runNestedRepoScanForIpc
 }
 
-let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
-
-function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
-  if (!nestedRepoScanModulePromise) {
-    const pending = import('./nested-repo-scan-ipc').catch((error: unknown) => {
-      if (nestedRepoScanModulePromise === pending) {
-        nestedRepoScanModulePromise = null
-      }
-      throw error
-    })
-    nestedRepoScanModulePromise = pending
-  }
-  return nestedRepoScanModulePromise
-}
+const loadNestedRepoScanModule = memoizeSuccessfulLoad(
+  (): Promise<NestedRepoScanIpcModule> => import('./nested-repo-scan-ipc')
+)
 
 export function registerProjectGroupHandlers(
   mainWindow: BrowserWindow | null,
@@ -190,7 +180,9 @@ export function registerProjectGroupHandlers(
       const beforeCounts = new Map(
         store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
       )
-      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      const result = store.parts.projects.upgradeProjectGroupToMultiRepoProject({
+        groupId: args.groupId
+      })
       if (!result.upgraded) {
         return result
       }
@@ -285,10 +277,11 @@ export function registerProjectGroupHandlers(
         rawArgs,
         'invalid_project_group_cancel_nested_scan_args'
       )
-      if (!nestedRepoScanModulePromise) {
+      const scanModule = loadNestedRepoScanModule.peek()
+      if (!scanModule) {
         return false
       }
-      const { activeNestedRepoScans: activeScans } = await nestedRepoScanModulePromise
+      const { activeNestedRepoScans: activeScans } = await scanModule
       const controller = activeScans.get(args.scanId)
       if (!controller) {
         return false

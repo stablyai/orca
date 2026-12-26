@@ -3,30 +3,26 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { pluginFrameKey } from '../../../../shared/plugins/frames/plugin-frame-guest'
 import { isFileMissing } from '../../../../shared/errors/errno-code'
-
-let refusingProxyPort: Promise<number> | null = null
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 /** A loopback listener that drops every connection: the proxy for traffic webRequest cannot see. */
-export function startPluginFrameRefusingProxy(): Promise<number> {
-  refusingProxyPort ??= new Promise<number>((resolve, reject) => {
-    const server: Server = createServer((socket: Socket) => socket.destroy())
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        reject(new Error('refusing proxy has no port'))
-        return
-      }
-      // Never keep the app alive for a listener that only ever says no.
-      server.unref()
-      resolve(address.port)
+export const startPluginFrameRefusingProxy = memoizeSuccessfulLoad(
+  (): Promise<number> =>
+    new Promise<number>((resolve, reject) => {
+      const server: Server = createServer((socket: Socket) => socket.destroy())
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address()
+        if (!address || typeof address === 'string') {
+          reject(new Error('refusing proxy has no port'))
+          return
+        }
+        // Never keep the app alive for a listener that only ever says no.
+        server.unref()
+        resolve(address.port)
+      })
     })
-  }).catch((error: unknown) => {
-    refusingProxyPort = null
-    throw error
-  })
-  return refusingProxyPort
-}
+)
 
 function partitionsDir(userDataPath: string): string {
   return join(userDataPath, 'Partitions')
