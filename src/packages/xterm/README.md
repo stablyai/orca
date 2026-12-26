@@ -5,12 +5,12 @@ are no patch files to regenerate. `upstream.json` records the upstream commit it
 
 The folders match upstream's, so its diffs line up:
 
-| Folder                                            | Package                                       |
-| ------------------------------------------------- | --------------------------------------------- |
-| `src/`, `typings/`, `css/`                        | `@xterm/xterm`                                |
-| `headless/`                                       | `@xterm/headless`, built from the same `src/` |
-| `addons/addon-*/`                                 | one package per addon                         |
-| `variants/`, `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
+| Folder                               | Package                                       |
+| ------------------------------------ | --------------------------------------------- |
+| `src/`, `typings/`, `css/`           | `@xterm/xterm`                                |
+| `headless/`                          | `@xterm/headless`, built from the same `src/` |
+| `addons/addon-*/`                    | one package per addon                         |
+| `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
 
 Each package is a pnpm workspace member, and the root `package.json` links to it with `workspace:*`. The mobile app has
 its own npm copy and patch under `mobile/patches`.
