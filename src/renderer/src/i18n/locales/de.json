@@ -6941,6 +6941,9 @@
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
+            "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
+            "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
+            "dismiss": "Ausblenden",
             "close": "Schließen",
             "restart": "Neu starten"
           },
