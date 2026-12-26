@@ -8,6 +8,7 @@ import type {
 import { openTeammateViewStream, refusal } from './teammate-view-channel'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type ViewSubscribeArgs = RuntimeEnvironmentSubscribeArgs & { subscriptionId: string }
@@ -26,16 +27,18 @@ function refuseSubscription(
 }
 
 /** A failed stream on a view another host answers: refused as one answered here is when that server
- *  was removed or refuses this device, so the window leaves the view instead of retrying it. */
+ *  was removed, was disconnected by the user or refuses this device, so the window leaves the view
+ *  instead of retrying it. */
 export function refuseEndedTeammateView(
   document: DocumentDeliveryEndpoint,
   { selector, subscriptionId }: ViewSubscribeArgs,
   error: unknown
 ): { subscriptionId: string; requestId: string } {
   const accessEnded =
-    error instanceof RuntimeEnvironmentStoreError
+    isRuntimeEnvironmentManuallyDisconnected(selector) ||
+    (error instanceof RuntimeEnvironmentStoreError
       ? error.code === 'invalid_argument'
-      : error instanceof RemoteRuntimeClientError && error.code === 'unauthorized'
+      : error instanceof RemoteRuntimeClientError && error.code === 'unauthorized')
   if (!isTeammateViewOwner(selector) || !accessEnded) {
     throw error
   }
