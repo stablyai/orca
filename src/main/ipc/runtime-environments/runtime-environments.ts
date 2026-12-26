@@ -1,6 +1,7 @@
 import { holdLaunchReconnectOptOuts } from '../ssh/ssh-host-user-disconnect'
 import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
 import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
+import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -104,7 +105,8 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
 
 /** Servers anything on this desktop holds open: sockets, status owners, streams, browser routes.
  *  Setups still pending are not listed: their key is the renderer's selector until they resolve,
- *  and each re-checks its server's pairing before it registers. */
+ *  and each re-checks its server's pairing before it registers. A teammate view this computer
+ *  answers itself reaches no server. */
 function listHeldEnvironmentIds(): Set<string> {
   const held = listRuntimeEnvironmentTransportIds()
   for (const subscription of remoteRuntimeSubscriptions.values()) {
@@ -112,6 +114,11 @@ function listHeldEnvironmentIds(): Set<string> {
   }
   for (const environmentId of clientHostRouteIdentities.keys()) {
     held.add(environmentId)
+  }
+  for (const environmentId of held) {
+    if (answersTeammateViewHere(environmentId)) {
+      held.delete(environmentId)
+    }
   }
   return held
 }

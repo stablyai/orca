@@ -121,6 +121,11 @@ function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
   return key && current && caller && fromWindow ? { key, caller, current } : null
 }
 
+/** Whether this computer answers the view itself: its own share ends it, never a removed server. */
+export function answersTeammateViewHere(selector: string): boolean {
+  return resolveView(selector, true) !== null
+}
+
 /** Refused as a call naming an unknown person is today. */
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
