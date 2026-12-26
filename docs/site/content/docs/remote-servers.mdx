@@ -124,14 +124,15 @@ That means:
 
 ### Run a bot on the server
 
-A paired Orca server can host a bot. The server owns the bot’s home folder and runs its agent. Your desktop can create the bot and open its chats while connected to that server.
+A paired server can host a bot. The bot's folder, memory and agent stay on the server, so it keeps working while your laptop sleeps.
 
-1. Pair the server with your desktop and open **Bots → New bot**.
-2. In **Computer**, select the server. In **Agent**, choose an agent installed and signed in on that computer.
-3. Give the bot a name and create it. Open its chat and send a small request to check that its agent can run on the server.
-4. To use a cloud connector, configure it for that bot. On a headless server, run `orca auth login` on the server and use `orca auth status` there to check its Orca sign-in. The agent provider has its own sign-in.
+1. In the sidebar's **Bots** section, select **+**, then **New bot** → **Start from scratch**.
+1. Under **Host**, pick the server. Under **Agent**, pick an agent that is signed in there.
+1. Name the bot and select **Create**.
 
-If **Computer** shows the server as unreachable, reconnect it in **Settings → Remote Orca Servers**. If the server needs an update, update Orca on that machine. A computer added only as an SSH host must also run a paired Orca server to host a bot.
+If the server is listed as unavailable, select **Reconnect** when Orca can't reach it, or **Update** when its Orca is too old to run bots.
+
+An SSH host can host a bot too, once Orca has set up its [managed server](/docs/ssh#managed-orca-server) there. Until then the host shows **Needs Orca server** and can't be picked.
 
 ## Access and security
 
