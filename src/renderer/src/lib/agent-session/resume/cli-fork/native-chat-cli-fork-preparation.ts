@@ -15,7 +15,7 @@ import { parseExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { prepareAiVaultSessionForFork } from '../history/ai-vault-session-resume-preparation'
 import { conversationHostUnavailableError } from '../history/ai-vault-session-fork-startup'
-import { aiVaultSessionListArgs } from '@/components/right-sidebar/ai-vault/scanning/ai-vault-session-list-request'
+import { aiVaultSessionListArgs } from '@/lib/agent-session/history/ai-vault-session-list-request'
 import {
   findTabSessionHistoryRow,
   type TabSessionHistorySubject

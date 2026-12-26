@@ -34,7 +34,7 @@ import {
 } from '../activity/worktree-agent-rows-projection'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { buildSlotAgentSignals } from './worktree-card-slot-agent-signals'
-import { recordDisplayedPanes } from './worktree-card-slot-pane-index'
+import { recordDisplayedPanes } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { slotExceptionsFor, type SlotException } from './worktree-card-slot-signal'
 import {
   slotTargetsFromAgentLines,

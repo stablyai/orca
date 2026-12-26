@@ -11,7 +11,7 @@ import { Button } from '../../ui/button'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import PluginCustomEditorFrame from './PluginCustomEditorFrame'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import {
   editorBytesDocument,
