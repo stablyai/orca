@@ -1,5 +1,6 @@
 import type { LookupAddress, LookupOptions } from 'node:dns'
 import { connect } from 'node:net'
+import { connectBrowserNetworkDirectTarget } from './browser-network-direct-connect'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { BrowserNetworkTunnelSocket } from '../tunnels/browser-network-tunnel-stream-state'
@@ -13,10 +14,7 @@ import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteContext
 } from './browser-network-execution-route-contract'
-import {
-  BROWSER_TUNNEL_DIAL_OPTIONS,
-  openConnectedSocket
-} from '../tunnels/browser-network-connected-socket'
+import { openConnectedSocket } from '../tunnels/browser-network-connected-socket'
 import {
   auditBrowserTunnelDestinationBlocked,
   browserTunnelRemoteTargetBlockReason,
@@ -46,20 +44,19 @@ export function resolveNativeBrowserNetworkExecutionRoute(
 }
 
 const nativeDialer: BrowserNetworkTunnelDialer = {
-  connect: (target) => connect({ ...target, ...BROWSER_TUNNEL_DIAL_OPTIONS }),
+  connect: connectBrowserNetworkDirectTarget,
   openTransport: openConnectedSocket
 }
 
 // Paired clients choose these destinations, so the host refuses metadata and its own Orca listeners.
 const guardedNativeDialer: BrowserNetworkTunnelDialer = {
   connect: (target) =>
-    connect({
-      ...target,
-      ...BROWSER_TUNNEL_DIAL_OPTIONS,
-      lookup: createBrowserTunnelGuardedLookup(target.port, (reason) =>
+    connectBrowserNetworkDirectTarget(
+      target,
+      createBrowserTunnelGuardedLookup(target.port, (reason) =>
         auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
       )
-    }),
+    ),
   openTransport: openConnectedSocket
 }
 
