@@ -37,7 +37,9 @@ function takeGitLabCalloutTitle(quote: Blockquote, source: string): void {
   const paragraph = quote.children[markerIndex]
   const children = paragraph?.type === 'paragraph' ? paragraph.children : []
   const first = children[0]
-  const match = first?.type === 'text' ? MARKER.exec(first.value) : null
+  // Read from the source, where an escaped marker (`\[!note] text`) is still told apart.
+  const match =
+    first?.type === 'text' ? MARKER.exec(source.slice(paragraph?.position?.start.offset)) : null
   const kind = readGitHubCalloutKind(match?.[1].toLowerCase())
   if (!match || !kind) {
     return
