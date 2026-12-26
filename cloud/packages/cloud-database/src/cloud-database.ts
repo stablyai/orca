@@ -269,7 +269,7 @@ async function applySchemaOnUntimedPool(
     lock_timeout: POSTGRES_LOCK_TIMEOUT_MS,
     idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS
   })
-  absorbPostgresIdleClientErrors(pool, service)
+  absorbPostgresClientErrors(pool, service)
   const database = new PostgresDatabase(pool, service)
   try {
     await applyPostgresSchema(schemaStatements, (statement) => database.query(statement), {
@@ -282,10 +282,21 @@ async function applySchemaOnUntimedPool(
   }
 }
 
-function absorbPostgresIdleClientErrors(pool: Pick<pg.Pool, 'on'>, service: string): void {
+export function absorbPostgresClientErrors(pool: Pick<pg.Pool, 'on'>, service: string): void {
   pool.on('error', () => {
     // Handle idle pg errors after the pool removes failed clients; otherwise transient SQL faults crash-loop the service.
     console.warn(`[orca-${service}] idle PostgreSQL client failed`)
+  })
+  // The pool's own listener is off while a client is checked out, so a session Postgres ends mid-use
+  // would throw an unhandled 'error' and kill the process. The failed client is then unqueryable, and
+  // its release destroys it.
+  pool.on('connect', (client) => {
+    client.on('error', (error) => {
+      // Past the handshake, so its error carries no connection string.
+      console.warn(
+        `[orca-${service}] PostgreSQL client failed: ${String((error as { code?: unknown }).code)} ${error.message}`
+      )
+    })
   })
 }
 
@@ -322,7 +333,7 @@ export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<
       lock_timeout: POSTGRES_LOCK_TIMEOUT_MS,
       idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS
     })
-    absorbPostgresIdleClientErrors(pool, input.service)
+    absorbPostgresClientErrors(pool, input.service)
     database = new PostgresDatabase(pool, input.service)
   } else {
     mkdirSync(input.dataDir, { recursive: true })
