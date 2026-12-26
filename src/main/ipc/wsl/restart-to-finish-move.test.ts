@@ -2,18 +2,13 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const electron = vi.hoisted(() => ({
-  ipc: null as unknown as EventEmitter,
-  quit: vi.fn(),
-  relaunch: vi.fn()
-}))
-const windows = vi.hoisted(() => [] as { window: unknown }[])
-
-vi.mock('electron', async () => {
+const electron = await vi.hoisted(async () => {
   const { EventEmitter: Emitter } = await import('node:events')
-  electron.ipc = new Emitter()
-  return { app: { quit: electron.quit }, ipcMain: electron.ipc }
+  return { ipc: new Emitter(), quit: vi.fn(), relaunch: vi.fn() }
 })
+const windows: { window: unknown }[] = vi.hoisted(() => [])
+
+vi.mock('electron', () => ({ app: { quit: electron.quit }, ipcMain: electron.ipc }))
 vi.mock('../../startup/quit/app-relaunch', () => ({ relaunchAppIfPossible: electron.relaunch }))
 vi.mock('../../window/app-window-registry', () => ({ fullAppWindows: () => windows }))
 
@@ -37,6 +32,7 @@ function openWindow() {
   windows.push({ window: Object.assign(new EventEmitter(), { webContents: contents }) })
   return {
     sent,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restart only checks and messages the sender.
     contents: contents as unknown as BrowserWindow['webContents'],
     answer: (ok: boolean) =>
       electron.ipc.emit(
