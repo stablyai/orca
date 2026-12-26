@@ -9,14 +9,11 @@ import {
 import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { escapeRegex } from '../../../shared/text/regex-escaping'
 import type { AgentGenerationFailureOutput } from './agent-failure-output'
 
 const UNAVAILABLE_MODEL_PHRASE =
   /\b(?:does not exist|not found|not supported|unknown model|invalid model|not a valid model)\b/i
-
-type RetryParams = Pick<ResolvedSourceControlAiGenerationParams, 'thinkingLevel'>
 
 function isModelUnavailableFailure(
   model: string,
@@ -81,7 +78,6 @@ export type CodexUnavailableModelRetry<T extends GenerationArgument> = {
 /** Codex refused the model it was sent (a stale pick, a retired default, another account's model): rerun once on Codex's own default. */
 export function codexUnavailableModelRetryPlan<T extends GenerationArgument>(
   plan: CommitMessagePlan<T>,
-  params: RetryParams,
   failure: AgentGenerationFailureOutput | undefined
 ): CodexUnavailableModelRetry<T> | null {
   const spec = getCommitMessageAgentSpec('codex')
@@ -90,27 +86,22 @@ export function codexUnavailableModelRetryPlan<T extends GenerationArgument>(
   if (!sent || !isModelUnavailableFailure(sent.model, failure)) {
     return null
   }
-  // Generated args precede recipe args, so Orca's effort is the plan's first effort override.
-  const firstEffort = tokens.findIndex(
-    (token, index) => token === '-c' && tokens[index + 1]?.startsWith('model_reasoning_effort=')
-  )
-  const orcaEffort =
-    params.thinkingLevel !== undefined &&
-    tokens[firstEffort + 1] === `model_reasoning_effort=${params.thinkingLevel}`
-      ? firstEffort
-      : -1
   const removed = new Set<number>()
   for (const span of sent.spans) {
     for (let offset = 0; offset < span.consumed; offset += 1) {
       removed.add(span.index + offset)
     }
-    // Orca's effort follows its own --model and may not fit Codex's default; recipe effort is kept.
-    if (orcaEffort >= 0 && span.index + span.consumed === orcaEffort) {
-      removed.add(orcaEffort).add(orcaEffort + 1)
+  }
+  // Drop only Orca-generated effort tracked by the planner; user overrides stay intact.
+  const effortSpan = plan.generatedEffortArgSpan
+  if (effortSpan) {
+    for (let offset = 0; offset < effortSpan.consumed; offset += 1) {
+      removed.add(effortSpan.index + offset)
     }
   }
+  const { generatedEffortArgSpan: _removedEffort, ...restPlan } = plan
   return {
-    plan: { ...plan, args: plan.args.filter((_argument, index) => !removed.has(index)) },
+    plan: { ...restPlan, args: plan.args.filter((_argument, index) => !removed.has(index)) },
     refusedModel: sent.model
   }
 }

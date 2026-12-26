@@ -64,31 +64,6 @@ export function taskPolicyRecipeArgs(
   return result
 }
 
-export function codexRecipeConfigArgs(args: string[]): string[] {
-  const valueOptions = [
-    '-c',
-    '--config',
-    '-p',
-    '--profile',
-    '--profile-v2',
-    '-C',
-    '--cd',
-    '--enable',
-    '--disable',
-    '--local-provider'
-  ]
-  const result: string[] = []
-  for (let index = 0; index < args.length; index++) {
-    const option = findOptionOccurrence(args, valueOptions, true, [], index)
-    if (!option) {
-      break
-    }
-    result.push(...args.slice(option.index, option.index + option.consumed))
-    index = option.index + option.consumed - 1
-  }
-  return result
-}
-
 function applyRecipeOptionOverride<T extends GenerationArgument>(args: {
   generatedArgs: T[]
   recipeArgs: T[]

@@ -12,6 +12,7 @@ import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN
 } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
+import { findCodexConfigKeyOccurrence } from './codex-recipe-options'
 
 type PrimaryAgentSpecDeps = {
   CLAUDE_THINKING_LEVELS: ThinkingLevel[]
@@ -105,23 +106,40 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'codex',
       // codex exec reads stdin without prompt argv, avoiding Windows/SSH/POSIX size limits for staged diffs.
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel }) => [
-        'exec',
-        // Text generation needs no persisted session or workspace writes; use ephemeral read-only mode.
-        '--ephemeral',
-        '--skip-git-repo-check',
-        '-s',
-        'read-only',
-        '--model',
-        model,
-        ...(thinkingLevel ? ['-c', `model_reasoning_effort=${thinkingLevel}`] : [])
-      ],
+      buildArgs: ({ model, thinkingLevel, binary, userArgs, prefixArgs, recipeArgs }) => {
+        const hasConfig = (key: string): boolean =>
+          prefixArgs || recipeArgs
+            ? Boolean(
+                findCodexConfigKeyOccurrence(prefixArgs, key, { isPrefix: true, binary }) ||
+                findCodexConfigKeyOccurrence(recipeArgs, key)
+              )
+            : Boolean(findCodexConfigKeyOccurrence(userArgs, key))
+        return [
+          'exec',
+          // Text generation needs no persisted session or workspace writes; use ephemeral read-only mode.
+          '--ephemeral',
+          '--skip-git-repo-check',
+          '-s',
+          'read-only',
+          // The default sentinel lets codex exec inherit the execution host's ~/.codex/config.toml model.
+          ...(model && model !== 'default' && !hasConfig('model') ? ['--model', model] : []),
+          ...(thinkingLevel && !hasConfig('model_reasoning_effort')
+            ? ['-c', `model_reasoning_effort=${thinkingLevel}`]
+            : [])
+        ]
+      },
       // `-c` is intentionally absent: Codex accepts repeated overrides.
       singletonOptions: [['--model', '-m']],
       modelSource: 'dynamic',
       modelDiscovery: { binary: 'codex', listing: 'codex-app-server' },
-      // Match the official picker’s descending version order.
+      // Config default inherits ~/.codex/config.toml; explicit rows match the official picker’s descending version order.
       models: [
+        {
+          id: 'default',
+          label: 'Config default',
+          thinkingLevels: OPENAI_THINKING_LEVELS,
+          defaultThinkingLevel: 'low'
+        },
         {
           id: 'gpt-5.6-terra',
           label: 'GPT-5.6 Terra',

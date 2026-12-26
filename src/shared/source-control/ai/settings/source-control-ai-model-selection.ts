@@ -182,7 +182,10 @@ export function getTextGenerationModels<T extends CommitMessageAiModelCapability
 ): (T | CommitMessageAiModelCapability)[] {
   const listing = getFreshAccountModelListing(source, legacy, hostKey, agentId)
   if (listing) {
-    return listing
+    const configDefault = specModels.find((model) => model.id === 'default')
+    return configDefault && !listing.some((model) => model.id === 'default')
+      ? [configDefault, ...listing]
+      : listing
   }
   const discovered = getDiscoveredModels(source, legacy, hostKey, agentId)
   const specIds = new Set(specModels.map((model) => model.id))
@@ -206,6 +209,18 @@ export function withSavedPlainModel(
   }
   const { isDefault: _isDefault, ...capability } = windowRow
   return [...models, { ...capability, id: savedId, label: unlistedModelLabel(agentId, savedId) }]
+}
+
+/** Implicit fallback when no saved pick applies: configured default, else the concrete listing default or first concrete model. */
+export function resolveImplicitFallbackTextGenerationModel<
+  T extends CommitMessageAiModelCapability
+>(models: readonly T[], defaultModelId: string): T | undefined {
+  return (
+    models.find((model) => model.id === defaultModelId) ??
+    models.find((model) => model.id !== 'default' && model.isDefault) ??
+    models.find((model) => model.id !== 'default') ??
+    models[0]
+  )
 }
 
 // The settings picker re-lists on open, so a day bounds how long a login switch can hide a model.

@@ -223,7 +223,7 @@ export async function runGenerationRequest(input: {
     }
   }
   if (!result.success && input.params.agentId === 'codex') {
-    const retry = codexUnavailableModelRetryPlan(plan, params, result.failureOutput)
+    const retry = codexUnavailableModelRetryPlan(plan, result.failureOutput)
     if (retry) {
       const rerun = await execute(retry.plan)
       result =
