@@ -4110,7 +4110,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobilgeräte-Emulator"
+            "372d21d428": "Mobilgeräte-Emulator",
+            "shuttingDown": "Wird heruntergefahren…"
           }
         }
       },

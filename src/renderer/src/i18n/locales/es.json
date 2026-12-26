@@ -3048,7 +3048,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Emulador móvil"
+            "372d21d428": "Emulador móvil",
+            "shuttingDown": "Apagando…"
           }
         }
       },
