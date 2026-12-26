@@ -22,7 +22,7 @@ import type {
 import type {
   BrowserPasswordAgentAccess,
   BrowserPasswordAgentAccessResult
-} from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 import {
   BrowserPasswordAgentAccessField,
   savedBrowserPasswordAgentAccess
