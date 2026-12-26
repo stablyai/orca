@@ -8,6 +8,7 @@ export const BROWSER_PAGE_FIND_METHODS = [
     name: 'browser.findInPage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: FindInPage,
     handler: async (params, { runtime }) => runtime.browserFindInPage(params)
   }),
@@ -15,6 +16,7 @@ export const BROWSER_PAGE_FIND_METHODS = [
     name: 'browser.stopFindInPage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserStopFindInPage(params)
   })
