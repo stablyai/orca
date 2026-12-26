@@ -10,8 +10,19 @@ import type {
 
 export type AgentJournalToolCallLifecycle = AgentJournalToolCallState | 'interrupted'
 
-/** Covers restoring `"startedAt"` and `"completedAt"` epoch-ms fields (~53 JSON bytes max). */
+/** Covers restoring `"startedAt"` and `"completedAt"` epoch-ms fields (~60 JSON bytes max; ~54 for current epoch ms). */
 export const AGENT_JOURNAL_TOOL_TIMING_BYTES = 128
+
+export function toolCallTimingReserveBytes(body: AgentJournalItemBody): number {
+  return body.kind === 'tool-call' ? AGENT_JOURNAL_TOOL_TIMING_BYTES : 0
+}
+
+export function isLiveToolTiming(options: {
+  recovered?: boolean
+  liveToolTiming?: boolean
+}): boolean {
+  return !options.recovered && options.liveToolTiming !== false
+}
 
 /** How the turn or session around a still-running call ended. */
 export type AgentJournalRunningCallEnd = Exclude<AgentJournalTurnLifecycleState, 'running'>
@@ -102,14 +113,16 @@ export function stampToolCallTiming(
   body: AgentJournalItemBody,
   previous: AgentJournalItemBody | undefined,
   at: number,
-  liveObservation: boolean
+  liveObservation: boolean | { recovered?: boolean; liveToolTiming?: boolean }
 ): AgentJournalItemBody {
+  const live =
+    typeof liveObservation === 'boolean' ? liveObservation : isLiveToolTiming(liveObservation)
   return body.kind === 'tool-call'
     ? stampHostObservedToolCallTiming(
         body,
         previous?.kind === 'tool-call' ? previous : undefined,
         at,
-        liveObservation
+        live
       )
     : body
 }

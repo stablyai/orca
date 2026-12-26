@@ -1,3 +1,4 @@
+import { toolCallTimingReserveBytes } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -20,7 +21,7 @@ export function writeClaudeUnseenToolResult(
     return
   }
   sink.tryReviseResolvedItem(
-    estimateStructuredAgentSessionItemBytes(identity, body),
+    estimateStructuredAgentSessionItemBytes(identity, body) + toolCallTimingReserveBytes(body),
     { kind: 'guarded-item', identity, body, change: 'close' },
     options
   )

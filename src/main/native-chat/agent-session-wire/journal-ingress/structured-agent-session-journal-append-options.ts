@@ -16,6 +16,7 @@ export function structuredAgentSessionJournalAppendOptions(
     ownerFence: fence,
     ...(options.executes ? { executionOwner: fence } : {}),
     ...(options.observedAt === undefined ? {} : { observedAt: options.observedAt }),
+    ...(options.liveToolTiming === undefined ? {} : { liveToolTiming: options.liveToolTiming }),
     turnScope: options.turnScope,
     ...agentJournalLinkageFields(options)
   }

@@ -146,6 +146,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   executionOwner?: number
   observedAt?: number
   recovered?: true
+  /** False on recovery/replay snapshots so host start/end stamps are never invented. */
+  liveToolTiming?: boolean
 }
 export type JournalTombstoneInput = { fence: number }
 
