@@ -19,7 +19,7 @@ export function getBashStartupExecGuardArmBlock({
   const marksReady =
     wslReadyMarkerEscaped && '-n "${__orca_ready_marker:-}" && -n "${WSL_DISTRO_NAME:-}"'
   // A WSL pane holds its startup command for the marker, so there an exec inside a function counts too.
-  const tracesFunctions = marksReady ? ` && ! ( ${marksReady} )` : ''
+  const traceOther = marksReady ? `if [[ ${marksReady} ]]; then set -T; else set +T; fi` : 'set +T'
   const markReadyBlock = marksReady
     ? `
       # WSL: the host would hold the startup command until its timeout if the new shell has no wrapper.
@@ -28,19 +28,26 @@ export function getBashStartupExecGuardArmBlock({
         printf "${wslReadyMarkerEscaped}"
       fi`
     : ''
-  return `# Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap's first word is
+  return `# Acts only when a handed-off exec failed and bash went on.
+__orca_undo_zsh_handoff() {
+  [[ -n "\${__orca_zsh_handoff:-}" ]] || return 0
+  export ZDOTDIR="$ORCA_ORIG_ZDOTDIR"
+  [[ -n "$ZDOTDIR" ]] || unset ZDOTDIR
+  unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV} __orca_zsh_handoff
+}
+# Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap's first word is
 # the function, because profile tools that chain the previous DEBUG trap often keep only that word.
 __orca_exec_guard() {
   [[ -n "\${__orca_exec_guard_armed:-}" ]] || return 0
-  # Reached only when the handed-off exec failed and bash went on.
-  if [[ -n "\${__orca_zsh_handoff:-}" ]]; then
-    export ZDOTDIR="$ORCA_ORIG_ZDOTDIR"
-    [[ -n "$ZDOTDIR" ]] || unset ZDOTDIR
-    unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV} __orca_zsh_handoff
-  fi
+  __orca_undo_zsh_handoff
   # Trace into sourced files but not into functions: tools such as nvm run thousands of commands there.
-  if [[ -z "$__orca_exec_guard_functrace"${tracesFunctions} ]]; then
-    case "$BASH_COMMAND" in .[[:space:]]*|source[[:space:]]*|command[[:space:]]*|builtin[[:space:]]*) set -T ;; *) set +T ;; esac
+  if [[ -z "$__orca_exec_guard_functrace" ]]; then
+    case "$BASH_COMMAND" in
+      # A user trap set here replaces the guard, and must not inherit its functrace.
+      trap[[:space:]]*|'builtin trap'*|'command trap'*|exec[[:space:]]*) set +T ;;
+      .[[:space:]]*|\\\\.[[:space:]]*|source[[:space:]]*|'builtin .'*|'builtin source'*|'command .'*|'command source'*) set -T ;;
+      *) ${traceOther} ;;
+    esac
   fi
   # Hot path: runs for every traced command, so filter before any other work.
   case "$BASH_COMMAND" in 'command -'*) return 0 ;; exec[[:space:]]*|set[[:space:]]*|shopt[[:space:]]*|command[[:space:]]*|builtin[[:space:]]*) ;; *) return 0 ;; esac
@@ -131,7 +138,9 @@ __orca_startup_file_mentions_exec() {
   [[ -f "$1" && -r "$1" ]] || return 1
   IFS= read -r -d '' __orca_text <"$1"
   [[ "$__orca_text" == *exec[[:space:]]* ]] || return 1
-  [[ "$__orca_text" == *zsh* || "$__orca_text" == *SHELL*${marksReady ? ` || ( ${marksReady} )` : ''} ]]
+${marksReady ? `  [[ ${marksReady} ]] && return 0\n` : ''}  # Same line, not a comment: Git Bash's stock /etc/profile holds an unrelated exec and an unrelated zsh.
+  local __orca_exec_line=$'(^|\\n)[ \\t]*([^# \\t\\n][^\\n]*)?exec[ \\t][^\\n]*(zsh|SHELL)'
+  [[ "$__orca_text" =~ $__orca_exec_line ]]
 }
 __orca_exec_guard_armed=""
 # /etc/profile sources /etc/profile.d/*.sh on most distros, and a login file often sources another
@@ -156,10 +165,15 @@ fi`
 export const BASH_STARTUP_EXEC_GUARD_DISARM_BLOCK = `# Drop the exec guard before the user's own DEBUG trap is adopted below; a trap the user set replaced it.
 if [[ -n "$__orca_exec_guard_armed" ]]; then
   # A failed exec drops the trap on bash 3.2, so take back its handoff here.
-  __orca_exec_guard
-  # The literal is what trap -p prints for the guard, so arming it costs no command substitution.
-  [[ "$(trap -p DEBUG)" == 'trap -- '\\''__orca_exec_guard "$_"'\\'' DEBUG' ]] && trap - DEBUG
-  if [[ -n "$__orca_exec_guard_functrace" ]]; then set -T; else set +T; fi
+  __orca_undo_zsh_handoff
+  # Inert from here, or a chained guard would turn functrace back on below.
+  __orca_exec_guard_armed=""
+  __orca_debug_trap="$(trap -p DEBUG)"
+  # The literal is what trap -p prints for the guard.
+  [[ "$__orca_debug_trap" == 'trap -- '\\''__orca_exec_guard "$_"'\\'' DEBUG' ]] && trap - DEBUG
+  # A trap that replaced the guard keeps the functrace its profile chose; a chained one ran the guard until now.
+  if [[ -z "$__orca_exec_guard_functrace" && ( -z "$__orca_debug_trap" || "$__orca_debug_trap" == *__orca_exec_guard* ) ]]; then set +T; fi
+  unset __orca_debug_trap
 fi
 # The guard stays defined: a profile tool may have chained the trap, and it is inert once disarmed.
 unset __orca_exec_guard_armed __orca_exec_guard_functrace`
