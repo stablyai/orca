@@ -106,9 +106,7 @@ function pairByName(earlier, edited, nearCap) {
 
 /** Whether `fn` calls, renders or passes on the function called `name`. */
 function uses(fn, name) {
-  return stripComments(fn.text)
-    .match(/[\w$]+/g)
-    .includes(name)
+  return new Set(stripComments(fn.text).match(/[\w$]+/g)).has(name)
 }
 
 /** A small wrapper may keep the name of a function whose body moved to one it uses: compare that body. */
