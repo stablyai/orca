@@ -23,6 +23,7 @@ import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layou
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
+import { withBrowserTabPlacement } from './browser-tab-placement'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -37,13 +38,14 @@ export function createBrowserTabActions(
   | 'openBrowserProfileTabInActiveWorkspace'
 > {
   return {
-    createBrowserTab: (worktreeId, url, options) => {
-      options?.validateLinkPlacement?.(get())
-      assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
+    createBrowserTab: (worktreeId, url, requested) => {
+      requested?.validateLinkPlacement?.(get())
+      assertManagedBrowserMaterializationAllowed(get(), requested?.browserRuntimeEnvironmentId)
+      assertBrowserPageIdUnused(get(), requested?.browserPageId)
+      const options = withBrowserTabPlacement(get, worktreeId, requested)
       const browserPageId = options?.browserPageId
       // A frame-drawn server names the tab by its page, so the frame that lists it is this tab.
       const workspaceId = (options?.namedByPage && browserPageId) || createBrowserUuid()
-      assertBrowserPageIdUnused(get(), browserPageId)
       const page = buildBrowserPage(
         workspaceId,
         worktreeId,
@@ -139,7 +141,8 @@ export function createBrowserTabActions(
               ...(options?.showInGroup ? { showInGroup: true } : {}),
               // Why no routing-host default: a substituted host would disown the wrapper from its worktree.
               ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
-              activate: shouldActivate
+              activate: shouldActivate,
+              placementFixed: true
             })
           } catch (error) {
             if (options?.validateLinkPlacement) {
@@ -300,7 +303,9 @@ function createOpenNewBrowserTabAction(
       title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
       focusAddressBar: true,
       browserRuntimeEnvironmentId: null,
-      ...(split ? { split } : { targetGroupId: target.groupId })
+      ...(split
+        ? { split }
+        : { targetGroupId: target.groupId, placementFixed: options?.placementFixed })
     })
     if (current) {
       await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, browser.id, resolve))

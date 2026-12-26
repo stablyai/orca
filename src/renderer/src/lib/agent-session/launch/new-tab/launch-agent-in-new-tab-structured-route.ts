@@ -26,6 +26,7 @@ export function launchStructuredAgentFromNewTab(args: {
   plan: AgentSessionLaunchPlan
   worktreeId: string
   groupId?: string
+  placementFixed?: boolean
   focusIntent?: NativeChatComposerFocusIntent
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   activate?: false
@@ -43,6 +44,7 @@ export function launchStructuredAgentFromNewTab(args: {
     target: { worktreeId: args.worktreeId },
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
     ...(args.activate === false ? { activate: false } : {}),
+    ...(args.placementFixed ? { placementFixed: true } : {}),
     ...(args.onHostDeclined ? { declinedOpensCallerSurface: true as const } : {}),
     onHostDeclined: (_target, activate) => {
       if (args.onHostDeclined) {

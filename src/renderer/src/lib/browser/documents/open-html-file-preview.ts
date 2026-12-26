@@ -8,6 +8,7 @@ export function openHtmlFilePreview(params: {
   hash?: string
   worktreeId: string
   targetGroupId: string
+  placementFixed?: boolean
 }): void {
   const state = useAppStore.getState()
   const target = resolveWorkspaceDocAddressTarget(state, params.worktreeId, params.filePath)
@@ -23,7 +24,9 @@ export function openHtmlFilePreview(params: {
     filePath: params.filePath,
     ...(params.hash ? { hash: params.hash } : {}),
     worktreeId,
-    ...(worktreeId === params.worktreeId ? { targetGroupId: params.targetGroupId } : {})
+    ...(worktreeId === params.worktreeId
+      ? { targetGroupId: params.targetGroupId, placementFixed: params.placementFixed }
+      : {})
   })
   if (plan.status === 'unsupported') {
     throw new Error(plan.message)

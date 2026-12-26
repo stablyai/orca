@@ -105,7 +105,9 @@ export function createBrowserHydrationActions(
               entityId: bt.id,
               label: bt.title,
               activate: false,
-              recordInteraction: false
+              recordInteraction: false,
+              // Why: replay of a layout that already existed — restoring must not rearrange it.
+              placementFixed: true
             })
           }
         }

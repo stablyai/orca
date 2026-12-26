@@ -107,7 +107,11 @@ async function workForTitleChanges(size: number) {
     })
     for (const [index, worktree] of worktrees.entries()) {
       store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-a` })
-      store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-b` })
+      // Why: the contract counts one workspace's entries; keep tab b in tab a's pane, not a lone-pane split.
+      store.getState().createTab(worktree.id, undefined, undefined, {
+        id: `tab-${index}-b`,
+        placementFixed: true
+      })
     }
     // Saved scrollback on every tab: paired runtime partitions keep live scrollback,
     // and two dormant tabs hold more than the session cap in both scrollback homes, so they are capped.

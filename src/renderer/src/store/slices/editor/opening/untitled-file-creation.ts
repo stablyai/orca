@@ -29,6 +29,8 @@ type UntitledFileCreationContext = {
   assertOperationCurrent?: () => void
 }
 
+export type UntitledFileOpenOptions = { isCurrentRequest?: () => boolean; placementFixed?: boolean }
+
 /** Creates an untitled file at the owning workspace's root on its own host (local, SSH or a
  *  runtime) and opens it; null from `create` means the user cancelled. */
 export async function createUntitledFileInActiveWorkspace(
@@ -36,13 +38,13 @@ export async function createUntitledFileInActiveWorkspace(
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string,
-  isCurrentRequest?: () => boolean
+  options?: UntitledFileOpenOptions
 ): Promise<boolean> {
   const state = get()
   const target = resolveCreationTarget(state, groupId)
   const worktreeId = target.worktreeId
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-    return createUntitledFloatingFile(get, target.groupId, create, failureMessage, isCurrentRequest)
+    return createUntitledFloatingFile(get, target.groupId, create, failureMessage, options)
   }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
   if (!worktreeId || !worktree) {
@@ -77,9 +79,9 @@ export async function createUntitledFileInActiveWorkspace(
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
-    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
+    return await openCreatedFile(get, fileInfo, groupId, options)
   } catch (err) {
-    if (isCurrentRequest?.() !== false) {
+    if (options?.isCurrentRequest?.() !== false) {
       toast.error(extractIpcErrorMessage(err, failureMessage))
     }
     return false
@@ -90,10 +92,10 @@ async function openCreatedFile(
   get: AppStoreGet,
   file: UntitledMarkdownFileInfo | null,
   groupId: string | undefined,
-  isCurrentRequest?: () => boolean
+  options?: UntitledFileOpenOptions
 ): Promise<boolean> {
   // A stat followed by delete can erase a concurrent writer's changes (#23772).
-  if (!file || isCurrentRequest?.() === false) {
+  if (!file || options?.isCurrentRequest?.() === false) {
     return false
   }
   const opened = await get().openFile(
@@ -104,9 +106,10 @@ async function openCreatedFile(
       focusEditor: true,
       suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
       requireShownForResult: true,
-      newlyCreated: true
+      newlyCreated: true,
+      ...(options?.placementFixed ? { placementFixed: true } : {})
     },
-    isCurrentRequest
+    options?.isCurrentRequest
   )
   return Boolean(opened)
 }
@@ -117,11 +120,11 @@ async function createUntitledFloatingFile(
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string,
-  isCurrentRequest?: () => boolean
+  options?: UntitledFileOpenOptions
 ): Promise<boolean> {
   try {
     const directory = await window.api.app.getFloatingMarkdownDirectory()
-    if (!directory || isCurrentRequest?.() === false) {
+    if (!directory || options?.isCurrentRequest?.() === false) {
       return false
     }
     const fileInfo = await create({
@@ -130,9 +133,9 @@ async function createUntitledFloatingFile(
       connectionId: undefined,
       target: { kind: 'local' }
     })
-    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
+    return await openCreatedFile(get, fileInfo, groupId, options)
   } catch (err) {
-    if (isCurrentRequest?.() !== false) {
+    if (options?.isCurrentRequest?.() !== false) {
       toast.error(extractIpcErrorMessage(err, failureMessage))
     }
     return false

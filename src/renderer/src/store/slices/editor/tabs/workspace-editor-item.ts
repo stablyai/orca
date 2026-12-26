@@ -17,13 +17,17 @@ import {
   sendReusedEditorTabToLayoutOwner,
   type LateEditorTabDraw
 } from './editor-tab-open-through-layout-owner'
+import {
+  findLonePaneSourceGroupId,
+  resolveAutoPlacementGroupId
+} from '../../tabs/lone-pane-split-source'
 
 /** As an edit does: the next server frame must not close what was opened again while it was away. */
 const keepsReopenedTabHere = (state: AppState, tab: Tab, worktreeId: string): boolean =>
   tab.serverEntityId !== undefined && endsPreviewHere(state, worktreeId)
 
 export function openWorkspaceEditorItem(
-  state: AppState,
+  getState: () => AppState,
   fileId: string,
   worktreeId: string,
   label: string,
@@ -33,11 +37,13 @@ export function openWorkspaceEditorItem(
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
   index?: number,
+  placementFixed?: boolean,
   lateDraw?: LateEditorTabDraw
 ): string {
   if (selection === 'focus') {
     noteUserFilePick(fileId)
   }
+  let state = getState()
   // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
@@ -55,7 +61,11 @@ export function openWorkspaceEditorItem(
   }
   const fixedTabId =
     isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : undefined
-  const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
+  // Why: a background open (CLI, phone) promises not to move the desktop, so no automatic placement.
+  const fixedPlacement = placementFixed || selection !== 'focus'
+  const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId, {
+    placementFixed: fixedPlacement
+  })
   if (resolvedGroupId) {
     const existing = state.findTabForEntityInGroup?.(
       worktreeId,
@@ -82,6 +92,14 @@ export function openWorkspaceEditorItem(
       return existing.id
     }
   }
+  // Why: main draws this tab, so createUnifiedTab's automatic placement never runs; split beside a lone pane here.
+  const besideGroupId = fixedPlacement
+    ? null
+    : resolveAutoPlacementGroupId(state, worktreeId, resolvedGroupId, contentType)
+  if (besideGroupId !== null) {
+    state = getState()
+  }
+  const groupId = besideGroupId ?? resolvedGroupId
   const drawHere = (id?: string): Tab | undefined => {
     const file = isEditorTabContentType(contentType)
       ? state.openFiles.find((entry) => entry.id === fileId)
@@ -95,13 +113,14 @@ export function openWorkspaceEditorItem(
       ...(file?.worktreeId === worktreeId
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
-      ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
+      ...(groupId ? { targetGroupId: groupId } : {}),
       ...(selection === 'none' ||
       lateDraw?.isCurrentRequest?.() === false ||
       lateDraw?.staysBehindTyping()
         ? { activate: false }
         : {}),
-      ...(selection === 'background' ? { recordFocus: false } : {})
+      ...(selection === 'background' ? { recordFocus: false } : {}),
+      ...(fixedPlacement || besideGroupId !== null ? { placementFixed: true } : {})
     })
   }
   // Main opens the tab under the window's proposed id and its frame draws it.
@@ -112,7 +131,7 @@ export function openWorkspaceEditorItem(
     worktreeId,
     contentType,
     isPreview: isPreview === true,
-    groupId: resolvedGroupId,
+    groupId,
     selection,
     index,
     lateDraw,
@@ -127,23 +146,31 @@ export function openWorkspaceEditorItem(
 export function getReplaceablePreviewFileId(
   state: AppState,
   worktreeId: string,
-  targetGroupId: string | undefined
+  targetGroupId: string | undefined,
+  contentType?: EditorTabContentType
 ): string | null {
   // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
   if (isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId))) {
     return null
   }
-  return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null
+  return findReplaceablePreviewFile(state, worktreeId, targetGroupId, contentType)?.id ?? null
 }
 
 /** The preview main replaces for a new one, also while another window shows some of the workspace. */
 export function findReplaceablePreviewFile(
   state: AppState,
   worktreeId: string,
-  targetGroupId: string | undefined
+  targetGroupId: string | undefined,
+  contentType?: EditorTabContentType
 ): OpenFile | undefined {
   // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
   if (!areEditorPreviewTabsEnabled(state)) {
+    return undefined
+  }
+  // Why: this open is about to become a new right pane, so it replaces nothing — evicting here
+  // would delete the left pane's OpenFile and leave its tab with nothing behind it.
+  // A diff never splits a lone pane (resolveAutoPlacementGroupId), so it may replace there.
+  if (contentType !== 'diff' && findLonePaneSourceGroupId(state, worktreeId, targetGroupId)) {
     return undefined
   }
   const previewTab = replaceablePreviewTab(

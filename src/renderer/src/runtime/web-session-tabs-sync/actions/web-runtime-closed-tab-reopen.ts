@@ -138,7 +138,9 @@ function reopenOwnBrowserTab(
     activate,
     browserRuntimeEnvironmentId: null,
     sessionProfileId: tab.profileId ?? null,
-    ...(tab.groupId ? { targetGroupId: tab.groupId } : {})
+    ...(tab.groupId ? { targetGroupId: tab.groupId } : {}),
+    // Why: a reopen returns the tab to its pane.
+    placementFixed: true
   })
   afterPendingEntityTabs(worktreeId, created.id, () => {
     const latest = useAppStore.getState()

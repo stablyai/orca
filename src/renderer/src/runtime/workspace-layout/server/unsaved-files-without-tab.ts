@@ -33,7 +33,7 @@ export function createTabsForHiddenUnsavedFiles(
         !editorContentIsReferenced(state, file.id)
       ) {
         openWorkspaceEditorItem(
-          state,
+          getState,
           file.id,
           file.worktreeId,
           file.relativePath,

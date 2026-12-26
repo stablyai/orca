@@ -32,6 +32,7 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+import { applySinglePaneCapVariables } from './single-pane-cap-variables'
 
 export function useDocumentAppearance(): void {
   const {
@@ -78,6 +79,10 @@ export function useDocumentAppearance(): void {
         ? undefined
         : tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
     [registeredBackground]
+  )
+  const singlePaneMaxWidth = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalSinglePaneMaxWidth
   )
 
   useEffect(() => {
@@ -180,4 +185,8 @@ export function useDocumentAppearance(): void {
       rebuildAllTerminalWebglRenderers('code-font-smoothing')
     }
   }, [codeFontSmoothing])
+
+  useEffect(() => {
+    applySinglePaneCapVariables(document.documentElement, singlePaneMaxWidth)
+  }, [singlePaneMaxWidth])
 }

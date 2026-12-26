@@ -28,6 +28,7 @@ import {
   botChatDefaults,
   botOfHome
 } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -150,6 +151,9 @@ export function useTabAgentMenuLaunch({
             { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,
         groupId,
+        // Why: once split, a panel's own + launches in that panel; a lone pane's + still opens beside it.
+        placementFixed:
+          findLonePaneSourceGroupId(useAppStore.getState(), worktreeId, groupId) === null,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
         ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),

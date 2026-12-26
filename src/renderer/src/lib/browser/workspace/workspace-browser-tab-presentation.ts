@@ -1,9 +1,11 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { translate } from '@/i18n/i18n'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { browserCreateFailureCode } from '@/runtime/browser/creation/web-runtime-browser-create-failure-code'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { SEARCH_ENGINE_LABELS } from '#shared/browser/navigation/browser-url'
 import type { WorkspaceBrowserTabIntent } from './workspace-browser-tab-open'
+import type { ClientCreationActionAvailability } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 
 // Differentiate concurrent URL tabs before titles load; omit queries so persisted labels cannot retain credentials/tokens.
 function urlTabTitle(url: string): string | null {
@@ -149,5 +151,16 @@ export function validateTarget(url: string): boolean {
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname
   } catch {
     return false
+  }
+}
+
+export function assertManagedBrowserEnabled(
+  availability: ClientCreationActionAvailability,
+  presentation: { error: string }
+): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
+  if (availability.state !== 'enabled') {
+    const { reason } = availability
+    const error = isMemberRefusalSentence(reason) ? reason : presentation.error
+    throw routeFailure(error, reason, 'browser_unavailable')
   }
 }

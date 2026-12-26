@@ -27,13 +27,13 @@ export type HttpLinkBrowserTabState = Partial<
   createBrowserTab: (
     worktreeId: string,
     url: string,
-    opts: Pick<CreateBrowserTabOptions, 'activate' | 'targetGroupId' | 'split'>
+    opts: Pick<CreateBrowserTabOptions, 'activate' | 'targetGroupId' | 'split' | 'placementFixed'>
   ) => Pick<BrowserWorkspace, 'activePageId'> | undefined
 }
 
 export type HttpLinkBrowserRequestFields = Pick<
   OpenWorkspaceBrowserTabRequest,
-  'targetGroupId' | 'split' | 'focusOnCreate' | 'selectWorktree'
+  'targetGroupId' | 'split' | 'placementFixed' | 'focusOnCreate' | 'selectWorktree'
 >
 
 /** Reuse the visible browser or a neighbor; only a lone occupied group needs a split. */
@@ -68,7 +68,10 @@ export function openLocalHttpLinkTab(
   placement = resolveHttpLinkBrowserPlacement(state, worktreeId),
   activate = !isHttpLinkBackgroundOpen(state)
 ): void {
-  const tab = state.createBrowserTab(worktreeId, url, { activate, ...placement })
+  const tab = state.createBrowserTab(worktreeId, url, {
+    activate,
+    ...(placement ? { ...placement, placementFixed: true } : {})
+  })
   if (!activate) {
     return
   }
@@ -87,7 +90,8 @@ export function prepareRemoteHttpLinkTab(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
   worktreeId: string
 ): HttpLinkBrowserRequestFields {
-  const placement = resolveHttpLinkBrowserPlacement(state, worktreeId)
+  const chosen = resolveHttpLinkBrowserPlacement(state, worktreeId)
+  const placement = chosen && { ...chosen, placementFixed: true }
   if (isHttpLinkBackgroundOpen(state)) {
     return { ...placement, focusOnCreate: false, selectWorktree: false }
   }

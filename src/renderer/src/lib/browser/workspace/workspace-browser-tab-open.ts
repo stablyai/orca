@@ -1,4 +1,3 @@
-import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { returnToLinkSourceOnClose } from '../navigation/browser-link-source-return'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import {
@@ -24,11 +23,11 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
-import type { ClientCreationActionAvailability } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
   clientCreateFailure,
+  assertManagedBrowserEnabled,
   hostUnavailableFailure,
   intentPresentation,
   NOT_WEB_LINK,
@@ -45,11 +44,11 @@ import type {
 import type { AppState } from '@/store/types'
 import type { SearchEngine } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
+import type { TabPlacement, TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type WorkspaceBrowserTabIntent = { kind: 'url' } | { kind: 'search'; engine: SearchEngine }
 
-export type OpenWorkspaceBrowserTabRequest = {
+export type OpenWorkspaceBrowserTabRequest = TabPlacement & {
   workspaceId: string
   linkContext?: BrowserLinkOpenContext
   onLinkOutcome?: (outcome: BrowserOpenOutcome) => void
@@ -102,23 +101,13 @@ async function createClientBrowserTab(
       ...resolveNewBrowserTabProfile(state, request.workspaceId, hostId),
       targetGroupId: request.targetGroupId,
       ...(request.split ? { split: request.split } : {}),
+      placementFixed: request.placementFixed,
       ...(request.afterTabId ? { afterTabId: request.afterTabId } : {}),
       title: presentation.title
     })
     return created.activePageId ?? null
   } catch (error) {
     throw clientCreateFailure(presentation.error, error)
-  }
-}
-
-function assertManagedBrowserEnabled(
-  availability: ClientCreationActionAvailability,
-  presentation: { error: string }
-): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
-  if (availability.state !== 'enabled') {
-    const { reason } = availability
-    const error = isMemberRefusalSentence(reason) ? reason : presentation.error
-    throw routeFailure(error, reason, 'browser_unavailable')
   }
 }
 
