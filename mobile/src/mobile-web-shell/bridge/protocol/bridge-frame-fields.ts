@@ -59,9 +59,13 @@ export const BRIDGE_CONNECTOR_RETURN_GRANT = 'connectorReturn'
 // This shell accepts chat composer dismiss-zone bounds for native interactive keyboard dismissal.
 export const BRIDGE_CHAT_DISMISS_ZONE_GRANT = 'chatDismissZone'
 
+// The shell can share a ZIP through the host's terminal artifact grant.
+export const BRIDGE_ARTIFACT_ZIP_SHARE_GRANT = 'artifactZipShare'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
+  BRIDGE_ARTIFACT_ZIP_SHARE_GRANT,
   BRIDGE_RPC_ENVELOPE_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT,

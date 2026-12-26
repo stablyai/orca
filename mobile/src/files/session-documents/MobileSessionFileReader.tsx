@@ -69,11 +69,11 @@ function FileReaderDocument({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const sharePath = doc?.status === 'error' ? doc.sharePath : undefined
   const share = useMobileFilePreviewShare(
     documentId ?? null,
-    worktreeId,
-    title,
-    doc?.status === 'error' ? (doc.sharePath ?? '') : ''
+    worktreeId && sharePath ? { source: 'worktree', worktreeId, relativePath: sharePath } : null,
+    title
   )
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('session.useDiffComments.notesCopied', 'Notes copied')

@@ -18,15 +18,24 @@ export function useMobileFileExplorerShare(
   const [failure, setFailure] = useState<{ message: string; retryable: boolean } | null>(null)
   const pending = useRef<{ cancel: () => void } | null>(null)
 
-  const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown?: () => void) => {
+  const share = (
+    node:
+      | Pick<TreeNode, 'name' | 'relativePath'>
+      | { name: string; absolutePath: string; grantId: string },
+    onShown?: () => void
+  ) => {
     if (!sharer || !worktreeId || pending.current) {
       return
     }
     const attempt = { cancel: sharer.cancel }
     pending.current = attempt
     setFailure(null)
-    setSharing(node.relativePath)
-    void sharer.share({ worktreeId, relativePath: node.relativePath }).then(
+    const file =
+      'absolutePath' in node
+        ? { worktreeId, absolutePath: node.absolutePath, grantId: node.grantId }
+        : { worktreeId, relativePath: node.relativePath }
+    setSharing('absolutePath' in node ? node.absolutePath : node.relativePath)
+    void sharer.share(file).then(
       () => {
         if (pending.current === attempt) {
           pending.current = null
@@ -73,5 +82,7 @@ export function useMobileFileExplorerShare(
     [cancel, scope, worktreeId]
   )
 
-  return sharer && worktreeId ? { sharing, failure, share, cancel } : null
+  return sharer && worktreeId
+    ? { sharing, failure, share, cancel, canShareArtifactZips: sharer.canShareArtifactZips }
+    : null
 }

@@ -265,7 +265,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       : (previewParams?.relativePath ?? '')
   const title = previewParams?.name ?? displayNameFromPreviewPath(displayPath)
   const worktreeId = previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined
-  const share = useMobileFilePreviewShare(previewSourceKey, worktreeId, title, displayPath)
+  const share = useMobileFilePreviewShare(previewSourceKey, previewSource, title)
   const worktreeLabel = getWorktreeLabel(
     previewParams?.worktreeName,
     previewParams?.worktreeId ?? '',

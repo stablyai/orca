@@ -1,3 +1,4 @@
+import { BRIDGE_ARTIFACT_ZIP_SHARE_GRANT } from '../protocol/bridge-frame-fields'
 import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
@@ -72,6 +73,7 @@ export type NativeVerbs = {
   canOpenDocuments: boolean
   openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
   cancelDocument: () => Promise<void>
+  canShareArtifactZips: boolean
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
@@ -218,6 +220,7 @@ export function useNativeVerbs(): NativeVerbs {
       cancelDocument: async () => {
         await call('native.document.view', { action: 'cancel' }, documentViewResultSchema)
       },
+      canShareArtifactZips: has('native.file.share') && has(BRIDGE_ARTIFACT_ZIP_SHARE_GRANT),
       canShareFiles: has('native.file.share'),
       shareFile: async (params) => {
         await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)

@@ -18,11 +18,11 @@ export function useFileSharer(): FileSharer | null {
       return null
     }
     return {
-      share: async ({ worktreeId, relativePath }) => {
+      canShareArtifactZips: verbs.canShareArtifactZips,
+      share: async (file) => {
         try {
           await verbs.shareFile({
-            worktreeId,
-            relativePath,
+            ...file,
             ...(executionHost ? { executionHost } : {})
           })
         } catch (error) {
