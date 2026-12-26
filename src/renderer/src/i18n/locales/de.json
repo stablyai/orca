@@ -24871,14 +24871,14 @@
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
         "confirmReset": "Für {{account}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
-        "sharedAccount": "Aktuell geteiltes Konto",
+        "sharedAccount": "Aktuelles geteiltes Konto",
         "outcome": {
           "reset": "Die Codex-Limits wurden zurückgesetzt.",
           "nothingToReset": "Derzeit gibt es nichts zurückzusetzen.",
           "noCredit": "Für dieses Konto ist kein Codex-Credit zum Zurücksetzen mehr übrig.",
           "alreadyRedeemed": "Dieser Credit zum Zurücksetzen wurde bereits verwendet."
         },
-        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "noQuota": "Für dieses Konto sind keine Kontingentdaten verfügbar.",
         "claudeAccount": "Claude-Konto",
         "googleAccount": "Gespeichertes Google-Konto",
         "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
@@ -25414,7 +25414,7 @@
         "statusCanContinueNowAutoScheduled": "{{agent}} kann jetzt fortfahren. Die automatische Fortsetzung ist geplant. Öffne zum Abbrechen „Weitere Aktionen“.",
         "statusAccountOutOfQuotaAuto": "Das Kontingent für {{account}} ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Das Kontingent für dieses Konto ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
-        "continueAutomatically": "Automatisch fortfahren",
+        "continueAutomatically": "Automatisch fortsetzen",
         "switchingAutomatically": "Konten werden automatisch gewechselt",
         "continuesAt": "Fortsetzung: {{time}}",
         "switchAccountsAutomatically": "Konten automatisch wechseln",
@@ -25422,9 +25422,9 @@
         "resumeOnResetAt": "Bei Zurücksetzung der Nutzung fortsetzen ({{time}})"
       },
       "usageLimitAutoContinue": {
-        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Erneut versuchen.",
+        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Versuche es erneut.",
         "scheduled": "Automatische Fortsetzung dieses Chats durch Orca: {{time}}.",
-        "resumeFailed": "Automatisches Fortfahren konnte nicht wieder aktiviert werden. Erneut versuchen."
+        "resumeFailed": "Das automatische Fortsetzen konnte nicht wieder aktiviert werden. Versuche es erneut."
       },
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
