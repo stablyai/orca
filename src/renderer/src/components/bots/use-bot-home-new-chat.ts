@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab, refreshBotHost } from '@/lib/bot-catalog'
+import { openBotHomeTab, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -36,13 +36,23 @@ async function focusReplacementHome(
   }
   // Stopping the final watcher also makes moved() true. Capture navigation before cleanup.
   let superseded = false
-  const opened = await openBotChatTab(bot, nextSessionId, {
-    ...intent,
-    stop: () => {
-      superseded = intent.moved()
-      intent.stop()
+  const opened = await openBotChatTab(
+    bot,
+    nextSessionId,
+    {
+      ...intent,
+      stop: () => {
+        superseded = intent.moved()
+        intent.stop()
+      }
+    },
+    undefined,
+    {
+      onSuperseded: () => {
+        superseded = true
+      }
     }
-  })
+  )
   return opened || superseded || intent.linkOpened()
 }
 
@@ -60,7 +70,17 @@ async function resetHome(
     return !sessionId || (await focusReplacementHome(bot, sessionId, intent))
   } catch (error) {
     if (!resetCommitted) {
-      await refreshBotHost(bot.hostId).catch(() => undefined)
+      // Handover can fail after the host has persisted the new Home. Reconcile the catalog
+      // without claiming that a changed ID proves this particular reset succeeded.
+      try {
+        await refreshBotHost(bot.hostId)
+        const current = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
+        if (current?.chatSessionId && current.chatSessionId !== bot.chatSessionId) {
+          await focusReplacementHome(bot, current.chatSessionId, intent)
+        }
+      } catch (recoveryError) {
+        console.error('[bots] failed to reconcile the current Home Chat:', recoveryError)
+      }
     }
     console.error('[bots] failed to start a new Home Chat via /new-chat:', error)
     return false
