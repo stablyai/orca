@@ -1,0 +1,290 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { accountMoveSchedule } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-cache'
+import { switchFreeIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { applyAutomaticAccountSwitchSettingsUpdate } from '../../persistence/applying-settings/automatic-account-switch-settings-update'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
+import { settingsChangedPayload, windowSettings } from '../../ipc/settings/shared-settings-handlers'
+import {
+  captureSpawn,
+  setup
+} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-target-account.test-fixture'
+import { checkClaudeTarget } from '../../claude/structured/launch/claude-launch-account'
+import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
+import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
+import { ClaudeAccountService } from '../service'
+import type * as ClaudeAccountFolder from '../sign-in/claude-account-folder'
+import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
+import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
+
+vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readKeychainPassword: async () => null,
+  execSecurityCommand: async () => {
+    throw Object.assign(new Error('not found'), { code: 44 })
+  }
+}))
+
+const hooks = vi.hoisted((): { duringSignInRead: (() => void) | undefined } => ({
+  duringSignInRead: undefined
+}))
+vi.mock('../sign-in/claude-account-folder', async (importOriginal) => {
+  const original = await importOriginal<typeof ClaudeAccountFolder>()
+  return {
+    ...original,
+    readClaudeFolderLoginAsync: async (stateFile: string) => {
+      const login = await original.readClaudeFolderLoginAsync(stateFile)
+      if (stateFile.includes('.reauth-')) {
+        hooks.duringSignInRead?.()
+      }
+      return login
+    }
+  }
+})
+
+const cleanups: (() => unknown)[] = []
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) {
+    if (/^(ANTHROPIC|CLAUDE)/i.test(key)) {
+      vi.stubEnv(key, undefined)
+    }
+  }
+})
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup()
+  }
+  vi.unstubAllEnvs()
+})
+
+const writeLogin = (home: string, emailAddress: string, accountUuid?: string, org?: string) => {
+  const file = claudeStateFile(home)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(
+    file,
+    JSON.stringify({ oauthAccount: { emailAddress, accountUuid, organizationUuid: org } })
+  )
+  writeFileSync(
+    join(home, '.credentials.json'),
+    JSON.stringify({ claudeAiOauth: { accessToken: `token-${accountUuid}` } })
+  )
+}
+
+async function namedStart() {
+  const rig = await setup()
+  cleanups.push(rig.dispose)
+  return { ...rig, home: rig.accounts.homeB.path, user: () => rig.accounts.savedAccount('b') }
+}
+const refused = { reason: 'claudeAccountFolderMissing' }
+
+it('learns the user on a named start and then follows that user, not the email', async () => {
+  const { resolve, input, home, user } = await namedStart()
+  writeLogin(home, 'renamed@example.test', 'user-b', 'org-b')
+  await expect(resolve(input)).rejects.toMatchObject(refused)
+  expect(user()?.claudeUser).toBeUndefined()
+
+  writeLogin(home, 'b@example.test', 'user-b', 'org-b')
+  await Promise.all([resolve(input), resolve(input)])
+  expect(user()?.claudeUser).toEqual({ id: 'user-b', organizationUuid: 'org-b' })
+
+  writeLogin(home, 'renamed@example.test', 'user-b', 'org-b')
+  const spawn = await captureSpawn(resolve, input)
+  await expect(spawn.beforeSpawn!(spawn.cwd, spawn.env!)).resolves.toBeUndefined()
+
+  for (const [id, org] of [
+    ['user-other', 'org-b'],
+    ['user-b', 'org-other']
+  ]) {
+    writeLogin(home, 'b@example.test', id, org)
+    await expect(resolve(input)).rejects.toMatchObject(refused)
+  }
+})
+
+it('keeps the email comparison while either side lacks an ID', async () => {
+  const { resolve, input, home, user } = await namedStart()
+  writeLogin(home, 'b@example.test', 'user-b')
+  await resolve(input)
+  expect(user()?.claudeUser).toBeUndefined()
+
+  writeLogin(home, 'b@example.test', 'user-b', 'org-b')
+  await resolve(input)
+  writeLogin(home, 'b@example.test', 'user-b')
+  await resolve(input)
+  writeLogin(home, 'b@example.test', undefined, 'org-b')
+  await resolve(input)
+  writeLogin(home, 'renamed@example.test', 'user-b')
+  await expect(resolve(input)).rejects.toMatchObject(refused)
+
+  const live = { email: 'b@example.test', organizationUuid: 'org-b', organizationName: null }
+  const claudeUser = { id: 'user-b', organizationUuid: 'org-b' }
+  expect(isSameClaudeLogin({ ...live, claudeUser }, { ...live, organizationUuid: null })).toBe(true)
+})
+
+it('learns nothing when the start, account or selection changed after the login was read', async () => {
+  const { accounts, resolve, input, home, user } = await namedStart()
+  writeLogin(home, 'b@example.test', 'user-b', 'org-b')
+  const spawn = await captureSpawn(resolve, {
+    ...input,
+    targetAccount: { accountId: 'b', current: () => true }
+  })
+  expect(user()?.claudeUser?.id).toBe('user-b')
+  // Runs `change` at the last fence of a recheck, after its login read.
+  const recheck = (change: () => boolean) => {
+    accounts.forgetUser('b')
+    let fences = 0
+    const target = { accountId: 'b', current: () => ++fences < 2 || change() }
+    return checkClaudeTarget(target, getClaudeProfileRouter(), spawn.accountRecipe!)
+  }
+  await expect(recheck(() => false)).rejects.toBeDefined()
+  expect(user()?.claudeUser).toBeUndefined()
+  await recheck(() => {
+    accounts.select('b')
+    return true
+  })
+  expect(user()?.claudeUser).toBeUndefined()
+  await recheck(() => {
+    accounts.forgetUser('b')
+    return true
+  })
+  expect(user()?.claudeUser).toBeUndefined()
+  await recheck(() => true)
+  expect(user()?.claudeUser?.id).toBe('user-b')
+})
+
+function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
+  const root = mkdtempSync(join(tmpdir(), 'claude-account-user-'))
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const home = (id: string) => join(root, 'claude-profiles', id, 'home')
+  const base = { authMethod: 'subscription-oauth', managedAuthRuntime: 'host' } as const
+  let settings: GlobalSettings = {
+    ...getDefaultSettings('/tmp'),
+    claudeManagedAccounts: rows.map((row, index) => ({
+      ...base,
+      id: String(index),
+      email: 'a@example.test',
+      managedAuthPath: home(String(index)),
+      organizationUuid: 'org-a',
+      organizationName: null,
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1,
+      ...row
+    }))
+  }
+  const updateSettings = vi.fn((patch: Partial<GlobalSettings>) => {
+    applyAutomaticAccountSwitchSettingsUpdate(settings, patch, patch)
+    settings = { ...settings, ...patch }
+  })
+  const getSettings = () => settings
+  const login = vi.fn(async (_args: string[], _folder: ClaudeCommandConfig) => '')
+  const service = new ClaudeAccountService(
+    { getSettings, updateSettings },
+    {
+      evictInactiveClaudeCache: vi.fn(),
+      refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+    },
+    {
+      router: new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} }),
+      syncForCurrentSelection: vi.fn(async () => {}),
+      publishAll: vi.fn(async () => {}),
+      prepareAccountFolder: vi.fn(async (id: string) => {
+        mkdirSync(home(id), { recursive: true })
+        return { configDir: home(id), readPath: home(id) }
+      }),
+      removeAccountFolder: vi.fn(async () => {}),
+      getRuntimeConfigDir: () => join(root, '.claude')
+    },
+    login
+  )
+  return {
+    service,
+    home,
+    updateSettings,
+    settings: getSettings,
+    signInAs: (email: string, id: string) =>
+      login.mockImplementationOnce(async (_args, folder) => {
+        writeLogin(folder.windowsPath, email, id, 'org-a')
+        return ''
+      })
+  }
+}
+const known = { claudeUser: { id: 'user-secret', organizationUuid: 'org-a' } }
+
+it('writes nothing on listing and never hands the user ID to a list or a window', () => {
+  const { service, home, updateSettings, settings } = savedAccounts([{}, known])
+  writeLogin(home('0'), 'a@example.test', 'user-secret', 'org-a')
+  writeLogin(home('1'), 'a@example.test', 'user-other-secret', 'org-a')
+  const listed = service.listAccounts()
+  expect(listed.accounts.map((account) => Boolean(account.mismatchedLogin))).toEqual([false, true])
+  expect(updateSettings).not.toHaveBeenCalled()
+
+  const { claudeManagedAccounts } = settings()
+  expect(claudeManagedAccounts[1]?.claudeUser?.id).toBe('user-secret')
+  const sent = [
+    listed,
+    windowSettings(settings()),
+    settingsChangedPayload({ claudeManagedAccounts }, settings())
+  ]
+  expect(JSON.stringify(sent)).toContain('a@example.test')
+  expect(JSON.stringify(sent)).not.toContain('secret')
+})
+
+it('lists a renamed user under the new email unless another account already has it', () => {
+  const alone = savedAccounts([known])
+  alone.updateSettings({ accountCooldowns: { claude: { 'v1:m:0:all': 50000 } } })
+  const hold = switchTargetHold('claude', alone.settings, () => null)
+  const cut = { turnItemId: 'turn', resetsAt: 60000 }
+  const move = {
+    cut: switchFreeIdentity(cut),
+    to: { variable: 'CLAUDE_CONFIG_DIR' as const, path: alone.home('0') },
+    at: 9000,
+    targetHold: (now: number) => hold('0', undefined, now)
+  }
+  const deadline = () => accountMoveSchedule(move, cut, 10000).cut.resetsAt
+  expect(deadline()).toBe(50000)
+  writeLogin(alone.home('0'), 'new@example.test', 'user-secret', 'org-a')
+  expect(alone.service.listAccounts().accounts[0]).toMatchObject({ email: 'new@example.test' })
+  expect(deadline()).toBe(50000)
+  expect(alone.settings().claudeManagedAccounts[0]).toMatchObject({
+    email: 'new@example.test',
+    ...known
+  })
+
+  const twice = savedAccounts([known, { ...known, email: 'new@example.test' }])
+  writeLogin(twice.home('0'), 'new@example.test', 'user-secret', 'org-a')
+  writeLogin(twice.home('1'), 'new@example.test', 'user-secret', 'org-a')
+  const flags = twice.service.listAccounts().accounts.map((account) => account.needsSignIn)
+  expect(flags).toEqual([true, undefined])
+})
+
+it('saves the user on sign-in and compares it when signing in again', async () => {
+  const { service, settings, signInAs } = savedAccounts([{}])
+  const row = () => settings().claudeManagedAccounts.find((account) => account.id === '0')
+  signInAs('a@example.test', 'user-a')
+  await service.reauthenticateAccount('0')
+  expect(row()?.claudeUser).toEqual({ id: 'user-a', organizationUuid: 'org-a' })
+  signInAs('new@example.test', 'user-a')
+  await service.reauthenticateAccount('0')
+  expect(row()?.email).toBe('new@example.test')
+  signInAs('new@example.test', 'user-other')
+  await expect(service.reauthenticateAccount('0')).rejects.toThrow()
+  expect(row()?.claudeUser?.id).toBe('user-a')
+})
+
+it('checks a sign-in against a user learned while its login was being read', async () => {
+  const { service, settings, signInAs, updateSettings } = savedAccounts([{}])
+  signInAs('a@example.test', 'user-other')
+  hooks.duringSignInRead = () =>
+    updateSettings({
+      claudeManagedAccounts: settings().claudeManagedAccounts.map((row) => ({ ...row, ...known }))
+    })
+  cleanups.push(() => (hooks.duringSignInRead = undefined))
+  await expect(service.reauthenticateAccount('0')).rejects.toThrow()
+  expect(settings().claudeManagedAccounts[0]).toMatchObject(known)
+})
