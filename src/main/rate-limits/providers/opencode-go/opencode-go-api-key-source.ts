@@ -75,7 +75,7 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
   const content = environment.OPENCODE_AUTH_CONTENT
   if (content) {
     try {
-      const parsed = parseJsonWithoutByteOrderMark(content)
+      const parsed: unknown = JSON.parse(content)
       return {
         configured: true,
         key: isPlainRecord(parsed)
