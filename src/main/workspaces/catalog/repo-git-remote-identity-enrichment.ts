@@ -89,7 +89,9 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
   // Missing identities permit access; retain resolved identities when probes find nothing.
   return (
     !!probed &&
-    (probed.canonicalKey !== existing.canonicalKey || probed.webOrigin !== existing.webOrigin)
+    (probed.canonicalKey !== existing.canonicalKey ||
+      probed.webOrigin !== existing.webOrigin ||
+      probed.remoteName !== existing.remoteName)
   )
 }
 

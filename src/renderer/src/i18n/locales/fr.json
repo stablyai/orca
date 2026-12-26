@@ -6544,15 +6544,15 @@
             "sessionUnavailable": "Orca n'a pas pu se rattacher à la session de terminal de ce volet sur l'hôte. Ouvrez un nouveau terminal pour continuer.",
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
-            "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "retryUnavailable": "La reconnexion n'a pas encore abouti. Réessayez sous peu.",
             "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
-            "retryStillHeld": "Toujours en attente. Quittez puis rouvrez Orca.",
+            "retryStillHeld": "Toujours retenu. Quittez puis rouvrez Orca.",
             "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
             "sourceRestoring": "Reconnexion de ce terminal - sa sortie est en cours de rétablissement. La session est toujours en cours.",
-            "remoteTerminalClosed": "Le terminal distant était fermé.",
+            "remoteTerminalClosed": "Le terminal distant a été fermé.",
             "ptyAllocationLimit": "Votre système ne peut plus allouer de périphériques pty. Fermez quelques terminaux inutilisés, dans Orca ou dans un autre programme, puis réessayez.",
             "terminalProcessLimit": "Votre système ne peut pas démarrer un autre processus de terminal. Fermez les terminaux inutilisés ou quittez les processus inutiles, puis réessayez.",
             "hostTerminalCap": "L'hôte exécute déjà autant de terminaux qu'Orca le permet. Fermez un terminal dont vous n'avez plus besoin, puis réessayez.",
@@ -9017,11 +9017,7 @@
           "55f75628c0": "Les dossiers de projets sur le disque ne sont pas supprimés.",
           "removeContainedProjects_one": "Retirer {{count}} projet du groupe",
           "removeContainedProjects_other": "Retirer {{count}} projets du groupe",
-          "removeContainedProjects_many": "Retirer {{count}} projets du groupe",
-          "deleteGroupDescription": "Supprimer <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} de plus",
-          "moreProjects_other": "+{{count}} de plus",
-          "moreProjects_many": "+{{count}} de plus"
+          "removeContainedProjects_many": "Retirer {{count}} projets du groupe"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Annuler",
@@ -17972,9 +17968,15 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} lignes ajoutées, {{value1}} lignes supprimées",
                       "8a9b97b666": "{{value0}} lignes ajoutées",
                       "52c366d88d": "{{value0}} lignes supprimées",
+                      "additions_one": "{{count}} ajout",
+                      "additions_other": "{{count}} ajouts",
+                      "additions_many": "{{count}} ajouts",
+                      "deletions_one": "{{count}} suppression",
+                      "deletions_other": "{{count}} suppressions",
+                      "deletions_many": "{{count}} suppressions",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — code de test : {{value1}} lignes ajoutées, {{value2}} lignes supprimées",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Hors tests",
@@ -31293,7 +31295,10 @@
       "openSome": "Ouvrir {{n}}",
       "open": "Ouvrir",
       "later": "Plus tard",
-      "hide": "Ne plus afficher"
+      "hide": "Ne plus afficher",
+      "handedOver_one": "{{count}} modification se trouve désormais dans son propre espace de travail sur l’hôte WSL. Si vous ne l’y voyez pas, redémarrez Orca.",
+      "handedOver_many": "{{count}} de modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca.",
+      "handedOver_other": "{{count}} modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca."
     },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",
@@ -31319,6 +31324,17 @@
       "changeSettingToo": "Modifier « Emplacement des worktrees » ne suffit pas à lui seul : ses autres dossiers ci-dessus sont aussi hors de {{distro}}.",
       "changeSetting": "Dans les paramètres du projet, définissez « Emplacement des worktrees » sur un dossier dans {{distro}}, ou videz-le. Puis revérifiez.",
       "openSettings": "Ouvrir les paramètres du projet"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Certains onglets et modifications non enregistrées restent sur cet ordinateur. Ils reviendront quand ce dossier sera disponible.",
+      "folderMissing": "Certains onglets restent sur cet ordinateur. Ils reviendront quand ce dossier sera disponible.",
+      "hostOutdated": "Certains onglets restent sur cet ordinateur jusqu'à la mise à jour de l'hôte {{distro}}.",
+      "notTaken": "Certains onglets restent sur cet ordinateur.",
+      "textAtNextStart": "Les modifications non enregistrées de cet espace de travail s'ouvriront au prochain démarrage d'Orca.",
+      "outputKept": "Ses onglets de terminal s'ouvrent avec un nouveau shell. Leur sortie précédente reste sur cet ordinateur.",
+      "chatsKept": "Ses chats se trouvent dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "close": "Fermer",
+      "hostHasTabs": "Certains onglets restent sur cet ordinateur, car cet espace de travail a ses propres onglets. Pour récupérer ses onglets de terminal et de navigateur, fermez tous les onglets ici et redémarrez Orca."
     }
   },
   "automations": {
