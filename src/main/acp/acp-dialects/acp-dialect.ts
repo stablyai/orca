@@ -5,6 +5,7 @@ import type {
   AgentSessionContextUsed
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
@@ -362,6 +363,11 @@ export type AcpDialect = AcpDialectBase & {
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
+  /** Asked once on the same connection when a usage limit names no reset. */
+  usageLimitReset?: {
+    method: string
+    read(reply: unknown, now: number): AgentSessionUsageLimit | ResetContinueNoResetReason
+  }
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined

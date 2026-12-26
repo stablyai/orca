@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
 import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { grokBillingReset, isGrokBalanceExhausted } from './grok-usage-limit'
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
@@ -52,6 +53,9 @@ const hookDeniedSchema = lazyZodSchema(() =>
     cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
   })
 )
+// The notices carry no code, so a spent balance's stop is read from its words.
+const failedStop = (stopReason: string, words: string | null | undefined): string =>
+  stopReason === 'error' && isGrokBalanceExhausted(words) ? 'rate_limit' : stopReason
 const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
@@ -104,7 +108,7 @@ function completionEnd(
   const detail = failureDetail(completion.stop_reason, completion.agent_result)
   const blocked = hookBlock(meta)
   return {
-    stopReason: completion.stop_reason,
+    stopReason: failedStop(completion.stop_reason, completion.agent_result),
     durationMs: completion.elapsed_ms,
     ...(detail ? { failureDetail: detail } : {}),
     ...(blocked ? { hookBlock: blocked } : {})
@@ -155,7 +159,7 @@ function notification(
           disposition: 'map',
           turn: parsed.data.promptId,
           failure: {
-            stopReason: parsed.data.stopReason,
+            stopReason: failedStop(parsed.data.stopReason, parsed.data.agentResult),
             ...(detail ? { failureDetail: detail } : {})
           }
         }
@@ -306,6 +310,12 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   compactionUsageIsStale: true,
   promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
   promptFailure: (error) =>
-    error.code === RATE_LIMITED_ERROR_CODE ? { stopReason: 'rate_limit' } : undefined,
+    error.code === RATE_LIMITED_ERROR_CODE ||
+    isGrokBalanceExhausted(
+      promptErrorDataSchema.safeParse(error.data).data?.message ?? error.message
+    )
+      ? { stopReason: 'rate_limit' }
+      : undefined,
+  usageLimitReset: { method: '_x.ai/billing', read: grokBillingReset },
   failedTurnText: () => 'Grok ended this turn with an error.'
 }

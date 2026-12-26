@@ -1,6 +1,9 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -115,6 +118,14 @@ export class AcpStructuredLane {
   get openTurnId(): string | null {
     return this.assembler.openTurnId
   }
+
+  turnItemId = (turn: string): string =>
+    agentJournalItemKey(
+      this.requestIdentity.turn({
+        namespace: this.deps.providerSessionId,
+        key: { source: 'provider', value: turn }
+      })
+    )
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
   adoptTurn(turn: string, userItemId: string, at: number): void {

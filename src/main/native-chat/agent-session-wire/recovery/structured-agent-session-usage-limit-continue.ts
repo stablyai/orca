@@ -275,11 +275,17 @@ export class StructuredAgentSessionUsageLimitContinue {
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
 
-  awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
-    this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
+  awaitLimitSwitch = async (
+    id: string,
+    turnItemId: string
+  ): Promise<AccountSwitchVerdict | null> => {
+    await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
+    return this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? null
+  }
 
-  disposition = (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
-    readUsageLimitCutDispositionForController(
+  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+    await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
+    return readUsageLimitCutDispositionForController(
       id,
       turnItemId,
       this.deps,
@@ -288,6 +294,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.attempts,
       this.enabled
     )
+  }
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&

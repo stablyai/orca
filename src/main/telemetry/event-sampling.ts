@@ -149,7 +149,7 @@ export function telemetryEventSampleRate(
     return 0.001
   }
   if (TENTH_SAMPLED_EVENTS.has(name)) {
-    return 0.1
+    return name === 'native_chat_reset_continue' && props.result === 'no_reset' ? 1 : 0.1
   }
   if (name === 'codex_trust_grant') {
     // A retry deferred to an earlier cached result or a pending backfill; real errors keep their own reasons.

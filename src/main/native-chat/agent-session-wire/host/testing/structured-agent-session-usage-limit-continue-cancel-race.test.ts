@@ -1,5 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
+  usageLimitStopWithdrawal
+} from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   HOST_TEST_NOW as NOW,
@@ -127,4 +132,67 @@ it('still continues by the person when cancel lands first and the sweep races th
   expect(await continuations()).toEqual(['client'])
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['client'])
+})
+
+it('sends nothing when Stop recorded reset 0 before the reset time filled in, or a new message arrived meanwhile', async () => {
+  let clock = NOW
+  rig = await createQueuedMessageTestRig({
+    now: () => clock,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+  })
+  const current = rig
+  const { host, store } = current
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  const fillReset = (name: string, turnItemId: string) =>
+    journal.appendItem(
+      { provider: 'orca', clientMessageId: `${name}-limit` },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId } }
+    )
+
+  // 1. Stop with reset 0 before billing fills in RESET -> never sends.
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: null, name: 'stop-zero' })
+  const firstCut = (await journal.reads.usageLimitCut())!
+  const withdrawal = usageLimitStopWithdrawal(firstCut)
+  expect(withdrawal).toEqual({ turnItemId: firstCut.turnItemId, resetsAt: 0 })
+  await store.cancelUsageLimitContinue(SESSION, withdrawal!)
+  await fillReset('stop-zero', firstCut.turnItemId)
+  clock = RESET + 20_000
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
+  expect(await host.usageLimitContinue.disposition(SESSION, firstCut.turnItemId)).toBe('ended')
+  await host.usageLimitContinue.tick()
+  expect(await journal.reads.pendingSubmissions()).toEqual([])
+
+  // 2. A newer user message arrives before late billing fills in RESET -> no automatic send.
+  clock = NOW
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: null, name: 'new-msg' })
+  const secondCut = (await journal.reads.usageLimitCut())!
+  const body = hostTestMessage('follow up during billing')
+  const fields = { body: agentSessionMessagePayload(body) }
+  await host.send(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(fields, 'agentSession.send', hostTestOperationId()),
+    ...fields,
+    body,
+    userSend: true
+  })
+  await fillReset('new-msg', secondCut.turnItemId)
+  clock = RESET + 20_000
+  await host.usageLimitContinue.tick()
+  const origins = (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
+  expect(origins).toEqual(['client'])
 })

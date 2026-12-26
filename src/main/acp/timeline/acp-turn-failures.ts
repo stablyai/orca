@@ -36,6 +36,8 @@ export class AcpTurnFailures {
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
+  onUnknownReset?: (turn: string) => void
+  onDispose?: () => void
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
   private lost?: Error
@@ -176,7 +178,11 @@ export class AcpTurnFailures {
   }
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
-    const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
+    const previous = this.rows.peek(turn)
+    const evidence = mergeAcpTurnFailureEvidence(previous, report)
+    if (evidence.usageLimited && !previous?.usageLimited && !evidence.usageLimit?.resetsAt) {
+      this.onUnknownReset?.(turn)
+    }
     return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
   }
 

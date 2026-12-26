@@ -30,6 +30,7 @@ export type AcpStructuredChild = Pick<
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
+  | 'resetRead'
   | 'journalClosed'
   | 'historyCatchUp'
   | 'resumeCursor'

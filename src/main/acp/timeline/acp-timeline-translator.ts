@@ -97,6 +97,7 @@ export class AcpTimelineTranslator {
 
   dispose(): void {
     this.failures.provisional.dispose()
+    this.failures.onDispose?.()
     this.prompts.dispose()
     this.ownership.dispose()
     this.children.dispose()
@@ -262,7 +263,12 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      if (!this.prompts.awaitsReply(turn, end)) {
+      const ended =
+        operation.settled(turn) ||
+        (this.started.has(turn) && this.activeTurn !== turn && this.prompts.current?.turn !== turn)
+      if (ended) {
+        events.push(...this.failures.ended(turn, { ...end, at }))
+      } else if (!this.prompts.awaitsReply(turn, end)) {
         events.push(...this.endTurn(turn, { ...end, at }))
       }
       return events

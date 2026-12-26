@@ -217,24 +217,44 @@ export const NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS = [
   'send_refused',
   'not_eligible'
 ] as const
+export const NATIVE_CHAT_RESET_CONTINUE_NO_RESET_REASONS = [
+  'billing_failed',
+  'not_full',
+  'no_period'
+] as const
 export const NATIVE_CHAT_RESET_CONTINUE_BUCKETS = ['<1m', '1-3m', '3-10m', '>10m'] as const
 export type ResetContinueHeldReason = (typeof NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS)[number]
+export type ResetContinueNoResetReason =
+  (typeof NATIVE_CHAT_RESET_CONTINUE_NO_RESET_REASONS)[number]
 export type ResetContinueBucket = (typeof NATIVE_CHAT_RESET_CONTINUE_BUCKETS)[number]
+
+const ALL_REASONS = [
+  ...NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS,
+  ...NATIVE_CHAT_RESET_CONTINUE_NO_RESET_REASONS
+] as const
+const isNoReset = (reason: string | undefined) =>
+  NATIVE_CHAT_RESET_CONTINUE_NO_RESET_REASONS.some((k) => k === reason)
 
 export const nativeChatResetContinueSchema = lazyZodSchema(() =>
   z
     .object({
       provider: z.enum([...NATIVE_CHAT_AGENTS, 'other']),
-      bot: z.boolean(),
-      result: z.enum(['sent', 'held', 'ended']),
-      reason: z.enum(NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS).optional(),
-      bucket: z.enum(NATIVE_CHAT_RESET_CONTINUE_BUCKETS).optional()
+      bot: z.boolean().optional(),
+      result: z.enum(['sent', 'held', 'ended', 'no_reset']),
+      reason: z.enum(ALL_REASONS).optional(),
+      bucket: z.enum(NATIVE_CHAT_RESET_CONTINUE_BUCKETS).optional(),
+      prompt_open: z.boolean().optional()
     })
     .strict()
     .refine(
-      ({ result: r, reason, bucket }) =>
-        (r === 'sent' ? Boolean(bucket) : !bucket) && (r === 'held' ? Boolean(reason) : !reason),
-      { message: 'reason and bucket must match result' }
+      ({ result: r, bot, reason, bucket, prompt_open }) =>
+        (r === 'sent' ? Boolean(bucket) : !bucket) &&
+        (r === 'no_reset'
+          ? bot === undefined && prompt_open !== undefined && isNoReset(reason)
+          : bot !== undefined &&
+            prompt_open === undefined &&
+            (r === 'held' ? reason !== undefined && !isNoReset(reason) : !reason)),
+      { message: 'reason, bucket, bot and prompt_open must match result' }
     )
 )
 
