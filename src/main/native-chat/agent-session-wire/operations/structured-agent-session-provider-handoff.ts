@@ -313,7 +313,11 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   })
   const excerpt = buildAgentSessionHandoffContext(
     excerptMessages,
-    stateHeader ? stateHeader.length + 2 : 0
+    PROVIDER_HANDOFF_PREAMBLE.length +
+      PROVIDER_HANDOFF_CLOSER.length +
+      4 +
+      (stateHeader ? stateHeader.length + 2 : 0),
+    { journalTruncated: context.truncated || context.continued.length > 0 }
   ).trim()
   if (!excerpt && !stateHeader) {
     return null
