@@ -97,7 +97,10 @@ export const TERMINAL_SEND_METHODS = [
           return refusedSend(params.terminal)
         }
         // A chat never types into the shell its agent left behind; the client holds the message.
-        const chatRefusal = await runtime.chatSendRefusal(params.terminal, params.chatInput)
+        const chatRefusal = await runtime.parts.restarts.chatSendRefusal(
+          params.terminal,
+          params.chatInput
+        )
         if (
           (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) ||
           chatRefusal

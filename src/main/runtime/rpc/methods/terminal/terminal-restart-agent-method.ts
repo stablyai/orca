@@ -24,8 +24,8 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     handler: async (params, { runtime }) => {
       const stateNow = (): Promise<ChatAgentWatchdogState | null> =>
         params.terminal
-          ? runtime.chatAgentStateForHandle(params.terminal)
-          : runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+          ? runtime.parts.restarts.chatAgentStateForHandle(params.terminal)
+          : runtime.parts.restarts.chatAgentStateForPaneKey(params.paneKey ?? '')
       if (params.sessionId !== undefined) {
         // Another recovery moved the chat to a different conversation: neither its retries nor its text are this one's.
         const before = await stateNow()
@@ -34,12 +34,17 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         }
       }
       // A restart with history that finds none is never sent, so it leaves the automatic resumes running.
-      const history = params.history ? await runtime.chatAgentSavedHistory(params) : undefined
+      const history = params.history
+        ? await runtime.parts.restarts.chatAgentSavedHistory(params)
+        : undefined
       if (params.cancelRestart && history !== null) {
         if (params.terminal) {
-          await runtime.cancelChatAgentAutoRestart(params.terminal, params.sessionId)
+          await runtime.parts.restarts.cancelChatAgentAutoRestart(params.terminal, params.sessionId)
         } else if (params.paneKey) {
-          await runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey, params.sessionId)
+          await runtime.parts.restarts.cancelChatAgentAutoRestartForPaneKey(
+            params.paneKey,
+            params.sessionId
+          )
         }
       }
       const chatAgent = await stateNow()
@@ -69,12 +74,12 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           : null
         : { ptyId: null }
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
-      await runtime.cancelChatAgentAutoRestart(params.terminal)
+      await runtime.parts.restarts.cancelChatAgentAutoRestart(params.terminal)
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
       // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
-      const record = await runtime.chatAgentResumeRecord(params.terminal)
+      const record = await runtime.parts.restarts.chatAgentResumeRecord(params.terminal)
       const saved = record?.state.agent === params.agent ? record : null
       const sessionId =
         params.sessionId ?? (params.mode === 'resume' ? saved?.state.sessionId : null) ?? null
@@ -110,7 +115,9 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           return { restart: reply.result }
         }
       }
-      return { restart: await runtime.restartPaneAgentOnHost(params.terminal, request) }
+      return {
+        restart: await runtime.parts.restarts.restartPaneAgentOnHost(params.terminal, request)
+      }
     }
   })
 ]

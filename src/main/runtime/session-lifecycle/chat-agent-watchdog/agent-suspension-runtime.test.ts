@@ -156,7 +156,7 @@ it('reports a Ctrl+Z stopped agent in terminal view as suspended and refuses to 
   await vi.waitFor(async () =>
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   )
-  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+  await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
     ok: false,
     reason: 'suspended'
   })
@@ -185,7 +185,7 @@ it('does not read a later command stopped after the agent exited as the agent su
   host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
-  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
+  await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
     ok: false,
     reason: 'suspended'
   })
@@ -202,7 +202,7 @@ it('keeps the agent suspended while another program runs in front', async () => 
   // The read in front saw a non-shell and asked its name, which is not the agent's.
   await vi.waitFor(() => expect(reads.namesAsked).toBeGreaterThan(0))
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
-  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+  await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
     ok: false,
     reason: 'suspended'
   })
@@ -244,7 +244,7 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.observeWorkerAgentExit(paneKey)
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
-  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
+  await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
     ok: false,
     reason: 'suspended'
   })
@@ -291,7 +291,7 @@ it.skipIf(process.platform === 'win32')(
     })
     expect(running.verdict === 'live' && running.foreground).toBe(false)
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
-    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+    await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
       ok: false,
       reason: 'suspended'
     })
@@ -311,7 +311,7 @@ it.skipIf(process.platform === 'win32')(
     await once(child, 'exit')
     host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
-    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
+    await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
       ok: false,
       reason: 'suspended'
     })
@@ -346,7 +346,7 @@ it.skipIf(process.platform === 'win32')(
     const paneKey = makePaneKey('tab-1', LEAF)
     host.observeWorkerAgentExit(paneKey, second.identity)
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
-    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+    await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
       ok: false,
       reason: 'suspended'
     })
