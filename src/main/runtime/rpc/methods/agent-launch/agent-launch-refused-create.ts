@@ -3,10 +3,10 @@ import {
   AgentLaunchStructuredSessionRefusedError,
   type AgentLaunchStructuredSurface
 } from '../../../../agent-launch/agent-launch-surface-factories'
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
-import { isAgentSessionCreateAdmissionRefusal } from '../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import type { AgentSessionWireRefusal } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { StructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { AgentLaunchSessionAlreadyExistsError } from '#shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { isAgentSessionCreateAdmissionRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { openReleasedHolder } from './agent-launch-resume-holder'
 
 type CreateRefusal = { beforeCommit?: true; refusal: AgentSessionWireRefusal }
@@ -18,6 +18,8 @@ export async function answerRefusedCreate(
   launch: {
     callerNamedSession: boolean
     resumeFrom?: { providerSessionId: string }
+    /** The launch names a model or other options, which reopening the holding chat would drop. */
+    picksOptions: boolean
     worktreeId: string
     agent: StructuredAgentId
     activate: boolean
@@ -25,15 +27,16 @@ export async function answerRefusedCreate(
 ): Promise<AgentLaunchStructuredSurface> {
   const { refusal } = created
   const beforeCommit = createRefusedBeforeCommit(created)
-  const holder = launch.resumeFrom
-    ? await openReleasedHolder(context, refusal, {
-        beforeCommit,
-        worktreeId: launch.worktreeId,
-        agent: launch.agent,
-        providerSessionId: launch.resumeFrom.providerSessionId,
-        activate: launch.activate
-      })
-    : null
+  const holder =
+    launch.resumeFrom && !launch.picksOptions
+      ? await openReleasedHolder(context, refusal, {
+          beforeCommit,
+          worktreeId: launch.worktreeId,
+          agent: launch.agent,
+          providerSessionId: launch.resumeFrom.providerSessionId,
+          activate: launch.activate
+        })
+      : null
   if (holder) {
     return holder
   }

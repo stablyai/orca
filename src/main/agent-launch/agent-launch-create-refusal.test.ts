@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { EVERY_AGENT_CHAT } from '../../shared/native-chat/every-agent-chat.test-fixture'
+import { EVERY_AGENT_CHAT } from '#shared/native-chat/every-agent-chat.test-fixture'
 import { executeAgentLaunch, type AgentLaunchExecution } from './agent-launch-executor'
 import { AgentLaunchStructuredSessionRefusedError } from './agent-launch-surface-factories'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'

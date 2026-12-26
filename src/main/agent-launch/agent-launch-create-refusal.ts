@@ -1,5 +1,5 @@
-import type { AgentLaunchIntent } from '../../shared/agent-launch/contracts/agent-launch-intent'
-import type { AgentSessionAnyRefusalDetails } from '../../shared/agent-session/failures/agent-session-refusal-details'
+import type { AgentLaunchIntent } from '#shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentSessionAnyRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 import { AgentLaunchStructuredSessionRefusedError } from './agent-launch-surface-factories'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 

@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { openReleasedHolder } from './agent-launch-resume-holder'
 
-const hostMock = vi.hoisted(() => ({ record: null as AgentSessionRecord | null }))
+const hostMock = vi.hoisted(() => ({
+  record: null as AgentSessionRecord | null,
+  onReveal: () => ({})
+}))
 
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
@@ -17,7 +20,9 @@ vi.mock(
       revealSession: async () => ({
         sessionId: 'session-alpha-1',
         workspaceId: 'workspace-1',
-        agent: 'claude'
+        agent: 'claude',
+        readable: true,
+        ...hostMock.onReveal()
       })
     })
   })
@@ -40,8 +45,9 @@ const refusal = {
   }
 }
 
-function open(record: AgentSessionRecord) {
+function open(record: AgentSessionRecord, onReveal = () => ({})) {
   hostMock.record = record
+  hostMock.onReveal = onReveal
   const context = { runtime: { publishStructuredAgentSessionTab: vi.fn(async () => {}) } }
   const run = openReleasedHolder(context as never, refusal as never, {
     beforeCommit: true,
@@ -56,6 +62,7 @@ function open(record: AgentSessionRecord) {
 describe('openReleasedHolder', () => {
   beforeEach(() => {
     hostMock.record = null
+    hostMock.onReveal = () => ({})
   })
 
   it('opens the released chat that still continues the conversation', async () => {
@@ -67,6 +74,27 @@ describe('openReleasedHolder', () => {
   it('keeps the refusal after a /clear started a new conversation', async () => {
     const { run } = open({ ...agentSessionRecordFixture(RELEASED), providerHandleChain: [] })
     await expect(run).resolves.toBeNull()
+  })
+
+  it('keeps the refusal when a /clear lands while the chat opens', async () => {
+    const { run, context } = open(agentSessionRecordFixture(RELEASED), () => {
+      hostMock.record = { ...agentSessionRecordFixture(RELEASED), providerHandleChain: [] }
+      return {}
+    })
+    await expect(run).resolves.toBeNull()
+    expect(context.runtime.publishStructuredAgentSessionTab).not.toHaveBeenCalled()
+  })
+
+  it('refuses with the cause when the holding chat cannot be read', async () => {
+    const { run, context } = open(agentSessionRecordFixture(RELEASED), () => ({
+      readable: false,
+      openRefusal: { code: 'agent_session_journal_unreadable', message: 'damaged' }
+    }))
+    await expect(run).rejects.toMatchObject({
+      code: 'agent_session_journal_unreadable',
+      beforeCommit: true
+    })
+    expect(context.runtime.publishStructuredAgentSessionTab).not.toHaveBeenCalled()
   })
 
   it('keeps the refusal when another client attached the chat since the refusal', async () => {

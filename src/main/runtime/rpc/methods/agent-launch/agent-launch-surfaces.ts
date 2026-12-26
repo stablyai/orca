@@ -143,6 +143,7 @@ export function agentLaunchSurfaceFactory(
         return answerRefusedCreate(context, created, {
           callerNamedSession: requested !== undefined,
           resumeFrom,
+          picksOptions: Boolean(chatOptions ?? options),
           worktreeId,
           agent,
           activate

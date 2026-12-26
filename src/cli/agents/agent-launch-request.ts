@@ -34,7 +34,10 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
+import {
+  readStatusCapabilities,
+  withMemberSelectionCheck
+} from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -130,6 +133,15 @@ export async function getAgentLaunchCapabilities(
   return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
 }
 
+function assertResumeSupported(capabilities: readonly string[] | null): void {
+  if (!capabilities?.includes(AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot resume a session as a chat. Update Orca on the execution host, or omit --resume.'
+    )
+  }
+}
+
 export async function callAgentLaunch(
   client: RuntimeClient,
   launch: CliAgentLaunch,
@@ -153,11 +165,8 @@ export async function callAgentLaunch(
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
   }
-  if (launch.resumeFrom && !capabilities.includes(AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Orca host cannot resume a session as a chat. Update Orca on the execution host, or omit --resume.'
-    )
+  if (launch.resumeFrom) {
+    assertResumeSupported(capabilities)
   }
   if (
     launch.agent === 'pi' &&
@@ -200,7 +209,17 @@ export async function callAgentLaunch(
       params,
       request.target.kind === 'create-worktree'
         ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
+        : launch.resumeFrom
+          ? {
+              // Checked again on the connection that sends it: an older host would start a fresh chat.
+              requestSelection: {
+                paramsForStatus(raw) {
+                  assertResumeSupported(readStatusCapabilities(raw))
+                  return params
+                }
+              }
+            }
+          : undefined
     ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
