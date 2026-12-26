@@ -139,7 +139,14 @@ export function getBrowserExtensionDnrStore(): BrowserExtensionDnrStore {
   return store
 }
 
-/** Static-ruleset choices made for another version are dropped, as Chrome does on update. */
+export function emptyBrowserExtensionDnrState(): BrowserExtensionDnrState {
+  return dnrStateSchema.parse({})
+}
+
+/**
+ * Static-ruleset choices made for another version are dropped, as Chrome does on update.
+ * Throws when the saved state cannot be read.
+ */
 export function readBrowserExtensionDnrState(
   profileId: string,
   extension: Pick<Electron.Extension, 'id' | 'version'>
@@ -147,7 +154,7 @@ export function readBrowserExtensionDnrState(
   const parsed = dnrStateSchema.safeParse(
     getBrowserExtensionDnrStore().read(profileId, extension.id)
   )
-  const state = parsed.success ? parsed.data : dnrStateSchema.parse({})
+  const state = parsed.success ? parsed.data : emptyBrowserExtensionDnrState()
   if (state.extensionVersion === extension.version) {
     return state
   }

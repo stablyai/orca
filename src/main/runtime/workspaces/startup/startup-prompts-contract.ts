@@ -61,13 +61,3 @@ export type StartupPromptsDeps = {
 
   launches: Late<TerminalLaunches, 'resolveStartupAgentLaunchRuntime'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const STARTUP_PROMPTS_API = [
-  'deliverStartupDraft',
-  'deliverStartupFollowup',
-  'getNativeChatLaunchDraftResolutionClientEventSnapshot',
-  'resolveStartupDraftAgent',
-  'waitForFreshWorkerComposer',
-  'watchLaunchComposer'
-] as const

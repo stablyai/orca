@@ -1,5 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
+  canWatchLinkedFolder,
   findSymlinkBelowRoot,
   resolveSymlinkedFilesBelowRoot
 } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
@@ -11,9 +12,15 @@ export function registerSymlinkReadHandlers(
   { store }: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar
 ): void {
-  // Why the root: these only lstat or realpath a path lexically below it, never list or read.
+  // Why the root: these return no names or content of a path lexically below it, only links and whether a folder is small.
   const belowAuthorizedRoot = <T>(rootPath: string, probe: () => Promise<T>): Promise<T> =>
     guardWslUncPathAccess(rootPath, () => resolveDesktopAuthorizedPath(rootPath, store).then(probe))
+
+  ipc.handle(
+    'fs:canWatchLinkedFolder',
+    (_event, args: { rootPath: string; path: string }): Promise<boolean> =>
+      belowAuthorizedRoot(args.rootPath, () => canWatchLinkedFolder(args.rootPath, args.path))
+  )
 
   ipc.handle(
     'fs:findSymlinkBelowRoot',
