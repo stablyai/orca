@@ -15,6 +15,7 @@ import {
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
@@ -33,7 +34,10 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
+import {
+  readStatusCapabilities,
+  withMemberSelectionCheck
+} from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -49,6 +53,7 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  resumeFrom?: { providerSessionId: string }
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -95,9 +100,17 @@ export function readCliAgentLaunch(
   if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
+  const resume = flags.has('resume') ? getRequiredStringFlag(flags, 'resume') : undefined
+  if (resume !== undefined && (surface !== 'chat' || flags.has('prompt'))) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--resume needs --surface chat and takes no --prompt'
+    )
+  }
   return {
     agent,
     ...(surface ? { surface } : {}),
+    ...(resume !== undefined ? { resumeFrom: { providerSessionId: resume } } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
@@ -118,6 +131,17 @@ export async function getAgentLaunchCapabilities(
   const status = await client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities ?? []
   return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
+}
+
+function assertResumeSupported(capabilities: readonly string[] | null): void {
+  if (!capabilities?.includes(AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot resume a session as a chat. Update Orca on the execution host, or omit --resume.',
+      // Says that nothing was sent, so the launch is not reported as one that may be running.
+      { requestSent: false, effectsApplied: false }
+    )
+  }
 }
 
 export async function callAgentLaunch(
@@ -142,6 +166,9 @@ export async function callAgentLaunch(
   }
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
+  }
+  if (launch.resumeFrom) {
+    assertResumeSupported(capabilities)
   }
   if (
     launch.agent === 'pi' &&
@@ -184,7 +211,17 @@ export async function callAgentLaunch(
       params,
       request.target.kind === 'create-worktree'
         ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
+        : launch.resumeFrom
+          ? {
+              // Checked again as it is sent: an older host would start a fresh chat.
+              requestSelection: {
+                paramsForStatus(raw) {
+                  assertResumeSupported(readStatusCapabilities(raw))
+                  return params
+                }
+              }
+            }
+          : undefined
     ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )

@@ -1415,6 +1415,7 @@ const ORCA_CLI_SEARCH_REFERENCE_MARKDOWN = [
   "- Search for a distinctive phrase or identifier, not a description of the topic. An exact sentence matches as a phrase first, then as all of its words, then as any of them.",
   "- `--scope all` (the default) and `--scope conversation` search user and assistant turns; tool output is excluded.",
   "- Each hit carries the session, a snippet with the matched text marked, and, on this machine, a `resumeCommand`; a paired server withholds it. `--debug` adds the route the host used.",
+  "- To open a found session as a chat and keep its conversation, run `ORCA agent launch --agent <id> --surface chat --resume <session-id> --json`; it never falls back to a terminal.",
   "- Check `--index-status --json` first. Search runs only where a human turned it on under Settings → Agent Session History; when `enabled` is false, say so and stop. There is no CLI way to turn it on.",
   "- While `phase` is `indexing`, results can be incomplete. `--fresh` waits up to five seconds for the host to catch up, then searches anyway.",
   "- `truncated.candidates: true` means the query matched more sessions than the host ranked; narrow it.",

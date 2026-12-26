@@ -84,6 +84,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   query: '--query <text>        Search text for matching refs',
   ref: '--ref <ref>            Base ref to persist for the repo',
   repo: '--repo <selector>      Repo selector such as id:<id>, name:<name>, or path:<path>',
+  resume: '--resume <session-id>  Agent session to continue as a chat',
   'restore-window':
     "--restore-window     Bring the target window forward and use foreground input; takes over the user's screen, so ask the user first",
   session: '--session <id>        Snapshot namespace for a related computer-use workflow',
