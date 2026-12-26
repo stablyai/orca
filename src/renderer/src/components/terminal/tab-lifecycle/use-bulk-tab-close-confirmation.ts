@@ -8,46 +8,31 @@ import {
   closeTabsAfterConfirmation,
   type BulkTabCloseScope
 } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import { closeTabsInTurn } from './bulk-close-turns'
 import { tabIdsWithRunningWork } from './bulk-close-running-work'
 
-// Workspaces with a check or its question open; another bulk close there must not ask twice.
-const checking = new Set<string>()
-
 async function confirmStoppingWork(
-  worktreeId: string | null,
-  selectTabIds: () => string[],
+  worktreeId: string,
+  tabIds: string[],
   confirm: ReturnType<typeof useConfirmationDialog>
 ): Promise<boolean> {
-  const checkKey = worktreeId ?? ''
-  if (checking.has(checkKey)) {
-    return false
+  // A failed check cannot prove the tabs idle, so ask.
+  const runningIds = await tabIdsWithRunningWork(worktreeId, tabIds).catch(() => tabIds)
+  if (
+    runningIds.length === 0 ||
+    useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true
+  ) {
+    return true
   }
-  checking.add(checkKey)
-  try {
-    const tabIds = selectTabIds()
-    // A failed check cannot prove the tabs idle, so ask.
-    const runningIds = worktreeId
-      ? await tabIdsWithRunningWork(worktreeId, tabIds).catch(() => tabIds)
-      : []
-    const stillClosing = new Set(selectTabIds())
-    if (
-      !runningIds.some((id) => stillClosing.has(id)) ||
-      useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true
-    ) {
-      return true
-    }
-    return await confirm({
-      title: translate('terminal.close.queuedTitle', 'Stop work in these tabs?'),
-      description: translate('components.tab.bar.bulkClose.description', COPY.description),
-      confirmLabel: translate(
-        'components.terminal.pane.CloseTerminalDialog.stopAndClose',
-        'Stop and close'
-      ),
-      confirmVariant: 'destructive'
-    })
-  } finally {
-    checking.delete(checkKey)
-  }
+  return confirm({
+    title: translate('terminal.close.queuedTitle', 'Stop work in these tabs?'),
+    description: translate('components.tab.bar.bulkClose.description', COPY.description),
+    confirmLabel: translate(
+      'components.terminal.pane.CloseTerminalDialog.stopAndClose',
+      'Stop and close'
+    ),
+    confirmVariant: 'destructive'
+  })
 }
 
 export function useBulkTabCloseConfirmation(worktreeId: string | null) {
@@ -75,14 +60,16 @@ export function useBulkTabCloseConfirmation(worktreeId: string | null) {
           }
         })
       }
-      void closeTabsAfterConfirmation(
-        selectTabIds,
-        () =>
-          useAppStore.getState().settings?.skipCloseMultipleTabsConfirm === true
-            ? confirmStoppingWork(worktreeId, selectTabIds, confirm)
-            : confirmBulkClose(),
-        closeTabs
-      )
+      if (worktreeId && useAppStore.getState().settings?.skipCloseMultipleTabsConfirm === true) {
+        void closeTabsInTurn(
+          worktreeId,
+          selectTabIds,
+          (tabIds) => confirmStoppingWork(worktreeId, tabIds, confirm),
+          closeTabs
+        )
+        return
+      }
+      void closeTabsAfterConfirmation(selectTabIds, confirmBulkClose, closeTabs)
     },
     [confirm, worktreeId]
   )
