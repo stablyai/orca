@@ -9,6 +9,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   mintStructuredWorkerHandle,
@@ -63,23 +64,39 @@ it('reads a ready chat worker as stopped only once a restart left it without an 
   const database = new OrchestrationDb(':memory:')
   db = database
   readyChatWorker(database)
-  const workers = () =>
-    readWslMoveDispatchRows(database).map(({ state, chatAgent }) => ({ state, chatAgent }))
+  const workers = async () =>
+    (await readWslMoveDispatchRows(database)).map(({ state, chatAgent }) => ({ state, chatAgent }))
   // No chat host yet: nothing is known.
-  expect(workers()).toEqual([{ state: 'ready', chatAgent: 'running' }])
+  expect(await workers()).toEqual([{ state: 'ready', chatAgent: 'running' }])
 
+  let continues = true
   const gone = { outcome: 'pid-absent' } as const
   rig = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
-    probeOwner: async () => gone
+    probeOwner: async () => gone,
+    usageLimitAutoContinue: {
+      isEnabled: () => continues,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
   })
   setStructuredAgentSessionHost(rig.host)
   await rig.workingSend()
-  expect(workers()).toEqual([{ state: 'ready', chatAgent: 'running' }])
+  expect(await workers()).toEqual([{ state: 'ready', chatAgent: 'running' }])
 
   await rig.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(rig.host)
   await rig.store.reconcileOnRestart({ probe: async () => gone, now: NOW })
-  expect(workers()).toEqual([{ state: 'ready', chatAgent: 'stopped' }])
+  expect(await workers()).toEqual([{ state: 'ready', chatAgent: 'stopped' }])
+
+  // Its automatic continue after a usage limit is work still to come.
+  await rig.store.setSessionTabVisibility(SESSION, true)
+  await appendUsageLimitedTurn((await rig.host.conversation(SESSION)).journal, {
+    fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+    resetsAt: NOW + 60_000
+  })
+  expect(await workers()).toEqual([{ state: 'ready', chatAgent: 'running' }])
+  continues = false
+  expect(await workers()).toEqual([{ state: 'ready', chatAgent: 'stopped' }])
 })

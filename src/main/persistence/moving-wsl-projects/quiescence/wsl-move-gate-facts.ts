@@ -36,7 +36,7 @@ export type WslMoveDispatchRow = {
   dispatchId: string
   worktreeId: string | null
   state: string
-  /** Whether a chat worker's agent runs in this app run; null for a terminal worker. */
+  /** Whether a chat worker's agent runs here or will continue by itself; null for a terminal worker. */
   chatAgent: 'running' | 'stopped' | null
 }
 
@@ -55,7 +55,7 @@ export type WslMoveGateFactSources = {
   /** The workspaces' native chats a move must wait for; idle ones are left out. */
   chats: (workspaceIds: readonly string[]) => Promise<readonly WslMoveChatFacts[]>
   automationRuns: () => readonly AutomationRun[]
-  dispatches: () => readonly WslMoveDispatchRow[]
+  dispatches: () => Promise<readonly WslMoveDispatchRow[]>
   /**
    * Bridge WSL panes read inside their distro: on Windows the host sees only `wsl.exe`, which
    * every live pane has. Absent off Windows. Never rejects into an idle verdict.
@@ -142,8 +142,7 @@ export async function collectWslMoveGateInputs(
       .automationRuns()
       .filter((run) => !isFinalAutomationRunStatus(run.status) && inScope(run.workspaceId))
       .map((run) => run.id),
-    activeDispatchIds: sources
-      .dispatches()
+    activeDispatchIds: (await sources.dispatches())
       .filter(
         (row) =>
           LIVE_WORKER_STATES.has(row.state) && inScope(row.worktreeId) && !isLostChatWorker(row)

@@ -20,7 +20,7 @@ async function blockers(
         scrollbackBytes: async () => 0,
         chats: async () => chats,
         automationRuns: () => [],
-        dispatches: () => [{ dispatchId: 'd1', worktreeId: 'wt-moving', state, chatAgent }]
+        dispatches: async () => [{ dispatchId: 'd1', worktreeId: 'wt-moving', state, chatAgent }]
       },
       { workspaceIds: ['wt-moving'], workspaceKeys: new Set(['wt-moving']) }
     )

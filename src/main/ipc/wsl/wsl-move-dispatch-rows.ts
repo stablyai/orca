@@ -9,29 +9,36 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { sessionIdFromStructuredWorkerIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 
 /** The open worker rows, read after the move's chat check has loaded the chat host. */
-export function readWslMoveDispatchRows(
+export async function readWslMoveDispatchRows(
   db: Pick<OrchestrationDb, 'terminalRecovery'> | null
-): WslMoveDispatchRow[] {
+): Promise<WslMoveDispatchRow[]> {
   const rows = db?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
-  return rows.map((row) => ({
-    dispatchId: row.dispatch_id,
-    worktreeId: row.worktree_id,
-    state: row.worker_state,
-    chatAgent: isStructuredWorkerHandle(row.agent_terminal_handle)
-      ? chatAgent(row.process_incarnation)
-      : null
-  }))
+  return Promise.all(
+    rows.map(async (row) => ({
+      dispatchId: row.dispatch_id,
+      worktreeId: row.worktree_id,
+      state: row.worker_state,
+      chatAgent: isStructuredWorkerHandle(row.agent_terminal_handle)
+        ? await chatAgent(row.process_incarnation)
+        : null
+    }))
+  )
 }
 
-/** Only a chat this run can read, with no agent here, counts as stopped. */
-function chatAgent(processIncarnation: string | null): 'running' | 'stopped' {
+/** Only a chat this run can read, with no agent here and no continue to come, counts as stopped. */
+async function chatAgent(processIncarnation: string | null): Promise<'running' | 'stopped'> {
   const host = getStructuredAgentSessionHost()
   const sessionId = sessionIdFromStructuredWorkerIncarnation(processIncarnation)
   const session =
     host && sessionId
       ? resolveLineageRunningSession(readAgentSessionRecordStore(), sessionId)
       : null
-  return host && session?.kind === 'here' && !host.agentRunning(session.sessionId)
-    ? 'stopped'
-    : 'running'
+  if (!host || session?.kind !== 'here' || host.agentRunning(session.sessionId)) {
+    return 'running'
+  }
+  // At its usage limit a chat starts its agent again by itself once the limit resets.
+  const limitWait = await host.usageLimitContinue
+    .readCleanupUsageLimitWait(session.sessionId)
+    .catch(() => 'unavailable')
+  return limitWait === 'none' && !host.agentRunning(session.sessionId) ? 'stopped' : 'running'
 }
