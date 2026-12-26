@@ -16,7 +16,7 @@ import {
   aiVaultLaunchFailureText,
   launchAiVaultSessionAndRevealOutcome
 } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
-import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
 
 /** The terminal chat a fork copies: its Claude conversation file on the chat's host. */
