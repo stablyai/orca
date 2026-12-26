@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ClaudeManagedAccountSummary } from '../../../../../shared/agent-accounts/managed-account-types'
@@ -60,7 +61,7 @@ async function saveClaudeAccountPreference(
     const echoed = useAppStore.getState().repos.find((entry) => entry.id === repoId)?.agentAccounts
     return repoAgentAccountsEqual(requested, echoed ?? null) ? 'saved' : 'not-enforced'
   } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) }
+    return { error: errorMessage(err) }
   }
 }
 

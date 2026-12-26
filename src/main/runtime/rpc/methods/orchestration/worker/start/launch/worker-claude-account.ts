@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
@@ -12,10 +13,7 @@ export function resolveWorkerClaudeAccount(
   try {
     return resolveClaudeLaunchAccount(runtime.getClaudeAccountsSnapshot(), selector)
   } catch (error) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new OrchestrationError('invalid_argument', errorMessage(error))
   }
 }
 
