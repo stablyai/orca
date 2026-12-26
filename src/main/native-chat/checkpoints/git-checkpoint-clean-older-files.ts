@@ -1,5 +1,6 @@
 import type { Stats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { checkOutCheckpointFiles } from './git-checkpoint-blobs'
@@ -78,10 +79,18 @@ export function createOlderFilesFinder(input: {
   // Later clean passes must not hash these again.
   const found = new Set<string>()
 
-  const statFiles = async (baseDir: string, relPaths: readonly string[]): Promise<StatedFile[]> => {
+  const statFiles = async (
+    baseDir: string,
+    relPaths: readonly string[],
+    onUnreadableName?: (relPath: string) => void
+  ): Promise<StatedFile[]> => {
     const stated = await mapWithConcurrency(relPaths, STAT_CONCURRENCY, async (relPath) => {
       const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
-      if (!resolved) {
+      // Git output is decoded as UTF-8, so U+FFFD stands for a byte the path has lost.
+      if (!resolved || relPath.includes('\uFFFD')) {
+        onUnreadableName?.(relPath)
+        // Nothing else is awaited here, so thousands of such names would block the main process.
+        await yieldToEventLoop()
         return []
       }
       try {
@@ -215,15 +224,11 @@ export function createOlderFilesFinder(input: {
 
   return async (files) => {
     const unknown = files.filter((file) => !found.has(file))
-    for (const file of unknown) {
-      if (!resolveContainedHostTarget(topTarget.cwd, `${pathPrefix}${file}`, wslDistro)) {
-        found.add(file)
-      }
-    }
     const older = (
       await statFiles(
         topTarget.cwd,
-        unknown.map((file) => `${pathPrefix}${file}`)
+        unknown.map((file) => `${pathPrefix}${file}`),
+        (relPath) => found.add(relPath.slice(pathPrefix.length))
       )
     ).filter(({ stats }) => existedBefore(stats, capturedAtMs, wslDistro))
     const { copies, moved } = await findCheckpointCopies(older)
