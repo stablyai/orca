@@ -35,15 +35,19 @@ export function startLinuxServerSelection(options: {
   const { store, userDataPath, appVersion } = options
   selectTerminals = () => {
     const settings = store.getSettings()
+    const policy = getActiveStagedHelperPolicy()
     const optOut = settings.experimentalBunAotRuntimeOptOut === true
-    const { enabled, killSwitched } = evaluateBunAotStagedHelper({
+    if (optOut || policy?.helpers['linux-server-daemon']?.killSwitch === true) {
+      return 'leave'
+    }
+    const { enabled } = evaluateBunAotStagedHelper({
       helper: 'linux-server-daemon',
       optIn: settings.experimentalBunAotRuntime === true,
       optOut,
       bucket: bunAotRolloutBucket(readInstallId(store)),
-      policy: getActiveStagedHelperPolicy()
+      policy
     })
-    return enabled ? 'on' : optOut || killSwitched ? 'leave' : 'off'
+    return enabled ? 'on' : 'off'
   }
   select = () => {
     const settings = store.getSettings()
