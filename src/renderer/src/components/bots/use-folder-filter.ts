@@ -9,11 +9,7 @@ import {
   type ReactNode
 } from 'react'
 import { toast } from 'sonner'
-import {
-  useAppStateView,
-  useAppViewExternalStore,
-  type AppStateView
-} from '@/store/retained-views/app-state-view'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,10 +18,11 @@ import { subscribeBotFolders } from './folders/bot-folder-preference'
 import { botNeedsYouCount } from './bot-needs-you-read'
 import type { BotAskPermissions } from './folders/bot-folder-attention'
 import { subscribeFilterSources } from './folder-filter-sources'
+import { doneHits } from './folder-filter-done'
+import { dismissStaleAgentRowByKey } from '@/lib/agent-status/presentation/stale-agent-row'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
-import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './folders/bot-sidebar-folders'
 import { FolderFilterBar } from './FolderFilterBar'
 import { openBotSession } from './chats/bot-session-open'
@@ -46,49 +43,19 @@ import {
   leaveSources,
   needsYouProbe,
   rowMembers,
+  widenPending,
   type FoldSnap,
   type FolderFilterState,
   type FolderKeyIndex,
   type FolderListRow
 } from './folder-filter-state'
 
-type DoneHit = { bot: Bot; paneKey: string; at: number }
 const EMPTY_PERMISSIONS: BotAskPermissions = new Map()
 
 /** Bumped for each shared-layout change while a failed restore waits for its retry, so the hook
  *  re-renders only then and not on every fold change (WC-A). */
 let layoutChangeCount = 0
 const readLayoutChangeCount = (): number => layoutChangeCount
-
-/** A folder's done sessions that still carry an unread marker, newest end first; ties keep a
- *  stable pane-key order so repeated clicks walk the same sequence. */
-function doneHits(state: ReturnType<AppStateView['getState']>, members: readonly Entry[]) {
-  const statuses = state.agentStatusByPaneKey
-  const unread = state.unreadAgentCompletionPanes
-  const seen = new Set<string>()
-  const hits: DoneHit[] = []
-  for (const member of members) {
-    if (member.kind !== 'bot' || member.bot.paused) {
-      continue
-    }
-    const worktreeId = folderWorkspaceKey(member.home.id)
-    for (const row of statuses.projection.entries(worktreeId, statuses)) {
-      if (row.state !== 'done' || !unread[row.paneKey] || seen.has(row.paneKey)) {
-        continue
-      }
-      // CR7-2: terminal panes count in the folder bell too (useFolderRunning counts every done row
-      // with a marker), so navigation keeps them: chat panes open their session, terminal panes
-      // activate their pane below.
-      seen.add(row.paneKey)
-      hits.push({
-        bot: member.bot,
-        paneKey: row.paneKey,
-        at: row.turnEndedAt ?? row.updatedAt ?? 0
-      })
-    }
-  }
-  return hits.sort((a, b) => b.at - a.at || a.paneKey.localeCompare(b.paneKey))
-}
 
 /** The list's view filter: G (global, any dot badge), F(x) (a folder, its spinner badge), both at
  *  once, the fold snapshot S0 taken on entering and restored on returning to N, and the
@@ -162,11 +129,15 @@ export function useFolderFilter(
     }
     const now = snapshotNow()
     const snapN = state.snapN ?? now
+    const hits = hitFolderIds(view, rows)
     // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until the
-    // next source is entered. It also drops a failed S0_N restore still pending in N: the entry's
-    // unfold supersedes it, so the retry effect cannot fold the folders the user just opened back.
-    commit({ ...state, global: true, snapN, snapG: now, col: false, pending: null })
-    unfold(hitFolderIds(view, rows), () => current.current.global)
+    // next source is entered. In N the entry also drops a failed S0_N restore still pending (the
+    // entry's unfold supersedes it, so the retry effect cannot fold the folders just opened back);
+    // inside a filter the pending source restore is kept, its replay widened to the folders this
+    // entry opens, so the retry does not fold them back either (WC-1).
+    const pending = isFiltering(state) ? widenPending(state.pending, hits) : null
+    commit({ ...state, global: true, snapN, snapG: now, col: false, pending })
+    unfold(hits, () => current.current.global)
   }, [commit, drop, snapshotNow, unfold, view, rows])
 
   const toggleFolder = useCallback(
@@ -185,9 +156,11 @@ export function useFolderFilter(
       }
       folders.add(folderId)
       // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until
-      // the next source is entered. It also drops a failed S0_N restore still pending in N: the
-      // entry's unfold supersedes it, so the retry effect cannot fold the folder the user just opened.
-      commit({ ...state, global: state.global, folders, snapN, snapF, col: false, pending: null })
+      // the next source is entered. In N the entry also drops a failed S0_N restore still pending
+      // (its unfold supersedes it); inside a filter the pending restore is kept with its replay
+      // widened to this folder, so the retry cannot fold it back (WC-1).
+      const pending = isFiltering(state) ? widenPending(state.pending, new Set([folderId])) : null
+      commit({ ...state, global: state.global, folders, snapN, snapF, col: false, pending })
       unfold(new Set([folderId]), () => current.current.folders.has(folderId))
     },
     [commit, drop, snapshotNow, unfold]
@@ -200,16 +173,30 @@ export function useFolderFilter(
     }
   }, [drop])
 
-  /** Clears every filter source for a rename started on a hidden row (CR7-1). The restore write a
-   *  clear queues is dropped from the retry state: the caller unfolds the target's folder right
-   *  after, and a pending restore re-applied on the next fold notification would fold it back. */
-  const clearFilterForRename = useCallback((): void => {
-    clearAll()
-    const state = current.current
-    if (state.pending) {
-      commit({ ...state, pending: null })
-    }
-  }, [clearAll, commit])
+  /** Clears every filter source for a rename started on a hidden row (CR7-1). The S0_N restore
+   *  and opening the target's folder land in ONE write (`replay` holds the target id): the caller's
+   *  `unfoldBotFolder` runs in the same frame while the lock has not granted the restore yet, so a
+   *  queued restore-then-unfold pair would fold the folder back once the restore lands (WB-1).
+   *  This is the single deliberate exception to S-FOLD-5's plain "back to N restores S0_N": the
+   *  target's folder stays open for the rename input. */
+  const clearFilterForRename = useCallback(
+    (entryKey: string): void => {
+      const state = current.current
+      if (!isFiltering(state)) {
+        return
+      }
+      const targetFolderId = grouped?.byKey.get(entryKey)?.id
+      const left = leaveSources(state, { global: false, folders: new Set<string>() }, new Set<string>())
+      const write = targetFolderId
+        ? (widenPending(left.write, new Set([targetFolderId])) ?? null)
+        : left.write
+      const next = { ...left.state, pending: write }
+      current.current = next
+      setFilter(next)
+      runWrite(write, () => current.current.pending !== next.pending)
+    },
+    [grouped, runWrite]
+  )
 
   /** Folds every folder and every bot's chats. While filtering, 全部收起 rewrites S0_N and every
    *  active source's snapshot to COL at once (R17) and later one-source exits replay nothing (R18).
@@ -241,20 +228,25 @@ export function useFolderFilter(
       const found = previous ? hits.findIndex((hit) => hit.paneKey === previous) : -1
       const index = found === -1 ? 0 : (found + 1) % hits.length
       const next = hits[index]!
-      doneCursor.current.set(row.id, next.paneKey)
       const sessionId = chatPaneKeySessionId(next.paneKey)
       if (sessionId) {
+        doneCursor.current.set(row.id, next.paneKey)
         openBotSession(next.bot, sessionId)
       } else {
         // A terminal pane opens its own tab/leaf the way a workspace card's slot does.
         const parsed = parsePaneKey(next.paneKey)
         if (parsed) {
+          doneCursor.current.set(row.id, next.paneKey)
           activateWorktreeAgentPane(
             folderWorkspaceKey(next.bot.folderWorkspaceId),
             parsed.tabId,
             next.paneKey,
             next.bot.hostId
           )
+        } else {
+          // A legacy pane key cannot resolve: tell the user and retire the stale row instead of
+          // silently advancing the cursor past a target nothing can open (WR-1).
+          dismissStaleAgentRowByKey(next.paneKey)
         }
       }
       if (found !== -1 && index === 0) {
@@ -319,7 +311,16 @@ export function useFolderFilter(
   const expandAll = useCallback((): void => {
     const state = current.current
     if (state.pending) {
-      commit({ ...state, pending: null })
+      // In N the explicit open supersedes the failed S0_N restore (drop it); inside a filter the
+      // pending source restore stays, its replay widened to the folders opened here (WC-1).
+      if (isFiltering(state)) {
+        const opened = new Set(
+          visibleRows.flatMap((row) => (row.kind === 'folder' ? [row.folder.id] : []))
+        )
+        commit({ ...state, pending: widenPending(state.pending, opened) })
+      } else {
+        commit({ ...state, pending: null })
+      }
     }
     expandAllFoldWrites(visibleRows)
   }, [commit, visibleRows])

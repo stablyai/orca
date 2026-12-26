@@ -18,6 +18,8 @@ import { useFolderRunning } from './bot-folder-running'
 
 const activateWorktreeAgentPane = vi.fn()
 const openBotSession = vi.fn()
+const toastInfo = vi.fn()
+vi.mock('sonner', () => ({ toast: { info: (...args: unknown[]) => toastInfo(...args) } }))
 vi.mock('@/components/sidebar/workspace-card/activity/use-worktree-agent-activation', () => ({
   activateWorktreeAgentPane: (...args: unknown[]) => activateWorktreeAgentPane(...args)
 }))
@@ -206,4 +208,18 @@ describe('CR7-2: the bell count and its jump cover the same done+unread panes', 
     expect(openBotSession).toHaveBeenCalledTimes(1)
     expect(activateWorktreeAgentPane).toHaveBeenCalledTimes(2)
   })
+
+describe('WR-1 (CR8): a legacy pane key that cannot be parsed is retired with a toast, not silently skipped', () => {
+  it('done+unread legacy numeric paneKey: the click tells the user and retires the row instead of advancing the cursor', async () => {
+    const c1 = botEntry('c1')
+    const legacyPane = `${TAB_ID}:5`
+    seed([{ paneKey: legacyPane, state: 'done', at: 10 }], [legacyPane])
+    const h = mount([c1])
+    expect(h.result.current!.running.doneUnread, 'bell count includes it').toBe(1)
+    await h.jump()
+    expect(openBotSession, 'no chat session').not.toHaveBeenCalled()
+    expect(activateWorktreeAgentPane, 'no terminal activated for an unparseable key').not.toHaveBeenCalled()
+    expect(toastInfo, 'the user is told (stale pane)').toHaveBeenCalled()
+  })
+})
 })

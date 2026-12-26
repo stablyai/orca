@@ -104,6 +104,22 @@ export function leaveSources(
   }
 }
 
+/** A failed restore still pending keeps its base when the user opens more folders inside a filter:
+ *  the replay is widened to `opened` so the retry does not fold those folders back (WC-1). */
+export function widenPending(
+  pending: FoldWrite | null | undefined,
+  opened: ReadonlySet<string>
+): FoldWrite | null | undefined {
+  if (!pending || !opened.size) {
+    return pending
+  }
+  const replay = new Set(pending.replay)
+  for (const id of opened) {
+    replay.add(id)
+  }
+  return { base: pending.base, replay }
+}
+
 /** The fold map a restore write must leave: `base` everywhere, then `replay` opened. */
 export function targetFolds(write: FoldWrite): Map<string, boolean> {
   const target = new Map(write.base)

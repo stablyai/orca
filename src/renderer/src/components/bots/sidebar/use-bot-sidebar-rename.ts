@@ -28,7 +28,7 @@ export function useBotSidebarRename(
   endForReveal: () => void,
   focusId: string | undefined,
   cancelRename: boolean,
-  clearFilter?: () => void
+  clearFilter?: (entryKey: string) => void
 ) {
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, homeWorkers, () => {
@@ -55,7 +55,7 @@ export function useBotSidebarRename(
     // running filter hides (G / F(x) keep only working bots). Leave the filter first, so the
     // target's row — and with it the rename input — exists once the search closes (CR7-1).
     if (!visible.some((entry) => entry.id === entryKey) && arranged.some((entry) => entry.id === entryKey)) {
-      clearFilter?.()
+      clearFilter?.(entryKey)
     }
     setPendingRenameKey(entryKey)
     if (useAppStore.getState().collapsedGroups.has(group.BOTS_GROUP_KEY)) {

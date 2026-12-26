@@ -303,4 +303,37 @@ describe('WB-1 (CR6): leaving N for a filter drops a failed S0_N restore pending
     })
     await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'stale S0_N restore must not fold a back')
   })
+
+describe('WC-1 (CR8): a pending source restore is kept inside a filter and replayed open', () => {
+  it('G+F(a): leave G with the save failing → enter F(b) → the pending snapG restore is kept, b stays open, c restores folded', async () => {
+    writeLayout({ 'f-a': true, 'f-b': true, 'f-c': true })
+    const h = mountFilter()
+    // Enter G: all three hit folders open (snapG = all folded), then add F(a).
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after G+F(a)')
+    // Leave G with the save failing: F(a) stays active with snapG's restore (b/c folded, a open) pending.
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    expect(h.propsFor('f-a').globalPressed, 'G off').toBe(false)
+    expect(h.propsFor('f-a').folderPressed, 'F(a) still on').toBe(true)
+    // Meanwhile G opened f-b before the failure; simulate the layout having f-b open (save failed so it
+    // landed nowhere; the pending restore is what carries the state). Enter F(b): the pending restore
+    // must be KEPT (not dropped) with its replay widened to a and b.
+    await h.run(() => h.propsFor('f-b').onToggleFolder())
+    expect(h.propsFor('f-b').folderPressed, 'F(b) on').toBe(true)
+    // A later layout change notifies the retry effect: the pending snapG restore lands, a and b stay open.
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: f.id === 'f-b' }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': true }, 'pending snapG restore kept, replay widened to a and b')
+  })
+})
 })

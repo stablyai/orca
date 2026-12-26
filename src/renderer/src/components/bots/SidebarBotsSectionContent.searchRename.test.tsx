@@ -29,7 +29,7 @@ function folder(id: string, name: string, keys: string[]): BotFolder {
   return { id, name, icon: 'Layers', folded: false, keys }
 }
 
-function mountSection(layout?: { folders: BotFolder[] }): void {
+function mountSection(layout?: { folders: BotFolder[] }, asyncLock = false): void {
   publishBots(BOTS, { threadReplies: false, webhooks: undefined })
   useAppStore.setState({
     folderWorkspaces: BOTS.map((b) =>
@@ -50,9 +50,24 @@ function mountSection(layout?: { folders: BotFolder[] }): void {
     })
   )
   notifyBotFolders()
+  // The real navigator.locks.request grants asynchronously (FIFO); the default stub grants at
+  // once. An async grant is what exposes WB-1 (a restore queued behind the same lock).
+  let chain = Promise.resolve()
   vi.stubGlobal('navigator', {
     userAgent: 'Mac',
-    locks: { request: async (_: string, run: () => boolean) => run() }
+    locks: {
+      request: (_: string, run: () => boolean) =>
+        asyncLock
+          ? (() => {
+              const next = chain.then(() => run())
+              chain = next.then(
+                () => undefined,
+                () => undefined
+              )
+              return next
+            })()
+          : Promise.resolve(run())
+    }
   })
   vi.stubGlobal('api', { ui: { set: async () => {} } })
   render(
@@ -253,6 +268,91 @@ describe('CR7-1: Rename from search under a running filter', () => {
         expect(idleEntry!.querySelector('[data-worktree-title-inline-rename="editing"]')).not.toBeNull()
       },
       { timeout: 4000 }
+    )
+  })
+
+  it('WB-1: G unfolded a folder folded in N (hit), async lock: rename an idle bot in it → folder stays open and the input mounts', async () => {
+    // fa is folded in N and holds busy (working) + idle. Entering G unfolds fa (a hit folder), so
+    // by the rename the shared layout has fa open. The clear's S0_N restore wants fa folded again;
+    // with an async lock the restore lands AFTER unfoldBotFolder looked at the layout (WB-1).
+    mountSection(
+      { folders: [{ ...folder('fa', 'Alpha', ['busy', 'idle'].map(keyOf)), folded: true }] },
+      true
+    )
+    const busyHome = folderWorkspaceKey('fw-busy')
+    const row: AgentStatusEntry = {
+      paneKey: `tab-busy:${leaf(1)}`,
+      worktreeId: busyHome,
+      state: 'working',
+      prompt: '',
+      stateStartedAt: 1,
+      updatedAt: 1,
+      stateHistory: []
+    }
+    act(() => {
+      useAppStore.setState({
+        tabsByWorktree: {
+          [busyHome]: [
+            {
+              id: 'tab-busy',
+              title: 'busy',
+              kind: 'terminal',
+              worktreeId: busyHome,
+              groupId: 'g',
+              executionHostId: 'local',
+              panes: [{ id: leaf(1) }]
+            }
+          ]
+        } as never,
+        agentStatusByPaneKey: acceptedAgentStatuses([[row.paneKey, row]]) as never
+      })
+    })
+    const dot = await screen.findByRole('button', { name: '1 bot running' })
+    await act(async () => {
+      fireEvent.click(dot)
+    })
+    await vi.waitFor(() => {
+      expect(document.querySelector(`[data-bot-sidebar-entry="${keyOf('busy')}"]`)).not.toBeNull()
+    })
+    const searchButton = await screen.findByRole('button', { name: 'Search bots' })
+    await act(async () => {
+      fireEvent.click(searchButton)
+    })
+    const input = await screen.findByRole('searchbox')
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'Idle' } })
+    })
+    const result = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLButtonElement>('[data-bot-search-result="local/idle"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    await act(async () => {
+      fireEvent.contextMenu(result)
+    })
+    const rename = await screen.findByRole('menuitem', { name: 'Rename' })
+    await act(async () => {
+      fireEvent.click(rename)
+    })
+    await vi.waitFor(
+      () => {
+        const idleEntry = document.querySelector(`[data-bot-sidebar-entry="${keyOf('idle')}"]`)
+        expect(idleEntry).not.toBeNull()
+        expect(idleEntry!.querySelector('[data-worktree-title-inline-rename="editing"]')).not.toBeNull()
+      },
+      { timeout: 4000 }
+    )
+    // The folder ends up open (not folded back by the S0_N restore) once the lock settles.
+    await vi.waitFor(
+      () => {
+        const saved = JSON.parse(localStorage.getItem(BOT_FOLDER_KEY) || '{}') as {
+          folders?: { id: string; folded: boolean }[]
+        }
+        expect(Object.fromEntries((saved.folders ?? []).map((f) => [f.id, f.folded]))).toEqual({
+          fa: false
+        })
+      },
+      { timeout: 2000, interval: 20 }
     )
   })
 })
