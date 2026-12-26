@@ -37,6 +37,7 @@ import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { LaunchPlaceRestore } from '../src/navigation/restore/LaunchPlaceRestore'
 import { LAUNCH_PLACE_KEY, launchPlaceReady } from '../src/navigation/restore/launch-place-session'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
+import { useIncomingShareIntake } from '../src/share/use-incoming-share-intake'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
@@ -160,6 +161,7 @@ export default function RootLayout() {
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
+  useIncomingShareIntake()
   const splashHiddenRef = useRef(false)
 
   useEffect(() => {

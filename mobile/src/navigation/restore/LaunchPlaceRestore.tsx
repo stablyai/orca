@@ -5,6 +5,7 @@ import * as Linking from 'expo-linking'
 import * as Notifications from 'expo-notifications'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
+import { hasUnreadNativeShare } from '../../share/incoming-share-intake'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
 import {
   isAtHome,
@@ -85,6 +86,8 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
     async function restore(): Promise<void> {
       // Read now: the root layout clears the response once it has routed it.
       const byNotification = openedByNotification()
+      // A reopened chat would take the share before the user picks where it goes.
+      const byShare = hasUnreadNativeShare()
       await whenForeground()
       setTimeout(() => decideLaunchPlace(null), RESTORE_DEADLINE_MS)
       const [raw, url, hosts] = await Promise.all([
@@ -95,7 +98,7 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       const place = launchPlaceToRestore({
         place: readLaunchPlace(raw),
         now: Date.now(),
-        explicitLaunch: byNotification || namesScreen(url),
+        explicitLaunch: byNotification || byShare || namesScreen(url),
         pairedHostIds: new Set(hosts.map((host) => host.id))
       })
       // Anything opened meanwhile is newer than the stored place.

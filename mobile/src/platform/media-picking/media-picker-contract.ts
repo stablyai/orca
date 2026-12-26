@@ -75,6 +75,17 @@ export class ImageLibraryPermissionError extends Error {
   }
 }
 
+// What another app shared, split by what the composer takes; files read lazily like a pick.
+export type SharedMobileContent = {
+  readonly text: string
+  readonly images: AsyncIterable<PickedMobileImage> | null
+  readonly files: AsyncIterable<PickedMobileFile> | null
+  // Shared files the composer cannot take, already discarded.
+  readonly skipped: number
+  // Frees whatever was never read; an iterator nobody started cannot clean up after itself.
+  readonly release: () => Promise<void>
+}
+
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
@@ -82,4 +93,9 @@ export type MediaPicker = {
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
+  // Takes the pending share once; null when none waits or this shell cannot hand one over.
+  takeShare: (accepts: {
+    readonly images: boolean
+    readonly files: boolean
+  }) => Promise<SharedMobileContent | null>
 }

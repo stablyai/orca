@@ -7,10 +7,12 @@ import {
   mediaReadResultSchema,
   mediaReleaseResultSchema,
   mediaSkippedResultSchema,
+  shareTakeResultSchema,
   type BridgeMediaChunk,
   type BridgeMediaItem,
   type BridgeMediaSkipped,
-  type BridgeMediaSource
+  type BridgeMediaSource,
+  type BridgeShare
 } from './bridge-media-verbs'
 import {
   audioReadResultSchema,
@@ -22,15 +24,19 @@ import {
   clipboardReadResultSchema,
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
-  pdfViewResultSchema,
   documentViewResultSchema,
   fileShareResultSchema,
   type BridgeDocumentOpenParams,
   type BridgeFileShareParams,
   type BridgeClipboardMime,
-  type BridgeNativeVerb,
-  type BridgePdfOpenParams
+  type BridgeNativeVerb
 } from './bridge-native-verbs'
+import {
+  pdfThumbnailResultSchema,
+  pdfViewResultSchema,
+  type BridgePdfOpenParams,
+  type BridgePdfThumbnailParams
+} from './bridge-pdf-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
 import { videoSaveResultSchema } from './bridge-video-save-verb'
 import {
@@ -70,6 +76,12 @@ export type NativeVerbs = {
   canOpenPdf: boolean
   openPdf: (params: BridgePdfOpenParams) => Promise<void>
   cancelPdf: () => Promise<void>
+  // Shared files leave through media read/release, so a take needs those grants too.
+  canTakeShare: boolean
+  takeShare: () => Promise<BridgeShare | null>
+  canThumbnailPdf: boolean
+  // Resolves the first page as base64 JPEG.
+  thumbnailPdf: (params: BridgePdfThumbnailParams) => Promise<string>
   canOpenDocuments: boolean
   openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
   cancelDocument: () => Promise<void>
@@ -215,6 +227,12 @@ export function useNativeVerbs(): NativeVerbs {
       cancelPdf: async () => {
         await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
       },
+      canTakeShare:
+        has('native.share.take') && has('native.media.read') && has('native.media.release'),
+      takeShare: async () => (await call('native.share.take', {}, shareTakeResultSchema)).share,
+      canThumbnailPdf: has('native.pdf.thumbnail'),
+      thumbnailPdf: async (params) =>
+        (await call('native.pdf.thumbnail', params, pdfThumbnailResultSchema)).jpegBase64,
       canOpenDocuments: has('native.document.view'),
       openDocument: async (params) => {
         await call('native.document.view', { action: 'open', ...params }, documentViewResultSchema)

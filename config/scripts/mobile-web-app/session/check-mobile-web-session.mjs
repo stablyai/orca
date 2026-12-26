@@ -265,6 +265,9 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     if (frame.method === 'native.speech.act') {
       return { status: 'unsupported' }
     }
+    if (frame.method === 'native.share.take') {
+      return { share: null }
+    }
     if (frame.method === 'native.a11y.announce') {
       return { ok: true }
     }

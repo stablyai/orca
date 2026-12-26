@@ -17,7 +17,8 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
-  type MobileImageSource
+  type MobileImageSource,
+  type PickedMobileImage
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
@@ -56,7 +57,11 @@ export function useMobileNativeChatImageUpload(args: {
   onUploadStart?: () => void
   onError?: () => void
 }): {
-  attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
+  // `picked` attaches images that arrived without the picker, such as an Android share.
+  attachImage: (
+    source: MobileImageSource | MobilePastedImages,
+    picked?: AsyncIterable<PickedMobileImage>
+  ) => Promise<void>
   isAttaching: boolean
 } {
   const {
@@ -82,7 +87,10 @@ export function useMobileNativeChatImageUpload(args: {
   }, [connState])
 
   const attachImage = useCallback(
-    async (source: MobileImageSource | MobilePastedImages): Promise<void> => {
+    async (
+      source: MobileImageSource | MobilePastedImages,
+      picked?: AsyncIterable<PickedMobileImage>
+    ): Promise<void> => {
       const scope = scopeKey
       if (
         !client ||
@@ -130,9 +138,10 @@ export function useMobileNativeChatImageUpload(args: {
               NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
             )) && destination.active,
           pickImages: (from) =>
-            typeof from === 'string'
+            picked ??
+            (typeof from === 'string'
               ? picker.pickImages(from)
-              : readMobilePastedImages(from, clipboard),
+              : readMobilePastedImages(from, clipboard)),
           // Reservations include this pick's own buffered and in-flight tiles as well as overlapping picks.
           remainingImageSlots: availableSlots,
           reserveImageSlots: (count) => {

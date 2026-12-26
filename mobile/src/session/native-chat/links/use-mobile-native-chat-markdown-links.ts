@@ -42,6 +42,7 @@ import { fetchGithubRepoSlug } from '../../../source-control/review/github-opera
 import { githubPrRepoSlugSchema } from '../../../source-control/review/github-operations/github-pr-read-reply-schema'
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
 import { EMPTY_WORKSPACE_ROOTS, sameWorkspaceRootSet } from './known-workspace-roots'
+import { useWorkspaceRelativeChatPath } from './mobile-native-chat-file-reference'
 
 export type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
   /** Updates cached workspace root keys in place without discarding files.pathsExist answers. */
@@ -315,9 +316,10 @@ export function useMobileNativeChatMarkdownLinks({
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
   const openItem = useContext(BotItemNumberOpenContext)
+  const workspaceRelativePath = useWorkspaceRelativeChatPath(worktreePath, pathBase)
   const linkedRepo = githubRepo && !linksBareGitHubReferences ? 'qualified-only' : githubRepo
   return useMemo(
-    () => ({ fileLinks, githubRepo: linkedRepo, openItem }),
-    [fileLinks, linkedRepo, openItem]
+    () => ({ fileLinks, githubRepo: linkedRepo, openItem, workspaceRelativePath }),
+    [fileLinks, linkedRepo, openItem, workspaceRelativePath]
   )
 }

@@ -41,3 +41,9 @@ final class DocumentPreviewBusyException: Exception {
     "Another screen is already being presented"
   }
 }
+
+final class PdfThumbnailUnavailableException: Exception {
+  override var reason: String {
+    "The PDF's first page could not be drawn"
+  }
+}

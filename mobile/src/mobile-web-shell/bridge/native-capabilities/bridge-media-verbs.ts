@@ -28,10 +28,12 @@ const handleSchema = z.string().min(1).max(BRIDGE_MEDIA_HANDLE_MAX_CHARS)
 
 const byteOffsetSchema = z.number().int().min(0).max(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
 
+export const mediaMimeSchema = z.string().max(BRIDGE_MEDIA_MIME_MAX_CHARS).regex(MIME_PATTERN)
+
 // Dimensions are optional because document pickers may report files without raster metadata; only pre-read preview sizing uses them.
 export const mediaItemSchema = z.strictObject({
   handle: handleSchema,
-  mime: z.string().max(BRIDGE_MEDIA_MIME_MAX_CHARS).regex(MIME_PATTERN),
+  mime: mediaMimeSchema,
   byteLength: byteOffsetSchema,
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional()
@@ -76,6 +78,25 @@ export const mediaNameParamsSchema = z.strictObject({ handle: handleSchema })
 export const mediaNameResultSchema = z.strictObject({
   name: z.string().min(1).max(BRIDGE_MEDIA_NAME_MAX_CHARS).nullable()
 })
+
+// ponytail: longer shared text is cut here; an article this long belongs in a shared file.
+export const BRIDGE_SHARE_TEXT_MAX_CHARS = 64 * 1024
+
+// One take empties the shell's pending share; files arrive staged like a pick and leave through media.read/release.
+export const shareTakeParamsSchema = z.strictObject({})
+
+export const shareTakeResultSchema = z.strictObject({
+  share: z
+    .strictObject({
+      text: z.string().max(BRIDGE_SHARE_TEXT_MAX_CHARS),
+      items: z.array(mediaItemSchema).max(BRIDGE_MEDIA_MAX_LIVE_HANDLES),
+      // Shared files the shell could not stage (no free handle, too big, unreadable); the share is gone once taken.
+      skipped: z.number().int().min(0)
+    })
+    .nullable()
+})
+
+export type BridgeShare = NonNullable<z.infer<typeof shareTakeResultSchema>['share']>
 
 // Optional verb: reports skipped items from a partial multi-select without breaking strict mediaPickResultSchema for older pages.
 export const mediaSkippedParamsSchema = z.strictObject({})

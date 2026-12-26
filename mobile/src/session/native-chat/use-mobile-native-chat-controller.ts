@@ -76,8 +76,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   })
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
-  const readsCiLines = showNativeChat && activeChatStructured
-  const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
+  const readsCi = showNativeChat && activeChatStructured
   const {
     draftKey: chatDraftKey,
     setComposerText: setChatComposerText,
@@ -263,6 +262,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,
+    appendChatComposerText: appendComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
     chatImagePreviewsByMessageId: activeChatStructured
@@ -275,7 +275,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
-    nativeChatShowsCiResultLines: showsCiResultLines,
+    nativeChatShowsCiResultLines: useMobileNativeChatCiResultLines(args.pairedHostClient, readsCi),
     nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking

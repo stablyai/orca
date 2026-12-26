@@ -1,6 +1,5 @@
 import { FileMode } from 'expo-file-system'
 import {
-  BRIDGE_MEDIA_NAME_MAX_CHARS,
   BRIDGE_MEDIA_READ_MAX_BYTES,
   mediaNameParamsSchema,
   mediaPickParamsSchema,
@@ -12,12 +11,13 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import type {
   MediaHandleRegistry,
   StagedMedia
 } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES as MEDIA_STAGED_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
+import { pickedMime, pickedName, type PickedAsset } from './native-picked-asset'
+import { takeNativeShare } from './native-share-take'
 import { MobileImageBase64Accumulator } from '../../files/attachments/mobile-image-base64-accumulator'
 
 // Stage native media behind handles because raw/base64 image sizes exceed reply caps; inject device calls to test provider/cancel/size failures.
@@ -31,15 +31,6 @@ export type NativeMediaFileHandle = {
 export type NativeMediaFile = {
   readonly size: number
   open: (mode?: FileMode) => NativeMediaFileHandle
-}
-
-type PickedAsset = {
-  readonly uri: string
-  readonly mimeType?: string | null
-  readonly width?: number
-  readonly height?: number
-  readonly name?: string | null
-  readonly fileName?: string | null
 }
 
 type PickerResult = { readonly canceled: boolean; readonly assets?: readonly PickedAsset[] | null }
@@ -59,13 +50,13 @@ export type NativeMediaDeps = {
   readonly copyIntoCache: (uri: string) => string | Promise<string>
   // Sweep refused picks before minting; no registry handle exists to own their cleanup.
   readonly discard: (uri: string) => void
+  // Empties the share waiting for a destination, if any.
+  readonly takeShare: () => { readonly text: string; readonly files: readonly PickedAsset[] } | null
   // Only return a partial multi-select when the active page can query native.media.skipped.
   readonly reportsSkipped: () => boolean
 }
 
 const CLIPBOARD_STAGED_MIME = 'image/png'
-
-const UNKNOWN_STAGED_MIME = 'application/octet-stream'
 
 const DATA_URL_PREFIX_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
 
@@ -101,7 +92,7 @@ export function createNativeMediaVerbServer(
         const name = pickedName(asset)
         staged.push({
           uri,
-          mime: asset.mimeType ?? UNKNOWN_STAGED_MIME,
+          mime: pickedMime(asset),
           byteLength: size,
           ...(asset.width === undefined ? {} : { width: asset.width }),
           ...(asset.height === undefined ? {} : { height: asset.height }),
@@ -268,6 +259,9 @@ export function createNativeMediaVerbServer(
   }
 
   return async (verb, params) => {
+    if (verb === 'native.share.take') {
+      return takeNativeShare(deps, async (file) => (await stage([file], false)).staged, params)
+    }
     if (verb === 'native.media.pick') {
       const { source, multiple } = mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation
@@ -313,20 +307,6 @@ export function createNativeMediaVerbServer(
     const { handle } = mediaReleaseParamsSchema.parse(params)
     return { released: deps.registry.release(handle) }
   }
-}
-
-function pickedName(asset: PickedAsset): string | null {
-  const name = (asset.name ?? asset.fileName ?? '').trim()
-  if (name.length === 0) {
-    return null
-  }
-  if (name.length <= BRIDGE_MEDIA_NAME_MAX_CHARS) {
-    return name
-  }
-  // Keep a short extension because agents infer file type from it.
-  const dot = name.lastIndexOf('.')
-  const extension = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : ''
-  return sliceAtCodeUnitLimit(name, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
 }
 
 function readAssets(result: PickerResult): readonly PickedAsset[] {

@@ -105,9 +105,9 @@ vi.mock('../media-picking/native-media-device', () => ({
 
 import {
   documentViewParamsSchema,
-  pdfViewParamsSchema,
   readBridgeNativeVerbCall
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { pdfViewParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-pdf-verbs'
 
 describe('document bridge verb schema boundary', () => {
   it('accepts allowlisted Office extensions case-insensitively and rejects traversal or non-Office paths', () => {

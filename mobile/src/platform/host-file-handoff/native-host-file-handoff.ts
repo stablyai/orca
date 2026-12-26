@@ -83,7 +83,7 @@ function safeStageBasename(relativePath: string): string {
   return basename
 }
 
-function cacheFileSink(file: FsFile): MobileMediaSink {
+export function cacheFileSink(file: FsFile): MobileMediaSink {
   file.create({ overwrite: true })
   const handle = file.open()
   let closed = false

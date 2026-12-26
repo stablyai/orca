@@ -113,6 +113,18 @@ export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournal
   return [...readMobileNativeChatDraftInputs(draftKey).skills]
 }
 
+/** Adds a line below whatever the draft holds, as if typed. */
+export function appendMobileNativeChatDraftText(
+  destination: MobileNativeChatDraftDestination,
+  text: string
+): void {
+  setMobileNativeChatDraftText(
+    destination,
+    (current) => (current.length === 0 ? text : `${current}\n${text}`),
+    'edit'
+  )
+}
+
 export function setMobileNativeChatDraftText(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
