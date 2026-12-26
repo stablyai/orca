@@ -1,7 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { realpath } from 'node:fs/promises'
 import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-diagnostics'
 import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
@@ -21,13 +19,9 @@ import {
   type SearchOptionsLike
 } from '../../shared/file-search/text-search'
 import {
-  singleIncludeFolderSegments,
-  singleIncludeName
+  fileExtensionIncludes,
+  singleIncludeFolderSegments
 } from '../../shared/file-search/text-search-glob-patterns'
-import {
-  searchIncludeRules,
-  type SearchIncludeRules
-} from '../../shared/file-search/search-include-rules'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
@@ -42,7 +36,7 @@ import {
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
-import { textSearchScope } from './text-search-scope'
+import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
 // NTFS permits POSIX-created names/types Windows rg cannot open (1/2/1920); skip them without truncating the search.
@@ -71,66 +65,61 @@ type BundledTextSearch = {
 }
 
 export async function runBundledRipgrepTextSearch(
-  request: BundledTextSearch
+  search: BundledTextSearch
 ): Promise<SearchResult> {
-  const scope = await waitForPromiseWithSignal(textSearchScope(request), request.signal)
-  const { rootPath, signal } = request
-  const options = { ...request.options, ...scope }
-  const search = { ...request, options }
-  throwIfSignalAborted(signal)
-  const isRealFolder = async (segments: string[]): Promise<boolean> => {
-    const isReal = await waitForPromiseWithSignal(
-      withTimeout(isRealFolderInRoot(rootPath, segments), FOLDER_CHECK_TIMEOUT_MS, false),
-      signal
-    )
-    throwIfSignalAborted(signal)
-    return isReal
+  throwIfSignalAborted(search.signal)
+  const excludePathPrefixes = await waitForPromiseWithSignal(
+    nestedWorktreesToSkip(search),
+    search.signal
+  )
+  if (excludePathPrefixes.length > 0) {
+    const options = { ...search.options, excludePathPrefixes }
+    const result = await searchWithInclude({ ...search, options })
+    // The worktrees may hold the only content, as when the root is a bare repository's folder.
+    if (result.totalMatches > 0 || result.truncated) {
+      return result
+    }
   }
-  const includePattern = options.includePattern ?? ''
-  const searchFolder = (segments: string[]): Promise<SearchResult> =>
-    runRipgrepProcess(search, `./${segments.join('/')}`, { ...options, includePattern: undefined })
-  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
-  const folder = singleIncludeFolderSegments(includePattern)
-  if (folder && (await isRealFolder(folder))) {
-    return searchFolder(folder)
-  }
-  // rg inside WSL cannot open a Windows temp file by its Windows path.
-  const rules = search.wslDistroForOutput ? null : searchIncludeRules(includePattern)
-  if (!rules || (rules.namesOnlyFiles && !options.includeSkipsIgnored)) {
-    return runRipgrepProcess(search, '.', options)
-  }
-  const result = await searchWithIncludeRules(search, rules)
-  const name = singleIncludeName(includePattern)
-  if (result.totalMatches > 0 || result.truncated || (!folder && !name && !rules.namesOnlyFiles)) {
-    return result
-  }
-  // Naming ignored files (`dist`, `.env`, `*.log`) asks for it, so look there once nothing else matched.
-  return name && (await isRealFolder([name]))
-    ? searchFolder([name])
-    : runRipgrepProcess(search, '.', options)
+  return searchWithInclude(search)
 }
 
-async function searchWithIncludeRules(
-  search: BundledTextSearch,
-  { ignoreFile, excludeGlobs, includes }: SearchIncludeRules
-): Promise<SearchResult> {
-  const directory = await mkdtemp(join(tmpdir(), 'orca-search-'))
-  try {
-    const ignoreFilePath = join(directory, 'include')
-    await writeFile(ignoreFilePath, ignoreFile)
-    throwIfSignalAborted(search.signal)
-    return await runRipgrepProcess(
-      search,
-      '.',
-      { ...search.options, includeRules: { ignoreFilePath, excludeGlobs } },
-      includes
-    )
-  } finally {
-    // Windows can hold the file until a stopped rg exits.
-    void rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(
-      () => undefined
-    )
+async function searchWithInclude(search: BundledTextSearch): Promise<SearchResult> {
+  const { options, rootPath, signal } = search
+  throwIfSignalAborted(signal)
+  const includePattern = options.includePattern ?? ''
+  const folder = singleIncludeFolderSegments(includePattern)
+  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
+  const searchesFolder =
+    folder !== null &&
+    (await waitForPromiseWithSignal(
+      withTimeout(isRealFolderInRoot(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, false),
+      signal
+    ))
+  throwIfSignalAborted(signal)
+  if (searchesFolder) {
+    const target = `./${folder.join('/')}`
+    const result = await runRipgrepProcess(search, target, {
+      ...options,
+      includePattern: undefined
+    })
+    // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
+    if (result.totalMatches > 0 || result.truncated || includePattern.trim().endsWith('/**')) {
+      return result
+    }
   }
+  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
+  if (byExtension) {
+    const { nameGlobs, negations } = byExtension
+    const result = await runRipgrepProcess(search, '.', {
+      ...options,
+      includePattern: negations,
+      includeNameGlobs: nameGlobs
+    })
+    if (result.totalMatches > 0 || result.truncated) {
+      return result
+    }
+  }
+  return runRipgrepProcess(search, '.', options)
 }
 
 function runRipgrepProcess(
@@ -144,15 +133,14 @@ function runRipgrepProcess(
     onSpawn
   }: BundledTextSearch,
   target: string,
-  argOptions: SearchOptionsLike,
-  includesPath?: (relativePath: string) => boolean
+  argOptions: SearchOptionsLike
 ): Promise<SearchResult> {
   const maxResults = Math.max(
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = buildRgArgs(options.query, target, argOptions)
+    const rgArgs = buildRgArgs(options.query, target, { ...argOptions, maxResults })
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
@@ -212,7 +200,7 @@ function runRipgrepProcess(
     }
     const rejectUnavailable = (): void => finish(Promise.reject(bundledRipgrepUnavailableError()))
     const processLine = (line: string): void => {
-      ingestRgJsonLine(line, resultRootPath, acc, maxResults, transformAbsPath, includesPath)
+      ingestRgJsonLine(line, resultRootPath, acc, maxResults, transformAbsPath)
     }
 
     let nextChild: ReturnType<typeof spawnBundledRipgrep>

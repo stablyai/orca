@@ -7,6 +7,7 @@ import type {
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -65,16 +66,9 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    decodeUtf16Bom?: boolean
     notebookLimit?: boolean
-  }): Promise<{
-    content: string
-    isBinary: boolean
-    isImage?: boolean
-    mediaUrl?: string
-    size?: number
-    mimeType?: string
-    fileIdentity?: string
-  }> => ipcRenderer.invoke('fs:readFile', args),
+  }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
   grantRuntimeFilePreview: (

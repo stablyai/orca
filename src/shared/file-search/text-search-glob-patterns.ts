@@ -105,32 +105,44 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
+/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`). */
+export function isFileExtensionGlob(glob: string): boolean {
+  return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
+}
+
+/** Splits an include made only of file extensions from its trailing `!` globs, else null. */
+export function fileExtensionIncludes(
+  includePattern: string
+): { nameGlobs: string[]; negations: string } | null {
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
+  const end = firstNegation === -1 ? patterns.length : firstNegation
+  const extensions = patterns.slice(0, end)
+  const negations = patterns.slice(end)
+  // A later rg glob wins, so an include after a negation re-includes files.
+  return extensions.length > 0 &&
+    extensions.every(isFileExtensionGlob) &&
+    negations.every((glob) => glob.startsWith('!'))
+    ? {
+        nameGlobs: extensions.map((glob) => glob.replace(/^\*\*\//, '')),
+        negations: negations.join(',')
+      }
+    : null
+}
+
 /** Path segments when the include is one root-relative path (`packages/app`, or `src/**` as Find in Folder writes it), else null. */
 export function singleIncludeFolderSegments(
   includePattern: string,
   platform: NodeJS.Platform = process.platform
 ): string[] | null {
   const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
-  // Without a slash the name matches at any depth, so it is not one path.
-  return patterns.length === 1 && patterns[0].replace(/\/+$/, '').includes('/')
-    ? plainPathSegments(patterns[0], platform)
-    : null
-}
-
-/** The name when the include is one plain name that matches at any depth (`src`), else null. */
-export function singleIncludeName(
-  includePattern: string,
-  platform: NodeJS.Platform = process.platform
-): string | null {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
-  const segments = patterns.length === 1 ? plainPathSegments(patterns[0], platform) : null
-  return segments?.length === 1 && !/^\/|\/\*\*$/.test(patterns[0]) ? segments[0] : null
-}
-
-function plainPathSegments(pattern: string, platform: NodeJS.Platform): string[] | null {
-  const folder = pattern.replace(/^\//, '').replace(/\/(?:\*\*|\/*)$/, '')
+  // Without a slash before its end, a name matches at any depth, so it is not one path.
+  const folder =
+    patterns.length === 1 && /\/[^/]/.test(patterns[0])
+      ? patterns[0].replace(/^\//, '').replace(/\/(?:\*\*|\/*)$/, '')
+      : undefined
   // An unescaped glob character, or an escaped slash, makes it more than one plain folder path.
-  if (!/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
+  if (!folder || !/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
     return null
   }
   const segments = folder.split('/').map((segment) => segment.replace(/\\(.)/gu, '$1'))
