@@ -7,7 +7,7 @@ import type * as statusIndexLockWait from '../../git/source-control/status/statu
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../automation-service'
 
-const waitHook = vi.hoisted(() => ({ current: undefined as (() => Promise<void>) | undefined }))
+const waitHook = vi.hoisted((): { current?: () => Promise<void> } => ({}))
 
 vi.mock('../../git/source-control/status/status-index-lock-wait', async (importOriginal) => {
   const actual = await importOriginal<typeof statusIndexLockWait>()
