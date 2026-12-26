@@ -3,6 +3,7 @@ import {
   structuredAgentSessionDisplayCatalog,
   structuredAgentSessionShownModel
 } from '../view/structured-agent-session-option-snapshot'
+import { baseModelId } from '../model-catalog/model-id-label'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 
 /** The model a pick is remembered under: a model pick's own, else the one its values were chosen under
@@ -23,7 +24,12 @@ export function structuredAgentSessionRememberedPickModel(
   if (!controlsModelId) {
     return null
   }
-  const modelId =
-    structuredAgentSessionDescribedModel(state, controlsModelId)?.id ?? controlsModelId
+  // An alias never stands in for a model the listing names, even if only in another window (`[1m]`).
+  const listsModel = catalog?.models.some(
+    (row) => baseModelId(row.id) === baseModelId(controlsModelId)
+  )
+  const modelId = listsModel
+    ? controlsModelId
+    : (structuredAgentSessionDescribedModel(state, controlsModelId)?.id ?? controlsModelId)
   return existingChat ? { modelId, adoptModelAsLaunchDefault: false } : { modelId }
 }

@@ -1,7 +1,7 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

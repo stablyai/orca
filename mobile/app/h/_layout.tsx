@@ -20,9 +20,13 @@ import {
   loadHostSidebarWidth,
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
-import { HostProtocolCoveredContext } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
+import {
+  HostProtocolCoveredContext,
+  useHostProtocolGates
+} from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
+import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
@@ -67,6 +71,17 @@ function BotCleanupWarning({ listShown }: { listShown: boolean }) {
     }
   }, [hostId, pending, ready, showToast, t])
   return <TransientToast message={message} bottomInset={bottom} lift={keyboardLift} />
+}
+
+// Native, since a phone's host screen runs in the page; an unreachable or blocked host never counts.
+function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
+  const { statusReadable } = useHostProtocolGates()
+  useEffect(() => {
+    if (hostId && statusReadable) {
+      void updateLastConnected(hostId)
+    }
+  }, [hostId, statusReadable])
+  return null
 }
 
 export default function HostGroupLayout() {
@@ -178,6 +193,7 @@ export default function HostGroupLayout() {
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
     <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+      <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
         <View style={[styles.row, overlayRoute && styles.transparent]}>

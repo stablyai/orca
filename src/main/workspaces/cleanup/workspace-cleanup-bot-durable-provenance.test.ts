@@ -18,9 +18,9 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -32,8 +32,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 
 const [DAY, NOW, INST] = [86_400_000, 1_800_000_000_000, 'inst-local']
