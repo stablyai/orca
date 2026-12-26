@@ -66,8 +66,11 @@ export async function waitForSlowWslStart(args: {
       }
       signal.throwIfAborted()
       if (result && !result.timedOut && lines.includes(WSL_ANSWERED)) {
-        // What the look can't see into counts as a login to move.
-        return { drainNeeded: result.code !== 0 || !lines.includes(NO_SIGN_IN) }
+        if (result.code !== 0) {
+          // It can't see into the old home, and the drain could take that for an empty one.
+          throw args.error
+        }
+        return { drainNeeded: !lines.includes(NO_SIGN_IN) }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {

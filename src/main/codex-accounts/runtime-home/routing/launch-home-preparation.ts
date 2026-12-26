@@ -118,10 +118,11 @@ export class LaunchHomePreparation {
     await legacyWslDrains.start(wslTarget, {
       throwOnFailure: true,
       askedHome: homePath,
-      codexHome: () => (watch ? wslHomes.getSelectedHomePath(wslTarget) : homePath),
+      codexHome: () =>
+        watch?.waited === 'start' ? wslHomes.getSelectedHomePath(wslTarget) : homePath,
       paneStartWatch: watch
     })
-    if (watch?.waited) {
+    if (watch?.waited === 'start') {
       // The account can be switched during a slow WSL start.
       homePath = wslHomes.getSelectedHomePath(wslTarget)
     }

@@ -6,6 +6,7 @@ import {
 } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { getCodexSelectionLaneKey } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { noteWslAnswered } from './killed-wsl-boot'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
 
 export const NO_SIGN_IN = 'ORCA_NO_LEGACY_SIGN_IN'
@@ -72,6 +73,9 @@ export async function lookForLegacyWslAuth(distro: string): Promise<LegacyWslAut
       return 'left'
     }
     const answered = code === 0 && !timedOut && !outputTruncated
+    if (answered) {
+      noteWslAnswered(distro)
+    }
     return answered && lines.includes(NO_SIGN_IN) ? 'free' : 'unknown'
   } catch {
     return 'unknown'

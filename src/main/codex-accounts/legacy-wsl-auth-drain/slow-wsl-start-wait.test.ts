@@ -77,7 +77,7 @@ it.skipIf(process.platform === 'win32')(
     expect(await startPane()).toMatchObject({ drainNeeded: false })
     mkdirSync(join(legacyHome, '..'), { recursive: true })
     symlinkSync(join(home, 'gone'), legacyHome)
-    expect(await startPane()).toMatchObject({ drainNeeded: true })
+    await expect(startPane()).rejects.toThrow('timeout')
     rmSync(legacyHome)
     mkdirSync(legacyHome)
     writeFileSync(join(legacyHome, 'auth.json'), '{}')
@@ -223,6 +223,26 @@ it('counts a WSL boot killed by the repeated check as one main never kills', asy
   expect(await launch().outcome).toContain('inspect failed (timeout)')
   const { wslBootKilledForLaunch } = await import('./killed-wsl-boot')
   expect(wslBootKilledForLaunch('d')).toBe(true)
+  endLaunches()
+})
+
+it('shares one repeated check between panes that waited, also after an account switch', async () => {
+  const look = Promise.withResolvers<string>()
+  let settings = createSettings()
+  const { launch, scripts } = await slowLaunches(
+    [look.promise, Promise.resolve(oldLogin), Promise.resolve(timedOut)],
+    () => settings,
+    [timedOut, look.promise]
+  )
+  const panes = [launch(), launch('tab:22222222-2222-4222-8222-222222222222')]
+  await vi.waitFor(() => expect(scripts).toHaveLength(3))
+  settings = withAccount('b')
+  look.resolve(loginLeft)
+  for (const pane of panes) {
+    expect(await pane.outcome).toContain('inspect failed (timeout)')
+  }
+  // One inspect timed out for both, two looks, then one inspect and one read.
+  expect(scripts).toHaveLength(5)
   endLaunches()
 })
 

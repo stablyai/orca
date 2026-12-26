@@ -96,9 +96,10 @@ export function startLegacyWslRuntimeAuthDrain(
     }
     const shared = (): Promise<void> => {
       // Another account's launch checks for itself, as it would without the slow start; a repeat
-      // takes no ordinary drain's word.
+      // takes another repeat's word, never an ordinary drain's.
+      const home = startOptions.unknownError ? startOptions.askedHome : startOptions.codexHome?.()
       const checksItself = inFlight.unknownError
-        ? startOptions.codexHome?.() !== inFlight.askedHome
+        ? home !== inFlight.askedHome
         : Boolean(startOptions.unknownError)
       const { unknownError } = inFlight
       return checksItself
