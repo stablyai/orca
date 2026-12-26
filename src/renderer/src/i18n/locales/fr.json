@@ -6726,12 +6726,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fermer l'onglet épinglé ?",
-            "0d1963f4a6": "Cet onglet est épinglé. Voulez-vous vraiment le fermer ?",
-            "dont_ask_again": "Ne plus demander pour les onglets épinglés",
             "0b38ee2f86": "Annuler",
             "c337c9d75c": "Fermer",
             "unsent_notes_title": "Abandonner les notes non envoyées ?",
-            "unsent_notes_description": "Cet onglet contient des notes que vous n'avez pas envoyées. Le fermer les supprime."
+            "unsent_notes_discard": "Abandonner"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Échec de l'authentification pour {{value0}}. Reconnectez-vous pour poursuivre cette session de terminal.",
@@ -8556,7 +8554,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Chargement des liens partagés…",
-          "noMatches": "Aucun lien ne correspond à cette recherche."
+          "noMatches": "Aucun lien ne correspond à cette recherche.",
+          "refreshFailed": "Impossible d'actualiser les liens"
         },
         "managedInstall": {
           "versionLabel": "Version",
@@ -23071,6 +23070,7 @@
         "pluginInputRequired": "{{agent}} s’est arrêté car le plugin « {{plugin}} » attend une saisie dans un volet de terminal. Désactivez le plugin pour les sessions de chat ou exécutez la tâche dans un terminal {{agent}}.",
         "hostFault": "Orca a rencontré un problème, l'opération n'a donc pas abouti.",
         "hostFaultTryAgain": "Orca a rencontré un problème, l'opération n'a donc pas abouti. Réessayez.",
+        "hostDiskFull": "{{agent}} s’est arrêté, car le disque de l’ordinateur qui exécute ce chat était plein.",
         "hostStopped": "{{agent}} n'a jamais fini de démarrer, Orca l'a donc arrêté.",
         "providerRateLimited": "{{agent}} est limité en débit et réessaie.",
         "providerRetrying": "{{agent}} a rencontré un problème temporaire et réessaie.",
@@ -23101,6 +23101,7 @@
         "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
         "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
+        "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
         "sessionBackendChanged": "Antigravity est désormais connecté différemment ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
         "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
         "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
@@ -23527,6 +23528,7 @@
         "stopping": "Arrêt en cours…",
         "waitingFor": "En attente : {{agent}}…",
         "sendingTo": "Envoi à {{agent}}…",
+        "startingWithMcpServers": "Démarrage de {{agent}} avec les serveurs MCP : {{servers}}…",
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
@@ -23641,7 +23643,11 @@
         "attach": "Joindre des fichiers",
         "tooManyAttachments": "Une réponse peut inclure jusqu’à {{count}} fichiers.",
         "noAttachments": "Cette question n’accepte qu’un choix ; aucun fichier ne peut y être joint.",
-        "attachFolded": "Ouvrez la question pour joindre des fichiers à sa réponse."
+        "attachFolded": "Ouvrez la question pour joindre des fichiers à sa réponse.",
+        "backToDraft": "Retour au brouillon",
+        "less": "Moins",
+        "full": "En entier",
+        "question": "Question"
       },
       "approval": {
         "title": "Autoriser {{value0}} ?",
@@ -23813,6 +23819,7 @@
         "forkedFromUnknown": "Branche créée à partir d’une autre conversation",
         "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
         "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
+        "dshSandboxKept": "Ce chat a été enregistré avec la sandbox de DeepSeek Harness activée, donc les commandes et les modifications de fichiers démarrent dans la sandbox. Avec l’Accès complet, Orca approuve automatiquement les demandes d’exécution en dehors de celle-ci. Pour travailler sans sandbox, démarrez un nouveau chat.",
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
         "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
@@ -24184,6 +24191,8 @@
         "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
+        "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
+        "folderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
         "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",
         "gitIndexLocked": "Git est occupé dans cet espace de travail (.git/index.lock est verrouillé). Attendez la fin de l’autre opération Git et réessayez.",
@@ -24192,8 +24201,11 @@
         "unavailableWorkspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers.",
         "unavailableCaptureFailed": "L’instantané des fichiers de ce message n’a pas pu être enregistré.",
         "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
+        "unavailableFolderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
+        "unavailableFolderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris.",
         "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
+        "filesPartlyRestored": "Le chat a été ramené en arrière, mais les fichiers de {{folder}} n’ont peut-être été restaurés que partiellement. Une sauvegarde de vos fichiers précédents a été conservée dans {{backupDir}}.",
         "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque."
       },
       "visualUnavailable": "Visualisation indisponible",
@@ -24568,6 +24580,8 @@
         "tooltip": "Créer une branche à partir de cette réponse. La nouvelle conversation contient toute cette réponse, jusqu’à la fin de son tour.",
         "unconfirmed": "{{agent}} n’a pas pu confirmer la création de la branche",
         "unconfirmedDetail": "La conversation s’est peut-être ouverte malgré tout. Consultez l’historique des sessions avant de réessayer.",
+        "sourceRuns": "Les workers rendent toujours compte au chat d’origine",
+        "sourceRunsDetail": "Les questions et rapports des workers pour {{runs}} y restent. Pour coordonner plutôt depuis la branche, demandez-lui d’exécuter {{command}}. La branche libère alors toute autre exécution qu’elle coordonne.",
         "failed": "{{agent}} n’a pas pu créer de branche de cette conversation",
         "hostUnsupported": "Cet hôte utilise une ancienne version d’Orca. Mettez Orca à jour sur l’hôte, puis réessayez.",
         "failedDetail": "Votre conversation est inchangée. Réessayez.",
@@ -24919,9 +24933,11 @@
       },
       "signInNotice": {
         "signedIn": "Connecté. Renvoyez votre message.",
+        "signedInNextAccount": "Connecté. Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
         "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "notSignedInNextAccount": "{{agent}} n’est pas connecté au compte « {{account}} ». Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
         "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
@@ -25662,6 +25678,9 @@
           "closedToast_many": "{{count}} fichiers avec des modifications non enregistrées de {{workspace}} ont été fermés",
           "reopen": "Rouvrir",
           "reopenFailed": "Certains fichiers n’ont pas pu être rouverts. Ouvrez un espace de travail et réessayez avec Rouvrir.",
+          "tooLargeToKeep_one": "{{count}} fichier est trop volumineux pour être conservé après la fermeture de ce message. Rouvrez-le maintenant.",
+          "tooLargeToKeep_other": "{{count}} fichiers sont trop volumineux pour être conservés après la fermeture de ce message. Rouvrez-les maintenant.",
+          "tooLargeToKeep_many": "{{count}} fichiers sont trop volumineux pour être conservés après la fermeture de ce message. Rouvrez-les maintenant.",
           "line_one": "Les modifications non enregistrées dans {{count}} fichier seront abandonnées : {{files}}",
           "line_other": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}",
           "line_many": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}"
@@ -25858,6 +25877,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copier l'ID",
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
@@ -37133,6 +37153,8 @@
       "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",
       "sshPassphrase": "Une clé protégée par une phrase secrète ne peut pas la demander sur la machine cible. Chargez-la donc dans un agent sur la machine cible (ssh-add), puis réessayez.",
       "untrustedHostKey": "La machine cible ne fait pas encore confiance à cette clé d’hôte — connectez-vous une fois depuis un shell sur la machine cible pour l’enregistrer dans son fichier known_hosts.",
+      "destinationNotEmpty": "La destination existe déjà et n’est pas vide. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
+      "destinationNotEmptyAtPath": "La destination existe déjà et n’est pas vide : {{path}}. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
       "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
     }
   }

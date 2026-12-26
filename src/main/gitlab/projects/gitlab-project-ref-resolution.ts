@@ -7,12 +7,12 @@ import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
-  getGlabHostSubfolder,
+  getGlabHostWebLocation,
   getGlabPartialHosts,
   isGlabHostKnownUnauthenticated,
   parseGlabAuthStatusHosts,
   rememberGlabHostUnauthenticated,
-  rememberGlabHostSubfolders,
+  rememberGlabHostWebLocations,
   rememberGlabKnownHost,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
@@ -194,7 +194,7 @@ export function resolveGitLabRemoteProjectPath(
   if (!/^https?:\/\//i.test(remoteUrl.trim())) {
     return project
   }
-  const subfolder = getGlabHostSubfolder(project.host, connectionId, localGitOptions)
+  const subfolder = getGlabHostWebLocation(project.host, connectionId, localGitOptions)?.subfolder
   return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }
 
@@ -262,7 +262,11 @@ async function isGlabConfiguredForRemoteHost(
       rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)
       return false
     }
-    rememberGlabHostSubfolders(`${result.stdout}\n${result.stderr}`, connectionId, localGitOptions)
+    rememberGlabHostWebLocations(
+      `${result.stdout}\n${result.stderr}`,
+      connectionId,
+      localGitOptions
+    )
     return true
   } catch (error) {
     const execLike = error as { stdout?: unknown; stderr?: unknown; message?: unknown }
@@ -272,7 +276,7 @@ async function isGlabConfiguredForRemoteHost(
         .join('\n') || String(error)
     const hosts = parseGlabAuthStatusHosts(output).map(normalizeGitLabHost)
     if (hosts.includes(normalizeGitLabHost(projectRef.host))) {
-      rememberGlabHostSubfolders(output, connectionId, localGitOptions)
+      rememberGlabHostWebLocations(output, connectionId, localGitOptions)
       return true
     }
     rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)

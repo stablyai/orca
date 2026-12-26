@@ -9,7 +9,7 @@ import { readAutomationRunMessage } from '../../../../shared/automations/automat
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
+import { requireStructuredHost, runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import type { BotRunFields } from '../../../bots/runs/bot-run-message-body'
 import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
 import { automationRunMemoryLabel } from '../../../bots/turns/bot-turn-source'

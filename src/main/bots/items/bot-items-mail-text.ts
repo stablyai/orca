@@ -6,7 +6,7 @@ import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../shared/bots/bot-item-schema'
+} from '../../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
