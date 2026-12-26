@@ -1,9 +1,26 @@
+const NODE_MODULES = ['fs', 'path', 'stream', 'util']
 const ADDONS = [
+  { name: 'fit', entry: 'FitAddon' },
   { name: 'image', entry: 'ImageAddon', aliases: ['common', 'browser', 'vs'] },
+  {
+    name: 'ligatures',
+    entry: 'LigaturesAddon',
+    platform: 'node',
+    webpack: {
+      externals: Object.fromEntries(NODE_MODULES.map((name) => [name, `commonjs ${name}`])),
+      fallback: Object.fromEntries([...NODE_MODULES, 'os'].map((name) => [name, false]))
+    }
+  },
   { name: 'search', entry: 'SearchAddon', aliases: ['common', 'vs'] },
   { name: 'serialize', entry: 'SerializeAddon', aliases: ['common', 'browser'] },
+  { name: 'unicode11', entry: 'Unicode11Addon', aliases: ['common', 'vs'] },
+  { name: 'web-links', entry: 'WebLinksAddon' },
   { name: 'webgl', entry: 'WebglAddon', aliases: ['common', 'browser', 'vs'] }
 ]
+
+const es2021Addons = ADDONS.map(({ name }) => name).filter(
+  (name) => name !== 'image' && name !== 'ligatures'
+)
 
 /**
  * Three source trees, because the shipped bundles never agreed on `src/common`. Each `patch` holds
@@ -49,19 +66,20 @@ export const VARIANTS = [
         emit: [
           'src/browser',
           'src/common',
-          ...ADDONS.filter(({ name }) => name !== 'image').map(
-            ({ name }) => `addons/addon-${name}/src`
-          )
+          ...es2021Addons.map((name) => `addons/addon-${name}/src`)
         ]
       },
-      { target: 'es2017', emit: ['addons/addon-image/src'] }
+      { target: 'es2017', emit: ['addons/addon-image/src'] },
+      // Its published bundle names a licence file, which webpack takes from the comments.
+      { target: 'es2017', emit: ['addons/addon-ligatures/src'], keepComments: true }
     ],
-    bundles: ADDONS.map(({ name, entry, aliases }) => ({
+    bundles: ADDONS.map(({ name, entry, aliases, webpack, platform }) => ({
       context: `addons/addon-${name}`,
       entry,
       aliases,
+      webpack,
+      platform,
       source: `addons/addon-${name}/src/${entry}.ts`,
-      tsconfig: `addons/addon-${name}/src/tsconfig.json`,
       output: `addons/addon-${name}/lib/addon-${name}`,
       library: { library: entry, libraryTarget: 'umd' }
     }))
