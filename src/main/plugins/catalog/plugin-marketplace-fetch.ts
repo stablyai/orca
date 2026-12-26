@@ -63,7 +63,7 @@ export type PluginMarketplaceFetchResult = {
 export type FetchPluginMarketplaceOptions = {
   /** Current cached snapshot; lets an unchanged remote commit skip cloning. */
   cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
-  /** Local verified image cache; lets refreshes reuse unchanged catalog images without fetching them. */
+  /** Local verified image cache; an unchanged catalog that can't load single images is read again when it lacks one. */
   imageCache?: PluginImageCache | null
 }
 
@@ -99,15 +99,10 @@ export async function fetchPluginMarketplace(
       // connection, and a touch key or confirming agent prompts for every one.
       blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
     },
-    (repository, commit, blobFetcher) => {
-      readBlobless = blobFetcher !== undefined
-      return readMarketplaceAtCommit(
-        repository,
-        commit,
-        url,
-        blobFetcher,
-        options.imageCache ?? null
-      )
+    async (repository, commit, blobFetcher) => {
+      const read = await readMarketplaceAtCommit(repository, commit, url, blobFetcher)
+      readBlobless = read.blobless
+      return read
     }
   )
   catalogReads.set(url, { commit, blobless: readBlobless })
@@ -120,9 +115,8 @@ async function readMarketplaceAtCommit(
   repository: string,
   commit: string,
   catalogUrl: string,
-  blobFetcher: PluginGitObjectFetcher | undefined,
-  imageCache: PluginImageCache | null
-): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
+  fetcher: PluginGitObjectFetcher | undefined
+): Promise<{ marketplace: PluginMarketplace; images: Buffer[]; blobless: boolean }> {
   const options = catalogGitOptions(repository)
   const indexes = await listCatalogObjects(repository, commit, CATALOG_INDEX_FILENAMES)
   const filename = indexes.get(PLUGIN_CATALOG_FILENAME)
@@ -132,7 +126,8 @@ async function readMarketplaceAtCommit(
   if (!object) {
     throw new Error(`${PLUGIN_MARKETPLACE_FILENAME} not found`)
   }
-  await blobFetcher?.fetchObjects([object])
+  // Why: a host that ignores the filter already sent every blob, and can't serve single images later.
+  const blobFetcher = (await fetcher?.fetchObjects([object])) === 0 ? fetcher : undefined
   const bytes = await gitExecFileAsyncBuffer(['cat-file', 'blob', object], {
     ...options,
     maxBuffer: MARKETPLACE_INDEX_MAX_BYTES
@@ -140,7 +135,6 @@ async function readMarketplaceAtCommit(
     throw isMaxBufferOverflowError(error) ? new Error(`${filename} exceeds its size limit`) : error
   })
   const index = parsePluginMarketplaceIndex(filename, bytes.stdout)
-  const reusedImages = new Set<Buffer>()
   const loaded: CatalogLoadState = {
     files: new Map(),
     listed: new Map(),
@@ -148,10 +142,7 @@ async function readMarketplaceAtCommit(
     memo: createCatalogBufferMemo(),
     objects: new Map(),
     commitBlobCount: {},
-    blobFetcher,
-    imageCache,
-    missedImageHashes: new Set(),
-    reusedImages
+    blobFetcher
   }
   const batched = await extractBatchedMarketplaceImages(
     index,
@@ -161,10 +152,7 @@ async function readMarketplaceAtCommit(
     loaded
   )
   if (batched) {
-    return {
-      marketplace: batched.marketplace,
-      images: batched.images.filter((image) => !reusedImages.has(image))
-    }
+    return { ...batched, blobless: blobFetcher !== undefined }
   }
   if (blobFetcher) {
     // Why: reading the rest one at a time would fetch blob by blob; a full download reads them locally.
@@ -186,13 +174,14 @@ async function readMarketplaceAtCommit(
     await loadCatalogFiles(repository, commit, new Map([[path, maxBytes]]), single)
     return single.files.get(path)?.bytes ?? null
   }
-  return extractCatalogImages(
+  const extracted = await extractCatalogImages(
     index,
     readBlob,
     (entry, read, remainingBudget) =>
       fillMonorepoReleaseImages(entry, catalogUrl, read, memo, remainingBudget),
     memo
   )
+  return { ...extracted, blobless: false }
 }
 
 export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
