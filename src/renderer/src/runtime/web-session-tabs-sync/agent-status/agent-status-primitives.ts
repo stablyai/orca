@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
   parsePaneKey,
   makePaneKey,
@@ -213,5 +214,35 @@ export function buildRetractedMirroredTabSweepPatch(
     }
   }
   return sweep
+}
+
+export function hostAttestsEntry(entry: AgentStatusEntry, host: AgentStatusEntry): boolean {
+  return (
+    host.agentType === entry.agentType &&
+    agentProviderSessionsEqual(host.agentType, host.providerSession, entry.providerSession)
+  )
+}
+
+/** Merge host-owned facts onto a client-winning mirrored status entry. */
+export function withHostFacts(next: AgentStatusEntry, host: AgentStatusEntry): AgentStatusEntry {
+  const { programStatus: _clientFacet, ...withoutFacet } = next
+  const withFacet = host.programStatus
+    ? { ...withoutFacet, programStatus: host.programStatus }
+    : withoutFacet
+  const attested: AgentStatusEntry = {
+    ...withFacet,
+    ...(host.launchAttested !== undefined && hostAttestsEntry(next, host)
+      ? { launchAttested: host.launchAttested }
+      : {}),
+    resumeRetired: host.resumeRetired
+  }
+  if (
+    !host.providerSession ||
+    !agentProviderSessionsEqual(host.agentType, host.providerSession, attested.providerSession)
+  ) {
+    return attested
+  }
+  const { orcaSessionId: _client, ...rest } = attested
+  return host.orcaSessionId !== undefined ? { ...rest, orcaSessionId: host.orcaSessionId } : rest
 }
 import { hostOwnsCommandCodeStatus } from '@/lib/agent-status/evidence/renderer-agent-status-observations'

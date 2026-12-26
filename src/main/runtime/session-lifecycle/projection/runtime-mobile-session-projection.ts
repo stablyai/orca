@@ -261,7 +261,8 @@ export function projectRuntimeMobileSessionTabs(
       projectedAgentStatus.agentStatus,
       snapshot.worktree,
       terminalPty,
-      () => host.paneResumeRetired?.(paneKey) === true
+      () => host.paneResumeRetired?.(paneKey) === true,
+      getHookRowsForPane(paneKey)
     )
     const title = surfaceTitles.title(tab, agentTitle, {
       worktreeId: snapshot.worktree,

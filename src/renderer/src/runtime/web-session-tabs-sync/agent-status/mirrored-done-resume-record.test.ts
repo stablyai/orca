@@ -149,4 +149,89 @@ describe('a mirrored pane idle after a turn', () => {
       expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeDefined()
     }
   })
+
+  it('keeps a fresher client conversation attested when the host retires another or sessionless one', () => {
+    const config = { agentArgs: '--allow-all-tools', agentEnv: {} }
+    const sessionA = { key: 'session_id' as const, id: 'copilot-a' }
+    const sessionB = { key: 'session_id' as const, id: 'copilot-b' }
+    const makeSaved = (providerSession: typeof sessionA) => ({
+      paneKey: PANE_KEY,
+      worktreeId: WT,
+      agent: 'copilot' as const,
+      providerSession,
+      connectionId: ENV,
+      prompt: 'fix the build',
+      state: 'working' as const,
+      capturedAt: NOW,
+      updatedAt: NOW,
+      launchConfig: config
+    })
+    const store = createTestStore()
+    applyFrame(
+      store,
+      hostFrame('working', NOW, {
+        agentType: 'copilot',
+        providerSession: sessionB,
+        launchAttested: true
+      })
+    )
+    store.setState({ sleepingAgentSessionsByPaneKey: { [PANE_KEY]: makeSaved(sessionB) } })
+
+    applyFrame(
+      store,
+      hostFrame('working', NOW - 1_000, {
+        agentType: 'copilot',
+        providerSession: sessionA,
+        launchAttested: false
+      })
+    )
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.providerSession?.id).toBe(
+      'copilot-b'
+    )
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.launchAttested).toBe(true)
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig).toEqual(config)
+
+    applyFrame(
+      store,
+      hostFrame('working', NOW - 1_000, {
+        agentType: 'copilot',
+        providerSession: undefined,
+        launchAttested: false
+      })
+    )
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.launchAttested).toBe(true)
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig).toEqual(config)
+
+    // Retirement asks about the conversation the host spoke of, even while the client keeps B.
+    store.setState({ sleepingAgentSessionsByPaneKey: { [PANE_KEY]: makeSaved(sessionA) } })
+    applyFrame(
+      store,
+      hostFrame('working', NOW - 1_000, {
+        agentType: 'copilot',
+        providerSession: sessionA,
+        launchAttested: false
+      })
+    )
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.launchAttested).toBe(true)
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.providerSession.id).toBe(
+      'copilot-a'
+    )
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig).toBeUndefined()
+
+    // Matching conversation retirement behaves as before.
+    store.setState({ sleepingAgentSessionsByPaneKey: { [PANE_KEY]: makeSaved(sessionB) } })
+    applyFrame(
+      store,
+      hostFrame('working', NOW - 1_000, {
+        agentType: 'copilot',
+        providerSession: sessionB,
+        launchAttested: false
+      })
+    )
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.launchAttested).toBe(false)
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.providerSession.id).toBe(
+      'copilot-b'
+    )
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig).toBeUndefined()
+  })
 })

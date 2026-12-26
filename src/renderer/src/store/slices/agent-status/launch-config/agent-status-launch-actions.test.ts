@@ -1,3 +1,4 @@
+import { retirePaneLaunchNote } from './agent-status-launch-config'
 import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
@@ -107,3 +108,22 @@ it.each([bypass, null])(
     ).toBeUndefined()
   }
 )
+
+it('a paired retirement clears only the matching conversation and leaves a newer launch alone', () => {
+  report('old', 1000, { launchToken: 'A', launchConfig: teams })
+  register('B', bypass)
+  const store = useAppStore.getState()
+  const entry = store.agentStatusByPaneKey.get(paneKey)
+  if (!entry) {
+    throw new Error('missing conversation')
+  }
+  const other = retirePaneLaunchNote(store, {
+    ...entry,
+    providerSession: { key: 'session_id', id: 'other' }
+  })
+  expect(other.sleepingAgentSessionsByPaneKey).toBeUndefined()
+  const own = retirePaneLaunchNote(store, entry)
+  expect(own.sleepingAgentSessionsByPaneKey?.[paneKey]?.providerSession.id).toBe('old')
+  expect(own.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toBeUndefined()
+  expect(own.agentLaunchConfigByPaneKey).toBeUndefined()
+})
