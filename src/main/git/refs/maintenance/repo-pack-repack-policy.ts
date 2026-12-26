@@ -11,7 +11,7 @@ export type PackRepackFacts = {
 
 /** Git stops when a branch needs an object the clone lacks; Orca never downloads it during a repack. */
 export function isMissingObjectError(error: unknown): boolean {
-  return /bad (?:tree|blob|commit) object|missing (?:tree|blob|commit)|could not parse object|unable to read (?:tree|[0-9a-f]{40})/i.test(
+  return /bad (?:(?:tree|blob|commit) )?object|missing (?:tree|blob|commit)|could not parse object|unable to read (?:tree|[0-9a-f]{40})/i.test(
     [String(error), error instanceof Error && 'stderr' in error ? String(error.stderr) : ''].join(
       '\n'
     )
@@ -41,13 +41,14 @@ export function setRepoPackRepackPolicy(next: RepoPackRepackPolicy | null): void
 /** Runs one attempt under the user's choice and reports how it went. */
 export async function attemptRepoPackRepack(
   repoKey: string,
+  packsBefore: number | undefined,
   run: (options: {
     allowShallow: boolean
     facts: PackRepackFacts
   }) => Promise<PackRepackMaintenanceOutcome>
 ): Promise<PackRepackMaintenanceOutcome> {
   const allowShallow = policy?.isShallowRepackEnabled() ?? false
-  const facts: PackRepackFacts = {}
+  const facts: PackRepackFacts = { packsBefore }
   const startedAt = performance.now()
   const outcome = await run({ allowShallow, facts })
   const elapsedMs = performance.now() - startedAt

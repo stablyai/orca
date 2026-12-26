@@ -1,5 +1,6 @@
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { PackRepackAttempt } from '../git/refs/maintenance/repo-pack-repack-policy'
+import { PACK_REPACK_THRESHOLD } from '../git/refs/maintenance/repo-pack-repack-maintenance'
 import { track } from './client'
 
 type Props = EventProps<'git_pack_repack'>
@@ -36,19 +37,23 @@ function elapsedBucket(ms: number): Props['elapsed_ms_bucket'] {
 }
 
 export function reportGitPackRepack({ repoKey, outcome, facts, ...attempt }: PackRepackAttempt) {
-  if (outcome === 'below_threshold' || outcome === 'below_severe_threshold') {
+  // The count is unknown only when the pack folder could not be read in time.
+  if (
+    outcome === 'below_threshold' ||
+    outcome === 'below_severe_threshold' ||
+    (facts.packsBefore === undefined
+      ? outcome !== 'probe_timed_out'
+      : facts.packsBefore < PACK_REPACK_THRESHOLD)
+  ) {
     return
   }
   const blockedKey = [repoKey, outcome, facts.blockedBy, attempt.allowShallow].join('\0')
-  if (!RAN.has(outcome)) {
-    if (blockedSent.has(blockedKey)) {
-      return
-    }
-    blockedSent.add(blockedKey)
+  if (blockedSent.has(blockedKey)) {
+    return
   }
   const blockedBy =
     facts.blockedBy ?? (outcome === 'protected' || outcome === 'deferred' ? 'other' : undefined)
-  track('git_pack_repack', {
+  const sent = track('git_pack_repack', {
     outcome,
     ...(blockedBy ? { blocked_by: blockedBy } : {}),
     ...(facts.shallow === undefined ? {} : { shallow: facts.shallow }),
@@ -58,4 +63,7 @@ export function reportGitPackRepack({ repoKey, outcome, facts, ...attempt }: Pac
     packs_after_bucket: packBucket(facts.packsAfter),
     elapsed_ms_bucket: elapsedBucket(attempt.elapsedMs)
   })
+  if (sent && !RAN.has(outcome)) {
+    blockedSent.add(blockedKey)
+  }
 }

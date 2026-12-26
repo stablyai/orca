@@ -49,7 +49,6 @@ type PackRepackMaintenanceArgs = {
   canWrite: () => boolean
   /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and skip 128..511. */
   severeOnly?: boolean
-  /** Repack shallow clones too; Orca otherwise leaves them alone. */
   allowShallow?: boolean
   /** Filled in as the attempt learns about the repo. */
   facts?: PackRepackFacts
@@ -196,7 +195,6 @@ export async function repackRepoPacks(
     span.setAttribute('git.pack_repack_pack_count_floor', probe.eligiblePackCountFloor)
     const isPromisorRepo = probe.hasPromisorPacks || guards.isPartialClone
     facts.partialClone = isPromisorRepo
-    facts.packsBefore = probe.eligiblePackCountExact
     if (isPromisorRepo) {
       span.setAttribute('git.pack_repack_has_promisor_packs', true)
     }
@@ -256,7 +254,9 @@ export async function repackRepoPacks(
       }
     })
     if (runResult.status === 'refused') {
-      return outcome('deferred')
+      return (await hasActiveMaintenanceLock(commonDir))
+        ? blocked('deferred', 'maintenance_lock')
+        : outcome('deferred')
     }
     if (runResult.status === 'detached') {
       return outcome(runResult.deadline ? 'failed' : 'deferred')
@@ -270,9 +270,7 @@ export async function repackRepoPacks(
       PACK_REPACK_THRESHOLD,
       signal
     ).catch(() => undefined)
-    if (afterProbe && !afterProbe.timedOut) {
-      facts.packsAfter = afterProbe.eligiblePackCountExact
-    }
+    facts.packsAfter = afterProbe?.timedOut ? undefined : afterProbe?.eligiblePackCountExact
     if (
       afterProbe &&
       !afterProbe.timedOut &&

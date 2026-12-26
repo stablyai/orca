@@ -208,23 +208,23 @@ function createLocalRepoRefMaintenanceTarget(
     await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
     // Gate on the shared common dir so small stores skip every repack Git probe; errors fall through to report.
     const resolved = await resolveCommonDir(signal)
-    if (resolved) {
-      const count = await readPackStoreCount(
-        gitCommonDirForMainProcess(resolved, effectiveWslDistro),
-        PACK_REPACK_THRESHOLD,
-        signal,
-        'eligible'
-      ).catch(() => undefined)
-      if (
-        count !== undefined &&
-        count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
-      ) {
-        const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
-        span.setAttribute('git.pack_repack_outcome', outcome)
-        return outcome
-      }
+    const count = resolved
+      ? await readPackStoreCount(
+          gitCommonDirForMainProcess(resolved, effectiveWslDistro),
+          PACK_REPACK_THRESHOLD,
+          signal,
+          'eligible'
+        ).catch(() => undefined)
+      : undefined
+    if (
+      count !== undefined &&
+      count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
+    ) {
+      const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
+      span.setAttribute('git.pack_repack_outcome', outcome)
+      return outcome
     }
-    return attemptRepoPackRepack(args.key, (options) =>
+    return attemptRepoPackRepack(args.key, count, (options) =>
       repackRepoPacks({
         repoPath: args.repoPath,
         wslDistro: resolveWslAccessDistro(),
