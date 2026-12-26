@@ -135,7 +135,7 @@ it.each([10, 100])(
 async function watchPurposes(
   io: ReturnType<typeof countIo>,
   size: number,
-  watchers = size,
+  watchers: number | 'last' = size,
   route: 'local' | 'routed' | 'scoped' = 'routed',
   prefetch = false
 ) {
@@ -211,8 +211,9 @@ async function watchPurposes(
       { client: cache },
       targets.map(({ hostId }, key) => createElement(Observer, { key, exec: hostId, active }))
     )
+  const watched = watchers === 'last' ? hosts.slice(-1) : hosts.slice(0, watchers)
   act(() => {
-    view = create(tree(hosts.slice(0, watchers)))
+    view = create(tree(watched))
   })
   const advance = async () => {
     await act(async () => {
@@ -220,7 +221,7 @@ async function watchPurposes(
     })
   }
   await advance()
-  expect(purposes.size).toBe(watchers)
+  expect(purposes.size).toBe(watched.length)
   if (prefetch) {
     expect(reads).toEqual(['runtime:0'])
   }
@@ -229,7 +230,7 @@ async function watchPurposes(
   const server =
     route === 'local'
       ? desktop
-      : client.streams.find((s) => s.envelope?.executionHost === 'runtime:0')
+      : client.streams.find((s) => s.envelope?.executionHost === watched[0].hostId)
   if (!desktop || !server) {
     throw new Error('Missing relay or server stream')
   }
@@ -399,6 +400,55 @@ it.each(remoteRefreshes)('avoids exact cache scans on %s %s', async (route, even
         expect.soft(state.hash).not.toHaveBeenCalled()
         expect.soft(scans.mock.calls.filter(([filters]) => filters?.exact)).toHaveLength(0)
         expect(state.reads).toEqual(['runtime:0'])
+      },
+      { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
+    )
+  } finally {
+    io.restore()
+  }
+})
+
+it('adds no route searches on unrelated renames even while waiting for a server', async () => {
+  vi.useFakeTimers()
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      (size) => watchPurposes(io, size, 'last'),
+      async ({ hosts, feed, notice, reconnect, reads }) => {
+        const watched = hosts[hosts.length - 1]
+        const snapshot = feed.getLastReadSnapshot
+        let comparisons = 0
+        vi.spyOn(feed, 'getLastReadSnapshot').mockImplementation(() => {
+          const list = snapshot()
+          return (
+            list &&
+            new Proxy(list, {
+              get(target, key, receiver) {
+                if (typeof key === 'string' && /^\d+$/.test(key)) {
+                  comparisons++
+                }
+                return Reflect.get(target, key, receiver)
+              }
+            })
+          )
+        })
+        const rename = async (label: string) => {
+          comparisons = 0
+          hosts[0].label = label
+          await notice()
+          expect(feed.getAllSnapshot()?.[0].label).toBe(label)
+          // The two existing route observers each traverse the list once.
+          expect.soft(comparisons, label).toBe(2 * hosts.length)
+          expect(reads).toEqual([])
+        }
+        await rename('Idle')
+        watched.relay = 'unavailable'
+        await notice()
+        await reconnect()
+        await rename('Waiting')
+        watched.relay = 'ready'
+        await notice()
+        expect(reads).toEqual([watched.hostId])
       },
       { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
     )

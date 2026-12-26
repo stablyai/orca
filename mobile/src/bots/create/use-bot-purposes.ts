@@ -128,20 +128,34 @@ export function useBotPurposes(
     const queryKey = hostQueryKey(pairedHostId, BOT_PURPOSES_FAMILY, { exec }, { clientId })
     const cached = queryClient.getQueryData<ReadonlyMap<string, string>>(queryKey)
     let last = (cached && purposeEpochs.get(cached)) ?? epoch()
+    let blockedAtReturns: number | null = null
     const refresh = () => {
       const current = epoch()
-      if (current === last || client.getState() !== 'connected') {
+      if (current === last || paired.getState() !== 'connected') {
         return
       }
+      const returns = feed?.getServerReturns(exec)?.count ?? 0
+      if (blockedAtReturns !== null && returns === blockedAtReturns) {
+        return
+      }
+      if (client !== paired && client.getState() !== 'connected') {
+        if (feed?.getLastReadSnapshot()) {
+          blockedAtReturns = returns
+        }
+        return
+      }
+      blockedAtReturns = null
       last = current
       void refetch({ cancelRefetch: false })
     }
+    const onPairedState = () => {
+      blockedAtReturns = null
+      refresh()
+    }
     refresh()
     const stopFeed = feed?.observe(refresh)
-    const stopState = paired.onStateChange(refresh)
-    const stopRoute = client !== paired ? client.onStateChange(refresh) : undefined
+    const stopState = paired.onStateChange(onPairedState)
     return () => {
-      stopRoute?.()
       stopFeed?.()
       stopState()
     }
