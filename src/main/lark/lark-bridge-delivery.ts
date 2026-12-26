@@ -4,6 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import type { LarkBridgeDeps } from './lark-bridge-types'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
@@ -14,8 +15,9 @@ import {
   parseLarkOwnerOpenIdContainer
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import { larkClientForInstallation } from './lark-role-now'
 import type { LarkRoutedMessage } from './lark-router'
-import { isLarkPermanentSendFailure } from './lark-send-permission'
+import { isLarkPermanentSendFailure, isLarkSendPermissionError } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
@@ -122,7 +124,8 @@ export async function replyPreferringThread<T>(
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  handlesTextRefusal = false,
+  canRecordFallback?: () => boolean
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -136,7 +139,9 @@ export async function replyPreferringThread<T>(
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
     const plain = await reply(false)
-    replyInThreadDisabled?.add(key)
+    if (!canRecordFallback || canRecordFallback()) {
+      replyInThreadDisabled?.add(key)
+    }
     console.warn('[lark-bridge] reply_in_thread rejected; falling back to plain reply', {
       appId,
       chatId,
@@ -193,7 +198,8 @@ export async function deliverLarkMessage(
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  isCurrent?: () => boolean
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
@@ -212,12 +218,14 @@ export async function openLarkGroupThread(
       }),
     replyInThreadDisabled,
     routed.app.appId,
-    routed.event.chatId
+    routed.event.chatId,
+    false,
+    isCurrent
   )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
-  if (statusMessageId && threadId !== initialContainerId) {
+  if (statusMessageId && threadId !== initialContainerId && (!isCurrent || isCurrent())) {
     const canonicalExternalId = larkConversationExternalId(routed.app.appId, threadId)
     await client
       .patchCardMessage(statusMessageId, buildInitialCard(canonicalExternalId))
@@ -269,6 +277,26 @@ export function notifyLarkDispatchFailed(
   messageId: string
 ): Promise<void> {
   return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+}
+
+/** Reports a failed dispatch only while the app is still bound to the installation that owned it, and always rethrows. */
+export async function reportLarkDispatchFailure(
+  deps: Pick<LarkBridgeDeps, 'getClient' | 'getInstallationId' | 'onSendOutcome'>,
+  clearAckReaction: (appId: string, messageIds: string[]) => Promise<void>,
+  routed: LarkRoutedMessage,
+  error: unknown
+): Promise<void> {
+  const client = larkClientForInstallation(deps, routed.app)
+  if (client) {
+    const { appId } = routed.app
+    if (isLarkSendPermissionError(error)) {
+      deps.onSendOutcome?.(appId, 'missing_permission')
+    } else {
+      await notifyLarkDispatchFailed(client, routed.event.messageId)
+    }
+    await clearAckReaction(appId, [routed.event.messageId])
+  }
+  throw error
 }
 
 /** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */

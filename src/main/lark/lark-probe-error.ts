@@ -13,7 +13,7 @@ import {
   LarkApiError,
   type LarkRawRecord
 } from './lark-http-transport'
-import { checkLarkSendAsBotPermission } from './lark-send-permission'
+import { checkLarkAppScopes, isLarkGroupMsgPermissionError } from './lark-send-permission'
 
 const API_CODE_ERRORS: Record<number, string> = {
   21001: LARK_CONNECT_ERRORS.platformPolicy,
@@ -115,35 +115,71 @@ export async function probeLarkAccess(client: {
     return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_admin', appEnabled: false }
   }
   let canSendReplies: boolean | undefined
+  let scopeGroupMsgStatus: LarkAccessProbeResult['groupMsgStatus'] = 'unknown'
   try {
-    canSendReplies = await checkLarkSendAsBotPermission(client)
+    const scopeCheck = await checkLarkAppScopes(client)
+    canSendReplies = scopeCheck.canSendReplies
+    scopeGroupMsgStatus = scopeCheck.groupMsgStatus
   } catch (error) {
     const failed = classifyProbeError(error, id)
     if (failed) {
       return failed
     }
   }
+  // Without a verified chat read, keep status='connected' (never block @mention setup) and never claim 'active'.
+  const fallbackGroupMsgStatus: LarkAccessProbeResult['groupMsgStatus'] =
+    scopeGroupMsgStatus === 'missing' || scopeGroupMsgStatus === 'pending_admin'
+      ? scopeGroupMsgStatus
+      : 'unknown'
   let result: LarkAccessProbeResult
+  let sampleChat: { chatId: string } | undefined
   try {
-    const chat = (await client.listChats({ pageSize: 1 })).items[0]
-    if (!chat) {
-      // No chat to read from: group messages are untested, not working.
-      result = { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
-    } else {
-      await client.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
-    }
+    sampleChat = (await client.listChats({ pageSize: 1 })).items[0]
   } catch (error) {
     const classified = classifyProbeError(error, id)
+    // Never downgrade a listChats permission failure (e.g. im:chat:readonly) to connected.
     result =
       classified?.status === 'pending_admin'
         ? { ...classified, appEnabled: true }
         : (classified ?? {
             status: 'connected',
             ...id,
-            groupMsgStatus: 'unknown',
+            groupMsgStatus: fallbackGroupMsgStatus,
             appEnabled: true
           })
+    return result.status !== 'auth_error' && canSendReplies !== undefined
+      ? { ...result, canSendReplies }
+      : result
+  }
+  if (!sampleChat) {
+    result = {
+      status: 'connected',
+      ...id,
+      groupMsgStatus: fallbackGroupMsgStatus,
+      appEnabled: true
+    }
+  } else {
+    try {
+      await client.listMessages({ containerId: sampleChat.chatId, pageSize: 1 })
+      result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
+    } catch (error) {
+      const classified = classifyProbeError(error, id)
+      result =
+        classified?.status === 'pending_admin'
+          ? {
+              ...classified,
+              ...(scopeGroupMsgStatus === 'missing' && isLarkGroupMsgPermissionError(error)
+                ? { status: 'connected' as const, groupMsgStatus: 'missing' as const }
+                : {}),
+              appEnabled: true
+            }
+          : (classified ?? {
+              status: 'connected',
+              ...id,
+              groupMsgStatus: fallbackGroupMsgStatus,
+              appEnabled: true
+            })
+    }
   }
   return result.status !== 'auth_error' && canSendReplies !== undefined
     ? { ...result, canSendReplies }

@@ -55,9 +55,10 @@ export async function openOrReuseLarkContainer(params: {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  isCurrent?: () => boolean
   now: number
 }) {
-  const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const { client, routed, stateStore, replyInThreadDisabled, isCurrent, now } = params
   const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId
@@ -72,7 +73,7 @@ export async function openOrReuseLarkContainer(params: {
     containerId = routed.existingThreadId
     rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
+    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, isCurrent)
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here is rooted at this message, not at the quoted rootId.
     const mintedThread = !threadId && containerId !== messageId
@@ -81,6 +82,12 @@ export async function openOrReuseLarkContainer(params: {
   } else if (threadId) {
     containerId = threadId
     rootMessageId = replyToMessageId = rootId ?? messageId
+  }
+  if (isCurrent && !isCurrent()) {
+    if (statusMessageId) {
+      void client.deleteMessage?.(statusMessageId)?.catch(() => undefined)
+    }
+    return null
   }
   if (rootMessageId) {
     stateStore.upsertThread({
@@ -213,6 +220,14 @@ export async function resolveLarkTopicTurnContext(params: {
       ? deliveryNote({ mentioned: true, asker: buildConnectorAsker(routed) }, [], null).note
       : bareMentionNote(context)
     note = [params.extraNote, mention].filter(Boolean).join('\n') || undefined
+  } else if (routed.isGroup && routed.regexTriggered) {
+    note =
+      [
+        params.extraNote,
+        'This group message matched your configured group regex trigger (not an @mention).'
+      ]
+        .filter(Boolean)
+        .join('\n') || undefined
   }
   const markAccepted = () => {
     if (!routed.isGroup) {

@@ -5,8 +5,14 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
-import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
+import {
+  openLarkMessageTurn,
+  releaseLarkTurn,
+  type LarkTurnSlot,
+  type LarkTurnUi
+} from './lark-status-cards'
 import { runSerializedByKey } from './lark-topic-turn'
 import { recordLarkTurnActivity } from './lark-turn-progress'
 import { keptCardOf } from './lark-unsent-cards'
@@ -55,6 +61,31 @@ export class LarkConversationTurns {
   /** Whether a card of the conversation is on its way, so its answer waits for the drain after. */
   readonly busy = (externalId: string): boolean =>
     [...this.runs].some((run) => run.opening && run.externalId === externalId)
+
+  /** Joins an open turn or opens a status card with the live installation client once queued. */
+  openOrJoin(
+    externalId: string,
+    liveClient: () => LarkRestClient | null,
+    routed: LarkRoutedMessage,
+    statusMessageId?: string,
+    replyToMessageId?: string
+  ): Promise<LarkTurnSlot | undefined> {
+    return this.run(externalId, async () => {
+      const client = liveClient()
+      return !client
+        ? undefined
+        : ((statusMessageId ? undefined : this.joinable(externalId)) ??
+            openLarkMessageTurn(
+              this.deps.turnUi,
+              this.deps.stateStore,
+              client,
+              routed,
+              externalId,
+              statusMessageId,
+              replyToMessageId
+            ))
+    })
+  }
 
   clear(appId?: string): void {
     for (const run of this.runs) {

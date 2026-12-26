@@ -1,3 +1,7 @@
+import {
+  LARK_GROUP_REGEX_MAX_RULES,
+  LarkGroupRegexTriggerRuleSchema
+} from '#shared/lark/lark-group-regex-rules'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -217,6 +221,13 @@ export const BotSchema = lazyZodSchema(() =>
     larkApps: z
       .array(BotLarkLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Owner-configured per-(appId, chatId) main-chat regex triggers for Feishu/Lark normal groups;
+     *  absent by default so new and existing bots stay @mention-only. Older hosts drop it. */
+    larkGroupRegexTriggers: z
+      .array(LarkGroupRegexTriggerRuleSchema)
+      .max(LARK_GROUP_REGEX_MAX_RULES)
       .optional()
       .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
