@@ -1,6 +1,6 @@
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
