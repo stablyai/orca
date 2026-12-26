@@ -10,6 +10,8 @@ type MainOwnedUIState =
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'
+  // The host derives this rollback marker from accepted status bar items.
+  | '_codebuddyStatusBarWasVisible'
   | 'trayMinimizeNoticeShown'
   | 'dashboardPopoutBounds'
   | 'petWindowAnchor'
