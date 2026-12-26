@@ -31,7 +31,9 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
+  onOpened: () => void = () => {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -160,11 +162,15 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    {
+      focusEditor: true,
+      requireSelectionForResult: !literalSelected && navigation.line !== undefined
+    }
   )
+  onOpened()
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
-    assertCurrent()
+    guard.assertCurrent()
     if (!fileId) {
       return
     }
