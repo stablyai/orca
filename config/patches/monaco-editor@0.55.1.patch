@@ -153,3 +153,58 @@ diff --git a/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js b/esm/v
      }
      setDiffModel(viewModel, tx) {
          const currentModel = this._diffModel.get();
+diff --git a/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js b/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
+index 0a0b7aa6577aa3cfbf49ee01f83f47498254f3ec..05d38e7e020fcaa9856f7b2ead6aa440e54b5d14 100644
+--- a/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
++++ b/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
+@@ -261,19 +261,28 @@
+             }
+             this._revealPosition(position);
+         }));
+-        this._register(addDisposableListener(mainWindow, EventType.MOUSE_MOVE, mouseEvent => {
++        // Previewing a line replaces its DOM node, so track the pointer on the widget.
++        this._register(addDisposableListener(stickyScrollWidgetDomNode, EventType.MOUSE_MOVE, mouseEvent => {
+             this._mouseTarget = mouseEvent.target;
+             this._onMouseMoveOrKeyDown(mouseEvent);
+         }));
+         this._register(addDisposableListener(mainWindow, EventType.KEY_DOWN, mouseEvent => {
+             this._onMouseMoveOrKeyDown(mouseEvent);
+         }));
+-        this._register(addDisposableListener(mainWindow, EventType.KEY_UP, () => {
++        const clearEndPreview = () => {
+             if (this._showEndForLine !== undefined) {
+                 this._showEndForLine = undefined;
+                 this._renderStickyScroll();
+             }
+-        }));
++        };
++        this._register(addDisposableListener(mainWindow, EventType.KEY_UP, clearEndPreview));
++        const clearHover = () => {
++            this._mouseTarget = null;
++            clearEndPreview();
++        };
++        this._register(addDisposableListener(stickyScrollWidgetDomNode, EventType.MOUSE_LEAVE, clearHover));
++        // Changing models can detach the hovered widget without a mouseleave event.
++        this._register(this._editor.onDidChangeModel(clearHover));
+         this._register(gesture.onMouseMoveOrRelevantKeyDown(([mouseEvent, _keyboardEvent]) => {
+             const mouseTarget = getMouseEventTarget(mouseEvent);
+             if (!mouseTarget || !mouseEvent.hasTriggerModifier || !this._editor.hasModel()) {
+@@ -512,6 +521,8 @@
+     }
+     async _resetState() {
+         this._minRebuildFromLine = undefined;
++        this._mouseTarget = null;
++        this._showEndForLine = undefined;
+         this._foldingModel = undefined;
+         this._widgetState = StickyScrollWidgetState.Empty;
+         this._stickyScrollVisibleContextKey.set(false);
+@@ -546,6 +557,9 @@
+                 }
+             }
+         }
++        if (this._showEndForLine !== undefined && this._showEndForLine >= endLineNumbers.length) {
++            this._showEndForLine = undefined;
++        }
+         this._endLineNumbers = endLineNumbers;
+         return new StickyScrollWidgetState(startLineNumbers, endLineNumbers, lastLineRelativePosition, this._showEndForLine);
+     }
