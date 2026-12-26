@@ -36,7 +36,8 @@ export async function resolveBranchRange(
   git: GitHistoryExecutor,
   cwd: string,
   headOid: string,
-  baseRef: GitHistoryItemRef
+  baseRef: GitHistoryItemRef,
+  configuredUpstream: GitHistoryItemRef | undefined
 ): Promise<{ range: GitHistoryBranchRange; unpushedIds: ReadonlySet<string> | null } | undefined> {
   const baseOid = baseRef.revision
   if (!baseOid) {
@@ -51,7 +52,7 @@ export async function resolveBranchRange(
     if (!Number.isInteger(behind) || !Number.isInteger(ahead)) {
       return undefined
     }
-    const upstreamOid = await resolveEffectiveUpstreamOid(git, cwd)
+    const upstreamOid = await resolveEffectiveUpstreamOid(git, cwd, configuredUpstream)
     // No upstream means nothing on this branch has been pushed yet.
     if (!upstreamOid) {
       return {
@@ -75,8 +76,21 @@ export async function resolveBranchRange(
 // The upstream Push and Sync use, so a pushed commit here agrees with git.upstreamStatus.
 async function resolveEffectiveUpstreamOid(
   git: GitHistoryExecutor,
-  cwd: string
+  cwd: string,
+  configuredUpstream: GitHistoryItemRef | undefined
 ): Promise<string | null> {
-  const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd)).catch(() => null)
-  return upstream ? resolveCommit(git, cwd, effectiveGitUpstreamRef(upstream)) : null
+  try {
+    const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd))
+    // for-each-ref can name the configured ref even when Git finds HEAD@{u} ambiguous.
+    if (!upstream) {
+      return configuredUpstream?.revision ?? null
+    }
+    const ref = effectiveGitUpstreamRef(upstream)
+    if (configuredUpstream?.id === ref && configuredUpstream.revision) {
+      return configuredUpstream.revision
+    }
+    return await resolveCommit(git, cwd, ref)
+  } catch {
+    return null
+  }
 }

@@ -19,6 +19,7 @@ export type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 export type EffectiveGitUpstream =
   | {
       upstreamName: string
+      upstreamRef: string
       remoteName: string | null
       branchName: string
       isConfiguredUpstream: true
@@ -65,7 +66,7 @@ async function getConfiguredUpstream(
 ): Promise<EffectiveGitUpstream | null> {
   try {
     // Why: --abbrev-ref prints remotes/origin/main when a local branch or tag is named origin/main,
-    // so split the full ref and keep Git's unambiguous short name for revision arguments.
+    // so split the full ref and keep the abbreviated name for display.
     const { stdout } = await runGit([
       'rev-parse',
       '--symbolic-full-name',
@@ -84,6 +85,7 @@ async function getConfiguredUpstream(
         : null
     return {
       upstreamName,
+      upstreamRef: fullName || upstreamName,
       remoteName: parsed?.remoteName ?? null,
       branchName: parsed?.branchName ?? localBranchName ?? upstreamName,
       isConfiguredUpstream: true
@@ -284,8 +286,8 @@ export async function getNoGitUpstreamStatus(
 }
 
 export function effectiveGitUpstreamRef(upstream: EffectiveGitUpstream): string {
-  // Only configured upstreams have a Git-disambiguated name. A local branch or tag can shadow the rest.
-  return upstream.isConfiguredUpstream ? upstream.upstreamName : getPublishTargetRemoteRef(upstream)
+  // A local branch or tag can shadow even a formerly unambiguous display name between polls.
+  return upstream.isConfiguredUpstream ? upstream.upstreamRef : getPublishTargetRemoteRef(upstream)
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
