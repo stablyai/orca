@@ -2851,7 +2851,7 @@ M 1289 src/main/runtime/orchestration/db/connector-workers/connector-worker-cand
 F 1289 0 b0 - 1:1
 M 1290 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 F 1290 0 b0 - 1:1
-M 1291 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
+M 1291 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
 F 1291 0 b0 - 1:1
 M 1292 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-plan.ts
 F 1292 0 b0 - 1:1
@@ -2882,7 +2882,7 @@ M 1303 src/main/runtime/orchestration/db/messages/inbox-reply-read.ts
 F 1303 0 b0 - 1:1
 M 1304 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 F 1304 0 b0 - 1:1
-M 1305 src/main/ipc/workspace-cleanup/workspace-cleanup-scan-primitives.ts
+M 1305 src/main/workspaces/cleanup/scan/workspace-cleanup-scan-primitives.ts
 F 1305 0 b0 - 1:1
 M 1306 src/shared/connectors/external-conversation-link.ts
 F 1306 0 b0 - 1:1
@@ -3121,7 +3121,7 @@ M 1419 src/shared/workspace-cleanup/workspace-cleanup.ts
 F 1419 0 b0 - 1:1
 M 1420 src/main/github/pull-requests/refresh/main-recorded-pr-entries.ts
 F 1420 0 b0 - 1:1
-M 1421 src/main/ipc/workspace-cleanup/workspace-cleanup-pr-backfill.ts
+M 1421 src/main/workspaces/cleanup/scan/workspace-cleanup-pr-backfill.ts
 F 1421 0 b0 - 1:1
 M 1422 src/shared/folder-workspaces/thread-home.ts
 F 1422 0 b0 - 1:1
@@ -3344,7 +3344,7 @@ M 1526 src/main/workspaces/cleanup/workspace-cleanup-client-unsaved-editors.ts
 F 1526 0 b0 - 1:1
 M 1527 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts
 F 1527 0 b0 - 1:1
-M 1528 src/main/ipc/workspace-cleanup/workspace-cleanup-scan.ts
+M 1528 src/main/workspaces/cleanup/scan/workspace-cleanup-scan.ts
 F 1528 1 b0 - 1:1
 M 1529 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 F 1529 0 b0 - 1:1
@@ -3705,7 +3705,7 @@ M 1701 src/main/workspace-hooks/archive-hook-config-lookup.ts
 F 1701 0 b0 - 1:1
 M 1702 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 F 1702 0 b0 - 1:1
-M 1703 src/main/ipc/workspace-cleanup/workspace-cleanup-activity.ts
+M 1703 src/main/workspaces/cleanup/scan/workspace-cleanup-activity.ts
 F 1703 0 b0 - 1:1
 M 1704 src/main/git/worktrees/creation/checkout-workers-git-args.ts
 F 1704 0 b0 - 1:1
@@ -3761,9 +3761,9 @@ M 1729 src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts
 F 1729 0 b0 - 1:1
 M 1730 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 F 1730 0 b0 - 1:1
-M 1731 src/main/ipc/workspace-cleanup/workspace-cleanup-companion-evidence-merge.ts
+M 1731 src/main/workspaces/cleanup/scan/workspace-cleanup-companion-evidence-merge.ts
 F 1731 0 b0 - 1:1
-M 1732 src/main/ipc/workspace-cleanup/workspace-cleanup-evidence-entry.ts
+M 1732 src/main/workspaces/cleanup/scan/workspace-cleanup-evidence-entry.ts
 F 1732 0 b0 - 1:1
 M 1733 src/main/git/worktrees/creation/worktree-preparation-finalization-work.ts
 F 1733 0 b0 - 1:1
@@ -4430,11 +4430,11 @@ M 2038 src/main/workspaces/catalog/worktree-catalog-observation-hygiene.ts
 F 2038 0 b0 - 1:1
 M 2039 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 F 2039 0 b0 - 1:1
-M 2040 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
+M 2040 src/main/workspaces/cleanup/scan/workspace-cleanup-worktree-listing.ts
 F 2040 0 b0 - 1:1
-M 2041 src/main/ipc/workspace-cleanup/workspace-cleanup-progress-emitter.ts
+M 2041 src/main/workspaces/cleanup/scan/workspace-cleanup-progress-emitter.ts
 F 2041 0 b0 - 1:1
-M 2042 src/main/workspaces/cleanup/workspace-cleanup-bot-holds.ts
+M 2042 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-holds.ts
 F 2042 0 b0 - 1:1
 M 2043 src/main/workspaces/cleanup/workspace-cleanup-run-evidence.ts
 F 2043 0 b0 - 1:1
@@ -6320,9 +6320,9 @@ M 2947 src/main/workspaces/cleanup/chat-history/old-orca-chats.ts
 F 2947 0 b0 - 1:1
 M 2948 src/main/workspaces/cleanup/chat-history/chat-history-sweep-schedule.ts
 F 2948 0 b0 - 1:1
-M 2949 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence-budget.ts
+M 2949 src/main/workspaces/cleanup/scan/workspace-cleanup-git-evidence-budget.ts
 F 2949 0 b0 - 1:1
-M 2950 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse.ts
+M 2950 src/main/workspaces/cleanup/scan/workspace-cleanup-git-evidence-reuse.ts
 F 2950 0 b0 - 1:1
 M 2951 src/main/power/awake-clock.ts
 F 2951 0 b0 - 1:1

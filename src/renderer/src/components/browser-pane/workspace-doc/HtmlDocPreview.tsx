@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Loader2 } from 'lucide-react'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -17,15 +16,17 @@ import {
 } from '@/lib/browser/documents/doc-preview-grants'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { resolveCommittedDocPreviewDocument } from './doc-preview-committed-document'
 import { openDocPreviewExternally, openDocPreviewSource } from './doc-preview-document-actions'
 import {
   DocPreviewDirectoryAccessBanner,
   useDocPreviewDirectoryAccess
 } from './doc-preview-directory-access'
 import { buildDocPreviewDocumentIdentity } from './doc-preview-document-identity'
-import { docPreviewFailureDetail, docPreviewNotices } from './doc-preview-failure-messages'
+import { DocPreviewUnavailablePanel } from './doc-preview-unavailable-panel'
+import type { DocPreviewBlockedRequests } from './doc-preview-network-block'
+import { DocPreviewNoticeStrips } from './doc-preview-notice-strips'
 import { DocPreviewToolbar } from './doc-preview-toolbar'
 import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
 import { useDocPreviewConversionHistory } from './use-doc-preview-conversion-history'
@@ -61,7 +62,6 @@ export function HtmlDocPreview({
   convertedFrom = null,
   convertedTo = null
 }: HtmlDocPreviewProps): React.JSX.Element {
-  const t = useTranslate()
   const confirm = useConfirmationDialog()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
@@ -72,6 +72,8 @@ export function HtmlDocPreview({
   const [failureReason, setFailureReason] = useState<DocPreviewFileFailureReason | null>(null)
   const [assetFailures, setAssetFailures] = useState<DocPreviewFileFailure[]>([])
   const [downloadBlocked, setDownloadBlocked] = useState(false)
+  const [blockedRequests, setBlockedRequests] = useState<DocPreviewBlockedRequests | null>(null)
+  const [committedUrl, setCommittedUrl] = useState('')
   const [remintCount, setRemintCount] = useState(0)
   const [grant, setGrant] = useState<DocPreviewGrantHandle | null>(null)
   const grantId = grant?.grantId ?? null
@@ -176,6 +178,7 @@ export function HtmlDocPreview({
     setAssetFailures([])
     resetDirectoryAccess()
     setDownloadBlocked(false)
+    setBlockedRequests(null)
     setGrant(null)
     resetHistory()
     const request = buildDocPreviewGrantRequest(useAppStore.getState(), worktreeId, filePath)
@@ -194,6 +197,10 @@ export function HtmlDocPreview({
       // A blocked download is a policy response without a file path, not a document-load failure.
       if (payload.reason === 'download-blocked') {
         setDownloadBlocked(true)
+        return
+      }
+      if (payload.reason === 'network-blocked') {
+        setBlockedRequests(payload)
         return
       }
       if (payload.reason === 'authorization-required') {
@@ -236,6 +243,10 @@ export function HtmlDocPreview({
           onLoadFailed,
           onRenderProcessGone,
           onNavigated: syncHistory,
+          onDocumentCommitted: (event) => {
+            setBlockedRequests(null)
+            setCommittedUrl(event.url)
+          },
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })
@@ -297,7 +308,6 @@ export function HtmlDocPreview({
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
-  const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
@@ -331,17 +341,18 @@ export function HtmlDocPreview({
         markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
-      {notices.map((notice) => (
-        <div
-          key={notice}
-          className="flex shrink-0 items-center gap-1.5 border-b px-2 py-1 text-xs text-muted-foreground"
-          role="status"
-          title={notice}
-        >
-          <AlertCircle className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{notice}</span>
-        </div>
-      ))}
+      {isUnavailable ? null : (
+        <DocPreviewNoticeStrips
+          downloadBlocked={downloadBlocked}
+          assetFailures={assetFailures}
+          blockedRequests={blockedRequests}
+          onOpenExternally={() =>
+            openDocPreviewExternally(
+              resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl)
+            )
+          }
+        />
+      )}
       {accessRequests.length > 0 && !isUnavailable ? (
         <DocPreviewDirectoryAccessBanner
           requests={accessRequests}
@@ -374,23 +385,10 @@ export function HtmlDocPreview({
           </div>
         ) : null}
         {isUnavailable ? (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-editor-surface px-6 text-center">
-            <AlertCircle className="size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">
-              {t(
-                'auto.components.editor.HtmlDocPreview.previewUnavailableTitle',
-                'Preview unavailable'
-              )}
-            </p>
-            <p className="max-w-sm text-xs text-muted-foreground">
-              {docPreviewFailureDetail(failureReason, t)}
-            </p>
-            {failureReason === 'too-large' ? (
-              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
-                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
-              </Button>
-            ) : null}
-          </div>
+          <DocPreviewUnavailablePanel
+            failureReason={failureReason}
+            onOpenSource={handleOpenSource}
+          />
         ) : null}
       </div>
     </div>

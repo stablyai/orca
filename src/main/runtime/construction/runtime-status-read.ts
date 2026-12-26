@@ -52,7 +52,7 @@ export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): Runt
     graphStatus: window.graphStatus,
     authoritativeWindowId: window.authoritativeWindowId,
     desktopWindowStatus: hasRenderer ? 'available' : inputs.getDesktopWindowStatus(),
-    liveTabCount: deps.records().tabs.size,
+    liveTabCount: deps.records().windowTabs.size,
     liveLeafCount: deps.records().leaves.size,
     runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
     minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
