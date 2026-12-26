@@ -6,7 +6,6 @@ import {
 } from './runtime-environment-verified-runtime'
 import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
@@ -22,7 +21,10 @@ import type {
 } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { publishRuntimeEnvironmentDiagnostics } from '../status/runtime-environment-diagnostics-broadcast'
-import { sharedControlEnvironmentPolicy } from './runtime-environment-shared-control-policy'
+import {
+  desktopRequestClientCapabilities,
+  sharedControlEnvironmentPolicy
+} from './runtime-environment-shared-control-policy'
 import {
   clearSharedControlAnswerSource,
   setSharedControlAnswerSource
@@ -76,8 +78,13 @@ export function isRemoteRuntimeConnectionReady(
   pairedConnection: PairedRuntimeConnection
 ): boolean {
   const pairingKey = getPairingKey(pairedConnection)
-  return [sharedControlConnections.get(environmentId), requestConnections.get(environmentId)].some(
-    (cached) => cached?.pairingKey === pairingKey && cached.connection.isReady()
+  const shared = sharedControlConnections.get(environmentId)
+  const request = requestConnections.get(environmentId)
+  return (
+    (shared?.pairingKey === pairingKey && shared.connection.isReady()) ||
+    (request?.pairingKey === pairingKey &&
+      request.capabilitiesKey === desktopRequestClientCapabilities(environmentId).join('\0') &&
+      request.connection.isReady())
   )
 }
 
@@ -90,14 +97,17 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   const pairingKey = getPairingKey(pairedConnection)
+  const clientCapabilities = desktopRequestClientCapabilities(environmentId)
+  const capabilitiesKey = clientCapabilities.join('\0')
   let cached = requestConnections.get(environmentId)
-  if (!cached || cached.pairingKey !== pairingKey) {
+  if (!cached || cached.pairingKey !== pairingKey || cached.capabilitiesKey !== capabilitiesKey) {
     cached?.connection.close()
     cached = {
       pairingKey,
+      capabilitiesKey,
       connection: new RemoteRuntimeRequestConnection(
         pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        clientCapabilities,
         // Work that waits on a ready connection starts when the socket is, whatever opened it.
         () => noteRemoteRuntimeConnectionReady(environmentId)
       )
