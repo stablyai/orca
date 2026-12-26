@@ -19,7 +19,7 @@ import type { RpcSendParams } from '../../../../../../src/shared/rpc-contract/rp
 import { useHostProfile } from '../../../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../../../host-descriptors/use-host-display'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
-import { subscribeAccountsSnapshots } from '../../../../accounts/accounts-snapshot-stream'
+import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   bindDeferredRpcOperation,
@@ -66,32 +66,39 @@ const sendOnAccount = bindDeferredRpcOperation(
   })
 )
 
-/** Changes with the computer's Claude accounts while a message waits for one, and when the app comes back. */
-function useClaudeAccountsKey(accountsHost: RpcClient | null, watching: boolean): string {
-  const [accounts, setAccounts] = useState('')
-  const [returns, setReturns] = useState(0)
+const ACCOUNT_SETTINGS = new Set([
+  'claudeManagedAccounts',
+  'activeClaudeManagedAccountIdsByRuntime',
+  'managedAccountDisplayNames'
+])
+
+/** Counts what may have changed the computer's Claude accounts; an accounts stream would read usage. */
+function useClaudeAccountChanges(client: RpcClient | null, watching: boolean): number {
+  const [changes, setChanges] = useState(0)
   useEffect(() => {
-    if (!watching) {
+    if (!client || !watching) {
       return
     }
+    const changed = (): void => setChanges((count) => count + 1)
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        setReturns((count) => count + 1)
+        changed()
       }
     })
-    const unsubscribe =
-      accountsHost &&
-      subscribeAccountsSnapshots(accountsHost, {
-        onSnapshot: ({ claude }) => setAccounts(JSON.stringify(claude)),
-        onInvalidSnapshot: () => {},
-        onStreamError: () => {}
-      })
+    const unsubscribe = subscribeSharedClientEvents(client, (event) => {
+      if (
+        (event.type === 'ready' && 'replayed' in event) ||
+        (event.type === 'settingsChanged' && event.keys.some((key) => ACCOUNT_SETTINGS.has(key)))
+      ) {
+        changed()
+      }
+    })
     return () => {
       foreground.remove()
-      unsubscribe?.()
+      unsubscribe()
     }
-  }, [accountsHost, watching])
-  return `${returns}:${accounts}`
+  }, [client, watching])
+  return changes
 }
 
 function useKeptAccountCalls(client: RpcClient | null, timeoutMs: number) {
@@ -113,7 +120,7 @@ export function useMobileKeptPaneAccount(
     'route' | 'connection' | 'selection' | 'nativeChat' | 'hostFeatures' | 'bulkClose' | 'feedback'
   >
 ): MobileKeptPane {
-  const { client, connState, pairedHostClient } = controller.connection
+  const { client, connState } = controller.connection
   const { activeSessionTab: tab } = controller.selection
   const { worktreeId } = controller.route
   const { isPendingTerminalRecoveryParked, pendingTerminalAnswered } = controller.bulkClose
@@ -136,7 +143,7 @@ export function useMobileKeptPaneAccount(
       watched && parentTabId && leafId ? { worktreeId, paneKey: `${parentTabId}:${leafId}` } : null,
     [watched, worktreeId, parentTabId, leafId]
   )
-  const accounts = useClaudeAccountsKey(client === pairedHostClient ? client : null, pane !== null)
+  const changes = useClaudeAccountChanges(client, pane !== null)
   const profile = useHostProfile(controller.route.hostId)
   const { title } = useHostDisplay(profile)
   // The phone lacks the name of another server that runs this workspace.
@@ -147,7 +154,7 @@ export function useMobileKeptPaneAccount(
       terminal,
       failed?.stateStartedAt,
       isPendingTerminalRecoveryParked,
-      accounts
+      changes
     ]),
     ...useKeptAccountCalls(client, KEPT_START_TIMEOUT_MS),
     onError: (error) => controller.feedback.showToast(errorMessage(error))
@@ -160,7 +167,6 @@ export function useMobileKeptChatAccount(input: {
   /** The chat's computer can keep a chat on its account and is reachable. */
   keeps: boolean
   client: RpcClient | null
-  pairedHostClient: RpcClient | null
   sessionId: string | null
   queued: MobileStructuredQueuedMessageControls
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
@@ -176,11 +182,7 @@ export function useMobileKeptChatAccount(input: {
   const kept = useKeptChat({
     held,
     cards: queued.cards,
-    // A chat another server runs has no account stream here.
-    accounts: useClaudeAccountsKey(
-      client === input.pairedHostClient ? client : null,
-      held.subject !== null
-    ),
+    accounts: String(useClaudeAccountChanges(client, held.subject !== null)),
     ...useKeptAccountCalls(client, KEPT_SEND_TIMEOUT_MS),
     shown: (ids) => shownQueuedMessages(queuedMessages, ids, sessionId ?? ''),
     onError: (error) => input.onError(errorMessage(error))

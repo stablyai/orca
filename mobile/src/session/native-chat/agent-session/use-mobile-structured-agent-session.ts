@@ -238,7 +238,6 @@ export function useMobileStructuredAgentSession(
   const kept = useMobileKeptChatAccount({
     keeps: liveQueue && effectiveAgent === 'claude' && hostSupport?.keepsAccounts === true,
     client,
-    pairedHostClient: paired,
     sessionId,
     queued: heldQueue,
     queuedMessages,
