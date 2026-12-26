@@ -5,12 +5,11 @@ import { spacing } from '../../theme/mobile-theme'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionTabSummariesContext } from './use-mobile-session-tab-summaries'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 const PANE_MARK_SIZE = 14
 const NO_SUMMARIES: readonly MobileSessionTabSummary[] = []
 const noSummaries = () => NO_SUMMARIES
-const noSubscription = () => () => {}
-
 /** A split pane heading as desktop draws it: agent state, agent icon, then the pane's own title. */
 export function MobileSplitPaneHeadingContent({
   handle,
@@ -24,7 +23,7 @@ export function MobileSplitPaneHeadingContent({
   const channel = useContext(MobileSessionTabSummariesContext)
   // Subscribed here so summary ticks re-render only the heading, not the terminal pane.
   const summaries = useSyncExternalStore(
-    channel?.subscribe ?? noSubscription,
+    channel?.subscribe ?? subscribeToNothing,
     channel?.get ?? noSummaries,
     channel?.get ?? noSummaries
   )

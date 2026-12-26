@@ -92,8 +92,11 @@ export class DnrExtensionHostAccess {
   private patternsNow(): CompiledHostPatterns {
     const store = getBrowserExtensionProfileStateStore()
     if (!this.compiled || this.compiledAtRevision !== store.revision) {
-      const granted = store.read(this.profileId, this.extensionId).grantedOrigins
-      this.compiled = compile([...this.requiredPatterns, ...granted])
+      const saved = store.read(this.profileId, this.extensionId)
+      if (!saved) {
+        return compile(this.requiredPatterns)
+      }
+      this.compiled = compile([...this.requiredPatterns, ...saved.grantedOrigins])
       this.compiledAtRevision = store.revision
     }
     return this.compiled
