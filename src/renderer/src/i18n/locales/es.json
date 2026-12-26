@@ -30905,6 +30905,7 @@
       "hostRow": "Mover proyectos de esta distro…",
       "projectMenu": "Mover al host {{distro}}…",
       "hostRowOfferMove": "Mover proyectos…",
+      "seeWhyNot": "Ver por qué no se puede mover…",
       "hostRowOffer_one": "{{count}} proyecto abre archivos de esta distro desde Windows.",
       "hostRowOffer_many": "{{count}} proyectos abren archivos de esta distro desde Windows.",
       "hostRowOffer_other": "{{count}} proyectos abren archivos de esta distro desde Windows."
@@ -31087,7 +31088,12 @@
       "gitUnreadable": "Orca no pudo leer a tiempo sus detalles de Git para comprobarlos, así que se queda en este equipo. Vuelve a comprobarlo en un momento.",
       "mappedDriveUnverifiable": "Orca no ha podido comprobar a dónde apunta la letra de unidad del proyecto. Abre la unidad en File Explorer para que Windows vuelva a conectarla y luego selecciona «Verificar de nuevo».",
       "hostPathConflict": "Su carpeta ya corresponde a otro proyecto en el host WSL, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo.",
-      "movePathDuplicate": "Otro proyecto de este traslado usa la misma carpeta, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo."
+      "movePathDuplicate": "Otro proyecto de este traslado usa la misma carpeta, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo.",
+      "savedStateBlocked": "Orca aún no puede mover parte de sus datos guardados, así que se queda en este equipo.",
+      "sharedAutomationBlocked": "Comparte una automatización con otro proyecto y Orca aún no puede mover parte de sus datos guardados, así que ambos se quedan en este equipo.",
+      "savedStateClash": "Sus datos guardados entran en conflicto con otro proyecto de este traslado, así que se queda en este equipo.",
+      "outsideWorkspaceTabsMore": "Tiene pestañas abiertas en carpetas a las que esta distro no puede acceder ({{paths}} y {{more}} más). Monta sus unidades en WSL o cierra los terminales, archivos y pestañas del navegador de esos espacios de trabajo, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
+      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos."
     },
     "reloadToast": {
       "title": "Recarga para terminar el traslado"
@@ -31248,8 +31254,16 @@
       "removeFailed": "No se pudo quitar {{name}} de Orca",
       "removeLeavesHistory": "No cambia nada en el host {{distro}}. Las pestañas y el historial de terminal de esta copia se quitan de Orca, y sus chats ya no aparecen bajo un proyecto. Sus automatizaciones siguen en la lista, pero dejan de ejecutarse. Nada de esto pasa al host.",
       "nowInHostProject": "En el host {{distro}}, su carpeta se abre en el proyecto de {{path}}.",
+      "outsideFoldersStay": "Sus carpetas fuera de {{distro}} tampoco se trasladan. Orca las deja intactas en el disco.",
       "openTerminals_many": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
       "openChats_many": "Se cerrarán {{count}} chats abiertos de este proyecto."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (su ajuste «Ubicación del worktree»)",
+      "more": "y {{count}} más",
+      "changeSettingToo": "Cambiar «Ubicación del worktree» no basta por sí solo: sus otras carpetas de arriba también están fuera de {{distro}}.",
+      "changeSetting": "En la configuración del proyecto, cambia «Ubicación del worktree» a una carpeta dentro de {{distro}} o déjala vacía. Luego vuelve a verificar.",
+      "openSettings": "Abrir la configuración del proyecto"
     }
   },
   "automations": {

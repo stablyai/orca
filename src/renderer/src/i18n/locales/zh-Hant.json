@@ -30332,6 +30332,7 @@
       "hostRow": "從此發行版移動專案…",
       "projectMenu": "移至 {{distro}} 主機…",
       "hostRowOfferMove": "移動專案…",
+      "seeWhyNot": "查看無法移動的原因…",
       "hostRowOffer_other": "{{count}} 個專案正從 Windows 開啟此發行版的檔案。",
       "hostRowOffer_one": "{{count}} 個專案正從 Windows 開啟此發行版的檔案。"
     },
@@ -30679,7 +30680,15 @@
       "addFolderConfirm": "這會在 {{distro}} 主機上將同一個資料夾開啟為新的資料夾專案，不放入它在這裡所屬的群組；如果 {{distro}} 已停止，也會啟動它。其聊天、歷史記錄和自動化會留在這台電腦上，不會一併帶過去。這裡的副本會一直保留到你將其移除。",
       "removeFailed": "無法從 Orca 移除 {{name}}",
       "removeLeavesHistory": "{{distro}} 主機上不會有任何變化。此副本的分頁和終端機歷史記錄會從 Orca 移除，其聊天也不再顯示在任何專案下。其自動化仍會列出，但會停止執行。這些都不會轉移到主機上。",
-      "nowInHostProject": "在 {{distro}} 主機上，其資料夾會在位於 {{path}} 的專案中開啟。"
+      "nowInHostProject": "在 {{distro}} 主機上，其資料夾會在位於 {{path}} 的專案中開啟。",
+      "outsideFoldersStay": "其位於 {{distro}} 之外的資料夾也不會一併帶過去。Orca 不會變更磁碟上的這些資料夾。"
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}（其「工作樹位置」設定）",
+      "more": "和另外 {{count}} 個",
+      "changeSettingToo": "只變更「工作樹位置」還不夠：上方列出的其他資料夾也在 {{distro}} 之外。",
+      "changeSetting": "請在專案設定中將「工作樹位置」改為 {{distro}} 內的資料夾，或將其清空。然後再重新檢查。",
+      "openSettings": "開啟專案設定"
     }
   },
   "automations": {

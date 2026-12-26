@@ -30905,6 +30905,7 @@
       "hostRow": "Déplacer des projets depuis cette distro…",
       "projectMenu": "Déplacer vers l'hôte {{distro}}…",
       "hostRowOfferMove": "Déplacer des projets…",
+      "seeWhyNot": "Voir pourquoi il ne peut pas être déplacé…",
       "hostRowOffer_one": "{{count}} projet ouvre les fichiers de cette distro depuis Windows.",
       "hostRowOffer_many": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows.",
       "hostRowOffer_other": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows."
@@ -31087,7 +31088,12 @@
       "gitUnreadable": "Orca n'a pas pu lire ses détails Git à temps pour les vérifier, il reste donc sur cet ordinateur. Vérifiez à nouveau dans un instant.",
       "mappedDriveUnverifiable": "Orca n’a pas pu vérifier vers quel emplacement pointe la lettre de lecteur du projet. Ouvrez le lecteur dans File Explorer pour que Windows le reconnecte, puis sélectionnez « Revérifier ».",
       "hostPathConflict": "Son dossier correspond déjà à un autre projet sur l’hôte WSL, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier.",
-      "movePathDuplicate": "Un autre projet de ce déplacement utilise le même dossier, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier."
+      "movePathDuplicate": "Un autre projet de ce déplacement utilise le même dossier, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier.",
+      "savedStateBlocked": "Orca ne peut pas encore déplacer certaines de ses données enregistrées : il reste donc sur cet ordinateur.",
+      "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
+      "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
+      "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"
@@ -31248,8 +31254,16 @@
       "removeFailed": "Impossible de retirer {{name}} d’Orca",
       "removeLeavesHistory": "Rien ne change sur l’hôte {{distro}}. Les onglets et l’historique de terminal de cette copie sont retirés d’Orca, et ses chats n’apparaissent plus sous un projet. Ses automatisations restent listées mais ne s’exécutent plus. Rien de tout cela ne va sur l’hôte.",
       "nowInHostProject": "Sur l’hôte {{distro}}, son dossier s’ouvre dans le projet situé à {{path}}.",
+      "outsideFoldersStay": "Ses dossiers hors de {{distro}} ne suivent pas non plus. Orca les laisse intacts sur le disque.",
       "openTerminals_many": "{{count}} terminaux ouverts dans ce projet seront fermés.",
       "openChats_many": "{{count}} chats ouverts dans ce projet seront fermés."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (son paramètre « Emplacement des worktrees »)",
+      "more": "et {{count}} de plus",
+      "changeSettingToo": "Modifier « Emplacement des worktrees » ne suffit pas à lui seul : ses autres dossiers ci-dessus sont aussi hors de {{distro}}.",
+      "changeSetting": "Dans les paramètres du projet, définissez « Emplacement des worktrees » sur un dossier dans {{distro}}, ou videz-le. Puis revérifiez.",
+      "openSettings": "Ouvrir les paramètres du projet"
     }
   },
   "automations": {
