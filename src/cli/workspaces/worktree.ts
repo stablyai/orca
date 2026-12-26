@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import type { WorktreeRpcResults } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { resolveCliSetupCreateFields } from './worktree-setup-approval'
 import {
@@ -85,14 +87,44 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
   return parseCliAgent(agent)
 }
 
+function setChildrenCollapsed(collapsed: boolean): CommandHandler {
+  return async ({ flags, client, cwd, json }) => {
+    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    const result = await client
+      .call<WorktreeRpcResults['worktree.setChildrenCollapsed']>('worktree.setChildrenCollapsed', {
+        worktree,
+        collapsed,
+        opId: { writer: randomUUID(), seq: 1 }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+          throw new RuntimeClientError(
+            error.code,
+            'Update Orca on the selected host to collapse or expand child workspaces.'
+          )
+        }
+        throw error
+      })
+    printResult(
+      result,
+      json,
+      ({ worktreeId, hostId, childrenCollapsed }) =>
+        `${worktreeId} (${hostId}): children ${childrenCollapsed ? 'collapsed' : 'expanded'}`
+    )
+  }
+}
+
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
+  'worktree collapse': setChildrenCollapsed(true),
+  'worktree expand': setChildrenCollapsed(false),
   'worktree list': async ({ flags, client, json }) => {
     const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
       'worktree.list',
       {
         repo: getOptionalStringFlag(flags, 'repo'),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+        ...(json ? { includeChildrenCollapsed: true } : {})
       }
     )
     await annotateOmittedHostScope(result.result, client.environmentSelector)
@@ -101,7 +133,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree show': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
       worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
-      matchFolderWorkspaces: true
+      matchFolderWorkspaces: true,
+      includeChildrenCollapsed: true
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
   },

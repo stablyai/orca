@@ -57,5 +57,10 @@ export type WorktreeRpcResults = {
   'worktree.rm': RuntimeWorktreeRemoveResult
   'worktree.runApprovedSetup': RunApprovedWorktreeSetupResult
   'worktree.set': { worktree: WorktreeWithLineage; warnings?: WorkspaceStatusWarning[] }
-  'worktree.show': { worktree: Worktree }
+  'worktree.setChildrenCollapsed': {
+    worktreeId: string
+    hostId: string
+    childrenCollapsed: boolean
+  }
+  'worktree.show': { worktree: Worktree & { childrenCollapsed?: boolean } }
 }

@@ -218,6 +218,8 @@ export const UNCACHED_LINKED_PR_STATE = 'unknown'
 export type RuntimeWorktreeStatus = 'active' | 'working' | 'permission' | 'done' | 'inactive'
 
 export type RuntimeWorktreeRecord = Worktree & {
+  /** Saved main sidebar preference, only when requested and the host is known. */
+  childrenCollapsed?: boolean
   parentWorktreeId: string | null
   childWorktreeIds: string[]
   lineage: WorktreeLineage | null

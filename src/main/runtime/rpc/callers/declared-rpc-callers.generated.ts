@@ -2843,6 +2843,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'worktree.set': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'worktree.setChildrenCollapsed': { phone: 'refused', teammate: 'refused' },
   'worktree.show': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'worktree.sleep': {
     phone: 'execution-host',

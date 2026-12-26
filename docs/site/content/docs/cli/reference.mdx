@@ -137,6 +137,8 @@ orca worktree list --repo id:<repoId> --json
 orca worktree ps --json
 orca worktree current --json
 orca worktree show --worktree active --json
+orca worktree collapse --worktree active --json
+orca worktree expand --worktree active --json
 orca worktree create --repo id:<repoId> --name fix-login --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
@@ -145,6 +147,10 @@ orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
+
+`worktree collapse` and `worktree expand` take the parent’s selector, including `folder:<id>`. They save the same child fold as the chip in the selected Orca’s main sidebar. An open main window updates live. Pop-out windows keep their own folds. With `--environment`, the saved preference belongs to that server.
+
+`worktree show` and each row of `worktree list --json` report `childrenCollapsed`. A missing field means the state is unknown, for example on older hosts. Expanding a parent leaves nested folds and sidebar filters in place.
 
 Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of applying the configured branch prefix. `--name` still sets the workspace name and `--base-branch` the starting ref. If that branch already exists and cannot be reused, or the workspace path is already taken, Orca appends a numeric suffix to both, as it does in the new-workspace composer, so `--name task --branch exact` can produce branch `exact-2` even when `exact` is free.
 

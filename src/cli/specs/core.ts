@@ -9,6 +9,9 @@ import { TERMINAL_SEND_COMMAND_SPEC } from './terminal-send'
 import { TERMINAL_CLOSE_COMMAND_SPEC } from './terminal-close'
 import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 
+const CHILDREN_COLLAPSED_NOTE =
+  'Read childrenCollapsed in worktree show or worktree list --json for the selected Orca’s main sidebar. A missing field means unknown.'
+
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
@@ -64,14 +67,33 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Worktrees' },
     usage: 'orca worktree list [--repo <selector>] [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'limit'],
-    notes: [...WORKTREE_LISTING_SCOPE_NOTES]
+    notes: [...WORKTREE_LISTING_SCOPE_NOTES, CHILDREN_COLLAPSED_NOTE]
   },
   {
     path: ['worktree', 'show'],
     summary: 'Show one worktree',
     rootHelp: { section: 'Worktrees' },
     usage: 'orca worktree show --worktree <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [CHILDREN_COLLAPSED_NOTE]
+  },
+  {
+    path: ['worktree', 'collapse'],
+    summary: 'Collapse a workspace’s children in the main sidebar',
+    rootHelp: { section: 'Worktrees' },
+    usage: 'orca worktree collapse --worktree <selector> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [CHILDREN_COLLAPSED_NOTE],
+    examples: ['orca worktree collapse --worktree active --json']
+  },
+  {
+    path: ['worktree', 'expand'],
+    summary: 'Expand a workspace’s children in the main sidebar',
+    rootHelp: { section: 'Worktrees' },
+    usage: 'orca worktree expand --worktree <selector> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [CHILDREN_COLLAPSED_NOTE],
+    examples: ['orca worktree expand --worktree folder:driver --json']
   },
   {
     path: ['worktree', 'activate'],
