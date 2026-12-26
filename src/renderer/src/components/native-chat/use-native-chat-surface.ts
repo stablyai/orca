@@ -166,7 +166,8 @@ export function useNativeChatSurface({
     linkActionRequest,
     closeLinkActions,
     menu: contextMenu.menu,
-    sessionHistory
+    sessionHistory,
+    sessionId
   }
 }
 

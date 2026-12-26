@@ -15,6 +15,7 @@ import { NativeChatSessionHistoryScopeContext } from './native-chat-session-hist
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
+import { NativeChatReactionScopeContext } from './messages/reactions/native-chat-reactions-store'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
  *  the link handler its rows read, and the Session History its composer's `/resume` opens. */
@@ -41,7 +42,8 @@ export function NativeChatSurface({
     find,
     menu,
     linkActionRequest,
-    closeLinkActions
+    closeLinkActions,
+    sessionId
   } = surface
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
@@ -70,9 +72,13 @@ export function NativeChatSurface({
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
-            <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {children}
-            </NativeChatFindQueryContext>
+            <NativeChatReactionScopeContext value={sessionId}>
+              <NativeChatFindQueryContext
+                value={find.isOpen ? nativeChatFindQuery(find.query) : ''}
+              >
+                {children}
+              </NativeChatFindQueryContext>
+            </NativeChatReactionScopeContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>
       </SyntaxColorSchemeContext.Provider>

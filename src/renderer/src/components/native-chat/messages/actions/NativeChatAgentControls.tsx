@@ -1,10 +1,11 @@
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
+import { NativeChatReactionAction } from '../reactions/NativeChatReactionAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -31,6 +32,7 @@ export function NativeChatAgentControls({
 }): React.JSX.Element {
   const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'
@@ -40,7 +42,12 @@ export function NativeChatAgentControls({
     <div
       data-native-chat-find-skip
       data-native-chat-reply-actions
-      className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
+      className={cn(
+        '-ml-1.25 flex h-5 items-center gap-1',
+        className,
+        reactionPickerOpen &&
+          'can-hover:pointer-events-auto can-hover:opacity-100 pointer-events-auto opacity-100'
+      )}
     >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
@@ -58,6 +65,14 @@ export function NativeChatAgentControls({
             text: withoutNativeChatVisualDirectiveLines(markdown),
             ...replyBot
           }}
+          className={ROW_ACTION_TONE}
+        />
+      ) : null}
+      {messageId ? (
+        <NativeChatReactionAction
+          messageId={messageId}
+          align="start"
+          onOpenChange={setReactionPickerOpen}
           className={ROW_ACTION_TONE}
         />
       ) : null}

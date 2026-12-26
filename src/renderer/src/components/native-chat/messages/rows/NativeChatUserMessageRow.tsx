@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -15,6 +15,8 @@ import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
+import { NativeChatReactionAction } from '../reactions/NativeChatReactionAction'
+import { NativeChatReactionBar } from '../reactions/NativeChatReactionBar'
 import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
 import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
@@ -56,15 +58,28 @@ function UserMessageMeta({
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element {
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   return (
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
-      className={cn('mt-0.5 flex h-6 select-none items-center gap-1', USER_META_REVEAL)}
+      className={cn(
+        'mt-0.5 flex h-6 select-none items-center gap-1',
+        USER_META_REVEAL,
+        reactionPickerOpen &&
+          'can-hover:pointer-events-auto can-hover:opacity-100 pointer-events-auto opacity-100'
+      )}
     >
       {markdown ? <NativeChatCopyButton text={markdown} /> : null}
       {markdown && replyable ? (
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
+      ) : null}
+      {replyable ? (
+        <NativeChatReactionAction
+          messageId={messageId}
+          align="end"
+          onOpenChange={setReactionPickerOpen}
+        />
       ) : null}
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
       {rewind ? <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} /> : null}
@@ -171,7 +186,7 @@ export function NativeChatUserMessageRow({
   const showsMeta =
     !from &&
     !(sending && deliveryNotice?.text !== undefined) &&
-    (Boolean(markdown) || message.timestamp !== null || rewindAction !== undefined)
+    (Boolean(markdown) || message.timestamp !== null || rewindAction !== undefined || replyable)
   return (
     <div
       ref={rowRef}
@@ -277,6 +292,9 @@ export function NativeChatUserMessageRow({
             ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
             : t('components.native-chat.steer.notAnswered', 'Not answered')}
         </p>
+      ) : null}
+      {!from && replyable ? (
+        <NativeChatReactionBar messageId={message.id} align="end" className="mt-1" />
       ) : null}
       {showsMeta ? (
         <UserMessageMeta

@@ -18,6 +18,7 @@ import {
 } from '../../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
+import { NativeChatReactionBar } from '../reactions/NativeChatReactionBar'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
@@ -131,6 +132,9 @@ export function NativeChatAssistantMessageRow({
         <NativeChatGalleryMessageContext value={null}>
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
+      ) : null}
+      {showControls && message.role === 'assistant' ? (
+        <NativeChatReactionBar messageId={message.id} align="start" className="mt-1.5" />
       ) : null}
       {showControls ? (
         <NativeChatAgentControls

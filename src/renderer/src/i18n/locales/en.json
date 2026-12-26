@@ -25571,6 +25571,13 @@
         "sampleNote": "Starts a real run",
         "send": "Send"
       },
+      "reactions": {
+        "add": "Add reaction",
+        "more": "More emojis",
+        "searchPlaceholder": "Search emojis…",
+        "remove": "Remove {{emoji}} reaction",
+        "toggle": "React with {{emoji}}"
+      },
       "reply": {
         "showOriginal": "Show the original message",
         "originalUnavailable": "Message unavailable",
