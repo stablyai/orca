@@ -31,7 +31,12 @@ import {
   createStoreWorkspaceDirectoryReader,
   type StoreWorkspaceDirectoryReader
 } from './catalog/store-workspace-directory-resolution'
-import { folderCatalogOf, type FolderCatalog } from './catalog/workspace-selector-candidates'
+import { folderCatalogForSelector } from './catalog/runtime-visible-catalog'
+import {
+  folderCatalogOf,
+  type FolderCatalog,
+  type GitWorktreeSelectorOptions
+} from './catalog/workspace-selector-candidates'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 
 type RuntimeFileTargetBatch = {
@@ -55,7 +60,11 @@ export type RuntimeWorkspaceFileTargetsHost = {
   folderToWorktree(folder: FolderWorkspace): ResolvedWorktree
   resolveFloatingPath(): Promise<string>
   floatingToWorktree(path: string): ResolvedWorktree
-  resolveGitWorktree(selector: string, scopedReads?: ScopedWorktreeReads): Promise<ResolvedWorktree>
+  resolveGitWorktree(
+    selector: string,
+    scopedReads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<ResolvedWorktree>
   /** Matches in a fresh in-memory listing; undefined without one, never starting a Git scan. */
   peekListedWorktrees(worktreeId: string): readonly ResolvedWorktree[] | undefined
 }
@@ -65,7 +74,10 @@ export class RuntimeWorkspaceFileTargets {
   constructor(private readonly host: RuntimeWorkspaceFileTargetsHost) {}
 
   // Route by worktree host before repo id: same-id host twins and runtime-nested targets cannot use this client's arbitrary repo row (#11163).
-  async resolveGitTarget(worktreeSelector: string): Promise<{
+  async resolveGitTarget(
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
@@ -73,14 +85,19 @@ export class RuntimeWorkspaceFileTargets {
   }> {
     const store = this.host.requireStore()
     // A folder workspace is its own folder, as its files are (a shared agent's Home is one).
-    const folderScope = await this.host.resolveFolderScope(worktreeSelector)
+    const folderScope = await this.host.resolveFolderScope(
+      worktreeSelector,
+      options?.excludeHiddenOrcadSources
+        ? { folderCatalog: folderCatalogForSelector(store, true) }
+        : undefined
+    )
     if (folderScope?.folderWorkspace) {
       return {
         worktree: this.host.folderToWorktree(folderScope.folderWorkspace),
         executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
       }
     }
-    const worktree = await this.host.resolveGitWorktree(worktreeSelector)
+    const worktree = await this.host.resolveGitWorktree(worktreeSelector, undefined, options)
     const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
     if (routing.kind === 'ambiguous') {
       throw new Error('worktree_execution_host_unresolved')
@@ -97,12 +114,15 @@ export class RuntimeWorkspaceFileTargets {
   }
 
   // Resolve the worktree's filesystem host; getRepo(id) conflates host twins, runtime targets, unresolved owners and local paths (#11163).
-  async resolveFileTarget(worktreeSelector: string): Promise<{
+  async resolveFileTarget(
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<{
     checkoutPath?: string
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   }> {
-    return this.resolveFileTargetWithBatch(worktreeSelector)
+    return this.resolveFileTargetWithBatch(worktreeSelector, undefined, options)
   }
 
   /** Resolve a single workspace's directory (TaskFolder root for multi-repo workspaces). */
@@ -200,7 +220,8 @@ export class RuntimeWorkspaceFileTargets {
 
   private async resolveFileTargetWithBatch(
     worktreeSelector: string,
-    batch?: RuntimeFileTargetBatch
+    batch?: RuntimeFileTargetBatch,
+    options?: GitWorktreeSelectorOptions
   ): Promise<{
     checkoutPath?: string
     worktree: ResolvedWorktree
@@ -217,7 +238,12 @@ export class RuntimeWorkspaceFileTargets {
     }
     const folderScope =
       folderIdOfSelector(worktreeSelector) !== undefined
-        ? await this.host.resolveFolderScope(worktreeSelector, batch?.getFolderScopeOptions())
+        ? await this.host.resolveFolderScope(
+            worktreeSelector,
+            options?.excludeHiddenOrcadSources
+              ? { folderCatalog: folderCatalogForSelector(this.host.getStore(), true) }
+              : batch?.getFolderScopeOptions()
+          )
         : null
     if (folderScope?.folderWorkspace) {
       // Folder inference already rejects ambiguity; no repo row or runtime-environment owner can override it.
@@ -228,7 +254,7 @@ export class RuntimeWorkspaceFileTargets {
     }
 
     const target = this.forWorktree(
-      await this.host.resolveGitWorktree(worktreeSelector, batch?.scopedReads),
+      await this.host.resolveGitWorktree(worktreeSelector, batch?.scopedReads, options),
       batch?.getHostLookup()
     )
     const { worktree } = target

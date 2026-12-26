@@ -17,14 +17,15 @@ import {
   WORKSPACE_SELECTOR_NOT_FOUND,
   selectSingleWorktreeCandidate,
   filterWorktreesByHost,
+  type GitWorktreeSelectorOptions,
   type WorkspaceSelectorOptions,
   type WorkspaceSelectorCandidate,
-  folderCatalogOf,
   selectWorkspaceCandidate,
   folderCandidate,
   resolveKeyedFolderWorkspace,
   matchFolderWorkspaceRows
 } from './catalog/workspace-selector-candidates'
+import { filterOrcadWorktreesForSelector, orcadSelector } from './catalog/runtime-visible-catalog'
 import { outdateRowsMissingCheckout } from './catalog/missed-checkout-refresh'
 import { resolveSshWorktreeIdFallback } from './catalog/resolved-worktree-row'
 import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
@@ -64,10 +65,11 @@ export class WorkspaceSelectorLookup {
     selector: string,
     requiredHostId?: ExecutionHostId,
     /** One batch's owner-repo reads, shared by its lookups. */
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
   ): Promise<ResolvedWorktree> {
     try {
-      return await this.lookUpGitWorktree(selector, requiredHostId, reads)
+      return await this.lookUpGitWorktree(selector, requiredHostId, reads, options)
     } catch (error) {
       if (!(error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)) {
         throw error
@@ -82,7 +84,11 @@ export class WorkspaceSelectorLookup {
       // Read only the owning repo, without `reads`, whose rows predate the refresh.
       const found =
         worktreeId && (await this.catalog.resolveScopedId(worktreeId, LOCAL_EXECUTION_HOST_ID))
-      if (!found) {
+      if (
+        !found ||
+        filterOrcadWorktreesForSelector(this.store, [found], options?.excludeHiddenOrcadSources)
+          .length === 0
+      ) {
         throw error
       }
       return found
@@ -93,13 +99,15 @@ export class WorkspaceSelectorLookup {
     selector: string,
     requiredHostId?: ExecutionHostId,
     /** One batch's owner-repo reads, shared by its lookups. */
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
   ): Promise<ResolvedWorktree> {
+    const { keep } = orcadSelector(this.store, options)
     const explicitWorktreeId = this.host.validateExplicitWorktreeId(selector)
     // Only id selectors name a repo; scoping other selectors would hide fleet-wide ambiguity.
     if (explicitWorktreeId && !this.catalog.isFresh()) {
       const scoped = await this.catalog.resolveScopedId(explicitWorktreeId, requiredHostId, reads)
-      if (scoped) {
+      if (scoped && keep([scoped]).length) {
         return scoped
       }
     }
@@ -107,20 +115,16 @@ export class WorkspaceSelectorLookup {
     if (selector.startsWith('id:')) {
       const worktreeId = explicitWorktreeId ?? selector.slice(3)
       const indexed = this.cache.matchById(allWorktrees, worktreeId, requiredHostId)
-      if (indexed !== null) {
-        return selectSingleWorktreeCandidate(
-          indexed.length
-            ? indexed
-            : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
-        )
+      const hits = indexed && keep(indexed)
+      if (hits && (hits.length || !indexed.length)) {
+        const fb = () =>
+          keep(resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads))
+        return selectSingleWorktreeCandidate(hits.length ? hits : fb())
       }
     }
-    return this.matchWorktree(
-      selector,
-      filterWorktreesByHost(allWorktrees, requiredHostId),
-      explicitWorktreeId,
-      requiredHostId,
-      reads
+    const pool = keep(filterWorktreesByHost(allWorktrees, requiredHostId))
+    return selectSingleWorktreeCandidate(
+      keep(this.matchWorktreeCandidates(selector, pool, explicitWorktreeId, requiredHostId, reads))
     )
   }
 
@@ -223,13 +227,12 @@ export class WorkspaceSelectorLookup {
   ): Promise<WorkspaceSelectorCandidate> {
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
+    const orcad = orcadSelector(this.store, options)
+    const git = () => this.resolveGitWorktree(selector, requiredHostId, undefined, options)
     if (folderId === undefined && !options.matchFolders) {
-      return {
-        kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
-      }
+      return { kind: 'worktree', worktree: await git() }
     }
-    const catalog = folderCatalogOf(this.store)
+    const catalog = orcad.catalog()
     if (folderId !== undefined && options.anyFolderHost) {
       const row = catalog.folderWorkspaces.find((folder) => folder.id === folderId)
       return selectWorkspaceCandidate(selector, row ? [folderCandidate(catalog, row)] : [], catalog)
@@ -240,27 +243,30 @@ export class WorkspaceSelectorLookup {
     }
     const onHost = (hostId: string | null | undefined) =>
       requiredHostId === undefined || hostId === requiredHostId
-    const folders = (
-      options.matchFolders ? matchFolderWorkspaceRows(selector, catalog.folderWorkspaces) : []
-    )
-      .map((folder) => folderCandidate(catalog, folder))
-      .filter((candidate) => onHost(candidate.hostId))
+    const matchFolders = (source: typeof catalog) =>
+      (options.matchFolders ? matchFolderWorkspaceRows(selector, source.folderWorkspaces) : [])
+        .map((folder) => folderCandidate(source, folder))
+        .filter((candidate) => onHost(candidate.hostId))
+    const folders = matchFolders(catalog)
     if (folders.length === 0) {
-      return {
-        kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
-      }
+      return { kind: 'worktree', worktree: await git() }
     }
+    const rows = (await this.host.listResolvedWorktrees()).filter((row) => onHost(row.hostId))
+    const liveCatalog = options.excludeHiddenOrcadSources ? orcad.catalog() : catalog
+    const visibleFolders = options.excludeHiddenOrcadSources ? matchFolders(liveCatalog) : folders
     const worktrees = this.matchWorktreeCandidates(
       selector,
-      (await this.host.listResolvedWorktrees()).filter((row) => onHost(row.hostId)),
+      orcad.keep(rows),
       undefined,
       requiredHostId
     )
     const candidate = selectWorkspaceCandidate(
       selector,
-      [...worktrees.map((worktree) => ({ kind: 'worktree' as const, worktree })), ...folders],
-      catalog
+      [
+        ...worktrees.map((worktree) => ({ kind: 'worktree' as const, worktree })),
+        ...visibleFolders
+      ],
+      liveCatalog
     )
     if (candidate.kind === 'folder' && candidate.hostId === null && !options.anyFolderHost) {
       // Like folder:<id>: a folder spanning hosts has no one place to open.

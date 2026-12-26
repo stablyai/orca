@@ -205,13 +205,17 @@ export class RuntimeWorktreeLineageController {
   /** A folder parent needs a unique id, not the child's host; a worktree parent's host is checked later. */
   async resolveParent(
     selector: string,
-    options: { matchFolders?: boolean } = {}
+    options: { matchFolders?: boolean; excludeHiddenOrcadSources?: boolean } = {}
   ): Promise<ResolvedWorkspaceParent> {
     const rawSelector = selector.startsWith('id:') ? selector.slice(3) : selector
     const parsed = parseWorkspaceKey(rawSelector)
     const candidate = await this.deps.resolveWorkspace(
       parsed?.type === 'worktree' ? `id:${parsed.worktreeId}` : selector,
-      { matchFolders: options.matchFolders, anyFolderHost: true }
+      {
+        matchFolders: options.matchFolders,
+        anyFolderHost: true,
+        excludeHiddenOrcadSources: options.excludeHiddenOrcadSources
+      }
     )
     return candidate.kind === 'worktree'
       ? worktreeParent(candidate.worktree)

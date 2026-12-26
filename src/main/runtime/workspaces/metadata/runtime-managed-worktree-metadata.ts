@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -39,11 +40,12 @@ export type RuntimeManagedWorktreeMetadataPorts = {
     options: { matchFolders: boolean }
   ) => Promise<ResolvedWorkspaceParent>
   validateParent: (worktree: ResolvedWorktree, parent: ResolvedWorktree) => void
+  assertVisible?: (worktree: ResolvedWorktree) => void
   readStoreInstallationId?: () => Promise<string | undefined>
   invalidateResolved: () => void
   invalidateScan: (repoId: string) => void
   notifyChanged: (repoId: string) => void
-  showWorktree: (selector: string) => Promise<Worktree>
+  showWorktree: (selector: string, hostId?: ExecutionHostId) => Promise<Worktree>
 }
 
 export async function updateRuntimeManagedWorktreeMetadata(args: {
@@ -86,18 +88,15 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     : (metaUpdates as Partial<WorktreeMeta>)
   const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
     normalized.displayName !== undefined
-      ? {
-          ...normalized,
-          pendingFirstAgentMessageRename: false,
-          firstAgentMessageRenameError: null
-        }
+      ? { ...normalized, pendingFirstAgentMessageRename: false, firstAgentMessageRenameError: null }
       : normalized
   )
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
-  // Checked just before each write, with no await between, so nothing moves it in between.
+  // Checked just before each write, with no await between, so nothing moves or hides it in between.
   const assertParentUnchanged = (): void => {
+    args.ports.assertVisible?.(worktree)
     if (
       lineage?.ifParentWorkspace !== undefined &&
       currentParentWorkspaceKey(args.store, worktree.id) !== lineage.ifParentWorkspace
@@ -176,7 +175,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (botOwner || lineage?.noParent === true) {
     metadataUpdates.botOwner = botOwner
   }
-  // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
+  // Recheck removal and visibility: an earlier resolution snapshot may predate removal or cutover (#22712).
+  args.ports.assertVisible?.(worktree)
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
@@ -194,7 +194,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       }
     }
   }
-  return args.ports.showWorktree(`id:${worktree.id}`)
+  return args.ports.showWorktree(`id:${worktree.id}`, executionHostId)
 }
 
 export function persistRuntimeManagedWorktreeSortOrder(args: {
@@ -303,13 +303,11 @@ function folderParentKey(selector: string): string | undefined {
 /** The workspace key of a worktree's parent in this store, by whichever record holds it. */
 function currentParentWorkspaceKey(store: RuntimeStore, worktreeId: string): string | null {
   const childKey = worktreeWorkspaceKey(worktreeId)
-  const crossStore = store.getCrossStoreWorkspaceLineage?.(childKey)
-  if (crossStore) {
-    return crossStore.parent.workspaceKey
-  }
-  const folder = store.getWorkspaceLineage?.(childKey)
-  if (folder) {
-    return folder.parentWorkspaceKey
+  const linked =
+    store.getCrossStoreWorkspaceLineage?.(childKey)?.parent.workspaceKey ??
+    store.getWorkspaceLineage?.(childKey)?.parentWorkspaceKey
+  if (linked) {
+    return linked
   }
   const parent = store.getWorktreeLineage?.(worktreeId)?.parentWorktreeId
   return parent ? worktreeWorkspaceKey(parent) : null

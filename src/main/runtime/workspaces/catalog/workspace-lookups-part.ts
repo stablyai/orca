@@ -216,11 +216,12 @@ export class WorkspaceLookupsPart implements Lookups {
   async showManagedWorktree(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    options: { matchFolders?: boolean } = {}
+    options: { matchFolders?: boolean; excludeHiddenOrcadSources?: boolean } = {}
   ) {
     const worktree = await this.resolveWorkspaceSelector(selector, {
       requiredHostId,
-      matchFolders: options.matchFolders
+      matchFolders: options.matchFolders,
+      excludeHiddenOrcadSources: options.excludeHiddenOrcadSources
     })
     return managedWorktreeDetails(this.deps.host.store, worktree)
   }

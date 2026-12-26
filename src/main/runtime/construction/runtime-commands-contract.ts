@@ -23,6 +23,7 @@ import type { RuntimeWorkspaceFileTargetLookup } from '../workspaces/known-works
 import type { RuntimeWorkspaces } from '../workspaces/runtime-workspaces-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
+import type { GitWorktreeSelectorOptions } from '../workspaces/catalog/workspace-selector-candidates'
 import type { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
 import type { RuntimeHost } from './runtime-host-contract'
 
@@ -50,10 +51,12 @@ export type RuntimeCommands = {
   readonly automations: RuntimeAutomationCommandSurface
 
   resolveRuntimeGitTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']>
   resolveRuntimeFileTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>
   getUIState(): PersistedUIState
   getCommittedTrustedOrcaHooks(): PersistedTrustedOrcaHooks

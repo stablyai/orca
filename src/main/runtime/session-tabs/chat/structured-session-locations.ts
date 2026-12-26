@@ -11,6 +11,7 @@ import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import type { GitWorktreeSelectorOptions } from '../../workspaces/catalog/workspace-selector-candidates'
 import type { Repo } from '#shared/repository/repo-types'
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 
@@ -28,10 +29,13 @@ export type StructuredSessionLocationsHost = {
 export class StructuredSessionLocations {
   constructor(private readonly host: StructuredSessionLocationsHost) {}
 
-  async resolve(worktreeSelector: string): Promise<AgentSessionExecutionLocation> {
+  async resolve(
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<AgentSessionExecutionLocation> {
     let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
     try {
-      target = await this.host.resolveFileTarget(worktreeSelector)
+      target = await this.host.resolveFileTarget(worktreeSelector, options)
     } catch (error) {
       // Only what no row resolves: a host twin's same-id workspace keeps resolving to its host.
       const moved = this.rowlessMoved(worktreeSelector)

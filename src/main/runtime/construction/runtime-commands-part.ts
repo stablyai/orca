@@ -39,6 +39,7 @@ import type { RuntimeWorkspaceFileTargetLookup } from '../workspaces/known-works
 import { RuntimeWorkspacePortCommands } from '../workspaces/ports/runtime-workspace-port-commands'
 import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-file-watcher-removal'
 import type { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
+import type { GitWorktreeSelectorOptions } from '../workspaces/catalog/workspace-selector-candidates'
 import { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
 import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import type { RuntimeCommands, RuntimeCommandsDeps } from './runtime-commands-contract'
@@ -126,15 +127,17 @@ export class RuntimeCommandsPart implements RuntimeCommands {
   }
 
   resolveRuntimeGitTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
-    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector, options)
   }
 
   resolveRuntimeFileTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
-    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector, options)
   }
 
   listHostPRCacheWorktrees(
