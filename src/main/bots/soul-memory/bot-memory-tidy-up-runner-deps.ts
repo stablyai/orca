@@ -9,7 +9,7 @@ import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import type { TidyUpChat, TidyUpMemoryFile } from './bot-memory-tidy-up'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
-import type { BotTurnWatch } from '../bot-run-turn-watch'
+import type { BotTurnWatch } from '../runs/bot-run-turn-watch'
 import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 export type BotTidyUpRunnerDeps = {

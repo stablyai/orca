@@ -209,7 +209,7 @@ export type WorkspaceBotOwner = {
   placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
-  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  /** Bot chat session that created or took over this workspace, so it groups under that chat without a Dispatch. */
   originChatSessionId?: string
 }
 
@@ -261,6 +261,14 @@ export type GitHubPrStartPoint = {
   maintainerCanModify?: boolean
 }
 
+export type GitLabMrStartPoint = {
+  baseBranch: string
+  compareBaseRef?: string
+  pushTarget?: GitPushTarget
+  /** Exact local branch name to create/reuse when the MR source is a same-project branch. */
+  branchNameOverride?: string
+}
+
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
 type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
@@ -292,4 +300,8 @@ export type DetectedWorktreeListResult = {
   workspaceMetadata?: { epoch: string; seq: number }
   /** The repo's WSL distro is stopped or unverifiable, so rows are stored ones; additive, older hosts omit it. */
   wslDistroStopped?: { distro: string; state: 'stopped' | 'unverifiable' }
+  /** Workspaces the user removed from this repo: their absence is a removal, any other's may pass. */
+  removedInOrca?: string[]
+  /** Archived without a checkout: they keep their unsaved texts until they are restored. */
+  archivedInOrca?: string[]
 }

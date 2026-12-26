@@ -21,8 +21,10 @@ const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
 const KEPT = /^.*\\(?:\*(?!\*(?!\*))|[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 
 const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`, 'u')
+// `(x86)` is part of the name in `%ProgramFiles(x86)%`.
+const DRIVE_OR_VARIABLE_ROOT = /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+(?:\([Xx]86\))?%)$/
 const ROOTED = [
-  { root: /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+%)$/, path: new RegExp(`^${NAMES}`, 'u') },
+  { root: DRIVE_OR_VARIABLE_ROOT, path: new RegExp(`^${NAMES}`, 'u') },
   // `~\$5`, `.\*` and `$MY\_VAR` are escapes, so from these a path has to go on with a plain name.
   {
     root: /(?:^|[^A-Za-z0-9.~\\])(?:~|\.{1,2})$/,

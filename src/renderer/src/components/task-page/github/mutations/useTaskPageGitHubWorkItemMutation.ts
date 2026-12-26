@@ -25,7 +25,7 @@ import {
   getTaskPageGitHubSoftHiddenItemKeys,
   subscribeTaskPageGitHubMutationRegistry,
   setTaskPageGitHubMutationQueryKey
-} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
