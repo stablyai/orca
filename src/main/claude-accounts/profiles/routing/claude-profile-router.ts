@@ -28,7 +28,12 @@ import {
 } from '../claude-profile-paths'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import * as selection from '../../selection/runtime-selection'
+import {
+  normalizeClaudeRuntimeSelection,
+  findClaudeAccount,
+  findSelectedClaudeAccount,
+  type ClaudeAccountSelectionTarget
+} from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   ClaudeProfileHomesCache,
@@ -125,12 +130,9 @@ export class ClaudeProfileRouter {
     return this.args.userHome ?? homedir()
   }
 
-  hostSelection = () => selection.normalizeClaudeRuntimeSelection(this.args.getSettings())
-
+  hostSelection = () => normalizeClaudeRuntimeSelection(this.args.getSettings())
   selectedProfile(): ClaudeProfileDescriptor | null {
-    const account = selection.findSelectedClaudeAccount(this.args.getSettings(), {
-      runtime: 'host'
-    })
+    const account = findSelectedClaudeAccount(this.args.getSettings(), { runtime: 'host' })
     return account ? this.describe(account.id) : null
   }
 
@@ -143,9 +145,8 @@ export class ClaudeProfileRouter {
     return readClaudeFolderLogin(claudeStateFile(this.accountHome(accountId), this.userHome))
   }
 
-  savedAccounts(): readonly ClaudeManagedAccount[] {
-    return this.args.getSettings().claudeManagedAccounts
-  }
+  savedAccounts = (): readonly ClaudeManagedAccount[] =>
+    this.args.getSettings().claudeManagedAccounts
 
   systemDefaultLogin(maxAgeMs = 0): ClaudeFolderLogin | null {
     return readClaudeFolderLogin(claudeStateFile(this.userConfigDir(), this.userHome), maxAgeMs)
@@ -166,9 +167,7 @@ export class ClaudeProfileRouter {
     return Boolean(saved && systemDefault && isSameClaudeLogin(saved, systemDefault))
   }
 
-  savedAccount(accountId: string): ClaudeManagedAccount | undefined {
-    return selection.findClaudeAccount(this.args.getSettings(), accountId)
-  }
+  savedAccount = (id: string) => findClaudeAccount(this.args.getSettings(), id)
 
   systemDefaultHome(): string {
     return resolveClaudeDefaultHome(this.userHome, this.userConfigDir())
@@ -297,7 +296,7 @@ export class ClaudeProfileRouter {
   }
 
   /** A broken account selection must not prevent opening a terminal. */
-  terminalEnv(target?: selection.ClaudeAccountSelectionTarget): ClaudeEnvPatch {
+  terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
     // Pass the pointer without waiting on the guest.
     if (target?.runtime === 'wsl') {
       return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }

@@ -186,6 +186,17 @@ export async function manualSwitch(
         receipt.offer ??= offer
       }))
   }
+  if (params.provider === 'claude') {
+    const store = runtime.requireStore()
+    const selected = store.getSettings().activeClaudeManagedAccountIdsByRuntime
+    if (selected?.hostPick?.keep && selected.host === params.accountId) {
+      if (!store.updateSettings) {
+        return none
+      }
+      const hostPick = { id: params.accountId, by: 'person' as const }
+      store.updateSettings({ activeClaudeManagedAccountIdsByRuntime: { ...selected, hostPick } })
+    }
+  }
   clearTimeout(receipt.timer)
   receipt.expires = 0
   void Promise.resolve()

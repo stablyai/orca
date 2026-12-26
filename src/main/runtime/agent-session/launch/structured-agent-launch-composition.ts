@@ -157,14 +157,14 @@ function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => 
   return (...args) => (result ??= { value: read(...args) }).value
 }
 
-type LaunchContext = { cwd: string; explicitLaunchEnv: Record<string, string> }
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string }
-): Promise<StructuredAgentLaunchPart<L> & LaunchContext> {
+): Promise<
+  StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
+> {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)

@@ -102,7 +102,10 @@ export function removeClaudeAccountIdFromSelection(
     nextWsl[distro] = selectedId === accountId ? null : selectedId
   }
   const host = selection.host === accountId ? null : selection.host
-  return withMatchingHostPick(host, nextWsl, selection.hostPick)
+  const pick = selection.hostPick
+  const kept = selection.host === accountId && pick?.id === accountId && pick.keep
+  const next = kept && manualAccountMovesEnabled('claude') ? { ...pick, id: null } : pick
+  return withMatchingHostPick(host, nextWsl, next)
 }
 
 function matchesTarget(

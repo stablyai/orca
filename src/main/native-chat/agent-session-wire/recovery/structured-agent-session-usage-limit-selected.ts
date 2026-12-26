@@ -1,4 +1,4 @@
-import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
+import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
@@ -58,9 +58,10 @@ export class SelectedAccountChats {
     read: chain.HostUsageLimitCut,
     provider: string,
     switchedAt: number,
-    assignment?: Selection['assignment']
+    assignment?: Selection['assignment'],
+    holds = this.context.holds
   ) {
-    const { deps, holds, attempts, available } = this.context
+    const { deps, attempts, available } = this.context
     const { host, now } = deps
     const record = host.store.getRecord(id)
     const attempt = attempts.get(id)
@@ -111,7 +112,9 @@ export class SelectedAccountChats {
     assignment?: Selection['assignment'],
     discovery?: { ids: string[]; reserved: Set<string>; auto: boolean }
   ) {
-    const { deps, cold, activeCut, holds } = this.context
+    const { deps, cold, activeCut } = this.context
+    const preview = !!discovery && provider === 'claude' && manualAccountMovesEnabled(provider)
+    const holds = preview ? new UsageLimitAccountHolds(deps.agentHasOpenWork) : this.context.holds
     const open = discovery?.ids ?? this.open(provider)
     if (!discovery) {
       await this.prepare(open)
@@ -133,8 +136,8 @@ export class SelectedAccountChats {
       if (discovery?.auto || !read || !current()) {
         continue
       }
-      await holds.attribute(id, deps.host, read, deps.now())
-      const row = this.row(id, read, provider, switchedAt, assignment)
+      await holds.attribute(id, deps.host, read, deps.now(), preview)
+      const row = this.row(id, read, provider, switchedAt, assignment, holds)
       if (row) {
         chats.push(row)
       }
@@ -192,9 +195,6 @@ export function selectedMoveTarget(
 ): NonNullable<UsageLimitContinueDeps['moveTarget']> {
   return ({ record, provider, binding, cut }) => {
     if (!manualAccountMovesEnabled(provider) || record.location.wslDistro !== null) {
-      return { kind: 'unchanged' }
-    }
-    if (claudeChatAccount(record)) {
       return { kind: 'unchanged' }
     }
     const auto = host.usageLimitAutoContinue

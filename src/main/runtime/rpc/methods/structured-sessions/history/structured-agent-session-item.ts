@@ -1,3 +1,4 @@
+import { provenAccountId } from '../../../../agent-session/records/agent-session-account-move'
 import { claudeChatAccount } from '../../../../../claude/structured/launch/claude-chat-account'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Negotiate item-detail.v1 for full journal items beyond preview heads; fit replies to transport limits and mark remaining truncation.
@@ -34,7 +35,8 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
           const fence = await journal.itemFence(params.itemId)
           const record = host.deps.store.getRecord(params.sessionId)
           if (record?.launchedAccount && fence && record.launchedAccount.fence <= fence) {
-            launchedAccountId = claudeChatAccount(record)?.accountId ?? undefined
+            const kept = claudeChatAccount(record)?.accountId
+            launchedAccountId = kept && kept === provenAccountId(record) ? kept : undefined
           }
         } else {
           const account = await journal.itemLaunchAccount(params.itemId)

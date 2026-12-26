@@ -55,6 +55,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   terminalAgentHoldsChat: TERMINAL_AGENT_HOLDS_CHAT,
   quitTerminalAgent: QUIT_TERMINAL_AGENT,
   startNewChat: START_NEW_CHAT,
+  keptSignIn: 'Sign in to this chat’s saved account on {{host}}, then send again.',
   notSignedIn: '{{agent}} is not signed in.',
   claudeSystemNotSignedIn:
     "Claude isn't signed in. Run `{{loginCommand}}`, or choose an account in Claude Accounts settings.",
@@ -283,12 +284,8 @@ export function agentCliTooOldWords(
   say: AgentSessionFailureSay,
   host = 'this computer'
 ): string {
-  return say('cliTooOld', {
-    agent: tuiAgentDisplayName(agent) ?? agent,
-    host,
-    installedVersion,
-    minimumVersion
-  })
+  const name = tuiAgentDisplayName(agent) ?? agent
+  return say('cliTooOld', { agent: name, host, installedVersion, minimumVersion })
 }
 
 /** A refusal's installation sentence; a refusal saved before `agentInstallation` is Codex's. */

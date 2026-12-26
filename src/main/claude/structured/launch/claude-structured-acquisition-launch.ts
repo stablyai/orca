@@ -73,7 +73,7 @@ export async function verifyClaudeTargetAuth(
   connection: Pick<ClaudeSession['connection'], 'initializationResult' | 'getSettings'>,
   proof: Pick<ClaudeSession['initialization']['proof'], 'seen'>,
   timeoutMs: number | undefined,
-  launch: ClaudeStructuredLaunch
+  launch: Pick<ClaudeStructuredLaunch, 'resumeAccount' | 'accountRecipe'>
 ): Promise<void> {
   const chat = launch.resumeAccount
   if (chat && !chat.current()) {
@@ -193,7 +193,9 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       const prepare = launch.beforeSpawn
       launch.beforeSpawn = async (cwd, env) => {
         await prepare?.(cwd, env)
-        chat.check()
+        if (!chat.current()) {
+          throw launchAccountFencedError()
+        }
       }
     }
     // A replayed start launches only on the account its replay was allowed for: an account chosen

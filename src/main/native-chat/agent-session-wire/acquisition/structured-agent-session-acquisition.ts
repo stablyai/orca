@@ -54,12 +54,8 @@ function sameOwnerProcess(
 }
 
 function keptClaudeLaunch(input: AttachFlowInput, record: AgentSessionRecord) {
-  if (
-    input.targetAccount ||
-    input.restartAccountCurrent ||
-    record.provider !== 'claude' ||
-    !manualAccountMovesEnabled('claude')
-  ) {
+  const named = input.targetAccount || input.restartAccountCurrent
+  if (named || record.provider !== 'claude' || !manualAccountMovesEnabled('claude')) {
     return
   }
   return (input.lock ?? heldStructuredAgentSessionAttachLock()).commit(async () =>

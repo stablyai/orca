@@ -107,7 +107,7 @@ export class StructuredAgentAccountHomes {
    *  folder exists; the default read checks availability. */
   async resolveForRecord(
     record: AgentSessionRecord,
-    purpose: 'read' | 'identity' = 'read'
+    purpose: 'read' | 'identity' | 'selection' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
     const metadata = structuredAgentRuntimeMetadata(provider)
@@ -121,14 +121,18 @@ export class StructuredAgentAccountHomes {
     if (!beforeFirstTurn && !(await metadata.launchFollowsSelection?.(launchEnv))) {
       return null
     }
-    const chat = claudeChatAccount(record)
+    const chat = purpose === 'selection' ? undefined : claudeChatAccount(record)
     if (chat && !chat.selected) {
       if (chat.reason) {
         return null
       }
       return { variable: 'CLAUDE_CONFIG_DIR', path: chat.home() }
     }
-    const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
+    const read = this.resolverFor(
+      provider,
+      '',
+      beforeFirstTurn ? 'catalog' : purpose === 'selection' ? 'read' : purpose
+    )
     return (await read?.({ launchEnv, location })) ?? null
   }
 

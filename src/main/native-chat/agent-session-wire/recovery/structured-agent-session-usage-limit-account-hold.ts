@@ -46,7 +46,10 @@ import {
   recordQuotaDemand,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
-import type * as holds from './structured-agent-session-usage-limit-account-types'
+import type {
+  UsageLimitAccountScope,
+  UsageLimitAccountVerdict
+} from './structured-agent-session-usage-limit-account-types'
 type AttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
@@ -54,7 +57,7 @@ type AttributionHost = Pick<
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
-  private readonly scopes = new Map<string, holds.UsageLimitAccountScope | undefined>()
+  private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
@@ -62,7 +65,7 @@ export class UsageLimitAccountHolds {
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
-  private readings = new Map<string, Promise<holds.UsageLimitAccountScope | undefined>>()
+  private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
   private auto?: AttributionHost['usageLimitAutoContinue']
 
   constructor(
@@ -84,14 +87,13 @@ export class UsageLimitAccountHolds {
     id: string,
     host: AttributionHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
-    now = Date.now()
+    now = Date.now(),
+    preview = false
   ): Promise<void> {
     const record = host.store.getRecord(id)
-    const hit = usageLimitCutLaunch(
-      record,
-      signedOutCutFence(record?.launchedAccount?.fence, limited),
-      limited.signedOut ? undefined : limited.launchAccount
-    )
+    const fence = signedOutCutFence(record?.launchedAccount?.fence, limited)
+    const account = limited.signedOut ? undefined : limited.launchAccount
+    const hit = usageLimitCutLaunch(record, fence, account)
     const auto = host.usageLimitAutoContinue
     this.auto = auto
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
@@ -100,7 +102,7 @@ export class UsageLimitAccountHolds {
       launchFence: record?.launchedAccount?.fence,
       runtimeFence: record?.lease?.runtimeFence
     }
-    let scope: holds.UsageLimitAccountScope | undefined
+    let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
@@ -119,12 +121,11 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        const kept = claudeChatAccount(record)
+        const kept = !preview && claudeChatAccount(record)
         const target = JSON.stringify([binding.witness, record.provider, kept && [kept.accountId]])
-        const launch =
-          this.launchHomes.get(target) ??
-          Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
-        this.launchHomes.set(target, launch)
+        const purpose = preview ? 'selection' : undefined
+        const launch = this.launchHomes.get(target) ?? host.launchAccountHome?.(record, purpose)
+        this.launchHomes.set(target, launch ?? Promise.resolve(null))
         let home = (await launch) ?? record.accountHome
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
         // In the same home, the selected account or sign-in method may differ from the cut's.
@@ -232,7 +233,7 @@ export class UsageLimitAccountHolds {
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(id: string, limited: UsageLimitHoldCut, now: number): holds.UsageLimitAccountVerdict {
+  verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
       this.movedSince.get(id),
       limited,
@@ -286,10 +287,8 @@ export class UsageLimitAccountHolds {
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)
-    const hold =
-      isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
-        ? this.verdict(id, cut, now)
-        : null
+    const due = isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
+    const hold = due ? this.verdict(id, cut, now) : null
     return Boolean(hold && !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt <= now)
   }
 

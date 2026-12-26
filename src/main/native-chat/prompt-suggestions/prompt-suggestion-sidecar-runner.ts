@@ -8,7 +8,11 @@ import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-en
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { getCommitMessageAgentSpec } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
-import * as prompts from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
+import {
+  buildSidecarPromptSuggestionTaskPrompt,
+  PROMPT_SUGGESTION_SYSTEM_INSTRUCTION,
+  sanitizeSidecarPromptSuggestion
+} from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
 import { runGenerationRequest } from '../../text-generation/agent-generation-request'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -75,7 +79,7 @@ export async function runSidecarPromptSuggestion(
     })
     return null
   }
-  const fullPrompt = prompts.buildSidecarPromptSuggestionTaskPrompt(input.conversationStateXml)
+  const fullPrompt = buildSidecarPromptSuggestionTaskPrompt(input.conversationStateXml)
   const hostTag = input.record.location.wslDistro ?? 'local'
 
   for (const candidate of candidates) {
@@ -117,9 +121,7 @@ export async function runSidecarPromptSuggestion(
       continue
     }
     autoPredictorBreakers.delete(breakerKey)
-    return prompts.sanitizeSidecarPromptSuggestion(outcome.output, {
-      lastUserPrompt: input.lastUserPrompt
-    })
+    return sanitizeSidecarPromptSuggestion(outcome.output, { lastUserPrompt: input.lastUserPrompt })
   }
   return null
 }
@@ -261,11 +263,9 @@ async function runSingleCandidate(
     input.signal,
     binaryOverride ? undefined : input.record
   )
-  if (isCancelled()) {
-    return { kind: 'cancelled' }
-  }
-  if (!preparedEnv.ok) {
-    return { kind: 'failed' }
+  const cancelled = isCancelled()
+  if (cancelled || !preparedEnv.ok) {
+    return { kind: cancelled ? 'cancelled' : 'failed' }
   }
   const thinkingLevel = resolveSidecarLowEffort(agentId, model)
   const isClaude = agentId === 'claude'
@@ -287,7 +287,7 @@ async function runSingleCandidate(
       prompt: isClaude
         ? `${input.conversationStateXml}\n\nPredicted next user message:`
         : fullPrompt,
-      ...(isClaude ? { systemPrompt: prompts.PROMPT_SUGGESTION_SYSTEM_INSTRUCTION } : {}),
+      ...(isClaude ? { systemPrompt: PROMPT_SUGGESTION_SYSTEM_INSTRUCTION } : {}),
       target: {
         kind: 'local',
         cwd: targetCwd,

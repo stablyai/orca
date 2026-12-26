@@ -1,3 +1,4 @@
+import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import {
   claudeChatAccount,
   claudeChatSidecar
@@ -7,7 +8,10 @@ import * as routes from './structured-agent-account-route'
 
 import { writeFileSync } from 'node:fs'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
+import {
+  setSelectedClaudeAccountIdForTarget,
+  removeClaudeAccountIdFromSelection
+} from '../../../claude-accounts/selection/runtime-selection'
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import { HOST_TEST_SESSION as id } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -106,6 +110,7 @@ it.each([false, true])(
     const routing = createClaudeAccountRouting()
     let accounts!: ReturnType<typeof routing.install>
     let host!: StructuredAgentSessionHost
+    let duringStart: (() => void) | undefined
     try {
       const rig = await createQueuedMessageTestRig({
         agent: 'claude',
@@ -126,6 +131,9 @@ it.each([false, true])(
         wrapAdapter: (adapter) => ({
           ...adapter,
           acquire: async (request) => {
+            const change = duringStart
+            duringStart = undefined
+            change?.()
             const launch = await accounts.launch(request)
             const acquired = await adapter.acquire(request)
             const recipe = launch.accountRecipe!
@@ -159,6 +167,13 @@ it.each([false, true])(
           accounts.settings.activeClaudeManagedAccountIdsByRuntime =
             setSelectedClaudeAccountIdForTarget({ host: 'a', wsl: {} }, 'b', undefined, by)
         }
+        if (on) {
+          pick('person')
+          const original = fence()
+          await send()
+          expect(fence()).toBe(original)
+          expect(accounts.launches).toEqual([accounts.homeA.path])
+        }
         await sleep()
         pick('person')
         if (!on) {
@@ -178,9 +193,34 @@ it.each([false, true])(
         if (on) {
           const pending = claudeChatAccount(kept)!
           pick('automatic')
-          expect(() => pending.check()).toThrow()
+          await expect(
+            verifyClaudeTargetAuth(
+              {
+                initializationResult: async () => ({
+                  commands: [],
+                  output_style: 'default',
+                  available_output_styles: [],
+                  models: [],
+                  account: {}
+                }),
+                getSettings: async () => ({})
+              },
+              { seen: () => null },
+              undefined,
+              { resumeAccount: pending }
+            )
+          ).rejects.toThrow()
           expect(claudeChatAccount(kept)).toBeUndefined()
           pick('person')
+          const removed = removeClaudeAccountIdFromSelection(
+            accounts.settings.activeClaudeManagedAccountIdsByRuntime!,
+            'b'
+          )
+          expect(removed.hostPick).toEqual({ id: null, by: 'person', keep: true })
+          accounts.select(null)
+          accounts.settings.activeClaudeManagedAccountIdsByRuntime = removed
+          expect(claudeChatAccount(kept)?.accountId).toBe('a')
+          duringStart = () => pick('person')
         }
         await send()
         await sleep()
@@ -228,13 +268,19 @@ it.each([false, true])(
         }
         const waiting = await refused('signed_out')
         delete saved.signedOutAt
-        await retry(waiting, 3)
+        await retry(waiting, 4)
         expect(accounts.launches.at(-1)).toBe(accounts.homeA.path)
         await sleep()
         accounts.removeAccount('a')
         const removed = await refused('removed')
         pick('automatic')
-        await retry(removed, 4)
+        await retry(removed, 5)
+        expect(accounts.launches.at(-1)).toBe(accounts.homeB.path)
+        await sleep()
+        pick('person')
+        accounts.savedAccount('b')!.signedOutAt = 1
+        expect(await claudeChatSidecar(rig.store.requireWritableRecord(id), {})).toBeUndefined()
+        await send()
         expect(accounts.launches.at(-1)).toBe(accounts.homeB.path)
       } finally {
         await rig.dispose()

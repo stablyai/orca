@@ -31,12 +31,18 @@ import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
-import * as mcp from '../../../mcp-servers/session-host-mcp-delivery'
+import {
+  deliverHostMcpServers,
+  noteSessionIgnoresHostMcp
+} from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import * as history from './claude-structured-launch-home'
+import {
+  claudeLastLaunchedHome,
+  claudeLaunchResumesTranscript
+} from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
@@ -166,17 +172,14 @@ export function claudeStructuredLaunchPart(
       followDesktopSelection,
       bound
     )
-    const launchFlags = resolveClaudeLaunchFlags(
-      { ...deps, prepareVisuals: basis.visuals },
-      record.sessionId,
-      probeLaunch
-    )
+    const flagsDeps = { ...deps, prepareVisuals: basis.visuals }
+    const launchFlags = resolveClaudeLaunchFlags(flagsDeps, record.sessionId, probeLaunch)
     const launchArgs = await deps.resolveLaunchArgs()
     const flags = await launchFlags
     const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
-    mcp.noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
+    noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
@@ -192,7 +195,7 @@ export function claudeStructuredLaunchPart(
     // Each start appends a resume, so what began the conversation is the link before them.
     const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
-    const launchedHome = history.claudeLastLaunchedHome(record)
+    const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
@@ -202,7 +205,7 @@ export function claudeStructuredLaunchPart(
       followDesktopSelection
     }
     const resumes = (claudeConfigDir: string): Promise<boolean> =>
-      history.claudeLaunchResumesTranscript({
+      claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         adopted: continuesChain && origin === 'adopted',
@@ -248,7 +251,7 @@ export function claudeStructuredLaunchPart(
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
-      await history.claudeLaunchResumesTranscript({
+      await claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
@@ -258,11 +261,8 @@ export function claudeStructuredLaunchPart(
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const delivered = await mcp.deliverHostMcpServers(
-      record.sessionId,
-      'Claude Code',
-      offered,
-      () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
+    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
+      claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     if (!refused.mcpConfig) {
       void forgetClaudeNeedsAuth(

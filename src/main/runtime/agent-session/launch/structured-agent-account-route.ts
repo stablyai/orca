@@ -67,11 +67,8 @@ export function structuredAgentAccountRoute(
     return facts.attempt ? { kind: 'unavailable' } : { kind: 'keep-child' }
   }
   const { selectedId, hostPick, availability, attempt } = facts
-  if (
-    !attempt &&
-    record.provider === 'claude' &&
-    !(hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep)
-  ) {
+  const kept = hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep
+  if (!attempt && record.provider === 'claude' && !kept) {
     return { kind: 'existing' }
   }
   const automatic =
