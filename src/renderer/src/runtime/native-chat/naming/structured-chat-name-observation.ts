@@ -1,10 +1,10 @@
-import { ownerInputs } from '@/components/native-chat/session/status/structured-agent-session-tab-owner-cache'
+import { ownerInputs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
-import { getStructuredAgentSessionTabs } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   sameStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerInputs,

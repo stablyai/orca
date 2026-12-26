@@ -46,6 +46,8 @@ const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 128
 
 export type CaptureGitCheckpointOptions = {
   includeSubmodules?: boolean
+  /** Skips looking for a clean tree; a stale `true` only costs the general capture. */
+  differsFromHead?: boolean
 }
 
 export type CaptureGitCheckpointResult = {
@@ -75,7 +77,8 @@ async function capturePopulatedSubmodules(
   for (const subCwd of submodules) {
     await captureGitCheckpoint({ ...target, cwd: subCwd }, checkpointRef, {
       ...options,
-      includeSubmodules: false
+      includeSubmodules: false,
+      differsFromHead: false
     })
   }
 }
@@ -278,7 +281,7 @@ export async function captureGitCheckpoint(
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return captured
   }
-  const cleanHead = await resolveCleanHead(target)
+  const cleanHead = options.differsFromHead ? null : await resolveCleanHead(target)
   if (cleanHead !== null) {
     const commitOid = await captureHeadCheckpoint(
       target,

@@ -1,7 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -24,6 +24,8 @@ export type MarkdownInlineContext = {
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
+  /** In-page links (`#install`) call this with the id; omit where the text cannot scroll to it. */
+  onOpenAnchor?: (anchor: string) => void
   /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
@@ -40,9 +42,13 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor'>
 ): void {
   const route = routeMarkdownHref(href)
+  if (route.kind === 'none' && href.startsWith('#')) {
+    ctx.onOpenAnchor?.(href.slice(1))
+    return
+  }
   if (route.kind === 'web') {
     // Mail links skip the screen's choices: the Orca browser can't open them.
     if (/^mailto:/i.test(route.url)) {

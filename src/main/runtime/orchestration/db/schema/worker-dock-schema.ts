@@ -1,6 +1,7 @@
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn } from './schema-column-probes'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { randomUUID } from 'node:crypto'
-import type { OrchestrationDb } from '../orchestration-db'
 
 // The projection is written inside the existing lifecycle/report transaction, before its wake.
 const projection = (identity: string) => `
@@ -33,12 +34,12 @@ const projection = (identity: string) => `
       OR worker_dock_facts.state <> excluded.state OR worker_dock_facts.report_id IS NOT excluded.report_id OR worker_dock_facts.model IS NOT excluded.model OR worker_dock_facts.reason IS NOT excluded.reason;
 `
 
-export function installWorkerDockSchema(this: OrchestrationDb): void {
-  this.db.exec('CREATE TABLE IF NOT EXISTS worker_dock_authority (id TEXT PRIMARY KEY)')
-  if (!this.db.prepare('SELECT id FROM worker_dock_authority LIMIT 1').get()) {
-    this.db.prepare('INSERT INTO worker_dock_authority(id) VALUES(?)').run(randomUUID())
+export function installWorkerDockSchema(db: Database.Database): void {
+  db.exec('CREATE TABLE IF NOT EXISTS worker_dock_authority (id TEXT PRIMARY KEY)')
+  if (!db.prepare('SELECT id FROM worker_dock_authority LIMIT 1').get()) {
+    db.prepare('INSERT INTO worker_dock_authority(id) VALUES(?)').run(randomUUID())
   }
-  this.db.exec(`
+  db.exec(`
     CREATE TABLE IF NOT EXISTS worker_dock_facts (
       dispatch_id TEXT PRIMARY KEY, source TEXT, home TEXT NOT NULL, state TEXT NOT NULL,
       changed_at INTEGER, report_id TEXT, settlement TEXT, result_lost_at INTEGER, model TEXT, reason TEXT
@@ -80,12 +81,12 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
       done INTEGER NOT NULL DEFAULT 0
     );
   `)
-  if (!this.hasColumn('worker_dock_facts', 'result_lost_at')) {
-    this.db.exec('ALTER TABLE worker_dock_facts ADD COLUMN result_lost_at INTEGER')
+  if (!hasColumn(db, 'worker_dock_facts', 'result_lost_at')) {
+    db.exec('ALTER TABLE worker_dock_facts ADD COLUMN result_lost_at INTEGER')
   }
   for (const column of ['model', 'reason']) {
-    if (!this.hasColumn('worker_dock_facts', column)) {
-      this.db.exec(`ALTER TABLE worker_dock_facts ADD COLUMN ${column} TEXT`)
+    if (!hasColumn(db, 'worker_dock_facts', column)) {
+      db.exec(`ALTER TABLE worker_dock_facts ADD COLUMN ${column} TEXT`)
     }
   }
   for (const [table, identity, columns] of [
@@ -94,20 +95,18 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     ['attempt_observation_facts', 'NEW.dispatch_id', 'payload']
   ]) {
     for (const event of ['INSERT', `UPDATE OF ${columns}`]) {
-      this.db
-        .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_${table}_${event.startsWith('UPDATE') ? 'update' : 'insert'}
+      db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_${table}_${event.startsWith('UPDATE') ? 'update' : 'insert'}
         AFTER ${event} ON ${table} BEGIN ${projection(identity)} END;`)
     }
   }
-  this.db
-    .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_run_source AFTER UPDATE OF coordinator_orca_session_id ON runs BEGIN
+  db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_run_source AFTER UPDATE OF coordinator_orca_session_id ON runs BEGIN
     UPDATE worker_dock_facts SET source = NEW.coordinator_orca_session_id
       WHERE dispatch_id IN (SELECT id FROM dispatch_contexts WHERE run_id = NEW.id AND creator_orca_session_id IS NULL AND creator_dispatch_id IS NULL);
   END;
   CREATE TRIGGER IF NOT EXISTS worker_dock_report_deleted AFTER DELETE ON messages BEGIN
     UPDATE worker_dock_facts SET report_id = NULL, result_lost_at = CAST(round(unixepoch('now', 'subsec') * 1000) AS INTEGER), changed_at = CAST(round(unixepoch('now', 'subsec') * 1000) AS INTEGER) WHERE report_id = OLD.id;
   END;`)
-  this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_report_inserted AFTER INSERT ON messages
+  db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_report_inserted AFTER INSERT ON messages
     WHEN NEW.type = 'worker_done' BEGIN
     ${projection("(SELECT dispatch_id FROM attempt_observation_facts WHERE id = 'worker_report:' || NEW.id)")}
   END;`)
@@ -118,30 +117,29 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     'worker_dock_delegations'
   ]) {
     for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
-      this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_revision_${table}_${event}
+      db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_revision_${table}_${event}
         AFTER ${event} ON ${table} BEGIN UPDATE worker_dock_revision SET revision = revision + 1 WHERE id = 1; END;`)
     }
   }
-  this.db
-    .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_dispatch_removed AFTER DELETE ON dispatch_contexts BEGIN
+  db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_dispatch_removed AFTER DELETE ON dispatch_contexts BEGIN
     DELETE FROM worker_dock_facts WHERE dispatch_id = OLD.id;
     DELETE FROM worker_dock_acknowledgments WHERE dispatch_id = OLD.id;
   END;`)
   // A ready worker resumed in another pane: islands counting it from another chat compare again.
-  this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_ready_rebound
+  db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_ready_rebound
     AFTER UPDATE OF assignee_pane_key, assignee_handle, process_incarnation ON dispatch_contexts
     WHEN (OLD.assignee_pane_key IS NOT NEW.assignee_pane_key OR OLD.assignee_handle IS NOT NEW.assignee_handle
       OR OLD.process_incarnation IS NOT NEW.process_incarnation)
       AND EXISTS (SELECT 1 FROM worker_dock_facts WHERE dispatch_id = NEW.id AND state = 'ready')
     BEGIN UPDATE worker_dock_revision SET revision = revision + 1 WHERE id = 1; END;`)
   // The marker commits with the backfill, so an open that stopped mid-install backfills again.
-  if (!this.db.prepare('SELECT 1 FROM worker_dock_backfill').get()) {
-    runLifecycleWriteTransaction(this.db, 'worker_dock_install', () => {
-      const project = this.db.prepare(projection('?'))
-      for (const row of this.db.prepare('SELECT dispatch_id FROM worker_dispatches').all()) {
+  if (!db.prepare('SELECT 1 FROM worker_dock_backfill').get()) {
+    runLifecycleWriteTransaction(db, 'worker_dock_install', () => {
+      const project = db.prepare(projection('?'))
+      for (const row of db.prepare('SELECT dispatch_id FROM worker_dispatches').all()) {
         project.run(row.dispatch_id)
       }
-      this.db.prepare('INSERT OR IGNORE INTO worker_dock_backfill(id) VALUES(1)').run()
+      db.prepare('INSERT OR IGNORE INTO worker_dock_backfill(id) VALUES(1)').run()
     })
   }
 }

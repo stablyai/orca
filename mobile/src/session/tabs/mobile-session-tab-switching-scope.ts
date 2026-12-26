@@ -1,5 +1,4 @@
-import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import type { OpenTargetScope } from '../../terminal/session/streaming/mobile-terminal-stream-scopes'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { LateChatConfirmation } from './pending-session-selection'
 
 export type SwitchSessionTabOptions = {
@@ -7,41 +6,25 @@ export type SwitchSessionTabOptions = {
   /** Verify a failed chat return against this file, even after a disconnect. */
   fallbackTabId?: string
   lateConfirmation?: LateChatConfirmation
-  /** The user picked this tab, so its diff may start a stopped WSL distro (E9). */
+  /** The user picked this tab, so its diff may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   /** Called if host activation fails while this switch is still the active selection. */
   onActivationFailed?: () => void
 }
 
 export type MobileSessionTabSwitchingScope = Pick<
-  MobileSessionKeyboardStateModel,
-  | 'worktreeId'
-  | 'selectedSessionTabIdRef'
-  | 'fetchSessionTabs'
-  | 'client'
-  | 'sessionTabs'
-  | 'setActiveHandle'
-  | 'setSplitTerminalHandles'
-  | 'setActiveSessionTabId'
-  | 'activeSessionTabId'
-  | 'markdownDocs'
-  | 'fileDocs'
-  | 'orphanedMarkdownTabIdsRef'
-  | 'terminalUnsubsRef'
-  | 'subscribingHandlesRef'
-  | 'terminalDiagnosticsRef'
-  | 'activeHandleRef'
-  | 'activeSessionTabIdRef'
-  | 'pendingBrowserFocusPageIdRef'
-  | 'tabSwitchSeqRef'
-  | 'visibleTerminalHandlesRef'
-  | 'activeSessionTabTypeRef'
-  | 'pendingSelectionRef'
-  | 'switchSessionTabRef'
-  | 'unsubscribeTerminal'
-  | 'subscribeToTerminal'
-  | 'readMarkdownTab'
-  | 'readFileTab'
-  | 'showToast'
-> &
-  OpenTargetScope
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'tabState'
+  | 'documents'
+  | 'panes'
+  | 'streams'
+  | 'selection'
+  | 'feedback'
+  | 'subscriptions'
+  | 'terminalSubscriber'
+  | 'tabApplication'
+  | 'documentReaders'
+  | 'tabReconciliation'
+>
