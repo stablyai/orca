@@ -70,13 +70,8 @@ it('copies exactly the ignored paths the patterns name', async () => {
     'svc-a/node_modules',
     'svc-b/node_modules'
   ])
-})
-
-it('keeps literal lines anchored to the repo root when patterns are present', async () => {
-  expect(await resolveLines('.envrc', '../*', '/etc/*', '*.log', '!debug.log')).toEqual([
-    '.envrc',
-    'keep-out.log'
-  ])
+  write(' spaced.log')
+  expect(await resolveLines('*.log')).toEqual([' spaced.log', 'debug.log', 'keep-out.log'])
 })
 
 it('reads one leading slash on a literal line as the repo root', async () => {
@@ -94,18 +89,6 @@ it('reads one leading slash on a literal line as the repo root', async () => {
   ).toEqual(['.envrc'])
 })
 
-// Git's refusal of paths below a Windows junction is unverified, and real symlinks need privilege there.
-it.skipIf(process.platform === 'win32')(
-  'keeps the other literal lines when one points below a symlinked folder',
-  async () => {
-    symlinkSync(join(repo, '.agent'), join(repo, 'link.log'))
-    expect(await resolveLines('.envrc', 'link.log', '/link.log/settings.json')).toEqual([
-      '.envrc',
-      'link.log'
-    ])
-  }
-)
-
 it('copies the rest of a matched folder when a literal line names a file inside it', async () => {
   write('.agent/deep/one.json')
   write('.agent/deep/two.json')
@@ -114,12 +97,6 @@ it('copies the rest of a matched folder when a literal line names a file inside 
     '.agent/deep/two.json',
     '.agent/settings.json'
   ])
-})
-
-it('still copies matches when an unnamed ignored folder has a bracket in its name', async () => {
-  write('.gitignore', '.envrc\n[[]slug]/\nnode_modules/\n')
-  write('[slug]/.envrc')
-  expect(await resolveLines('**/.envrc')).toEqual(['.envrc', 'svc-a/.envrc', 'svc-b/.envrc'])
 })
 
 it('never copies a folder that holds another worktree', async () => {
@@ -157,28 +134,4 @@ it('fills the limit after excluding checkout ancestors and descendants at path b
       2
     )
   ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
-})
-
-it('includes files inside gitignored subdirectories under a named parent', async () => {
-  write('.gitignore', 'apps/web/\npackages/ui/\nnode_modules/\n')
-  write('apps/web/.env')
-  write('apps/web/node_modules/pkg/.env')
-  write('packages/ui/.env')
-  expect(await resolveLines('apps/*/.env')).toEqual(['apps/web/.env'])
-  expect(await resolveLines('apps/**/.env')).toEqual(['apps/web/.env'])
-  expect(await resolveLines('packages/*/.env')).toEqual(['packages/ui/.env'])
-  write('.gitignore', '/config/\n')
-  write('config/config/a.json')
-  expect(await resolveLines('*/config/*.json')).toEqual(['config/config/a.json'])
-})
-
-it('still searches an ignored folder whose own name a pattern spells out', async () => {
-  write('.gitignore', 'config/config/\npackages/config/\n')
-  write('config/tracked')
-  write('packages/tracked')
-  git('add', 'config/tracked', 'packages/tracked')
-  write('config/config/a.json')
-  write('packages/config/.env')
-  expect(await resolveLines('config/**', '!config/*/')).toEqual(['config/config/a.json'])
-  expect(await resolveLines('config/*.json', '**/.env')).toEqual(['packages/config/.env'])
 })

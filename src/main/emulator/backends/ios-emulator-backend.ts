@@ -157,17 +157,18 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     await typeSimulatorText({
       udid,
       text,
       paste,
+      sensitive,
       wsUrl: this.helperWsUrl(udid),
-      // `--` keeps text such as "--help" from being read as a serve-sim option.
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
-      typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
+      // stdin, because any process on the host can read another's arguments.
+      typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
   }
@@ -200,7 +201,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
-    return rawArgs.includes('paste') ? runSimulatorPasteCommand(udid, run) : run()
+    // serve-sim takes its own options before the subcommand, so only a leading option leaves it unknown.
+    const mayPaste =
+      rawArgs[0] === 'paste' || (rawArgs[0]?.startsWith('-') && rawArgs.includes('paste'))
+    return mayPaste ? runSimulatorPasteCommand(udid, run) : run()
   }
 
   async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
@@ -335,10 +339,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     }
   }
 
-  private async execServeSim(
-    args: string[],
-    options?: { json?: boolean; timeoutMs?: number }
-  ): Promise<unknown> {
+  private execServeSim(args: string[], options?: Parameters<typeof execServeSimCommand>[2]) {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
 }

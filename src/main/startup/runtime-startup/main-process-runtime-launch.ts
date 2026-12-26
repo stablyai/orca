@@ -25,6 +25,7 @@ import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
+import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
@@ -217,8 +218,8 @@ async function launchDesktopMode(
       // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
       if (
         store &&
-        store.getOnboarding().closedAt !== null &&
-        store.getOnboardingProgress().onboardingSettled !== false
+        store.parts.preferences.getOnboarding().closedAt !== null &&
+        store.parts.preferences.getOnboardingProgress().onboardingSettled !== false
       ) {
         triggerStartupNotificationRegistration(store)
       }
@@ -270,8 +271,11 @@ export async function initializeMainProcessRuntimeLaunch(
   } else if (state.activeOrcaProfile) {
     installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
-    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
-    void runtime.windowOwnership.beginRestore(windowListReady)
+    beginSavedWindowRestore(
+      runtime,
+      state.activeOrcaProfile.profileDirectory,
+      app.getPath('userData')
+    )
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

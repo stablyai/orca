@@ -1,6 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
@@ -23,11 +23,9 @@ import {
 } from './agent-session-subscriber-live-text-readers'
 export {
   forgetEndedTurnRows,
-  letsGoOfLiveRows,
   liveTextRecipients,
   LiveTextViewerShows,
   noteLiveTextReadersChanged,
-  shownViewer,
   subscriberAtHead,
   subscriberLiveTextReaders,
   sessionLiveTextFanOut,
@@ -310,10 +308,14 @@ export async function publishSubscriberLiveText(
       // An unchanged row keeps its object, so a row this subscriber already has is not rebuilt.
       // Other agents' timeline rows go whole, as before; only reply rows take the reader's bounds.
       const bounded = isAppendOnlyLiveRow(source)
-      const row =
+      let row =
         prior?.source === source
           ? prior
           : liveRow(prior, source, bounded ? form : wholeRowForm, bounded ? maxBytes : Infinity)
+      // Past a phone's frame a whole row is shortened once here, not again every window.
+      if (subscriber.boundedFrames && !fitsBoundedFrame(subscriber, row.bytes)) {
+        row = liveRow(prior, source, form, maxBytes)
+      }
       rows.push(row)
       noteShortenedRow(subscriber, row)
       if (row !== prior && !sameSentForm(prior, row.sent)) {

@@ -24,3 +24,5 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+# Keeps build-machine paths out of shipped binaries; needs Cargo 1.101+.
+trim-paths = "object"

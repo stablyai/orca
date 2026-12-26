@@ -26,11 +26,11 @@ import { botShareAsker } from './bot-share-chats'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { createChatAs } from './teammate-chat-create.test-support'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-support'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botHome } from '../../../shared/bots/chats/bot-home-of'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
@@ -100,6 +100,7 @@ function shareDevices(): BotShareDevices {
   return {
     teammateOfDevice: (deviceId) =>
       deviceId.startsWith('mate-') ? TEAMMATE : deviceId.startsWith('other-') ? OTHER : null,
+    isPairingGone: () => false,
     isOwnerDevice: (deviceId) => deviceId.startsWith('owner-'),
     mintBotShareOffer: vi.fn(),
     revokeBotShareDevices: vi.fn(),
@@ -163,7 +164,7 @@ export async function rig(
     )
     if (!options.firstOpen) {
       const list = personWorkspaceKey({ folderWorkspaceId: homeFolder, ...TEAMMATE })
-      opened.profile.setWorkspaceSession(
+      opened.profile.parts.sessionSnapshots.setWorkspaceSession(
         {
           ...opened.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
           unifiedTabs: { [list]: [] }
@@ -171,13 +172,13 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const db = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor: store } = opened.runtime.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
-      db.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
+      store.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
   }
   profile = opened.profile
-  opened.runtime.botShareDevices = shareDevices()
+  opened.runtime.parts.host.botShareDevices = shareDevices()
   const dispatcher = new RpcDispatcher({ runtime: opened.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   /** `clientKind`: a desktop's by default; `mobile` as a phone's app calls. */
   const context = (deviceId: string, clientKind: 'runtime' | 'mobile' = 'runtime') => ({
@@ -291,7 +292,7 @@ export async function rig(
     ...teammateOwnWorkspaceReads(opened, homeFolder, TEAMMATE),
     /** A teammate's Home Chat, once opened. */
     homeOf: (teammate: { botId: string; accountId: string } = TEAMMATE) => {
-      const bot = opened.runtime['store']?.getBots?.().find((entry) => entry.id === teammate.botId)
+      const bot = opened.profile.getBots().find((entry) => entry.id === teammate.botId)
       return bot ? botHome(bot, { accountId: teammate.accountId }) : null
     },
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
@@ -321,7 +322,7 @@ export async function rig(
         phone: await list('owner-phone'),
         host: await opened.runtime.listMobileSessionTabs(opened.workspace),
         saved: savedIds(opened),
-        visible: [B, C, O].filter((id) => opened.host.isSessionTabVisible(id))
+        visible: [B, C, O].filter((id) => opened.host.tabs.isSessionTabVisible(id))
       }),
     reveal: async (deviceId: string, sessionId: string) =>
       expect(

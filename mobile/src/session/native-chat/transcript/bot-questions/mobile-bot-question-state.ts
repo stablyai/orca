@@ -5,16 +5,16 @@ import {
   botItemQuestionPairing,
   type BotItemQuestionPairing,
   type BotItemQuestionParseCache
-} from '../../../../../../src/shared/bots/bot-item-question-answers'
-import { botItemNamedAnswers } from '../../../../../../src/shared/bots/bot-item-answer-lines'
-import type { BotItemDecision } from '../../../../../../src/shared/bots/bot-item-ask'
+} from '../../../../../../src/shared/bots/items/bot-item-question-answers'
+import { botItemNamedAnswers } from '../../../../../../src/shared/bots/items/bot-item-answer-lines'
+import type { BotItemDecision } from '../../../../../../src/shared/bots/items/bot-item-ask'
 import {
   botItemCommentImages,
   parseBotItemEventId,
   type BotItem,
   type BotItemCommentImage,
   type BotItemEvent
-} from '../../../../../../src/shared/bots/bot-items'
+} from '../../../../../../src/shared/bots/items/bot-items'
 
 export type MobileBotQuestionAnswer = {
   key: string

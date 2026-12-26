@@ -1,27 +1,33 @@
-import { JournalForkStages } from './journal-fork-stages'
+import { JournalForkStages } from './forks/journal-fork-stages'
 import { createJournalDeferredIndexController } from './database/journal-deferred-indexes'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
 import type { JournalLegacyCustody } from './database/journal-legacy-custody'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
-import { JournalSqlBatch } from './journal-sql-batch'
-import { JournalSqlCommand } from './journal-sql-command'
-import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import { JournalSqlBatch } from './sql-writer/journal-sql-batch'
+import { JournalSqlCommand } from './writing/journal-sql-command'
+import type {
+  JournalSqlWriteContext,
+  JournalSqlWriteRequest
+} from './sql-writer/journal-sql-write-request'
 import {
   journalDestinationMatches,
   openJournalSqlWorkerDatabase,
   runJournalSqlWorkerWrites
-} from './journal-sql-worker-writes'
+} from './sql-writer/journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
-import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
-import { tryFoldJournalTextTails } from './journal-text-tail'
+import type { JournalSqlRequest, JournalSqlResponse } from './sql-writer/journal-sql-protocol'
+import { tryFoldJournalTextTails } from './text-tail/journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { JournalSqlQueueClock } from './journal-sql-writer-timing'
-import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
+import { JournalSqlQueueClock } from './sql-writer/journal-sql-writer-timing'
+import { JournalSqlWriterQueue } from './sql-writer/journal-sql-writer-queue'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
-import { setJournalTextTailWrites } from './journal-text-tail-writes'
+import {
+  setJournalStoredOutputWrites,
+  settleJournalLazyOutputs
+} from './output/journal-stored-output'
+import { setJournalTextTailWrites } from './text-tail/journal-text-tail-writes'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -80,7 +86,7 @@ async function open(): Promise<void> {
         relief: journalWalWriterRelief(db, workerData.filename)
       })
     }
-    batch = new JournalSqlBatch(db, checkpoint)
+    batch = new JournalSqlBatch(db, checkpoint, workerData.shuttingDown)
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {

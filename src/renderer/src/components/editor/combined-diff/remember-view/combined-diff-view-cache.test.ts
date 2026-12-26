@@ -5,7 +5,6 @@ import {
   type CombinedDiffViewSuccession,
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
-  markCombinedDiffViewForReload,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
   rememberCombinedDiffView
@@ -49,21 +48,6 @@ function rememberLoadedView(
 }
 
 afterEach(() => clearCombinedDiffViewMemory())
-
-it('keeps an older inactive view loaded when a reload-marked view is closed', () => {
-  releaseCombinedDiffView(rememberLoadedView('older', [loadedSection('older.ts')]))
-  const draft = loadedSection('draft.ts', { modifiedContent: 'typed\n', dirty: true })
-  const sections = [loadedSection('clean.ts'), draft]
-  const lease = rememberLoadedView('reloaded', sections)
-  markCombinedDiffViewForReload(lease, sections)
-  releaseCombinedDiffView(lease)
-
-  expect(readCombinedDiffViewMemory('older')?.view?.sections[0]?.modifiedContent).toBe(body)
-  expect(readCombinedDiffViewMemory('reloaded')?.view).toMatchObject({
-    requiresReload: true,
-    sections: [draft]
-  })
-})
 
 it('keeps the only unsaved text when a newer clean snapshot covers the same diff', () => {
   const scope = (scopeId: string): CombinedDiffViewSuccession => ({
