@@ -27,6 +27,8 @@ export function useMcpServerDetails(
     ) {
       return undefined
     }
+    // Why: an earlier read may be out of date by the time its key comes back.
+    succeeded.current = null
     let live = true
     void mcpServerDetailsRead
       .request(client, { id: server.id })
