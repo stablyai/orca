@@ -221,6 +221,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
     const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
     const holds = new UsageLimitAccountHolds()
     let witness = 'same-selection'
+    let saved: typeof raw | 'unreadable' = raw
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session lookup, account routing and current quota reading are used.
     const host = {
       store: { getRecord: (id: string) => (id === a.sessionId ? a : b) },
@@ -255,7 +256,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
       deps: { host, sessions: new Map(), now: () => SWITCHED + 20000 },
       holds,
       attempts: new Map(),
-      cold: { readUnread: async () => {}, has: () => true, readForSweep: async () => raw },
+      cold: { readUnread: async () => {}, has: () => true, readForSweep: async () => saved },
       activeCut: () => raw,
       available: () => true
     } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
@@ -318,6 +319,8 @@ it('keeps the limit on its own account while previewing a move to the selected a
     expect(stopped.running!(asked)).toBe(false)
     working = true
     expect(stopped.running!(asked)).toBe(true)
+    saved = 'unreadable'
+    await expect(stopped.rows.get(a.sessionId)!()).rejects.toThrow('chat history')
   } finally {
     accounts.uninstall()
     rmSync(root, { recursive: true, force: true })
