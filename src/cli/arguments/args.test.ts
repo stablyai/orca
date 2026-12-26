@@ -63,6 +63,20 @@ describe('parseArgs', () => {
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
   })
 
+  it.each([
+    ['task-create', 'task_0123456789ab'],
+    ['worker-start', '[1]']
+  ])('rejects malformed %s dependencies during argument validation', (command, deps) => {
+    const parsed = parseArgs(['orchestration', command, '--deps', deps])
+
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
+      expect.objectContaining({
+        code: 'invalid_argument',
+        message: expect.stringContaining('--deps')
+      })
+    )
+  })
+
   it('preserves a selector value that is also a registered command', () => {
     const parsed = parseArgs(
       ['--environment', 'status', 'worktree', 'list'],

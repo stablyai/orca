@@ -7,7 +7,7 @@ import { isSelfCreatedDispatch } from '../../../../orchestration/db/dispatch-cre
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { taskNotFoundError } from '../../../../orchestration/coordinator/dispatch/task-dispatch-refusal'
 import { resolveRunScope } from '../runs/run-scope'
-import { parseOrchestrationTaskDepsFlag } from '../../../../orchestration/coordinator/dispatch/task-deps-flag'
+import { parseOrchestrationTaskDepsFlag } from '#shared/orchestration/task-deps-flag'
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertLifecycleCallerIsNotAnotherParty } from '../messaging/lifecycle-caller-fence'
