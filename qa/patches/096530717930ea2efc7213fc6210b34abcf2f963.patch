@@ -1,0 +1,985 @@
+diff --git a/src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts b/src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts
+index a306391612c7c54f0868a417e20a238fbeaa73eb..b11070d07c6e3164f08f3c03b3eb5ece493afafb 100644
+--- a/src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts
++++ b/src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts
+@@ -30,6 +30,8 @@ export type EditorPanelContentLoadOptions = {
+   externalEventGeneration?: number
+   /** The active tab's load or its Retry: a user act that may start a stopped WSL distro. */
+   wakeWslDistro?: boolean
++  /** Reads in a row before this one whose host connected anew before they ended. */
++  changedReads?: number
+ }
+ 
+ type UseEditorPanelExternalContentEventsParams = {
+diff --git a/src/renderer/src/components/editor/loading/editor-file-read-state.ts b/src/renderer/src/components/editor/loading/editor-file-read-state.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b37efff8abff7fe372b569fd6eeb6448c55031b
+--- /dev/null
++++ b/src/renderer/src/components/editor/loading/editor-file-read-state.ts
+@@ -0,0 +1,55 @@
++import type { OpenFile } from '@/store/slices/editor/types/open-file'
++import {
++  isSameEditorFileOperationIdentity,
++  type acquireEditorFileOperation
++} from '@/lib/editor/file-operations/editor-file-operation-owner'
++import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
++import { WORKTREE_OWNER_UNREACHABLE_ERROR, type FileContent } from './editor-panel-content-types'
++
++const MAX_READS_OVER_CHANGED_CONNECTION = 6
++
++export const UNREACHABLE_HOST: FileContent = {
++  content: '',
++  isBinary: false,
++  loadError: WORKTREE_OWNER_UNREACHABLE_ERROR
++}
++
++/** Options for reading again after `owner-changed`; null once too many reads in a row ended so. */
++export function optionsAfterChangedConnection(
++  options: EditorPanelContentLoadOptions | undefined
++): EditorPanelContentLoadOptions | null {
++  const changedReads = (options?.changedReads ?? 0) + 1
++  // Not a user act any more, so it may not start a stopped distro.
++  return changedReads < MAX_READS_OVER_CHANGED_CONNECTION
++    ? { ...options, wakeWslDistro: false, changedReads }
++    : null
++}
++
++/**
++ * `owner-changed`: the tab still wants this file, but its host connected anew or its owner changed
++ * during the read. The answer is not trusted, and nothing else starts another read.
++ */
++export type EditorFileReadState = 'current' | 'superseded' | 'owner-changed'
++
++export function editorFileReadState(read: {
++  isNewest: boolean
++  live: OpenFile | undefined
++  matchesRequest: (file: OpenFile) => boolean
++  requested: OpenFile | undefined
++  requiresLive: boolean
++  acquisition: ReturnType<typeof acquireEditorFileOperation> | null
++}): EditorFileReadState {
++  const { live, requested, acquisition } = read
++  if (!read.isNewest || (live && !read.matchesRequest(live)) || (read.requiresLive && !live)) {
++    return 'superseded'
++  }
++  if (requested && live && !isSameEditorFileOperationIdentity(requested, live)) {
++    return 'owner-changed'
++  }
++  try {
++    acquisition?.assertCurrent()
++    return 'current'
++  } catch {
++    return live ? 'owner-changed' : 'superseded'
++  }
++}
+diff --git a/src/renderer/src/components/editor/loading/editor-panel-content-types.ts b/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
+index 607669ef76006d6f1469a3746dca1c06a6ecb101..5048dd0beb3c341adafde994486f2cb898ccb82f 100644
+--- a/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
++++ b/src/renderer/src/components/editor/loading/editor-panel-content-types.ts
+@@ -83,6 +83,8 @@ export type UseEditorPanelFileContentLoaderParams = {
+   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
+   fileReadGenerationCounterRef: MutableRefObject<number>
+   fileReadGenerationRef: MutableRefObject<Record<string, number>>
++  /** The loader itself, for reading again. */
++  loadFileContentRef: MutableRefObject<EditorPanelFileContentLoader | null>
+   openFilesRef: MutableRefObject<OpenFile[]>
+   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
+   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
+diff --git a/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx b/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..737e1bf7169a2645187af975960644739a2fdefa
+--- /dev/null
++++ b/src/renderer/src/components/editor/loading/file-read-over-reconnect.test.tsx
+@@ -0,0 +1,214 @@
++// @vitest-environment happy-dom
++import { act, cleanup, renderHook } from '@testing-library/react'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
++import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
++import { useAppStore } from '@/store/index'
++import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
++import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
++import { useEditorPanelContentState } from './useEditorPanelContentState'
++
++type Read = PromiseWithResolvers<{ content: string; isBinary: boolean }>
++const reads = vi.hoisted((): { wakeWslDistro?: boolean; answer: Read }[] => [])
++vi.mock('../csv/preview/csv-file-content', async (original) => ({
++  ...(await original<object>()),
++  readEditorCsvFileContent: ({ wakeWslDistro }: { wakeWslDistro?: boolean }) => {
++    const answer: Read = Promise.withResolvers()
++    reads.push({ wakeWslDistro, answer })
++    return answer.promise
++  }
++}))
++
++const HOST = 'runtime:server'
++const WS = 'repo::/srv'
++let tabs = 0
++let fileId = ''
++const LATER = 60_000
++
++function pairing(
++  pairingRevision: number,
++  hostKeyFingerprint: string | undefined = 'key'
++): PublicKnownRuntimeEnvironment {
++  return {
++    ...runtimeEnvironment('server', 'r1', 1),
++    pairingRevision,
++    hostKeyFingerprint,
++    orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
++  }
++}
++
++const pair = (environment: PublicKnownRuntimeEnvironment) =>
++  act(async () => useAppStore.getState().setRuntimeEnvironments([environment]))
++
++const answer = (read: number, content: string | Error) =>
++  act(async () => {
++    if (content instanceof Error) {
++      reads[read]!.answer.reject(content)
++    } else {
++      reads[read]!.answer.resolve({ content, isBinary: false })
++    }
++    await vi.advanceTimersByTimeAsync(0)
++  })
++
++async function restoreFile() {
++  const view = renderHook(() => {
++    const openFiles = useAppStore((state) => state.openFiles)
++    return useEditorPanelContentState({
++      activeFile: openFiles[0] ?? null,
++      isChangesMode: false,
++      openFiles,
++      gitStatusEntries: undefined,
++      editorViewMode: {}
++    })
++  })
++  await act(() => vi.advanceTimersByTimeAsync(0))
++  expect(reads).toHaveLength(1)
++  return () => view.result.current.fileContents[fileId]
++}
++
++beforeEach(() => {
++  vi.useFakeTimers()
++  reads.length = 0
++  // Loaded contents are cached by tab id.
++  fileId = `tab-${++tabs}`
++  useAppStore.setState({
++    repos: [
++      {
++        id: 'repo',
++        path: '/repo',
++        displayName: 'repo',
++        badgeColor: '',
++        addedAt: 0,
++        executionHostId: HOST
++      }
++    ],
++    worktreesByRepo: {
++      repo: [makeWorktree({ id: WS, repoId: 'repo', path: '/srv', hostId: HOST })]
++    },
++    runtimeEnvironmentCatalogHydrated: true,
++    openFiles: [
++      {
++        id: fileId,
++        filePath: '/srv/a.txt',
++        relativePath: 'a.txt',
++        worktreeId: WS,
++        language: 'plaintext',
++        mode: 'edit',
++        isDirty: true,
++        runtimeEnvironmentId: 'server'
++      }
++    ],
++    editorDrafts: { [fileId]: 'typed' }
++  })
++  useAppStore.getState().setRuntimeEnvironments([pairing(1)])
++})
++
++afterEach(() => {
++  cleanup()
++  vi.useRealTimers()
++  useAppStore.getState().setRuntimeEnvironments([])
++  useAppStore.setState(useAppStore.getInitialState(), true)
++})
++
++it.each([
++  ['answered', 'from the old pairing'],
++  ['failed', new Error('the connection was replaced')]
++])(
++  'loads a restored file whose reads %s after its server was paired anew, twice',
++  async (_, old) => {
++    const content = await restoreFile()
++    await pair(pairing(2))
++    await answer(0, old)
++    await pair(pairing(3))
++    await answer(1, old)
++    expect(reads.slice(1).map((read) => Boolean(read.wakeWslDistro))).toEqual([false, false])
++    await answer(2, 'on disk')
++    expect(content()?.content).toBe('on disk')
++    expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed')
++  }
++)
++
++it('says the host is unreachable when its connection never settles', async () => {
++  const content = await restoreFile()
++  for (let read = 0; read < 20 && !content(); read++) {
++    await pair(pairing(read + 2))
++    await answer(read, 'from the old pairing')
++  }
++  expect(content()?.loadError).toContain("Couldn't reach the remote host")
++})
++
++it('reads again once a new pairing is proven to be the same host, after the retries ran out', async () => {
++  const content = await restoreFile()
++  await pair({ ...pairing(2), hostKeyFingerprint: undefined })
++  await answer(0, 'from the old pairing')
++  await act(() => vi.advanceTimersByTimeAsync(LATER))
++  expect(content()?.loadError).toBeDefined()
++  expect(reads).toHaveLength(1)
++
++  await pair(pairing(2))
++  await act(() => vi.advanceTimersByTimeAsync(0))
++  await answer(1, 'on disk')
++  expect(content()?.content).toBe('on disk')
++})
++
++it('waits for a starting WSL host to be ready, although it is paired anew before that', async () => {
++  const wslHost = (state: WslHostStatus['state']) =>
++    act(async () =>
++      useAppStore.setState({
++        wslHostStatuses: {
++          server: { environmentId: 'server', distro: 'Ubuntu', state, detail: null }
++        }
++      })
++    )
++  await wslHost('distro-stopped')
++  const content = await restoreFile()
++  await answer(0, new Error('Ubuntu is stopped'))
++  await act(() => vi.advanceTimersByTimeAsync(LATER))
++  for (let read = 1; read < reads.length; read++) {
++    await answer(read, new Error('Ubuntu is stopped'))
++    await act(() => vi.advanceTimersByTimeAsync(LATER))
++  }
++  const before = reads.length
++
++  await wslHost('connecting')
++  await pair(pairing(2))
++  await act(() => vi.advanceTimersByTimeAsync(0))
++  expect(reads).toHaveLength(before)
++  expect(content()?.loadError).toBe('Ubuntu is stopped')
++
++  await wslHost('ready')
++  await act(() => vi.advanceTimersByTimeAsync(0))
++  await answer(before, 'on disk')
++  expect(content()?.content).toBe('on disk')
++})
++
++it.each([
++  ['its tab', () => useAppStore.getState().setActiveFile(fileId)],
++  [
++    'it in the file list',
++    () =>
++      useAppStore.getState().openFile({
++        filePath: '/srv/a.txt',
++        relativePath: 'a.txt',
++        worktreeId: WS,
++        language: 'plaintext',
++        mode: 'edit',
++        runtimeEnvironmentId: 'server'
++      })
++  ]
++])('reads a file that failed to load again on a click on %s', async (_, click) => {
++  const content = await restoreFile()
++  for (let read = 0; read < reads.length; read++) {
++    await answer(read, new Error('offline'))
++    await act(() => vi.advanceTimersByTimeAsync(LATER))
++  }
++  expect(content()?.loadError).toBe('offline')
++
++  const before = reads.length
++  await act(async () => click())
++  await act(() => vi.advanceTimersByTimeAsync(0))
++  expect(reads).toHaveLength(before + 1)
++  expect(reads[before]!.wakeWslDistro).toBeFalsy()
++  await answer(before, 'on disk')
++  expect(content()?.content).toBe('on disk')
++})
+diff --git a/src/renderer/src/components/editor/loading/live-content-read.ts b/src/renderer/src/components/editor/loading/live-content-read.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d23ac12fc438a068bc654bbf32e39dce656eaad
+--- /dev/null
++++ b/src/renderer/src/components/editor/loading/live-content-read.ts
+@@ -0,0 +1,9 @@
++// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
++export function hasLiveRead(
++  generationsById: Record<string, number>,
++  outstandingById: Record<string, number>,
++  id: string
++): boolean {
++  const generation = generationsById[id]
++  return generation !== undefined && outstandingById[id] === generation
++}
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts b/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
+index 6cee668a40b5324864a7c75ae71467fe2563d381..148e8b694e5db60baea0cb4796c0d46daf859466 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelActiveTabContentLoad.ts
+@@ -13,6 +13,7 @@ import type {
+   EditorPanelFileContentLoader,
+   OutstandingDiffRead
+ } from './editor-panel-content-types'
++import { hasLiveRead } from './live-content-read'
+ import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
+ import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
+ import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
+@@ -43,16 +44,6 @@ type UseEditorPanelActiveTabContentLoadParams = {
+   loadDiffContent: EditorPanelDiffContentLoader
+ }
+ 
+-// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
+-function hasLiveRead(
+-  generationsById: Record<string, number>,
+-  outstandingById: Record<string, number>,
+-  id: string
+-): boolean {
+-  const generation = generationsById[id]
+-  return generation !== undefined && outstandingById[id] === generation
+-}
+-
+ export function useEditorPanelActiveTabContentLoad({
+   activeFile,
+   selectedConflictReviewFile,
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts b/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
+index ab5515e3da683dfbbcda174955613c23a546f0a4..b580daddebdab8366bb94eda7dea9b03305a1c5c 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
+@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
+ import type { useAppStore } from '@/store/index'
+ import type {
+   DiffContent,
++  EditorPanelFileContentLoader,
+   FileContent,
+   OutstandingDiffRead,
+   ReloadContentOptions
+@@ -12,6 +13,7 @@ import {
+   usePruneClosedEditorContent
+ } from '../external-changes/useEditorPanelExternalContentEvents'
+ import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
++import { useReadOfChosenFile } from './useReadOfChosenFile'
+ import { useLocalLogTail } from './log-tail/useLocalLogTail'
+ import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
+ import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
+@@ -135,14 +137,19 @@ export function useEditorPanelContentState({
+     [invalidateDiffContent, invalidateFileContent]
+   )
+ 
++  const loadFileContentRef = useRef<EditorPanelFileContentLoader | null>(null)
+   const loadFileContent = useEditorPanelFileContentLoader({
+     fileLoadRetryAttemptsRef,
+     fileReadGenerationCounterRef,
+     fileReadGenerationRef,
++    loadFileContentRef,
+     openFilesRef,
+     outstandingFileReadsRef,
+     setFileContents
+   })
++  useLayoutEffect(() => {
++    loadFileContentRef.current = loadFileContent
++  }, [loadFileContent])
+ 
+   const loadDiffContent = useEditorPanelDiffContentLoader({
+     diffReadGenerationCounterRef,
+@@ -217,6 +224,16 @@ export function useEditorPanelContentState({
+     setFileContents
+   })
+ 
++  useReadOfChosenFile({
++    activeContentFileIdRef,
++    fileContentsRef,
++    fileReadGenerationRef,
++    isVisibleRef,
++    openFilesRef,
++    outstandingFileReadsRef,
++    reloadContent
++  })
++
+   useEditorPanelContentReloadTriggers({
+     activeFile,
+     gitStatusEntries,
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts b/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
+index fd077d3a7aa189693d1e7b84e41b05ca2883bcf2..e3306acf630c089b043e1e18efd2cf79ed397a0d 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
+@@ -39,16 +39,19 @@ import {
+   applyEditorFileLoadFailure,
+   getEditorFileLoadFailureContent
+ } from '../external-changes/editor-deleted-file-reload'
++import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+ import {
+-  acquireEditorFileOperation,
+-  isSameEditorFileOperationIdentity
+-} from '@/lib/editor/file-operations/editor-file-operation-owner'
++  editorFileReadState,
++  optionsAfterChangedConnection,
++  UNREACHABLE_HOST
++} from './editor-file-read-state'
+ import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
+ 
+ export function useEditorPanelFileContentLoader({
+   fileLoadRetryAttemptsRef,
+   fileReadGenerationCounterRef,
+   fileReadGenerationRef,
++  loadFileContentRef,
+   openFilesRef,
+   outstandingFileReadsRef,
+   setFileContents
+@@ -66,24 +69,20 @@ export function useEditorPanelFileContentLoader({
+         file.filePath === filePath &&
+         (worktreeId === undefined || file.worktreeId === worktreeId) &&
+         (relativePath === undefined || file.relativePath === relativePath)
+-      const requestCurrent = (): boolean => {
+-        if (fileReadGenerationRef.current[id] !== generation) {
+-          return false
+-        }
+-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
+-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
+-          return false
+-        }
+-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
+-          return false
+-        }
+-        try {
+-          acquisition?.assertCurrent()
+-          return true
+-        } catch {
+-          return false
+-        }
+-      }
++      const readState = () =>
++        editorFileReadState({
++          isNewest: fileReadGenerationRef.current[id] === generation,
++          live: useAppStore.getState().openFiles.find((file) => file.id === id),
++          matchesRequest,
++          requested: requestedFile,
++          requiresLive: requiredLive,
++          acquisition
++        })
++      const requestCurrent = (): boolean => readState() === 'current'
++      const setUnlessSuperseded: typeof setFileContents = (update) =>
++        setFileContents((prev) =>
++          readState() === 'superseded' ? prev : typeof update === 'function' ? update(prev) : update
++        )
+       try {
+         await whenFloatingWorkspacePathResolved(worktreeId)
+         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
+@@ -268,9 +267,7 @@ export function useEditorPanelFileContentLoader({
+             : readArgs
+           : null
+         const loaded = byteSource ? { ...result, byteSource } : result
+-        setFileContents((prev) =>
+-          requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
+-        )
++        setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
+         stampCleanTabDiskBaseline(id, result)
+         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
+       } catch (err) {
+@@ -286,21 +283,27 @@ export function useEditorPanelFileContentLoader({
+           filePath,
+           tabs: openFilesRef.current,
+           failure,
+-          setFileContents: (update) =>
+-            setFileContents((prev) =>
+-              requestCurrent() ? (typeof update === 'function' ? update(prev) : update) : prev
+-            )
++          setFileContents: setUnlessSuperseded
+         })
+       } finally {
+         if (outstandingFileReadsRef.current[id] === generation) {
+           delete outstandingFileReadsRef.current[id]
+         }
++        if (readState() === 'owner-changed') {
++          const again = optionsAfterChangedConnection(options)
++          if (again) {
++            void loadFileContentRef.current?.(filePath, id, worktreeId, relativePath, again)
++          } else {
++            setFileContents((prev) => (prev[id] ? prev : { ...prev, [id]: UNREACHABLE_HOST }))
++          }
++        }
+       }
+     },
+     [
+       fileLoadRetryAttemptsRef,
+       fileReadGenerationCounterRef,
+       fileReadGenerationRef,
++      loadFileContentRef,
+       openFilesRef,
+       outstandingFileReadsRef,
+       setFileContents
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts b/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
+index af804a6e14c8df3b18807e362428326992dc8c28..e8c513edca16985276bc2797b35a56533952bbce 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelFileLoadRetry.ts
+@@ -1,7 +1,15 @@
+-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
++import {
++  useCallback,
++  useEffect,
++  useRef,
++  type Dispatch,
++  type MutableRefObject,
++  type SetStateAction
++} from 'react'
+ import type { OpenFile } from '@/store/slices/editor/types/open-file'
+ import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
+ import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
++import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+ import { useAppStateValue } from '@/store/retained-views/app-state-view'
+ import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+ import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
+@@ -100,41 +108,34 @@ export function useEditorPanelFileLoadRetry({
+     ? fileContents[activeFileLoadRetryId]?.loadErrorCode
+     : undefined
+   const hostConnection = useWorktreeHostConnection(activeFile?.worktreeId ?? null)
+-  const wslEnvironmentId = useAppStateValue((state) =>
++  const runtimeEnvironmentId = useAppStateValue((state) =>
+     selectWorkspaceRuntimeEnvironmentId(state, activeFile?.worktreeId)
+   )
+   const wslHostState = useAppStateValue((state) =>
+-    wslEnvironmentId ? state.wslHostStatuses[wslEnvironmentId]?.state : undefined
++    runtimeEnvironmentId ? state.wslHostStatuses[runtimeEnvironmentId]?.state : undefined
+   )
+   // An SSH target keeps its own signal; only a workspace with none reads its WSL host.
+   const wslHost =
+-    hostConnection.phase === 'local' ? wslHostRetryConnection(wslEnvironmentId, wslHostState) : null
++    hostConnection.phase === 'local'
++      ? wslHostRetryConnection(runtimeEnvironmentId, wslHostState)
++      : null
+   const hostTargetId = wslHost?.targetId ?? hostConnection.targetId
+   const hostConnecting = wslHost?.connecting ?? hostConnection.phase === 'connecting'
+   const connectedHostEpoch = wslHost ? wslHost.connectedEpoch : hostConnection.connectedEpoch
+   const seenHostRef = useRef({ targetId: hostTargetId, connectedEpoch: connectedHostEpoch })
+ 
+-  useEffect(() => {
+-    // Why the same target: switching to a file on another host is not that host connecting.
+-    const hostJustConnected =
+-      connectedHostEpoch !== null &&
+-      seenHostRef.current.targetId === hostTargetId &&
+-      seenHostRef.current.connectedEpoch !== connectedHostEpoch
+-    seenHostRef.current = { targetId: hostTargetId, connectedEpoch: connectedHostEpoch }
+-    if (!activeFileLoadRetryId || !activeFileLoadError) {
+-      return
+-    }
+-    const reload = (nextRetryCount: number): void => {
+-      const currentFile = openFilesRef.current.find((file) => file.id === activeFileLoadRetryId)
++  const reload = useCallback(
++    (fileId: string, failedWith: string, nextRetryCount: number): void => {
++      const currentFile = openFilesRef.current.find((file) => file.id === fileId)
+       if (
+         !currentFile ||
+         (currentFile.mode !== 'edit' && currentFile.mode !== 'markdown-preview')
+       ) {
+         return
+       }
+-      fileLoadRetryAttemptsRef.current[activeFileLoadRetryId] = nextRetryCount
++      fileLoadRetryAttemptsRef.current[fileId] = nextRetryCount
+       setFileContents((prev) => {
+-        if (prev[currentFile.id]?.loadError !== activeFileLoadError) {
++        if (prev[currentFile.id]?.loadError !== failedWith) {
+           return prev
+         }
+         const next = { ...prev }
+@@ -147,18 +148,56 @@ export function useEditorPanelFileLoadRetry({
+         currentFile.worktreeId,
+         currentFile.relativePath
+       )
++    },
++    [fileLoadRetryAttemptsRef, loadFileContent, openFilesRef, setFileContents]
++  )
++  // A fresh connection can recover failed reads even after their earlier retry budget expired.
++  const recoversOnConnect =
++    activeFileLoadError !== undefined &&
++    (activeFileLoadError === WORKTREE_OWNER_UNREACHABLE_ERROR ||
++      shouldRetryFileLoadError(activeFileLoadError, activeFileLoadErrorCode))
++
++  // Why: while it starts, a WSL host is paired anew; a read then fails and spends its retries. Ready re-arms it below.
++  const waitsForWslHost = wslHost !== null && wslHost.connectedEpoch === null
++  // Any paired host: also covers a new pairing that is proven only after the retries ran out.
++  useEffect(() => {
++    if (
++      waitsForWslHost ||
++      !runtimeEnvironmentId ||
++      !activeFileLoadRetryId ||
++      !activeFileLoadError ||
++      !recoversOnConnect
++    ) {
++      return
++    }
++    return subscribeRuntimeHostContactRegained(runtimeEnvironmentId, () =>
++      reload(activeFileLoadRetryId, activeFileLoadError, 0)
++    )
++  }, [
++    activeFileLoadError,
++    activeFileLoadRetryId,
++    recoversOnConnect,
++    reload,
++    runtimeEnvironmentId,
++    waitsForWslHost
++  ])
++
++  useEffect(() => {
++    // Why the same target: switching to a file on another host is not that host connecting.
++    const hostJustConnected =
++      connectedHostEpoch !== null &&
++      seenHostRef.current.targetId === hostTargetId &&
++      seenHostRef.current.connectedEpoch !== connectedHostEpoch
++    seenHostRef.current = { targetId: hostTargetId, connectedEpoch: connectedHostEpoch }
++    if (!activeFileLoadRetryId || !activeFileLoadError) {
++      return
+     }
+     // Why: the connected transition below re-arms the read, so waiting spends no budget.
+     if (hostConnecting) {
+       return
+     }
+-    // A fresh connection can recover failed reads even after their earlier retry budget expired.
+-    if (
+-      hostJustConnected &&
+-      (activeFileLoadError === WORKTREE_OWNER_UNREACHABLE_ERROR ||
+-        shouldRetryFileLoadError(activeFileLoadError, activeFileLoadErrorCode))
+-    ) {
+-      reload(0)
++    if (hostJustConnected && recoversOnConnect) {
++      reload(activeFileLoadRetryId, activeFileLoadError, 0)
+       return
+     }
+     if (!shouldRetryFileLoadError(activeFileLoadError, activeFileLoadErrorCode)) {
+@@ -198,7 +237,10 @@ export function useEditorPanelFileLoadRetry({
+     const delayMs = ownerNotReady
+       ? OWNER_NOT_READY_RETRY_DELAY_MS
+       : (FILE_LOAD_RETRY_DELAYS_MS[retryCount] ?? FILE_LOAD_RETRY_DELAYS_MS[0])
+-    const timeoutId = window.setTimeout(() => reload(retryCount + 1), delayMs)
++    const timeoutId = window.setTimeout(
++      () => reload(activeFileLoadRetryId, activeFileLoadError, retryCount + 1),
++      delayMs
++    )
+     return () => window.clearTimeout(timeoutId)
+   }, [
+     activeFileLoadRetryId,
+@@ -208,8 +250,8 @@ export function useEditorPanelFileLoadRetry({
+     hostConnecting,
+     hostTargetId,
+     fileLoadRetryAttemptsRef,
+-    loadFileContent,
+-    openFilesRef,
++    recoversOnConnect,
++    reload,
+     setFileContents
+   ])
+ }
+diff --git a/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts b/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..776778188edfd2c7b42b270f943e283950088d56
+--- /dev/null
++++ b/src/renderer/src/components/editor/loading/useReadOfChosenFile.ts
+@@ -0,0 +1,56 @@
++import { useEffect, type MutableRefObject } from 'react'
++import type { OpenFile } from '@/store/slices/editor/types/open-file'
++import { onEditorFileChosen } from '@/store/slices/editor/opening/editor-file-chosen'
++import type { FileContent } from './editor-panel-content-types'
++import { hasLiveRead } from './live-content-read'
++
++/** Choosing a file that shows no content and has no read running reads it again. */
++export function useReadOfChosenFile({
++  activeContentFileIdRef,
++  fileContentsRef,
++  fileReadGenerationRef,
++  isVisibleRef,
++  openFilesRef,
++  outstandingFileReadsRef,
++  reloadContent
++}: {
++  activeContentFileIdRef: MutableRefObject<string | null>
++  fileContentsRef: MutableRefObject<Record<string, FileContent>>
++  fileReadGenerationRef: MutableRefObject<Record<string, number>>
++  isVisibleRef: MutableRefObject<boolean>
++  openFilesRef: MutableRefObject<OpenFile[]>
++  outstandingFileReadsRef: MutableRefObject<Record<string, number>>
++  reloadContent: (file: OpenFile) => void
++}): void {
++  useEffect(
++    () =>
++      onEditorFileChosen((fileId) => {
++        const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
++        const content = fileContentsRef.current[fileId]
++        // A file about to become active is read when it is shown, unless an error is cached.
++        const unread = content
++          ? content.loadError !== undefined
++          : activeContentFileIdRef.current === fileId
++        if (
++          !file ||
++          !unread ||
++          !isVisibleRef.current ||
++          (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
++          file.conflict?.kind === 'conflict-placeholder' ||
++          hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
++        ) {
++          return
++        }
++        reloadContent(file)
++      }),
++    [
++      activeContentFileIdRef,
++      fileContentsRef,
++      fileReadGenerationRef,
++      isVisibleRef,
++      openFilesRef,
++      outstandingFileReadsRef,
++      reloadContent
++    ]
++  )
++}
+diff --git a/src/renderer/src/components/editor/panel/EditorEditFileSurface.tsx b/src/renderer/src/components/editor/panel/EditorEditFileSurface.tsx
+index 72567c68d253b3b0f5424ecb7f5c974cf6108272..468c6a6fdea7688761908ca6e205e9d4980aa3ce 100644
+--- a/src/renderer/src/components/editor/panel/EditorEditFileSurface.tsx
++++ b/src/renderer/src/components/editor/panel/EditorEditFileSurface.tsx
+@@ -4,6 +4,7 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
+ import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
+ import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+ import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
++import { UnreadFileSurface } from './UnreadFileSurface'
+ import { ChangesModeView } from './ChangesModeView'
+ import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
+ import {
+@@ -123,11 +124,7 @@ export function EditorEditFileSurface({
+     return <ConflictPlaceholderView file={activeFile} />
+   }
+   if (!fileContent) {
+-    return (
+-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+-        {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
+-      </div>
+-    )
++    return <UnreadFileSurface unsavedText={editBuffer} />
+   }
+   if (fileContent.csvPreview) {
+     return (
+@@ -142,13 +139,15 @@ export function EditorEditFileSurface({
+   }
+   if (fileContent.loadError) {
+     return (
+-      <EditorFileLoadErrorView
+-        message={fileContent.loadError}
+-        code={fileContent.loadErrorCode}
+-        worktreeId={activeFile.worktreeId}
+-        onRetry={() => reloadContent(activeFile, USER_RETRY)}
+-        onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
+-      />
++      <UnreadFileSurface unsavedText={editBuffer}>
++        <EditorFileLoadErrorView
++          message={fileContent.loadError}
++          code={fileContent.loadErrorCode}
++          worktreeId={activeFile.worktreeId}
++          onRetry={() => reloadContent(activeFile, USER_RETRY)}
++          onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
++        />
++      </UnreadFileSurface>
+     )
+   }
+   if (customEditor?.contentKind === 'bytes') {
+diff --git a/src/renderer/src/components/editor/panel/UnreadFileSurface.fixture.tsx b/src/renderer/src/components/editor/panel/UnreadFileSurface.fixture.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..709dd4ad500caaf3b62d19a297d51fa598162e78
+--- /dev/null
++++ b/src/renderer/src/components/editor/panel/UnreadFileSurface.fixture.tsx
+@@ -0,0 +1,22 @@
++import { defineFixture } from '../../../component-fixtures/component-fixture'
++import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
++import { UnreadFileSurface } from './UnreadFileSurface'
++
++const TEXT = 'first line\n  indented line typed before the restart\nlast line'
++
++export const reading = defineFixture({
++  width: 560,
++  render: () => <UnreadFileSurface unsavedText={TEXT} />
++})
++
++export const failed = defineFixture({
++  width: 560,
++  render: () => (
++    <UnreadFileSurface unsavedText={TEXT}>
++      <EditorFileLoadErrorView
++        message="Couldn't reach the remote host. Check the connection, then retry."
++        onRetry={() => {}}
++      />
++    </UnreadFileSurface>
++  )
++})
+diff --git a/src/renderer/src/components/editor/panel/UnreadFileSurface.tsx b/src/renderer/src/components/editor/panel/UnreadFileSurface.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c26b130199efc9289782fb76b8f4ab938f175ac7
+--- /dev/null
++++ b/src/renderer/src/components/editor/panel/UnreadFileSurface.tsx
+@@ -0,0 +1,33 @@
++import type { ReactNode } from 'react'
++import { useTranslate } from '@/i18n/use-translate'
++
++/** Read-only until the file is read: the editor would compare the text with a file it doesn't know. */
++export function UnreadFileSurface({
++  unsavedText,
++  children
++}: {
++  unsavedText: string | undefined
++  /** Why the file is not read; while it is being read, none. */
++  children?: ReactNode
++}): React.JSX.Element {
++  const t = useTranslate()
++  const state = children ?? (
++    <div className="flex items-center justify-center h-full py-3 text-muted-foreground text-sm">
++      {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
++    </div>
++  )
++  if (unsavedText === undefined) {
++    return <>{state}</>
++  }
++  return (
++    <div className="flex h-full min-h-0 flex-col bg-editor-surface">
++      <div className="shrink-0 border-b border-border">{state}</div>
++      <div className="shrink-0 px-4 pt-3 text-xs text-muted-foreground">
++        {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
++      </div>
++      <pre className="min-h-0 flex-1 overflow-auto scrollbar-editor px-4 py-2 font-mono text-xs text-foreground select-text">
++        {unsavedText}
++      </pre>
++    </div>
++  )
++}
+diff --git a/src/renderer/src/components/editor/panel/unsaved-text-of-unread-file.test.tsx b/src/renderer/src/components/editor/panel/unsaved-text-of-unread-file.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9e0d9bce9110dcbec839f7e497e74a422a23733
+--- /dev/null
++++ b/src/renderer/src/components/editor/panel/unsaved-text-of-unread-file.test.tsx
+@@ -0,0 +1,63 @@
++// @vitest-environment happy-dom
++import { cleanup, render, screen } from '@testing-library/react'
++import type { ComponentProps } from 'react'
++import { afterEach, expect, it, vi } from 'vitest'
++import { EditorEditFileSurface } from './EditorEditFileSurface'
++
++afterEach(cleanup)
++
++const props: ComponentProps<typeof EditorEditFileSurface> = {
++  activeFile: {
++    id: 'tab',
++    filePath: '/srv/a.txt',
++    relativePath: 'a.txt',
++    worktreeId: 'repo::/srv',
++    language: 'plaintext',
++    mode: 'edit',
++    isDirty: true
++  },
++  viewStateScopeId: 'tab',
++  editorViewStateKey: 'tab',
++  diffViewStateKey: 'tab',
++  pdfViewStateKey: 'tab',
++  pdfPreferenceKey: 'tab',
++  fileContent: undefined,
++  diffContent: undefined,
++  editBuffer: 'typed before the restart',
++  activeConflictEntry: null,
++  monacoLanguage: 'plaintext',
++  isMarkdown: false,
++  isMermaid: false,
++  isCsv: false,
++  isNotebook: false,
++  mdViewMode: 'source',
++  inlineMarkdownRenderState: null,
++  isChangesMode: false,
++  sideBySide: false,
++  showMarkdownTableOfContents: false,
++  showMarkdownFrontmatter: false,
++  onCloseMarkdownTableOfContents: vi.fn(),
++  markdownAnnotationsEnabled: false,
++  pendingEditorReveal: null,
++  markdownDocuments: {
++    markdownDocuments: [],
++    openMarkdownDocument: vi.fn(),
++    onOpenDocLink: vi.fn(),
++    previewProps: { markdownDocuments: [], onOpenDocument: vi.fn() },
++    mdSave: async () => true
++  },
++  getConflictNavigation: vi.fn(),
++  getMarkdownSourceLineOffset: () => 0,
++  handleContentChange: vi.fn(),
++  handleDirtyStateHint: vi.fn(),
++  handleSave: async () => true,
++  reloadContent: vi.fn()
++}
++
++it.each([
++  ['is being read', undefined],
++  ['could not be read', { content: '', isBinary: false, loadError: 'offline' }]
++])('shows the unsaved text of a file that %s', (_, fileContent) => {
++  render(<EditorEditFileSurface {...props} fileContent={fileContent} />)
++  expect(screen.getByText('typed before the restart')).toBeTruthy()
++})
+diff --git a/src/renderer/src/store/slices/editor/opening/editor-file-chosen.ts b/src/renderer/src/store/slices/editor/opening/editor-file-chosen.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c0ced86def63515c4f868254c6a2e043d4fd724
+--- /dev/null
++++ b/src/renderer/src/store/slices/editor/opening/editor-file-chosen.ts
+@@ -0,0 +1,17 @@
++type FileChosenListener = (fileId: string) => void
++
++const listeners = new Set<FileChosenListener>()
++
++/** Fires when an open file is selected, also when it already was: the store shows no change then. */
++export function onEditorFileChosen(listener: FileChosenListener): () => void {
++  listeners.add(listener)
++  return () => {
++    listeners.delete(listener)
++  }
++}
++
++export function notifyEditorFileChosen(fileId: string): void {
++  for (const listener of listeners) {
++    listener(fileId)
++  }
++}
+diff --git a/src/renderer/src/store/slices/editor/opening/open-file-action.ts b/src/renderer/src/store/slices/editor/opening/open-file-action.ts
+index 1e1779e9f3e278b18e3e128e274afa5aeaad3ca3..435bbc7a51714852ad2a20a46bc2a2f7b7cbb848 100644
+--- a/src/renderer/src/store/slices/editor/opening/open-file-action.ts
++++ b/src/renderer/src/store/slices/editor/opening/open-file-action.ts
+@@ -6,6 +6,7 @@ import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
+ import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+ import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+ import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
++import { notifyEditorFileChosen } from './editor-file-chosen'
+ import { applyOpenFileToState } from './open-file-apply'
+ import type { OpenFileApplyScratch } from './open-file-apply'
+ import {
+@@ -70,6 +71,9 @@ export function createOpenFileAction(
+       intent.finish(null)
+       return { fileId: scratch.editorItemFileId, result: null }
+     }
++    if (options?.selection !== 'none') {
++      notifyEditorFileChosen(scratch.editorItemFileId)
++    }
+     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+     if (
+       linkIntent &&
+diff --git a/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts b/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
+index 341e05f068c1c032e7ddc0843df99e9a5d68d01b..c77064b80bb4565e596b428753b0cc2b573971e3 100644
+--- a/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
++++ b/src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
+@@ -1,3 +1,4 @@
++import { notifyEditorFileChosen } from './editor-file-chosen'
+ import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+ import {
+   isEditDroppedOnClose,
+@@ -120,6 +121,7 @@ export function createOpenFileMutations(
+             : s.activeFileIdByWorktree
+         }
+       })
++      notifyEditorFileChosen(fileId)
+       const state = get()
+       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
+       if (!worktreeId) {
