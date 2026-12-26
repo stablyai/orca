@@ -25,7 +25,7 @@ import type {
 import {
   notificationReplyFields,
   type NotificationReplyTarget
-} from '../../../shared/notifications/notification-reply'
+} from '#shared/notifications/notification-reply'
 import type {
   PushDispatcherOptions,
   PushDispatcherRegistry,

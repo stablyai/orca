@@ -1,7 +1,7 @@
 import {
   detectTerminalComposerDraft,
   readTerminalComposerTypedText
-} from '../../../../shared/terminal/input/terminal-composer-draft'
+} from '#shared/terminal/input/terminal-composer-draft'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { TerminalInputScreen } from '../lifecycle/terminal-input-observation'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'

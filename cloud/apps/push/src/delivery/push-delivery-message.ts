@@ -55,7 +55,9 @@ export function buildPushDelivery(input: {
     orca: {
       ...(notification.kind ? { kind: notification.kind } : {}),
       hostFingerprint,
-      ...(notification.replyTarget ? { replyTarget: notification.replyTarget, category: notification.category } : {}),
+      ...(notification.replyTarget
+        ? { replyTarget: notification.replyTarget, category: notification.category }
+        : {}),
       ...(notification.paneKey === undefined ? {} : { paneKey: notification.paneKey }),
       ...(notification.worktreeId === undefined ? {} : { worktreeId: notification.worktreeId }),
       ...(notification.executionHost === undefined
