@@ -103,6 +103,7 @@ export const AGENT_WORKERS_API = [
   'activeWorkspaceContext',
   'disposeChatWorkerModelWaits',
   'getExactWorkerProviderSession',
+  'getSharedFallbackAgents',
   'interruptTerminalWorkerAndNudge',
   'isSetupTerminalRunning',
   'isWorkerAgentInTurn',

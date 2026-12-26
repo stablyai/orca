@@ -203,7 +203,7 @@ describe('worker fallback agents', () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
-    vi.spyOn(fixture.runtime.parts.catalog, 'getSharedFallbackAgents').mockReturnValue([
+    vi.spyOn(fixture.runtime.parts.workers, 'getSharedFallbackAgents').mockReturnValue([
       { agent: 'codex' },
       { agent: 'claude' },
       { agent: 'gemini' }
