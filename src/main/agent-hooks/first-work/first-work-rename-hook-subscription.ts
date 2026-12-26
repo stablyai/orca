@@ -31,7 +31,8 @@ export function installFirstWorkRenameHookSubscription(
       state: event.payload.state,
       prompt: event.payload.prompt,
       assistantMessage: event.payload.lastAssistantMessage,
-      isReplay: event.isReplay
+      isReplay: event.isReplay,
+      agentType: event.payload.agentType
     }
     void getModule()
       .then(({ maybeAutoRenameBranchOnFirstWork }) =>

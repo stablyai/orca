@@ -6,6 +6,8 @@ import type {
 } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
@@ -90,6 +92,10 @@ export class RestartWorkerStopReporter {
         return
       }
       const lineageRoot = createChatOrcaSessionIdResolver()
+      const offerReads = new Map<
+        string,
+        ReturnType<StructuredAgentSessionRestartResume['offeredCuts']>
+      >()
       await reportWorkerStopsAcrossRestart({
         db,
         reportDeps: this.host.reportDeps,
@@ -108,7 +114,10 @@ export class RestartWorkerStopReporter {
                   if (verdict !== 'exited') {
                     return verdict
                   }
-                  const offers = await host.restartResume.offeredCuts()
+                  // Agents proven gone together share one read.
+                  const offers = await dedupeInFlightRun(offerReads, 'offers', () =>
+                    host.restartResume.offeredCuts()
+                  )
                   const current = host.deps.store.getConversation(sessionId)
                   return !current ||
                     clearedInto(current) ||

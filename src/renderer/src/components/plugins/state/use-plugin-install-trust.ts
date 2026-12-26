@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { PluginInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import type { PluginInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 import {
   confirmPluginInstallTrust,
   settlePluginInstallTrust,

@@ -7,6 +7,7 @@ import {
   windowsDriveSeparatorKey,
   WORKTREE_ID_SEPARATOR
 } from '../terminal/pty/lifecycle/pty-session-id-format'
+import { parseWslUncPath, toWindowsWslUncPath } from '../file-access/wsl-paths'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
 
@@ -24,12 +25,17 @@ type MainWorktreeRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRoo
 // Why: `kind` decides the spelling, so a narrowed `{ id, path }` must not compile as a Git repo.
 type KeysOf<T, K extends PropertyKey> = [K] extends [keyof T] ? unknown : never
 
-/** Full repoId::path (#16447); a Git drive checkout takes Git's listed `C:/…` spelling, a folder project its saved one. */
+/** Full repoId::path (#16447); a Git checkout takes Git's listed spelling (`C:/…`, `\\wsl.localhost\…`), a folder project its saved one. */
 export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
   repo: T & KeysOf<T, 'kind' | 'folderUpgradeGitRootPath'>
 ): string {
-  const id = composeWorktreeId(repo.id, repo.path)
-  return isFolderRepo(repo) || repo.folderUpgradeGitRootPath ? id : windowsDriveSeparatorKey(id)
+  if (isFolderRepo(repo) || repo.folderUpgradeGitRootPath) {
+    return composeWorktreeId(repo.id, repo.path)
+  }
+  const wsl = parseWslUncPath(repo.path)
+  return wsl
+    ? composeWorktreeId(repo.id, toWindowsWslUncPath(wsl.linuxPath, wsl.distro))
+    : windowsDriveSeparatorKey(composeWorktreeId(repo.id, repo.path))
 }
 
 /** Worktree id for a checkout, spelled exactly as given: ids are never reassigned by a fold. */

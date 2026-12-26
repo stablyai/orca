@@ -1,3 +1,4 @@
+import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
 import { hashMarkdownContent } from '../../../../src/shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftSnapshot,
@@ -7,7 +8,6 @@ import {
 import type { WorkspaceDraftScope } from '../../drafts/durable-draft-rows'
 import type { MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTerminalListModel } from '../../terminal/session/inventory/use-mobile-session-terminal-list'
 
 type MarkdownSessionTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
@@ -236,32 +236,16 @@ export const persistedDraftsEqual = (
       d.isLiveDirty === b[i].isLiveDirty
   )
 
-export type OrphanedMarkdownDraftsScope = Pick<
-  MobileSessionTerminalListModel,
-  | 'hostId'
-  | 'worktreeId'
-  | 'sessionTabsRef'
-  | 'setSessionTabs'
-  | 'markdownDocsRef'
-  | 'setMarkdownDocs'
-  | 'activeSessionTabIdRef'
-  | 'selectedSessionTabIdRef'
-  | 'activeSessionTabTypeRef'
-  | 'setActiveSessionTabId'
-  | 'appliedSessionTabsRevisionRef'
-  | 'switchSessionTabRef'
->
-
 export function liveHostTabIds(
   s: OrphanedMarkdownDraftsScope,
   startRevision: number,
   orphanedIds: ReadonlySet<string>,
   markdownOnly = false
 ): string[] {
-  if (s.appliedSessionTabsRevisionRef.current <= startRevision) {
+  if (s.tabState.appliedSessionTabsRevisionRef.current <= startRevision) {
     return []
   }
-  return s.sessionTabsRef.current
+  return s.tabState.sessionTabsRef.current
     .filter((t) => !orphanedIds.has(t.id) && (!markdownOnly || t.type === 'markdown'))
     .map((t) => t.id)
 }
@@ -272,25 +256,25 @@ export function selectFirstOrphanedTab(
   orphanedTabs: readonly MobileSessionTab[]
 ): void {
   if (
-    s.activeSessionTabIdRef.current !== null ||
+    s.tabState.activeSessionTabIdRef.current !== null ||
     baseTabs.length > 0 ||
     orphanedTabs.length === 0
   ) {
     return
   }
   const first = orphanedTabs[0]
-  s.selectedSessionTabIdRef.current = first.id
-  s.activeSessionTabTypeRef.current = first.type
-  s.activeSessionTabIdRef.current = first.id
-  s.setActiveSessionTabId(first.id)
+  s.tabState.selectedSessionTabIdRef.current = first.id
+  s.selection.activeSessionTabTypeRef.current = first.type
+  s.tabState.activeSessionTabIdRef.current = first.id
+  s.tabState.setActiveSessionTabId(first.id)
 }
 
 export function removeOrphanedTabFromScope(s: OrphanedMarkdownDraftsScope, tabId: string): void {
-  if (s.markdownDocsRef.current.has(tabId)) {
-    const nextDocs = new Map(s.markdownDocsRef.current)
+  if (s.documents.markdownDocsRef.current.has(tabId)) {
+    const nextDocs = new Map(s.documents.markdownDocsRef.current)
     nextDocs.delete(tabId)
-    s.markdownDocsRef.current = nextDocs
-    s.setMarkdownDocs?.((prev) => {
+    s.documents.markdownDocsRef.current = nextDocs
+    s.documents.setMarkdownDocs?.((prev) => {
       if (!prev.has(tabId)) {
         return prev
       }
@@ -299,25 +283,27 @@ export function removeOrphanedTabFromScope(s: OrphanedMarkdownDraftsScope, tabId
       return next
     })
   }
-  const prev = s.sessionTabsRef.current
+  const prev = s.tabState.sessionTabsRef.current
   const index = prev.findIndex((t) => t.id === tabId)
   if (index === -1) {
     return
   }
   const landing =
-    s.activeSessionTabIdRef.current === tabId ? (prev[index + 1] ?? prev[index - 1]) : undefined
+    s.tabState.activeSessionTabIdRef.current === tabId
+      ? (prev[index + 1] ?? prev[index - 1])
+      : undefined
   const remaining = prev.filter((t) => t.id !== tabId)
-  s.sessionTabsRef.current = remaining
-  s.setSessionTabs(remaining)
-  if (s.activeSessionTabIdRef.current !== tabId) {
+  s.tabState.sessionTabsRef.current = remaining
+  s.tabState.setSessionTabs(remaining)
+  if (s.tabState.activeSessionTabIdRef.current !== tabId) {
     return
   }
   if (landing) {
-    s.switchSessionTabRef?.current?.(landing)
+    s.selection.switchSessionTabRef?.current?.(landing)
   } else {
-    s.selectedSessionTabIdRef.current = null
-    s.activeSessionTabTypeRef.current = null
-    s.activeSessionTabIdRef.current = null
-    s.setActiveSessionTabId(null)
+    s.tabState.selectedSessionTabIdRef.current = null
+    s.selection.activeSessionTabTypeRef.current = null
+    s.tabState.activeSessionTabIdRef.current = null
+    s.tabState.setActiveSessionTabId(null)
   }
 }

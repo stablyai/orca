@@ -43,13 +43,13 @@ beforeEach(async () => {
     throw new Error('test session id must be an Orca session id')
   }
   db = new OrchestrationDb(':memory:')
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'bg',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_c:11111111-1111-4111-8111-111111111111'
   }).id
-  dispatchId = db.createDispatchContext({
-    taskId: db.createTask({ spec: 'watch CI', runId }).id,
+  dispatchId = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ spec: 'watch CI', runId }).id,
     assigneeHandle: formatOrcaSessionAddress(SESSION),
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER

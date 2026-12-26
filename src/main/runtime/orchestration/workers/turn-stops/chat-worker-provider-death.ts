@@ -1,72 +1,12 @@
 import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
-import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import type { OrchestrationDb } from '../../db/orchestration-db'
-import { chatStillRestsSince } from './chat-worker-background-wake'
-import { recordedBackgroundWait } from './chat-worker-background-fallback'
+import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
-  armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided,
   observeWorkerEnd
 } from '../lifecycle/worker-exit-observation'
-
-/** A wait with no live row says nothing about the agent the terminal host may still hold. */
-export async function reportLostBackgroundWait(
-  db: OrchestrationDb,
-  dispatchId: string,
-  deps: WorkerTurnStopReportDeps & {
-    readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  },
-  liveness?: ChatWorkerRunLiveness
-): Promise<void> {
-  const wait = recordedBackgroundWait(db, dispatchId)
-  const sessionId = wait?.paneKey && chatPaneKeySessionId(wait.paneKey)
-  const generation = readWorkerPresence(db, dispatchId)?.generation
-  if (!wait?.paneKey || !sessionId || !liveness || (await liveness(sessionId)) !== 'exited') {
-    return
-  }
-  // A replay, another turn or a stop can supersede the wait while the host answers.
-  const current = readWorkerPresence(db, dispatchId)
-  if (
-    !current?.report ||
-    current.generation !== generation ||
-    !chatStillRestsSince(deps.readHookRow(wait.paneKey), wait.since)
-  ) {
-    return
-  }
-  const worker = chatWorkerDispatches(sessionId, db).find((w) => w.dispatch.id === dispatchId)
-  if (!worker || isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatchId)?.state)) {
-    return
-  }
-  const fence = `background-exit:${wait.since}`
-  try {
-    observeWorker(
-      db,
-      { kind: 'local', dispatch: worker.dispatch },
-      {
-        presence: 'gone',
-        fence,
-        legacyStopKey: fence,
-        // Commit the pending report before mail can roll it back; the Dispatch stays open.
-        settle: () => undefined,
-        gone: {
-          from: worker.from,
-          reason: 'exited',
-          restartsOnMail: true,
-          lastOutput: undefined
-        }
-      },
-      deps
-    )
-  } finally {
-    armPendingGoneReportRetry(db, dispatchId, deps)
-  }
-}
 
 /** A chat worker's provider died with no turn running: nothing else tells its coordinator. */
 export function reportChatWorkerProviderDeath(
@@ -79,7 +19,7 @@ export function reportChatWorkerProviderDeath(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(death.sessionId, db)) {
-      if (isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatch.id)?.state)) {
+      if (isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state)) {
         deps.usageLimitStall?.release(dispatch.id)
         continue
       }
