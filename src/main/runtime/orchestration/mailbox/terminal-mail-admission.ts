@@ -133,6 +133,7 @@ export class TerminalMailAdmission {
       agent,
       providerHasDraft: input.unsentComposerText.providerScreenHasDraft(ptyId, agent),
       providerHoldsTypedText: () => input.unsentComposerText.isHeld(ptyId),
+      reportedDraft: input.terminalInputHolds.readReportedDraft(ptyId, agent),
       showsOwnMailNotice: () => {
         const notice = records.terminalRunFacts.readTypedMailNotice(ptyId)
         return (
