@@ -9,7 +9,7 @@ import { IdleTaskQueue } from '../TaskQueue';
 import { ICharset } from '../Types';
 import { IAttributeData, IBuffer, IBufferLine, ICellData } from './Types';
 import { ExtendedAttrs } from './AttributeData';
-import { BufferLine, DEFAULT_ATTR_DATA } from './BufferLine';
+import { BufferLine, DEFAULT_ATTR_DATA, freeSpareLineData } from './BufferLine';
 import { getWrappedLineTrimmedLength, reflowLargerApplyNewLayout, reflowLargerCreateNewLayout, reflowLargerGetLinesToRemove, reflowSmallerGetNewLineLengths } from './BufferReflow';
 import { CellData } from './CellData';
 import { NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR, WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH } from './Constants';
@@ -20,11 +20,12 @@ import { IBufferService, ILogService, IOptionsService } from '../services/Servic
 export const MAX_BUFFER_SIZE = 4294967295; // 2^32 - 1
 
 // Orca: bulk output pushes most lines out of scrollback again within moments, so compacting them can wait until
-// it slows down. Slower output, and scrollback too large for the shared budget, is compacted line by line.
+// it slows down. Slower output, and scrollback too large for the shared budget, is compacted line by line. So is all
+// headless output: Node keeps the memory of freed rows for minutes, and Bun AOT resizes uncompacted rows slowly.
 const BULK_LINES = 256;
 const BULK_MS = 50;
 const COMPACT_CHECK_MS = 200;
-const COMPACT_LINES_PER_SLICE = 1000;
+const COMPACT_SLICE_MS = 2;
 /** For all terminals together. A cell takes 12 bytes. */
 const MAX_LOOSE_CELLS = 1 << 20;
 let reservedLooseCells = 0;
@@ -185,7 +186,7 @@ export class Buffer extends Disposable implements IBuffer {
   }
 
   private _startDeferring(): boolean {
-    if (this._bulkLines < BULK_LINES) {
+    if (__HEADLESS_FAST_PATH__ || this._bulkLines < BULK_LINES) {
       return false;
     }
     const now = Date.now();
@@ -202,6 +203,18 @@ export class Buffer extends Disposable implements IBuffer {
     return true;
   }
 
+  /** Resizing moves and unpacks lines, so all of scrollback may need compacting again. */
+  private _deferAfterResize(): void {
+    this._looseLines = this.ybase;
+    reservedLooseCells -= this._reservedLooseCells;
+    this._reservedLooseCells = this.lines.maxLength * this._cols;
+    reservedLooseCells += this._reservedLooseCells;
+    if (reservedLooseCells > MAX_LOOSE_CELLS) {
+      clearTimeout(this._compactTimer);
+      this._compactLooseLines(Infinity);
+    }
+  }
+
   private _stopDeferring(): void {
     clearTimeout(this._compactTimer);
     reservedLooseCells -= this._reservedLooseCells;
@@ -216,18 +229,18 @@ export class Buffer extends Disposable implements IBuffer {
       if (isBulk) {
         this._checkLater(COMPACT_CHECK_MS);
       } else {
-        this._compactLooseLines(COMPACT_LINES_PER_SLICE);
+        this._compactLooseLines(COMPACT_SLICE_MS);
       }
     }, delay);
-    // Node only: don't keep the process alive for this.
-    (this._compactTimer as { unref?: () => void }).unref?.();
   }
 
-  private _compactLooseLines(max: number): void {
+  private _compactLooseLines(maxMs: number): void {
+    const end = performance.now() + maxMs;
     // Clearing scrollback lowers ybase.
     this._looseLines = Math.min(this._looseLines, this.ybase);
-    for (let i = 0; i < max && this._looseLines > 0; i++) {
+    while (this._looseLines > 0 && performance.now() < end) {
       (this.lines.get(this.ybase - this._looseLines--) as BufferLine | undefined)?.compact();
+      freeSpareLineData();
     }
     if (this._looseLines > 0) {
       this._checkLater(0);
@@ -242,8 +255,6 @@ export class Buffer extends Disposable implements IBuffer {
    * @param newRows The new number of rows.
    */
   public resize(newCols: number, newRows: number): void {
-    this._compactLooseLines(Infinity);
-
     // store reference to null cell with default attrs
     const nullCell = this.getNullCell(DEFAULT_ATTR_DATA);
 
@@ -354,13 +365,18 @@ export class Buffer extends Disposable implements IBuffer {
 
       // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
       // lines do not retain full-width backing arrays.
-      for (let i = 0; i < this.ybase; i++) {
-        (this.lines.get(i) as BufferLine | undefined)?.compact();
+      if (this._reservedLooseCells === 0) {
+        for (let i = 0; i < this.ybase; i++) {
+          (this.lines.get(i) as BufferLine | undefined)?.compact();
+        }
       }
     }
 
     this._cols = newCols;
     this._rows = newRows;
+    if (this._reservedLooseCells > 0) {
+      this._deferAfterResize();
+    }
 
     // Ensure the cursor position invariant: ybase + y must be within buffer bounds
     // This can be violated during reflow or when shrinking rows

@@ -67,7 +67,10 @@ describe('plain text', () => {
       const { buffer } = service;
       const isPacked = (y: number): boolean => (buffer.lines.get(y) as BufferLine)._data.length === 0;
       assert.equal(buffer.ybase, 2000);
-      assert.isFalse(isPacked(buffer.ybase - 1), 'bulk output defers packing');
+      // Headless terminals compact at once.
+      assert.equal(isPacked(buffer.ybase - 1), __HEADLESS_FAST_PATH__);
+      service.resize(30, 8);
+      service.resize(20, 5);
       vi.advanceTimersByTime(1000);
       for (let y = 0; y < buffer.ybase; y++) {
         assert.isTrue(isPacked(y), `row ${y}`);

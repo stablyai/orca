@@ -76,6 +76,12 @@ function compactText(codes: number[]): string {
 /** The last cells released by compacting, for the next new row. */
 let spareLineData: Uint32Array | undefined;
 
+/** Orca: give its memory back now; the garbage collector can take a minute. Older browsers lack `transfer`. */
+export function freeSpareLineData(): void {
+  (spareLineData?.buffer as { transfer?: (length: number) => void } | undefined)?.transfer?.(0);
+  spareLineData = undefined;
+}
+
 // Compact rows share immutable style data. Editing unpacks into private storage.
 const splitIndices: (Uint8Array | undefined)[] = [];
 const splitPalettes: (Uint32Array | undefined)[] = [];
@@ -868,6 +874,10 @@ export class BufferLine implements IBufferLine {
         // Widening a compacted scrollback line with default empty cells needs no allocation.
         this.length = cols;
         return false;
+      }
+      // A packed line of length 0 has no missing cells, so _ensureUnpacked() would skip it.
+      if (this._compactChars !== null) {
+        this._unpack();
       }
       this._ensureUnpacked();
       if (this._data.buffer.byteLength >= uint32Cells * 4) {

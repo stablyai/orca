@@ -550,7 +550,8 @@ export class InputHandler extends Disposable implements IInputHandler {
 
     let precedingJoinState = this._parser.precedingJoinState;
     for (let pos = start; pos < end; ++pos) {
-      if (isPlain) {
+      // Headless terminals have their own fast path; see "Fast path" in the package README.
+      if (!__HEADLESS_FAST_PATH__ && isPlain) {
         pos = this._printPlain(bufferRow as BufferLine, data, pos, end, precedingJoinState);
         precedingJoinState = this._parser.precedingJoinState;
         if (pos === end) {
