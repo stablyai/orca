@@ -185,7 +185,7 @@ export async function searchRuntimeFilePaths(
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32

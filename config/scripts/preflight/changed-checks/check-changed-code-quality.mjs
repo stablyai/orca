@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
 import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
@@ -29,7 +30,7 @@ const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 const MAX_PATH_ARGUMENT_CHARS = 24_000
 // oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
 const QUOTED_PATH_PATTERN = /[\u0000-\u001f\u007f"\\]/
-const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
+const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/', ...VENDORED_SOURCE_PREFIXES]
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
   /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*typescript\/consistent-type-assertions/
@@ -205,6 +206,7 @@ export function collectAddedLineRanges(
       'diff',
       '--find-renames',
       '--unified=0',
+      '--inter-hunk-context=0',
       '--no-color',
       '--src-prefix=a/',
       '--dst-prefix=b/',

@@ -5,8 +5,8 @@ import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
 import {
   setTaskPageGitHubMutationQueryKey,
   getTaskPageGitHubConfirmedAuthorityItemKeys
-} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
-import { getOrCreateQuietRevalidateState } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import type { TaskPageGitHubPatchWorkItem } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-types'
 import { useAppStore } from '@/store/index'
 import { useTaskPageGitHubWorkItemMutation } from '@/components/task-page/github/mutations/useTaskPageGitHubWorkItemMutation'

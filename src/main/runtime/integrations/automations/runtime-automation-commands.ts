@@ -37,7 +37,7 @@ export type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
-  /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
+  /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
 }
 
@@ -126,7 +126,7 @@ export class RuntimeAutomationCommands {
   }
 
   private changeSelector(id: string): AutomationChangeSelector | null {
-    return this.host.store?.automationChangeSelector?.(id) ?? null
+    return this.host.store?.automationChangeSelector(id) ?? null
   }
 
   /** A store that cannot name the affected host degrades to one unscoped authority event. */

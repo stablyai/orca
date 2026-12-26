@@ -145,7 +145,7 @@ function joinRows(
   deps.rowMemo?.retainRepos(new Set(repos.map(worktreeRowMemoRepoKey)))
   const worktrees = projectResolvedWorktreeLineage(
     perRepoWorktrees.flat(),
-    store.getAllWorktreeLineage?.() ?? {}
+    store.getAllWorktreeLineage()
   )
   return { worktrees, unscannedRepoKeys, gitRunById, scannedRepoKeys }
 }

@@ -4,9 +4,16 @@ import {
   mobileMarkdownNestedBlocks,
   mobileMarkdownParagraphImages
 } from './mobile-markdown-image-placement'
-import type { Code, List, RootContent } from 'mdast'
-import { Fragment, type ReactNode } from 'react'
-import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
+import type { Code, Heading, List, RootContent } from 'mdast'
+import { Fragment, type ReactNode, type RefCallback } from 'react'
+import {
+  Pressable,
+  Text as NativeText,
+  View,
+  type HostInstance,
+  type StyleProp,
+  type TextStyle
+} from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
@@ -65,6 +72,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
+  /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
+  headingRef?: (node: Heading) => RefCallback<HostInstance>
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -241,7 +250,7 @@ function renderBlock(
       ]
       return (
         renderImageHeading(node.children, key, ctx, style) ?? (
-          <MarkdownText key={key} selectable style={style}>
+          <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
             {renderInline(node.children, ctx)}
           </MarkdownText>
         )

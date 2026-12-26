@@ -11,7 +11,7 @@ import {
 import {
   getLinkedItemDisplayName,
   getSmartNameSelection as getFolderSmartNameSelection
-} from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+} from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   getLinearIssueWorkspaceName,
@@ -22,7 +22,7 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type {
   JiraIssueSelectOptions,
   SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
 export function useIssueSourceActions(

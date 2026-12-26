@@ -19,7 +19,7 @@ import {
   invalidateGrokUpdateChecks
 } from '../agent-cli-update/grok-update-check'
 import { invalidateMiseTools, miseShimTarget } from '../agent-cli-update/agent-cli-mise-tool'
-import { initializeAntigravityAcp } from '../antigravity/antigravity-acp-runtime-probe'
+import { initializeAntigravityAcp } from '../antigravity/acp/antigravity-acp-runtime-probe'
 import { AgentModelCatalogProbeError } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import * as windowsTreeKill from '../pty/process-retirement/windows-process-tree-kill'
 import { terminateProviderProcessTree } from '../provider-process/provider-process-teardown'
@@ -32,9 +32,9 @@ import { wrapWorkerThreadChildAsPipedChildProcess } from '../worker-thread-child
 import type * as protocol from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import * as registry from '../pty/environment/windows-environment-path'
 import { installMainProcessLaunchers } from './main-process-launchers'
-import { captureLoginShellEnvironment as loginEnv } from './shell-environment/login-shell-environment'
-import * as shellPath from './shell-environment/hydrate-shell-path'
-import { createWindowsShellPathHydration } from './shell-environment/windows-shell-path-hydration'
+import { captureLoginShellEnvironment as loginEnv } from '../shell-environment/login-shell-environment'
+import * as shellPath from '../shell-environment/hydrate-shell-path'
+import { createWindowsShellPathHydration } from '../shell-environment/windows-shell-path-hydration'
 
 vi.mock('../worker-threads/worker-thread-spawn', () => ({ spawnWorkerThread: () => transport }))
 

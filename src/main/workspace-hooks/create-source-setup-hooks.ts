@@ -14,32 +14,13 @@ import {
   hasLocalWorktreeBaseRef,
   hasWorktreeBaseCommitRef
 } from '../git/worktrees/creation/worktree-base-ref-probe'
-import { resolveWorktreeCreateBase } from '../workspaces/creation/worktree-create-base'
-import type {
-  RemoteFetchResult,
-  RemoteTrackingBase
-} from '../runtime/repositories/runtime-remote-fetch-controller'
+import {
+  resolveLocalWorktreeCreateBase,
+  type RemoteTrackingBaseProbes
+} from '../workspaces/creation/local-worktree-create-base'
 
 // Leaves the 15 s hooks-check RPC room to fall back to the checkout read.
 const CREATE_SOURCE_READ_DEADLINE_MS = 8_000
-
-export type CreateSourceSetupHooksRuntime = {
-  resolveRemoteTrackingBase: (
-    repoPath: string,
-    baseBranch: string,
-    options?: LocalGitExecOptions
-  ) => Promise<RemoteTrackingBase | null>
-  hasRemoteTrackingRef: (
-    repoPath: string,
-    base: RemoteTrackingBase,
-    options?: LocalGitExecOptions
-  ) => Promise<boolean>
-  getOrStartRemoteTrackingBaseRefresh: (
-    repoPath: string,
-    base: RemoteTrackingBase,
-    options?: LocalGitExecOptions
-  ) => Promise<RemoteFetchResult>
-}
 
 class DeadlinePassed extends Error {}
 
@@ -50,7 +31,7 @@ class DeadlinePassed extends Error {}
 export async function readCreateSourceSetupHooks(args: {
   repo: Repo
   source: SetupHooksCreateSource
-  runtime: CreateSourceSetupHooksRuntime
+  runtime: RemoteTrackingBaseProbes
   gitOptions: LocalGitExecOptions
 }): Promise<{ hooks: OrcaHooks | null } | undefined> {
   if (isFolderRepo(args.repo)) {
@@ -97,28 +78,34 @@ async function resolveCreateSourceRef(
       return localRef
     }
   }
-  const baseBranch = await step(() =>
-    resolveWorktreeCreateBase({
+  // Ungated and never aborted: past the deadline create joins this same fetch.
+  const refreshBase: RemoteTrackingBaseProbes['getOrStartRemoteTrackingBaseRefresh'] = (
+    repoPath,
+    base
+  ) => runtime.getOrStartRemoteTrackingBaseRefresh(repoPath, base, args.gitOptions)
+  const chosenBase = await step(() =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: repo.path,
       requestedBaseBranch: source.baseBranch,
       repoWorktreeBaseRef: repo.worktreeBaseRef,
       resolveDefaultBaseRef: () => getDefaultBaseRefAsync(repo.path, gitOptions),
-      isBaseUsable: async (candidate) => {
-        const remoteBase = await runtime.resolveRemoteTrackingBase(repo.path, candidate, gitOptions)
-        if (remoteBase && (await runtime.hasRemoteTrackingRef(repo.path, remoteBase, gitOptions))) {
-          return true
-        }
-        return hasLocalWorktreeBaseRef(repo.path, candidate, gitOptions)
+      gitOptions,
+      probes: {
+        resolveRemoteTrackingBase: runtime.resolveRemoteTrackingBase.bind(runtime),
+        hasRemoteTrackingRef: runtime.hasRemoteTrackingRef.bind(runtime),
+        getOrStartRemoteTrackingBaseRefresh: refreshBase
       }
     })
   )
-  if (!baseBranch) {
+  if (!chosenBase) {
     return null
   }
+  const { baseBranch, refreshResult } = chosenBase
   // Refresh exactly when create would, sharing its in-flight fetch and freshness.
   const remoteBase = await step(() =>
     runtime.resolveRemoteTrackingBase(repo.path, baseBranch, gitOptions)
   )
-  if (remoteBase) {
+  if (remoteBase && !refreshResult) {
     const [hasRemoteRef, hasLocalRef] = await step(() =>
       Promise.all([
         runtime.hasRemoteTrackingRef(repo.path, remoteBase, gitOptions),
@@ -126,10 +113,7 @@ async function resolveCreateSourceRef(
       ])
     )
     if (hasRemoteRef || !hasLocalRef) {
-      // Ungated and never aborted: past the deadline create joins this same fetch.
-      await step(() =>
-        runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, remoteBase, args.gitOptions)
-      )
+      await step(() => refreshBase(repo.path, remoteBase))
     }
   }
   const qualified = await step(() =>

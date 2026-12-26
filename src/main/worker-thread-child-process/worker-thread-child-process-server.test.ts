@@ -82,7 +82,7 @@ afterEach(() => {
 const readRegistryHives = vi.hoisted(() => vi.fn())
 const selectWindowsShell = vi.hoisted(() => vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' })))
 vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives }))
-vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({ selectWindowsShell }))
+vi.mock('../shell-environment/windows-shell-path-hydration', () => ({ selectWindowsShell }))
 
 it('filters mixed worker treeRoots at dequeue and rejects when no target survives', () => {
   expect(

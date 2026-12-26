@@ -22,30 +22,23 @@ import {
 } from './shared-mcp-http-answers'
 import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type SharedMcpRuntimeModules = {
   isInitializeRequest: typeof IsInitializeRequestFn
   SharedMcpProcess: typeof SharedMcpProcess
   SharedMcpStartFailed: typeof SharedMcpStartFailed
 }
-let runtimeModulesLoader: Promise<SharedMcpRuntimeModules> | null = null
 
-function loadSharedMcpRuntimeModules(): Promise<SharedMcpRuntimeModules> {
-  runtimeModulesLoader ??= Promise.all([
-    import('@modelcontextprotocol/sdk/types.js'),
-    import('./shared-mcp-process')
-  ])
-    .then(([{ isInitializeRequest }, { SharedMcpProcess, SharedMcpStartFailed }]) => ({
+const loadSharedMcpRuntimeModules = memoizeSuccessfulLoad((): Promise<SharedMcpRuntimeModules> =>
+  Promise.all([import('@modelcontextprotocol/sdk/types.js'), import('./shared-mcp-process')]).then(
+    ([{ isInitializeRequest }, { SharedMcpProcess, SharedMcpStartFailed }]) => ({
       isInitializeRequest,
       SharedMcpProcess,
       SharedMcpStartFailed
-    }))
-    .catch((error: unknown) => {
-      runtimeModulesLoader = null
-      throw error
     })
-  return runtimeModulesLoader
-}
+  )
+)
 
 /** A start that failed is answered as failed for this long, so agents retrying can't spawn in a loop. */
 const FAILED_START_MS = 10_000

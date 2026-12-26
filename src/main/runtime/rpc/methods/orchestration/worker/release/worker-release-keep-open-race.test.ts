@@ -56,7 +56,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     hasRevisions() ? Number(revisionRows(id)[0]?.attempt ?? 0) : null
   const statusNotices = (dispatchId: string) =>
     vi
-      .mocked(fixture.runtime.notifyMessageArrived)
+      .mocked(fixture.runtime.parts.mail.notifyMessageArrived)
       .mock.calls.filter(
         ([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status'
       ).length
@@ -74,8 +74,8 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     fixture = createWorkerReleaseFixture()
     db = fixture.db
     const { runtime, call } = fixture
-    const original = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()!
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    const original = vi.mocked(runtime.parts.records.getTerminalPaneKey).getMockImplementation()!
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_dev' ? devPaneKey : original(handle)
     )
     const { dispatchId } = await (ingress === 'kept_by_older_build'
@@ -127,7 +127,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     const proving = vi.fn(() => listing.promise)
     fixture.loseWorkerTerminal(proving)
     fixture.goneAfterSettle()
-    vi.mocked(runtime.closeTerminal).mockClear()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockClear()
     unsubscribe = db.crewChanges.subscribe((facets) => crewNotices.push(facets))
     return {
       dispatchId,
@@ -185,7 +185,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         archive: archiveOf(dispatchId) ?? null,
         bindings: bindingsOf(worker.origin)
       }).toEqual(kept)
-      expect(vi.mocked(runtime.closeTerminal)).not.toHaveBeenCalled()
+      expect(vi.mocked(runtime.parts.tabClose.closeTerminal)).not.toHaveBeenCalled()
       expect(statusNotices(dispatchId)).toBe(statusBefore)
       expect(crewNotices).toEqual([])
       expect(worker.admittedRevision).toBe(ingress === 'kept_by_older_build' ? 0 : 1)
@@ -209,7 +209,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         ownership_state: 'released',
         release_state: 'released'
       })
-      expect(vi.mocked(runtime.closeTerminal)).toHaveBeenCalledWith('term_dev')
+      expect(vi.mocked(runtime.parts.tabClose.closeTerminal)).toHaveBeenCalledWith('term_dev')
       expect(statusNotices(dispatchId)).toBe(statusBefore + 1)
       expect(crewNotices.some((facets) => facets.has('topology'))).toBe(true)
       await expect(
