@@ -12,7 +12,7 @@ export type LaunchEvidence =
   | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
   | {
       readonly kind: 'gone'
-      /** After PTY exit no new command can inherit this process's token. */
+      /** Only a launch held until PTY exit can still receive its own late reports. */
       readonly ptyExited?: true
       readonly incarnationId: PtyIncarnationId | null
     }
@@ -87,17 +87,13 @@ export function conversationLaunchStatement(
     paneSleep?: AgentStatusIpcPayload['paneSleep']
   }
 ): SleepingAgentLaunchConfig | null | undefined {
-  if (report.paneSleep) {
-    return undefined
-  }
   const evidence = pty?.launchEvidence
   if (evidence?.kind !== 'held') {
     return evidence?.kind === 'gone' && evidence.ptyExited
       ? undefined
       : launchStatement(pty, report.agentType)
   }
-  const named = report.launchToken?.trim()
-  if (!named || named !== evidence.token) {
+  if (report.paneSleep || report.launchToken?.trim() !== evidence.token) {
     return undefined
   }
   return heldLaunchConfig(
@@ -140,8 +136,10 @@ export function retireLaunch(
 ): void {
   const ended = pty.launchEvidence
   const exited =
-    ptyExited ||
-    (ended?.kind === 'gone' && ended.incarnationId === incarnationId && ended.ptyExited)
+    ended &&
+    ended.kind !== 'unknown' &&
+    ended.incarnationId === incarnationId &&
+    (ended.kind === 'held' ? ptyExited : ended.ptyExited)
   pty.launchEvidence = {
     kind: 'gone',
     incarnationId,

@@ -145,20 +145,42 @@ function readPushedLaunchStatement(value: unknown): SleepingAgentLaunchConfig | 
 
 it.each([
   {
-    name: 'a silent second launch',
+    name: 'command finish before repeated physical exit',
     launchToken: 'A',
     seedPty: (pty: PtyLaunchFacts) =>
-      recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+      recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass }),
+    retire: (pty: PtyLaunchFacts) => {
+      retireLaunch(pty)
+      retireLaunch(pty, 'i2', true)
+      retireLaunch(pty, 'i2', true)
+    },
+    expectKept: false
   },
   {
-    name: 'a hydrated row without a token after an update',
+    name: 'unknown launch before repeated physical exit',
+    launchToken: 'A',
+    seedPty: (pty: PtyLaunchFacts) =>
+      recordReattachedLaunch(pty, 'i2', { launchToken: 'A', launchConfig: settingsA }),
+    retire: (pty: PtyLaunchFacts) => {
+      retireLaunch(pty, 'i2', true)
+      retireLaunch(pty, 'i2', true)
+    },
+    expectKept: false
+  },
+  {
+    name: 'held launch directly to repeated physical exit',
     launchToken: undefined,
     seedPty: (pty: PtyLaunchFacts) =>
-      holdLaunch(pty, 'i2', { agent: 'claude', token: 'A', config: settingsA })
+      holdLaunch(pty, 'i2', { agent: 'claude', token: 'A', config: settingsA }),
+    retire: (pty: PtyLaunchFacts) => {
+      retireLaunch(pty, 'i2', true)
+      retireLaunch(pty, 'i2', true)
+    },
+    expectKept: true
   }
 ])(
-  'status push after launch retirement during sleep keeps saved settings for $name',
-  async ({ launchToken, seedPty }) => {
+  'sleep window push and commit keep saved settings only for a held physical exit ($name)',
+  async ({ launchToken, seedPty, retire, expectKept }) => {
     const pty: PtyLaunchFacts = { incarnationId: 'i2' }
     seedPty(pty)
     const server = new AgentHookServer()
@@ -194,7 +216,7 @@ it.each([
         checkAgentPresence: null,
         capturedAt: 9
       })
-      retireLaunch(pty)
+      retire(pty)
       server.setListener((emitted) => {
         settled = emitted
       })
@@ -231,9 +253,19 @@ it.each([
           }
         : session
     const next = applyWorktreeSleepResumeRecords(afterPush, capture, ['p'])
-    expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
-    expect(afterPush.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
-    expect(push?.statusEvent.launchConfig).toBeUndefined()
+    const expected = expectKept ? settingsA : undefined
+    expect(push?.statusEvent.launchConfig).toBe(expectKept ? undefined : null)
+    expect(afterPush.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(expected)
+    expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(expected)
+
+    const withoutPrior: WorkspaceSessionState = {
+      ...session,
+      sleepingAgentSessionsByPaneKey: {}
+    }
+    const committedWithoutPrior = applyWorktreeSleepResumeRecords(withoutPrior, capture, ['p'])
+    expect(
+      committedWithoutPrior?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig
+    ).toBeUndefined()
   }
 )
 
@@ -381,11 +413,12 @@ it('a live report after sleep and wake drops the sleep mark and is judged as liv
       },
       null
     )
-    retireLaunch(pty)
     expect(server.settleTerminalPaneSleep(paneKey, 'p', 'i2')).toBe(true)
     const sleptRow = server.getStatusSnapshotForPane(paneKey)[0]
     expect(sleptRow?.paneSleep).toBeDefined()
     expect(conversationLaunchStatement(pty, sleptRow ?? {})).toBeUndefined()
+    retireLaunch(pty)
+    expect(conversationLaunchStatement(pty, sleptRow ?? {})).toBeNull()
 
     server.retireSleepingPaneOnSpawn(paneKey, { agentType: 'claude', providerSession: sessionA })
     server.ingestRemote(
@@ -425,32 +458,44 @@ it('drops old settings on a retired reattach even when sleep has only a saved ro
   expect(record?.launchConfig).toBeUndefined()
 })
 
-it('ended launch answers none for an agent typed after it or a launchless terminal, and unknown for sleep rows', () => {
-  const launched: PtyLaunchFacts = { incarnationId: 'i2' }
-  recordFreshLaunch(launched, { agent: 'claude', token: 'B', config: bypass })
-  retireLaunch(launched)
+it('sleep rows inherit only for a held launch or its direct physical exit', () => {
+  const held: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(held, { agent: 'claude', token: 'B', config: bypass })
   expect(
-    conversationLaunchStatement(launched, { agentType: 'claude', launchToken: 'B' })
-  ).toBeNull()
-  expect(conversationLaunchStatement(launched, { agentType: 'claude' })).toBeNull()
-  expect(
-    conversationLaunchStatement(launched, { agentType: 'claude', launchToken: '   ' })
-  ).toBeNull()
-  expect(
-    conversationLaunchStatement(launched, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
+    conversationLaunchStatement(held, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
   ).toBeUndefined()
+  retireLaunch(held, 'i2', true)
+  retireLaunch(held, 'i2', true)
   expect(
-    conversationLaunchStatement(launched, { agentType: 'claude', launchToken: 'A' })
-  ).toBeNull()
+    conversationLaunchStatement(held, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
+  ).toBeUndefined()
+
+  const ended: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(ended, { agent: 'claude', token: 'B', config: bypass })
+  retireLaunch(ended)
+  retireLaunch(ended, 'i2', true)
+  retireLaunch(ended, 'i2', true)
 
   const plain: PtyLaunchFacts = { incarnationId: 'i1' }
   recordFreshLaunch(plain)
-  expect(conversationLaunchStatement(plain, { agentType: 'claude' })).toBeNull()
-  expect(conversationLaunchStatement(plain, { agentType: 'claude', launchToken: '' })).toBeNull()
-  expect(
-    conversationLaunchStatement(plain, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
-  ).toBeUndefined()
-  expect(conversationLaunchStatement(plain, { agentType: 'claude', launchToken: 'A' })).toBeNull()
+  retireLaunch(plain, 'i1', true)
+
+  const unknown: PtyLaunchFacts = { incarnationId: 'i1' }
+  recordReattachedLaunch(unknown, 'i1', { launchToken: 'A', launchConfig: settingsA })
+  retireLaunch(unknown, 'i1', true)
+  retireLaunch(unknown, 'i1', true)
+
+  for (const pty of [ended, plain, unknown]) {
+    for (const report of [
+      { agentType: 'claude', launchToken: 'B' },
+      { agentType: 'claude', launchToken: 'A' },
+      { agentType: 'claude' },
+      { agentType: 'claude', launchToken: '   ' },
+      { agentType: 'claude', paneSleep: { ptyId: 'p' } }
+    ]) {
+      expect(conversationLaunchStatement(pty, report)).toBeNull()
+    }
+  }
 })
 
 it('keeps saved settings on live, sleep, and quit after a restarted pane first report and terminal title restatement', async () => {
@@ -556,56 +601,6 @@ it('keeps saved settings on live, sleep, and quit after a restarted pane first r
       expect(quit[0]?.launchConfig).toEqual(bypass)
     }
   }
-})
-
-it('keeps A settings through sleep when a second launch clears A saved record between capture and apply', async () => {
-  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
-  recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
-  const capture = await captureWorktreeSleepResumeRecords({
-    worktreeId: 'wt-a',
-    paneKeysByPtyId: new Map([['p', [paneKey]]]),
-    launchByPtyId: new Map([['p', pty]]),
-    readRowsForPane: () => [rowA],
-    previousStatusOf: () => rowA,
-    readSavedRecord: async () => savedA,
-    checkAgentPresence: null,
-    capturedAt: 9
-  })
-
-  // B starts in the same terminal and emits a sessionless boundary status while the PTY is stopping.
-  const clearStatus = resumeStatusFromHookRow(
-    {
-      paneKey,
-      worktreeId: 'wt-a',
-      agentType: 'claude',
-      state: 'done',
-      prompt: '',
-      connectionId: null,
-      receivedAt: 10,
-      stateStartedAt: 10,
-      sessionBoundary: true,
-      launchToken: 'B'
-    },
-    undefined
-  )
-  if (!clearStatus) {
-    throw new Error('Expected boundary status')
-  }
-  const clearCommand = hookStatusResumeCommand({
-    status: clearStatus,
-    session,
-    worktreeId: 'wt-a',
-    launchConfigOf: (report) => conversationLaunchStatement(pty, report)
-  })
-  expect(clearCommand?.type).toBe('wake')
-  const { [paneKey]: _cleared, ...remaining } = session.sleepingAgentSessionsByPaneKey ?? {}
-  const afterClear: WorkspaceSessionState = {
-    ...session,
-    sleepingAgentSessionsByPaneKey: remaining
-  }
-
-  const next = applyWorktreeSleepResumeRecords(afterClear, capture, ['p'])
-  expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
 })
 
 it('keeps settings written during sleep when a finished report retains the old clocks', async () => {
