@@ -18,7 +18,7 @@ import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
 } from '../sessions/antigravity-session-store'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'

@@ -1,6 +1,6 @@
 // Per-response token usage some agents report only live, on their chat stream (Grok's
 // response_completed), kept in memory so a run or a worker's Dispatch can sum its window.
-import type { AgentSessionContextUsed } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionContextUsed } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 
 export type ChatResponseUsage = {
   /** Uncached input. */

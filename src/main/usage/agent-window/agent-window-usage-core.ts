@@ -1,5 +1,5 @@
-import type { AutomationUsageInput } from '../../../shared/backend/backend-service-contract'
-import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { readChatRecords } from './chat-records'
 
 /** Every provider session id the chat has had, oldest first, when it runs that provider. */
