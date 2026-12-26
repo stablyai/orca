@@ -5,6 +5,16 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'appearance.toggleTheme',
+    title: 'Toggle light/dark theme',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'theme', 'appearance', 'light', 'dark', 'mode'],
+    // Why: ship unbound; every chord considered clashes with an app, terminal, editor or OS use on some platform.
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords'
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',
