@@ -33,6 +33,16 @@ function withPortableCodePoints(query: string): string {
   )
 }
 
+// Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
+const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
+// (?s) only exists to let . match a line break.
+const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
+
+function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
+  pattern.lastIndex = index
+  return pattern.exec(text)?.[0]
+}
+
 /** `query` rewritten for rg --multiline, or null when it names no line break to match. */
 function multilineRegex(query: string): string | null {
   let pattern = ''
@@ -41,8 +51,9 @@ function multilineRegex(query: string): string | null {
   let negatedClass = false
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
-    const token = ch === '\\' ? query.slice(index, index + 2) : ch
-    const isLineBreak = token === '\\n'
+    const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
+    const token = lineFeed ?? (ch === '\\' ? query.slice(index, index + 2) : ch)
+    const isLineBreak = lineFeed !== undefined
     index += token.length - 1
     if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
@@ -54,6 +65,9 @@ function multilineRegex(query: string): string | null {
       namesLineBreak = true
       pattern += '(?:\\r?\\n)'
     } else {
+      // \R already matches CRLF, and only PCRE2 has it.
+      namesLineBreak ||=
+        token === '\\R' || matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined
       if (token === '[') {
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.

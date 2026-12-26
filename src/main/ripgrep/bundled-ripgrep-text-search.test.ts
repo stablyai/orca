@@ -78,6 +78,12 @@ it('matches across line breaks and places each match on its own line', async () 
     ],
     ['win.txt', [[1, 5, 2]]]
   ])
+  for (const lineBreak of ['\\x0A', '\\x{a}', '\\u000a', '\\cJ', '\\012', '\\N{U+000A}', '\\R']) {
+    expect(await matchesByFile(`a = 1;${lineBreak}b`, 'win.txt')).toEqual([
+      ['win.txt', [[1, 1, 6]]]
+    ])
+  }
+  expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   // A negated class names no line break, and \\\\n is a backslash and an n.
   expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
   expect(await matchesByFile('\\\\n')).toEqual([])
