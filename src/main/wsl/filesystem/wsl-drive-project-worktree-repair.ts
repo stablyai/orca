@@ -100,6 +100,19 @@ export async function checkWslAuthoredWorktreeRecords(
   return { reachable, blocked }
 }
 
+/** Parts the records inside the distro, which have no drive path, from those that stop a Repair. */
+export function withoutDistroWorktrees(records: readonly WslWorktreeRepairBlockedRecord[]): {
+  blocked: WslWorktreeRepairBlockedRecord[]
+  skipped: string[]
+} {
+  const isInDistro = ({ path }: WslWorktreeRepairBlockedRecord): boolean =>
+    path.startsWith('/') && toWindowsWslDrivePath(path) === null
+  return {
+    blocked: records.filter((record) => !isInDistro(record)),
+    skipped: records.filter(isInDistro).map(({ path }) => path)
+  }
+}
+
 export async function repairWslDriveProjectWorktrees(
   deps: WslDriveProjectRepairDeps,
   request: { projectId: string; repoId: string }
@@ -118,13 +131,16 @@ export async function repairWslDriveProjectWorktrees(
     repo.path,
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
   )
-  const { reachable, blocked } = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  const checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  const { reachable } = checked
+  const { blocked, skipped } = withoutDistroWorktrees(checked.blocked)
+  const left = skipped.length > 0 ? { skipped } : {}
   const paths = reachable.map((record) => record.drivePath)
   if (blocked.length > 0) {
     return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
   }
   if (paths.length === 0) {
-    return { outcome: 'repaired', repaired: 0 }
+    return { outcome: 'repaired', repaired: 0, ...left }
   }
   const tooOld = gitTooOldForWorktreeRepair(
     await deps.runWindowsGit(['--version'], repo.path).catch(() => '')
@@ -138,8 +154,9 @@ export async function repairWslDriveProjectWorktrees(
     return { outcome: 'failed', detail: 'git-worktree-repair-failed' }
   }
   // Trust the records, not the exit code: an older Git may exit 0 without fixing a link.
-  if ((await wslRecords(deps, commonDir)).length > 0) {
+  const remaining = await wslRecords(deps, commonDir)
+  if (remaining.some(({ link }) => !skipped.includes(link.replace(/\/\.git$/, '')))) {
     return { outcome: 'failed', detail: 'links-unchanged' }
   }
-  return { outcome: 'repaired', repaired: paths.length }
+  return { outcome: 'repaired', repaired: paths.length, ...left }
 }

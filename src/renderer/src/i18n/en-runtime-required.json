@@ -4402,6 +4402,8 @@
   },
   "wslDriveWorktreeMove": {
     "card": {
+      "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
       "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
       "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
       "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them."

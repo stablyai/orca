@@ -9,7 +9,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
-import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
   isWslMappedDriveLastKnownInWsl,
@@ -30,6 +30,7 @@ import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-veri
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
+import { planDistroMoveDriveLinks } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
 import { distroWorktreeMovePlanDeps, startProjectDistro } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
@@ -46,7 +47,7 @@ export function registerWslDriveProjectHandlers(
   }
   registerWslDriveUncConversionHandlers(store, runtime, ipc)
   registerWindowsTargetHandlers(store, runtime, ipc)
-  registerDistroWorktreeMoveHandler(store, runtime, ipc, () => gatedDeps(store, 'windows-git'))
+  registerDistroWorktreeMoveHandler(store, runtime, ipc, () => moveDeps(store))
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(
@@ -84,12 +85,12 @@ function registerWindowsTargetHandlers(
   ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
-    const deps = gatedDeps(store, 'windows-git')
+    const deps = moveDeps(store)
     if ('startDistro' in request && request.startDistro === true) {
       await startProjectDistro(deps, projectId)
     }
     // The way out of an offline folder may read it, as a move to a WSL host does.
-    return runAsWslBridgeMove(() =>
+    const plan = await runAsWslBridgeMove(() =>
       planDistroWorktreeMoves(
         {
           ...distroWorktreeMovePlanDeps(store, deps),
@@ -106,6 +107,12 @@ function registerWindowsTargetHandlers(
         projectId
       )
     )
+    if (plan.outcome !== 'checked' || plan.worktrees.length === 0) {
+      return plan
+    }
+    const moving = new Set(plan.worktrees.map(({ path }) => path))
+    const { paths, blocked } = await planDistroMoveDriveLinks(deps, projectId, moving)
+    return paths.length > 0 || blocked.length > 0 ? { ...plan, onDrive: { paths, blocked } } : plan
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
@@ -167,11 +174,17 @@ function readTarget(value: unknown): WslDriveProjectTarget {
 }
 
 function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProjectDeps {
-  if (process.platform !== 'win32') {
-    throw new Error('wsl_drive_project_unavailable')
-  }
   // Windows Git under WSL agents is a WSL-hosts feature; leaving WSL for Windows needs no host.
-  if (target === 'windows-git' && !wslHostsOptedIn(store.getSettings())) {
+  return projectDeps(store, target === 'windows' || wslHostsOptedIn(store.getSettings()))
+}
+
+/** Moving workspaces to Windows needs no host either, but a remote stop still holds it. */
+function moveDeps(store: Store): WslDriveProjectDeps {
+  return projectDeps(store, wslHostsAcceptNewWork())
+}
+
+function projectDeps(store: Store, isAllowed: boolean): WslDriveProjectDeps {
+  if (process.platform !== 'win32' || !isAllowed) {
     throw new Error('wsl_drive_project_unavailable')
   }
   return {

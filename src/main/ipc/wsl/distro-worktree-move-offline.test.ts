@@ -4,6 +4,7 @@ import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-wor
 const FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\me\\one'
 const restart = vi.hoisted(() => vi.fn())
 const wake = vi.hoisted(() => vi.fn())
+const remote = vi.hoisted(() => ({ isStopped: false }))
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/unused' },
@@ -12,7 +13,10 @@ vi.mock('electron', () => ({
 vi.mock('../../orca-profiles/profile-index-store', () => ({
   getOrcaProfileListState: () => ({ activeProfileId: 'default' })
 }))
-vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({ wslHostsOptedIn: () => true }))
+vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
+  wslHostsAcceptNewWork: () => !remote.isStopped,
+  wslHostsOptedIn: () => false
+}))
 vi.mock('./wsl-drive-unc-conversion-handlers', () => ({
   registerWslDriveUncConversionHandlers: () => {}
 }))
@@ -68,6 +72,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   wake.mockReset()
+  restart.mockReset()
+  remote.isStopped = false
   resetWslBridgeOfflineForTests()
   Object.defineProperty(process, 'platform', { value: platform })
 })
@@ -110,4 +116,24 @@ it('starts the distro only for a click on Start, never for a check of its own', 
 
   await check({ startDistro: true })
   expect(wake.mock.calls).toEqual([['\\\\wsl.localhost\\Ubuntu\\', { wake: true }]])
+})
+
+it('refuses the check, Start and the move under a remote stop', async () => {
+  remote.isStopped = true
+  const handle = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before anything else is read.
+  const store = { getSettings: () => ({}), getProjects: () => [{ id: 'p' }] } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before the runtime is used.
+  registerWslDriveProjectHandlers(store, {} as never, { handle })
+  const call = async (name: string, args: object) =>
+    handle.mock.calls.find(([channel]) => channel === name)?.[1]({}, { projectId: 'p', ...args })
+  const refused = 'wsl_drive_project_unavailable'
+
+  await expect(call('wslDriveProject:checkWorktreeMoves', {})).rejects.toThrow(refused)
+  await expect(call('wslDriveProject:checkWorktreeMoves', { startDistro: true })).rejects.toThrow(
+    refused
+  )
+  await expect(call('wslDriveProject:moveWorktrees', { worktrees: [] })).rejects.toThrow(refused)
+  expect(wake).not.toHaveBeenCalled()
+  expect(restart).not.toHaveBeenCalled()
 })

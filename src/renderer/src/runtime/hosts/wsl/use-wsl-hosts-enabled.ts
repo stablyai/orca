@@ -45,6 +45,12 @@ export function useWslHostsPaused(): boolean {
   return paused && wslHostsAvailable()
 }
 
+/** A remote stop holds moves out of WSL too, also where it keeps the WSL-host APIs away. */
+export function useWslHostsMovesPaused(): boolean {
+  const paused = useAppStoreKey('wslHostsNewWorkPaused')
+  return paused || !wslHostsAvailable()
+}
+
 export function openWslHostsSetting(): void {
   const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
   openSettingsPage()
