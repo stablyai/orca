@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { toast } from 'sonner'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'

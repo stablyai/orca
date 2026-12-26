@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepoUpdate } from './repo-state'
 
 /** An older host drops fields it doesn't know and still answers with its row, which would read as saved. */

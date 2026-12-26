@@ -19,6 +19,7 @@ import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-clean
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
 const tempDirs: string[] = []
 const openDbs: { close: () => void }[] = []
@@ -167,6 +168,10 @@ export async function runCleanupScenario(args: {
   isActive?: () => boolean
   /** The bot's worker ran as this chat, released at this time. */
   releasedChat?: { sessionId: string; releasedAt: number }
+  /** Goes through a whole run started this way; the clock must read `NOW`. */
+  trigger?: 'hourly' | 'run-now'
+  /** Such a run uses these rules instead of the defaults. */
+  rules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
   /** Rows with no terminal, such as an open chat's. */
   agents?: RuntimeWorktreePsSummary['agents']
   /** A resume saved for an agent whose row and terminal a reboot dropped. */
@@ -196,7 +201,7 @@ export async function runCleanupScenario(args: {
     isPinned: false,
     isArchived: false,
     isActive: false,
-    createdAt: OLD_ACTIVITY - 60_000,
+    createdAt: (args.lastActivityAt ?? OLD_ACTIVITY) - 60_000,
     lastActivityAt: args.lastActivityAt ?? OLD_ACTIVITY,
     unverifiableTerminalCount: 0,
     agents: []
@@ -205,6 +210,7 @@ export async function runCleanupScenario(args: {
   const store = partialRuntimeStore({
     getProjects: () => [],
     getRepos: () => [repo],
+    ...(args.rules ? { getSettings: () => ({ workspaceCleanupPolicy: args.rules }) } : {}),
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
       ...getDefaultWorkspaceSession(),
@@ -241,23 +247,26 @@ export async function runCleanupScenario(args: {
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
   let ptysStopped = false
+  const getWorktreePs = async () => ({
+    truncated: false,
+    worktrees: [
+      {
+        ...summary,
+        isActive: args.isActive?.() ?? false,
+        agents: [
+          ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
+          ...(args.agents ?? [])
+        ]
+      }
+    ]
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
-    getWorktreePs: () =>
-      Promise.resolve({
-        truncated: false,
-        worktrees: [
-          {
-            ...summary,
-            isActive: args.isActive?.() ?? false,
-            agents: [
-              ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
-              ...(args.agents ?? [])
-            ]
-          }
-        ]
-      }),
+    parts: { overview: { getWorktreePs } },
     getExistingOrchestrationDb: () => db,
+    onClientEvent: () => () => {},
+    listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
+    notifyWorkspaceCleanupRunFinished: () => {},
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
     listTerminals: () =>
@@ -284,6 +293,18 @@ export async function runCleanupScenario(args: {
     }
   } as unknown as OrcaRuntimeService
 
+  if (args.trigger) {
+    const historyDirectory = mkdtempSync(join(tmpdir(), 'orca-cleanup-history-'))
+    tempDirs.push(historyDirectory)
+    const runner = new WorkspaceCleanupRunner({ runtime, store, historyDirectory })
+    runner.start()
+    try {
+      const run = await runner['execute'](args.trigger)
+      return { repo, worktreePath, prHead, capturedOptions, ptysStopped, outcome: run.rows[0]! }
+    } finally {
+      runner.stop()
+    }
+  }
   const [workspace] = await collectWorkspaceCleanupWorkspaces({
     store,
     runtime,

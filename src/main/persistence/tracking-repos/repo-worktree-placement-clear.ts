@@ -1,4 +1,4 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 /** "Use global" removes the project's own value, so it follows the host's setting again. */
 export function clearInheritedWorktreePlacement(

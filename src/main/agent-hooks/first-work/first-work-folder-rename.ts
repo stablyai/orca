@@ -1,5 +1,5 @@
 import type { Repo } from '../../../shared/repository/repo-types'
-import { repoNestsWorkspaces } from '../../../shared/worktree/paths/repo-nest-workspaces'
+import { repoNestsWorkspaces } from '#shared/worktree/paths/repo-nest-workspaces'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoIdFromWorktreeId,
