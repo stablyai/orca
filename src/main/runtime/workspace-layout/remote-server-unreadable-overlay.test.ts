@@ -45,6 +45,7 @@ vi.mock('../../../shared/file-write/windows-retry-file-operations', async (origi
 })
 
 const WS = 'repo::/ws'
+const openWindows = ['main', 'second']
 const file = (dirtyDraftContent: string): PersistedOpenFile => ({
   filePath: '/ws/a.txt',
   relativePath: 'a.txt',
@@ -62,7 +63,7 @@ let overlay: RemoteServerDesktopOverlayStore
 
 async function launch(): Promise<void> {
   overlay = new RemoteServerDesktopOverlayStore()
-  overlay.initialize(directory, { getLiveWindowKeys: () => ['main', 'second'] })
+  overlay.initialize(directory, { getLiveWindowKeys: () => openWindows })
   await overlay.ready()
 }
 const texts = (environmentId: string): (string | undefined)[] =>
@@ -154,7 +155,7 @@ it.each([
   before.forEach((text) => overlay.applyPatch('paired', 'main', draftsSet(text)))
   makeReadable()
   await vi.waitFor(move)
-  overlay.applyPatch('paired', windowKey, draftsSet('typed on'), () => true)
+  overlay.applyPatch('paired', windowKey, draftsSet('typed on'), (key) => openWindows.includes(key))
   overlay.dispose()
 
   await launch()
