@@ -12,7 +12,7 @@ import {
 } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'
@@ -42,6 +42,8 @@ import {
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && relayChannel.providerRelayChannelBound(client)) {
@@ -84,7 +86,7 @@ export async function verifyRestartRelay(
     if (
       error instanceof DaemonHelloTimeoutError ||
       probes.isIdleCleanupDisconnectError(error) ||
-      procInspect.hasErrorCode(error, 'ETIMEDOUT') ||
+      hasErrorCode(error, 'ETIMEDOUT') ||
       (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
     ) {
       const current = currentRestartRelay()
@@ -150,7 +152,7 @@ export async function cleanupCurrentProtocolRelayDaemon(
       }
     }
   ).catch((error: unknown) => {
-    const msg = error instanceof Error ? error.message : String(error)
+    const msg = errorMessage(error)
     probes.safeCallback(() =>
       console.warn(`[daemon] Provider-relay daemon cleanup failed during restart: ${msg}`)
     )
@@ -229,9 +231,7 @@ export async function recoverRetiredJobsForRestart(
   isCanceled: () => boolean
 ): Promise<void> {
   await recoverRetiredMacDaemonOwner(runtimeDir, { owner, isCanceled }).catch((error: unknown) => {
-    console.warn(
-      `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
-    )
+    console.warn(`[daemon] Retired macOS terminal service recovery failed: ${errorMessage(error)}`)
   })
 }
 

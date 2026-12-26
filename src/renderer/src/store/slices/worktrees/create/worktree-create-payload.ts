@@ -25,7 +25,12 @@ import type {
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
 
-/** Trailing bag for `createWorktree` args that outgrew its positional list. */
+export type ActiveWorkspaceSelection = {
+  activeWorkspaceKey: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+}
+
+/** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
@@ -54,6 +59,8 @@ export type CreateWorktreeCallOptions = {
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
   /** Parent picked in the composer. Sets sidebar nesting only; ignored if it no longer exists. */
   parentWorktreeId?: string
+  /** Active workspace at submit, for the implicit folder parent; absent reads the live one. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   /** Saved with the workspace, so a task id in it nests the workspace at creation. */
   note?: string
   provisionedRoot?: {
@@ -63,6 +70,36 @@ export type CreateWorktreeCallOptions = {
     expectedRefHead?: string
   }
 }
+
+/** What a `createWorktree` caller chooses; `creationId` ties backend progress to a pending creation. */
+export type CreateWorktreeCall = Pick<
+  CreateWorktreeArgs,
+  | 'repoId'
+  | 'name'
+  | 'baseBranch'
+  | 'setupDecision'
+  | 'sparseCheckout'
+  | 'telemetrySource'
+  | 'displayName'
+  | 'linkedIssue'
+  | 'linkedPR'
+  | 'pushTarget'
+  | 'createdWithAgent'
+  | 'linkedLinearIssue'
+  | 'branchNameOverride'
+  | 'workspaceStatus'
+  | 'linkedGitLabMR'
+  | 'linkedGitLabIssue'
+  | 'startup'
+  | 'pendingFirstAgentMessageRename'
+  | 'creationId'
+  | 'linkedLinearIssueWorkspaceId'
+  | 'linkedLinearIssueOrganizationUrlKey'
+  | 'linkedBitbucketPR'
+  | 'linkedAzureDevOpsPR'
+  | 'linkedGiteaPR'
+  | 'compareBaseRef'
+> & { options?: CreateWorktreeCallOptions }
 
 export type HostAgentLaunch = {
   agent: TuiAgent

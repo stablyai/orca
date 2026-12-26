@@ -123,7 +123,11 @@ export function MobileNativeChatCard(props: MobileNativeChatCardProps): React.JS
     }
   }, [why, setOpen])
   const face =
-    settled != null && settled !== false ? 'settled' : later && !open ? 'later' : ('card' as const)
+    settled != null && settled !== false
+      ? 'settled'
+      : later && later.folds !== false && !open
+        ? 'later'
+        : ('card' as const)
   const cards = useContext(MobileNativeChatDisclosureContext)?.cards
   const newest = useMobileNativeChatNewestCard(
     cards,
@@ -334,8 +338,7 @@ export function MobileNativeChatCardActions({
     return null
   }
   const stacks =
-    actions.length > 2 ||
-    (actions.length === 2 && actions.some(({ label }) => label.length * fontScale > SHARED_LABEL))
+    actions.length !== 2 || actions.some(({ label }) => label.length * fontScale > SHARED_LABEL)
   const buttons = actions.map((action, index) => (
     <MobileNativeChatCardButton
       key={action.label}

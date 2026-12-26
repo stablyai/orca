@@ -18,6 +18,7 @@ import { nameBasedLoadContext } from '../../../shared/workspace-layout/persisten
 import type { DesktopLayoutView } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { keepStoredUnsavedText } from './window-view-protected-entry-merge'
 
 type GroupView = DesktopLayoutView['groups'][string][string]
 type PaneView = DesktopLayoutView['panes'][string]
@@ -178,7 +179,12 @@ export function preserveUnhydratedWorkspaceViews(
     }
     const groups = mergePerWs(next.groups, view.groups, key, mergeGroupView)
     const lastFocusedAt = mergePerWs(next.lastFocusedAt, view.lastFocusedAt, key)
-    const editorDrafts = mergePerWs(next.editorDrafts, view.editorDrafts, key)
+    const editorDrafts = mergePerWs(
+      next.editorDrafts,
+      view.editorDrafts,
+      key,
+      keepStoredUnsavedText
+    )
     const tabLabels = mergePerWs(next.tabLabels, facts.tabLabels, key)
     const browserTabs = mergePerWs(next.browserTabs, facts.browserTabs, key)
     if (

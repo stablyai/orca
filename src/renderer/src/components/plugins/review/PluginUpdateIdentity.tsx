@@ -11,7 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import { pluginPublisherNotice } from '../presentation/plugin-publisher-trust'
+import { pluginPublisherNotice } from '@/store/plugins/installation/plugin-publisher-trust'
 import { PluginPublisherBadge } from './PluginConsentProvenance'
 import { pluginNotOfficialBody } from './PluginNotOfficialWarning'
 

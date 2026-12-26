@@ -27,7 +27,8 @@ import {
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import { strandMissingWorkspaceTexts } from '../teardown/missing-workspace-unsaved-texts'
+import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import {
   getPerWorktreeRecords,
   HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS
@@ -37,6 +38,7 @@ import {
   isOwnWorkspaceKey,
   ownWorkspaceKeys
 } from '@/lib/workspace/ownership/own-workspace-entries'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 // Why skip, not abort like the runtime-owner guard: every repo is listed by now, so no listing will ever cover this owner; keep only its rows.
 function hasUncoveredContestedOwner(
@@ -56,8 +58,8 @@ function hasUncoveredContestedOwner(
 }
 
 export function purgeHydratedWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   results: readonly WorktreeRefreshResult[]
 ): void {
   const state = get()
@@ -225,6 +227,11 @@ export function purgeHydratedWorktrees(
       `[worktree-purge] ${state.hasHydratedWorktreePurge ? 'post-listing' : 'hydration-time'} purge removing stale state for ${stale.length} worktree(s):`,
       stale
     )
+    flushPurgedWorkspaceEdits(
+      get(),
+      stale.map((id) => ({ id }))
+    )
+    set((s) => strandMissingWorkspaceTexts(s, stale))
     runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState(stale))
   }
   if (!state.hasHydratedWorktreePurge) {

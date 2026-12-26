@@ -15,7 +15,7 @@
   <sub><a href="docs/readme/README.zh-CN.md">中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">Bots inside your agent IDE.</h2>
+<h2 align="center">Bots inside of your ADE</h2>
 
 <p align="center">
   Open source. Bring your own everything: your Claude Code or Codex, your local or remote machines, your tools. Ask from Slack or your phone. When it needs you, it's one tab away.
@@ -93,7 +93,7 @@ Pair a Remote Orca Server, work on any SSH host, or give a worktree its own clou
 
 Pair Orca with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.
 
-[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
+[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.84](https://github.com/stablyai/orca/releases/download/android-v0.0.84/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
@@ -159,11 +159,11 @@ Click any element in Orca's browser to copy its HTML, styles, and selector, then
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub &amp; Linear, Native
+### GitHub, Linear &amp; Jira, Native
 
-See your GitHub and Linear tasks in one place, and start a workspace for each when you're ready to build.
+See your GitHub, Linear and Jira tasks in one place, and start a workspace for each when you're ready to build.
 
-[Docs →](https://orca.dev/docs/review/linear)
+[Linear docs →](https://orca.dev/docs/review/linear) · [Jira docs →](https://orca.dev/docs/review/jira)
 
 </td>
 <td width="50%">
@@ -303,7 +303,7 @@ yay -S stably-orca-bin
 Pair with your desktop app to monitor and steer your agents from your phone.
 
 - **iOS:** [Download on the App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
-- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.84](https://github.com/stablyai/orca/releases/download/android-v0.0.84/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
 
 ---
 
@@ -320,7 +320,7 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 
 ## Developing
 
-Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTING.md) guide.
+Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTING.md) guide, and [ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of the code.
 
 <a href="https://github.com/stablyai/orca/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=stablyai/orca&max=500&columns=30" alt="Orca contributors" />

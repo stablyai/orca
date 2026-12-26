@@ -7,7 +7,7 @@ import {
   type RichMarkdownEditorHostSeams
 } from './document-host-seams'
 
-// Own all mutable editor state per factory call; module let would leak generation, caret and inset between overlapping mounts (ruling 21).
+// Own all mutable editor state per factory call; module let would leak generation, caret and inset between overlapping mounts.
 export type RichMarkdownEditorState = {
   /** The editable surface, read once when the document starts. */
   editor: HTMLElement | null

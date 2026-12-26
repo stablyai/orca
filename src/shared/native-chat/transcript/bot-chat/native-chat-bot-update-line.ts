@@ -5,12 +5,15 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { agentMessagePrimarySender } from '../../../agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../agent-session/view/messages/agent-message-preview-line'
-import { isBotItemMailSource } from '../../../bots/bot-item-owner'
-import { botItemQuestionLine } from '../../../bots/bot-item-ask'
-import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/bot-context-note'
-import { botItemNoteStatusItems, isAgentOwnItemStatusNote } from '../../../bots/bot-item-note'
-import { botItemStatusName } from '../../../bots/bot-item-status-name'
-import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-request-card-view'
+import { isBotItemMailSource } from '../../../bots/items/bot-item-owner'
+import { botItemQuestionLine } from '../../../bots/items/bot-item-ask'
+import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/turns/bot-context-note'
+import { botItemNoteStatusItems, isAgentOwnItemStatusNote } from '../../../bots/items/bot-item-note'
+import { botItemStatusName } from '../../../bots/items/bot-item-status-name'
+import {
+  BOT_REQUEST_CARD_COPY,
+  sentRequestHeading
+} from '../../../bots/requests/bot-request-card-view'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,

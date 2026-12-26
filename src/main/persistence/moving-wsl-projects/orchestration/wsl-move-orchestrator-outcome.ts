@@ -1,4 +1,5 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
   type WslMovePreview,
@@ -8,6 +9,7 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
+  WSL_MOVE_NOTICE_SKIPPED_REASONS,
   type WslMoveNoticeSkipped,
   type WslMoveOrchestratorParkReason,
   type WslMoveOrchestratorState
@@ -32,13 +34,17 @@ export type WslMoveOutcome =
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
-  | { next: 'transient'; reason: string }
+  | { next: 'transient'; reason: string; error?: string; detail?: string }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  | { next: 'distro-replaced' }
 
-/** The repos a move left on this computer for a path conflict, as its notice keeps them. */
+/** The projects a move left on this computer, as its notice keeps them. */
 type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+
+const refusalDetail = (preview: WslMovePreview | WslMoveResult): { detail?: string } =>
+  'detail' in preview && preview.detail ? { detail: preview.detail } : {}
 
 function refusalOutcome(
   code: WslMoveRefusalCode,
@@ -82,8 +88,21 @@ function refusalOutcome(
         reason: 'detail' in preview && preview.detail !== undefined ? HOST_NOT_WSL_LAUNCHED : code
       }
     case 'wsl_move_host_unavailable':
-    case 'wsl_move_pause_failed':
+      return {
+        next: 'transient',
+        reason: code,
+        ...refusalDetail(preview),
+        // Truncated: a connect error can carry a long remote detail, cut between code points.
+        ...('message' in preview && preview.message
+          ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
+          : {})
+      }
     case 'wsl_move_scope_changed':
+      return { next: 'transient', reason: code, ...refusalDetail(preview) }
+    case 'wsl_move_distro_replaced':
+      return { next: 'distro-replaced' }
+    case 'wsl_move_distro_unverified':
+    case 'wsl_move_pause_failed':
       return { next: 'transient', reason: code }
   }
 }
@@ -102,11 +121,10 @@ function pathConflictOutcome(detail: string): WslMoveOutcome | null {
 }
 
 function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMoveOutcomeSkipped {
-  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] =>
-    kind === 'repo' && (reason === 'host-path-conflict' || reason === 'move-path-duplicate')
-      ? [{ id, reason }]
-      : []
-  )
+  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] => {
+    const told = WSL_MOVE_NOTICE_SKIPPED_REASONS.find((known) => known === reason)
+    return told ? [{ id, ...(kind === 'repo' ? {} : { kind: 'folder' }), reason: told }] : []
+  })
   if (skipped.length === 0) {
     return {}
   }

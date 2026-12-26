@@ -60,7 +60,7 @@ export function createSharedNowClock(
   }
 }
 
-function getSharedNowClock(intervalMs: number): SharedNowClock {
+export function getSharedNowClock(intervalMs: number): SharedNowClock {
   let clock = nowClocks.get(intervalMs)
   if (!clock) {
     clock = createSharedNowClock(intervalMs)
