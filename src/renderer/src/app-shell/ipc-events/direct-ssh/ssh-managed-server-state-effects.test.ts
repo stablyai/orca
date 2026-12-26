@@ -107,6 +107,45 @@ it.each([
   expect(worktreesByRepo.unmoved).toHaveLength(1)
 })
 
+it.each([
+  ['answered', managed],
+  ['refused the connect', refused]
+])('follows an open workspace to its project’s other id once its host %s', async (_, state) => {
+  const moved = makeWorktree({
+    id: 'server-id::/home/u/moved',
+    repoId: 'server-id',
+    path: '/home/u/moved',
+    hostId: `runtime:${SERVER}`
+  })
+  answers.server = async () => ({ repos: [project('server-id', '/home/u/moved')] })
+  useAppStore.setState({
+    activeWorktreeId: workspace('moved'),
+    activeWorkspaceExecutionHostId: `ssh:${host}`
+  })
+  await serverAnswers(state, true)
+  expect(shown()).toEqual(['server-id runtime', 'unmoved ssh'])
+  useAppStore.setState(({ worktreesByRepo }) => ({
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      'server-id': [moved]
+    }
+  }))
+  const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  expect([activeWorktreeId, activeWorkspaceExecutionHostId]).toEqual([
+    'server-id::/home/u/moved',
+    `runtime:${SERVER}`
+  ])
+})
+
+it('closes the open workspace of a project that neither list has', async () => {
+  useAppStore.setState({
+    activeWorktreeId: workspace('left'),
+    activeWorkspaceExecutionHostId: `ssh:${host}`
+  })
+  await serverAnswers(refused, true)
+  expect(useAppStore.getState().activeWorktreeId).toBeNull()
+})
+
 it('shows the moved project once after this computer lists its projects again', async () => {
   await serverAnswers(managed, true)
   await useAppStore.getState().fetchRepos({ runtimeEnvironmentId: null })

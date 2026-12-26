@@ -9,31 +9,31 @@ import {
   toSshExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
-/** The host's projects its server lists too, by their path on the host. */
+/** The host's projects its server lists too, by their path on the host, each with its id there. */
 export function sshRepoIdsOnServer(
   repos: readonly Repo[],
   targetId: string,
   environmentId: string
-): ReadonlySet<string> {
+): ReadonlyMap<string, string> {
   const sshHostId = toSshExecutionHostId(targetId)
   const serverHostId = toRuntimeExecutionHostId(environmentId)
-  const serverPaths = new Set(
+  const serverIdByPath = new Map(
     repos.flatMap((repo) =>
       // A `connectionId` there names an SSH host of the server's own; a saved row proves no answer.
       getRepoExecutionHostId(repo) === serverHostId &&
       !repo.connectionId &&
       !isSavedHostCatalogRow(repo)
-        ? [normalizeRuntimePathForComparison(repo.path)]
+        ? [[normalizeRuntimePathForComparison(repo.path), repo.id] as const]
         : []
     )
   )
-  return new Set(
-    repos.flatMap((repo) =>
-      getRepoExecutionHostId(repo) === sshHostId &&
-      serverPaths.has(normalizeRuntimePathForComparison(repo.path))
-        ? [repo.id]
+  return new Map(
+    repos.flatMap((repo) => {
+      const serverId = serverIdByPath.get(normalizeRuntimePathForComparison(repo.path))
+      return getRepoExecutionHostId(repo) === sshHostId && serverId !== undefined
+        ? [[repo.id, serverId] as const]
         : []
-    )
+    })
   )
 }
 
@@ -63,7 +63,7 @@ export function withoutConvertedSshHostRows(
   state: ConvertedHostRows,
   targetId: string,
   /** Only the rows of these projects; every row of the host when absent. */
-  repoIds?: ReadonlySet<string>
+  repoIds?: Pick<ReadonlyMap<string, string>, 'has'>
 ): Partial<ConvertedHostRows> {
   const hostId = toSshExecutionHostId(targetId)
   const goes = (repoId: string): boolean => !repoIds || repoIds.has(repoId)

@@ -11,6 +11,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import {
   selectDetectedWorktreesByRepo,
@@ -35,10 +36,10 @@ export async function fetchServerWorktrees(environmentId: string): Promise<void>
 export function rehomeActiveWorkspaceWhenKnown(
   targetId: string,
   server: HostServer,
-  linkedRepoIds: ReadonlyMap<string, string>,
+  serverRepoIds: ReadonlyMap<string, string>,
   isCurrent: () => boolean
 ): void {
-  if (rehomeActiveWorkspace(targetId, server, linkedRepoIds) !== 'pending') {
+  if (rehomeActiveWorkspace(targetId, server, serverRepoIds) !== 'pending') {
     return
   }
   const unsubscribe = useAppStore.subscribe((state, previous) => {
@@ -57,7 +58,7 @@ export function rehomeActiveWorkspaceWhenKnown(
     ) {
       return
     }
-    if (rehomeActiveWorkspace(targetId, server, linkedRepoIds) !== 'pending') {
+    if (rehomeActiveWorkspace(targetId, server, serverRepoIds) !== 'pending') {
       unsubscribe()
     } else if (startupScanFinished) {
       // Why: that scan may have started before the server's projects loaded, or failed for them.
@@ -95,11 +96,11 @@ export function linkedServerRepoIds(
 
 type ServerCopy = { kind: 'found'; worktreeId: string } | { kind: 'absent' } | { kind: 'pending' }
 
-/** Match server workspace by ID or linked checkout path; only a project absent from the loaded server catalog proves absence. */
+/** Match server workspace by ID or checkout path; only a project absent from the loaded server catalog proves absence. */
 function serverCopyOfWorkspace(
   worktreeId: string,
   runtimeHostId: ExecutionHostId,
-  linkedRepoIds: ReadonlyMap<string, string>
+  serverRepoIds: ReadonlyMap<string, string>
 ): ServerCopy {
   const state = useAppStore.getState()
   if (state.getKnownWorktreeById(worktreeId, runtimeHostId)) {
@@ -114,7 +115,7 @@ function serverCopyOfWorkspace(
     (repo) => repo.id === source.repoId && getRepoExecutionHostId(repo) === runtimeHostId
   )
     ? source.repoId
-    : linkedRepoIds.get(source.repoId)
+    : serverRepoIds.get(source.repoId)
   if (!serverRepoId) {
     return { kind: 'absent' }
   }
@@ -130,21 +131,33 @@ function serverCopyOfWorkspace(
   return row ? { kind: 'found', worktreeId: row.id } : { kind: 'pending' }
 }
 
+/** The host's list no longer has its project: nothing would stand behind the open workspace. */
+function isWithoutProject(
+  { repos }: AppState,
+  worktreeId: string,
+  sshHostId: ExecutionHostId
+): boolean {
+  const repoId =
+    parseWorkspaceKey(worktreeId)?.type === 'folder' ? null : splitWorktreeId(worktreeId)?.repoId
+  return (
+    Boolean(repoId) &&
+    !repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === sshHostId)
+  )
+}
+
 // Move active ownership off SSH or mounted panes keep dialing the stopped relay.
 function rehomeActiveWorkspace(
   targetId: string,
   { environmentId, holdsUnmoved }: HostServer,
-  linkedRepoIds: ReadonlyMap<string, string>
+  serverRepoIds: ReadonlyMap<string, string>
 ): 'settled' | 'pending' {
   const state = useAppStore.getState()
+  const sshHostId = toSshExecutionHostId(targetId)
   const runtimeHostId = toRuntimeExecutionHostId(environmentId)
-  if (
-    !state.activeWorktreeId ||
-    state.activeWorkspaceExecutionHostId !== toSshExecutionHostId(targetId)
-  ) {
+  if (!state.activeWorktreeId || state.activeWorkspaceExecutionHostId !== sshHostId) {
     return 'settled'
   }
-  const copy = serverCopyOfWorkspace(state.activeWorktreeId, runtimeHostId, linkedRepoIds)
+  const copy = serverCopyOfWorkspace(state.activeWorktreeId, runtimeHostId, serverRepoIds)
   if (copy.kind === 'pending') {
     return 'pending'
   }
@@ -152,7 +165,7 @@ function rehomeActiveWorkspace(
     state.setActiveWorktree(copy.worktreeId, runtimeHostId)
     return 'settled'
   }
-  if (holdsUnmoved) {
+  if (holdsUnmoved && !isWithoutProject(state, state.activeWorktreeId, sshHostId)) {
     return 'settled'
   }
   state.setActiveWorktree(null, undefined, {

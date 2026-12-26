@@ -159,16 +159,11 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
     return
   }
   // Read before the source rows go: a linked project keeps the server's id, not this desktop's.
-  const linkedRepoIds = linkedServerRepoIds(
-    useAppStore.getState().repos,
-    targetId,
-    environmentId,
-    load.linked
-  )
+  const { repos } = useAppStore.getState()
+  const movedRepoIds = holdsUnmoved ? sshRepoIdsOnServer(repos, targetId, environmentId) : undefined
+  const serverRepoIds =
+    movedRepoIds ?? linkedServerRepoIds(repos, targetId, environmentId, load.linked)
   useAppStore.setState((state) => {
-    const movedRepoIds = holdsUnmoved
-      ? sshRepoIdsOnServer(state.repos, targetId, environmentId)
-      : undefined
     const { [targetId]: _, ...otherServers } = state.serverByUnmovedSshHost
     // Move recency with server-owned workspaces or mount pruning drops it.
     const lastVisitedAtByWorktreeId = rekeyWorktreeVisitHost(
@@ -189,5 +184,5 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
         : { lastVisitedAtByWorktreeId })
     }
   })
-  rehomeActiveWorkspaceWhenKnown(targetId, load, linkedRepoIds, isCurrent)
+  rehomeActiveWorkspaceWhenKnown(targetId, load, serverRepoIds, isCurrent)
 }
