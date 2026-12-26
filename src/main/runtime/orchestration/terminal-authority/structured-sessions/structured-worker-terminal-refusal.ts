@@ -25,7 +25,6 @@ export function structuredWorkerTerminalRefusal(
   if (parseOrcaSessionAddress(handle)) {
     return agentSessionRefusal(
       `${handle} names an agent, not a terminal, so terminal commands cannot address it. ` +
-        `\`orca agent show ${handle}\` lists the handle of a terminal agent whose terminal is open. ` +
         `Message a chat with \`orca orchestration send --to ${handle} --subject '<topic>' --body '<message>'\` ${MAIL_EXAMPLE_NOTE}.`
     )
   }
