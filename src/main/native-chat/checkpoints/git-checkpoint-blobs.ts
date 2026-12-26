@@ -5,6 +5,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { forEachFile } from './git-checkpoint-file-slices'
 import type { SeededRestoreContext } from './git-checkpoint-restore-context'
 
 export type CheckpointBlobs = {
@@ -23,6 +24,7 @@ async function listCheckpointBlobs(
   const oids = new Set<string>()
   const oidByPath = new Map<string, string>()
   const folders = new Set<string>()
+  const records: string[] = []
   let rest = ''
   await gitStreamStdout(['ls-tree', '-r', '-z', '--full-name', commitOid, '--', '.'], {
     cwd: target.cwd,
@@ -33,22 +35,25 @@ async function listCheckpointBlobs(
     admissionTier: 'interactive',
     maxBuffer: Number.POSITIVE_INFINITY,
     onStdout: (chunk) => {
-      const records = `${rest}${chunk}`.split('\0')
-      rest = records.pop() ?? ''
-      for (const record of records) {
-        const tab = record.indexOf('\t')
-        const [, type, oid] = record.slice(0, tab).split(' ')
-        const relPath = record.slice(tab + 1)
-        if (type === 'blob' && oid) {
-          oids.add(oid)
-          oidByPath.set(relPath, oid)
-        }
-        let slash = relPath.lastIndexOf('/')
-        while (slash > 0 && !folders.has(relPath.slice(0, slash + 1))) {
-          folders.add(relPath.slice(0, slash + 1))
-          slash = relPath.lastIndexOf('/', slash - 1)
-        }
+      const chunkRecords = `${rest}${chunk}`.split('\0')
+      rest = chunkRecords.pop() ?? ''
+      for (const record of chunkRecords) {
+        records.push(record)
       }
+    }
+  })
+  await forEachFile(records, (record) => {
+    const tab = record.indexOf('\t')
+    const [, type, oid] = record.slice(0, tab).split(' ')
+    const relPath = record.slice(tab + 1)
+    if (type === 'blob' && oid) {
+      oids.add(oid)
+      oidByPath.set(relPath, oid)
+    }
+    let slash = relPath.lastIndexOf('/')
+    while (slash > 0 && !folders.has(relPath.slice(0, slash + 1))) {
+      folders.add(relPath.slice(0, slash + 1))
+      slash = relPath.lastIndexOf('/', slash - 1)
     }
   })
   return { oids, oidByPath, folders }

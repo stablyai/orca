@@ -6,6 +6,7 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { checkOutCheckpointFiles } from './git-checkpoint-blobs'
 import { runCheckpointGit } from './git-checkpoint-env'
 import { hashDiskAsGitBlob } from './git-checkpoint-file-identity'
+import { forEachFile } from './git-checkpoint-file-slices'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { SeededRestoreContext } from './git-checkpoint-restore-context'
 
@@ -21,19 +22,6 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
  * older copy taken for the file itself, moved here by the agent.
  */
 export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
-
-const FILES_PER_TURN = 5_000
-
-/** Visits the files of a renamed dependency folder, easily 50,000, without blocking the main process. */
-export async function forEachFile<T>(files: Iterable<T>, visit: (file: T) => void): Promise<void> {
-  let visited = 0
-  for (const file of files) {
-    visit(file)
-    if (++visited % FILES_PER_TURN === 0) {
-      await yieldToEventLoop()
-    }
-  }
-}
 
 type StatedFile = { baseDir: string; relPath: string; hostPath: string; stats: Stats }
 
@@ -124,11 +112,11 @@ export function createOlderFilesFinder(input: {
    * a hash the file is kept: a leftover copy is better than a lost file.
    */
   const hashFiles = async (files: readonly StatedFile[]): Promise<Map<StatedFile, string>> => {
+    await yieldToEventLoop()
     const bytes = files.reduce((total, { stats }) => total + stats.size, 0)
     if (files.length === 0 || bytes > HASH_MAX_BYTES) {
       return new Map()
     }
-    await yieldToEventLoop()
     const stdinLines: string[] = []
     await forEachFile(files, ({ baseDir, relPath }) => {
       stdinLines.push(`${quoteStdinPath(`${baseDir}/${relPath}`)}\n`)
@@ -212,14 +200,14 @@ export function createOlderFilesFinder(input: {
     const originals: StatedFile[] = []
     const restoredOriginals: StatedFile[] = []
     for (const checkpoint of input.allCtxs) {
-      for (const file of await listCheckpointFiles(checkpoint)) {
+      await forEachFile(await listCheckpointFiles(checkpoint), (file) => {
         if (file.stats.isFile() && unmatchedSizes.has(file.stats.size)) {
           originals.push(file)
           if (checkpoint.restoredPaths?.has(file.relPath)) {
             restoredOriginals.push(file)
           }
         }
-      }
+      })
     }
     if (originals.length === 0) {
       return { copies, moved }
@@ -227,14 +215,16 @@ export function createOlderFilesFinder(input: {
     const originalSizes = new Set(originals.map(({ stats }) => stats.size))
     const sameSize = unmatched.filter(({ stats }) => originalSizes.has(stats.size))
     const rawOids = await hashFiles([...sameSize, ...originals])
-    const originalOids = new Set(originals.flatMap((file) => rawOids.get(file) ?? []))
-    const restoredOids = new Set(restoredOriginals.flatMap((file) => rawOids.get(file) ?? []))
+    const originalOids = new Set<string | undefined>()
+    const restoredOids = new Set<string | undefined>()
+    await forEachFile(originals, (file) => originalOids.add(rawOids.get(file)))
+    await forEachFile(restoredOriginals, (file) => restoredOids.add(rawOids.get(file)))
     await forEachFile(sameSize, (file) => {
-      const oid = rawOids.get(file) ?? ''
-      if (originalOids.has(oid)) {
+      const oid = rawOids.get(file)
+      if (oid && originalOids.has(oid)) {
         copies.add(file)
       }
-      if (restoredOids.has(oid)) {
+      if (oid && restoredOids.has(oid)) {
         moved.add(file)
       }
     })
@@ -263,15 +253,16 @@ export function createOlderFilesFinder(input: {
     })
     if (copiesOfUnmoved.length > 0 && found.size > 0) {
       const { folders } = await ctx.readCheckpointBlobs()
-      const userFolders = new Set(
-        [...found].map((file) => newFolderOf(`${pathPrefix}${file}`, folders))
+      const userFolders = new Set<string | undefined>()
+      await forEachFile(found, (file) =>
+        userFolders.add(newFolderOf(`${pathPrefix}${file}`, folders))
       )
-      for (const file of copiesOfUnmoved) {
+      await forEachFile(copiesOfUnmoved, (file) => {
         const folder = newFolderOf(`${pathPrefix}${file}`, folders)
         if (folder !== undefined && userFolders.has(folder)) {
           found.add(file)
         }
-      }
+      })
     }
     const olderFiles = new Set<string>()
     await forEachFile(files, (file) => {
