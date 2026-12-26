@@ -9,6 +9,7 @@ import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/ri
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
+import { PerforceSidebarModals } from '../components/perforce-copies/PerforceSidebarModals'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -86,6 +87,7 @@ function WorktreeSidebar({
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
       />
+      <PerforceSidebarModals />
     </RecoverableRenderErrorBoundary>
   )
 }

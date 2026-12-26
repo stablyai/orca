@@ -34,6 +34,7 @@ import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creatio
 import { toastHostConnectFailure } from './new-workspace-composer-host-connect-failure'
 import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
+import { PerforceCopyComposerOption } from '../../perforce-copies/PerforceCopyComposerOption'
 import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
@@ -298,6 +299,7 @@ export default function NewWorkspaceComposerCard(
           selectedProjectName={selectedProjectName}
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
+        <PerforceCopyComposerOption repoId={props.repoId} hostId={selectedRepoExecutionHostId} />
         <ComposerMemberBaseBranchesSection
           key={JSON.stringify([
             selectedProjectId ?? selectedRepoProjectId,

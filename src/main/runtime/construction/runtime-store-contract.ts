@@ -1,6 +1,7 @@
 import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
+import type { RuntimeStoreSettingsSlices } from './runtime-store-perforce-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -218,6 +219,7 @@ export type RuntimeStore = {
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
+    RuntimeStoreSettingsSlices &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,

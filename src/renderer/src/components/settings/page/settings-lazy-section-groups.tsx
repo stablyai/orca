@@ -46,7 +46,7 @@ const SETUP_WORKFLOW_SECTIONS = new Set([
   'workspace-cleanup'
 ])
 
-const GIT_TASK_SECTIONS = new Set(['git', 'tasks'])
+const GIT_TASK_SECTIONS = new Set(['git', 'perforce', 'tasks'])
 
 const INTERFACE_PRIMARY_SECTIONS = new Set([
   'terminal',
@@ -112,6 +112,7 @@ const LazyGitTaskGroup = lazyWithPreload(() =>
       return (
         <>
           {m.renderGitSettingsSection(context, t)}
+          {m.renderPerforceSettingsSection(context, t)}
           {m.renderTasksSettingsSection(context, t)}
         </>
       )

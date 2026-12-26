@@ -1,3 +1,4 @@
+import { snapshotPerforceCopyChoices } from '@/components/perforce-copies/perforce-copy-composer-choice'
 import {
   getRepoWorkspaceCreationTargetHint,
   type WorkspaceCreationTargetHint
@@ -151,6 +152,7 @@ export function useQuickSubmitAction(
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
+      const perforceCopyChoices = snapshotPerforceCopyChoices()
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
@@ -226,7 +228,7 @@ export function useQuickSubmitAction(
           workspaceNameSeed,
           workspaceRunContext,
           repoId,
-          options,
+          { ...options, perforceCopyChoices },
           handoff,
           memberDraft,
           {

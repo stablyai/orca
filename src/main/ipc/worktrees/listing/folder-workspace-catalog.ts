@@ -37,6 +37,10 @@ import {
   getFolderWorkspaceRootId,
   mergeFolderWorkspace
 } from '../../../workspaces/catalog/folder-workspace-model'
+import {
+  isFolderProjectRowForRepo,
+  listPerforceCopyRowIds
+} from '../../../../shared/worktree/perforce-copy-worktree'
 
 // Repairs stay in memory for read-only listings, and during WSL moves to avoid mutating the source store.
 function folderMetaWriter(
@@ -65,6 +69,7 @@ export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): 
   const writeMeta = folderMetaWriter(store, repo, persist)
   const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
+  ids.push(...listPerforceCopyRowIds(repo, metadata))
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
   return ids
     .map((worktreeId) => {
@@ -104,7 +109,7 @@ export function listFolderRepoWorktrees(
   // Raw keys, not the host's own rows: another host's claim is what this looks for.
   const folderWorkspaceIds = (
     getIndexedWorktreeMetaIdsForRepoPrefix(allWorktreeMeta, repo.id) ?? Object.keys(allWorktreeMeta)
-  ).filter((id) => id === rootId || id.startsWith(instancePrefix))
+  ).filter((id) => isFolderProjectRowForRepo(repo, id, allWorktreeMeta, rootId, instancePrefix))
   return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
     ? null
     : projectWorktreeLineageWithHostPeers(

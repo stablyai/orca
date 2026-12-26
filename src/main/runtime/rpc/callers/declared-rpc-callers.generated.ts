@@ -2317,6 +2317,73 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'own', hostWindow: 'none' }
   },
   'pairing.revokeDevice': { phone: 'refused', teammate: 'refused' },
+  'perforce.checkoutIfReadOnly': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.close': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.copyReadiness': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.copyUp': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.createChangelist': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.deleteChangelist': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.deleteChangelistWithFiles': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.deleteShelf': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.detect': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.detectProject': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.diff': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.diffText': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.discard': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.edit': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.editDescription': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.generateDescription': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.history': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.info': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.isReadOnlyFile': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.listCopyStreams': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.moveToChangelist': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.open': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.previewCopyRemoval': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.previewCopyUp': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.removeCopy': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.shelve': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.shelveAndRevertFiles': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'perforce.status': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.submit': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.sync': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.syncCopies': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.unshelve': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.unshelveFiles': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'perforce.unshelveFrom': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'plugins.catalogAdd': { phone: 'refused', teammate: 'refused' },
   'plugins.catalogList': { phone: 'refused', teammate: 'refused' },
   'plugins.catalogRemove': { phone: 'refused', teammate: 'refused' },

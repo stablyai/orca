@@ -7,6 +7,10 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useOriginalFolderProject } from '../../folder-workspaces/use-original-folder-project'
 import { OriginalFolderOverview } from '../../folder-workspaces/OriginalFolderOverview'
+import { PerforcePanel } from '../../perforce/perforce-panel'
+import { usePerforceWorkspace } from '../../perforce/use-perforce-workspace'
+import { usePerforceWorkspaceTarget } from '@/lib/perforce-workspace-target'
+import { perforceWorkspaceKey } from '../../../../runtime/runtime-perforce-client'
 import { SourceControlPanelReady } from './panel-ready'
 import { TaskFolderRepoSourceControl } from './task-folder-repo-source-control'
 import { useSourceControlPanelModel } from './use-panel-model'
@@ -15,7 +19,14 @@ import { useSourceControlScope } from './worktree-scope'
 function SourceControlSingleRepoPanel(): React.JSX.Element {
   const t = useTranslate()
   const model = useSourceControlPanelModel()
-  const { activeRepo, activeWorktree, isFolder, worktreePath } = model
+  const { activeRepo, activeWorktree, activeConnectionId, isFolder, worktreePath } = model
+  const perforceTarget = usePerforceWorkspaceTarget(
+    activeWorktree?.id,
+    worktreePath,
+    activeConnectionId,
+    activeWorktree?.hostId
+  )
+  const { isPerforce } = usePerforceWorkspace(perforceTarget, isFolder)
 
   if (!activeWorktree || !activeRepo || !worktreePath) {
     return (
@@ -25,6 +36,17 @@ function SourceControlSingleRepoPanel(): React.JSX.Element {
           'Select a workspace to view changes'
         )}
       </div>
+    )
+  }
+  if (isPerforce && perforceTarget) {
+    return (
+      // Why key: the sidebar keeps panels alive across workspaces, and one workspace's files must
+      // never sit under another's actions while the new status loads.
+      <PerforcePanel
+        key={perforceWorkspaceKey(perforceTarget)}
+        worktreeId={activeWorktree.id}
+        target={perforceTarget}
+      />
     )
   }
   if (isFolder) {

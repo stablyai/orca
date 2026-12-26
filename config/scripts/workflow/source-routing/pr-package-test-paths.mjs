@@ -232,6 +232,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
   'src/main/plugins/workers/plugin-host-entry.test.ts',
   'src/main/ssh/system-transport/system-ssh-termination.win32.test.ts',
+  'src/shared/perforce/workspace-copy/workspace-copy-remove-lock.test.ts',
   // The ubuntu unit shards skip these cases or cannot reproduce them (real NTFS junctions).
   'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
   'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',

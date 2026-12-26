@@ -5,8 +5,10 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoMainWorktreeId
+  getRepoMainWorktreeId,
+  splitWorktreeId
 } from '../../../../shared/worktree/id'
+import { isPerforceCopyWorktreeIdForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import { normalizeWorkspaceCreatorProvenance } from '../../../../shared/workspace/identity/workspace-creator-provenance'
 
 export function getRuntimeFolderWorkspaceRootId(repo: Repo): string {
@@ -17,13 +19,15 @@ export function getRuntimeFolderWorkspaceInstanceId(repo: Repo, instanceId: stri
   return `${getRuntimeFolderWorkspaceRootId(repo)}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}${instanceId}`
 }
 
+/** Folder workspaces and Perforce copies: every worktree a folder project lists. */
 export function isRuntimeFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): boolean {
   const rootId = getRuntimeFolderWorkspaceRootId(repo)
   return (
     worktreeId === rootId ||
     (worktreeId.length > rootId.length &&
       worktreeId.startsWith(rootId) &&
-      worktreeId.startsWith(FOLDER_WORKSPACE_INSTANCE_SEPARATOR, rootId.length))
+      worktreeId.startsWith(FOLDER_WORKSPACE_INSTANCE_SEPARATOR, rootId.length)) ||
+    isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
   )
 }
 
@@ -48,7 +52,11 @@ export function mergeRuntimeFolderWorkspace(
     ...(meta.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
     ...(meta.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
     ...(creatorProvenance ? { creatorProvenance } : {}),
-    path: meta.taskFolderRoot || repo.path,
+    // Why: a Perforce copy has its own folder; folder workspaces all share the project folder.
+    path: isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
+      ? (splitWorktreeId(worktreeId)?.worktreePath ?? repo.path)
+      : meta.taskFolderRoot || repo.path,
+    ...(meta.perforceStream ? { perforceStream: meta.perforceStream } : {}),
     head: '',
     branch: taskFolderBranch,
     isBare: false,

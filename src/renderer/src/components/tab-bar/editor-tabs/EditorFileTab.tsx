@@ -1,4 +1,3 @@
-import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -6,14 +5,11 @@ import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
-import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
+import { useEditorTabTarget } from './use-editor-tab-target'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { renamedFileName } from '../../../../../shared/file-names/renamed-file-name'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
@@ -57,13 +53,7 @@ export default function EditorFileTab({
   dropIndicator
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
-  const placedElsewhere = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
-    file.tabId ? editorTabWorkspace(unifiedTabsByWorktree, file.tabId) !== file.worktreeId : false
-  )
-  const worktree = useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))
-  const repo = useAppStoreKey('repos', (repos) =>
-    worktree ? resolveReviewRepository(repos, worktree) : null
-  )
+  const { worktree, repo, tabLabel } = useEditorTabTarget(file, t)
   const isConflictReview = file.mode === 'conflict-review'
   const customEditor = useTabCustomEditor(file)
   const leadingIcon: TabLeadingIconSpec = {
@@ -297,8 +287,7 @@ export default function EditorFileTab({
               openRenameInput()
             }}
           >
-            {getEditorDisplayLabel(file, undefined, t)}
-            {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
+            {tabLabel}
           </span>
         )}
         {isMissingFileMutation && !isRenaming && (
@@ -338,7 +327,7 @@ export default function EditorFileTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
+              title={tabLabel}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={
                 <EditorFileTabIcon

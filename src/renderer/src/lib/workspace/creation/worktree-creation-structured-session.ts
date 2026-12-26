@@ -67,7 +67,9 @@ export async function launchStructuredWorktreeSession(
     useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
       worktreeId: args.worktreeId,
       chatInputHandedOff: true,
-      chatHandedOffAt: Date.now()
+      chatHandedOffAt: Date.now(),
+      // A Perforce copy's last step no longer describes the wait once the chat is opening.
+      progressDetail: undefined
     })
   }
   const pending = handoff

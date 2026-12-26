@@ -13,11 +13,11 @@ import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../catalog/runtime-folder-workspace'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import { createRuntimeFolderPerforceCopy, folderCopyResult } from './runtime-folder-perforce-copy'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
   WorktreeStartupDraftPaste,
@@ -33,11 +33,9 @@ import {
 } from './runtime-folder-worktree-setup'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
-import {
-  maybeMaterializePlainFolderTaskFolder,
-  persistWithTaskFolderRollback,
-  taskFolderMetaFields
-} from '../task-folder/plain-folder-task-folder-plan'
+import { taskFolderMetaFields } from '../task-folder/plain-folder-task-folder-plan'
+// Why a namespace import: this file sits at the max-lines limit, and the Perforce copy hooks add no lines.
+import * as perforceCopy from '../../../perforce/perforce-copy-companions'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -85,7 +83,8 @@ export async function createRuntimeFolderWorktree(args: {
   const now = Date.now()
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
-  const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
+  const copy = await createRuntimeFolderPerforceCopy(repo, request, settings)
+  const worktreeId = copy?.worktreeId ?? getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
     request.displayName,
     request.displayNameKind,
@@ -94,7 +93,7 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+  const materializedTaskFolder = await perforceCopy.materializeFolderTaskFolder(copy?.anchor, {
     store: deps.store,
     repo,
     settings: {
@@ -109,9 +108,10 @@ export async function createRuntimeFolderWorktree(args: {
     selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
-  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
+  const meta = await perforceCopy.persistFolderWorkspace(copy?.anchor, materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
+      ...copy?.meta,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
@@ -204,7 +204,7 @@ export async function createRuntimeFolderWorktree(args: {
       terminals: deps.terminals
     })
     return {
-      worktree: folderCreateResultWorktree(worktree),
+      ...folderCopyResult(copy, worktree),
       ...terminals,
       ...warnings(terminals.warning)
     }
@@ -296,7 +296,7 @@ export async function createRuntimeFolderWorktree(args: {
     )
   }
   return {
-    worktree: folderCreateResultWorktree(worktree),
+    ...folderCopyResult(copy, worktree),
     ...(startupTerminal ? { startupTerminal } : {}),
     ...(preparedSetup && request.awaitTerminalProvisioning
       ? { setupReceipt: buildRuntimeSetupReceipt(preparedSetup, false, null) }

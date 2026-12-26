@@ -19,6 +19,7 @@ import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
+import type { PerforceCopyComposerChoice } from '@/components/perforce-copies/perforce-copy-composer-choice'
 import { toFolderWorkspaceLinkedTask } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 
 export function quickLaunchRoutes(
@@ -74,6 +75,8 @@ export type QuickCreationRequestInput = {
   workspaceRunContext: WorktreeCreationRequest['workspaceRunContext']
   workspaceName: string
   nameWasGenerated: boolean
+  /** Set only for folder projects whose "Use worktree" option is on. */
+  perforceCopy?: WorktreeCreationRequest['perforceCopy']
   displayName: string | undefined
   displayNameKind?: 'generated' | 'user'
   selectedRepoIsGit: boolean
@@ -121,6 +124,8 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  /** The Perforce copy choices as the composer showed them at submit (snapshotPerforceCopyChoices). */
+  perforceCopyChoices?: Readonly<Record<string, PerforceCopyComposerChoice>>
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice
@@ -148,6 +153,7 @@ export function buildQuickCreationRequest(
     ...(input.workspaceRunContext ? { workspaceRunContext: input.workspaceRunContext } : {}),
     name: input.workspaceName,
     ...(input.nameWasGenerated ? { nameWasGenerated: true } : {}),
+    ...(!input.selectedRepoIsGit && input.perforceCopy ? { perforceCopy: input.perforceCopy } : {}),
     ...(input.displayName ? { displayName: input.displayName } : {}),
     ...(input.displayNameKind ? { displayNameKind: input.displayNameKind } : {}),
     ...(input.selectedRepoIsGit && input.baseBranch ? { baseBranch: input.baseBranch } : {}),

@@ -5,6 +5,7 @@ import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { streamShortName } from '../../../../../../shared/perforce/workspace-copy/workspace-copy-name-rules'
 import {
   areTaskSourceContextsEqual,
   getTaskSourceCacheScope
@@ -51,10 +52,14 @@ export function useWorktreeCardReviewDetails({
     isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
       ? worktree.path
       : undefined
-  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
+  // A Perforce copy's stream is its branch; it stays out of `branch` so no PR lookup runs for it.
+  const perforceStreamIdentityDisplay =
+    isFolder && worktree.perforceStream ? streamShortName(worktree.perforceStream) : undefined
+  const identityDisplay =
+    branchIdentityDisplay ?? perforceStreamIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
-    ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
+    ? hasPathIdentityEnabled && Boolean(perforceStreamIdentityDisplay ?? folderPathIdentityDisplay)
     : isFolder
   // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
   const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)

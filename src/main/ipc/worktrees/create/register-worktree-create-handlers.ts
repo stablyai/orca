@@ -29,6 +29,7 @@ import {
   findExactRepoOwner,
   isCapturedRepoCurrent
 } from '../../../workspaces/catalog/worktree-host-ownership'
+import { createPerforceCopyWorkspace } from '../perforce-copies/perforce-copy-workspace-creation'
 import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktree-create-execution-host-route'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
@@ -142,7 +143,9 @@ export function registerWorktreeCreateHandlers(
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.
             if (isFolderRepo(repo)) {
               // Folder creation registers metadata; its setup prep checks ownership itself.
-              result = await createFolderWorkspace(createArgs, repo, store)
+              result = createArgs.perforceCopy
+                ? await createPerforceCopyWorkspace(createArgs, repo, store, mainWindow)
+                : await createFolderWorkspace(createArgs, repo, store)
             } else {
               // Resolve executionHostId-only SSH ownership before any local Git operation.
               const createRoute = requireWorktreeCreateRoute(repo)

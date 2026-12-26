@@ -170,6 +170,8 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Stream of a Perforce copy; shown where Git worktrees show their branch. */
+  perforceStream?: string
   /** Orchestration dispatch provenance stamped at create; survives re-parent and Move to Project. */
   orchestrationProvenance?: OrchestrationWorkspaceProvenance
   /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */

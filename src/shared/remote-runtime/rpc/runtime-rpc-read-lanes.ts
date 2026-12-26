@@ -1,4 +1,5 @@
 import { GIT_NETWORK_RPC_METHODS } from '../../git/commands/git-write-rpc-timeout'
+import { isPerforceBackgroundRuntimeMethod } from './runtime-rpc-perforce-lane'
 
 // Network sync and scans can wait without holding up an interactive request.
 export function isLongWaitRuntimeMethod(method: string): boolean {
@@ -89,6 +90,7 @@ export function isBackgroundRuntimeMethod(method: string): boolean {
     method === 'git.conflictOperation' ||
     method === 'git.branchCompare' ||
     method === 'git.upstreamStatus' ||
+    isPerforceBackgroundRuntimeMethod(method) ||
     method === 'worktree.prefetchCreateBase'
   )
 }

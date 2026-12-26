@@ -1,5 +1,5 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -8,6 +8,12 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
+import { usePerforceWorkspace } from '../perforce/use-perforce-workspace'
+import { publishPerforceRedetectAction } from '../perforce/perforce-redetect-action'
+import {
+  usePerforceRepoConnectionId,
+  usePerforceWorkspaceTarget
+} from '@/lib/perforce-workspace-target'
 import {
   builtInTabNames,
   getPluginPanelActivityItems,
@@ -109,6 +115,16 @@ export function useRightSidebarActivityItems({
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
+  const perforceTarget = usePerforceWorkspaceTarget(
+    activeWorktreeId,
+    activeWorktree?.path,
+    usePerforceRepoConnectionId(activeWorktree),
+    activeWorktree?.hostId
+  )
+  const { isPerforce, redetect: redetectPerforce } = usePerforceWorkspace(
+    perforceTarget,
+    isFolder && !isFolderWorkspace
+  )
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
@@ -207,7 +223,8 @@ export function useRightSidebarActivityItems({
           hasRemoteHost,
           isBot,
           isGroupHome,
-          hasChatWorkers
+          hasChatWorkers,
+          isPerforce
         }),
         (item) => activityItemStatus(item, checksStatus)
       ),
@@ -220,11 +237,17 @@ export function useRightSidebarActivityItems({
       isBot,
       isGroupHome,
       hasChatWorkers,
-      checksStatus
+      checksStatus,
+      isPerforce
     ]
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
+  const offerPerforceRedetect = isFolder && !isFolderWorkspace && !isPerforce
+  useEffect(() => {
+    publishPerforceRedetectAction(offerPerforceRedetect ? redetectPerforce : undefined)
+    return () => publishPerforceRedetectAction(undefined)
+  }, [offerPerforceRedetect, redetectPerforce])
 
   return {
     visibleItems,

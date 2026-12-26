@@ -100,6 +100,7 @@ export async function executeWorktreeCreation(
         ...(deferAgentLaunch ? {} : worktreeCreationAgentLaunchOptions(preparedRequest)),
         executionHostId: creationHostId,
         ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
+        ...(preparedRequest.perforceCopy ? { perforceCopy: preparedRequest.perforceCopy } : {}),
         ...(preparedRequest.displayNameKind
           ? { displayNameKind: preparedRequest.displayNameKind }
           : {}),

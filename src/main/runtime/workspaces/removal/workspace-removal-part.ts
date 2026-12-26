@@ -172,7 +172,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
 
   // Host state every removal path drops once Git has let go of the checkout; an archived row keeps its metadata.
   // Resolves after the pretrust deletion so a removal ack cannot precede it.
-  private async purgeRemovedWorktree(
+  async purgeRemovedWorktree(
     store: RuntimeStore,
     worktreeId: string,
     repoId: string,

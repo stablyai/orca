@@ -17,10 +17,10 @@ import {
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   canSwitchCreationToChat,
-  getCreationProgressLabel,
   getVisibleCheckoutProgress,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { getCreationProgressLabel } from '@/lib/workspace/creation/creation-progress-detail-label'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'

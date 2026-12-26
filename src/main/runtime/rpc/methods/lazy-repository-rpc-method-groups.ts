@@ -1,6 +1,7 @@
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import { ACCOUNT_STREAMING_METHOD_NAMES } from './accounts/account-streaming-method-names'
+import { PERFORCE_LAZY_RPC_METHOD_GROUP } from './source-control/perforce/perforce-lazy-rpc-method-group'
 
 export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
   group(
@@ -46,5 +47,6 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
     streamingNames: ['files.watch']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
+  PERFORCE_LAZY_RPC_METHOD_GROUP,
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS)
 ] as const satisfies readonly LazyRpcMethodGroup[]
