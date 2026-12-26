@@ -48,6 +48,16 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'editor.commandPalette',
+    title: 'Command Palette',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'command', 'palette', 'f1', 'action'],
+    defaultBindings: platformBindings(['F1']),
+    implicitDefaultYields: true,
+    allowBareKeybindings: true
+  },
+  {
     id: 'editor.find',
     title: 'Find in editor',
     group: 'Editors',
@@ -290,21 +300,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'terminal', 'search', 'find'],
     defaultBindings: platformBindings(['Mod+F']),
     allowInTerminal: 'non-default-chords'
-  },
-  {
-    id: 'terminal.clear',
-    title: 'Clear active pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'clear'],
-    defaultBindings: platformBindings([])
-  },
-  {
-    id: 'terminal.focusNextPane',
-    title: 'Focus next pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
-    defaultBindings: platformBindings(['Mod+BracketRight'])
   }
 ]
