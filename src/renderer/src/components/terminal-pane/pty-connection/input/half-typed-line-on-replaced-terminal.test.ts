@@ -82,7 +82,7 @@ async function openPane() {
     pendingTerminalInputIntentFor: () => null,
     inferIntentFromExactTerminalInput: () => null,
     noteTerminalInputForPty: noop,
-    claimViewportForUserActivity: noop,
+    viewportClaim: { claimForUserActivity: noop },
     markAcceptedTerminalInputSent: noop,
     observeAcceptedShellCommandInput: noop,
     observeAcceptedTerminalInput: noop,

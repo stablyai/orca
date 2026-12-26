@@ -206,7 +206,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.writeReplayData(snapshot.pendingEscapeTailAnsi)
           }
           session.hiddenRendererStateDirty = false
-          session.recordRendererOrderedSeq(snapshot)
+          session.rendererSequence.record(snapshot)
           if (typeof snapshot.seq === 'number' && restorePtyId) {
             // The replay, pending escape tail included, leaves xterm exactly at the snapshot's position.
             session.streamPosition.anchor(

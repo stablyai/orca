@@ -101,7 +101,7 @@ export async function paintDaemonSnapshot(
     { seq: result.snapshotSeq },
     restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
   )
-  session.recordRendererOrderedSeq({ seq: result.snapshotSeq })
+  session.rendererSequence.record({ seq: result.snapshotSeq })
   if (typeof result.snapshotSeq === 'number') {
     session.streamPosition.anchor(ctx.ptyId, result.snapshotSeq, result.pendingEscapeTailAnsi ?? '')
   }
@@ -168,7 +168,7 @@ export async function paintParkedModelSnapshot(
     modelSnapshot,
     restoredSnapshotPaintsPrintableContent(modelSnapshot)
   )
-  session.recordRendererOrderedSeq(modelSnapshot)
+  session.rendererSequence.record(modelSnapshot)
   if (typeof modelSnapshot.seq === 'number') {
     session.streamPosition.anchor(
       ctx.ptyId,

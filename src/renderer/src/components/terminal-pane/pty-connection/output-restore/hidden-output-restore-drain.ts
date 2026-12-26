@@ -68,7 +68,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           } else {
             session.writePtyOutputToXterm(admitted, true)
           }
-          session.recordRendererOrderedSeq(chunk)
+          session.rendererSequence.record(chunk)
         }
       }
       if (session.hiddenRestoreQueue.takeOverflow()) {

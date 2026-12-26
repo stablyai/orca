@@ -11,7 +11,6 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { PtyResizeForward } from './geometry/pty-resize-forward'
 import type { PtyResizeGeometry } from './geometry/pty-resize-geometry'
 import type { ReadPaneSize } from './geometry/read-pane-size'
-import type { PaneViewportClaim } from './geometry/pane-viewport-claim'
 
 /** Which pane this is, and the transport it owns. */
 export type PaneSessionBase = Pick<
@@ -37,14 +36,13 @@ export type HiddenRestoreProgress = Pick<
 /** Title, bell and agent-status facts, whichever side parsed them. */
 export type PaneTerminalEvents = PaneAgentTitleLifecycle &
   RendererOwnedPaneStatus &
-  Pick<ConnectPanePtySession, 'onTitleChange' | 'onBell'>
+  Pick<ConnectPanePtySession, 'onTitleChange' | 'bellCompletionArbitration'>
 
 /** Pane measurement and the resize it sends to the PTY. */
 export type PtySizing = PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
-  PaneViewportClaim &
-  Pick<ConnectPanePtySession, 'gridDriftProbe'>
+  Pick<ConnectPanePtySession, 'gridDriftProbe' | 'viewportClaim'>
 
 /** One attempt to connect this pane to a PTY that already runs. */
 export type PaneAttachAttempt = Pick<
@@ -90,7 +88,7 @@ export type PaneStreamAdmission = Pick<
   | 'skippedQueryCarry'
   | 'admitStreamBytes'
   | 'writePtyOutputToXterm'
-  | 'recordRendererOrderedSeq'
+  | 'rendererSequence'
   | 'salvageRendererQueriesFromDiscardedRestoreData'
 >
 
@@ -101,7 +99,7 @@ export type PaneSnapshotReplay = Pick<
   | 'applySnapshotKittyKeyboardModes'
   | 'restoredSnapshot'
   | 'streamPosition'
-  | 'recordRendererOrderedSeq'
+  | 'rendererSequence'
   | 'isPaneOnAlternateScreen'
   | 'structuralReplayCoordinator'
   | 'suppressStructuralReplayPtyResize'
@@ -114,7 +112,7 @@ export type PaneAgentTurn = Pick<
   ConnectPanePtySession,
   | 'agentCompletionCoordinator'
   | 'getAuthoritativePaneAgent'
-  | 'syncAgentTaskCompleteTrackingEnabled'
+  | 'bellCompletionArbitration'
   | 'shouldSuppressTitleCompletionForFreshHook'
   | 'setFocusReportSuppressionForAgentCompletion'
   | 'queueAgentIdleTerminalModeReset'

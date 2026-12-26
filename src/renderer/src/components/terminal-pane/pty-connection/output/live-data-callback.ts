@@ -56,8 +56,6 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'reportError'
     | 'syncHiddenRendererPtyDelivery'
     | 'restoredSnapshot'
-    | 'observeRendererOrderedSeqRegression'
-    | 'getHiddenRendererDataAfterOrderedSeq'
     | 'schedulePendingStartupCommandDelivery'
     | 'shouldAnswerPaneOscColorQueries'
     | 'requestHiddenOutputRestoreIfNeeded'
@@ -207,10 +205,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta,
       pendingForegroundQuery?.consumedCurrentChars ?? 0
     )
-    session.observeRendererOrderedSeqRegression(meta)
+    session.rendererSequence.observeRegression(meta)
     const orderedRendererData = foreground
       ? rendererData
-      : session.getHiddenRendererDataAfterOrderedSeq(rendererData, rendererMeta)
+      : session.rendererSequence.dataAfterOrdered(rendererData, rendererMeta)
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
       session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
@@ -229,7 +227,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
       }
       if (orderedRendererData.length === 0) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
         session.schedulePendingStartupCommandDelivery()
         return
       }
@@ -299,7 +297,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         { liveStartupBatch: true }
       )
       if (foreground) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
       }
     }
 
