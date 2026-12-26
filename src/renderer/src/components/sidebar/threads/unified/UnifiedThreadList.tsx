@@ -197,9 +197,8 @@ function Threads({
       <SidebarWorktreeListDialogs
         dialogs={groupDialogs}
         repos={repos}
-        settings={settings}
-        suppressExternalWorktreeInboxRepoId={null}
-        setSuppressExternalWorktreeInboxRepoId={nothing}
+        suppressExternalWorktreeInboxRepoKey={null}
+        setSuppressExternalWorktreeInboxRepoKey={nothing}
         newExternalWorktreeInboxActionState={noInboxActions}
         onConfirmSuppressExternalWorktreeInbox={nothing}
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}

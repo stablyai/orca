@@ -5,6 +5,8 @@ import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identit
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { stubBots } from '../../../../component-fixtures/fixture-bots'
+import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import {
   ARCHIVED,
@@ -39,6 +41,8 @@ type Options = {
 }
 
 function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
+  stubBots([])
+  Reflect.set(window.api.runtime, 'subscribe', subscribeThroughCall)
   const front = OPEN_THREADS.find((thread) => thread.tab.id === options.front)
   const worktreeId = front?.worktree.id ?? search.id
   const { empty = false, grouped = false } = options
