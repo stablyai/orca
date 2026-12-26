@@ -7,7 +7,10 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 import { createSoftBreakDomChangeParser } from './rich-markdown-soft-break'
 
-function withEditor<T>(source: string, run: (editor: Editor) => T): T {
+async function withEditor(
+  source: string,
+  run: (editor: Editor) => void | Promise<void>
+): Promise<void> {
   const codec = createRichMarkdownEditorCodec()
   const element = document.createElement('div')
   document.body.append(element)
@@ -18,7 +21,7 @@ function withEditor<T>(source: string, run: (editor: Editor) => T): T {
     contentType: 'markdown'
   })
   try {
-    return run(editor)
+    await run(editor)
   } finally {
     editor.destroy()
     element.remove()
@@ -64,8 +67,8 @@ function readBack(
 }
 
 describe('rich markdown soft breaks', () => {
-  it('reads a typed change back with the soft breaks still soft', () => {
-    withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
+  it('reads a typed change back with the soft breaks still soft', async () => {
+    await withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       const paragraph = editor.view.dom.querySelector('p')
       if (!paragraph) {
         throw new Error('expected a rendered paragraph')
@@ -86,8 +89,8 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('restores the break the browser rewrote and keeps the caret after the typed letter', () => {
-    withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
+  it('restores the break the browser rewrote and keeps the caret after the typed letter', async () => {
+    await withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
       const text = editor.view.dom.querySelector('p')?.firstChild
       if (!text) {
@@ -101,8 +104,8 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('restores a break inside marked text without touching the marks', () => {
-    withEditor('**alpha\nbeta** tail\n', (editor) => {
+  it('restores a break inside marked text without touching the marks', async () => {
+    await withEditor('**alpha\nbeta** tail\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha'))
       const text = editor.view.dom.querySelector('p strong')?.firstChild
       if (!text) {
@@ -119,8 +122,8 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('keeps the soft breaks when a change spanning two paragraphs is read back', () => {
-    withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
+  it('keeps the soft breaks when a change spanning two paragraphs is read back', async () => {
+    await withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
       const { doc } = editor.state
       // The options prosemirror-view passes when the changed range starts outside a paragraph.
       const viewOptions = {
@@ -144,8 +147,8 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('leaves pasted HTML to the stock parser', () => {
-    withEditor('alpha\n', (editor) => {
+  it('leaves pasted HTML to the stock parser', async () => {
+    await withEditor('alpha\n', (editor) => {
       const parser = editor.view.someProp('clipboardParser')
       const wrapper = document.createElement('div')
       wrapper.innerHTML = '<p>pasted\n   text</p>'
@@ -153,8 +156,8 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('does not cancel the insert that dictation announces beside a break', () => {
-    withEditor('alpha one\nbeta two\n', (editor) => {
+  it('does not cancel the insert that dictation announces beside a break', async () => {
+    await withEditor('alpha one\nbeta two\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
       const event = new InputEvent('beforeinput', {
         bubbles: true,
@@ -166,33 +169,28 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('puts the break back once an IME composition beside it has ended', () => {
-    vi.useFakeTimers()
-    try {
-      withEditor('alpha one\nbeta two\n', (editor) => {
-        const lineStart = positionAfter(editor, 'alpha one\n')
-        editor.commands.setTextSelection(lineStart)
-        const text = editor.view.dom.querySelector('p')?.firstChild
-        if (!text) {
-          throw new Error('expected the paragraph text node')
-        }
-        editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-        expect(editor.view.composing).toBe(true)
-        text.nodeValue = 'alpha one \u304bbeta two'
-        // While the IME composes, the document follows the DOM so the composition is not redrawn.
-        expect(readBack(editor, { node: text, offset: 11 }).content).toEqual([
-          { type: 'text', text: 'alpha one \u304bbeta two' }
-        ])
-        editor.view.dispatch(editor.state.tr.insertText(' \u304b', lineStart - 1, lineStart))
+  it('puts the break back once an IME composition beside it has ended', async () => {
+    await withEditor('alpha one\nbeta two\n', async (editor) => {
+      const lineStart = positionAfter(editor, 'alpha one\n')
+      editor.commands.setTextSelection(lineStart)
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      expect(editor.view.composing).toBe(true)
+      text.nodeValue = 'alpha one \u304bbeta two'
+      // While the IME composes, the document follows the DOM so the composition is not redrawn.
+      expect(readBack(editor, { node: text, offset: 11 }).content).toEqual([
+        { type: 'text', text: 'alpha one \u304bbeta two' }
+      ])
+      editor.view.dispatch(editor.state.tr.insertText(' \u304b', lineStart - 1, lineStart))
 
-        editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
-        vi.advanceTimersByTime(1)
-        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
-        expect(editor.state.selection.from).toBe(lineStart + 1)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      await Promise.resolve()
+      expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
+      expect(editor.state.selection.from).toBe(lineStart + 1)
+    })
   })
 
   it.each([
@@ -216,64 +214,52 @@ describe('rich markdown soft breaks', () => {
     }
   ])(
     'keeps the break when one composition follows another without a gap at a $side',
-    ({ needle, composed, saved }) => {
-      vi.useFakeTimers()
-      try {
-        withEditor('alpha one\nbeta two\n', (editor) => {
-          editor.commands.setTextSelection(positionAfter(editor, needle))
-          for (const { text, caret } of composed) {
-            editor.view.dom.dispatchEvent(
-              new CompositionEvent('compositionstart', { bubbles: true })
-            )
-            const node = editor.view.dom.querySelector('p')?.firstChild
-            if (!node) {
-              throw new Error('expected the paragraph text node')
-            }
-            node.nodeValue = text
-            readBack(editor, { node, offset: caret })
-            const { tr } = editor.state
-            tr.insertText(text, 1, tr.doc.resolve(1).end())
-            editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 1 + caret)))
-            editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    async ({ needle, composed, saved }) => {
+      await withEditor('alpha one\nbeta two\n', async (editor) => {
+        editor.commands.setTextSelection(positionAfter(editor, needle))
+        for (const { text, caret } of composed) {
+          editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+          const node = editor.view.dom.querySelector('p')?.firstChild
+          if (!node) {
+            throw new Error('expected the paragraph text node')
           }
-          vi.advanceTimersByTime(1)
-          expect(editor.state.doc.firstChild?.textContent).toBe(saved)
-        })
-      } finally {
-        vi.useRealTimers()
-      }
+          node.nodeValue = text
+          readBack(editor, { node, offset: caret })
+          const { tr } = editor.state
+          tr.insertText(text, 1, tr.doc.resolve(1).end())
+          editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 1 + caret)))
+          editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        }
+        await Promise.resolve()
+        expect(editor.state.doc.firstChild?.textContent).toBe(saved)
+      })
     }
   )
 
-  it('drops a held composition when the document is replaced underneath it', () => {
-    vi.useFakeTimers()
-    try {
-      withEditor('alpha one\nbeta two\n', (editor) => {
-        editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
-        const text = editor.view.dom.querySelector('p')?.firstChild
-        if (!text) {
-          throw new Error('expected the paragraph text node')
-        }
-        editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-        text.nodeValue = 'alpha one \u304bbeta two'
-        readBack(editor, { node: text, offset: 11 })
+  it('drops a held composition when the document is replaced underneath it', async () => {
+    await withEditor('alpha one\nbeta two\n', async (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      text.nodeValue = 'alpha one \u304bbeta two'
+      readBack(editor, { node: text, offset: 11 })
 
-        // A reload while the IME is still composing: the same words, now on one line.
-        editor.commands.setContent('alpha one beta two', { contentType: 'markdown' })
-        editor.commands.setTextSelection(positionAfter(editor, 'beta'))
-        editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
-        vi.advanceTimersByTime(1)
-        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one beta two')
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+      // A reload while the IME is still composing: the same words, now on one line.
+      editor.commands.setContent('alpha one beta two', { contentType: 'markdown' })
+      editor.commands.setTextSelection(positionAfter(editor, 'beta'))
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      await Promise.resolve()
+      expect(editor.state.doc.firstChild?.textContent).toBe('alpha one beta two')
+    })
   })
 
-  it('undoes and redoes a composition with its restored break in one step after a pause', () => {
+  it('undoes and redoes a composition with its restored break in one step after a pause', async () => {
     vi.useFakeTimers()
     try {
-      withEditor('alpha one\nbeta two\n', (editor) => {
+      await withEditor('alpha one\nbeta two\n', async (editor) => {
         const lineStart = positionAfter(editor, 'alpha one\n')
         editor.commands.setTextSelection(lineStart)
         const text = editor.view.dom.querySelector('p')?.firstChild
@@ -290,7 +276,7 @@ describe('rich markdown soft breaks', () => {
         // Longer than the history plugin's grouping delay, as when choosing a candidate.
         vi.advanceTimersByTime(2000)
         editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
-        vi.advanceTimersByTime(1)
+        await Promise.resolve()
         expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
         editor.commands.undo()
         expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\nbeta two')

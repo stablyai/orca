@@ -170,7 +170,7 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
 
 /** Puts back the breaks an IME composition rewrote, once the composition is over. */
 function restoreAfterComposition(view: EditorView, parser: SoftBreakDomChangeParser): void {
-  // Why: an IME can start the next composition before this task runs; the restore then waits for its end.
+  // Why: an IME can start the next composition before this callback runs; the restore then waits for its end.
   if (view.composing) {
     return
   }
@@ -248,20 +248,18 @@ export const RichMarkdownSoftBreak = Extension.create({
         props: {
           domParser,
           // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
-          clipboardParser: ProseMirrorDOMParser.fromSchema(schema),
-          handleDOMEvents: {
-            compositionend: (view) => {
-              // Why: Chromium usually writes the committed text before this event, so no DOM change follows
-              // to carry the breaks back. A task runs after ProseMirror has flushed whatever is still pending.
-              setTimeout(() => restoreAfterComposition(view, domParser), 0)
-              return false
-            }
-          }
+          clipboardParser: ProseMirrorDOMParser.fromSchema(schema)
         },
         view(view) {
           editorView = view
+          // Why: browsers write the committed text before this event, so no DOM change may follow to carry the
+          // breaks back. ProseMirror's own listener comes first and flushes pending changes in a microtask.
+          const onCompositionEnd = (): void =>
+            queueMicrotask(() => restoreAfterComposition(view, domParser))
+          view.dom.addEventListener('compositionend', onCompositionEnd)
           return {
             destroy() {
+              view.dom.removeEventListener('compositionend', onCompositionEnd)
               editorView = null
             }
           }
