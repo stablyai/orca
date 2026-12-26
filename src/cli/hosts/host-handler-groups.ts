@@ -17,6 +17,11 @@ export const HOST_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./environment.js')).ENVIRONMENT_HANDLERS
   },
   {
+    name: 'ssh-target',
+    keys: ['host add', 'host connect'],
+    load: async () => (await import('./ssh-target.js')).SSH_TARGET_HANDLERS
+  },
+  {
     name: 'managed-server',
     keys: [
       'environment status',
