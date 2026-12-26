@@ -272,7 +272,9 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
     )
     await expect(visibleBadges.first().locator('svg')).toBeVisible()
   } finally {
-    await narrow.evaluate((style) => style.remove())
+    await narrow.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
   }
   await expect(editor(0)).toHaveText('Jesus draft')
   await editor(1).fill('Edith draft')
