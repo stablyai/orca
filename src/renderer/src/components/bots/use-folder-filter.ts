@@ -23,6 +23,8 @@ import { botNeedsYouCount } from './bot-needs-you-read'
 import type { BotAskPermissions } from './folders/bot-folder-attention'
 import { subscribeFilterSources } from './folder-filter-sources'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './folders/bot-sidebar-folders'
 import { FolderFilterBar } from './FolderFilterBar'
@@ -74,9 +76,9 @@ function doneHits(state: ReturnType<AppStateView['getState']>, members: readonly
       if (row.state !== 'done' || !unread[row.paneKey] || seen.has(row.paneKey)) {
         continue
       }
-      if (!chatPaneKeySessionId(row.paneKey)) {
-        continue
-      }
+      // CR7-2: terminal panes count in the folder bell too (useFolderRunning counts every done row
+      // with a marker), so navigation keeps them: chat panes open their session, terminal panes
+      // activate their pane below.
       seen.add(row.paneKey)
       hits.push({
         bot: member.bot,
@@ -198,6 +200,17 @@ export function useFolderFilter(
     }
   }, [drop])
 
+  /** Clears every filter source for a rename started on a hidden row (CR7-1). The restore write a
+   *  clear queues is dropped from the retry state: the caller unfolds the target's folder right
+   *  after, and a pending restore re-applied on the next fold notification would fold it back. */
+  const clearFilterForRename = useCallback((): void => {
+    clearAll()
+    const state = current.current
+    if (state.pending) {
+      commit({ ...state, pending: null })
+    }
+  }, [clearAll, commit])
+
   /** Folds every folder and every bot's chats. While filtering, 全部收起 rewrites S0_N and every
    *  active source's snapshot to COL at once (R17) and later one-source exits replay nothing (R18).
    *  In N it also drops any failed S0_N restore still pending: the collapse supersedes it, so the
@@ -232,6 +245,17 @@ export function useFolderFilter(
       const sessionId = chatPaneKeySessionId(next.paneKey)
       if (sessionId) {
         openBotSession(next.bot, sessionId)
+      } else {
+        // A terminal pane opens its own tab/leaf the way a workspace card's slot does.
+        const parsed = parsePaneKey(next.paneKey)
+        if (parsed) {
+          activateWorktreeAgentPane(
+            folderWorkspaceKey(next.bot.folderWorkspaceId),
+            parsed.tabId,
+            next.paneKey,
+            next.bot.hostId
+          )
+        }
       }
       if (found !== -1 && index === 0) {
         toast.info(t('bots.folders.last', 'Last decision in this folder'))
@@ -332,6 +356,8 @@ export function useFolderFilter(
     folderProps,
     filterBar,
     collapseAllFolders: collapseAll,
-    expandAllFolders: expandAll
+    expandAllFolders: expandAll,
+    /** Leaves every filter source (G / F(x)) for a rename on a hidden row; a no-op in N. */
+    clearFilter: clearFilterForRename
   }
 }

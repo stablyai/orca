@@ -176,7 +176,7 @@ export function SidebarBotsSectionContent({
     foldersEnabled,
     endForReveal,
     focusRequest?.entryId,
-    cancelRename
+    cancelRename, list.clearFilter
   )
   const toggleBots = (): void => {
     if (!collapsed) {
