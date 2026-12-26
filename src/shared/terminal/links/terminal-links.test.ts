@@ -1,9 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
-import { isPathInsideWorktree, toWorktreeRelativePath } from './terminal-links'
+import {
+  extractTerminalFileLinks,
+  isPathInsideWorktree,
+  toWorktreeRelativePath
+} from './terminal-links'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
+    const text =
+      '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
+    expect(extractTerminalFileLinks(text)).toEqual([
+      {
+        pathText: '/tmp/team notes.md',
+        displayText: 'file:///tmp/team notes.md',
+        line: null,
+        column: null,
+        startIndex: 47,
+        endIndex: 72
+      },
+      {
+        pathText: './other.ts',
+        displayText: './other.ts',
+        line: null,
+        column: null,
+        startIndex: 75,
+        endIndex: 85
+      }
+    ])
+  })
+
   it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
     expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
       true
