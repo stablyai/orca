@@ -6,15 +6,7 @@ import {
 } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-replay/replay-guard'
-import {
-  POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
-  POST_REPLAY_LIVE_SNAPSHOT_RESET,
-  POST_REPLAY_LIVE_TUI_RESET,
-  POST_REPLAY_DEAD_TUI_RESET,
-  POST_REPLAY_REATTACH_RESET,
-  RESET_AFTER_BYTE_GAP,
-  buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import * as modeResets from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
@@ -36,6 +28,10 @@ import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health
 import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
+const ESC = '\x1b'
+const CSI_ERASE_SEQUENCE = new RegExp(`${ESC}\\[[0-3]?[JK]`, 'gu')
+const ALT_SCREEN_ENTER_SEQUENCE = new RegExp(`${ESC}\\[\\?(?:1049|1047|47)h`, 'u')
+
 export type HiddenOutputRestoreSnapshot = {
   pendingHiddenSnapshotFit: SafeFitContinuationHandle | null
   writeAbandonedRestoreGap: () => void
@@ -50,7 +46,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     // The CAN-led reset moves xterm's parser off the stream.
     session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(
-      `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
+      `${modeResets.RESET_AFTER_BYTE_GAP}${modeResets.buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
       true
     )
   }
@@ -170,11 +166,23 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
               readProposedTerminalCols(session.pane)
             )
           // Why: an imageless success is not proof the pane is empty; normal replay clears screen and scrollback.
-          const snapshotCarriesNoImage =
-            snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
+          const snapshotCarriesNoImage = !restoredSnapshotPaintsPrintableContent(snapshot)
           if (snapshotCarriesNoImage) {
-            // An imageless result still follows a byte gap; ground its pen with the live profile because no repaint resets it.
-            session.writeReplayData(RESET_AFTER_BYTE_GAP)
+            // Restore buffer selection and mode negotiation from escape-only snapshots without erasing painted cells.
+            const rawModeRestore = snapshot.frameRestoreAnsi ?? snapshot.data
+            const modeRestoreAnsi = rawModeRestore.replace(CSI_ERASE_SEQUENCE, '')
+            const bufferSwitchAnsi =
+              snapshot.alternateScreen === true &&
+              !session.isPaneOnAlternateScreen() &&
+              !ALT_SCREEN_ENTER_SEQUENCE.test(modeRestoreAnsi)
+                ? '\x1b[?1049h'
+                : snapshot.alternateScreen === false && session.isPaneOnAlternateScreen()
+                  ? '\x1b[?1049l'
+                  : ''
+            const baselineReset = modeRestoreAnsi
+              ? `${modeResets.ABORT_TRUNCATED_CONTROL_STRING}${modeResets.REPLAY_BASELINE_TERMINAL_RESET}${modeResets.REPLAY_BASELINE_BUFFER_RESET}`
+              : modeResets.RESET_AFTER_BYTE_GAP
+            session.writeReplayData(`${baselineReset}${bufferSwitchAnsi}${modeRestoreAnsi}`)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
             for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
@@ -191,13 +199,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           const postReplayReset =
             snapshot.terminalOwner === 'shell'
               ? alternateScreen
-                ? POST_REPLAY_DEAD_TUI_RESET
-                : POST_REPLAY_REATTACH_RESET
+                ? modeResets.POST_REPLAY_DEAD_TUI_RESET
+                : modeResets.POST_REPLAY_REATTACH_RESET
               : hasLiveAgent
-                ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
+                ? modeResets.POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
                 : alternateScreen
-                  ? POST_REPLAY_LIVE_TUI_RESET
-                  : POST_REPLAY_LIVE_SNAPSHOT_RESET
+                  ? modeResets.POST_REPLAY_LIVE_TUI_RESET
+                  : modeResets.POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)

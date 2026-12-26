@@ -11,6 +11,10 @@ import {
   getRemoteRuntimeTerminalMultiplexer,
   resetRemoteRuntimeTerminalMultiplexersForTests
 } from './registry/remote-runtime-terminal-multiplexer-registry'
+import {
+  REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS,
+  createRemoteTerminalStreamWatchdog
+} from './recovery/remote-terminal-stream-watchdog'
 import type { RemoteRuntimeMultiplexedTerminal } from './remote-terminal-stream-contracts'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { stubRuntimeEnvironmentBridge } from '../../rpc/testing/runtime-environment-bridge-fixture'
@@ -35,6 +39,7 @@ class FakeMultiplexServer {
   dropNextOutput = false
   droppedFrames = 0
   holdNextManualSnapshot = false
+  unavailableNextManualSnapshot = false
   truncateNextRecoverySnapshot = false
   unavailableNextRecoverySnapshot = false
   dropNextRecoverySnapshotEnd = false
@@ -69,6 +74,11 @@ class FakeMultiplexServer {
       )
       this.snapshotRequests.push(payload?.requestId)
       this.snapshotRequestRows.push(payload?.scrollbackRows)
+      if (typeof payload?.requestId === 'number' && this.unavailableNextManualSnapshot) {
+        this.unavailableNextManualSnapshot = false
+        this.sendSnapshot(payload.requestId, { unavailable: 'no-serializable-buffer' })
+        return
+      }
       if (typeof payload?.requestId === 'number' && this.holdNextManualSnapshot) {
         this.holdNextManualSnapshot = false
         this.heldManualRequestId = payload.requestId
@@ -117,7 +127,13 @@ class FakeMultiplexServer {
 
   private sendSnapshot(
     requestId?: number,
-    options?: { truncated?: boolean; omitEnd?: boolean; unavailable?: string }
+    options?: {
+      truncated?: boolean
+      omitEnd?: boolean
+      unavailable?: string
+      droppedScrollbackAnsi?: boolean
+      data?: string
+    }
   ): void {
     this.send(
       TerminalStreamOpcode.SnapshotStart,
@@ -127,16 +143,25 @@ class FakeMultiplexServer {
         seq: options?.truncated ? undefined : this.cursorUnits,
         requestId,
         truncated: options?.truncated,
-        unavailable: options?.unavailable
+        unavailable: options?.unavailable,
+        ...(options?.droppedScrollbackAnsi ? { droppedScrollbackAnsi: true } : {})
       }),
       0
     )
     if (!options?.truncated && !options?.unavailable) {
-      this.send(TerminalStreamOpcode.SnapshotChunk, encodeTerminalStreamText(this.snapshotData), 0)
+      this.send(
+        TerminalStreamOpcode.SnapshotChunk,
+        encodeTerminalStreamText(options?.data ?? this.snapshotData),
+        0
+      )
     }
     if (!options?.omitEnd) {
       this.send(TerminalStreamOpcode.SnapshotEnd, new Uint8Array(), 0)
     }
+  }
+
+  pushRecoverySnapshot(options: { droppedScrollbackAnsi?: boolean; data?: string }): void {
+    this.sendSnapshot(undefined, options)
   }
 
   /** Emit an Output chunk, honoring simulated websocket backpressure. */
@@ -225,11 +250,13 @@ describe('remote terminal frame-drop resync', () => {
     data: string[]
     metas: { seq?: number; rawLength?: number; transformed?: boolean }[]
     snapshots: string[]
+    gapRecoveries: number
     stream: RemoteRuntimeMultiplexedTerminal
   }> {
     const data: string[] = []
     const metas: { seq?: number; rawLength?: number; transformed?: boolean }[] = []
     const snapshots: string[] = []
+    let gapRecoveries = 0
     const multiplexer = getRemoteRuntimeTerminalMultiplexer('env-1')
     const stream = await multiplexer.subscribeTerminal({
       terminal: 'terminal-1',
@@ -239,13 +266,24 @@ describe('remote terminal frame-drop resync', () => {
           data.push(chunk)
           metas.push(meta ?? {})
         },
-        onSnapshot: (chunk) => snapshots.push(chunk)
+        onSnapshot: (chunk) => snapshots.push(chunk),
+        onOutputGapRecovered: () => {
+          gapRecoveries += 1
+        }
       }
     })
     // Let the initial snapshot round-trip settle.
     await Promise.resolve()
     await Promise.resolve()
-    return { data, metas, snapshots, stream }
+    return {
+      data,
+      metas,
+      snapshots,
+      get gapRecoveries() {
+        return gapRecoveries
+      },
+      stream
+    }
   }
 
   it('reconciles multibyte output when a delayed recovery snapshot arrives', async () => {
@@ -347,6 +385,79 @@ describe('remote terminal frame-drop resync', () => {
       expect(data).toEqual(['aaa', 'ddd'])
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('returns snapshot: null when a requested snapshot reports no-serializable-buffer', async () => {
+    const { stream } = await subscribeClient()
+    try {
+      server.unavailableNextManualSnapshot = true
+      const outcome = await stream.serializeBufferOutcome?.({ scrollbackRows: 100 })
+      expect(outcome).toEqual({
+        availability: { kind: 'retry-worthy', cause: 'host-no-serializable-buffer' },
+        snapshot: null
+      })
+    } finally {
+      stream.close()
+    }
+  })
+
+  it('flushes pending acks before tripping, rebaselines hidden/late timers, and still trips genuine stalls', async () => {
+    vi.useFakeTimers()
+    try {
+      const stalls: string[] = []
+      let visible = true
+      const flushedWatchdog = createRemoteTerminalStreamWatchdog(
+        (stall) => stalls.push(stall.reason),
+        {
+          beforeDeliveryTimeout: () => flushedWatchdog.recordOutputAcknowledged(10),
+          isDocumentVisible: () => visible
+        }
+      )
+      flushedWatchdog.beginOutputDelivery(10)()
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+      flushedWatchdog.dispose()
+
+      visible = false
+      const hiddenWatchdog = createRemoteTerminalStreamWatchdog(
+        (stall) => stalls.push(stall.reason),
+        { isDocumentVisible: () => visible }
+      )
+      hiddenWatchdog.beginOutputDelivery(10)()
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+
+      visible = true
+      vi.setSystemTime(Date.now() + REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS + 10_000)
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual(['delivery-credit-timeout'])
+      hiddenWatchdog.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps resync pending without reporting gap recovery when droppedScrollbackAnsi is true', async () => {
+    const client = await subscribeClient()
+    try {
+      server.output('aaa')
+      server.dropNextOutput = true
+      server.output('bbb')
+      server.holdNextRecoverySnapshot = true
+      server.pushRecoverySnapshot({ droppedScrollbackAnsi: true, data: 'ALT-ONLY' })
+      expect(client.snapshots).toContain('\x1b[?2026l\x1b[2J\x1b[3J\x1b[HALT-ONLY')
+      expect(client.gapRecoveries).toBe(0)
+      expect(server.snapshotRequests).toEqual([undefined])
+
+      server.flushHeldRecoverySnapshot()
+      expect(client.gapRecoveries).toBe(1)
+      expect(client.snapshots).toContain('\x1b[?2026l\x1b[2J\x1b[3J\x1b[HRECOVERED')
+    } finally {
+      client.stream.close()
     }
   })
 })

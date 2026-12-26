@@ -74,29 +74,38 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
       resyncAttempts: 0,
       resyncUnansweredTimeouts: 0,
       capacityRejected: false,
-      watchdog: createRemoteTerminalStreamWatchdog((stall) => {
-        if (e2eDisableRemoteTerminalStallRecovery) {
-          state.watchdog.completeCommandResponseProbe()
-          return
+      watchdog: createRemoteTerminalStreamWatchdog(
+        (stall) => {
+          if (e2eDisableRemoteTerminalStallRecovery) {
+            state.watchdog.completeCommandResponseProbe()
+            return
+          }
+          recordRendererCrashBreadcrumb('remote_terminal_stream_stall_recovery', {
+            environmentId: this.environmentId,
+            expectedSeq: state.expectedSeq ?? null,
+            inactiveForMs: stall.inactiveForMs,
+            outstandingDeliveryBytes: stall.outstandingDeliveryBytes,
+            pendingAckBytes: state.pendingAckBytes,
+            reason: stall.reason,
+            resyncAttempts: state.resyncAttempts,
+            snapshotPending: state.pendingSnapshotRequest !== null,
+            streamId: state.streamId,
+            terminal: state.terminal
+          })
+          if (stall.reason === 'command-response-timeout') {
+            this.probeCommandResponse(state)
+          } else {
+            this.recoverStalledStream(state)
+          }
+        },
+        {
+          beforeDeliveryTimeout: () => {
+            if (this.isRegisteredStream(state) && state.pendingAckBytes > 0) {
+              this.flushOutputAcknowledgement(state)
+            }
+          }
         }
-        recordRendererCrashBreadcrumb('remote_terminal_stream_stall_recovery', {
-          environmentId: this.environmentId,
-          expectedSeq: state.expectedSeq ?? null,
-          inactiveForMs: stall.inactiveForMs,
-          outstandingDeliveryBytes: stall.outstandingDeliveryBytes,
-          pendingAckBytes: state.pendingAckBytes,
-          reason: stall.reason,
-          resyncAttempts: state.resyncAttempts,
-          snapshotPending: state.pendingSnapshotRequest !== null,
-          streamId: state.streamId,
-          terminal: state.terminal
-        })
-        if (stall.reason === 'command-response-timeout') {
-          this.probeCommandResponse(state)
-        } else {
-          this.recoverStalledStream(state)
-        }
-      })
+      )
     }
     this.addStream(state)
 

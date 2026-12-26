@@ -68,6 +68,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
+    stream.ackRecoveryHistoryDeferred = false
     answerUndeliveredYieldedQueries(runtime, stream)
     stream.unregisterBinaryHandler()
     stream.releaseHeldScreen()

@@ -135,7 +135,7 @@ export abstract class RemoteRuntimeTerminalFlowController extends RemoteRuntimeT
     }, TERMINAL_MULTIPLEX_ACK_FLUSH_MS)
   }
 
-  private flushOutputAcknowledgement(stream: RemoteRuntimeMultiplexedTerminalState): boolean {
+  protected flushOutputAcknowledgement(stream: RemoteRuntimeMultiplexedTerminalState): boolean {
     clearAckFlushTimer(stream)
     const bytes = stream.pendingAckBytes
     if (bytes <= 0) {

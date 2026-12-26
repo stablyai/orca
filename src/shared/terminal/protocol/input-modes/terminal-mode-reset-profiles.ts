@@ -76,10 +76,10 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 // Keep G1–G3: snapshots never reassert them, and screen/tmux designate G1 once then use SO/SI for box drawing.
 const REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?7h\x1b[?45l\x1b[4l`
 // ?6l homes the cursor.
-const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}\x1b[?6l`
+export const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}\x1b[?6l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
-const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
+export const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
 
 // ?1049h banks the cursor the shell resumes at: skip ?6l and undo DECSTBM’s homing.
 const ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${REPLAY_BASELINE_IN_PLACE_RESET}${SAVE_GROUNDED_CURSOR}${REPLAY_BASELINE_BUFFER_RESET}\x1b8\x1b[?1049h`

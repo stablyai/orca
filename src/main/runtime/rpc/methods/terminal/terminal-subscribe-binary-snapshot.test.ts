@@ -3,6 +3,7 @@ import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   TerminalStreamOpcode,
+  decodeTerminalStreamJson,
   decodeTerminalStreamText
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
@@ -13,7 +14,14 @@ import {
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
-import type { TerminalOutputChunk } from './terminal-stream-types'
+import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
+import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
+import {
+  serializeBudgetedMobileSnapshot,
+  serializeBudgetedRequestedSnapshot
+} from './terminal-snapshot-publication'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 import type {
   TerminalSubscribeBinaryState,
   TerminalSubscriptionArgs
@@ -181,5 +189,218 @@ describe('phone terminal snapshot cut inside an escape', () => {
     )
     expect(cursorReplies).toBe(1)
     await expectPhoneMatchesDesktop(phone, `${beforeCut}nok`)
+  })
+})
+
+describe('alt-screen snapshot budgeting and tagged pending output ordering', () => {
+  it('drops oversized scrollbackAnsi at zero rows for alternate-screen snapshots', async () => {
+    const oversizedScrollback = 'h'.repeat(2 * 1024 * 1024 + 64)
+    const runtime = new OrcaRuntimeService()
+    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockResolvedValue({
+      data: '\x1b[?1049hscreen',
+      scrollbackAnsi: oversizedScrollback,
+      alternateScreen: true,
+      cols: 80,
+      rows: 24,
+      seq: 12,
+      source: 'headless'
+    })
+    const requested = await serializeBudgetedRequestedSnapshot(runtime, 'pty-1', 100)
+    expect(requested?.data).toBe('\x1b[?1049hscreen')
+    expect(requested?.truncatedByByteBudget).toBe(true)
+    expect(requested?.droppedScrollbackAnsi).toBe(true)
+
+    vi.spyOn(runtime, 'serializeTerminalBuffer').mockResolvedValue({
+      data: '\x1b[?1049hscreen',
+      scrollbackAnsi: oversizedScrollback,
+      alternateScreen: true,
+      cols: 80,
+      rows: 24,
+      seq: 12,
+      source: 'headless'
+    })
+    const mobile = await serializeBudgetedMobileSnapshot(runtime, 'pty-1', {
+      bytes: 1024,
+      streamId: 1,
+      frame: { kind: 'scrollback', displayMode: 'auto', truncated: false }
+    })
+    expect(mobile?.data).toBe('\x1b[?1049hscreen')
+    expect(mobile?.truncatedByByteBudget).toBe(true)
+  })
+
+  it('flushes seq-covered pendingOutput before tagged SnapshotStart and newer output after SnapshotEnd', async () => {
+    const events: string[] = []
+    const batched: string[] = []
+    let releaseSnapshot!: () => void
+    const snapshotGate = new Promise<void>((resolve) => {
+      releaseSnapshot = resolve
+    })
+    const runtime = new OrcaRuntimeService()
+    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
+      await snapshotGate
+      return {
+        data: 'FRAME',
+        cols: 80,
+        rows: 24,
+        seq: 10,
+        source: 'headless'
+      }
+    })
+    vi.spyOn(runtime, 'getTerminalSize').mockReturnValue({ cols: 80, rows: 24 })
+    vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendRequestedSnapshot.
+    const stream = {
+      streamId: 7,
+      ptyId: 'pty-1',
+      isMobile: false,
+      buffering: false,
+      pendingOutput: [],
+      pendingOutputBytes: 0,
+      pendingOutputOverflowed: false,
+      outputBatcher: {
+        push: (data: string) => {
+          batched.push(data)
+        },
+        flush: () => {
+          for (const data of batched.splice(0)) {
+            events.push(`live:${data}`)
+          }
+        },
+        setCadence: () => {},
+        dispose: () => {}
+      }
+    } as unknown as TerminalMultiplexStream
+    const streams = new Map([[stream.streamId, stream]])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test connection exercises only the fields touched by installMultiplexSlotFrames.
+    const state = {
+      runtime,
+      streams,
+      sendFrame: (_streamId: number, opcode: TerminalStreamOpcode) => {
+        if (opcode === TerminalStreamOpcode.SnapshotStart) {
+          events.push('snapshot:start')
+        } else if (opcode === TerminalStreamOpcode.SnapshotEnd) {
+          events.push('snapshot:end')
+        }
+        return true
+      },
+      sendStreamError: (_streamId: number, message: string) => {
+        throw new Error(message)
+      }
+    } as unknown as TerminalMultiplexConnection
+    installMultiplexSlotFrames(state)
+
+    const sendPromise = state.sendRequestedSnapshot(stream, { requestId: 42 })
+    stream.pendingOutput.push(
+      { data: 'covered', bytes: 7, meta: { seq: 10, rawLength: 7 } },
+      { data: 'newer', bytes: 5, meta: { seq: 15, rawLength: 5 } }
+    )
+    stream.pendingOutputBytes = 12
+    releaseSnapshot()
+    await sendPromise
+
+    expect(events).toEqual(['live:covered', 'snapshot:start', 'snapshot:end', 'live:newer'])
+  })
+
+  it('keeps queued output and history obligation pending when zero-row alt fallback drops scrollbackAnsi', async () => {
+    const oversizedScrollback = 'h'.repeat(2 * 1024 * 1024 + 64)
+    let altScreen = true
+    let serializeCalls = 0
+    const metas: (Record<string, unknown> | null)[] = []
+    const runtime = new OrcaRuntimeService()
+    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
+      serializeCalls += 1
+      return altScreen
+        ? {
+            data: '\x1b[?1049hscreen',
+            scrollbackAnsi: oversizedScrollback,
+            alternateScreen: true,
+            cols: 80,
+            rows: 24,
+            seq: 100,
+            source: 'headless'
+          }
+        : {
+            data: 'normal+history',
+            alternateScreen: false,
+            cols: 80,
+            rows: 24,
+            seq: 100,
+            source: 'headless'
+          }
+    })
+    vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
+    vi.spyOn(runtime, 'isTerminalAlternateScreen').mockImplementation(() => altScreen)
+    const coveredChunk = { bytes: new Uint8Array([65]), seq: 100 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendAckRecoverySnapshot and flushAckPendingOutput.
+    const stream = {
+      streamId: 9,
+      ptyId: 'pty-1',
+      ackOutput: true,
+      ackInFlightBytes: 0,
+      ackWindowBytes: 64 * 1024,
+      outputPaused: false,
+      ackPendingOutput: [coveredChunk],
+      ackPendingOutputBytes: 1,
+      ackPendingOutputOverflowed: true,
+      ackRecoverySnapshotInFlight: false,
+      ackRecoveryAwaitedBytes: 0,
+      ackPendingHoldbackBytes: 0,
+      ackRecoveryHistoryOwed: false,
+      ackRecoveryHistoryDeferred: false,
+      yieldedQueries: [],
+      outputBatcher: { flush: () => {}, push: () => {}, setCadence: () => {}, dispose: () => {} }
+    } as unknown as TerminalMultiplexStream
+    const streams = new Map([[stream.streamId, stream]])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test connection exercises only the fields touched by installMultiplexFlowControl.
+    const state = {
+      runtime,
+      streams,
+      closed: false,
+      ackTotalInFlightBytes: 0,
+      ackTotalWindowBytes: 64 * 1024,
+      ackTotalHoldbackBytes: 0,
+      ackFlushCursorStreamId: 0,
+      linkEstimate: { enabled: false },
+      canSendAckGatedOutput: () => false,
+      sendAckGatedOutput: () => false,
+      sendFrame: (
+        _streamId: number,
+        opcode: TerminalStreamOpcode,
+        payload?: Uint8Array<ArrayBufferLike>
+      ) => {
+        if (opcode === TerminalStreamOpcode.SnapshotStart && payload) {
+          metas.push(decodeTerminalStreamJson<Record<string, unknown>>(payload))
+        }
+        return true
+      },
+      sendStreamError: (_streamId: number, message: string) => {
+        throw new Error(message)
+      },
+      detachStream: (_streamId: number, verdict: string | null) => {
+        throw new Error(`unexpected detach: ${verdict}`)
+      }
+    } as unknown as TerminalMultiplexConnection
+    installMultiplexFlowControl(state)
+
+    await state.sendAckRecoverySnapshot(stream)
+    expect(metas[0]?.droppedScrollbackAnsi).toBe(true)
+    expect(metas[0]?.scrollbackRows).toBe(0)
+    expect(stream.ackPendingOutput).toEqual([coveredChunk])
+    expect(stream.ackPendingOutputOverflowed).toBe(false)
+    expect(stream.ackRecoveryHistoryOwed).toBe(true)
+    expect(stream.ackRecoveryHistoryDeferred).toBe(true)
+
+    const callsAfterDrop = serializeCalls
+    stream.ackPendingOutput = []
+    stream.ackPendingOutputBytes = 0
+    state.flushAckPendingOutput(stream)
+    await Promise.resolve()
+    expect(serializeCalls).toBe(callsAfterDrop)
+
+    altScreen = false
+    state.flushAckPendingOutput(stream)
+    await vi.waitFor(() => expect(stream.ackRecoveryHistoryOwed).toBe(false))
+    expect(stream.ackRecoveryHistoryDeferred).toBe(false)
+    expect(serializeCalls).toBe(callsAfterDrop + 1)
   })
 })

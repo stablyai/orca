@@ -72,11 +72,11 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         recordE2eRemoteTerminalInitialSnapshotTruncated()
       }
       // Initial truncation drops retained history, but the latest-screen image remains authoritative.
-      // Why: a recovery the host marks unavailable carries '' that is not the buffer; applying it erases the pane.
+      // Why: a recovery or request the host marks unavailable carries '' that is not the buffer; applying it erases the pane.
       const snapshotApplied =
-        target === 'recovery'
-          ? classifySnapshotAvailability(stream.snapshotOverflowed, info).kind === 'snapshot'
-          : !stream.snapshotOverflowed && (target === 'initial' || info?.truncated !== true)
+        target === 'initial'
+          ? !stream.snapshotOverflowed
+          : classifySnapshotAvailability(stream.snapshotOverflowed, info).kind === 'snapshot'
       const matchesPendingRequest =
         target === 'request' &&
         pendingRequest &&
@@ -135,7 +135,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         } else if (target === 'initial') {
           stream.callbacks.onSnapshot(data ?? '', pushedMeta)
         } else if (target === 'recovery') {
-          if (info !== null) {
+          if (info !== null && !info.droppedScrollbackAnsi) {
             stream.callbacks.onOutputGapRecovered?.()
           }
           // Pushed recovery replaces screen/scrollback, including empty images, because dropped output leaves an unsafe splice gap. RELEASE_SYNCHRONIZED_OUTPUT clears mode 2026: erase-screen alone leaves its latch blocking paint.
@@ -161,8 +161,8 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         stream.initialSnapshotReceived = true
         stream.callbacks.onSubscribed?.()
       } else if (target === 'recovery') {
-        // Only applied recovery advances authority; discarded images must leave the prior gap detectable.
-        if (snapshotApplied) {
+        // Only applied recovery with intact normal-buffer coverage advances authority; dropped prefixes leave the gap pending.
+        if (snapshotApplied && !info?.droppedScrollbackAnsi) {
           clearResyncTimer(stream)
           stream.expectedSeq = typeof info?.seq === 'number' ? info.seq : undefined
           stream.commandProbeBaselineSeq = undefined
@@ -174,7 +174,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         } else if (stream.resyncInFlight) {
           this.scheduleResyncRetry(stream)
         } else {
-          // Discarded pushed recovery leaves output missing; pull now instead of waiting for another chunk to expose it.
+          // Discarded or history-incomplete recovery leaves output missing; pull now instead of waiting for another chunk to expose it.
           this.requestResyncSnapshot(stream)
         }
       } else {

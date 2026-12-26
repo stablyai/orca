@@ -32,6 +32,7 @@ export function decodeSnapshotInfo(
     lastTitle?: unknown
     mode2031Subscribed?: unknown
     scrollbackRows?: unknown
+    droppedScrollbackAnsi?: unknown
   }>(payload)
   if (!raw) {
     return null
@@ -59,6 +60,7 @@ export function decodeSnapshotInfo(
       raw.scrollbackRows >= 0
         ? raw.scrollbackRows
         : undefined,
+    ...(raw.droppedScrollbackAnsi === true ? { droppedScrollbackAnsi: true } : {}),
     pendingEscapeTailAnsi:
       typeof raw.pendingEscapeTailAnsi === 'string' ? raw.pendingEscapeTailAnsi : undefined
   }
