@@ -15,8 +15,8 @@ import { CommitArea } from '../commit/commit-area'
 import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'
 import { SourceControlTreeDirectoryRow } from '../listing/tree-directory-rows'
 import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
-import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
-import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
+import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { SourceControlHeaderActionsSlot } from './header-actions-slot'
 import { resolveDropdownItems } from './source-control-dropdown-items'
 import { SourceControlScopeProvider, type SourceControlScope } from './worktree-scope'
@@ -143,7 +143,7 @@ export function FixtureFileRows({
         hideBulkActions={false}
         isExecutingBulk={false}
         isCollapsed={false}
-        onToggle={() => {}}
+        onToggleDirectory={() => {}}
         onRequestDiscardPaths={() => {}}
         onStagePaths={async () => {}}
         onUnstagePaths={async () => {}}

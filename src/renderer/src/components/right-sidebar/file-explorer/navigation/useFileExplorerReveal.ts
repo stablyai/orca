@@ -6,12 +6,15 @@ import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explo
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { getRevealTarget } from './file-explorer-paths'
-import type { DirCache } from '../tree/file-explorer-types'
+import { expandRevealAncestors, isRevealBehindHiddenFolder } from './file-explorer-reveal-ancestors'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
 import { createRevealGenerations } from './file-explorer-reveal-generations'
+import { useRevealTargetRead } from './use-reveal-target-read'
 
 type UseFileExplorerRevealParams = {
   onRevealOutsideRoot?: () => void
@@ -68,6 +71,7 @@ export function useFileExplorerReveal({
   }, [])
 
   const [gens] = useState(createRevealGenerations)
+  const ensureTargetRead = useRevealTargetRead(gens, { dirCache, loadDir, worktreePath })
   // Layout effects run before the passive effects below, so a new context or request bumps first.
   useLayoutEffect(() => {
     gens.onContextChange()
@@ -90,6 +94,7 @@ export function useFileExplorerReveal({
     }
   }, [cancelRevealScroll, flashTimeoutRef])
 
+  const showGitIgnoredFiles = useAppStoreKey('settings', (s) => s?.showGitIgnoredFiles ?? true)
   const pendingRevealTarget = useMemo(() => {
     if (
       !pendingExplorerReveal ||
@@ -103,8 +108,12 @@ export function useFileExplorerReveal({
     if (getRelativePathInsideRoot(pendingExplorerReveal.filePath, worktreePath) === null) {
       return null
     }
-    return getRevealTarget(displayRootPath ?? worktreePath, pendingExplorerReveal.filePath)
-  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath])
+    return getRevealTarget(
+      displayRootPath ?? worktreePath,
+      pendingExplorerReveal.filePath,
+      showGitIgnoredFiles
+    )
+  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath, showGitIgnoredFiles])
 
   useEffect(() => {
     if (!pendingExplorerReveal || !activeWorktreeId || !worktreePath) {
@@ -133,29 +142,7 @@ export function useFileExplorerReveal({
     }
     const { ancestorDirs } = pendingRevealTarget
 
-    useAppStore.setState((state) => {
-      const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()
-      const nextExpanded = new Set(currentExpanded)
-      let changed = false
-
-      for (const dirPath of ancestorDirs) {
-        if (!nextExpanded.has(dirPath)) {
-          nextExpanded.add(dirPath)
-          changed = true
-        }
-      }
-
-      if (!changed) {
-        return state
-      }
-
-      return {
-        expandedDirs: {
-          ...state.expandedDirs,
-          [activeWorktreeId]: nextExpanded
-        }
-      }
-    })
+    expandRevealAncestors(activeWorktreeId, ancestorDirs)
 
     const expandToken = gens.expandToken()
     void (async () => {
@@ -189,6 +176,20 @@ export function useFileExplorerReveal({
     displayRootPath
   ])
 
+  const isRevealHidden = isRevealBehindHiddenFolder(
+    pendingRevealTarget?.ancestorDirs ?? [],
+    expanded,
+    dirCache,
+    loadingDirPaths,
+    rowProjection
+  )
+  useEffect(() => {
+    // Waiting for a row that never comes would block every later reveal.
+    if (isRevealHidden && pendingExplorerReveal) {
+      clearPendingExplorerReveal(pendingExplorerReveal)
+    }
+  }, [clearPendingExplorerReveal, isRevealHidden, pendingExplorerReveal])
+
   useEffect(() => {
     if (
       !pendingExplorerReveal ||
@@ -212,8 +213,6 @@ export function useFileExplorerReveal({
       parentDirPath === (displayRootPath ?? worktreePath)
         ? rootStillLoading
         : !parentDirCache || loadingDirPaths.has(parentDirPath)
-    const parentDirKnown =
-      parentDirPath === (displayRootPath ?? worktreePath) ? !!rootCache : !!parentDirCache
 
     if (
       !rootStillLoading &&
@@ -240,17 +239,18 @@ export function useFileExplorerReveal({
         return
       }
     }
-    if (
-      rootStillLoading ||
-      missingExpandedAncestor ||
-      missingAncestor ||
-      parentDirStillLoading ||
-      !parentDirKnown
-    ) {
+    if (rootStillLoading || missingExpandedAncestor || missingAncestor || parentDirStillLoading) {
       return
     }
 
     const targetRow = rowProjection.getRowByPath(targetPath)
+    if (
+      !targetRow &&
+      pendingExplorerReveal.flash === false &&
+      !ensureTargetRead(parentDirPath, targetPath)
+    ) {
+      return
+    }
     const fallbackPath = rowProjection.hasPath(parentDirPath) ? parentDirPath : null
     const revealPath = targetRow ? targetPath : fallbackPath
     if (!revealPath) {
@@ -306,6 +306,7 @@ export function useFileExplorerReveal({
     cancelRevealScroll,
     clearPendingExplorerReveal,
     dirCache,
+    ensureTargetRead,
     expanded,
     gens,
     loadMoreDir,

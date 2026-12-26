@@ -1,16 +1,19 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
-import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
-import type { BotChatPerson } from '../../../../shared/bots/bot-chat-tree'
-import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../../../shared/bots/bot-home-of'
+import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/items/bot-items'
+import type { BotChatPerson } from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import {
+  BOT_TEAMMATE_FALLBACK_NAME,
+  botShareGivenName
+} from '../../../../shared/bots/chats/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   sameBotItemActivityMarks,
   type BotItemActivityMark
-} from '../../../../shared/bots/bot-item-activity-marks'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
-import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/items/bot-item-author'
+import type { BotItemOwnerActor } from '../../../bots/items/bot-items-input'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
 import type { RpcContext } from '../core'
@@ -79,8 +82,12 @@ export function assertItemsOfBot(
 
 /** The caller's own seen mark on the bot: the owner's, or the teammate / paired account's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const viewer = itemsViewerOf(context)
-  return (viewer !== BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeenBy?.[viewer] : bot?.itemsSeen) ?? 0
+  return itemsSeenForViewer(itemsViewerOf(context), bot) ?? 0
+}
+
+/** The viewer's own seen mark on the bot; undefined before they saw anything. */
+export function itemsSeenForViewer(viewer: string, bot: Bot | undefined): number | undefined {
+  return viewer === BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeen : bot?.itemsSeenBy?.[viewer]
 }
 
 /** Moves the caller's own seen mark up to `latest`; the mark as saved. */

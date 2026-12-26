@@ -1,5 +1,5 @@
 import { AgentSettingsMenuItem } from '@/components/agent/AgentSettingsMenuItem'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 /** Opens Settings › Agents; ends every agent list in the + menu. */
 export function OpenAgentSettingsMenuItem({
@@ -7,8 +7,8 @@ export function OpenAgentSettingsMenuItem({
 }: {
   variant?: 'launch' | 'create'
 }): React.JSX.Element {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   return (
     <AgentSettingsMenuItem
       variant={variant}

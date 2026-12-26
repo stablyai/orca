@@ -10,7 +10,7 @@ import {
   isCustomAgentId,
   resolveCommitMessageAgentChoice
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   FEATURE_WALL_AGENT_STEP_IDS,
   FEATURE_WALL_REVIEW_STEP_IDS,
@@ -20,7 +20,9 @@ import {
 import { hasFeatureWallUsageTracking } from './feature-wall-usage-tracking'
 import { usePersistedFeatureWallCompletion } from './use-persisted-feature-wall-completion'
 import { useFeatureWallSessionDepth } from './use-feature-wall-session-depth'
+import { useVerifiedGithubConnection } from './use-verified-github-connection'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { appStoreActions } from '@/store/actions'
 
 export type FeatureWallCompletionState = {
   workflowDone: Record<FeatureWallWorkflowId, boolean>
@@ -44,13 +46,10 @@ export function useFeatureWallCompletion(
   options: { onTourDepthSummaryChange?: (summary: FeatureWallTourDepthSummary) => void } = {}
 ): FeatureWallCompletionState {
   const { onTourDepthSummaryChange } = options
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const mountedRef = useMountedRef()
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const rateLimits = useAppStore((s) => s.rateLimits)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
-  const githubConfigured =
-    preflightStatus?.gh.installed === true && preflightStatus.gh.authenticated === true
+  const rateLimits = useAppStoreKey('rateLimits')
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   const commitMessageAi = settings?.commitMessageAi
   const resolvedCommitMessageAgent =
     settings && commitMessageAi?.enabled === true
@@ -89,6 +88,14 @@ export function useFeatureWallCompletion(
     markWorkbenchStepCompleted,
     markReviewStepCompleted
   } = persistedCompletion
+
+  const githubConfigured = useVerifiedGithubConnection(
+    isOpen && visitedReviewSteps.has('pr-view') && !completedReviewSteps.has('pr-view'),
+    isOpen &&
+      visitedWorkflows.has('tasks') &&
+      !completedWorkflows.has('tasks') &&
+      !hasConnectedTaskSource
+  )
 
   const readUsageAccountState = useCallback(async (): Promise<boolean> => {
     const [claude, codex] = await Promise.all([

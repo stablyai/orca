@@ -2,10 +2,14 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { LarkCredentialStore } from './lark-credential-store'
+import { LarkHostService } from './lark-host-service'
+import { completeLarkOwnerPairing } from './lark-identity-lookup'
 
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
 function xorBuffer(data: Buffer): Buffer {
@@ -19,9 +23,11 @@ function xorBuffer(data: Buffer): Buffer {
 describe('LarkCredentialStore', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  let previousAppEnv: PropertyDescriptor | undefined
 
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+    previousAppEnv = Object.getOwnPropertyDescriptor(globalThis, APP_ENV_SLOT)
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
@@ -41,6 +47,11 @@ describe('LarkCredentialStore', () => {
       globalThis,
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
+    )
+    Object.defineProperty(
+      globalThis,
+      APP_ENV_SLOT,
+      previousAppEnv ?? { value: undefined, writable: true, configurable: true }
     )
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -92,6 +103,45 @@ describe('LarkCredentialStore', () => {
     expect(updated?.groupMsgStatus).toBe('pending_admin')
     expect(updated?.tenantName).toBe('Acme CN HQ')
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
+
+    const pendingEnable = await store.updateApp('cli_testapp00000001', {
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+    expect(pendingEnable?.groupMsgStatus).toBe('pending_admin')
+    expect(pendingEnable?.appEnabled).toBe(false)
+    expect(await store.getApp('cli_testapp00000001')).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    // Downgrade safety: v1.4.310's exact schema (strict enum, no appEnabled key) must parse the stored payload.
+    const v14310CredentialSchema = z.object({
+      appId: z.string().min(1),
+      appSecret: z.string().min(1),
+      region: z.enum(['feishu', 'lark']),
+      botId: z.string().min(1),
+      ownerOpenId: z.string().min(1).optional(),
+      ownerName: z.string().optional(),
+      tenantName: z.string().optional(),
+      botOpenId: z.string().min(1).optional(),
+      botName: z.string().optional(),
+      groupMsgStatus: z.enum(['active', 'pending_admin', 'missing', 'unknown']).optional(),
+      installationId: z.string().min(1).optional(),
+      updatedAt: z.string().min(1)
+    })
+    const v14310FileSchema = z.object({
+      version: z.literal(1),
+      apps: z.record(z.string().min(1), v14310CredentialSchema)
+    })
+    const storedJson: unknown = JSON.parse(
+      xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    )
+    const parsedByOld = v14310FileSchema.safeParse(storedJson)
+    expect(parsedByOld.success).toBe(true)
+    if (parsedByOld.success) {
+      expect(parsedByOld.data.apps['cli_testapp00000001']?.groupMsgStatus).toBe('pending_admin')
+    }
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {
@@ -163,5 +213,71 @@ describe('LarkCredentialStore', () => {
     writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
 
     await expect(store.listApps()).rejects.toBeInstanceOf(CredentialDecryptionError)
+  })
+
+  it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stale-pair-'))
+    dirs.push(dir)
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      const original = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_original',
+        region: 'lark',
+        botId: 'bot-original'
+      })
+      const sendMessage = vi.fn().mockResolvedValue({ messageId: 'om_confirm' })
+      const onOwnerPaired = vi.fn().mockResolvedValue(undefined)
+      let releaseProbe!: () => void
+      const probeGate = new Promise<void>((resolve) => {
+        releaseProbe = resolve
+      })
+
+      const pairingPromise = completeLarkOwnerPairing(
+        {
+          getRestClient: () =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal LarkRestClient stub for pairing race test.
+            ({
+              probeAccess: async () => {
+                await probeGate
+                return { status: 'connected', groupMsgStatus: 'active', botName: 'Scout' }
+              },
+              sendMessage
+            }) as unknown as ReturnType<LarkHostService['getRestClient']>,
+          updateAppMetadata: (appId, patch, expected) =>
+            service.updateAppMetadata(appId, patch, expected)
+        },
+        original,
+        'ou_stale_owner',
+        'oc_chat_stale',
+        onOwnerPaired
+      )
+
+      // Delete and replace the same appId for another agent while probeAccess is in flight.
+      await service.disconnectApp('cli_shared_app_0001', { deleteCredentials: true })
+      const replacement = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_replacement',
+        region: 'lark',
+        botId: 'bot-replacement'
+      })
+      releaseProbe()
+      await pairingPromise
+
+      const stored = await service.credentialStore.getApp('cli_shared_app_0001')
+      expect(stored?.botId).toBe('bot-replacement')
+      expect(stored?.installationId).toBe(replacement.installationId)
+      expect(stored?.ownerOpenId).toBeUndefined()
+      expect(onOwnerPaired).not.toHaveBeenCalled()
+      expect(sendMessage).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
   })
 })

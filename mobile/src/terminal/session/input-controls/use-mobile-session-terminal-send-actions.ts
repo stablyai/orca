@@ -1,8 +1,9 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
-import { currentSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
+import { measuredSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
 import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { sendTerminalLiveAccessoryRawBytes } from '../../live-input/terminal-live-accessory-raw-send'
 import {
@@ -19,38 +20,48 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
-import type { MobileSessionTerminalWebviewModel } from '../use-mobile-session-terminal-webview'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { classifyPredictiveInput } from '../../../../../src/shared/terminal/predictive-echo/policy'
 
-export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminalWebviewModel) {
+export function useMobileSessionTerminalSendActions(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'connection'
+    | 'tabState'
+    | 'connectionRefs'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'deferredActions'
+    | 'feedback'
+    | 'nativeChat'
+    | 'terminalWebview'
+    | 'hostSettings'
+  >
+) {
+  const { client } = scope.connection
+  const { sendTerminalOrderedInput } = scope.terminalWebview
+  const { terminalRefs, ptyModesRef } = scope.streams
+  const { activeHandle } = scope.tabState
+  const { activeSessionTab, activeHandleRef, activeSessionTabTypeRef } = scope.selection
+  const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
   const {
-    client,
-    sendTerminalOrderedInput,
-    terminalRefs,
-    activeHandle,
-    activeSessionTab,
-    deviceTokenRef,
-    clientRef,
-    connStateRef,
     liveInputRef,
-    ptyModesRef,
+    liveInputHiddenRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
-    sessionTabActionSheetKeyboardHideSubRef,
-    sessionTabActionSheetRequestSeqRef,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    getSendCompletionGeneration,
     getLiveInteractionGeneration,
     handleLiveInputAccessoryBytes,
     handleLiveInputCompositionEnd,
     handleLiveInputSubmit,
-    canSend,
-    scheduleDelayedAction,
-    showToast
-  } = scope
+    canSend
+  } = scope.liveInput
+  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
+    scope.deferredActions
+  const { getSendCompletionGeneration } = scope.nativeChat
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
   const TERMINAL_KEYBOARD_DISMISS_ACTION_SHEET_FALLBACK_MS = 450
@@ -91,7 +102,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       void handleAccessoryKey(input)
       return true
     },
-    handleLiveInputCompositionEnd
+    handleLiveInputCompositionEnd,
+    () => liveInputHiddenRef?.current === true
   )
 
   async function handleAccessoryKey(
@@ -131,7 +143,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     const terminalRef = terminalRefs.current.get(targetHandle)
     let accessorySeq: number | null = null
     if (canRawSend) {
-      terminalRef?.scrollToBottom()
+      if (terminalScrollOnUserInput) {
+        terminalRef?.scrollToBottom()
+      }
       if (classifyPredictiveInput(encoded.bytes).kind !== 'boundary') {
         accessorySeq = ++predictiveSeqRef.current
         terminalRef?.notifyPredictiveInput?.(encoded.bytes, accessorySeq)
@@ -194,7 +208,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       const terminalRef = terminalRefs.current.get(handle)
       let predictiveSeq: number | null = null
       if (origin !== 'pointer') {
-        terminalRef?.scrollToBottom()
+        if (terminalScrollOnUserInput) {
+          terminalRef?.scrollToBottom()
+        }
         if (classifyPredictiveInput(text).kind !== 'boundary') {
           predictiveSeq = ++predictiveSeqRef.current
           terminalRef?.notifyPredictiveInput?.(text, predictiveSeq)
@@ -234,7 +250,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         }
       )
     },
-    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs]
+    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 
@@ -261,7 +277,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
 
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
 
-      if (currentSoftKeyboardHeight() <= 0) {
+      if ((measuredSoftKeyboardHeight() ?? 0) <= 0) {
         liveInputRef.current?.blur()
         Keyboard.dismiss()
         openAfterDismiss()
@@ -290,6 +306,3 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     submitLiveInput
   }
 }
-
-export type MobileSessionTerminalSendActionsModel = MobileSessionTerminalWebviewModel &
-  ReturnType<typeof useMobileSessionTerminalSendActions>

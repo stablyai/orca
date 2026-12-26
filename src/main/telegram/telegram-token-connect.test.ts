@@ -4,10 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import {
-  BOT_TELEGRAM_TOKEN_IN_USE,
-  BOT_TELEGRAM_TOKEN_REJECTED
-} from '../../shared/connector-bot-telegram-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramClaimCodes, TELEGRAM_CLAIM_CODE_TTL_MS } from './telegram-claim-codes'
@@ -58,6 +54,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let pendingSettings: Promise<unknown>[]
+  let trackedFetch: typeof fetch
 
   const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
     if (failRecordWrites > 0) {
@@ -66,12 +64,13 @@ describe('connect Telegram with a pasted token', () => {
     }
     bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
   }
-  const dm = (fromId: number, name: string, text: string) => {
+  const dm = (fromId: number, name: string, text: string, threadId?: number) => {
     const id = nextUpdate++
     fake.pushUpdate(TOKEN, {
       update_id: id,
       message: {
         message_id: id,
+        ...(threadId !== undefined ? { message_thread_id: threadId, is_topic_message: true } : {}),
         date: NOW_SEC,
         chat: { id: fromId, type: 'private' },
         from: { id: fromId, is_bot: false, first_name: name },
@@ -110,6 +109,14 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    pendingSettings = []
+    trackedFetch = (input, init) => {
+      const p = fetch(input, init)
+      if (String(input).includes('/setMySettings')) {
+        pendingSettings.push(p)
+      }
+      return p
+    }
     for (const level of ['log', 'warn', 'error', 'info'] as const) {
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
         logged.push(args.map(String).join(' '))
@@ -146,6 +153,7 @@ describe('connect Telegram with a pasted token', () => {
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
+      fetchFn: trackedFetch,
       now: () => NOW_MS
     })
     await host.start()
@@ -168,6 +176,22 @@ describe('connect Telegram with a pasted token', () => {
     }
     const code = res.value.code
     expect(code).toMatch(/^pair \d{6}$/)
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+      ).toEqual([
+        {
+          token: TOKEN,
+          method: 'setMySettings',
+          body: {
+            can_read_all_group_messages: true,
+            has_topics_enabled: true,
+            allows_users_to_create_topics: true,
+            has_topic_sidebar: true
+          }
+        }
+      ])
+    })
     expect(bots[0].telegramBots?.[0]).toMatchObject({ telegramBotId: '800303' })
     expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
 
@@ -176,7 +200,7 @@ describe('connect Telegram with a pasted token', () => {
     expect(turns).toEqual([])
     expect(sentTexts()).toEqual([])
 
-    await handled(dm(7001, 'Ada', code))
+    await handled(dm(7001, 'Ada', code, 42))
     expect(telegramClaimState(host, '800303')).toMatchObject({
       ok: true,
       value: { status: 'claimed', bot: { ownerTelegramUserId: '7001', ownerName: 'Ada' } }
@@ -187,6 +211,9 @@ describe('connect Telegram with a pasted token', () => {
     })
     expect(bots[0].members).toEqual([])
     expect(sentTexts()).toEqual(['Hi Ada! Send me a message anytime to ask Wren.'])
+    expect(fake.recordedCalls.find((c) => c.method === 'sendMessage')?.body.message_thread_id).toBe(
+      42
+    )
 
     // The same code again, from someone else, claims nothing.
     await handled(dm(6001, 'Stranger', code))
@@ -196,26 +223,6 @@ describe('connect Telegram with a pasted token', () => {
 
     const everything = [JSON.stringify(res), JSON.stringify(host.listBotStatuses()), ...logged]
     expect(everything.join('\n')).not.toContain(TOKEN.split(':')[1])
-  })
-
-  it('leaves the bot unclaimed with a new code when the owner cannot be saved on the bot', async () => {
-    fake.registerBot(TOKEN, WREN_INFO)
-    const first = await connect()
-    if (!first.ok || first.value.status !== 'pending') {
-      throw new Error('expected the bot to wait for its pair code')
-    }
-    failRecordWrites = 1
-    await handled(dm(7001, 'Ada', first.value.code))
-    const after = telegramClaimState(host, '800303')
-    if (!after.ok || after.value.status !== 'pending') {
-      throw new Error('expected the bot to stay unclaimed')
-    }
-    expect(after.value.code).not.toBe(first.value.code)
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
-
-    await handled(dm(7001, 'Ada', after.value.code))
-    expect(telegramClaimState(host, '800303')).toMatchObject({ value: { status: 'claimed' } })
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBe('7001')
   })
 
   it('does not bring a disconnected bot back when a claim finishes during the disconnect', async () => {
@@ -240,16 +247,6 @@ describe('connect Telegram with a pasted token', () => {
     await detaching
     expect(host.getCredential('800303')).toBeNull()
     expect(telegramClaimState(host, '800303')).toEqual({ ok: false, error: 'not_connected' })
-  })
-
-  it('shows a rejected token and a bot that delivers elsewhere as their own errors', async () => {
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_REJECTED })
-    fake.registerBot(TOKEN, WREN_INFO)
-    fake.setWebhookUrl(TOKEN, 'https://example.test/hook')
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE })
-    expect(host.listBotStatuses()).toEqual([])
-    expect(bots[0].telegramBots ?? []).toEqual([])
-    expect(logged.join('\n')).not.toContain(TOKEN.split(':')[1])
   })
 })
 

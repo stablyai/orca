@@ -8,7 +8,7 @@ export async function copyMobileRelayDiagnostics(args: {
   failure: MobileRelayMintFailure
   selectedAddress: string | undefined
   isMounted: () => boolean
-}): Promise<void> {
+}): Promise<boolean> {
   try {
     const payload = {
       kind: 'mobile_pairing_relay_failure',
@@ -18,11 +18,7 @@ export async function copyMobileRelayDiagnostics(args: {
       at: new Date().toISOString()
     }
     await window.api.ui.writeClipboardText(JSON.stringify(payload, null, 2))
-    if (args.isMounted()) {
-      toast.success(
-        translate('auto.components.settings.MobilePane.diagnosticsCopied', 'Diagnostics copied')
-      )
-    }
+    return true
   } catch {
     if (args.isMounted()) {
       toast.error(
@@ -32,5 +28,6 @@ export async function copyMobileRelayDiagnostics(args: {
         )
       )
     }
+    return false
   }
 }

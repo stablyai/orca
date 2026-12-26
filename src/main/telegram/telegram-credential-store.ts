@@ -1,6 +1,6 @@
-// Per-bot encrypted credential store for local Telegram bots (~/.orca/telegram/bots.enc).
+// Per-bot encrypted credential store for local Telegram bots.
+import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
@@ -9,6 +9,8 @@ import {
   TELEGRAM_NUMERIC_ID_PATTERN
 } from '../../shared/connector-bot-telegram-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
+import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -16,6 +18,7 @@ import {
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const TelegramBotCredentialSchema = lazyZodSchema(() =>
   z
@@ -31,6 +34,7 @@ const TelegramBotCredentialSchema = lazyZodSchema(() =>
       canReadAllGroupMessages: z.boolean().optional(),
       canJoinGroups: z.boolean().optional(),
       hasTopicsEnabled: z.boolean().optional(),
+      installationId: z.string().min(1).optional(),
       updatedAt: z.string().min(1)
     })
     .refine((entry) => extractTelegramBotIdFromToken(entry.botToken) === entry.telegramBotId, {
@@ -57,21 +61,24 @@ export type TelegramBotCredential = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
+  installationId?: string
   updatedAt: string
 }
 
-export type TelegramBotCredentialInput = Omit<TelegramBotCredential, 'updatedAt'> & {
+export type TelegramBotCredentialInput = Omit<
+  TelegramBotCredential,
+  'updatedAt' | 'installationId'
+> & {
+  installationId?: string
   updatedAt?: string
 }
 
-export type TelegramBotCredentialPatch = Partial<Omit<TelegramBotCredential, 'telegramBotId'>>
+export type TelegramBotCredentialPatch = Partial<
+  Omit<TelegramBotCredential, 'telegramBotId' | 'installationId'>
+>
 
-export function defaultTelegramCredentialStorePath(): string {
-  return join(homedir(), '.orca', 'telegram', 'bots.enc')
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+export function defaultTelegramCredentialStorePath(userDataPath?: string): string {
+  return join(connectorStateFolder('telegram', userDataPath), 'bots.enc')
 }
 
 export class TelegramCredentialStore {
@@ -102,12 +109,35 @@ export class TelegramCredentialStore {
   saveBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
     return this.serialized(async () => {
       const map = await this.readMap()
+      const current = map[input.telegramBotId]
+      const installationId =
+        input.installationId ??
+        (current?.botId === input.botId ? current.installationId : undefined) ??
+        randomUUID()
       const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
         ...input,
+        installationId,
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       map[saved.telegramBotId] = saved
       await this.writeMap(map)
+      return saved
+    })
+  }
+
+  /** Atomically overwrites an unreadable store with a single validated bot entry. */
+  overwriteWithBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
+    return this.serialized(async () => {
+      const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
+        ...input,
+        installationId: input.installationId ?? randomUUID(),
+        updatedAt: input.updatedAt ?? new Date().toISOString()
+      })
+      await writeSealedConnectorCredentials(
+        'Telegram',
+        this.filePath,
+        JSON.stringify({ version: 1, bots: { [saved.telegramBotId]: saved } })
+      )
       return saved
     })
   }
@@ -126,6 +156,7 @@ export class TelegramCredentialStore {
         ...existing,
         ...patch,
         telegramBotId,
+        installationId: existing.installationId,
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
       map[telegramBotId] = next
@@ -194,7 +225,7 @@ export class TelegramCredentialStore {
       try {
         await unlink(this.filePath)
       } catch (error) {
-        if (!isEnoentError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }

@@ -1,3 +1,4 @@
+import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLeaseStore } from '../host/structured-agent-session-lease-release'
 import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'
@@ -30,11 +31,12 @@ export type StructuredAgentSessionChildExitContext<
   publishStatus?: (sessionId: string) => void
   /** Re-derive current work and wake queue without requiring a row; restate rebaselines moved fences. */
   generationEnded: StructuredAgentSessionGenerationEnded
+  providerDisconnected?: (sessionId: string) => void
   wakeDelivery?: (sessionId: string) => void
   startupAttempts?: Pick<StructuredAgentSessionStartupAttempts, 'childEnded' | 'ownsOpen'>
   /** Retain exits between background-start spawn and publication. */
   startFlights?: Pick<StructuredAgentSessionStartFlights, 'deferExit' | 'ownsChild'>
-  abortBound?: (sessionId: string) => void
+  abortBound?: (sessionId: string, failure?: SubmissionRejectionFact) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   now: () => number
   logger: StructuredAgentSessionLogger
@@ -44,6 +46,10 @@ export type StructuredAgentSessionChildExitContext<
     fence: number,
     cause: 'chatClosed' | 'hostRestarted'
   ) => Promise<void>
+  /** Takes back what the host told the agent in sends it never acknowledged. */
+  unrunContext?: (
+    sessionId: string
+  ) => ((clientMessageIds: readonly string[]) => Promise<void>) | undefined
   /** Release sink/route now; absent defers cleanup to next attach. */
   route?: {
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>

@@ -28,13 +28,13 @@ export type RelayReconnectDependencies = RetryTimerDependencies & {
 type RecoveryGate = 'external-signal' | 'fresh-credential'
 // evidence: an earlier refusal in the attempt, when the final error names no verdict, keeps that verdict standing.
 // spare: a speculative dial beside a still-live session (foreground hedge, lease rotation).
-type DialOutcome = { evidence?: Error | null; spare?: boolean }
+// directorRefusal: a director 401 earlier in the attempt, which paces retries without reaching the screen.
+type DialOutcome = { evidence?: Error | null; spare?: boolean; directorRefusal?: Error }
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
   /** Recovery dials mark the network they go out on (`handoffs.beginDial`, STA-20052). */
   readonly failureCount = new RelayRecoveryFailureCount(RELAY_STABLE_CONNECTION_MS)
-  private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private lastForegroundReturnAt: number | null = null
   private nextAttemptAt = 0
@@ -46,10 +46,11 @@ export class RelayReconnectController {
   private readonly retryTimer: RelayRetryTimer
   private readonly credentials = new RelayCredentialEligibility(() => this.dependencies.now())
   private readonly delays = new RelayRetryDelays((length) => this.dependencies.randomBytes(length))
+  private readonly evidence = new RelayRecoveryEvidence(this.delays, () => this.dependencies.now())
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
-    private readonly onRetry: (forceReplacement?: boolean) => void,
+    private readonly onRetry: (resumeCooldown?: () => void) => void,
     onRetryPaused: () => void = () => {}
   ) {
     this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
@@ -107,16 +108,15 @@ export class RelayReconnectController {
     if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
       this.reset(true)
     }
+    const isLive = (): boolean =>
+      logical.getActivePath() === 'relay' && logical.getState() === 'connected'
     // A connectivity handoff (STA-20052) gets one dial ahead of the backoff, never ahead of Retry-After.
+    // Beside a live relay the wait is a refused spare's (4429, say), which a handoff does not cut short.
     this.failureCount.handoffs.onNudge(reason, () => {
-      this.nextAttemptAt = this.retryAfterUntil
+      this.nextAttemptAt = isLive() ? this.nextAttemptAt : this.retryAfterUntil
       this.onRetry()
     })
-    if (
-      this.recoveryGate === 'fresh-credential' ||
-      logical.getActivePath() !== 'relay' ||
-      logical.getState() !== 'connected'
-    ) {
+    if (this.recoveryGate === 'fresh-credential' || !isLive()) {
       this.onRetry()
     }
   }
@@ -241,7 +241,7 @@ export class RelayReconnectController {
   registerFailure(error: Error | null, scheduleRetry = true, dial: DialOutcome = {}): void {
     // Bank rejection evidence before gated early return, except when a live authenticated relay disproves revocation.
     if (!this.activeSession) {
-      this.evidence.record(dial.evidence ?? error)
+      this.evidence.record(dial.evidence ?? error, dial.directorRefusal ?? error)
     }
     const now = this.dependencies.now()
     // Booked before any gate return, so a later reset or demand never dials ahead of it.
@@ -272,7 +272,7 @@ export class RelayReconnectController {
     // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
     const delay = this.failureCount.staleDial
       ? Math.max(0, this.retryAfterUntil - now)
-      : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
+      : this.evidence.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)
@@ -321,8 +321,11 @@ export class RelayReconnectController {
     this.activeSession = this.activeRelayConnectedAt = null
   }
 
+  private readonly retryCooldown = (): void =>
+    this.onRetry(() => this.retryTimer.whenHeld(this.retryCooldown))
+
   private scheduleRetry(delayMs = Math.max(0, this.nextAttemptAt - this.dependencies.now())): void {
-    this.retryTimer.scheduleRetry(delayMs, () => this.onRetry())
+    this.retryTimer.scheduleRetry(delayMs, this.retryCooldown)
   }
 
   private holdGate(scheduleRetry: boolean, gate = this.recoveryGate): void {

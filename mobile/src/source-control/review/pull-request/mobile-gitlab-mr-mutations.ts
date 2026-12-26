@@ -16,9 +16,10 @@ import type { GitHubPrMutationOutcome } from '../github-operations/github-pr-mut
 
 const gitlabOkOrErrorSchema = z.union([
   z.looseObject({ ok: z.literal(true) }).transform(() => ({ ok: true as const })),
-  z
-    .looseObject({ ok: z.literal(false), error: prText('error') })
-    .transform((r) => ({ ok: false as const, error: r.error ?? 'Request failed' }))
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')
+  }))
 ])
 
 const gitlabMergeMrWrite = bindDeferredRpcOperation(
@@ -122,14 +123,20 @@ async function settleMutation(
 export function fetchMergeGitLabMR(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { iid: number; method?: GitHubPRMergeMethod; projectRef?: GitLabProjectRef | null }
+  args: {
+    iid: number
+    method?: GitHubPRMergeMethod
+    projectRef?: GitLabProjectRef | null
+    expectedHeadSha?: string | null
+  }
 ): Promise<GitHubPrMutationOutcome> {
   return settleMutation(gitlabMergeMrWrite.operation.method, gitlabMergeMrWrite.interpret, () =>
     gitlabMergeMrWrite.request(client, {
       repo: mobileRepoSelectorFromWorktreeId(worktreeId),
       iid: args.iid,
       ...(args.method ? { method: args.method } : {}),
-      ...(args.projectRef ? { projectRef: args.projectRef } : {})
+      ...(args.projectRef ? { projectRef: args.projectRef } : {}),
+      ...(args.expectedHeadSha ? { expectedHeadSha: args.expectedHeadSha } : {})
     })
   )
 }
