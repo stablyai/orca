@@ -316,7 +316,7 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
   }
   const sessionSource = buildSessionSource(db, sessionTables)
 
-  // Session aggregates avoid parsing every message blob.
+  // Session totals also hold usage that no message explains.
   if (hasSessionUsageColumns(db, sessionTables) && getSessionUsageRowCount(db, sessionSource) > 0) {
     return selectSessionUsageRows(db, sessionSource)
   }
