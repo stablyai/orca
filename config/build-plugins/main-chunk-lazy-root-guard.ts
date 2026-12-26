@@ -42,9 +42,12 @@ const ISOLATED_LAZY_CHUNKS = [
   },
   {
     name: 'packed-backend-deferred',
-    roots: ['/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts'],
+    roots: [
+      '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
+      '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts'
+    ],
     rootsName: 'DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES',
-    why: 'Every launch loads the relay service; in packed-backend-lazy-misc it loads most lazy domains too.'
+    why: 'Every launch loads the relay service, and Windows the shell checks; in packed-backend-lazy-misc they load most lazy domains too.'
   },
   {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,
