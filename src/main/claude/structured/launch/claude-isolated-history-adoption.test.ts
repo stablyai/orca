@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -61,5 +69,31 @@ it('a launch that already finds the transcript removes the source a failed clean
 
   expect(existsSync(source)).toBe(false)
   expect(readFileSync(target, 'utf8')).toBe('published')
+  expect(existsSync(join(pending, 'sid.json'))).toBe(false)
+})
+
+it('never deletes the only copy when the account shares its history again before cleanup', async () => {
+  root = mkdtempSync(join(tmpdir(), 'claude-adoption-'))
+  const accountHome = join(root, 'claude-profiles', 'a1', 'home')
+  const shared = join(root, 'default', 'projects')
+  mkdirSync(join(shared, 'bucket', 'sid'), { recursive: true })
+  mkdirSync(accountHome, { recursive: true })
+  writeFileSync(join(shared, 'bucket', 'sid.jsonl'), 'only copy')
+  symlinkSync(shared, join(accountHome, 'projects'), 'junction')
+  const pending = join(root, 'claude-profiles', 'a1', 'pending-adoption-cleanup')
+  mkdirSync(pending)
+  const moves = ['sid', 'sid.jsonl'].map((name) => ({
+    source: join(shared, 'bucket', name),
+    target: join(accountHome, 'projects', 'bucket', name)
+  }))
+  writeFileSync(join(pending, 'sid.json'), JSON.stringify(moves))
+
+  await finishPendingClaudeTranscriptAdoption({
+    providerSessionId: 'sid',
+    claudeConfigDir: accountHome
+  })
+
+  expect(readFileSync(join(shared, 'bucket', 'sid.jsonl'), 'utf8')).toBe('only copy')
+  expect(existsSync(join(shared, 'bucket', 'sid'))).toBe(true)
   expect(existsSync(join(pending, 'sid.json'))).toBe(false)
 })

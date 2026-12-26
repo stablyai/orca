@@ -13,6 +13,15 @@ import { CLAUDE_PROFILE_HISTORY_DIRS } from './claude-profile-history'
 const HISTORY = 'history.jsonl'
 const LINK_RECORD = `${HISTORY}.orca-profile-link`
 
+/** Matches a link by where it points: one left dangling by a deleted shared entry would share again
+ *  once that entry is recreated. */
+async function linkNames(profile: string, source: string, destination: string): Promise<boolean> {
+  const entry = await lstat(source).catch(() => null)
+  return Boolean(
+    entry?.isSymbolicLink() && samePath(resolve(profile, await readlink(source)), destination)
+  )
+}
+
 /** A history folder still linked to System default's becomes the account's own, empty one. The
  *  shared history is never touched: what was written before stays where it was. */
 async function separateDirectory(
@@ -21,7 +30,11 @@ async function separateDirectory(
   name: string
 ): Promise<ClaudeProfileSurfaceOutcome> {
   const source = join(profile, name)
-  if (!(await isLinkedDirectory(source, join(home, name)))) {
+  const destination = join(home, name)
+  if (
+    !(await isLinkedDirectory(source, destination)) &&
+    !(await linkNames(profile, source, destination))
+  ) {
     return 'unchanged'
   }
   await removeDirectoryLink(source)
@@ -48,9 +61,8 @@ async function separatePromptHistory(
   }
   let linked: boolean
   if (entry.isSymbolicLink()) {
-    // A link left dangling by a deleted shared file would share again once it is recreated.
     linked =
-      samePath(resolve(profile, await readlink(source)), destination) ||
+      (await linkNames(profile, source, destination)) ||
       (await realpath(source).catch(() => null)) ===
         (await realpath(destination).catch(() => undefined))
   } else {

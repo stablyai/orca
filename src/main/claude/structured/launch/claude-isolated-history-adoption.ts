@@ -3,12 +3,30 @@ import { basename, dirname, join } from 'node:path'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 
+type PendingMove = { source: string; target: string }
+
+/** Whether both names reach one entry, as they do once the account shares its history again. */
+async function isSameEntry(source: string, target: string): Promise<boolean> {
+  const [from, to] = await Promise.all([
+    stat(source, { bigint: true }).catch(() => null),
+    stat(target, { bigint: true }).catch(() => null)
+  ])
+  return from !== null && to !== null && from.dev === to.dev && from.ino === to.ino
+}
+
+/** Removes a source whose move already published, never the published copy itself. */
+async function removePublishedSource({ source, target }: PendingMove): Promise<void> {
+  if (!(await isSameEntry(source, target))) {
+    await rm(source, { recursive: true, force: true })
+  }
+}
+
 /** Rename keeps it atomic on one volume; another volume copies under a staging name first, so
  *  the target never appears half-written. A target that exists is therefore complete: only the
  *  source's removal failed, and a retry finishes that instead of copying a partial source. */
 async function moveEntry(source: string, target: string): Promise<void> {
   if (await stat(target).catch(() => null)) {
-    await rm(source, { recursive: true, force: true })
+    await removePublishedSource({ source, target })
     return
   }
   try {
@@ -25,8 +43,6 @@ async function moveEntry(source: string, target: string): Promise<void> {
     await rm(source, { recursive: true, force: true })
   }
 }
-
-type PendingMove = { source: string; target: string }
 
 /** Moves still owing their source's removal, kept beside the account's home (outside the history
  *  Claude and the vault scan) so a launch that already finds the transcript finishes them. */
@@ -53,16 +69,18 @@ export async function finishPendingClaudeTranscriptAdoption(input: {
       (move): move is PendingMove =>
         typeof move?.source === 'string' && typeof move?.target === 'string'
     )
-    for (const { source, target } of moves) {
-      if (await stat(target).catch(() => null)) {
-        await rm(source, { recursive: true, force: true })
+    for (const move of moves) {
+      if (await stat(move.target).catch(() => null)) {
+        await removePublishedSource(move)
       }
     }
-    if (
-      (await Promise.all(moves.map(({ source }) => stat(source).catch(() => null)))).every(
-        (s) => !s
+    const settled = await Promise.all(
+      moves.map(
+        async ({ source, target }) =>
+          (await stat(source).catch(() => null)) === null || (await isSameEntry(source, target))
       )
-    ) {
+    )
+    if (settled.every(Boolean)) {
       await rm(pendingPath, { force: true })
     }
   } catch (error) {

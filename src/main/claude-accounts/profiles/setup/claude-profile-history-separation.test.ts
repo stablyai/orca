@@ -63,6 +63,16 @@ describe('separateClaudeProfileHistory', () => {
     )
   })
 
+  it('drops a history folder link whose shared folder is gone, so it cannot share again', async () => {
+    const { userHome, shared, profileHome } = setup()
+    await shareClaudeProfileHistory({ profileHome, userHome })
+    rmSync(join(shared, 'projects'), { recursive: true })
+
+    await separateClaudeProfileHistory({ profileHome, userHome })
+    mkdirSync(join(shared, 'projects', 'later'), { recursive: true })
+    expect(existsSync(join(profileHome, 'projects', 'later'))).toBe(false)
+  })
+
   // Windows links prompt history with a hardlink, which no longer shares once the file is gone.
   it.skipIf(process.platform === 'win32')(
     'drops a prompt history link whose shared file was deleted, so it cannot share again',
