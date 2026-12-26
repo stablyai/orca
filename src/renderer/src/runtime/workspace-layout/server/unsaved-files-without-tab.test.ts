@@ -295,10 +295,8 @@ it.each([
     expect(makeFile).toHaveBeenCalledOnce()
     expect(notice).toHaveBeenCalledOnce()
 
-    const { action } = notice.mock.calls[0]![1] as unknown as {
-      action: { onClick: () => void }
-    }
-    action.onClick()
+    const { onClick } = Object.assign({ onClick: () => {} }, notice.mock.calls[0]![1]!.action)
+    Reflect.apply(onClick, undefined, [])
     await settleAll()
     expect(unsavedTexts()).toMatchObject({ inTabs: [recovered], waiting: [] })
     expect(JSON.stringify(server.sent)).not.toContain('typed here')

@@ -54,7 +54,7 @@ export function offerTextsClosedAgain(drafts: readonly PersistedOpenFile[]): voi
 }
 
 function showNotice(key: string, texts: readonly PersistedOpenFile[]): void {
-  const [{ worktreeId, runtimeEnvironmentId }] = texts as [PersistedOpenFile]
+  const { worktreeId, runtimeEnvironmentId } = texts[0]!
   const hostId: ExecutionHostId | undefined = runtimeEnvironmentId
     ? toRuntimeExecutionHostId(runtimeEnvironmentId)
     : undefined
