@@ -90,7 +90,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'source', 'cursor', 'limit'],
     notes: [
       'The default auto source prefers an exact hook-reported transcript or chat history when supported and otherwise returns labeled terminal output.',
-      'Explicit --source transcript requires a supported transcript or chat history and fails with transcript_required when the provider or session does not expose one; retry with --source auto or --source terminal to read available terminal output.',
+      'Explicit --source transcript requires a supported transcript or chat history and fails with transcript_required when the provider or session does not expose one; start a fresh worker-read without --cursor using --source auto or --source terminal to read available terminal output.',
       'A Dispatch created by orchestration dispatch reads from its adopted terminal with worker status unsupervised.',
       'Output stays readable after the terminal is released, including an automatic release after worker_done.',
       'A returned cursor is pinned to the exact source; start a fresh read if Orca reports source_changed.'
