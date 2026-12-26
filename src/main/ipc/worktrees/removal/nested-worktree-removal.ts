@@ -15,7 +15,7 @@ import {
 } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { assertLocalWorktreeRemovalServed } from './local-worktree-removal-admission'
+import { assertLocalWorktreeRemovalServed } from '../../../workspaces/removal/local-worktree-removal-admission'
 
 export async function previewNestedWorktreeRemoval(
   context: WorktreeIpcContext,

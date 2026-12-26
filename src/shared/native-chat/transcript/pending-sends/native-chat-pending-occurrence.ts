@@ -11,6 +11,28 @@ export type NativeChatPendingOccurrence = {
   matchingAfterTimestamp?: number
 }
 
+export function nativeChatPendingBoundaries(
+  pending: readonly NativeChatPendingOccurrence[],
+  messages: readonly NativeChatMessage[]
+): ReadonlyMap<string, number | null> {
+  const positions = new Map<string, number | null>()
+  for (const { afterMessageId } of pending) {
+    if (typeof afterMessageId === 'string') {
+      positions.set(afterMessageId, null)
+    }
+  }
+  // Use the last occurrence of each boundary, usually at the transcript tail.
+  let remaining = positions.size
+  for (let i = messages.length - 1; i >= 0 && remaining > 0; i--) {
+    const id = messages[i]!.id
+    if (positions.get(id) === null) {
+      positions.set(id, i)
+      remaining--
+    }
+  }
+  return positions
+}
+
 export function normalizeNativeChatPendingText(text: string): string {
   return normalizeNativeChatUserText(text)
 }

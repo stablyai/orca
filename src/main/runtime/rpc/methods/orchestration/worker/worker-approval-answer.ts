@@ -83,7 +83,7 @@ export async function answerWorkerApproval(
 ): Promise<WorkerApprovalAnswerReceipt> {
   const { runtime } = ctx
   const db = runtime.getOrchestrationDb()
-  const dispatch = db.getDispatchContextById(params.dispatch)
+  const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
   const worker = dispatch?.assignee_handle
   if (!dispatch || !worker || dispatch.status !== 'dispatched') {
     throw new OrchestrationError(
@@ -247,15 +247,15 @@ function mailApprovalReason(
   const db = runtime.getOrchestrationDb()
   const allowed = params.decision !== 'deny'
   // Answering the prompt may let the worker report before the answer returns.
-  if (allowed && db.getDispatchContextById(dispatch.id)?.status !== 'dispatched') {
+  if (allowed && db.dispatches.getDispatchContextById(dispatch.id)?.status !== 'dispatched') {
     return null
   }
   const id = allowed
     ? allowReasonMailId(dispatch.id, params.prompt)
     : stopReportId(dispatch.id, `approval:${params.prompt}:reason`)
   const message =
-    db.getMessageById(id) ??
-    db.insertMessage({
+    db.inbox.getMessageById(id) ??
+    db.messages.insertMessage({
       id,
       from:
         params.from ??
@@ -297,7 +297,7 @@ function isReportMailboxCaller(
     }
     return from !== undefined && creator.assignee_handle === from
   }
-  const run = db.getRun(dispatch.run_id)
+  const run = db.runs.getRun(dispatch.run_id)
   if (!run || run.legacy === 1) {
     return false
   }

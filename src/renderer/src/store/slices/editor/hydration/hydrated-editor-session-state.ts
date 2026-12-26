@@ -2,11 +2,11 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '../../../types'
-import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import {
-  foldRepeatedEditorFiles,
-  unsavedDraftFiles
-} from '../../../../../../shared/workspace-session/repeated-editor-files'
+  restorableEditorFiles,
+  withoutDraftsOfWorkspaces
+} from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { unsavedDraftFiles } from '../../../../../../shared/workspace-session/repeated-editor-files'
 import { isMarkdownPreviewTab } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
@@ -99,8 +99,8 @@ export function buildHydratedEditorSessionState(
         Object.entries(scoped!.current.editorDrafts).filter(([id]) => keptFileIds.has(id))
       )
     : {}
-  const strandedEditorDrafts: StrandedEditorDrafts = replaceKeys
-    ? { ...scoped!.current.strandedEditorDrafts }
+  const strandedEditorDrafts = replaceKeys
+    ? withoutDraftsOfWorkspaces(scoped!.current.strandedEditorDrafts, replaceKeys)
     : {}
   const usedOpenFileIds = new Set<string>(keptFileIds)
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()
@@ -126,8 +126,10 @@ export function buildHydratedEditorSessionState(
       }
       continue
     }
-    const restoredFiles = foldRepeatedEditorFiles(files)
-    const drafts = restoredFiles.flatMap((file) => file.strandedDrafts ?? [])
+    const { restoredFiles, drafts } = restorableEditorFiles(
+      files,
+      session.unifiedTabs?.[worktreeId]
+    )
     if (drafts.length > 0) {
       strandedEditorDrafts[worktreeId] = drafts
     }
@@ -172,6 +174,7 @@ export function buildHydratedEditorSessionState(
         runtimeEnvironmentId: pf.runtimeEnvironmentId,
         mirroredFromRuntimeSession: pf.mirroredFromRuntimeSession,
         externalSshTargetId: pf.externalSshTargetId,
+        ...(pf.fromProjectMove ? { fromProjectMove: true } : {}),
         ...(isReadOnly ? { readOnly: true } : {}),
         ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
         ...(pf.isUntitled === true

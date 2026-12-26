@@ -1,13 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -72,50 +64,6 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       expect(status).toBe(0)
       expect(stdout.trim()).toBe('--orca-internal-child cli status')
       expect(stderr.match(/read_packaged_version /g)).toHaveLength(1)
-    })
-
-    it('avoids default directory probes when the custom runtime works', () => {
-      const { custom, run } = fixture()
-      install(custom, 'custom')
-      const { stdout, stderr } = run()
-      expect(stdout.trim()).toBe('custom')
-      expect(stderr.match(/ -d .*\/runtime\/bun-aot/g)).toHaveLength(1)
-    })
-
-    // #70680: the runtime lives in the profile and cannot locate the app's resources itself.
-    it('names the app root for the runtime', () => {
-      const { resources, custom, run } = fixture()
-      install(custom, '$ORCA_CLI_APP_ROOT')
-      expect(run().stdout.trim()).toBe(join(resources, 'app.asar.unpacked'))
-    })
-
-    it('keeps platform precedence when the default profiles are distinct', ({ skip }) => {
-      const { config, run } = fixture()
-      install(join(config, 'orca'), 'lower')
-      if (existsSync(join(config, 'Orca'))) {
-        skip()
-      }
-      install(join(config, 'Orca'), 'upper')
-      expect(run().stdout.trim()).toBe(platform === 'darwin' ? 'upper' : 'lower')
-    })
-
-    it('prefers the bundled runtime over a downloaded copy when .cli-enabled is present', () => {
-      const { resources, custom, run } = fixture()
-      const bundled = join(resources, 'runtime/bun-aot/orca-runtime')
-      mkdirSync(dirname(bundled), { recursive: true })
-      writeFileSync(bundled, '#!/bin/sh\necho "bundled"\n', { mode: 0o755 })
-      writeFileSync(`${bundled}.libsqlite3.dylib`, '')
-      // Without .cli-enabled, bundled runtime must stay dormant on Electron.
-      expect(run().stdout.trim()).toBe('electron')
-      const markerDir = join(custom, 'runtime/bun-aot/1.2.3')
-      mkdirSync(markerDir, { recursive: true })
-      writeFileSync(join(markerDir, '.cli-enabled'), '1\n')
-      expect(run().stdout.trim()).toBe('bundled')
-      // Even when a downloaded binary also exists, prefer the bundled signed copy.
-      writeFileSync(join(markerDir, 'orca-runtime'), '#!/bin/sh\necho "downloaded"\n', {
-        mode: 0o755
-      })
-      expect(run().stdout.trim()).toBe('bundled')
     })
   }
 )

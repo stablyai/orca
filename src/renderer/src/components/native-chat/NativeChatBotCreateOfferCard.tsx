@@ -12,18 +12,18 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { cn } from '@/lib/class-names'
 import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
-import { botErrorMessage } from '../bots/bot-presentation'
-import { useBotOfferCard } from '../bots/use-bot-offer-card'
+import { botErrorMessage } from '../bots/core/bot-presentation'
+import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
-import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
+import { botInitial } from '../../../../shared/bots/avatars/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
-import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
+import { useBotOfferAgentCheck } from '../bots/requests/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
   import('../bots/create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
@@ -33,9 +33,9 @@ import {
   botCreateOfferState,
   type BotCreateOfferRecord,
   type BotProposal
-} from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/create/bot-proposal'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -45,8 +45,8 @@ import {
   botCreateOfferView,
   botProposalDetails,
   type BotOfferAgentCheck
-} from '../../../../shared/bots/bot-create-offer-view'
-import { botTemplateText } from '../../../../shared/bots/bot-template-text'
+} from '../../../../shared/bots/create/bot-create-offer-view'
+import { botTemplateText } from '../../../../shared/bots/create/bot-template-text'
 import { botCreateOfferSay } from './bot-create-offer-copy'
 import { sayNativeChatSessionOptionTranslated } from './session/options/controls/native-chat-session-option-labels-text'
 import {

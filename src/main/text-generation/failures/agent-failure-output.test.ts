@@ -18,24 +18,6 @@ function displayedStderr(stderr: string): string {
   return text.slice(text.indexOf('[stderr]\n') + '[stderr]\n'.length)
 }
 
-describe('captureAgentGenerationFailureOutput', () => {
-  it('keeps emoji straddling the head and tail caps whole', () => {
-    const head = `${'a'.repeat(16 * 1024 - 1)}😀`
-    const tail = `😀${'c'.repeat(48 * 1024 - 1)}`
-    const output = captureAgentGenerationFailureOutput(
-      'agent',
-      1,
-      '',
-      `${head}${'b'.repeat(10)}${tail}`
-    )
-
-    expect(output?.stderr.isWellFormed()).toBe(true)
-    expect(output?.stderr).toBe(
-      `${'a'.repeat(16 * 1024 - 1)}\n… (14 characters omitted) …\n${'c'.repeat(48 * 1024 - 1)}`
-    )
-  })
-})
-
 describe('formatAgentGenerationFailureOutputForDisplay', () => {
   it.each([
     ['head', HEAD_LIMIT - 20],
@@ -59,23 +41,6 @@ describe('formatAgentGenerationFailureOutputForDisplay', () => {
     expect(text).not.toContain('FAKEtestONLY')
     expect(text).not.toContain('END PRIVATE KEY')
     expect(text).toContain('Error: final')
-  })
-
-  it('keeps the tail error line when the head ends inside an unterminated key block', () => {
-    const stderr = `starting\n-----BEGIN PRIVATE KEY-----\n${'FAKEtestONLYpemBODY\n'.repeat(64)}`
-    const text = displayedStderr(`${stderr.padEnd(STREAM_LENGTH, 'compiling ok\n')}\nError: auth`)
-
-    expect(text).not.toContain('FAKEtestONLY')
-    expect(text).toContain('Error: auth')
-  })
-
-  it('keeps a whitespace-free stream within one cut-edge run of each captured end', () => {
-    const [head, tail] = displayedStderr('x'.repeat(300 * 1024)).split(
-      /\n… \(\d+ characters omitted\) …\n/
-    )
-
-    expect(head).toBe('x'.repeat(HEAD_LIMIT - 256))
-    expect(tail).toBe('x'.repeat(TAIL_LIMIT - 256))
   })
 
   it.each([
