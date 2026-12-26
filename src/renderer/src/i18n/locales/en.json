@@ -27676,7 +27676,8 @@
       "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
-      "selected": "{{count}} of {{total}}"
+      "selected": "{{count}} of {{total}}",
+      "unknownBranch": "No branch with this name in this repository"
     },
     "looseFilesAcrossDrives": "Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.",
     "looseFilesUnavailable": "Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.",
