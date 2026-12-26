@@ -7,10 +7,7 @@ import {
 } from '../../../shared/agent-accounts/provider-account-order'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
-import type {
-  ClaudeManagedAccount,
-  CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
+import type * as managed from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -134,6 +131,7 @@ export async function resolveNextHostAccount(input: {
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
+  excludeTried?: ReadonlySet<string>
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
   recordsRenewed?: boolean
@@ -141,12 +139,15 @@ export async function resolveNextHostAccount(input: {
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
-  const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
+  const roster: readonly (managed.ClaudeManagedAccount | managed.CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
+  const { excludeTried: skipIds } = input
+  const candidates = skipIds
+    ? ordered.filter((a) => !skipIds.has(a.id))
+    : order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
-    return { reason: 'no-other-account' }
+    return { reason: input.excludeTried ? 'all-cooling-down' : 'no-other-account' }
   }
   const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
@@ -309,8 +310,7 @@ export async function resolveNextHostAccount(input: {
           now
         )
       : undefined
-  const details = skipped.length ? { skipped } : {}
-  return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
+  return { reason, ...(skipped.length && { skipped }), ...(cooldownRoom && { cooldownRoom }) }
 }
 
 /** `resolveNextHostAccount`, logging why no account could take over. */

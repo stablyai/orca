@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
@@ -134,7 +135,14 @@ it.each([
     await t.sweep()
     await t.sweep()
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
-    const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
+    const origin = {
+      provider,
+      trigger: 'limit',
+      surface: 'chat',
+      runtime: 'local',
+      onward: false,
+      hop: 0
+    }
     const reason = 'all-cooling-down'
     const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
@@ -420,4 +428,70 @@ describe('provider-dated marks after an early reset', () => {
       expect(fbCd.effectiveProviderCooldowns(settings, 'codex', svc, NOW, indexed)).toEqual({})
     }
   })
+})
+it.each(['codex', 'claude'] as const)(
+  'moves ten late %s chats once from A past spent B in priority order',
+  async (provider) => {
+    const t = await start(provider, ['a', 'c', 'b', 'd'], 'b', { 'v1:m:b:all': UNTIL })
+    const ids = [SESSION, ...Array.from({ length: 9 }, (_, i) => `session-late-${i}`)]
+    for (const id of ids.slice(1)) {
+      await t.attachOn(id, 'a')
+    }
+    const threads = ids.map((id) => t.thread(id))
+    for (const id of ids) {
+      await t.stop(id, NOW + HOUR, NOW)
+    }
+    await t.select('b', () => {})
+    t.enable()
+    await t.sweep()
+    expect(t.moves).toEqual(['b', 'c'])
+    // The host admits two continuations per pass.
+    for (let pass = 0; pass < 5; pass++) {
+      await t.sweep()
+    }
+    await eventually(() => expect(ids.map((id) => t.sends(id))).toEqual(Array(10).fill(1)))
+    await t.sweep()
+    expect(ids.map((id) => t.thread(id))).toEqual(threads)
+    expect(ids.map((id) => t.sends(id))).toEqual(Array(10).fill(1))
+    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR, 'v1:m:b:all': UNTIL })
+  }
+)
+
+it('reopens a chosen root after restart only for a spent destination, and never returns to A or B', async () => {
+  const t = await start('codex', ['a', 'b', 'c'], 'a', {})
+  t.setOpenWork(() => true)
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  expect(t.sends()).toBe(0)
+  t.updateSettings({ accountCooldowns: { codex: { 'v1:m:b:all': UNTIL } } })
+  await t.restart()
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.sweep()
+  expect(t.sends()).toBe(1)
+  expect(t.record().launchedAccount?.accountId).toBe('c')
+})
+
+it('releases the coordinator once when a late chat finds no usable account', async () => {
+  const t = await start('codex', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL, 'v1:m:c:all': UNTIL })
+  await t.select('b', () => {})
+  t.setClock(NOW + 3000)
+  await t.stop(SESSION, NOW + HOUR, NOW + 2000)
+  t.enable()
+  await t.sweep()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  expect(t.sends()).toBe(0)
+  expect(
+    tracked.filter((e) => e.event === 'automatic_account_switch_attempt').map((e) => e.props.reason)
+  ).toEqual(['host_spent'])
+  expect(
+    await t.host.usageLimitContinue.awaitLimitSwitch(
+      SESSION,
+      agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+    )
+  ).toBe('stays')
 })

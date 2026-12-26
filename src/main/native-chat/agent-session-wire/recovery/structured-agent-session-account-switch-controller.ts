@@ -178,7 +178,9 @@ export function createAccountSwitchController(
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
-                : candidateKeys[i]
+                : provider !== 'antigravity' && c.sourceProof?.kind === 'managed'
+                  ? `${candidateKeys[i]}:${c.record?.lease.runtimeFence}`
+                  : candidateKeys[i]
             )
             .join(',')}`
           const record = (
@@ -254,6 +256,7 @@ export function createAccountSwitchController(
               provider,
               hostId: store.hostId,
               cuts: candidates,
+              targetHold: adapter.targetHold,
               isCurrent,
               hasRoom: (c) => isMovedBySwitch(c.id, c.cut),
               commitAtCut,

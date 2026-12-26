@@ -14,6 +14,7 @@ import {
   restoreAutomaticSwitchStatePatch,
   stopOnwardSwitchCuts,
   type AccountSwitchSettings,
+  type ManagedAccountLane,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
@@ -116,7 +117,8 @@ export function filterManagedSwitchCuts(
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
-  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean,
+  late?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
@@ -131,9 +133,10 @@ export function filterManagedSwitchCuts(
     return c.onward
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
       : cutResetAt(c.cut, now) > now &&
-          switchCutMatchesSelection(c, id) &&
           !hasRoom?.(c) &&
-          !readHandledSwitchRoot(handled, cutId).present
+          (switchCutMatchesSelection(c, id)
+            ? !readHandledSwitchRoot(handled, cutId).present
+            : late?.(c))
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
@@ -148,12 +151,7 @@ export async function markManagedOnwardSignedOut(
   isCurrent: () => boolean,
   deps: {
     settings: () => AccountSwitchSettings
-    lane: {
-      accounts: (
-        s: AccountSwitchSettings
-      ) => readonly { id: string; lastAuthenticatedAt: number }[] | undefined
-      hostId: (s: AccountSwitchSettings) => string | null
-    }
+    lane: Pick<ManagedAccountLane, 'accounts' | 'hostId'>
     markSignedOut?: (accountId: string, signedOutAt: number) => void | Promise<void>
     canPrepare: () => boolean
   }
