@@ -19,6 +19,7 @@ import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
+import { readAntigravityConfiguredEffort } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import { structuredAgentChatProgramInstalled } from '../../../../../../agent-session/launch/structured-agent-availability'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
@@ -61,7 +62,39 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  const launch =
+    mode.mode === 'terminal' && !args.reopensTerminal && !args.params.inheritedLaunchPreferences
+      ? await withAntigravityConfiguredEffort(args, settled.launch)
+      : settled.launch
+  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
+}
+
+/** A chat takes agy's configured level itself; a terminal's bare `--model` needs it spelled out. */
+async function withAntigravityConfiguredEffort(
+  args: Pick<
+    Parameters<typeof preflightWorkerLaunchMode>[0],
+    'runtime' | 'agent' | 'resolvedWorktree' | 'creationTarget'
+  >,
+  launch: Parameters<typeof preflightWorkerLaunchMode>[0]['resolvedLaunch']['launch']
+) {
+  const { model, effort } = launch.preferences ?? {}
+  if (args.agent !== 'antigravity' || !model || effort) {
+    return launch
+  }
+  const configured = await readAntigravityConfiguredEffort(args.runtime, model, async () =>
+    args.creationTarget
+      ? { repo: args.creationTarget.repoSelector }
+      : { worktree: args.resolvedWorktree && `id:${args.resolvedWorktree.id}` }
+  )
+  return configured && launch.receipt.effective
+    ? {
+        preferences: { ...launch.preferences, ...configured },
+        receipt: {
+          ...launch.receipt,
+          effective: { ...launch.receipt.effective, effort: configured.effort }
+        }
+      }
+    : launch
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
