@@ -24,6 +24,7 @@ import {
   getTextGenerationModels,
   listsAccountModels,
   resolveThinkingLevel,
+  resolveUnchosenWorkspaceAgent,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
 import {
@@ -78,6 +79,8 @@ type ResolveSourceControlAiInput = {
   settings: SourceControlAiSettingsInput
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
+  /** Agent running in the workspace; replaces the default agent when no agent was chosen. */
+  workspaceAgent?: string
   discoveryHostKey?: string
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
@@ -152,11 +155,21 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
-  const agentChoice = resolveCommitMessageAgentChoice(
+  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaultAgent = resolveCommitMessageAgentChoice(
     preferredAgent,
     input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
+  const agentChoice =
+    resolveUnchosenWorkspaceAgent({
+      ...input,
+      source,
+      repoOverrides,
+      hostKey,
+      recipe: actionRecipe,
+      defaultAgent
+    }) ?? defaultAgent
   if (!agentChoice) {
     return agentUnsupported()
   }
@@ -213,7 +226,6 @@ export function resolveSourceControlAiForOperation(
       })
     )
   }
-  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)

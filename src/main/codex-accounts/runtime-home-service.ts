@@ -91,7 +91,7 @@ export class CodexRuntimeHomeService {
     launchEnv?: NodeJS.ProcessEnv
   ): void {
     if (target?.runtime === 'wsl') {
-      void this.parts.legacyWslDrains.start(resolveWslDefaultTarget(target))
+      void this.parts.legacyWslDrains.startOnceRunning(resolveWslDefaultTarget(target))
       return
     }
     this.parts.selectionSync.sync(launchEnv)

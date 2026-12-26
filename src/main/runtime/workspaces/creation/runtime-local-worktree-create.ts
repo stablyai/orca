@@ -1,6 +1,9 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
-import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import {
+  hasGitCompanion,
+  resolveProjectPrimaryMembersForWorktree
+} from '../task-folder/project-worktree-companion-members'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
@@ -70,7 +73,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
-  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder
@@ -122,7 +125,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   // Overlap independent username/base reads to remove one serial Git/config round trip.
   const usernamePromise =
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo.path)
+      ? resolveLocalGitUsername(repo, store)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   assertTaskFolderGitMembersShareRootFilesystem(
@@ -159,7 +162,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
-    fetchRemote: args.fetchRemote,
+    fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
@@ -169,7 +172,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     localWorktreeGitOptions: worktreeGitOptions,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
-    fetchRemote: args.fetchRemote,
+    fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
   const resolveCandidate = () =>
@@ -181,6 +184,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         worktreePathSettings: pathSettings,
         workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
         username,
+        hasGitCompanion: hasGitCompanion(anchorMemberPlan),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,

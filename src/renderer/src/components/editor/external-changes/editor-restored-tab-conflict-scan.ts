@@ -5,16 +5,16 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
 } from '@/lib/files/access/file-owner-runtime-target'
-import { canAutoSaveOpenFile } from '../autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
-import { getRecentSelfWrite } from './editor-self-write-registry'
+import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 
 type AppStoreApi = Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
@@ -120,7 +120,7 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
     let retryScheduled = false
     try {
       const state = store.getState()
-      const result = await readRuntimeFileContent({
+      const result = await readEditorRuntimeFileContent({
         target: requireRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId),
         filePath: file.filePath,
         relativePath: file.relativePath,

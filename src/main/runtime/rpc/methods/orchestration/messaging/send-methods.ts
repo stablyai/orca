@@ -53,8 +53,7 @@ export const ORCHESTRATION_SEND_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SendParams,
-    replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
-      replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
+    replay: replayAcceptedSend,
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
@@ -225,7 +224,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
-          messageRunId = deliverable.runId ?? messageRunId
+          messageRunId = deliverable.runId
           sendWarnings.push(...deliverable.warnings)
         }
         if (federatedTarget) {

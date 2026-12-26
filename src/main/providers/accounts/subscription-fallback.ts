@@ -164,7 +164,7 @@ export function chooseSubscription(
         ) {
           return null
         }
-        return runtime.subscriptionReadings()?.cachedHostGeminiUsage() ?? null
+        return runtime.getUsageRateLimits()?.cachedHostGeminiUsage() ?? null
       }
       if (provider !== 'claude' && provider !== 'codex') {
         return null
@@ -188,7 +188,7 @@ export function chooseSubscription(
       ) {
         return null
       }
-      const usage = runtime.subscriptionReadings()?.cachedAccountUsage(provider)
+      const usage = runtime.getUsageRateLimits()?.cachedAccountUsage(provider)
       return usage
         ? getObservedAccountUsage(usage, { accountId, runtime: 'host', wslDistro: null })
         : null
