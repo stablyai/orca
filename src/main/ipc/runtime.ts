@@ -83,7 +83,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         throw new Error('Runtime graph sync requires a full app window')
       }
       const frame = event.senderFrame
-      const result = await runtime.syncWindowGraph(window.id, graph)
+      const result = await runtime.parts.graph.syncWindowGraph(window.id, graph)
       if (window.isDestroyed() || frame !== event.sender.mainFrame) {
         throw new Error('Runtime graph sender changed during publication')
       }

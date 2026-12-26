@@ -19,7 +19,10 @@ import type { Batch, Pick } from './manual-switch-selection'
 
 export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<string, string>) {
   const { runtime, host, provider, current, accountId, signal, repeat } = pick
-  if (!host || (provider === 'codex' && !runtime.getAutomaticSwitchRuntime().canNameCodex())) {
+  if (
+    !host ||
+    (provider === 'codex' && !runtime.parts.usageLimits.getAutomaticSwitchRuntime().canNameCodex())
+  ) {
     return
   }
   const { rows } = batch
@@ -194,7 +197,8 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     await selected.prepare(counted ? [] : [...rows.keys()])
   }
   batch.running = (keys) =>
-    host.startingSessionIds().some((id) => keys.has(id)) || [...keys.keys()].some(host.agentRunning)
+    host.startingSessionIds().some((id) => keys.has(id)) ||
+    [...keys.keys()].some(host.reads.agentRunning)
 }
 
 export async function quotaCheck(pick: Pick) {

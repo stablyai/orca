@@ -87,6 +87,9 @@ export function addUnreadEntry(
   entry: PersistedServerOverlay | undefined,
   late: PersistedServerOverlay
 ): PersistedServerOverlay {
+  if (entry && late.isSessionNewer && !entry.isSessionNewer) {
+    return addUnreadEntry(late, entry)
+  }
   const { byWindow, movesWithEditsHandled = [], draftsInitialized } = entry ?? newOverlayEntry()
   const merged = { ...byWindow }
   for (const [windowKey, { browserPages, browserTabMeta, drafts }] of Object.entries(
@@ -112,10 +115,12 @@ export function addUnreadEntry(
     }
   }
   const handled = [...new Set([...(late.movesWithEditsHandled ?? []), ...movesWithEditsHandled])]
+  const isSessionNewer = entry?.isSessionNewer ?? late.isSessionNewer
   return {
-    draftsInitialized: draftsInitialized || late.draftsInitialized,
+    draftsInitialized: !isSessionNewer && (draftsInitialized || late.draftsInitialized),
     byWindow: merged,
-    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {}),
+    ...(isSessionNewer ? { isSessionNewer } : {})
   }
 }
 

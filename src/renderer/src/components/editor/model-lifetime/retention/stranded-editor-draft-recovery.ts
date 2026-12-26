@@ -24,6 +24,11 @@ import {
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import {
+  isClosedAgain,
+  noteRecoveredFile,
+  offerTextsClosedAgain
+} from '@/lib/editor/unsaved-files/text-closed-again-notice'
 import { showTextsOpenedOutOfView } from '@/lib/editor/unsaved-files/text-opened-out-of-view-notice'
 import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import {
@@ -111,6 +116,8 @@ type RecoverableDrafts = {
   toReopen: Map<ClosedUnsavedFile, StrandedDraft>
   /** The open file of each text that the tab of its own file holds by now. */
   inOwnTab: Map<PersistedOpenFile, string>
+  /** Of recovered files another client closed: only the user opens them again. */
+  closedAgain: PersistedOpenFile[]
 }
 
 /** The server's layout can bring a file's tab, with its stored text, after that text was set aside. */
@@ -140,7 +147,10 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
   }
   for (const [worktreeId, drafts] of Object.entries(state.strandedEditorDrafts)) {
     for (const draft of drafts) {
-      const workspace = strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
+      const closedAgain = isClosedAgain(draft)
+      const workspace = closedAgain
+        ? 'wait'
+        : strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
       workspaces.push(workspace)
       if (!found || draft.dirtyDraftContent === undefined || isReopened(draft)) {
         continue
@@ -150,6 +160,9 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
       if (ownTab) {
         found.inOwnTab.set(draft, ownTab.id)
         continue
+      }
+      if (closedAgain) {
+        found.closedAgain.push(draft)
       }
       if (workspace === 'wait') {
         continue
@@ -178,6 +191,7 @@ async function reopenDraftsInTheirWorkspaces(
         const stranded = files.get(file)
         if (stranded) {
           openedIn.set(stranded.draft, openFileId)
+          noteRecoveredFile(useAppStore.getState().openFiles.find((open) => open.id === openFileId))
         }
       }
     })
@@ -234,8 +248,9 @@ async function moveStrandedDrafts(): Promise<void> {
   moving = true
   rerunRequested = false
   try {
-    const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: new Map() }
+    const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: new Map(), closedAgain: [] }
     lastWorkspaces = draftWorkspaces(state, found)
+    offerTextsClosedAgain(found.closedAgain)
     // Before anything is awaited: these tabs can close while the other texts open.
     const letGo = letGoOfRecovered(found.inOwnTab)
     const openedIn = await reopenDraftsInTheirWorkspaces(found.toReopen)
