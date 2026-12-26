@@ -3705,7 +3705,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Émulateur mobile"
+            "372d21d428": "Émulateur mobile",
+            "shuttingDown": "Arrêt en cours…"
           }
         }
       },
@@ -10397,6 +10398,7 @@
           "a122332371": "wrk_… (laisser vide pour une recherche automatique)",
           "dbdb0b0bd8": "Remplacement de l'ID d'espace de travail",
           "d70a5287a4": "Remplacement facultatif de l'ID d'espace de travail si la recherche automatique échoue.",
+          "d5267cce63": "). L'ancien cookie d'authentification seul ne suffit pas. L'authentification OpenCode Go est basée sur le Web et partagée entre les terminaux Windows et WSL.",
           "67e3c33670": "Cookie de session OpenCode Go",
           "ea631977b5": "Configurer les paramètres du fournisseur OpenCode Go.",
           "4ac10b4d08": "OpenCode Go",
@@ -18161,7 +18163,9 @@
             "currentProjectLower": "projet actuel",
             "project": "Projet",
             "hostScopeAriaLabel": "Hôte de l'historique des sessions : {{value0}}",
-            "host": "Hôte"
+            "host": "Hôte",
+            "viewOptionsChangedAriaLabel": "Options d'affichage de l'historique des sessions (modifiées par rapport à la valeur par défaut : {{count}})",
+            "viewOptionsChanged": "Options d'affichage (modifiées : {{count}})"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Derniers échanges",
@@ -19770,6 +19774,8 @@
           "94756f08ba": "Passer au diff en ligne",
           "c98ce191da": "Ce diff n'a aucun fichier du côté modifié à ouvrir",
           "9b80bbe1de": "Ouvrir un onglet de fichier",
+          "executableAdded": "Bit d'exécution ajouté",
+          "executableRemoved": "Bit d'exécution supprimé",
           "f0fd4174b5": "Ouvrez un onglet de fichier pour utiliser l'édition Markdown enrichie",
           "a10d9b8337": "Ouvrir le fichier",
           "2076ecfc9c": "Modification précédente",
