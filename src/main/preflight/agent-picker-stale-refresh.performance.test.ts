@@ -86,6 +86,7 @@ vi.mock('@orca/process-host', () => ({
 }))
 
 vi.mock('../pty/environment/windows-path-registry-reader', () => ({
+  invalidateWindowsEnvironmentRegistryCache: vi.fn(),
   readWindowsPathRegistry: vi.fn(() => {
     mockState.nativeRegistryReads += 1
     return [

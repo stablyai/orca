@@ -5,6 +5,7 @@ import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/termina
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
+import { applyWindowsRegistryEnvironment } from '../../pty/environment/windows-environment-registry'
 import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { stripInheritedBuildModeEnv } from '../../pty/shell-startup/build-mode-env'
 import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner-env'
@@ -60,6 +61,27 @@ export function buildLocalPtySpawnEnvironment(args: {
   })
 }
 
+function deleteEnvironmentKeys(
+  env: Record<string, string>,
+  keys: readonly string[] | undefined
+): void {
+  if (!keys || keys.length === 0) {
+    return
+  }
+  if (process.platform !== 'win32') {
+    for (const key of keys) {
+      delete env[key]
+    }
+    return
+  }
+  const deletedUppers = new Set(keys.map((key) => key.toUpperCase()))
+  for (const key of Object.keys(env)) {
+    if (deletedUppers.has(key.toUpperCase())) {
+      delete env[key]
+    }
+  }
+}
+
 export function buildInheritedLocalPtyEnvironment(
   explicitEnv: Record<string, string> | undefined,
   envToDelete: readonly string[] = [],
@@ -67,6 +89,7 @@ export function buildInheritedLocalPtyEnvironment(
 ): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
+  applyWindowsRegistryEnvironment(inheritedEnv, { explicitEnv })
   removeChromiumCrashpadPipeName(inheritedEnv)
   if (vsCodeGitAskpassDead) {
     removeInheritedVsCodeGitAskpass(inheritedEnv)
@@ -91,9 +114,7 @@ export function buildInheritedLocalPtyEnvironment(
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
-  for (const key of envToDelete) {
-    delete spawnEnv[key]
-  }
+  deleteEnvironmentKeys(spawnEnv, envToDelete)
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
   }
@@ -123,9 +144,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete
   })
-  for (const key of spawn.envToDelete ?? []) {
-    delete finalEnv[key]
-  }
+  deleteEnvironmentKeys(finalEnv, spawn.envToDelete)
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
   }

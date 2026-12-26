@@ -128,7 +128,7 @@ export function discoveryQueue(port: WorkerThreadChildPort) {
       }
       const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')
       return active()
-        ? { kind: 'registry', reads: await readRegistryHives(process.env, ';') }
+        ? { kind: 'registry', reads: await readRegistryHives(process.env, ';', true) }
         : undefined
     }
     const finish = (result?: DiscoveryResult): void => {

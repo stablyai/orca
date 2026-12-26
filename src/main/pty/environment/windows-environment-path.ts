@@ -8,7 +8,7 @@ import {
   WindowsPathRegistryFallback,
   type RegistryPathRead
 } from './windows-path-registry-fallback'
-import { readWindowsPathRegistry } from './windows-path-registry-reader'
+import * as pathRegistryReader from './windows-path-registry-reader'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 type ExecFile = typeof execFile
@@ -35,12 +35,7 @@ const windowsPathRegistryFallback = new WindowsPathRegistryFallback(
   WINDOWS_PATH_REGISTRY_KEYS.length
 )
 
-let persistedWindowsPathCache:
-  | {
-      readAt: number
-      segments: string[]
-    }
-  | undefined
+let persistedWindowsPathCache: { readAt: number; segments: string[] } | undefined
 let pendingPersistedWindowsPathRefresh: Promise<string[]> | undefined
 let pendingPersistedWindowsPathRefreshStartedAt = 0
 let persistedWindowsPathCacheGeneration = 0
@@ -72,10 +67,11 @@ function production({ execFile, execFileSync, env, platform }: ReadWindowsPathOp
 
 export async function readRegistryHives(
   env: NodeJS.ProcessEnv,
-  delimiter: string
+  delimiter: string,
+  forceRefresh = false
 ): Promise<RegistryPathRead[]> {
   return (
-    readNativeRegistryPaths(env, delimiter) ??
+    readNativeRegistryPaths(env, delimiter, forceRefresh) ??
     readRegExePathsAsync(runProcessRegQuery, env, delimiter)
   )
 }
@@ -107,9 +103,12 @@ const FAILED_REGISTRY_READS: RegistryPathRead[] = WINDOWS_PATH_REGISTRY_KEYS.map
 /** Null when the native addon cannot load. */
 function readNativeRegistryPaths(
   env: NodeJS.ProcessEnv,
-  pathDelimiter: string
+  pathDelimiter: string,
+  forceRefresh = false
 ): RegistryPathRead[] | null {
-  const reads = readWindowsPathRegistry()
+  const reads = pathRegistryReader.readWindowsPathRegistry(
+    forceRefresh ? { forceRefresh: true } : undefined
+  )
   if (reads === null) {
     return null
   }
@@ -231,7 +230,8 @@ export function readPersistedWindowsPathSegments(options: ReadWindowsPathOptions
         }
       })
     : // Never fork synchronous reg.exe on the PTY hot path; async refresh fills the cache.
-      (readNativeRegistryPaths(env, pathDelimiter) ?? FAILED_REGISTRY_READS)
+      (readNativeRegistryPaths(env, pathDelimiter, Boolean(options.forceRefresh)) ??
+      FAILED_REGISTRY_READS)
   const segments = reads.flatMap((read) => read.segments)
   if (!useProductionCache) {
     return segments
@@ -274,7 +274,7 @@ export async function readPersistedWindowsPathSegmentsAsync(
             (result) => (result.kind === 'registry' ? result.reads : FAILED_REGISTRY_READS),
             () => FAILED_REGISTRY_READS
           )
-        : readRegistryHives(env, pathDelimiter)
+        : readRegistryHives(env, pathDelimiter, Boolean(options.forceRefresh))
   ).then((reads) => {
     const segments = reads.flatMap((read) => read.segments)
     if (!useProductionCache) {
@@ -305,6 +305,7 @@ export function invalidatePersistedWindowsPathCache(): void {
   persistedWindowsPathCacheGeneration += 1
   persistedWindowsPathCache = undefined
   pendingPersistedWindowsPathRefresh = undefined
+  pathRegistryReader.invalidateWindowsEnvironmentRegistryCache?.()
 }
 
 /** The last committed registry PATH; reading it never starts or waits for a refresh. */

@@ -20,6 +20,7 @@ import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../environment/windows-environment-path'
+import { applyWindowsRegistryEnvironmentDelta } from '../environment/windows-environment-registry'
 import { resolveCodexShellLaunchPreflightCommand } from '../shell-startup/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
@@ -50,6 +51,7 @@ export function buildPtyHostEnv(
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
+  applyWindowsRegistryEnvironmentDelta(baseEnv, process.env)
 
   const { allowLocalHook, disabledTuiAgents } = opts
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
@@ -246,10 +248,10 @@ export function buildPtyHostEnv(
   }
 
   // Keep managed Codex home selection PTY-scoped across dev/prod instances.
+  delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   if (opts.skipCodexHomeEnv) {
     delete baseEnv.CODEX_HOME
     delete baseEnv.ORCA_CODEX_HOME
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else if (opts.selectedCodexHomePath) {
     baseEnv.CODEX_HOME = opts.selectedCodexHomePath
     // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
@@ -266,14 +268,9 @@ export function buildPtyHostEnv(
     })
     if (preflightCommand) {
       baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT = preflightCommand
-    } else {
-      delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
     }
   } else if (opts.stripInheritedOrcaCodexHome) {
     stripInheritedOrcaCodexHomeOverride(baseEnv)
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  } else {
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   }
 
   if (!opts.isWsl && (allowLocalHook?.('codex') ?? true)) {

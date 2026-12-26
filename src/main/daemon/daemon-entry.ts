@@ -48,6 +48,7 @@ import {
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
 import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
+import { primeWindowsEnvironmentRegistryBaseline } from '../pty/environment/windows-environment-registry'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
@@ -226,6 +227,8 @@ async function main(): Promise<void> {
         })
       : null
 
+  // Capture startup registry env before the server accepts spawns so session overrides stay protected.
+  primeWindowsEnvironmentRegistryBaseline()
   daemon = await startDaemon({
     socketPath,
     tokenPath,
@@ -309,8 +312,7 @@ async function main(): Promise<void> {
 }
 
 // Tests and build-orcad.mjs load checks import this module without starting a daemon.
-const isDirectExecution = !process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_LOAD_CHECK
-if (isDirectExecution) {
+if (!process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_LOAD_CHECK) {
   main().catch((err) => {
     console.error('[daemon] Fatal:', err)
     if (err instanceof DaemonEndpointUnavailableError) {
