@@ -2,7 +2,8 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { LegacyCompatibilityPrincipalRow } from '../../../orchestration/db/orchestration-records'
-import type { LegacyCoordinatorAuthorityProof, RpcRequest } from '../../core'
+import type { RpcRequest } from '../../core'
+import type { LegacyCoordinatorAuthorityProof } from '../../../orchestration/db/legacy/legacy-compatibility-principals'
 import {
   resolveAttestedLegacyPrincipal,
   verifyAttestedLegacyCandidate,
@@ -18,7 +19,8 @@ export class LegacyCoordinatorAuthority {
 
   resolve(
     request: RpcRequest,
-    requestedRunId?: string
+    requestedRunId?: string,
+    guardedRunUse = false
   ): LegacyCoordinatorAuthorityProof | undefined {
     const db = this.runtime.getOrchestrationDb()
     const adoption = db.legacyPrincipals.getLegacyAdoption()
@@ -81,7 +83,7 @@ export class LegacyCoordinatorAuthority {
     }
     const principal = existing
       ? existing
-      : request.method === 'orchestration.runUse'
+      : request.method === 'orchestration.runUse' && !guardedRunUse
         ? resolveAttestedLegacyPrincipal({
             runtime: this.runtime,
             evidence: request.orchestrationCompatibilityEvidence,
@@ -92,6 +94,7 @@ export class LegacyCoordinatorAuthority {
     return {
       runId: run.id,
       principalId: principal?.id ?? null,
+      pendingAttestation: guardedRunUse && !existing ? attestation : undefined,
       terminalHandle: proofCandidate.terminalHandle,
       paneKey: proofCandidate.paneKey,
       consumerGeneration: run.consumer_generation
@@ -134,6 +137,15 @@ export class LegacyCoordinatorAuthority {
       candidate
     })
     if (principal && !this.principalMatchesAttestation(principal, attestation)) {
+      throw legacyCoordinatorReadOnly()
+    }
+    const pending = proof.pendingAttestation
+    if (
+      pending &&
+      (pending.processIncarnation !== attestation.processIncarnation ||
+        pending.launchTokenHash !== attestation.launchTokenHash ||
+        JSON.stringify(pending.hostScope) !== JSON.stringify(attestation.hostScope))
+    ) {
       throw legacyCoordinatorReadOnly()
     }
     if (!this.bindingMatches(run, candidate)) {

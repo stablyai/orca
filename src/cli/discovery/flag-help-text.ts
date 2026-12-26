@@ -31,6 +31,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--wait-submit <seconds> Wait up to this long to see the prompt start a turn; never resends',
   'retry-request':
     '--retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it',
+  'expect-generation':
+    '--expect-generation <n> Bind only if the Run still has this consumer generation',
   'retry-launch':
     '--retry-launch <operationId> Re-issue a lost agent launch with the operation ID from its error',
   focus: '--focus                Reveal the created terminal session in Orca',

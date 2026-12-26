@@ -5,10 +5,20 @@ import type {
   LegacyPrincipalRole
 } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../terminal-authority/orchestration-compatibility-authority'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { generateId } from '../generated-id'
 import { LEGACY_ADOPTION_COLUMN_LIST } from '../row-column-lists'
+
+export type LegacyCoordinatorAuthorityProof = Readonly<{
+  runId: string
+  principalId: string | null
+  pendingAttestation?: OrchestrationCompatibilityCallerAuthority
+  terminalHandle: string
+  paneKey: string
+  consumerGeneration: number
+}>
 
 type LegacyPrincipalCommit = {
   runId: string
@@ -31,12 +41,33 @@ export class LegacyPrincipalStore extends OrchestrationStore {
       .get(LEGACY_RUN_ID) as LegacyAdoptionRow | undefined
   }
 
+  resolveCoordinatorForBinding(
+    proof: LegacyCoordinatorAuthorityProof
+  ): LegacyCompatibilityPrincipalRow | undefined {
+    if (proof.principalId) {
+      return this.getLegacyCompatibilityPrincipal(proof.principalId)
+    }
+    const pending = proof.pendingAttestation
+    if (!pending) {
+      return undefined
+    }
+    return this.commitLegacyCompatibilityPrincipal({
+      runId: proof.runId,
+      role: 'coordinator',
+      terminalHandle: proof.terminalHandle,
+      paneKey: proof.paneKey,
+      hostScope: JSON.stringify(pending.hostScope),
+      launchTokenHash: pending.launchTokenHash,
+      processIncarnation: pending.processIncarnation
+    }).principal
+  }
+
   commitLegacyCompatibilityPrincipal(params: LegacyPrincipalCommit): {
     principal: LegacyCompatibilityPrincipalRow
     duplicate: boolean
   } {
     const result = this.commitPrincipal(params)
-    if (!result.duplicate) {
+    if (!result.duplicate && !this.db.isTransaction) {
       this.orchestration.crewChanges.notify(new Set(['topology']))
     }
     return result
@@ -46,7 +77,11 @@ export class LegacyPrincipalStore extends OrchestrationStore {
     principal: LegacyCompatibilityPrincipalRow
     duplicate: boolean
   } {
-    this.db.exec('BEGIN IMMEDIATE')
+    // A guarded run-use owns the transaction and publishes topology after binding.
+    const ownsTransaction = !this.db.isTransaction
+    if (ownsTransaction) {
+      this.db.exec('BEGIN IMMEDIATE')
+    }
     try {
       const adoption = this.getLegacyAdoption()
       if (!adoption || adoption.adopted_run_id !== params.runId) {
@@ -107,7 +142,9 @@ export class LegacyPrincipalStore extends OrchestrationStore {
             { effectsApplied: false }
           )
         }
-        this.db.exec('COMMIT')
+        if (ownsTransaction) {
+          this.db.exec('COMMIT')
+        }
         return { principal: existing, duplicate: true }
       }
       if (
@@ -149,10 +186,14 @@ export class LegacyPrincipalStore extends OrchestrationStore {
       if (principal.status === 'committed') {
         this.orchestration.legacyRecovery.initializeLegacyRecoveryCohort(principal)
       }
-      this.db.exec('COMMIT')
+      if (ownsTransaction) {
+        this.db.exec('COMMIT')
+      }
       return { principal, duplicate: false }
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (ownsTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     }
   }
