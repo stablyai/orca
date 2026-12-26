@@ -217,9 +217,8 @@ export const KEPT_CHAT_METHODS = [
     handler: async (params, ctx) => {
       requirePerson(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const spent = ctx.runtime.parts.usageLimits
-        .getAutomaticSwitchRuntime()
-        .adapters.get('claude')?.targetHold
+      const { adapters } = ctx.runtime.parts.usageLimits.getAutomaticSwitchRuntime()
+      const spent = adapters.get('claude')?.targetHold
       await sendKeptMessages(host, {
         ...params,
         caller: structuredSendCallerFor(ctx),
