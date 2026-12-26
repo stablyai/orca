@@ -10,7 +10,7 @@ import {
 import {
   discoverActivePtyId as discoverActivePtyIdImpl,
   waitForActivePaneHookDescriptor as waitForActivePaneHookDescriptorImpl
-} from './terminal-active-pane'
+} from '../../e2e/terminal/input/terminal-active-pane'
 import {
   closeActiveTerminalPane as closeActiveTerminalPaneImpl,
   countVisibleTerminalPanes as countVisibleTerminalPanesImpl,
@@ -23,9 +23,9 @@ import {
   waitForActiveTerminalManager as waitForActiveTerminalManagerImpl,
   waitForPaneCount as waitForPaneCountImpl,
   waitForTerminalOutput as waitForTerminalOutputImpl
-} from './terminal-pane-operations'
+} from '../../e2e/terminal/layout/terminal-pane-operations'
 
-export { requestTerminalPaneClose } from './terminal-pane-operations'
+export { requestTerminalPaneClose } from '../../e2e/terminal/layout/terminal-pane-operations'
 
 export {
   expectTerminalAccessibilityText,

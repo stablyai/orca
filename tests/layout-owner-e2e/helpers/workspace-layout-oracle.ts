@@ -5,22 +5,32 @@ import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeClient } from '../../../src/cli/runtime/client'
 import type { WorkspaceLayoutModel } from '../../../src/shared/workspace-layout/workspace-layout-model'
 import {
-  checkWorkspaceLayoutModelRules,
-  checkWorkspaceLayoutRules,
   diffOracleLayouts,
   formatViolations,
   toOracleLayout,
-  type OracleLayout,
-  type WorkspaceLayoutPartition
-} from './workspace-layout-oracle-model'
+  type OracleLayout
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-model'
+import { checkWorkspaceLayoutModelRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { checkWorkspaceLayoutRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rules'
+import type { WorkspaceLayoutPartition } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
 import {
   liveLayoutModels,
   type LiveLayoutFeed,
   type LiveWorkspace
 } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
-import { compareClientToRuntime, compareDrawnToRuntime } from './workspace-layout-oracle-compare'
-import { readClientView, readDrawnLayout, type ClientView } from './workspace-layout-oracle-views'
-import { expectedDifferences, type ExpectedLayout } from './workspace-layout-oracle-expected'
+import {
+  compareClientToRuntime,
+  compareDrawnToRuntime
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-compare'
+import {
+  readClientView,
+  readDrawnLayout,
+  type ClientView
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-views'
+import {
+  expectedDifferences,
+  type ExpectedLayout
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-expected'
 import { checkLayoutRoundTrip } from '../../../src/shared/workspace-layout/persistence/workspace-layout-round-trip-check'
 import { checkPaneMarkers } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-markers'
 import {

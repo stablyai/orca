@@ -10,7 +10,7 @@ import { waitForPaneCount } from './terminal'
 import { LayoutOracle, type OracleFinding } from './workspace-layout-oracle'
 import { LiveLayoutFeed } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 import { subscribeWindowLayout } from './workspace-layout-oracle-stream'
-import { readSavedPartitions } from './workspace-layout-oracle-views'
+import { readSavedPartitions } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-views'
 import {
   summarizeEventLoopDelay,
   type EventLoopDelaySummary
