@@ -12,7 +12,7 @@ export function acpAgentName(agent: string): string {
 
 export const ACP_HANDLE_TRANSPORT = 'acp'
 
-const ACP_OPTION_KEYS: ReadonlySet<string> = new Set(['model', 'effort'])
+const ACP_OPTION_KEYS: ReadonlySet<string> = new Set(['model', 'effort', 'contextWindow'])
 
 export function isAcpStructuredOptionKey(key: string): boolean {
   return ACP_OPTION_KEYS.has(key)

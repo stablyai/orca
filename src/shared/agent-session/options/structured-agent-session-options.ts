@@ -195,6 +195,7 @@ export function applyStructuredAgentSessionOptions(
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
+      ...(current.contextWindow ? { contextWindow: current.contextWindow } : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
     },
     (id) =>

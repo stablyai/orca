@@ -14,6 +14,7 @@ const ANSWERED_VALUE_IDS = [
   'effort',
   'fastMode',
   'serviceTier',
+  'contextWindow',
   'interactionMode'
 ] as const
 

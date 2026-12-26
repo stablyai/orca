@@ -33,13 +33,27 @@ export function structuredAgentSessionCurrentOptions({
   displayDefault: string | undefined
   projectCurrent: StructuredAgentSessionLiveOptions['projectCurrent']
 }) {
-  const { effort: storedEffort, ...choices } =
-    restingRules?.listedSelection?.(stored, reported.models) ?? stored
+  const {
+    effort: storedEffort,
+    contextWindow: storedContextWindow,
+    ...choices
+  } = restingRules?.listedSelection?.(stored, reported.models) ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
+  const modelRows = reported.models.length > 0 ? reported.models : restingOptions.models
+  const contextChoices = model
+    ? modelRows.find((row) => row.id === model)?.contextWindows
+    : undefined
+  const validContextWindow = (value: string | undefined): string | undefined =>
+    value && contextChoices?.some((choice) => choice.value === value) ? value : undefined
+  const savedContextWindow = validContextWindow(storedContextWindow)
   // A saved effort the saved model's listing lacks is no input; that model's own default runs.
   const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
-  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
+  const saved: Readonly<Record<string, string>> = {
+    ...choices,
+    ...(effort ? { effort } : {}),
+    ...(savedContextWindow ? { contextWindow: savedContextWindow } : {})
+  }
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {
     ...selected.current,
@@ -65,7 +79,11 @@ export function structuredAgentSessionCurrentOptions({
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
-        : (reported.current.serviceTier ?? selected.current.serviceTier)
+        : (reported.current.serviceTier ?? selected.current.serviceTier),
+    contextWindow:
+      savedContextWindow ??
+      validContextWindow(reported.current.contextWindow) ??
+      validContextWindow(selected.current.contextWindow)
   }
   // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
   const defaultedBy = (key: 'model' | 'effort') =>
@@ -73,7 +91,14 @@ export function structuredAgentSessionCurrentOptions({
       ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
       : reported.current.defaulted?.includes(key) === true
   const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of [
+    'model',
+    'effort',
+    'fastMode',
+    'serviceTier',
+    'interactionMode',
+    'contextWindow'
+  ] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }

@@ -12,6 +12,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   fastMode: 'Fast mode',
   speed: 'Speed',
   thinking: 'Thinking',
+  contextWindow: 'Context window',
   standard: 'Standard',
   none: 'None',
   off: 'Off',
@@ -108,6 +109,8 @@ export function nativeChatSessionOptionLabel(
       return say('speed')
     case 'thinking':
       return say('thinking')
+    case 'contextWindow':
+      return say('contextWindow')
     default:
       return descriptor.label
   }

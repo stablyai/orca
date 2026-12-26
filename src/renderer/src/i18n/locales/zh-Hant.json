@@ -23702,6 +23702,7 @@
         "fastMode": "快速模式",
         "speed": "速度",
         "thinking": "思考",
+        "contextWindow": "上下文視窗",
         "sessionOptions": "工作階段選項",
         "chooseInAgentPicker": "在代理程式選擇器中選擇…",
         "searchModels": "搜尋模型…",

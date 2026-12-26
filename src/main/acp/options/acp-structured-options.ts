@@ -74,7 +74,7 @@ export class AcpStructuredOptions {
   invalidateInput(key: string): void {
     const keys = [
       key,
-      ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
+      ...(key === 'model' ? ['effort', 'fastMode', 'thinking', 'contextWindow'] : []),
       ...(key === 'effort' && this.dialect.effortChangesModel ? ['model'] : [])
     ]
     for (const k of keys) {

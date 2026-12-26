@@ -15,6 +15,7 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   fastMode: () => translate('components.native-chat.composer.fastMode', 'Fast mode'),
   speed: () => translate('components.native-chat.composer.speed', 'Speed'),
   thinking: () => translate('components.native-chat.composer.thinking', 'Thinking'),
+  contextWindow: () => translate('components.native-chat.composer.contextWindow', 'Context window'),
   standard: () => translate('components.native-chat.composer.optionValue.standard', 'Standard'),
   none: () => translate('components.native-chat.composer.optionValue.none', 'None'),
   off: () => translate('components.native-chat.composer.optionValue.off', 'Off'),
