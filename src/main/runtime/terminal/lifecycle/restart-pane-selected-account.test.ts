@@ -48,11 +48,11 @@ vi.mock(
 /** Main's side of a layout command, as the layout writer runs it. */
 class LayoutCommandRunProbe extends OrcaRuntimeService {
   commandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    return this.layoutCommandRun(command)
+    return this.parts.layout['commandWrites']['runs'].runFor(command)
   }
 
   startPane(command: WindowLayoutCommand, pane: RestoredPane): Promise<StartedPty | null> {
-    return this.startLayoutCommandPane(command, pane)
+    return this.parts.restoredPanes.startLayoutCommandPane(command, pane)
   }
 }
 
@@ -354,9 +354,10 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     'starts the replacement only once the killed Codex exited',
     async () => {
       const codexPane = await runningCodexPane(true)
-      const waitForExit = codexPane.runtime.waitForPtyExitRecord.bind(codexPane.runtime)
+      const { ptyHost } = codexPane.runtime.parts
+      const waitForExit = ptyHost.waitForPtyExitRecord.bind(ptyHost)
       const waiting = Promise.withResolvers<void>()
-      vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
+      vi.spyOn(ptyHost, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
         waiting.resolve()
         return waitForExit(ptyId, timeoutMs)
       })
@@ -375,7 +376,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
   it('keeps the thread on its account when the killed Codex never reported its exit', async () => {
     const codexPane = await runningCodexPane(true)
-    vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
+    vi.spyOn(codexPane.runtime.parts.ptyHost, 'waitForPtyExitRecord').mockResolvedValue(false)
 
     await codexPane.beginRestart()
 

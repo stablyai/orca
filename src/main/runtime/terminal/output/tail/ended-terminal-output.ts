@@ -1,10 +1,9 @@
-import type {
-  RuntimeTerminalRead,
-  RuntimeTerminalState
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimePtyWorktreeRecord } from '../../records/runtime-terminal-state-records'
+import { readHeldPtyTail } from '../../query/pty-terminal-read'
+import {
+  ptyFiledIn,
+  type RuntimePtyWorktreeRecord
+} from '../../records/runtime-terminal-state-records'
 import { DEFAULT_TERMINAL_READ_LIMIT, MAX_TERMINAL_PREVIEW_CHARS } from './terminal-tail-limits'
-import { readTerminalTail } from './terminal-tail-read'
 import type { TerminalTailLineSource } from './terminal-tail-state'
 
 /** The end of an ended terminal's output, at most what one default read returns. */
@@ -20,7 +19,7 @@ export function keepEndedTerminalOutput(pty: RuntimePtyWorktreeRecord, endedOnIt
   if (!endedOnItsOwn) {
     pty.endedOutput = null
   } else if (pty.connected || pty.tailBuffer.length > 0 || pty.tailPartialLine !== '') {
-    const last = readHeldTail('', pty, {})
+    const last = readHeldPtyTail('', pty, {})
     pty.endedOutput = {
       preview: detached(last.tail),
       completed: detached(lastWholeLines(pty.tailTranscriptBuffer)),
@@ -30,48 +29,16 @@ export function keepEndedTerminalOutput(pty: RuntimePtyWorktreeRecord, endedOnIt
   }
 }
 
-export function readPtyTerminalTail(
-  handle: string,
-  pty: RuntimePtyWorktreeRecord,
-  opts: { cursor?: number; limit?: number }
-): RuntimeTerminalRead {
-  const { endedOutput } = pty
-  if (pty.connected || !endedOutput) {
-    return readHeldTail(handle, pty, opts)
+export function forgetEndedTerminalOutputs(
+  ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>,
+  removedWorktreeId: string
+): void {
+  for (const pty of ptys.values()) {
+    if (!pty.connected && ptyFiledIn(pty.worktreeId, removedWorktreeId, 'every')) {
+      pty.endedOutput = null
+    }
   }
-  return readTerminalTail({
-    handle,
-    status: ptyStatus(pty),
-    previewLines: endedOutput.preview,
-    completedLines: endedOutput.completed,
-    partialLine: '',
-    completedLineCount: endedOutput.linesTotal,
-    bufferTruncated: endedOutput.truncated,
-    cursor: opts.cursor,
-    limit: opts.limit
-  })
 }
-
-function readHeldTail(
-  handle: string,
-  pty: RuntimePtyWorktreeRecord,
-  opts: { cursor?: number; limit?: number }
-): RuntimeTerminalRead {
-  return readTerminalTail({
-    handle,
-    status: ptyStatus(pty),
-    previewLines: pty.tailBuffer,
-    completedLines: pty.tailTranscriptBuffer,
-    partialLine: pty.tailPartialLine,
-    completedLineCount: pty.tailLinesTotal,
-    bufferTruncated: pty.tailTruncated,
-    cursor: opts.cursor,
-    limit: opts.limit
-  })
-}
-
-const ptyStatus = (pty: RuntimePtyWorktreeRecord): RuntimeTerminalState =>
-  pty.connected ? 'running' : pty.lastExitCode !== null ? 'exited' : 'unknown'
 
 function lastWholeLines(lines: TerminalTailLineSource): string[] {
   const kept = lines.slice(-DEFAULT_TERMINAL_READ_LIMIT)
