@@ -67,3 +67,50 @@ Pane boundaries stay where you put them. Resizing the window doesn't shuffle you
 ## Tab groups across worktrees
 
 Each worktree owns its own tab layout. Switching worktrees swaps the entire pane tree — your browser tab, terminal, and diff reappear exactly as you left them.
+
+## Chats across workspaces
+
+To follow existing native chats from different workspaces in one desktop window:
+
+1. Open each workspace and select its native chat in the focused tab group.
+2. While viewing the first chat, right-click the second workspace in the sidebar and choose **View chats side by side**. The menu item appears when both workspaces have finished creation and each has a selected native chat.
+3. Right-click another workspace with a selected native chat and choose **Add chat to split view**. Each workspace contributes one chat; workspaces already in the split cannot be added again.
+4. Adding a third chat switches to a grid. Four chats form a 2×2 grid, and more chats add rows and columns. Use **Arrange chats in a grid**, **Stack chats vertically**, or **Show chats side by side** to change the layout. Conversations and unsent drafts stay in place.
+5. Click a chat or its header to activate that workspace. The sidebar, context panels, and workspace shortcuts follow it.
+6. Choose **Remove chat from split view** to hide a pane without closing its conversation. Removing the active pane moves focus to another available chat. With one chat left, the split ends.
+
+If none of the other workspaces can open, the active pane stays in place. Remove the unavailable pane instead, or choose **Close split view** to return to the active workspace's usual layout.
+
+While a control in an inactive pane's header has focus, **Close Tab**, Ctrl+Tab and tab number shortcuts won't change the active workspace's tabs. Select the chat or its title first to use those shortcuts.
+
+Each header identifies the workspace and execution host. Git and folder workspaces can participate; each chat stays on its owning host. Terminal tabs and terminal-backed chats do not qualify for this view.
+
+Choose **Expand chat** in a pane header to give one chat the full split area. Select another participating workspace or bot in the sidebar to see its chat at the same size. **Restore split layout** brings back the other chats with their previous sizes and unsent drafts.
+
+In a narrow pane, open **…** in the header to see the full workspace, host, and chat name. Choose the name to focus that chat, or use the menu to expand it or remove it from the split.
+
+Drag the grip beside a chat title onto another pane to move the chat to that position. The other chats shift to make room. Pane sizes and the active workspace stay the same. Press Escape to cancel. You can also focus the grip and use the arrow keys, or choose **Move chat earlier** or **Move chat later** from a narrow pane's **…** menu.
+
+Drag a divider to resize adjacent columns or rows. In a grid, the whole column or row moves together. The divider snaps to its equal-size position when you drag close to it. Hold Alt (Option on macOS) while dragging and releasing for fine adjustments.
+
+Press Escape to cancel a drag. Hiding the window or switching away also cancels it. For keyboard control, tab to a divider and use the arrow keys. Hold Shift for larger steps, or use Home and End to move to the limits.
+
+Double-click a divider or press Enter while it has focus to return just that divider to its original position, as far as neighboring panes allow. **Reset chat sizes** restores all equal sizes. Adding or removing a chat or switching layouts also resets the sizes.
+
+An **In split** badge marks visible chats in the sidebar. Narrow rows and avatars in the folded **Bots** section show just the split icon. The highlight still identifies the active workspace. The icons disappear when their panes are removed or the split is hidden or closed.
+
+For a bot you own, select its native chat, then use the same split actions by right-clicking the bot in the **Bots** section. You can combine bot chats with other bot or workspace chats. Each bot contributes one selected chat from its home workspace.
+
+Switching to an unrelated workspace hides the split. Each window keeps one split. Choosing **Replace hidden split view** starts a new split and leaves the previous chats open.
+
+When you return to a hidden split, the original chats must still be selected in the same tab groups, on the same hosts and in the same window. If you retry creating a workspace in the split, the split stays hidden until the retry finishes. A checkout on another host does not affect it. To discard a hidden split, right-click a participating workspace or bot and choose **Close split view**. The chats stay open.
+
+This temporary view has no fixed chat-count limit. Screen space and the cost of rendering each chat constrain practical use. The view excludes other workspace tabs. Orca remembers the sizes while the split is hidden. Closing it or restarting Orca clears the live split.
+
+### Save a chat layout
+
+1. With all panes visible, open **Saved layouts** (the bookmark in the split toolbar). Enter a name and choose **Save**. Enter an existing name to **Replace** it.
+2. To reuse the layout, split chats from the same workspaces on the same hosts, in any order. Open **Saved layouts** and select the name to apply the saved order, arrangement and divider positions.
+3. To remove a layout, select the trash icon beside its name and confirm **Delete**.
+
+Layouts stay on this device. They work with the currently selected chats, even if you have started new conversations. Applying a layout does not reopen chats, change drafts or modify the workspace's tab layout.

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleDashed, Columns2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -56,6 +56,18 @@ export function BotPreviewEdge({
       </TooltipTrigger>
       <TooltipContent side="bottom">{accessibleLabel}</TooltipContent>
     </Tooltip>
+  )
+}
+
+export function BotPreviewSplitMark({ workspaceId }: { workspaceId: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-workspace-chat-split-visible={workspaceId}
+      className="pointer-events-none absolute -top-1 -left-1 z-10 grid size-3 place-items-center rounded-full bg-sidebar-foreground text-sidebar"
+    >
+      <Columns2 className="size-2.5" />
+    </span>
   )
 }
 
