@@ -19,10 +19,7 @@ import {
   type WorktreeActivationOptions
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
-import {
-  isWorktreeInHiddenProject,
-  liftSidebarFiltersHidingWorktree
-} from './worktree-activation-sidebar-filters'
+import { isWorktreeInHiddenProject } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
@@ -129,14 +126,8 @@ function revealInWorkspaceList(
   if (opts.showWorkspaceList) {
     state.setSidebarBody('workspaces')
   }
-  // No sidebar card to reveal; lifting filters for it would only discard the user's.
-  if (isWorktreeInHiddenProject(worktree)) {
-    return
-  }
-  if (opts.clearSidebarFilters !== false) {
-    liftSidebarFiltersHidingWorktree(worktree)
-  }
-  if (opts.revealInSidebar === false) {
+  // No sidebar card to reveal. Filters stay as set: the active row is listed anyway, marked hidden.
+  if (isWorktreeInHiddenProject(worktree) || opts.revealInSidebar === false) {
     return
   }
   if (opts.sidebarRevealBehavior || opts.executionHostId) {

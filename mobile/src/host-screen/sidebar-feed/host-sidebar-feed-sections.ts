@@ -9,7 +9,10 @@ import type { HostSectionRow } from '../../../../src/shared/sidebar-list/hosts/h
 import type { GroupHeaderRow } from '../../../../src/shared/sidebar-list/row-types'
 import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeHostIdentity
+} from '../../../../src/shared/worktree/host-qualified-identity'
 import type {
   Section,
   SectionRepo,
@@ -24,7 +27,10 @@ import {
   resolveWorktreeHostId,
   type WorktreeHostContextOf
 } from '../../worktree/row-presentation/worktree-host-context-labels'
-import { filterWorktrees } from '../../worktree/workspace-list/workspace-row-filtering'
+import {
+  filterWorktreesForSearch,
+  withFilterHiddenTags
+} from '../../worktree/workspace-list/workspace-row-filtering'
 import {
   rowFiltersForView,
   type MobileViewState
@@ -42,6 +48,8 @@ export type HostFeedListSources = {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
+  /** The plan's forced rows the filters hid; tagged Hidden. */
+  filterHiddenIdentities?: ReadonlySet<string>
   projectGroups?: readonly ProjectGroup[]
   repos?: readonly SectionRepo[]
 }
@@ -140,6 +148,8 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     }
   }
   const push = (section: Section) => sections.push(section)
+  const hiddenTag = (identity: string) =>
+    sources.filterHiddenIdentities?.has(identity) ? { filterHidden: true as const } : {}
   const current = (): Section => {
     const last = sections.at(-1)
     if (last) {
@@ -207,6 +217,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             lineageChildCount: row.lineageChildCount,
             lineageCollapsed: row.lineageCollapsed === true,
             isLastLineageChild: row.isLastLineageChild,
+            ...hiddenTag(getWorktreeHostIdentity(row.worktree)),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {}),
             showProjectName: row.showProjectName === true,
             // The desktop's mixed-host rule names the host; a health word alone still shows.
@@ -246,6 +257,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             ...(row.projectGroup.createdFrom === 'folder-scan' ? { inFolderScanGroup: true } : {}),
             lineageChildCount: row.lineageChildCount ?? 0,
             lineageCollapsed: row.lineageCollapsed === true,
+            ...hiddenTag(composeWorktreeHostIdentity(hostId, worktree.id)),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {})
           }
         })
@@ -292,16 +304,18 @@ export function buildPreFeedSections(sources: {
   /** The catalog's hidden projects; this fallback leaves them out as the feed's rows do. */
   hiddenProjects: HiddenProjects
 }): Section[] {
-  const rows = filterWorktrees(
+  const { rows: filtered, filterHiddenIdentities } = filterWorktreesForSearch(
     sources.rows,
     rowFiltersForView(sources.view),
     sources.search,
     sources.repoHostIdByRepoId,
     sources.hiddenProjects
-  ).map((row) => ({
+  )
+  const items = filtered.map((row) => ({
     // Replaces worktree.ps's mark, which is the desktop's selection.
     row: { ...row, isActive: isLastVisitedWorktreeRow(row, sources.lastVisited) },
     view: { ...sources.hostContextOf(row) }
   }))
+  const rows = withFilterHiddenTags(items, filterHiddenIdentities)
   return rows.length > 0 ? [{ key: 'all', title: '', data: rows }] : []
 }

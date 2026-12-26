@@ -50,6 +50,7 @@ import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useMainVisibleRepos } from './use-main-visible-repos'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
+import { useForcedVisibleSidebarRows } from './use-forced-visible-sidebar-rows'
 import {
   indexFoldersByKey,
   useWindowSidebarFeedIndex,
@@ -170,6 +171,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     filterRepoIds: filterState.filterRepoIds
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
+  const forcedVisible = useForcedVisibleSidebarRows(args.agentSendTargetWorktreeId)
   const relayedWslCopies = useRelayedWslCopies()
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
@@ -178,9 +180,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
         doneLaneOrder,
-        forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
-          ? [args.agentSendTargetWorktreeId]
-          : undefined,
+        ...forcedVisible,
         botListedWorktreeIdentities,
         relayedWslCopies,
         importedWorktreesByRepo,
@@ -197,7 +197,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       view,
       rankedIds,
       doneLaneOrder,
-      args.agentSendTargetWorktreeId,
+      forcedVisible,
       botListedWorktreeIdentities,
       relayedWslCopies,
       importedWorktreesByRepo,
@@ -270,21 +270,21 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
       setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
+          planned.orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [planned.orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
   )
 
   return {
     visibleWorktrees,
+    filterHiddenIdentities: planned.filterHiddenIdentities,
     visibleScope: {
       visibleReposForRows,
       visibleProjectGroupsForRows: planned.visibleProjectGroups,

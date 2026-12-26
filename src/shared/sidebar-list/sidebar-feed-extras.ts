@@ -11,6 +11,8 @@ export type SidebarFeedWindowExtras = {
   /** From rankSidebarFeedDoneLane, held like the rank it is planned with. */
   doneLaneOrder?: readonly string[]
   forcedVisibleWorktreeIds?: readonly string[]
+  /** The active workspace's host identity: listed while active even when the filters hide it. */
+  forcedVisibleWorktreeIdentities?: readonly string[]
   /** Host identities a Bots section lists instead of their project; see withoutBotListedWorktrees. */
   botListedWorktreeIdentities?: ReadonlySet<string>
   relayedWslCopies?: RelayedWslCopies

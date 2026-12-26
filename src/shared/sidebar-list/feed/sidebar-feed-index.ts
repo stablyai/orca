@@ -1,4 +1,5 @@
 import {
+  ALL_EXECUTION_HOSTS_SCOPE,
   getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   getWorktreeExecutionHostId,
@@ -80,6 +81,13 @@ export function feedPairedDeviceIdsByEnvironment(
         ? [[environmentId.environmentId, host.pairedDeviceId] as const]
         : []
     })
+  )
+}
+
+/** True when the view lists a subset of execution hosts. */
+export function isFeedHostScoped(view: SidebarFeedView): boolean {
+  return (
+    view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
   )
 }
 

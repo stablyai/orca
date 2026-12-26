@@ -28,15 +28,11 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   /** Reveal without opening a folded heading. */
   keepFolds?: boolean
   showWorkspaceList?: boolean
-  clearSidebarFilters?: boolean
   /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
   fromOwnerRouting?: boolean
 }
 
-export type FolderWorkspaceActivationOptions = Omit<
-  WorkspaceRevealOptions,
-  'clearSidebarFilters'
-> & {
+export type FolderWorkspaceActivationOptions = WorkspaceRevealOptions & {
   setup?: WorktreeSetupLaunch
   backendStartupTerminalSpawned?: boolean
   startup?: WorktreeStartupPayload

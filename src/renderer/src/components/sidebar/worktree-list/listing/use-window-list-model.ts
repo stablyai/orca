@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { unionSets } from '#shared/collections/set-union'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
@@ -57,6 +58,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const doneLaneOrder = useOrderHeldWhileEngaged(sortOrder.doneLaneOrder, sortBy)
   const {
     visibleWorktrees: rawVisibleWorktrees,
+    filterHiddenIdentities: filterHiddenWorktreeIdentities,
+    forcedVisibleIdentities,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities,
     relayedWslCopies
@@ -117,9 +120,15 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities,
-    relayedWslCopies
+    relayedWslCopies,
+    forcedVisibleIdentities
   })
-  const { visibleReposForRows, visibleFolderWorkspacesForRows } = visibleScope
+  const { filterHiddenFolderIdentities, visibleReposForRows, visibleFolderWorkspacesForRows } =
+    visibleScope
+  const filterHiddenIdentities = useMemo(
+    () => unionSets(filterHiddenWorktreeIdentities, filterHiddenFolderIdentities),
+    [filterHiddenWorktreeIdentities, filterHiddenFolderIdentities]
+  )
   const ranksByActivity = args.groupBy === 'repo' && args.projectOrderBy === 'recent'
   const hiddenMainCheckouts = useHiddenMainCheckouts({
     repos: ranksByActivity ? visibleReposForRows : NO_REPOS,
@@ -220,5 +229,5 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
         : { ...rawRowModel, sectionRows: liveSectionRows },
     [liveSectionRows, projectWindowScope, rawRowModel]
   )
-  return { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel }
+  return { visibleWorktrees, filterHiddenIdentities, visibleScope, externalWorktreeCards, rowModel }
 }

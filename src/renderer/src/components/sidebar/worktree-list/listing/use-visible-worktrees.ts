@@ -16,6 +16,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { createIncrementalVisibleWorktreesTracker } from './incremental-visible-worktrees'
+import { useForcedVisibleSidebarRows } from './use-forced-visible-sidebar-rows'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -181,6 +182,7 @@ export function useVisibleSidebarWorktrees(args: {
   )
   const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
+  const forcedVisible = useForcedVisibleSidebarRows(args.agentSendTargetWorktreeId)
   const [visibleTracker] = useState(createIncrementalVisibleWorktreesTracker)
   const visibleState = useMemo(
     () =>
@@ -218,16 +220,14 @@ export function useVisibleSidebarWorktrees(args: {
           preserveLineageParentOrder,
           // Both sorts rank by host identity (use-sort-order.ts).
           sortedByHostIdentity: true,
-          forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
-            ? [args.agentSendTargetWorktreeId]
-            : undefined
+          ...forcedVisible
         },
         hiddenVmCheckouts
       ),
     [
       visibleTracker,
       hiddenVmCheckouts,
-      args.agentSendTargetWorktreeId,
+      forcedVisible,
       worktreeIdsWithLiveAgent,
       sleepingSweepExemptWorktreeIds,
       windowOwnershipForList,
@@ -267,9 +267,12 @@ export function useVisibleSidebarWorktrees(args: {
   }, [visibleTracker, visibleState])
   // Reuse equal visibility results across epochs to avoid churning the entire row-model chain.
   const visibleWorktrees = useReusedArrayIdentity(visibleState.visibleWorktrees)
+  const { filterHiddenIdentities } = visibleState
 
   return {
     visibleWorktrees,
+    filterHiddenIdentities,
+    forcedVisibleIdentities: forcedVisible.forcedVisibleWorktreeIdentities,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities,
     relayedWslCopies

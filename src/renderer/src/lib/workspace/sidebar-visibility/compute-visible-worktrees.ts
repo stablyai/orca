@@ -13,7 +13,8 @@ import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/un
 import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
-  selectVisibleSidebarWorktrees,
+  selectVisibleSidebarWorktreesMarkingHidden,
+  type VisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
@@ -60,6 +61,7 @@ export type VisibleWorktreeOptions = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  forcedVisibleWorktreeIdentities?: readonly string[]
   /** The sorted keys are host identities (the stamp sort's), not bare ids, so a same-id pair keeps two ranks. */
   sortedByHostIdentity?: boolean
   /** Exempt from the sleeping sweep only; unlike forcedVisibleWorktreeIds, every other filter still applies. */
@@ -128,13 +130,21 @@ export function computeVisibleWorktrees(
   sortedKeys: readonly string[],
   opts: VisibleWorktreeOptions
 ): Worktree[] {
+  return computeVisibleWorktreesMarkingHidden(worktreesByRepo, sortedKeys, opts).worktrees
+}
+
+export function computeVisibleWorktreesMarkingHidden(
+  worktreesByRepo: Record<string, Worktree[]>,
+  sortedKeys: readonly string[],
+  opts: VisibleWorktreeOptions
+): VisibleSidebarWorktrees {
   const rankByKey = getSortedWorktreeRankIndex(sortedKeys)
   const keyOf = opts.sortedByHostIdentity
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
     getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
-  const visible = selectVisibleSidebarWorktrees({
+  const visible = selectVisibleSidebarWorktreesMarkingHidden({
     rows: withoutPoppedOutWorktrees(
       withoutCompanionTaskFolderWorktrees(
         withoutBotListedWorktrees(
@@ -166,9 +176,15 @@ export function computeVisibleWorktrees(
     filterRepoIds: opts.filterRepoIds,
     injectLineageAncestors: opts.injectLineageAncestors,
     preserveLineageParentOrder: opts.preserveLineageParentOrder,
-    forcedVisibleWorktreeIds: opts.forcedVisibleWorktreeIds
+    forcedVisibleWorktreeIds: opts.forcedVisibleWorktreeIds,
+    forcedVisibleWorktreeIdentities: opts.forcedVisibleWorktreeIdentities
   })
-  return withoutRelayedWslCopies(visible, getWorktreeHostIdentity, opts.relayedWslCopies)
+  const worktrees = withoutRelayedWslCopies(
+    visible.worktrees,
+    getWorktreeHostIdentity,
+    opts.relayedWslCopies
+  )
+  return worktrees === visible.worktrees ? visible : { ...visible, worktrees }
 }
 
 export function computeVisibleWorktreeIds(

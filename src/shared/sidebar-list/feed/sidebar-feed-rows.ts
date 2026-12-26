@@ -28,6 +28,8 @@ export { planSidebarFeedRows, type SidebarFeedView } from './plan-sidebar-feed-r
 
 export type SidebarFeedRows = {
   visibleWorktrees: Worktree[]
+  /** Forced rows only the filters hid, by each row's own host identity. */
+  filterHiddenIdentities: ReadonlySet<string>
   rows: Row[]
   sectionRows: HostSectionRow[]
   /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
@@ -105,6 +107,7 @@ export function buildSidebarFeedRows(
   }
   return {
     visibleWorktrees: planned.visibleWorktrees,
+    filterHiddenIdentities: planned.filterHiddenIdentities,
     rows,
     sectionRows,
     activeRowKeys: collectActiveRowKeys(sectionRows, active)

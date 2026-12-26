@@ -46,6 +46,7 @@ export function haveSameVisibleOptions(
     a.injectLineageAncestors === b.injectLineageAncestors &&
     a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
     a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
+    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds) &&
+    sameOptionalStringList(a.forcedVisibleWorktreeIdentities, b.forcedVisibleWorktreeIdentities)
   )
 }

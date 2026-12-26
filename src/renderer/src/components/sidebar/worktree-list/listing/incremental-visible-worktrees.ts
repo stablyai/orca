@@ -7,7 +7,7 @@ import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktre
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
-  computeVisibleWorktrees,
+  computeVisibleWorktreesMarkingHidden,
   type VisibleWorktreeOptions
 } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { haveSameVisibleOptions } from './visible-worktree-options-equality'
@@ -19,6 +19,7 @@ export type IncrementalVisibleWorktreesState = {
   readonly options: VisibleWorktreeOptions
   readonly hiddenVmCheckouts: PendingVmCheckoutIndex
   readonly visibleWorktrees: Worktree[]
+  readonly filterHiddenIdentities: ReadonlySet<string>
   readonly repoKeyCount: number
   readonly hasSameHostDuplicates: boolean
 }
@@ -175,16 +176,14 @@ function fullComputeVisibleWorktrees(
 ): IncrementalVisibleWorktreesState {
   const indexedAll = getIndexedAllWorktrees(worktreesByRepo)
   const { rawCount, repoKeyCount } = countRepoStats(worktreesByRepo)
-  const visibleWorktrees = withoutHiddenVmWorktrees(
-    computeVisibleWorktrees(worktreesByRepo, sortedIds, options),
-    hiddenVmCheckouts
-  )
+  const visible = computeVisibleWorktreesMarkingHidden(worktreesByRepo, sortedIds, options)
   return {
     rowsByRepo: worktreesByRepo,
     sortedIds,
     options,
     hiddenVmCheckouts,
-    visibleWorktrees,
+    visibleWorktrees: withoutHiddenVmWorktrees(visible.worktrees, hiddenVmCheckouts),
+    filterHiddenIdentities: visible.filterHiddenIdentities,
     repoKeyCount,
     hasSameHostDuplicates: rawCount !== indexedAll.length
   }

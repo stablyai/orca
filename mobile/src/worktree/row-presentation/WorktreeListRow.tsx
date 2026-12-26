@@ -44,6 +44,7 @@ import { WorktreeMetaGlyphs, prStateColor } from './WorktreeMetaGlyphs'
 import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { WorktreeUnsavedName } from './WorktreeUnsavedName'
+import { FilterHiddenBadge } from './FilterHiddenBadge'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 
 type Props = {
@@ -305,6 +306,7 @@ function WorktreeListRowComponent({
                   </Text>
                 </View>
               )}
+              {view.filterHidden && <FilterHiddenBadge />}
               <WorktreeMetaGlyphs
                 presence={{
                   ...getWorktreeMetaGlyphPresence(item, cardDetails),

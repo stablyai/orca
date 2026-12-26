@@ -46,7 +46,9 @@ export type SidebarListModelArgs = {
 
 export type SidebarListModel = {
   visibleWorktrees: Worktree[]
-  visibleScope: ReturnType<typeof useSidebarHostVisibleScope>
+  /** Host identities listed although the filters hide them; their rows say so. */
+  filterHiddenIdentities: ReadonlySet<string>
+  visibleScope: Omit<ReturnType<typeof useSidebarHostVisibleScope>, 'filterHiddenFolderIdentities'>
   externalWorktreeCards: ReturnType<typeof useSidebarExternalWorktreeCards>
   rowModel: ReturnType<typeof useSidebarSectionRows>
 }
