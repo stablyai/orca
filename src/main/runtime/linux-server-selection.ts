@@ -9,7 +9,7 @@ import {
 import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
 
 /**
- * Whether this install runs its SSH Linux servers on Bun. `leave` also returns hosts to Node;
+ * Whether this install runs its SSH and WSL 2 Linux servers on Bun. `leave` also returns hosts to Node;
  * `off` does not, or two desktops in different rollout groups would keep restarting a shared host.
  */
 export type LinuxServerSelection = 'on' | 'off' | 'leave'

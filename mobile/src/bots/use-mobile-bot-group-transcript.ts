@@ -14,6 +14,7 @@ import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-
 import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
+  acceptsEarlierBotGroupPage,
   earlierBotGroupPage,
   readBotGroupTranscript,
   reduceBotGroupTranscript,
@@ -25,7 +26,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/exec
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
-import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import { hostBotsKey, readHostBots, type HostBotsRead } from './core/host-bots-read'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { PhoneBot } from './core/host-bots-operations'
 import { startHostBotRefresh } from './core/host-bot-refresh'
@@ -79,28 +80,43 @@ function bumpEach(
 // An ordinary departure leaves the bot on the host, so only recheck on a few existing polls.
 const DEPARTURE_POLLS = 3
 
-function trackDepartures(
-  previous: BotGroupTranscript | null,
+function recheckAfterMembershipChange(
+  previous: BotGroupTranscript['group'] | null,
   page: BotGroupTranscript,
-  listed: ReadonlySet<string> | undefined,
-  departures: Map<string, number>
+  departures: Map<string, number>,
+  read: HostBotsRead | null,
+  listed: ReadonlyMap<string, PhoneBot> | undefined,
+  tracked: Set<string>
 ): boolean {
-  const remaining = new Set(page.group.members.map((member) => member.botId))
-  for (const id of remaining) {
-    departures.delete(id)
-  }
-  // On first load only a sender on this page can leave a stale file link. The host also lists
-  // unrelated bots, so its whole roster is not a substitute for the previous membership.
-  const candidates = previous?.group.members ?? page.messages.flatMap((message) => message.turns)
-  let found = false
-  for (const { botId } of candidates) {
-    if (!remaining.has(botId) && (!listed || listed.has(botId))) {
-      departures.set(botId, DEPARTURE_POLLS)
-      found = true
+  const members = new Set(page.group.members.map((member) => member.botId))
+  let departed = false
+  const track = ({ botId }: { botId: string }) => {
+    const sender = listed?.has(botId)
+    if (!previous && (sender === false || tracked.has(botId))) {
+      return
+    }
+    if (!members.has(botId) && (read?.kind !== 'bots' || read.incomplete || sender)) {
+      // Check a newly observed departure immediately. A historical sender can wait for the next poll.
+      const immediate = previous && read?.kind === 'bots'
+      tracked.add(botId)
+      departures.set(botId, immediate ? DEPARTURE_POLLS + 1 : DEPARTURE_POLLS)
+      departed = true
     }
   }
-  // A past sender may have left long ago. Only observed departures warrant an immediate read.
-  return previous !== null && found
+  if (previous) {
+    for (const id of members) {
+      departures.delete(id)
+      tracked.delete(id)
+    }
+    previous.members.forEach(track)
+  } else {
+    // Only senders in earlier posts can be identified as former members on first load.
+    for (const post of page.messages) {
+      post.turns.forEach(track)
+    }
+    page.replies?.forEach(({ turn }) => track(turn))
+  }
+  return departed
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -168,7 +184,27 @@ export function useMobileBotGroupTranscript(
       groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
     earlier.current = earlierBotGroupPage(
       readRoom,
-      apply,
+      (action) => {
+        const current = roomData()
+        if (relayed && current && action.kind === 'earlier') {
+          const latest =
+            observed && observed.revision >= current.group.revision
+              ? { ...current, group: observed }
+              : current
+          if (acceptsEarlierBotGroupPage(latest, action.page)) {
+            // The first roster may still be loading when React receives this page.
+            recheckAfterMembershipChange(
+              null,
+              action.page,
+              departures,
+              null,
+              historyChecked ? listed : undefined,
+              tracked
+            )
+          }
+        }
+        apply(action)
+      },
       (error) => setError(String(error)),
       () => !closed
     )
@@ -176,9 +212,81 @@ export function useMobileBotGroupTranscript(
     let pendingRoster = false
     let pendingRead = false
     let rosterLoaded = false
-    let loadedBotIds: ReadonlySet<string> = new Set()
+    let historyChecked = false
+    let listed = new Map<string, PhoneBot>()
+    let restored: Set<string> | undefined
+    const tracked = new Set<string>()
+    let observed = roomData()?.group
     const departures = new Map<string, number>()
+    let checking: AbortController | undefined
     let lastPageJson = ''
+    const applyRoster = (read: Extract<HostBotsRead, { kind: 'bots' }>) => {
+      rosterLoaded = true
+      listed = new Map(read.bots.map((bot) => [bot.id, bot]))
+      restored = undefined
+      if (!read.incomplete) {
+        for (const id of tracked) {
+          if (!listed.has(id)) {
+            tracked.delete(id)
+            departures.delete(id)
+          }
+        }
+      }
+      setBots(read.bots)
+    }
+    const checkRoster = () => {
+      if (checking || !rosterLoaded) {
+        return
+      }
+      // Count attempts, even on failure. A slow check must not block transcript polls.
+      const checkingIds = new Set(departures.keys())
+      for (const [id, left] of departures) {
+        if (left === 1) {
+          departures.delete(id)
+        } else {
+          departures.set(id, left - 1)
+        }
+      }
+      const check = new AbortController()
+      checking = check
+      void readHostBots(client, hostKey, { signal: check.signal }, undefined, {
+        bindPeer: false,
+        roomCheck: checkingIds
+      }).then((read) => {
+        if (check.signal.aborted) {
+          return
+        }
+        checking = undefined
+        if (read.kind !== 'bots' || !read.missingSenders) {
+          return
+        }
+        // A private check must not introduce an unrelated bot before its normal join refresh.
+        let changed = false
+        for (const bot of read.bots) {
+          const current = listed.get(bot.id)
+          if (
+            current?.folderWorkspaceId !== bot.folderWorkspaceId ||
+            current?.shareViewer?.accountId !== bot.shareViewer?.accountId
+          ) {
+            if (!current) {
+              // A bot restored by a private read still needs a full listing if it rejoins.
+              restored ??= new Set()
+              restored.add(bot.id)
+            }
+            listed.set(bot.id, bot)
+            changed = true
+          }
+        }
+        for (const id of read.missingSenders) {
+          departures.delete(id)
+          tracked.delete(id)
+          changed = listed.delete(id) || changed
+        }
+        if (changed) {
+          setBots([...listed.values()])
+        }
+      })
+    }
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
         pendingRead = true
@@ -186,21 +294,14 @@ export function useMobileBotGroupTranscript(
         return
       }
       reading = true
-      const needRoster = includeRoster || !rosterLoaded
-      const checkDepartures = !needRoster && departures.size > 0
-      const fetchRoster = needRoster || checkDepartures
-      if (checkDepartures) {
-        // Charge failed polls too. A mandatory roster read still retries until it succeeds.
-        for (const [id, polls] of departures) {
-          if (polls === 1) {
-            departures.delete(id)
-          } else {
-            departures.set(id, polls - 1)
-          }
-        }
-      } else if (needRoster) {
-        // Until this read lands, so one that fails is tried again by the next refresh.
+      const fetchRoster = includeRoster || !rosterLoaded
+      if (fetchRoster) {
+        checking?.abort()
+        checking = undefined
+        // A failed required read still retries on the next refresh.
         rosterLoaded = false
+      } else if (departures.size > 0) {
+        checkRoster()
       }
       const previous = roomData()
       void Promise.all([
@@ -213,32 +314,54 @@ export function useMobileBotGroupTranscript(
           }
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
-          if (!relayed || needRoster || changed) {
+          if (!relayed || fetchRoster || changed) {
             apply({ kind: 'recent', page })
           }
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
-            rosterLoaded = true
-            loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
-            for (const id of departures.keys()) {
-              if (!loadedBotIds.has(id)) {
-                departures.delete(id)
-              }
-            }
-            setBots(botsRead.bots)
+            applyRoster(botsRead)
           }
           if (!relayed) {
             return
           }
-          // A parallel roster read can finish before a deletion the transcript already reflects.
-          const listed = needRoster ? loadedBotIds : undefined
-          const departed = changed && trackDepartures(previous, page, listed, departures)
+          if (!historyChecked && botsRead?.kind === 'bots' && botsRead.enabled) {
+            historyChecked = true
+            // Older pages can arrive before a failed first roster read recovers.
+            const retained = roomData()
+            if (retained) {
+              recheckAfterMembershipChange(null, retained, departures, botsRead, listed, tracked)
+            }
+            recheckAfterMembershipChange(null, page, departures, botsRead, listed, tracked)
+          }
+          // A queued poll can start before React commits the previous page.
+          if (previous && (!observed || previous.group.revision > observed.revision)) {
+            observed = previous.group
+          }
+          let recheck = false
+          if (changed && (!observed || page.group.revision >= observed.revision)) {
+            if (observed) {
+              recheck = recheckAfterMembershipChange(
+                observed,
+                page,
+                departures,
+                botsRead,
+                listed,
+                tracked
+              )
+            }
+            observed = page.group
+          }
           if (
-            departed ||
-            (!needRoster && page.group.members.some((member) => !loadedBotIds.has(member.botId)))
+            !fetchRoster &&
+            (recheck ||
+              page.group.members.some(
+                (member) => !listed.has(member.botId) || restored?.has(member.botId)
+              ))
           ) {
             pendingRead = true
             pendingRoster = true
+          } else if (recheck) {
+            checkRoster()
           }
         })
         .catch((error: unknown) => !closed && setError(String(error)))
@@ -305,6 +428,7 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
+      checking?.abort()
       earlier.current = null
       refreshRef.current = () => {}
       stop()

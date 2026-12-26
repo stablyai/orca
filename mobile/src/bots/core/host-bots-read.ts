@@ -1,5 +1,6 @@
 import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
+import { isRecord } from '../../../../src/shared/validation/record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import {
@@ -24,7 +25,12 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from '../avatars/bot-avatar-uploads'
-import { pendingHostBotReads, publishHostBots, type PendingHostBotRead } from './host-bot-store'
+import {
+  pendingHostBotReads,
+  publishHostBots,
+  setBotHostKeys,
+  type PendingHostBotRead
+} from './host-bot-store'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -40,6 +46,8 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      incomplete?: true
+      missingSenders?: ReadonlySet<string>
       listedInstallationId?: string | null
       listedRuntimeId?: string
       listedPeer?: string
@@ -153,6 +161,25 @@ function joinBotsList(
   return reply
 }
 
+// A relay still sends the whole list. Only decode the departing senders.
+function roomSenders(response: RpcResponse, missing: Set<string>): RpcResponse | undefined {
+  if (!response.ok || !isRecord(response.result) || !Array.isArray(response.result.bots)) {
+    return
+  }
+  const { botsEnabled, hideBotCreatedWorkspaces } = response.result
+  const bots: unknown[] = []
+  for (const row of response.result.bots) {
+    if (!isRecord(row) || typeof row.id !== 'string' || !row.id) {
+      return
+    }
+    // A malformed sender still proves that its ID is present.
+    if (missing.delete(row.id)) {
+      bots.push(row)
+    }
+  }
+  return { ...response, result: { bots, botsEnabled, hideBotCreatedWorkspaces } }
+}
+
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
  *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
 export async function readHostBots(
@@ -160,10 +187,13 @@ export async function readHostBots(
   key: string,
   options?: SendRequestOptions,
   wanted?: () => boolean,
-  relay?: { installationId?: string; bindPeer: boolean }
+  relay?: { installationId?: string; bindPeer: boolean; roomCheck?: ReadonlySet<string> }
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
   let owner = pendingHostBotReads.get(key)
+  if (relay?.roomCheck && owner && owner.source !== source) {
+    return { kind: 'unreadable' }
+  }
   if (owner?.source !== source) {
     owner = { source, readers: 0 }
     pendingHostBotReads.set(key, owner)
@@ -207,7 +237,12 @@ export async function readHostBots(
     const response = await (options && Object.keys(options).some((field) => field !== 'beforeSend')
       ? botsListRead.request(client, undefined, options)
       : joinBotsList(client, owner, epoch))
-    const reply = botsListRead.interpret(response)
+    const missingSenders = relay?.roomCheck && new Set(relay.roomCheck)
+    const list = missingSenders ? roomSenders(response, missingSenders) : response
+    if (!list) {
+      return { kind: 'unreadable' }
+    }
+    const reply = botsListRead.interpret(list)
     const statusRuntime = statusReply._meta?.runtimeId ?? status?.runtimeId
     const listRuntime = response._meta?.runtimeId
     if (
@@ -231,6 +266,15 @@ export async function readHostBots(
     }
     if (!current()) {
       return { kind: 'unreadable' }
+    }
+    // A room can check a former sender without changing the host-wide folder catalog.
+    if (missingSenders) {
+      if (!read.enabled) {
+        return { kind: 'unreadable' }
+      }
+      setBotHostKeys(key, read.bots)
+      read.missingSenders = missingSenders
+      return read
     }
     options?.beforeSend?.()
     const feed = botRelayFeed(client)
