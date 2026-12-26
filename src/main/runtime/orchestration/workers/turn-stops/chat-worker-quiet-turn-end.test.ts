@@ -168,6 +168,7 @@ async function startWorker() {
   })
   disposals.push(() => lane.dispose())
 
+  let watchReadHeld = false
   const settle = async () => {
     lane.flush()
     await sink.written?.()
@@ -175,7 +176,7 @@ async function startWorker() {
     await eventually(async () => {
       const work = await rig.host.currentWork(SESSION)
       expect(turnRuns).toBe(work?.working())
-      expect(watchReading).toBe(false)
+      expect(watchReading).toBe(watchReadHeld)
     })
   }
   // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
@@ -183,6 +184,9 @@ async function startWorker() {
   return {
     journal: sessions.get(SESSION)!.journal,
     chatStatus: () => status,
+    holdWatchRead: (held: boolean) => {
+      watchReadHeld = held
+    },
     say: async (text: string, messageId: string) => {
       const update = {
         sessionUpdate: 'agent_message_chunk',
@@ -319,12 +323,14 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
       return running
     })
 
+    worker.holdWatchRead(true)
     await worker.say('Checking the result.', 'msg_1')
     await started.promise
     await worker.advance(20 * SECOND)
     expect(worker.chatStatus()).toBe('idle')
     expect(worker.mail()).toEqual([])
 
+    worker.holdWatchRead(false)
     release.resolve()
     await worker.advance(8 * MINUTE)
     expect(worker.mail()).toEqual([])
