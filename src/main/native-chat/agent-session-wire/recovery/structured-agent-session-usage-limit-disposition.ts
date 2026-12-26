@@ -1,4 +1,4 @@
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { effectiveCutCooldownResetAt } from '../../../../shared/agent-accounts/account-cooldown-codec'
 import type {
   HostUsageLimitCut,
   MigratedUsageLimitCutRead,
@@ -67,7 +67,7 @@ export function modelFallbackBlocked(
     !auto?.isEnabled() ||
     !auto.isAutomaticAccountSwitchingOn?.() ||
     cut.turnEndedAt === undefined ||
-    cutCooldownResetAt({ turnEndedAt: cut.turnEndedAt, resetsAt: cut.resetsAt }, at) <= at
+    effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at
   )
 }
 
