@@ -173,7 +173,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)
