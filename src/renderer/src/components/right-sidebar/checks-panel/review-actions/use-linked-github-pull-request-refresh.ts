@@ -1,40 +1,40 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { translate } from '@/i18n/i18n'
-import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Reloads the panel for a GitHub PR the user just linked, before React sees the new link. */
-export function useLinkedGitHubPullRequestRefresh(model: ChecksPanelCheckAndReviewActionsInput) {
+export function useLinkedGitHubPullRequestRefresh({
+  workspace,
+  panel,
+  checksRead,
+  commentsRead,
+  readTracking,
+  review,
+  activeRead
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'checksRead' | 'commentsRead' | 'readTracking' | 'review' | 'activeRead'
+>) {
+  const { activeWorktree, activeWorktreeId, branch, repo } = workspace
+  const { panelContextKey, panelContextKeyRef } = panel
+  const { setChecks, setChecksError, setChecksLoading } = checksRead
+  const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+  const { asyncResultKeyRef } = readTracking
   const {
-    activeWorktree,
-    activeWorktreeId,
-    asyncResultKeyRef,
-    branch,
     fetchHostedReviewForBranch,
     fetchPRChecks,
-    fetchPRComments,
-    fetchPRForBranch,
-    isCurrentAsyncResult,
-    linkedAzureDevOpsPR,
-    linkedBitbucketPR,
-    linkedGiteaPR,
-    linkedGitLabMR,
-    panelContextKey,
-    panelContextKeyRef,
-    prCacheKey,
-    repo,
-    setChecks,
-    setChecksError,
-    setChecksLoading,
-    setComments,
-    setCommentsError,
-    setCommentsLoading,
-    stateRequestKey
-  } = model
+    readPRComments: fetchPRComments,
+    fetchPRForBranch
+  } = appStoreActions
+  const { linkedAzureDevOpsPR, linkedBitbucketPR, linkedGiteaPR, linkedGitLabMR, prCacheKey } =
+    review
+  const { isCurrentAsyncResult, stateRequestKey } = activeRead
   // Read outside the callback so its deps name exactly what it uses.
   const activeWorktreeHead = activeWorktree?.head ?? null
   return useCallback(

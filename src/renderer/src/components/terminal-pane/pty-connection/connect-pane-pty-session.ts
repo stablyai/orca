@@ -107,6 +107,8 @@ type PaneSessionCore = {
   interruptedLine: InterruptedLineGuard
   idleCursorReset: TerminalIdleCursorReset
   streamPosition: TerminalStreamPosition
+  reattachDeferral: ReattachLiveDataDeferral
+  gridDriftProbe: ForegroundGridDriftProbe
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
   skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
@@ -173,7 +175,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   PaneCapabilityReplies &
   PaneMode2031State &
   SnapshotKittyKeyboardModes &
-  ForegroundGridDriftProbe &
   PanePtyFitBinding &
   PaneViewportClaim &
   PtyResizeForward &
@@ -211,7 +212,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   LiveTerminalBuffer &
   ModelRestoreNeededSubscription &
   PaneSideEffectFacts &
-  ReattachLiveDataDeferral &
   RendererOrderedSequence &
   ReplacedProcessInputModes &
   ReplayDataDrain &

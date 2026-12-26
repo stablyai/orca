@@ -24,6 +24,7 @@ import type {
   WslOrcadConnectionDependencies
 } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
+import { followWslServerSelection } from '../orcad/wsl-orcad-bun-preparation'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
 import {
@@ -63,7 +64,7 @@ export function createWslHostConnector(options: {
   const { isEnabled } = options
   const refuseUnknown = (distro: string): Error =>
     new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
-  // Assigned below; a holder exit cannot arrive before the first ensure.
+  // Assigned below; a holder exit or refused bridge cannot arrive before the first ensure.
   let supervisor: WslOrcadLivenessSupervisor | null = null
   const unguardedHolder = createWslDistroHolder({
     userDataPath: options.userDataPath,
@@ -85,7 +86,8 @@ export function createWslHostConnector(options: {
     listen: (transport, listenOptions) =>
       listenWslOrcadStdioBridge(transport, {
         ...listenOptions,
-        events: wslHostBridgeEvents(bridgeActivity, listenOptions)
+        events: wslHostBridgeEvents(bridgeActivity, listenOptions),
+        onRefused: (openedAt) => supervisor?.noteBridgeRefused(listenOptions.distro, openedAt)
       }),
     pairingRecovery,
     getPairingOffer: async (environmentId) =>
@@ -94,11 +96,22 @@ export function createWslHostConnector(options: {
         : null,
     recordedLocalPort: async (environmentId) =>
       (await findWslHostDeployment(options.userDataPath, environmentId))?.localPort ?? null,
+    recordedDistroId: async (environmentId) =>
+      (await findWslHostDeployment(options.userDataPath, environmentId))?.distroId ?? null,
     onChange: options.onChange,
-    deployAndLaunch: async (distro, deployOptions) =>
-      (await options.isKnownDistro(distro))
-        ? deployAndLaunchWslOrcad(distro, deployOptions)
-        : Promise.reject(refuseUnknown(distro))
+    deployAndLaunch: async (distro, deployOptions) => {
+      if (!(await options.isKnownDistro(distro))) {
+        throw refuseUnknown(distro)
+      }
+      const launch = await deployAndLaunchWslOrcad(distro, deployOptions)
+      if (launch.outcome === 'ready') {
+        const id = deployOptions.environmentId ?? defaultWslOrcadEnvironmentId(distro)
+        followWslServerSelection(distro, id).catch((error: unknown) =>
+          console.warn(`[wsl] The Bun server for ${distro} was not prepared:`, error)
+        )
+      }
+      return launch
+    }
   })
   const liveness = createWslOrcadLivenessSupervisor({
     manager,

@@ -54,7 +54,7 @@ function firstFoldable(batch: readonly MessageRow[]): readonly MessageRow[] {
   return end === -1 ? batch : batch.slice(0, end)
 }
 
-/** A pass's selected mail, oldest first. Each card goes as soon as its first message is ready, as
+/** A pass's selected mail, in queue order. Each card goes as soon as its first message is ready, as
  *  one card per message did; into a chat that card would start a turn in, it carries the following
  *  messages that are ready too. In `holdMode` (a working chat) every card carries the messages after
  *  it once their guidance is read, as many as fit one card. A card the chat's queue took ends the batch for a mailbox that

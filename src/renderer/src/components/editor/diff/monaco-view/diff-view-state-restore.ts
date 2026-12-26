@@ -1,9 +1,6 @@
 import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
-import {
-  diffViewStateCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { diffViewStateCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
 
 const SETTLE_WINDOW_MS = 1000
