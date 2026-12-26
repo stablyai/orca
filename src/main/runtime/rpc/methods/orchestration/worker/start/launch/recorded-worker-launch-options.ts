@@ -17,6 +17,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .nullish(),
         effective: z
           .looseObject({
+            agent: z.string().nullish(),
             model: z.string().nullish(),
             effort: z.string().nullish()
           })
@@ -32,7 +33,7 @@ export type RecordedWorkerLaunchOptions = {
   model?: string
   effort?: string
   ownerEffort?: true
-  effective?: { model?: string; effort?: string }
+  effective?: { agent?: string; model?: string; effort?: string }
   resolvedWorktreeId?: string
 }
 
@@ -60,6 +61,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     effort: nonEmptyOption(requested?.effort),
     ...(requested?.ownerEffort ? { ownerEffort: true } : {}),
     effective: {
+      agent: nonEmptyOption(effective?.agent),
       model: nonEmptyOption(effective?.model),
       effort: nonEmptyOption(effective?.effort)
     },
@@ -67,7 +69,8 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   }
 }
 
-/** A follow-up keeps its chat's options without requesting them; a first Dispatch's are only defaults. */
+/** A follow-up keeps its chat's options without requesting them, and one into an open chat names its
+ *  agent only there; a first Dispatch's are only defaults. */
 export function parseRetriedWorkerLaunchOptions(
   raw: string,
   dispatch: { follow_up_of_dispatch_id: string | null }
@@ -76,6 +79,6 @@ export function parseRetriedWorkerLaunchOptions(
   const requestedNothing = !prior.model && !prior.effort
   // A launch refuses an effort without its model.
   return dispatch.follow_up_of_dispatch_id && requestedNothing && prior.effective?.model
-    ? { ...prior, ...prior.effective }
+    ? { ...prior, ...prior.effective, agent: prior.agent ?? prior.effective.agent }
     : prior
 }
