@@ -19,6 +19,7 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
+  isAnsweredRemoteError,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -74,10 +75,6 @@ const ANSWERED_ENVIRONMENT_FAILURES = new Set([
   'terminal_worktree_sleep_unverified'
 ])
 
-function hasCode(error: unknown): boolean {
-  return error instanceof Error && 'code' in error
-}
-
 function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
   return host.kind === 'self'
     ? LOCAL_EXECUTION_HOST_ID
@@ -92,7 +89,7 @@ function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean 
   if (error instanceof Error && 'answered' in error && error.answered === true) {
     return false
   }
-  return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
+  return !isAnsweredRemoteError(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -180,7 +177,7 @@ async function stopChats(
                 markAsleep
               )
       } catch (error) {
-        const chatLostContact = host.kind === 'environment' && !hasCode(error)
+        const chatLostContact = host.kind === 'environment' && !isAnsweredRemoteError(error)
         if (
           hostGone &&
           chatLostContact &&

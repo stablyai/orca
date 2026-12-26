@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -221,7 +222,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     terminalError: Error | null
     chatError?: Error | null
     localTerminalError?: Error | null
-    legacy?: 'live' | 'silent'
+    legacy?: 'live' | 'silent' | 'timeout'
     suspendError?: Error
     skipSuspend?: boolean
     listed?: () => void
@@ -248,6 +249,9 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
           opts.listed?.()
           if (opts.legacy === 'silent') {
             throw new Error('disconnect')
+          }
+          if (opts.legacy === 'timeout') {
+            throw new RemoteRuntimeClientError('runtime_timeout', 'timed out')
           }
           return {
             id: 'rpc',
@@ -480,5 +484,44 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const [refusedOutcome] = await refused.sleeps.sleep({ targets: [target(A)], hostGone: true })
     expect(refusedOutcome?.failure).toBe('terminal_stop_refused')
     expect(refused.events).not.toContain(`suspend:${A}`)
+  })
+
+  it('treats coded RemoteRuntimeClientError transport failures as lost contact for terminal.sleep, legacy polling, and chats', async () => {
+    const { sleeps, envTarget, events, notices } = await envSleepCoordinator({
+      terminalError: new RemoteRuntimeClientError('runtime_timeout', 'timed out'),
+      chatError: new RemoteRuntimeClientError('remote_runtime_unavailable', 'offline')
+    })
+    const [directOutcome] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(directOutcome).toEqual({
+      worktreeId: ENV,
+      chatFailed: false,
+      receipts: []
+    })
+    expect(events).toEqual([
+      'rpc:terminal.sleep',
+      'rpc:agentSession.sleepWorkspace',
+      `suspend:${ENV}`
+    ])
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: true })
+
+    const firstList = deferred()
+    const legacyTimeout = await envSleepCoordinator({
+      terminalError: null,
+      legacy: 'timeout',
+      listed: firstList.resolve
+    })
+    await import('./workspace-sleep-execution')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pending = legacyTimeout.sleeps.sleep({ targets: [target(ENV)], hostGone: true })
+      await firstList.promise
+      await vi.advanceTimersByTimeAsync(16000)
+      const [legacyOutcome] = await pending
+      expect(legacyOutcome).toEqual({ worktreeId: ENV, chatFailed: false, receipts: [] })
+      expect(legacyTimeout.events).toContain(`suspend:${ENV}`)
+      expect(legacyTimeout.notices.at(-1)).toEqual({ phase: 'ended', slept: true })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

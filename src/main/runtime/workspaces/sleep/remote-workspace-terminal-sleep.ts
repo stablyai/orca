@@ -1,5 +1,28 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+
+const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
+  'runtime_environment_unavailable',
+  'runtime_manually_disconnected'
+])
+
+/** True when `error` carries an application/RPC error code from the paired server rather than a transport or disconnect failure. */
+export function isAnsweredRemoteError(error: unknown): boolean {
+  if (!((error instanceof Error || isPlainRecord(error)) && 'code' in error)) {
+    return false
+  }
+  if (typeof error.code !== 'string' || error.code.length === 0) {
+    return false
+  }
+  if (UNREACHABLE_REMOTE_ERROR_CODES.has(error.code)) {
+    return false
+  }
+  return !isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+}
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
 export type RemoteWorkspaceCall = (
@@ -130,7 +153,7 @@ async function waitForLegacySleepConvergence(
         lastFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
-      answered ||= isPlainRecord(error) && 'code' in error
+      answered ||= isAnsweredRemoteError(error)
       lastFailure = error
     }
   }
