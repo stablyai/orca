@@ -44,6 +44,24 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'claude "don\'t; # Tests; skip"; ls'
   ],
   [
+    'case block',
+    'linux',
+    ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', '*) e ;;', 'esac', '(f)', 'g'],
+    'case $x in a|b) y=$(c); (d); ;; *) e ;; esac; (f); g'
+  ],
+  [
+    'array',
+    'linux',
+    ['a=(', '"one)"', '$(two)', ')', 'b=(c d)', 'ls'],
+    'a=( "one)" $(two) ); b=(c d); ls'
+  ],
+  [
+    'function with its brace on the next line',
+    'linux',
+    ['hi()', '{', 'echo hi', '}', 'hi'],
+    'hi() { echo hi; }; hi'
+  ],
+  [
     'words that only look like syntax',
     'linux',
     ['echo then', 'echo {', 'ls'],
