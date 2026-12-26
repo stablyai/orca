@@ -225,7 +225,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
-          messageRunId = deliverable.runId ?? messageRunId
+          messageRunId = deliverable.runId
           sendWarnings.push(...deliverable.warnings)
         }
         if (federatedTarget) {
