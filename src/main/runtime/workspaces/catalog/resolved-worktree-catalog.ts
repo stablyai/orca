@@ -96,8 +96,15 @@ export class ResolvedWorktreeCatalog {
 
   /** Scans only `repo` and the repos its lineage reaches, never joining or replacing the fleet snapshot. */
   async listForRepo(repo: Repo): Promise<ResolvedWorktree[]> {
-    const scoped = this.store && !this.isFresh() ? lineageConnectedRepos(this.store, repo) : null
-    return (await (scoped ? this.compute(scoped) : this.snapshot())).worktrees
+    if (!this.store || this.isFresh()) {
+      return (await this.snapshot()).worktrees
+    }
+    const scoped = lineageConnectedRepos(this.store, repo)
+    const { worktrees } = await this.compute(scoped)
+    // A parent set during the scan can live in a repo it left out; list again with that repo.
+    const scannedIds = new Set(scoped.map(({ id }) => id))
+    const complete = lineageConnectedRepos(this.store, repo).every(({ id }) => scannedIds.has(id))
+    return complete ? worktrees : this.listForRepo(repo)
   }
 
   async compute(scopedRepos?: readonly Repo[]): Promise<ResolvedWorktreeSnapshot> {
