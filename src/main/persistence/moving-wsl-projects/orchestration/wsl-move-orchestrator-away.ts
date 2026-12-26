@@ -1,7 +1,7 @@
 /**
  * Orca's own moves that wait for the user to step away: re-checked every few minutes on a timer of
  * their own (no other commit replaces it) while the last step waited for that, or could not yet
- * tell whether the distro runs, and reported at most once a day per distro.
+ * tell whether the distro runs, and reported at most once a day per distro and `reportSlot`.
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type {
@@ -15,11 +15,28 @@ import type { WslMoveOrchestratorStepEnd } from './wsl-move-orchestrator-step'
 export const WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS = 5 * 60_000
 const REPORT_EVERY_MS = 24 * 60 * 60_000
 
+const REPORT_SLOTS = [
+  'user',
+  'host-unverified',
+  'relayed-phone',
+  'relayed-phone-unreadable'
+] as const
+
+/** Phone waits have their own slots: a wait for the user the same day must not hide them. */
+function reportSlot(
+  end: Exclude<WslMoveOrchestratorStepEnd, { held: true } | undefined>
+): (typeof REPORT_SLOTS)[number] {
+  if (!('away' in end)) {
+    return 'host-unverified'
+  }
+  return end.away === 'relayed-phone' || end.away === 'relayed-phone-unreadable' ? end.away : 'user'
+}
+
 export class WslMoveOrchestratorAwayWaits {
   private readonly timers = new Map<string, () => void>()
   /** Distros whose next timer step is the re-check, which fired it. */
   private readonly rechecks = new Set<string>()
-  /** Last report per distro and kind, for at most one a day. */
+  /** Last report per distro and slot, for at most one a day. */
   private readonly reported = new Map<string, number>()
   /** Re-checks in a row that could not tell whether the distro runs, for their backoff. */
   private readonly unverified = new Map<string, number>()
@@ -66,6 +83,7 @@ export class WslMoveOrchestratorAwayWaits {
     this.reportDaily(
       key,
       record,
+      reportSlot(end),
       'away' in end ? { kind: 'away-wait', presence: end.away } : { kind: 'host-unverified' }
     )
   }
@@ -92,10 +110,11 @@ export class WslMoveOrchestratorAwayWaits {
   private reportDaily(
     key: string,
     record: WslMoveOrchestratorRecord,
+    slotName: (typeof REPORT_SLOTS)[number],
     event: WslMoveOrchestratorEvent
   ): void {
     const now = this.ports.now()
-    const slot = `${event.kind}:${key}`
+    const slot = `${slotName}:${key}`
     const last = this.reported.get(slot)
     if (last === undefined || now - last >= REPORT_EVERY_MS) {
       this.reported.set(slot, now)
@@ -121,8 +140,8 @@ export class WslMoveOrchestratorAwayWaits {
   forget(key: string): void {
     this.cancel(key)
     this.unverified.delete(key)
-    for (const kind of ['away-wait', 'host-unverified'] as const) {
-      this.reported.delete(`${kind}:${key}`)
+    for (const slotName of REPORT_SLOTS) {
+      this.reported.delete(`${slotName}:${key}`)
     }
   }
 
@@ -136,7 +155,7 @@ export class WslMoveOrchestratorAwayWaits {
   }
 }
 
-/** Why Orca's own move waits, or nothing when the user is away and it may go ahead. */
+/** Why Orca's own move waits, or nothing when it may go ahead. */
 export function userPresent(
   ports: Pick<WslMoveOrchestratorPorts, 'presence'>
 ): WslMoveOrchestratorStepEnd {

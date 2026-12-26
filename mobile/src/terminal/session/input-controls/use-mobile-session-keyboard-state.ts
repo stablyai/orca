@@ -9,22 +9,6 @@ import { removeCustomKey, type CustomKey } from '../../key-input/terminal-custom
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { writeLastVisitedWorktree } from '../../../worktree/navigation/last-visited-worktree-by-host'
 
-export type MobileSessionKeyboardScope = Pick<
-  MobileSessionGroups,
-  | 'route'
-  | 'connection'
-  | 'terminalState'
-  | 'terminalPreferences'
-  | 'keyPreferences'
-  | 'connectionRefs'
-  | 'panes'
-  | 'streams'
-  | 'selection'
-  | 'nativeChat'
-  | 'subscriptions'
-  | 'terminalSubscriber'
->
-
 export function useMobileSessionKeyboardState(
   scope: Pick<
     MobileSessionGroups,

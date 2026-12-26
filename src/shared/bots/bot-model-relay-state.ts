@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS } from './core/bot-agents'
 import { BotLaunchSchema } from './chats/bot-launch'
 import {
   MODEL_RELAY_ATTEMPTS_LIMIT,
@@ -26,8 +26,6 @@ export const RELAY_SWITCH_CHANGE_REASONS = [
   'resume',
   'recovered'
 ] as const
-
-export type RelaySwitchChangeReason = (typeof RELAY_SWITCH_CHANGE_REASONS)[number]
 
 export const RelaySlotSchema = lazyZodSchema(() =>
   z.union([z.literal(1), z.literal(2), z.literal(3)])
@@ -137,8 +135,6 @@ export const BotModelRelayStoreFileSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotModelRelayStoreFile = z.infer<typeof BotModelRelayStoreFileSchema>
-
 export function emptyRelayState(botId: string, now = Date.now()): BotModelRelayRuntimeState {
   return {
     botId,
@@ -216,15 +212,6 @@ export function bumpRelayAttempt(
       now
     )
   }
-}
-
-export function relayCooldownActive(
-  state: BotModelRelayRuntimeState,
-  slot: RelaySlot,
-  now: number
-): boolean {
-  const cooldown = state.cooldowns?.[String(slot)]
-  return cooldown !== undefined && cooldown.until > now
 }
 
 export function relayHaltedActive(state: BotModelRelayRuntimeState, now: number): boolean {

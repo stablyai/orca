@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from './bot.test-fixture'
-import { BotSchema } from './bot-record-schemas'
+import { makeTestBot } from './core/bot.test-fixture'
+import { BotSchema } from './core/bot-record-schemas'
 import {
   BotModelRelaySchema,
   MODEL_RELAY_DEFAULT_USAGE_LIMIT_COOLDOWN_MS,

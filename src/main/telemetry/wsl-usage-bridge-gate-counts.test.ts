@@ -72,6 +72,15 @@ it('sends every bridge count under its own name, repos and folder workspaces ali
   })
 })
 
+it('sends the distros not proven free of a retired sign-in, and those with one, apart', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'orca-wsl-usage-'))
+  const input = await gatherWslUsageSnapshotInput(storeOf([]), userData)
+  rmSync(userData, { recursive: true, force: true })
+  expect(
+    buildWslUsageSnapshot({ ...input, unprovenCodexAuth: { unproven: 3, left: 1 } })
+  ).toMatchObject({ codex_auth_drain_unproven: '2-5', codex_auth_drain_unproven_left: '1' })
+})
+
 it('sends a zero as a zero', async () => {
   expect(await snapshotOf(storeOf(['C:\\plain']))).toMatchObject({
     bridge_projects: '0',

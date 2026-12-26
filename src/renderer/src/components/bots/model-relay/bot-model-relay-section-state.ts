@@ -8,7 +8,7 @@ import {
   type RelaySlot
 } from '#shared/bots/bot-model-relay'
 import type { BotModelRelayRuntimeState } from '#shared/bots/bot-model-relay-state'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import type { RelayPickerResult } from './bot-model-relay-picker'
 import type { useBotModelRelay } from './use-bot-model-relay'
 import { relayOverrideDisplayText } from './use-relay-model-labels'

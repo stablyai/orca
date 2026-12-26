@@ -21,9 +21,6 @@ export type RelayModelEntry = {
   defaultEffort?: string
 }
 export type RelaySlotDraft = { agent: BotAgent; model: string; effort?: string }
-export type RelayPickerResult =
-  | { clear: true }
-  | { clear: false; agent: BotAgent; model: string; effort?: string }
 
 export function effortChoices(
   options:

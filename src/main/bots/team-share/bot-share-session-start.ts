@@ -4,7 +4,7 @@
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { startBotSession } from '../bot-chat-session'
+import { startBotSession } from '../chats/bot-chat-session'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
 import { botShareAsker, emptyChatReusableBy } from './bot-share-chats'
 import { openBotShareNewChat } from './bot-share-new-chats'

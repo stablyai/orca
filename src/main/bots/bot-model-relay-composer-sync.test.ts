@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { botModelRelayMatchedSlot } from '#shared/bots/bot-model-relay-match'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { makeTestBot } from './bot.test-fixture'
+import { makeTestBot } from './core/bot.test-fixture'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { BotModelRelayController } from './bot-model-relay-controller'
 import { BotModelRelayStore, type ModelRelayStoreIo } from './bot-model-relay-store'
@@ -10,7 +10,7 @@ import {
   createBotDefaultTargetResolver,
   createBotProviderSwitchSync,
   createBotSessionChoiceSync
-} from './bot-provider-switch-sync'
+} from './chats/bot-provider-switch-sync'
 import { keepSessionPicksOnBot } from './chats/bot-session-option-picks'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 

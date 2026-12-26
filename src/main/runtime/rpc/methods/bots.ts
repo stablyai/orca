@@ -18,7 +18,7 @@ import {
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
-import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
+import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/chats/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'

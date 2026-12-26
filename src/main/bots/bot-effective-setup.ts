@@ -1,6 +1,6 @@
 import type { Bot } from '#shared/bot-types'
-import { isBotGroupMemberSession } from '#shared/bots/bot-group'
-import { botHomes } from '#shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
 import {
   botModelRelayBackupSetups,
   botModelRelayPrimarySetup,

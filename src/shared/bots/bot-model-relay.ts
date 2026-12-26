@@ -2,12 +2,11 @@ import * as z from 'zod'
 import { getAgentSessionOptionLaunchCatalog } from '../agent-session/options/agent-session-option-catalog'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { Bot, BotAgent } from '../bot-types'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS } from './core/bot-agents'
 import { BotLaunchSchema, type BotLaunch } from './chats/bot-launch'
 
 export const MODEL_RELAY_SLOTS = [1, 2, 3] as const
 export type RelaySlot = (typeof MODEL_RELAY_SLOTS)[number]
-export type RelayBackupSlot = 2 | 3
 
 /** How long a slot stays out after a failure when the provider names no reset time. */
 export const MODEL_RELAY_DEFAULT_USAGE_LIMIT_COOLDOWN_MS = 15 * 60_000
@@ -41,8 +40,6 @@ export const BotModelRelaySlotSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-
-export type BotModelRelayBackup = z.infer<typeof BotModelRelaySlotSchema>
 
 export const BotModelRelaySchema = lazyZodSchema(() =>
   z
@@ -79,13 +76,6 @@ export type RelaySlotSetup = {
 
 export function botModelRelayPrimarySetup(bot: Pick<Bot, 'agent' | 'launch'>): RelaySlotSetup {
   return { slot: 1, agent: bot.agent, ...(bot.launch ? { launch: bot.launch } : {}) }
-}
-
-export function botModelRelayBackup(
-  relay: BotModelRelay | null | undefined,
-  slot: RelayBackupSlot
-): BotModelRelayBackup | undefined {
-  return relay?.backups.find((backup) => backup.slot === slot)
 }
 
 export function botModelRelayBackupSetups(
@@ -144,13 +134,6 @@ export function botModelRelaySlotSetup(
   return backups.find((entry) => entry.slot === slot)
 }
 
-export function botModelRelaySlotEnabled(
-  bot: Pick<Bot, 'agent' | 'launch' | 'modelRelay'>,
-  slot: RelaySlot
-): boolean {
-  return botModelRelaySlotSetup(bot, slot) !== undefined
-}
-
 /** The setup the bot runs on now; falls back to its primary when the active slot is gone. */
 export function botModelRelayEffectiveSetup(
   bot: Pick<Bot, 'agent' | 'launch' | 'modelRelay'>,
@@ -158,21 +141,6 @@ export function botModelRelayEffectiveSetup(
 ): { setup: RelaySlotSetup; activeSlot: RelaySlot } {
   const setup = botModelRelaySlotSetup(bot, activeSlot, true) ?? botModelRelayPrimarySetup(bot)
   return { setup, activeSlot: setup.slot }
-}
-
-export function botModelRelaySameSlot(
-  left: Pick<RelaySlotSetup, 'agent' | 'launch'> | undefined,
-  right: Pick<RelaySlotSetup, 'agent' | 'launch'> | undefined
-): boolean {
-  if (!left || !right) {
-    return false
-  }
-  return JSON.stringify(relaySetupKey(left)) === JSON.stringify(relaySetupKey(right))
-}
-
-function relaySetupKey(setup: Pick<RelaySlotSetup, 'agent' | 'launch'>): unknown[] {
-  const options = Object.entries(setup.launch?.options ?? {}).sort(([a], [b]) => a.localeCompare(b))
-  return [setup.agent, setup.launch?.model ?? null, options]
 }
 
 /** The slot a session record currently runs, matched by provider and launch options. */
@@ -234,40 +202,6 @@ export function botModelRelaySlotOfRun(
   return fallbackSlot
 }
 
-type RelayCatalogOption = {
-  id: string
-  kind:
-    | { type: 'select'; choices: readonly { value: string; label: string; shortLabel?: string }[] }
-    | { type: 'boolean'; defaultValue: boolean }
-}
-
-export function botModelRelayEffortChoices(
-  catalog:
-    | {
-        models: readonly { id: string; options: readonly RelayCatalogOption[] }[]
-        unknownModelOptions?: readonly RelayCatalogOption[]
-      }
-    | null
-    | undefined,
-  modelId: string | undefined
-): { value: string; label: string; shortLabel?: string }[] | null {
-  if (!catalog) {
-    return null
-  }
-  const option =
-    (modelId ? catalog.models.find((model) => model.id === modelId)?.options : undefined) ??
-    catalog.unknownModelOptions ??
-    []
-  const effort = option.find((entry) => entry.id === 'effort')
-  return effort?.kind.type === 'select'
-    ? effort.kind.choices.map((choice) => ({
-        value: choice.value,
-        label: choice.label,
-        ...(choice.shortLabel ? { shortLabel: choice.shortLabel } : {})
-      }))
-    : []
-}
-
 export function nextModelRelaySlot(
   chain: readonly RelaySlotSetup[],
   fromSlot: RelaySlot,
@@ -322,8 +256,4 @@ export function relayBackoffMs(
     case 'switch_failed':
       return MODEL_RELAY_SWITCH_FAILED_COOLDOWN_MS
   }
-}
-
-export function primaryAgentLabel(agent: BotAgent): string {
-  return BOT_AGENTS.includes(agent) ? agent : agent
 }

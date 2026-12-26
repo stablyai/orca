@@ -8,7 +8,7 @@ import {
   subscribeBotModelRelayClaimEnded
 } from './bot-model-relay-registry'
 import { watchChatClosingOnItsOwnTurn } from './runs/bot-run-chat-own-close'
-import type { BotRunSend, BotTurnEnd } from './bot-run-turn-watch'
+import type { BotRunSend, BotTurnEnd } from './runs/bot-run-turn-watch'
 
 export function batchWorkSignature(
   fields: Pick<
@@ -131,13 +131,6 @@ export async function refusedBotRunEnd(
         refused: true,
         ...(rejection ? { refusal: rejection } : {})
       })
-}
-
-export function followFailedBotRun(
-  sessionId: string,
-  turnIds: readonly string[]
-): Promise<BotRunRelayFollow> {
-  return followBotRunRelay(sessionId, turnIds)
 }
 
 export async function followUnsettledBotRun(

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { RelaySlot } from '#shared/bots/bot-model-relay'
 import {
   BotModelRelayRuntimeStateSchema,
   BotModelRelayStoreFileSchema,
@@ -228,17 +227,4 @@ export class BotModelRelayStore {
         console.warn('[bots] could not save model relay state', error)
       })
   }
-}
-
-export function relaySlotsForCooldowns(
-  state: BotModelRelayRuntimeState
-): Partial<Record<RelaySlot, { until: number }>> {
-  const result: Partial<Record<RelaySlot, { until: number }>> = {}
-  for (const [key, cooldown] of Object.entries(state.cooldowns ?? {})) {
-    const slot = Number(key)
-    if (slot === 1 || slot === 2 || slot === 3) {
-      result[slot] = { until: cooldown.until }
-    }
-  }
-  return result
 }

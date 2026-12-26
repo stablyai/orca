@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeTestBot } from './bot.test-fixture'
+import { makeTestBot } from './core/bot.test-fixture'
 import { BotModelRelayController } from './bot-model-relay-controller'
 import { BotModelRelayStore } from './bot-model-relay-store'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'

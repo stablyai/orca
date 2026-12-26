@@ -5,7 +5,7 @@ import { agentSessionGoalCheckDisplay } from '../../../../shared/agent-session/t
 import { latestNativeChatOrcaStopCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import * as core from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { effectiveHandoverExecutionOptions } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveSwitchModelDisplayLabel } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'

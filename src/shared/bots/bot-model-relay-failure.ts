@@ -158,13 +158,3 @@ export function classifyRelayFailure(input: RelayFailureInput): RelayFailureClas
       return null
   }
 }
-
-/** A live retry row is evidence, never a reason to switch by itself. */
-export function relayRetryStatusIsRateLimited(
-  retry: AgentSessionProviderRetry | undefined
-): boolean {
-  if (!retry) {
-    return false
-  }
-  return retry.status === 429 || retry.error?.toLowerCase().includes('rate') === true
-}

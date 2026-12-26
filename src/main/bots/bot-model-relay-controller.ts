@@ -20,12 +20,7 @@ import type {
   RelayControllerCollabHost
 } from './bot-model-relay-controller-support'
 
-export type {
-  BotModelRelayControllerDeps,
-  RelayClaim,
-  RelayClaimTerminalEvent,
-  RelayContinuationSend
-} from './bot-model-relay-controller-support'
+export type { BotModelRelayControllerDeps } from './bot-model-relay-controller-support'
 
 export class BotModelRelayController extends BotModelRelayControllerConfig {
   private syncedHost: StructuredAgentSessionHost | null = null

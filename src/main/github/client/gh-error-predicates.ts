@@ -24,6 +24,11 @@ export function shouldStopAfterExactLookupError(err: unknown): boolean {
   return classifyGhError(extractExecError(err).stderr).type !== 'not_found'
 }
 
+export function isRepositoryInaccessibleError(err: unknown): boolean {
+  const errorType = classifyPRRefreshError(err)
+  return errorType === 'repo_unavailable' || errorType === 'permission'
+}
+
 export function prRefreshUpstreamError(
   err: unknown
 ): Extract<PRRefreshOutcome, { kind: 'upstream-error' }> {

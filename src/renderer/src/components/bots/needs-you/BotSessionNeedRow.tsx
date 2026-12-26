@@ -5,7 +5,7 @@ import { selectBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-targ
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { approvalDetailChip } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
 import { approvalJournalTitleTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotSessionPrompt } from './use-bot-session-prompt'
 import { useStructuredAgentSessionAsyncQuestionSkip } from '../../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import { NeedRow } from './BotNeedRow'
