@@ -5,6 +5,7 @@ import {
   startWindowsPluginWorkerParentWatchdog
 } from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
+import { installPluginWorkerWindowsHideDefaults } from './child-runtime/plugin-worker-windows-hide'
 import {
   PLUGIN_HOST_STRUCTURED_IPC_ENV,
   pluginWorkerFatal
@@ -14,6 +15,10 @@ import {
   decodeStructuredValue,
   encodeStructuredValue
 } from '../../../shared/runtime/structured-json-codec'
+
+if (process.platform === 'win32') {
+  installPluginWorkerWindowsHideDefaults()
+}
 
 const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
 const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'

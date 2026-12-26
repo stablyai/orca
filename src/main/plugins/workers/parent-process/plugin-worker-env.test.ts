@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { delimiter, join } from 'node:path'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { buildPluginWorkerEnv, pluginWorkerEnv } from './plugin-worker-env'
+import { buildPluginWorkerEnv, pluginWorkerEnv, pluginWorkerForkOptions } from './plugin-worker-env'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 
@@ -152,5 +152,22 @@ describe('buildPluginWorkerEnv', () => {
       GIT_TERMINAL_PROMPT: '0',
       ELECTRON_RUN_AS_NODE: '1'
     })
+  })
+})
+
+describe('pluginWorkerForkOptions', () => {
+  it('sets windowsHide on win32 for Electron and non-Electron forks and keeps it unset elsewhere', () => {
+    const env = { PATH: 'C:\\Windows' }
+    const winElectron = pluginWorkerForkOptions(env, true, 'win32')
+    expect(winElectron.windowsHide).toBe(true)
+    expect(winElectron.detached).toBe(true)
+    expect(winElectron.stdio).toEqual(['ignore', 'pipe', 'pipe', 'ipc', 'overlapped'])
+
+    const winNode = pluginWorkerForkOptions(env, false, 'win32')
+    expect(winNode.windowsHide).toBe(true)
+    expect(winNode.detached).toBeUndefined()
+
+    expect(pluginWorkerForkOptions(env, true, 'linux')).not.toHaveProperty('windowsHide')
+    expect(pluginWorkerForkOptions(env, true, 'darwin')).not.toHaveProperty('windowsHide')
   })
 })
