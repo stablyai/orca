@@ -189,7 +189,7 @@ async function runAutoRename(
     hostKey,
     'branchName',
     repo,
-    attempt.workspaceAgent
+    attempt.workspaceAgent ?? deps.getCreatedWithAgent?.(worktreeId)
   )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)

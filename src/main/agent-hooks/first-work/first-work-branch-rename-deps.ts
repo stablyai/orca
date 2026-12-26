@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -16,6 +17,7 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
     getRepo: (repoId: string) => Repo | undefined
     getCurrentDisplayName: (worktreeId: string) => string | undefined
+    getCreatedWithAgent?: (worktreeId: string) => TuiAgent | undefined
     getFolderWorkspacePath?: (worktreeId: string) => string | undefined
     isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
