@@ -87,7 +87,6 @@ export type TerminalOutputDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const TERMINAL_OUTPUT_API = [
-  'codeBlockRuns',
   'consumeLastPtyEscapeBoundary',
   'getProviderSnapshotLead',
   'getPtyOutputSequence',

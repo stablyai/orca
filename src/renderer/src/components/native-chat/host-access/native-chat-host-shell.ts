@@ -4,11 +4,11 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 /** The shell family a new terminal on the chat's host opens; null when it isn't known. With
  *  `worktreeId`, a local WSL workspace's terminal opens its distro's shell, as Play's does;

@@ -4,7 +4,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
-import { CODE_BLOCK_RUN_SCRIPT_ENV } from '../../../shared/code-block-terminal-run'
+import { CODE_BLOCK_RUN_SCRIPT_ENV } from '#shared/code-block-terminal-run'
 import {
   isHostCodexHomeForWsl,
   isWslCodexHomeForHost

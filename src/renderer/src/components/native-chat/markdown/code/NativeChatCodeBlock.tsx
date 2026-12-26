@@ -21,9 +21,9 @@ import {
   startNativeChatCodeBlockRun,
   useNativeChatCodeBlockRun
 } from '../../host-access/native-chat-code-block-run'
-import { codeBlockTerminalScript } from '../../../../../../shared/code-block-terminal-script'
+import { codeBlockTerminalScript } from '#shared/code-block-terminal-script'
 import { NativeChatCodeBlockRunOutput } from './NativeChatCodeBlockRunOutput'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 /** Code fences need their own copy target rather than the whole chat message. */
 export function NativeChatCodeBlock({

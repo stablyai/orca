@@ -1,8 +1,8 @@
 import React from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
-import type { CodeBlockRunState } from '../../../../../../shared/code-block-terminal-run'
-import type { TerminalPreviewDataPayload } from '../../../../../../shared/terminal/replay/terminal-preview'
+import type { CodeBlockRunState } from '#shared/code-block-terminal-run'
+import type { TerminalPreviewDataPayload } from '#shared/terminal/replay/terminal-preview'
 import { NativeChatLinkClickContext } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatCodeBlockRunOutput } from './NativeChatCodeBlockRunOutput'
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatImageRuntimeContext } from '../media/images/native-chat-image-runtime-context'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import { useNativeChatHostShell } from './native-chat-host-shell'

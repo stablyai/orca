@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   CODE_BLOCK_RUN_INPUT_MAYBE_SENT,
   type CodeBlockRunInput
-} from '../../../../../../shared/code-block-terminal-run'
+} from '#shared/code-block-terminal-run'
 
 const ACTION_CLASS =
   'flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-sans text-xs text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'

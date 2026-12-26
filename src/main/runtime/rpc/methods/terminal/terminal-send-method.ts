@@ -169,7 +169,9 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
-        const assertCodeBlockRunGoing = runtime.codeBlockRuns.writeGuard(leaf?.ptyId ?? undefined)
+        const assertCodeBlockRunGoing = runtime.parts.output.codeBlockRuns.writeGuard(
+          leaf?.ptyId ?? undefined
+        )
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =

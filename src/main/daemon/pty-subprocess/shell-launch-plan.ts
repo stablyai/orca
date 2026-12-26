@@ -31,7 +31,7 @@ import {
   type RecognizedAgentProcess
 } from '../../../shared/agent-status/process/agent-process-recognition'
 import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
-import { CODE_BLOCK_RUN_SCRIPT_ENV } from '../../../shared/code-block-terminal-run'
+import { CODE_BLOCK_RUN_SCRIPT_ENV } from '#shared/code-block-terminal-run'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV

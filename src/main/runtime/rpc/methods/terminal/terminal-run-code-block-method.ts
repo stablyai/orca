@@ -4,13 +4,13 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   TerminalCodeBlockRunStarted,
   TerminalRunCodeBlock
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { codeBlockRunHostCommand } from '../../../../../shared/code-block-terminal-run-request'
-import { CODE_BLOCK_RUN_HARD_TIMEOUT_MS } from '../../../../../shared/code-block-terminal-run'
-import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
+import { codeBlockRunHostCommand } from '#shared/code-block-terminal-run-request'
+import { CODE_BLOCK_RUN_HARD_TIMEOUT_MS } from '#shared/code-block-terminal-run'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveWindowsGitBashShellOverrideAsync } from '../../../../pty/shell-startup/git-bash-shell-override'
 
 // A minute past the client's own cap, so a connected client reports the timeout itself first.
@@ -63,7 +63,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         mark
       )
       // Expected before the spawn: the shell types the line once ready, which may beat createTerminal's return.
-      const runs = runtime.codeBlockRuns
+      const runs = runtime.parts.output.codeBlockRuns
       runs.expect(mark)
       // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
       const terminal = await runtime
@@ -103,12 +103,14 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     handler: async (params, { runtime }) => {
       // Resolved as terminal.read resolves it: an unknown handle is not started, a stale one throws.
       // exitCode once the done mark printed, which a tail read can lose behind a descendant's output.
-      const finished = runtime.codeBlockRuns.finishedOn(params.mark, params.terminal)
+      const finished = runtime.parts.output.codeBlockRuns.finishedOn(params.mark, params.terminal)
       if (finished) {
         return finished
       }
       const ptyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
-      return ptyId ? runtime.codeBlockRuns.stateOn(params.mark, ptyId) : { started: false }
+      return ptyId
+        ? runtime.parts.output.codeBlockRuns.stateOn(params.mark, ptyId)
+        : { started: false }
     }
   })
 ]

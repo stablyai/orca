@@ -2,11 +2,8 @@ import React from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  CODE_BLOCK_RUN_TOO_LONG,
-  type CodeBlockRunState
-} from '../../../../../../shared/code-block-terminal-run'
-import { codeBlockRunOutputSegments } from '../../../../../../shared/code-block-run-output-links'
+import { CODE_BLOCK_RUN_TOO_LONG, type CodeBlockRunState } from '#shared/code-block-terminal-run'
+import { codeBlockRunOutputSegments } from '#shared/code-block-run-output-links'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatCodeBlockRunInput } from './NativeChatCodeBlockRunInput'
 import { AgentTerminalPreview } from '../../../dashboard/terminal-preview/AgentTerminalPreview'
