@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
+import { lstat, readFile, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
@@ -23,7 +24,10 @@ const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt
 
 const MAC_APP_LAUNCHER_RE = /^(.*?\.app)[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/
 
-/** The other Orca .app bundle that owns `target`, when `target` exists and is not in the bundle of `launcherPath`. */
+const OTHER_APP_READ_MS = 1000
+
+/** The other Orca .app bundle that owns `target`, when `target` exists and is not in the bundle of
+ *  `launcherPath`. A bundle that does not answer (a dead network volume) must not hold up its caller. */
 export async function otherMacAppBundle(
   target: string | null,
   launcherPath: string
@@ -32,14 +36,26 @@ export async function otherMacAppBundle(
   if (!target || !other) {
     return null
   }
+  return Promise.race([
+    readOtherMacAppBundle(target, other, launcherPath),
+    setTimeout(OTHER_APP_READ_MS, null, { ref: false })
+  ])
+}
+
+async function readOtherMacAppBundle(
+  target: string,
+  other: string,
+  launcherPath: string
+): Promise<string | null> {
   const ours = launcherPath.match(MAC_APP_LAUNCHER_RE)?.[1]
   try {
     // realpath throws for a missing path. A missing app cannot take the link back.
     await realpath(target)
-    // Another path to our own bundle is not another app. realpath gives the letter case
-    // on disk, so a case-insensitive disk compares the same bundle as equal.
-    const oursOnDisk = ours ? await realpath(ours).catch(() => null) : null
-    if ((await realpath(other)) === oursOnDisk) {
+    // Another path to our own bundle is not another app. Compare the folder, not realpath's text:
+    // macOS keeps /Applications and /System/Volumes/Data/Applications apart there.
+    const oursOnDisk = ours ? await stat(ours).catch(() => null) : null
+    const otherOnDisk = await stat(other)
+    if (otherOnDisk.ino === oursOnDisk?.ino && otherOnDisk.dev === oursOnDisk.dev) {
       return null
     }
     // Users can rename or move Orca.app, so the bundle identifier decides, not the name.

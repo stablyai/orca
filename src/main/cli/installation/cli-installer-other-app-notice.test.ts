@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -167,6 +167,11 @@ describe('CLI link owned by another Orca app', () => {
       const { installer, commandPath } = await installerLinkedTo(root, otherCase, ours)
 
       expect(await otherMacAppBundle(otherCase, ours.launcher)).toBeNull()
+      // macOS shows the same folder here too, and realpath keeps the two paths apart.
+      const dataVolume = `/System/Volumes/Data${await realpath(ours.launcher)}`
+      if (existsSync(dataVolume)) {
+        expect(await otherMacAppBundle(dataVolume, ours.launcher)).toBeNull()
+      }
       const status = await installer.getStatus()
       expect(status.state).toBe('stale')
       expect(status.detail).toBe(`${commandPath} points to an older Orca launcher.`)
