@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
-import { getConfiguredBranchPrefix } from '../../../workspaces/creation/worktree-branch-name'
+import { computeValidatedBranchName } from '../../../workspaces/creation/worktree-branch-name'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
@@ -16,27 +16,48 @@ import {
   clampTaskNameSegment,
   finishWorktreeBranchSegment,
   finishWorktreeNameSegment,
+  getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchSegments
 } from '../../../workspaces/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
-import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
+import {
+  resolveProjectPrimaryMembersForWorktree,
+  type ProjectMultiMemberWorktreePlan
+} from './project-worktree-companion-members'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
-type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
-  refreshLocalBaseRefOnWorktreeCreate?: boolean
-  branchPrefix?: string
-  branchPrefixCustom?: string
+type PlainFolderTaskSettings = Parameters<typeof getWorktreePathSettings>[1] &
+  Parameters<typeof computeValidatedBranchName>[1] & {
+    refreshLocalBaseRefOnWorktreeCreate?: boolean
+  }
+
+/** The plain parent folder has no Git remote, so the username comes from the first Git member. */
+async function resolveMemberGitUsername(
+  store: Pick<Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0], 'getRepo'>,
+  plan: ProjectMultiMemberWorktreePlan
+): Promise<string> {
+  const member = plan.companions.find((companion) => companion.kind === 'git')
+  if (!member) {
+    return ''
+  }
+  const memberRepo = member.repoId ? store.getRepo(member.repoId) : undefined
+  return resolveLocalGitUsername({
+    id: member.memberId,
+    path: member.sourcePath,
+    gitUsername: memberRepo?.gitUsername
+  })
 }
 
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
 export async function resolvePlainFolderTaskRootPath(args: {
   repo: Repo
-  settings: WorktreePathSettingsInput
+  settings: PlainFolderTaskSettings
   requestedName?: string
   branchNameOverride?: string
+  gitUsername?: string
   fallbackId: string
 }): Promise<{ taskRootPath: string; branchName: string }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
@@ -51,22 +72,17 @@ export async function resolvePlainFolderTaskRootPath(args: {
       )
       .filter(Boolean)
       .join('/') || fallbackName
-  const username =
-    !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
-      ? (await resolveLocalGitUsername(args.repo)) || null
-      : null
-  const prefix = args.branchNameOverride
-    ? null
-    : getConfiguredBranchPrefix(
-        {
-          branchPrefix: args.settings.branchPrefix ?? 'none',
-          branchPrefixCustom: args.settings.branchPrefixCustom
-        },
-        username
+  const prefixedBranchName = args.branchNameOverride
+    ? baseBranchName
+    : computeValidatedBranchName(
+        baseBranchName,
+        args.settings,
+        args.gitUsername ?? null,
+        // Git members share the workspace root's filesystem.
+        getWorktreeNameGitPlatform(workspaceRoot, {})
       )
-  const prefixedBranchName = prefix ? `${prefix}/${baseBranchName}` : baseBranchName
-  // Why: deriving the folder from the unprefixed branch keeps folder names stable and the EEXIST
-  // suffix aligned with the branch suffix in every Git member.
+  // Why: deriving the folder from the branch means two names that share a branch also share a folder,
+  // so the EEXIST suffix below keeps the branch unique in every Git member too.
   const baseSegment =
     finishWorktreeNameSegment(
       clampTaskNameSegment(baseBranchName.replaceAll('/', '-').toLowerCase()),
@@ -104,7 +120,7 @@ export async function resolvePlainFolderTaskRootPath(args: {
 export async function maybeMaterializePlainFolderTaskFolder(args: {
   store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0]
   repo: Repo
-  settings: WorktreePathSettingsInput
+  settings: PlainFolderTaskSettings
   requestedName?: string
   branchNameOverride?: string
   baseBranch?: string
@@ -128,11 +144,16 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
   await assertTaskFolderInitialCommits(plan, args)
+  const gitUsername =
+    !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
+      ? await resolveMemberGitUsername(args.store, plan)
+      : ''
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo: args.repo,
     settings: args.settings,
     requestedName: args.requestedName,
     branchNameOverride: args.branchNameOverride,
+    gitUsername,
     fallbackId: args.fallbackId
   })
   return materializePlainFolderTaskFolder({
