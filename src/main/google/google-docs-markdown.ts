@@ -116,6 +116,16 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
+const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
+
+/** Whether a line under a list item starts a quote, an empty item or a table instead of wrapping it. */
+function endsListItem(trimmed: string, next = ''): boolean {
+  return (
+    /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed) ||
+    (trimmed.includes('|') && TABLE_DELIMITER.test(next.trim()))
+  )
+}
+
 /** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
 function indentation(line: string, limit = Infinity): { at: number; column: number } {
   let at = 0
@@ -173,7 +183,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (
       !trimmed ||
       /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
-      /^[\s:|-][\s:-]*\|[\s:|-]*$/.test(trimmed)
+      TABLE_DELIMITER.test(trimmed)
     ) {
       open = false
     } else if (heading) {
@@ -189,7 +199,11 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
         list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
       })
       open = item[3] ? 'item' : false
-    } else if (open && !trimmed.startsWith('|') && !(open === 'item' && trimmed.startsWith('>'))) {
+    } else if (
+      open &&
+      !trimmed.startsWith('|') &&
+      !(open === 'item' && endsListItem(trimmed, lines[index + 1]))
+    ) {
       if (hardBreak === 'backslash') {
         out[out.length - 1] = out.at(-1)!.slice(0, -1)
         length -= 1

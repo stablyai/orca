@@ -55,7 +55,13 @@ it('ends a wrapped list item where the next block starts', async () => {
       '| a | b |',
       '',
       '- ',
-      'four'
+      'four',
+      '',
+      '- five',
+      '-',
+      '- six',
+      'a | b',
+      '--- | ---'
     ].join('\n')
   )
 
@@ -67,9 +73,17 @@ it('ends a wrapped list item where the next block starts', async () => {
     'three',
     '| a | b |',
     '',
-    'four'
+    'four',
+    'five',
+    '-',
+    'six',
+    'a | b'
   ])
   expect(paragraphs.map(({ list }) => list ?? null)).toEqual([
+    'bullet',
+    null,
+    'bullet',
+    null,
     'bullet',
     null,
     'bullet',
