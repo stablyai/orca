@@ -1,3 +1,4 @@
+import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
 import type { Measurement } from './session-account-measurement'
 import { claimMismatch, pending, type Observation } from './pending-session-starts'
 import { measuredKeepMismatch } from './event-sampling'
@@ -50,7 +51,8 @@ function observe(
   const selected = hostSelectionId(provider, settings)
   const pick = normalizeHostAccountPick(selection?.hostPick, selected)
   const last_pick = pick?.by ?? 'none'
-  const keep = last_pick === 'person' && (!manualAccountMovesEnabled(provider) || pick?.keep)
+  const enabled = manualAccountMovesEnabled(provider)
+  const keep = last_pick === 'person' && (!enabled || pick?.keep)
   const wanted = keep && owner !== undefined ? 'own' : 'current'
   const saved = accounts.find((a) => a.id === owner)
   const reason =
@@ -94,13 +96,7 @@ function observe(
                 ? 'system_default'
                 : 'other'
     try {
-      if (
-        measuredKeepMismatch(wanted, ran_on) &&
-        !claimMismatch(sessionStartStore(), [provider, surface, conversation].join(':'))
-      ) {
-        return
-      }
-      track('existing_session_started', {
+      const event: Event = {
         provider: observation.provider,
         surface,
         last_pick,
@@ -111,7 +107,14 @@ function observe(
             ? reason
             : (failure ?? observation.measurementReason ?? reason),
         first_turn
-      })
+      }
+      if (enabled && pick?.keep && measuredKeepMismatch(wanted, ran_on)) {
+        if (claimMismatch(sessionStartStore(), [provider, surface, conversation].join(':'))) {
+          track('existing_session_started', event, 'kept-mismatch')
+        }
+      } else {
+        track('existing_session_started', event)
+      }
     } catch {
       /* Telemetry must not interrupt a turn. */
     }
@@ -141,7 +144,9 @@ export function startRefused(observation: Observation | undefined, error: unknow
     return
   }
   const reason = error instanceof Error && 'reason' in error ? error.reason : undefined
-  if (reason === 'removed' || reason === 'signed_out' || reason === 'cannot_check') {
+  if (agentCliInstallationProblemOf(error)?.agent === 'claude') {
+    observation.finish('refused', 'old_cli')
+  } else if (reason === 'removed' || reason === 'signed_out' || reason === 'cannot_check') {
     observation.finish('refused', reason)
   } else if (reason === 'notSignedIn') {
     observation.finish('refused', 'signed_out')
