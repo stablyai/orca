@@ -15,11 +15,13 @@ const SETUP_LIFECYCLE_COMMANDS = [
   'updateContentCommand',
   'postCreateCommand'
 ] as const
-// Host-side, per-start and per-attach commands have no per-workspace setup equivalent.
+// Host-side, per-start and per-attach commands have no per-workspace setup equivalent; env maps are not imported.
 const UNSUPPORTED_FIELDS = [
   'initializeCommand',
   'postStartCommand',
   'postAttachCommand',
+  'containerEnv',
+  'remoteEnv',
   'features'
 ] as const
 
