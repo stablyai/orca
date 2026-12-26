@@ -1,8 +1,9 @@
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
-import type { WindowsProcessRow } from './windows-process-table'
 
-/** CIM fallback for hosts without a usable native binding, including older relay deployments. Windows 11/1486-process measurement: 1.36s and 4.8MiB, bounded at 3s/8MiB. */
+/** CIM fallback for hosts without a usable native binding, including older relay deployments and the CLI. Windows 11/1486-process measurement: 1.36s and 4.8MiB, bounded at 3s/8MiB. */
+
+export type WindowsCimProcessRow = { pid: number; ppid: number; name: string; command: string }
 
 const WINDOWS_CIM_QUERY_TIMEOUT_MS = 3_000
 const WINDOWS_CIM_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -41,7 +42,7 @@ function fieldAsNumber(value: unknown): number {
   return typeof value === 'string' ? Number.parseInt(value, 10) : Number.NaN
 }
 
-export function parseWindowsCimProcessRows(stdout: string): WindowsProcessRow[] | null {
+export function parseWindowsCimProcessRows(stdout: string): WindowsCimProcessRow[] | null {
   const trimmed = stdout.trim()
   if (!trimmed) {
     return []
@@ -79,11 +80,13 @@ export function parseWindowsCimProcessRows(stdout: string): WindowsProcessRow[] 
 }
 
 /** Reject failures: an empty table would falsely prove process trees dead. */
-export async function readWindowsProcessRowsWithCim(): Promise<WindowsProcessRow[]> {
+export async function readWindowsProcessRowsWithCim(
+  timeoutMs = WINDOWS_CIM_QUERY_TIMEOUT_MS
+): Promise<WindowsCimProcessRow[]> {
   const result = await runProcess({
     program: windowsPowerShellPath(),
     args: ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROCESS_QUERY],
-    timeoutMs: WINDOWS_CIM_QUERY_TIMEOUT_MS,
+    timeoutMs,
     maxOutputBytes: WINDOWS_CIM_MAX_OUTPUT_BYTES
   })
   if (result.timedOut || result.code !== 0) {
