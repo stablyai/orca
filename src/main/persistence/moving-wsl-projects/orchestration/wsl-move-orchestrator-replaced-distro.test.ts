@@ -54,6 +54,16 @@ describe('a distro replaced while one of its projects is still on this computer'
     })
   })
 
+  it('connects no host to settle an interrupted move either', async () => {
+    const { ports, orchestrator } = oneLeft({ kind: 'pending' })
+    ports.unsettledMove = () => 'in-doubt'
+    ports.isHostReady = () => false
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.prepareHost).not.toHaveBeenCalled()
+    expect(ports.settleMove).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+  })
+
   it('waits when the registry cannot be read, asking less and less often', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     const { ports, orchestrator } = oneLeft({ kind: 'pending' })
