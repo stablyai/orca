@@ -64,13 +64,20 @@ it('bounds wildcard-only directory scope to the pattern depth', () => {
   expect(
     searchScope(
       [
+        { path: 'target', isDirectory: true },
         { path: 'foo/bar', isDirectory: true },
         { path: 'foo/bar/deep', isDirectory: true }
       ],
       ['foo/*/keep.txt'],
       24_000
     )
-  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)foo/bar/deep/**'])
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)target/**',
+    ':(exclude,glob)foo/bar/deep/**'
+  ])
 
   expect(
     searchScope(

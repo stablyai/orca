@@ -43,7 +43,13 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
-type NamedFolder = { prefix: string; suffix: string; maxDepth: number; wildcardOnly: boolean }
+type NamedFolder = {
+  prefix: string
+  suffix: string
+  maxDepth: number
+  /** The only depth the segment can match at; null below a `**`. */
+  depth: number | null
+}
 
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
 function namedFolders(patterns: readonly string[]): NamedFolder[] {
@@ -56,14 +62,18 @@ function namedFolders(patterns: readonly string[]): NamedFolder[] {
         .slice(0, -1)
       // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
       const maxDepth = pattern.includes('**') ? Infinity : folders.length
-      return folders.map((segment) => ({
-        prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-        suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
-        maxDepth,
-        wildcardOnly: /^[*?]+$/.test(segment) && segment !== '**'
-      }))
+      const globstar = folders.indexOf('**')
+      return folders.flatMap((segment, index) =>
+        segment === '**'
+          ? []
+          : {
+              prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+              suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
+              maxDepth,
+              depth: globstar === -1 || index < globstar ? index + 1 : null
+            }
+      )
     })
-    .filter(({ prefix, suffix, wildcardOnly }) => prefix || suffix || wildcardOnly)
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -80,15 +90,16 @@ export function searchScope(
   const named = namedFolders(patterns)
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
-    return named.some(({ prefix, suffix, maxDepth, wildcardOnly }) =>
-      names.some(
-        (name, index) =>
-          (wildcardOnly
-            ? index === names.length - 1 && names.length <= maxDepth
-            : index === names.length - 1 || names.length <= maxDepth) &&
-          name.startsWith(prefix) &&
-          name.endsWith(suffix)
-      )
+    return named.some(({ prefix, suffix, maxDepth, depth }) =>
+      // A segment with no literal text fits every name, so only its depth can rule a folder out.
+      prefix || suffix
+        ? names.some(
+            (name, index) =>
+              (index === names.length - 1 || names.length <= maxDepth) &&
+              name.startsWith(prefix) &&
+              name.endsWith(suffix)
+          )
+        : depth === null || names.length === depth
     )
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
