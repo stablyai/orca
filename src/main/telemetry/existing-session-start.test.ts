@@ -14,12 +14,12 @@ import { measureClaudeAccount } from '../claude/structured/startup/claude-accoun
 import { telemetryEventSampleRate } from './event-sampling'
 import { flushSessionStarts } from './pending-session-starts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import { automaticAccountSwitchEventSchemas as schemas } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { automaticAccountSwitchEventSchemas as schemas } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import * as client from './client'
 import { chatStart, chatTurn, runningAccount, startRefused } from './existing-session-start'

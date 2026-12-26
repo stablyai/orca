@@ -7,8 +7,8 @@ import {
   tokenizeStartupCommand,
   quoteStartupArg,
   type AgentStartupShell
-} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'

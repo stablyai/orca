@@ -2,7 +2,7 @@
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
 import { expect, it, vi } from 'vitest'
 import * as telemetry from '../../../telemetry/client'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { clearHostQuitPending, markHostQuitPending } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'

@@ -6,10 +6,10 @@ import { onKeptAccounts } from '@/runtime/rpc/subscriptions/runtime-client-event
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { KEPT_ACCOUNT_SETTINGS } from '../../../../../shared/agent-accounts/kept-account-settings'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { waitsForChatAccount } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { KEPT_ACCOUNT_SETTINGS } from '#shared/agent-accounts/kept-account-settings'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { waitsForChatAccount } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalRenderItem as Item,
   AgentJournalSubmission

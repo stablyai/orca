@@ -8,7 +8,7 @@ import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-ses
 import {
   readAgentSessionFailureFact,
   waitsForChatAccount
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   claudeChatAccount,
   failedLogins
@@ -24,7 +24,7 @@ import type { StructuredAgentSessionCaller } from '../../../../native-chat/agent
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   requireInstalledStructuredHost,
   structuredSendCallerFor
