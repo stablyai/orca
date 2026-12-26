@@ -18,6 +18,7 @@ import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
 
 export function toggleQuickCommandsMenuFromShortcut(): void {
   window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
@@ -77,7 +78,11 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
 
 export function jumpToTabIndexFromShortcut(index: number): void {
   // Why: main already consumed the key, so drop it while Cmd+J or any modal covers the tabs.
-  if (useAppStore.getState().activeModal === 'worktree-palette' || isModalBackdropShown()) {
+  if (
+    useAppStore.getState().activeModal === 'worktree-palette' ||
+    blocksWorkspaceTabShortcut() ||
+    isModalBackdropShown()
+  ) {
     return
   }
   activateTabNumberShortcut(index)

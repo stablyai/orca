@@ -27,6 +27,7 @@ import {
 } from './recent-tab-switching'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
 
 const LazyRecentTabSwitcherOverlay = lazyWithRetry(
   () =>
@@ -74,6 +75,10 @@ function commitSwitcherItem(
   targetWorktreeId: string,
   targetRef: WindowWorkspaceRef | null
 ): void {
+  // A different control can take focus while other windows report their tabs.
+  if (blocksWorkspaceTabShortcut()) {
+    return
+  }
   if (selected.ownerWindowKey) {
     const ref =
       selected.ownerHostId && selected.ownerWorkspaceKey
@@ -112,7 +117,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
   }, [])
 
   const openOrAdvance = useCallback(
-    (direction: 1 | -1): void => {
+    (direction: 1 | -1, target?: EventTarget | null): void => {
+      if (blocksWorkspaceTabShortcut(target)) {
+        return
+      }
       const current = switcherRef.current
       if (pendingRef.current) {
         if (!pendingRef.current.released) {
@@ -320,7 +328,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       if (matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings)) {
         // Respect configured bindings for renderer-dispatched keys that bypass Electron’s native input path.
         consumeKeyboardEvent(event)
-        openOrAdvance(event.shiftKey ? -1 : 1)
+        openOrAdvance(event.shiftKey ? -1 : 1, event.target)
         return
       }
       if (!switcherRef.current && !pendingRef.current) {
