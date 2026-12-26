@@ -136,7 +136,7 @@ export class MockCoreService implements ICoreService {
     altStack: [] as number[]
   };
   public onData: IEvent<string> = new Emitter<string>().event;
-  public onUserInput: IEvent<void> = new Emitter<void>().event;
+  public onUserInput: IEvent<boolean> = new Emitter<boolean>().event;
   public onBinary: IEvent<string> = new Emitter<string>().event;
   public onRequestScrollToBottom: IEvent<void> = new Emitter<void>().event;
   public reset(): void { }
@@ -208,6 +208,7 @@ export class MockUnicodeService implements IUnicodeService {
   public register(provider: IUnicodeVersionProvider): void {
     throw new Error('Method not implemented.');
   }
+  public readonly hasPlainAscii = true;
   public versions: string[] = [];
   public activeVersion: string = '';
   public onChange: IEvent<string> = new Emitter<string>().event;

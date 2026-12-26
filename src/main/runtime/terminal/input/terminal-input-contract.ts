@@ -91,6 +91,8 @@ export type TerminalInput = {
     blockedReason: RuntimeTerminalWaitBlockedReason | null
   ): RuntimeTerminalWait
   readTerminalAgentPromptAftermath: AgentPromptReceipts['readAftermath']
+  /** Settles a hook report's turn start as it arrives; a prompt's own observer may have stopped waiting. */
+  settleHookTurnStart(row: { paneKey: string; terminalHandle?: string }): void
   resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
   resolvePtyTuiIdleWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */

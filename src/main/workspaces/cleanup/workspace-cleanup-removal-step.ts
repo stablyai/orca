@@ -171,6 +171,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   now: () => number
   readAutomationIndex?: () => BotAutomationIndex
   expectedBranches?: Readonly<Record<string, string>>
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
@@ -293,13 +294,10 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         continue
       }
       const outcome = await deleteCheckedWorkspace({
-        runtime,
-        store,
+        ...args,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        readAutomationIndex,
-        now: args.now,
-        signal
+        readAutomationIndex
       })
       if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
         folderRechecks.delete(folderKey)

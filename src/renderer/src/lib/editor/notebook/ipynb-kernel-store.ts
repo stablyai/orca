@@ -87,6 +87,14 @@ export function getSession(filePath: string): NotebookKernelSession {
   return store.getState().sessions[filePath] ?? IDLE_SESSION
 }
 
+export function forEachReadySession(fn: (filePath: string) => void): void {
+  for (const [filePath, session] of Object.entries(store.getState().sessions)) {
+    if (session.status === 'ready') {
+      fn(filePath)
+    }
+  }
+}
+
 export function updateSession(
   filePath: string,
   update: (session: NotebookKernelSession) => Partial<NotebookKernelSession>
