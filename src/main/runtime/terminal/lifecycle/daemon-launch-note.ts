@@ -70,13 +70,13 @@ export class DaemonLaunchNotes {
   }
 
   /** A finished command or confirmed exit; the daemon outlives main, so a reattach must not re-arm it. */
-  retireHeld(ptyId: string): RuntimePtyWorktreeRecord | undefined {
+  retireHeld(ptyId: string, ptyExited: boolean): RuntimePtyWorktreeRecord | undefined {
     const pty = this.host.getPty(ptyId)
     if (pty?.launchEvidence?.kind === 'held') {
       this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: pty.launchEvidence.token })
     }
     if (pty) {
-      retireLaunch(pty)
+      retireLaunch(pty, pty.incarnationId, ptyExited)
     }
     return pty
   }

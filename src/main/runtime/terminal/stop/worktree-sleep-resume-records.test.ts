@@ -15,14 +15,20 @@ import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { buildAgentStatusWindowPush } from '../../../agent-hooks/window/agent-status-window-push'
 import { createPtyRecord } from '../../agent-senders/agent-sender-associations-test-fixture'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { movedConversationLaunchConfig } from '../../session-lifecycle/projection/manual-pane-recovery'
 import {
   conversationLaunchStatement,
   holdLaunch,
+  launchStatement,
   recordFreshLaunch,
   retireLaunch,
+  retireReplacedLaunch,
   type PtyLaunchFacts
 } from '../launch/launch-evidence'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { AgentResumeRecords } from './agent-resume-records'
 import {
   hookStatusResumeCommand,
   quitResumeRecords,
@@ -609,4 +615,187 @@ it('keeps settings written during sleep when a finished report retains the old c
     ['p']
   )
   expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(updated)
+})
+
+it('keeps saved launch settings on live, quit, and sleep after PTY exit retirement but clears them after command finish', async () => {
+  const sessionB: SleepingAgentSessionRecord['providerSession'] = {
+    key: 'session_id',
+    id: 'bbbbbbbb-2222-4222-8222-222222222222'
+  }
+  const runCase = async (
+    mode: 'pty-exit' | 'command-finish',
+    secondToken: string | undefined,
+    secondSession: SleepingAgentSessionRecord['providerSession'] = sessionA
+  ) => {
+    let workspaceSession: WorkspaceSessionState = {
+      ...session,
+      sleepingAgentSessionsByPaneKey: {}
+    }
+    const store = partialRuntimeStore({
+      getWorkspaceSession: () => workspaceSession,
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            workspaceSession = next
+          }
+        }
+      },
+      applyLayoutCommand: async (cmd) => {
+        if (cmd.type === 'sleep') {
+          workspaceSession = {
+            ...workspaceSession,
+            sleepingAgentSessionsByPaneKey: {
+              ...workspaceSession.sleepingAgentSessionsByPaneKey,
+              [paneKey]: cmd.records[0]
+            }
+          }
+        }
+        return { ok: true, result: {} }
+      }
+    })
+    const server = new AgentHookServer()
+    const runtime = new OrcaRuntimeService(store, undefined, {
+      retireAgentHookCompatibilityAuthority: (key, opts) => server.retireProcessAuthority(key, opts)
+    })
+    registerBoundPty(runtime, 'p', 'wt-a', null, {
+      tabId: 'tab-a',
+      leafId: '22222222-2222-4222-8222-222222222222',
+      incarnationId: 'i1',
+      agentLaunchAuthority: {
+        launchToken: 'A',
+        launchAgent: 'codex',
+        launchConfig: settingsA
+      }
+    })
+    const pty = runtime.parts.records.ptysById.get('p')
+    if (!pty) {
+      throw new Error('Expected registered PTY')
+    }
+    const writer = new AgentResumeRecords({
+      getStore: () => store,
+      getWorkspaceSessionHostIdsForTab: () => ['local'],
+      getWorkspaceSessionHostIdForWorktree: () => 'local',
+      getTerminalWorktreeIdForPaneKey: () => 'wt-a',
+      getConversationLaunchStatement: (report) =>
+        runtime.parts.launches.getConversationLaunchStatement(report)
+    })
+    server.subscribeEnrichedStatus((event) => {
+      writer.recordStatus(toAgentStatusIpcPayload(event))
+    })
+    try {
+      server.ingestRemote(
+        {
+          paneKey,
+          worktreeId: 'wt-a',
+          source: 'codex',
+          hookEventName: 'UserPromptSubmit',
+          launchToken: 'A',
+          providerSession: sessionA,
+          payload: { agentType: 'codex', state: 'working', prompt: 'first' }
+        },
+        null
+      )
+      await writer.inOrder(async () => {})
+      expect(workspaceSession.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(
+        settingsA
+      )
+
+      runtime.parts.orchestration.retirePtyAgentLaunchAuthority(
+        'p',
+        mode === 'command-finish' ? true : undefined
+      )
+      if (mode === 'pty-exit') {
+        // Repeated retirement must keep the PTY exit fact.
+        runtime.parts.orchestration.retirePtyAgentLaunchAuthority('p', true)
+        runtime.parts.records.terminalIdentity.setPtyConnected(pty, false)
+      }
+
+      server.ingestRemote(
+        {
+          paneKey,
+          worktreeId: 'wt-a',
+          source: 'codex',
+          hookEventName: 'UserPromptSubmit',
+          ...(secondToken !== undefined ? { launchToken: secondToken } : {}),
+          providerSession: secondSession,
+          payload: { agentType: 'codex', state: 'working', prompt: 'second' }
+        },
+        null
+      )
+      if (mode === 'pty-exit') {
+        runtime.parts.records.terminalIdentity.removePty('p')
+      }
+      await writer.inOrder(async () => {})
+
+      const live = workspaceSession.sleepingAgentSessionsByPaneKey?.[paneKey]
+      const current = server.getStatusSnapshotForPane(paneKey)[0]
+      if (!current) {
+        throw new Error('Expected live hook row')
+      }
+      const capture = await captureWorktreeSleepResumeRecords({
+        worktreeId: 'wt-a',
+        paneKeysByPtyId: new Map([['p', [paneKey]]]),
+        launchByPtyId: new Map([
+          ['p', runtime.parts.records.getPtyRecordForPaneKey(paneKey) ?? undefined]
+        ]),
+        readRowsForPane: () => [current],
+        readSavedRecord: async () => live,
+        checkAgentPresence: null,
+        capturedAt: 9
+      })
+      const slept = applyWorktreeSleepResumeRecords(workspaceSession, capture, ['p'])
+        ?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      const status = resumeStatusFromHookRow(current, undefined)
+      const quit = status
+        ? quitResumeRecords({
+            statuses: [status],
+            session: workspaceSession,
+            worktreeIdOf: () => 'wt-a',
+            launchConfigOf: (report) =>
+              runtime.parts.launches.getConversationLaunchStatement(report),
+            capturedAt: 9
+          })[0]
+        : undefined
+      return { live, slept, quit }
+    } finally {
+      server.stop()
+    }
+  }
+
+  const afterExit = await runCase('pty-exit', 'A')
+  expect(afterExit.live).toMatchObject({ providerSession: sessionA, launchConfig: settingsA })
+  expect(afterExit.slept).toMatchObject({ providerSession: sessionA, launchConfig: settingsA })
+  expect(afterExit.quit).toMatchObject({ providerSession: sessionA, launchConfig: settingsA })
+
+  const otherSession = await runCase('pty-exit', 'A', sessionB)
+  expect(otherSession.live?.providerSession).toEqual(sessionB)
+  expect(otherSession.live?.launchConfig).toBeUndefined()
+
+  for (const token of ['A', undefined]) {
+    const livingShell = await runCase('command-finish', token)
+    expect(livingShell.live?.providerSession).toEqual(sessionA)
+    expect(livingShell.live?.launchConfig).toBeUndefined()
+    expect(livingShell.slept?.launchConfig).toBeUndefined()
+    expect(livingShell.quit?.launchConfig).toBeUndefined()
+  }
+})
+
+it('retireReplacedLaunch marks the ended incarnation exited and keeps launchStatement gone', () => {
+  const pty: PtyLaunchFacts = { incarnationId: 'i1' }
+  recordFreshLaunch(pty, { agent: 'codex', token: 'A', config: settingsA })
+  retireReplacedLaunch(pty, 'i2')
+
+  expect(conversationLaunchStatement(pty, { agentType: 'codex', launchToken: 'A' })).toBeUndefined()
+  expect(conversationLaunchStatement(pty, { agentType: 'codex' })).toBeUndefined()
+  expect(launchStatement(pty, 'codex')).toBeNull()
+
+  retireLaunch(pty, 'i1')
+  expect(conversationLaunchStatement(pty, { agentType: 'codex', launchToken: 'A' })).toBeUndefined()
+
+  pty.incarnationId = 'i2'
+  const freshConfig: SleepingAgentLaunchConfig = { agentArgs: '', agentEnv: {} }
+  recordFreshLaunch(pty, { agent: 'codex', token: 'B', config: freshConfig })
+  expect(conversationLaunchStatement(pty, { agentType: 'codex', launchToken: 'B' })).toEqual(
+    freshConfig
+  )
 })

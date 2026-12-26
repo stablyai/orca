@@ -12,6 +12,8 @@ export type LaunchEvidence =
   | { readonly kind: 'unknown' }
   | {
       readonly kind: 'gone'
+      /** After PTY exit no new command can inherit this process's token. */
+      readonly ptyExited?: true
       readonly incarnationId: PtyIncarnationId | null
       /** The launch that ended in this process; an agent typed after it inherits its token. */
       readonly token?: string
@@ -94,7 +96,7 @@ export function conversationLaunchStatement(
   }
   const named = report.launchToken?.trim()
   if (evidence.kind === 'gone') {
-    return !named || named === evidence.token ? null : undefined
+    return !evidence.ptyExited && (!named || named === evidence.token) ? null : undefined
   }
   if (!named || named !== evidence.token) {
     return undefined
@@ -134,14 +136,23 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */
 export function retireLaunch(
   pty: PtyLaunchFacts,
-  incarnationId: PtyIncarnationId | null = pty.incarnationId
+  incarnationId: PtyIncarnationId | null = pty.incarnationId,
+  ptyExited = false
 ): void {
   const ended = pty.launchEvidence
   const token =
     ended && ended.kind !== 'unknown' && ended.incarnationId === incarnationId
       ? ended.token
       : undefined
-  pty.launchEvidence = { kind: 'gone', incarnationId, ...(token ? { token } : {}) }
+  const exited =
+    ptyExited ||
+    (ended?.kind === 'gone' && ended.incarnationId === incarnationId && ended.ptyExited)
+  pty.launchEvidence = {
+    kind: 'gone',
+    incarnationId,
+    ...(token ? { token } : {}),
+    ...(exited ? { ptyExited: true } : {})
+  }
   pty.launchConfig = null
 }
 
@@ -160,7 +171,7 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
     return
   }
   if (evidence.kind === 'unknown' || evidence.incarnationId !== next) {
-    retireLaunch(pty, previous)
+    retireLaunch(pty, previous, true)
   }
 }
 
