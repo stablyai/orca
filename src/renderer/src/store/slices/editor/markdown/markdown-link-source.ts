@@ -1,6 +1,6 @@
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import type { AppState } from '../../../types'
+import type { AppState } from '@/store/types'
 import type { EditorSlice } from '../types/editor-slice'
 
 export type MarkdownLinkContext = Parameters<EditorSlice['activateMarkdownLink']>[1]

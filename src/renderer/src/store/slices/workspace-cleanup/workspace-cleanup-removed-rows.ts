@@ -1,8 +1,8 @@
-import type { WorkspaceCleanupDismissal } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupDismissal } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupIdentityWorktreeId
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { AppStoreSet } from '../../types'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 

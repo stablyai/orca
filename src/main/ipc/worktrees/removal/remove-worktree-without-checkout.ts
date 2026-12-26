@@ -1,8 +1,8 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions

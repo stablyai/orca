@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { gitExecOptions, type LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'

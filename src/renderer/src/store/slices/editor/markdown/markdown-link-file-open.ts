@@ -10,8 +10,8 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import type { AppState, AppStoreGet } from '../../../types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import type { AppState, AppStoreGet } from '@/store/types'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { MarkdownLinkContext, MarkdownLinkSource } from './markdown-link-source'
 

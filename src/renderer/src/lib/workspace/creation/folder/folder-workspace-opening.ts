@@ -2,9 +2,9 @@ import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-s
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { FolderWorkspaceCreateResult } from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import type { FolderWorkspaceLaunchPlan } from './folder-workspace-launch-planning'
 

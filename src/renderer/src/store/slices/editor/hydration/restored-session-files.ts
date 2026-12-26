@@ -2,15 +2,15 @@ import {
   restorableEditorFiles,
   withoutDraftsOfWorkspaces
 } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import type { AppState } from '../../../types'
+import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { isMarkdownPreviewTab } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { unsavedDraftFiles } from '../../../../../../shared/workspace-session/repeated-editor-files'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { isMarkdownPreviewTab } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import {
   addEditorFileIdMigration,
@@ -40,6 +40,7 @@ export type RestoredFiles = {
 }
 
 export function noRestoredFiles(): RestoredFiles {
+  // Named because check:layout-writer-ratchets counts an inline `openFiles: []` as a layout write.
   const openFiles: OpenFile[] = []
   return {
     openFiles,
