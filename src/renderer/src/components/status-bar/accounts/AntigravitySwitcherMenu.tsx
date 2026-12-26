@@ -34,6 +34,7 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { resumePausedAccount } from './resume-paused-account'
 import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
@@ -400,6 +401,7 @@ function AntigravitySwitcherForOwner({
                 row.id !== null &&
                 ownerUsage.pausedAccounts?.antigravity?.has(row.id)
               }
+              onResume={() => resumePausedAccount(owner.target, 'antigravity', row.id)}
               disabled={isSwitching || row.current}
               onSelect={(event) => {
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.

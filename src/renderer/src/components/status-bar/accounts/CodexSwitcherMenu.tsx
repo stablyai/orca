@@ -24,6 +24,7 @@ import { useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { resumePausedAccount } from './resume-paused-account'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
@@ -153,6 +154,7 @@ function CodexSwitcherForOwner({
         target.id !== null &&
         ownerUsage.pausedAccounts?.codex?.has(target.id)
       }
+      onResume={() => resumePausedAccount(owner.target, 'codex', target.id)}
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
