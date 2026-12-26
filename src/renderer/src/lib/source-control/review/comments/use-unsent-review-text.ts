@@ -6,6 +6,8 @@ type UnsentReviewText = {
   body: string
   verdict: GitHubPRReviewEvent
   sending: boolean
+  /** An image is on its way into the text; the body does not show it yet. */
+  uploading?: boolean
   /** The saved text an edit started from. */
   original?: string
 }
@@ -24,10 +26,18 @@ function write(key: string, patch: Partial<UnsentReviewText>): void {
 }
 
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
-export function discardBlankReviewText(key: string): void {
-  const { body, sending } = read(key)
-  if (!sending && !body.trim()) {
+function discardBlankReviewText(key: string): void {
+  const { body, sending, uploading } = read(key)
+  if (!sending && !uploading && !body.trim()) {
     unsentTexts.delete(key)
+  }
+}
+
+export function discardBlankReviewTexts(keyPrefix: string): void {
+  for (const key of unsentTexts.keys()) {
+    if (key.startsWith(keyPrefix)) {
+      discardBlankReviewText(key)
+    }
   }
 }
 
@@ -83,6 +93,12 @@ export function useUnsentReviewText(key: string) {
       setBody: (body: string) => write(key, { body }),
       setEditedBody: (body: string, original: string) => write(key, { body, original }),
       setVerdict: (verdict: GitHubPRReviewEvent) => write(key, { verdict }),
+      setUploading: (uploading: boolean) => {
+        // A cancelled draft must not come back when its upload stops.
+        if (unsentTexts.has(key)) {
+          write(key, { uploading })
+        }
+      },
       send: (post: () => Promise<boolean>) => send(key, post),
       discard: () => unsentTexts.delete(key)
     }),

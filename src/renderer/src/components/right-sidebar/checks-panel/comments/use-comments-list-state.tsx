@@ -37,7 +37,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import {
-  discardBlankReviewText,
+  discardBlankReviewTexts,
   useHasUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
@@ -248,7 +248,7 @@ export function useCommentsListState({
   }
 
   const startReply = (commentId: number): void => {
-    discardBlankReviewText(`${reviewKey}::reply:${replyingCommentId}`)
+    discardBlankReviewTexts(`${reviewKey}::reply:`)
     setReplyingCommentId(commentId)
   }
 

@@ -4,7 +4,7 @@ import {
   type GitHubImageIntake
 } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Code2, Italic, List, Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -95,8 +95,24 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(draftKey)
+  const {
+    body,
+    setBody,
+    setUploading,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
+  const { pending: uploading } = imagePending
+  // Layout cleanup clears the flag before the draft store drops a blank draft left on unmount.
+  useLayoutEffect(() => {
+    if (!uploading) {
+      return
+    }
+    setUploading(true)
+    return () => setUploading(false)
+  }, [setUploading, uploading])
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
