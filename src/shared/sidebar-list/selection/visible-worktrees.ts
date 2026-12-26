@@ -49,10 +49,6 @@ export type VisibleSidebarWorktrees = {
 const NO_FILTER_HIDDEN_IDENTITIES: ReadonlySet<string> = new Set()
 
 /** The sidebar's visible worktrees, in display order, before grouping. */
-export function selectVisibleSidebarWorktrees(inputs: VisibleSidebarWorktreeInputs): Worktree[] {
-  return selectVisibleSidebarWorktreesMarkingHidden(inputs).worktrees
-}
-
 export function selectVisibleSidebarWorktreesMarkingHidden({
   rows,
   ancestorByIdentity: everyAncestorByIdentity,

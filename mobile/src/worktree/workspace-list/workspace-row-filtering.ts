@@ -200,10 +200,6 @@ export function filterWorktreesForSearch(
   }
 }
 
-export function filterWorktrees(...args: Parameters<typeof filterWorktreesForSearch>): Worktree[] {
-  return filterWorktreesForSearch(...args).rows
-}
-
 /** Tags the listed rows the filters hide (see filterWorktreesForSearch). */
 export function withFilterHiddenTags<Item extends WorkspaceListItem>(
   items: Item[],
