@@ -34,7 +34,7 @@ import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionOpenFields } from '../../launch/acp-session-meta'
+import { acpSessionOpenFields, acpSessionPermissionOpen } from '../../launch/acp-session-meta'
 import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
@@ -86,7 +86,6 @@ export async function initializeAcpStructuredSession(
   const { spec, cwd, env, resume } = launch
   const authSnapshot = launch.authSnapshot ?? spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
-  const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const launchedAtMs = now()
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
@@ -94,9 +93,10 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   const initialized = await connection.initialize()
   assertStarting()
+  const permissionOpen = acpSessionPermissionOpen(launch, acquire, initialized)
   observeAcpForkSupport(spec.agent, initialized)
   const sessionMetaRefused = Boolean(
-    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
+    launch.sessionMeta && launch.takesSessionMeta?.(initialized) === false
   )
   if (sessionMetaRefused && !launch.sessionMetaOptional) {
     const version = initialized.agentInfo?.version
@@ -144,13 +144,13 @@ export async function initializeAcpStructuredSession(
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
       error: 'poisoned',
-      sessionId
+      sessionId: acquire.identity.sessionId
     })
     takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
   } else if (resume) {
     takeover = connection.kept
       ? null
-      : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
+      : acpBeforeResumeReplacement(deps.logger, launch, resume, acquire.identity.sessionId, now())
   }
   const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
     const open = () =>
@@ -160,7 +160,7 @@ export async function initializeAcpStructuredSession(
           cwd: openCwd,
           mcpServers: launch.mcpServers ?? [],
           ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen, permissionOpen),
           ...setup
         },
         acceptSession,

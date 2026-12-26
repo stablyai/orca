@@ -69,7 +69,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
 > = {
   claude: CLAUDE_CHAT_PERMISSION_MODES,
   codex: CODEX_CHAT_PERMISSION_MODES,
-  grok: ACP_CHAT_PERMISSION_MODES,
+  // Grok's Auto-review mode approves safe tool calls and asks on risky ones.
+  grok: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   opencode: ACP_CHAT_PERMISSION_MODES,
   opencode2: ACP_CHAT_PERMISSION_MODES,
   omp: ACP_CHAT_PERMISSION_MODES,

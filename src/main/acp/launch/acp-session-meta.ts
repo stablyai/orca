@@ -1,9 +1,28 @@
 import type { AcpLaunchSpec } from './acp-launch-contract'
+import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  acpSessionPermissionMeta,
+  assertAcpSessionPermissionAvailable
+} from '../session/start/acp-session-permission'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 function appendedPrompt(antigravity: Record<string, unknown>): string | undefined {
   const prompt = antigravity.systemPrompt
   return isPlainRecord(prompt) && typeof prompt.append === 'string' ? prompt.append : undefined
+}
+
+export function acpSessionPermissionOpen(
+  launch: { spec: Pick<AcpLaunchSpec, 'agent'>; version?: string },
+  acquire: { permissionMode?: AgentChatPermissionChoice },
+  initialized: { agentInfo?: { version?: string } }
+): { permissionMode?: AgentChatPermissionChoice } {
+  assertAcpSessionPermissionAvailable(
+    launch.spec.agent,
+    acquire.permissionMode,
+    launch.version,
+    initialized.agentInfo?.version
+  )
+  return acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {}
 }
 
 /** Later layers win, but Antigravity takes one appended prompt, so every layer's text is kept. */
@@ -47,6 +66,8 @@ export function acpSessionOpenFields(
     resumeSessionMeta?: Readonly<Record<string, unknown>>
     sessionMetaOptional?: true
     additionalDirectories?: readonly string[]
+    permissionMode?: AgentChatPermissionChoice
+    fullAccess?: boolean
   },
   resolvedMeta: Readonly<Record<string, unknown>> | undefined,
   sessionMetaRefused: boolean,
@@ -57,9 +78,15 @@ export function acpSessionOpenFields(
     : resume
       ? launch.resumeSessionMeta
       : launch.sessionMeta
+  const permissionMeta = sessionMetaRefused
+    ? undefined
+    : acpSessionPermissionMeta(
+        launch.spec.agent,
+        launch.permissionMode ?? (launch.fullAccess ? 'full-access' : 'ask')
+      )
   const openResolvedMeta = resume ? withoutAntigravitySystemPrompt(resolvedMeta) : resolvedMeta
   return {
-    ...acpSessionStartMeta(launch.spec, openResolvedMeta, launchMeta),
+    ...acpSessionStartMeta(launch.spec, permissionMeta, openResolvedMeta, launchMeta),
     ...(!sessionMetaRefused && launch.additionalDirectories?.length
       ? { additionalDirectories: [...launch.additionalDirectories] }
       : {})
