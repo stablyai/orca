@@ -88,22 +88,28 @@ function usesPrimaryModifier(input: GuestShortcutInput): boolean {
     : hasModifier(input, 'control') || input.doubleTapModifier === 'Ctrl'
 }
 
-// A floating page must not change the read status of the workspace behind it.
-function matchesWorkspaceUnread({ ctx, input, keybindings }: GuestKeyPress): boolean {
-  return (
-    keybindings?.['workspace.toggleUnread'] !== undefined &&
-    !mayBeAltGraph(input) &&
-    keybindingMatchesAction('workspace.toggleUnread', input, process.platform, keybindings) &&
-    ctx.resolveWorktreeId?.(ctx.browserTabId) !== FLOATING_TERMINAL_WORKTREE_ID
-  )
+// Bind a read toggle to its source before IPC. An unowned or floating page has no such target.
+function workspaceUnreadSource({ ctx, input, keybindings, page }: GuestKeyPress) {
+  if (
+    !page ||
+    keybindings?.['workspace.toggleUnread'] === undefined ||
+    mayBeAltGraph(input) ||
+    !keybindingMatchesAction('workspace.toggleUnread', input, process.platform, keybindings)
+  ) {
+    return undefined
+  }
+  const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
+  return worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+    ? { browserPageId: ctx.browserTabId, worktreeId }
+    : undefined
 }
 
 /** Give page commands and element picking priority over replaying app shortcuts. */
-function replaysPageShortcut(press: GuestKeyPress): boolean {
+function replaysPageShortcut(press: GuestKeyPress, hasWorkspaceSource: boolean): boolean {
   const { input, action, page, keybindings, pageChord } = press
   return (
     page &&
-    (action?.type === 'toggleRightSidebar' || matchesWorkspaceUnread(press)) &&
+    (action?.type === 'toggleRightSidebar' || hasWorkspaceSource) &&
     pageChord() === null &&
     !textInputOwnsComposition(input) &&
     !shortcutProducesText(input, process.platform) &&
@@ -229,11 +235,12 @@ export function forwardGuestShortcutInput(
     return true
   }
 
+  const workspaceSource = workspaceUnreadSource(press)
   const dictates = forwardsDictation(press)
   const opensPlugins = opensPluginsView(press)
   // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
   const replaysInRenderer = () =>
-    replaysPageShortcut(press) ||
+    replaysPageShortcut(press, !!workspaceSource) ||
     opensPlugins ||
     (!page &&
       !mayBeAltGraph(input) &&
@@ -302,7 +309,11 @@ export function forwardGuestShortcutInput(
     if (action?.type === 'dictationKeyDown' || !replaysInRenderer()) {
       return false
     }
-    renderer.send('ui:browserPageTabShortcut', replayableShortcut(input))
+    const shortcut = replayableShortcut(input)
+    if (workspaceSource) {
+      shortcut.workspaceSource = workspaceSource
+    }
+    renderer.send('ui:browserPageTabShortcut', shortcut)
   }
   // Prevent the guest from also handling the forwarded chord.
   event.preventDefault()

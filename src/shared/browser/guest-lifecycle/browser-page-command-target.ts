@@ -21,7 +21,11 @@ export type ClaimedPluginCommand = {
 export type BrowserPageTabShortcut = Pick<
   WindowShortcutInput,
   'key' | 'code' | 'alt' | 'meta' | 'control' | 'shift' | 'doubleTapModifier'
-> & { pluginCommand?: ClaimedPluginCommand }
+> & {
+  pluginCommand?: ClaimedPluginCommand
+  /** A workspace action may only run if its source page still belongs to the current selection. */
+  workspaceSource?: BrowserPageCommandTarget & { worktreeId: string }
+}
 
 export function replayableShortcut(input: BrowserPageTabShortcut): BrowserPageTabShortcut {
   const { key, code, alt, meta, control, shift, doubleTapModifier } = input
