@@ -19947,6 +19947,8 @@
           "94756f08ba": "Zum einspaltigen Diff wechseln",
           "c98ce191da": "Für die geänderte Seite dieses Diffs ist keine Datei zum Öffnen vorhanden",
           "9b80bbe1de": "Datei-Tab öffnen",
+          "executableAdded": "Ausführungsbit gesetzt",
+          "executableRemoved": "Ausführungsbit entfernt",
           "f0fd4174b5": "Datei-Tab öffnen, um Markdown formatiert zu bearbeiten",
           "a10d9b8337": "Datei öffnen",
           "2076ecfc9c": "Vorherige Änderung",

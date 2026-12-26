@@ -19772,6 +19772,8 @@
           "94756f08ba": "Passer au diff en ligne",
           "c98ce191da": "Ce diff n'a aucun fichier du côté modifié à ouvrir",
           "9b80bbe1de": "Ouvrir un onglet de fichier",
+          "executableAdded": "Bit d'exécution ajouté",
+          "executableRemoved": "Bit d'exécution supprimé",
           "f0fd4174b5": "Ouvrez un onglet de fichier pour utiliser l'édition Markdown enrichie",
           "a10d9b8337": "Ouvrir le fichier",
           "2076ecfc9c": "Modification précédente",
