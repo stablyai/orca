@@ -40,6 +40,8 @@ export const BUN_AOT_STAGED_HELPERS = [
   'guest-helpers',
   // The same program's tasks that work on the user's agent settings and accounts there.
   'guest-data-helpers',
+  // Its tasks that move the user's conversations into the shared folder.
+  'guest-history-helpers',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
   'node-terminal-fast-path'
 ] as const
@@ -57,6 +59,7 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'linux-server-daemon',
   'guest-helpers',
   'guest-data-helpers',
+  'guest-history-helpers',
   'node-terminal-fast-path'
 ])
 
@@ -82,6 +85,7 @@ function isPercentInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
 }
 
+// Its own copy: a release script loads this file and Node cannot resolve an extensionless import.
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

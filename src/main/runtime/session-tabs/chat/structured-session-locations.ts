@@ -58,7 +58,7 @@ export class StructuredSessionLocations {
     // A folder key carries no path, so any row of that id (the host's twin) owns the selector.
     const twin =
       project?.kind === 'folder' &&
-      (this.host.getStore()?.getFolderWorkspaces?.() ?? []).some((row) => row.id === project.id)
+      (this.host.getStore()?.getFolderWorkspaces() ?? []).some((row) => row.id === project.id)
     if (!project || twin) {
       return null
     }
