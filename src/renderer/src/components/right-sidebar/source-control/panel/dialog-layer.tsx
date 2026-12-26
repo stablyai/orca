@@ -37,6 +37,7 @@ export function SourceControlDialogLayer({
   baseRefHostId,
   pickerBaseRef,
   pickerBaseRefFromReview,
+  pickerBaseRefFromWorktree,
   onSelectBaseRef,
   onUsePrimaryBaseRef,
   sourceControlAiActionsVisible,
@@ -83,6 +84,7 @@ export function SourceControlDialogLayer({
   baseRefRepoId: string
   pickerBaseRef: BaseRefPickerProps['currentBaseRef']
   pickerBaseRefFromReview: boolean
+  pickerBaseRefFromWorktree: boolean
   onSelectBaseRef: BaseRefPickerProps['onSelect']
   onUsePrimaryBaseRef: BaseRefPickerProps['onUsePrimary']
   sourceControlAiActionsVisible: boolean
@@ -180,6 +182,7 @@ export function SourceControlDialogLayer({
               hostId={baseRefHostId}
               currentBaseRef={pickerBaseRef}
               currentBaseRefFromReview={pickerBaseRefFromReview}
+              currentBaseRefFromWorktree={pickerBaseRefFromWorktree}
               onSelect={onSelectBaseRef}
               onUsePrimary={onUsePrimaryBaseRef}
             />
