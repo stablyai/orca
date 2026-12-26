@@ -154,6 +154,8 @@ export function NativeChatResumeToast({
     <section
       aria-labelledby={titleId}
       className="relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+      // A dismissal shifts the report, so a double-click's second click can land on another action.
+      onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}
     >
       <NoticeCloseButton
         label={t('auto.components.NativeChatResumeToast.close', 'Close')}

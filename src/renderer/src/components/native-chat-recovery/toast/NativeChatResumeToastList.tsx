@@ -114,10 +114,6 @@ function DismissButton({
             size="icon-xs"
             aria-label={`${label}: ${name}`}
             onClick={(event) => {
-              // A dismissed row leaves, so a double-click's second click can land on another agent.
-              if (event.detail > 1) {
-                return
-              }
               // This button leaves with its row; keep keyboard focus in the report.
               event.currentTarget.closest('ul')?.focus()
               onDismiss()
