@@ -62,6 +62,11 @@ export function setHostDocumentSession(hostId: string, session: ViewedWorkspace 
   }
 }
 
+// The session the host list's document last reported showing inside itself.
+export function hostDocumentSession(hostId: string): ViewedWorkspace | undefined {
+  return hostDocumentSessions.get(hostId)
+}
+
 // The session a page location names, or null for any other screen.
 export function sessionOfPageLocation(href: string): ViewedWorkspace | null {
   const match = /^\/h\/[^/?]+\/session\/([^/?]+)(?:\?(.*))?$/.exec(href)

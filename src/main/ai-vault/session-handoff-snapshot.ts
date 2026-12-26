@@ -1,4 +1,3 @@
-import { join, resolve } from 'node:path'
 import { captureForHost } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import {
   buildOpenCodeSqliteCandidatePath,
@@ -11,8 +10,6 @@ import {
   type AiVaultSessionHandoffArgs,
   type AiVaultSessionHandoffResult
 } from '../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import type { AiVaultAgent } from '../../shared/ai-vault/contracts/ai-vault-types'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { formatWorkerTranscriptMessage } from '../../shared/native-chat/transcript/worker-transcript-text'
 import { isWslUncPath, toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { readOpenCodeNativeChatTranscriptFull } from '../native-chat/transcript-history/opencode/transcript-opencode'
@@ -23,13 +20,8 @@ import {
 import { wakeNativeChatTranscriptDistro } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
-import { wslHomeUnlessStopped } from '../wsl/discovery/wsl-home-unless-stopped'
-import {
-  configuredAdditionalCodexHomePaths,
-  getAiVaultWslScanHomeDirs
-} from './discovery/ai-vault-scan-roots'
-import { isDiscoverableSessionFile } from './discovery/session-file-discovery'
-import { AI_VAULT_AGENT_SOURCES } from './discovery/session-scanner-agent-sources'
+import { getAiVaultWslScanHomeDirs } from './discovery/ai-vault-scan-roots'
+import { historySessionPath } from './discovery/history-session-path'
 import { openCodeWslPath } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { configureOpenCodeTranscriptWslReaders } from '../native-chat/transcript-history/opencode/transcript-opencode-database'
 import {
@@ -77,31 +69,6 @@ async function readCapturedSqliteHandoffText(
     return ''
   }
   return messages.map((message) => `[${message.role}] ${message.text}`).join('\n\n')
-}
-
-/** A paired client may send any path; only a file this host's history could list is opened. */
-async function historySessionPath(
-  agent: AiVaultAgent,
-  filePath: string,
-  distro: string | null
-): Promise<string> {
-  const path = resolve(filePath)
-  const source = AI_VAULT_AGENT_SOURCES[agent]
-  const wslHome = distro ? await wslHomeUnlessStopped(distro) : null
-  const roots = source?.rootDirs(
-    {
-      additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
-        join(home, 'sessions')
-      ),
-      includeArchivedCodex: true
-    },
-    wslHome ? [wslHome] : []
-  )
-  const root = roots?.find((dir) => dir.trim() && isPathInsideOrEqual(resolve(dir), path))
-  if (!source || !root || !isDiscoverableSessionFile(source, resolve(root), path)) {
-    throw new Error('Path is not a session of this agent')
-  }
-  return path
 }
 
 async function findKimiTranscript(statePath: string, signal: AbortSignal): Promise<string> {

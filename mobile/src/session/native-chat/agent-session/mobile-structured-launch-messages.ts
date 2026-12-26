@@ -15,6 +15,12 @@ export const unconfirmedMessage = (agent: TuiAgent): string =>
     { agent: TUI_AGENT_DISPLAY_NAMES[agent] }
   )
 
+export const probeUnansweredMessage = (): string =>
+  translate(
+    'chat.agentSession.hostUnanswered',
+    'The host didn’t answer. Reconnect, then try again.'
+  )
+
 export const failedMessage = (agent: TuiAgent): string =>
   translate('chat.agentSession.launchFailed', 'Could not open {{agent}} chat.', {
     agent: TUI_AGENT_DISPLAY_NAMES[agent]

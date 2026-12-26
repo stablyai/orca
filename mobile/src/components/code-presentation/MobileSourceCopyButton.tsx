@@ -46,15 +46,18 @@ export function MobileSourceCopyButton({
   accessibilityLabel,
   partial = false,
   padded = false,
-  chatAction = false
+  chatAction = false,
+  chatActionFirst = true
 }: {
   text: string
   accessibilityLabel: string
   partial?: boolean
   /** A 16 pt glyph in a 32 pt box with a 44 pt target, for a code block's actions. */
   padded?: boolean
-  /** The first action under a chat message. */
+  /** An action under a chat message. */
   chatAction?: boolean
+  /** No chat action before it, so its target reaches past the row's start. */
+  chatActionFirst?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -151,7 +154,7 @@ export function MobileSourceCopyButton({
     <Pressable
       style={({ pressed }) =>
         chatAction
-          ? [chatActionButton, chatActionStart, pressed && pressedStyle]
+          ? [chatActionButton, chatActionFirst && chatActionStart, pressed && pressedStyle]
           : padded
             ? [paddedIconButton, pressed && pressedStyle]
             : [styles.button, partial && styles.partial, pressed && styles.pressed]

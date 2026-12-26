@@ -79,7 +79,7 @@ export class MobileTerminalCreateRuns {
       opts.clientNavigationId && opts.supportsSplitGroupPlacement === false
         ? undefined
         : requestedAfterTabId
-    if (opts.sourceChatFork) {
+    if (opts.sourceChatFork || opts.sourceChatImport) {
       return this.parts.chatForks.create({
         workspace,
         worktreeId,
