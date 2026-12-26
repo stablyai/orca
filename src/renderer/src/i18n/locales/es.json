@@ -31324,6 +31324,17 @@
       "changeSettingToo": "Cambiar «Ubicación del worktree» no basta por sí solo: sus otras carpetas de arriba también están fuera de {{distro}}.",
       "changeSetting": "En la configuración del proyecto, cambia «Ubicación del worktree» a una carpeta dentro de {{distro}} o déjala vacía. Luego vuelve a verificar.",
       "openSettings": "Abrir la configuración del proyecto"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Algunas pestañas y ediciones sin guardar se quedan en este equipo. Volverán cuando esta carpeta esté disponible.",
+      "folderMissing": "Algunas pestañas se quedan en este equipo. Volverán cuando esta carpeta esté disponible.",
+      "hostOutdated": "Algunas pestañas se quedan en este equipo hasta que se actualice el host {{distro}}.",
+      "notTaken": "Algunas pestañas se quedan en este equipo.",
+      "textAtNextStart": "Las ediciones sin guardar de este espacio de trabajo se abrirán la próxima vez que se inicie Orca.",
+      "outputKept": "Sus pestañas de terminal se abren con una shell nueva. Su salida anterior se queda en este equipo.",
+      "chatsKept": "Sus chats están en la barra lateral, en Movidos a hosts de WSL.",
+      "close": "Cerrar",
+      "hostHasTabs": "Algunas pestañas se quedan en este equipo porque este espacio de trabajo tiene sus propias pestañas. Para traer sus pestañas de terminal y de navegador, cierra todas las pestañas aquí y reinicia Orca."
     }
   },
   "automations": {
