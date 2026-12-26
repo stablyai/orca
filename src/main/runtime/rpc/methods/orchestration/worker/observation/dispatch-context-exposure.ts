@@ -1,5 +1,5 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { resolveWorkerLineage } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 
@@ -34,15 +34,17 @@ export function exposeDispatchContext(dispatch: DispatchContextRow) {
   }
 }
 
-/** Status and successor from one read, so an observation that awaited cannot pair an old status with a new successor. */
-export function exposeDispatchContextWithSuccessor(
+/** Reads the row after the successor, so a Dispatch shown with one never has a status from before it settled. */
+export async function exposeDispatchContextWithSuccessor(
   db: OrchestrationDb,
   dispatch: DispatchContextRow
 ) {
-  const current = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
-  const latestId = resolveWorkerLineage(db, current.id)?.latest.id ?? current.id
+  const { lineages } = await orchestrationReader().read(db, 'workerLineageRows', {
+    dispatchIds: [dispatch.id]
+  })
+  const latestId = lineages.get(dispatch.id)?.latest.id ?? dispatch.id
   return {
-    ...exposeDispatchContext(current),
-    followedBy: latestId === current.id ? null : latestId
+    ...exposeDispatchContext(db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch),
+    followedBy: latestId === dispatch.id ? null : latestId
   }
 }

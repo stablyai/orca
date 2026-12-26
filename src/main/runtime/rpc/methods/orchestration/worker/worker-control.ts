@@ -82,9 +82,10 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         )
       }
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
+      const shownDispatch = await exposeDispatchContextWithSuccessor(db, dispatch)
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
-        dispatch: exposeDispatchContextWithSuccessor(db, dispatch),
+        dispatch: shownDispatch,
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
         terminal: observation.exact ? observation.terminal : null,

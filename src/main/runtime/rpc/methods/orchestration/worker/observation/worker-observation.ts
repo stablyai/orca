@@ -195,7 +195,7 @@ export async function showContextOnlyWorker(
 ) {
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
   return {
-    dispatch: exposeDispatchContextWithSuccessor(db, dispatch),
+    dispatch: await exposeDispatchContextWithSuccessor(db, dispatch),
     worker: exposeContextOnlyWorker(dispatch),
     projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,
