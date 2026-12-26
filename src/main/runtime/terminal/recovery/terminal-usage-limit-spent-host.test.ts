@@ -335,7 +335,7 @@ async function setup(o: PaneRestartOptions) {
   })
   return {
     send: (kind: 'driving' | 'orchestration') =>
-      runFacts.recordInput(panes[0]!.pty.ptyId, kind, 'hello'),
+      runFacts.recordInput(panes[0]!.pty.ptyId, kind, kind === 'driving' ? '\x1b[A' : 'New mail'),
     switchSpy,
     noteOffHostLimit,
     hostAccount,
@@ -345,7 +345,8 @@ async function setup(o: PaneRestartOptions) {
     stop: (i = 0, turn = 0, signedOut = false) => {
       const row = rows.get(panes[i]!.paneKey)!
       if (signedOut) {
-        row.mainAgent!.failure = { error: 'unauthorized', message: 'Signed out' }
+        const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
+        row.mainAgent!.failure = { error, message: 'Signed out' }
       }
       row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
@@ -415,33 +416,33 @@ describe('terminal limit when host is already on a spent account', () => {
 })
 
 it.each([
-  ['both refuse', 'b', 1],
-  ['claude refuses', 'b', 1],
-  ['driving', 'a', 1],
-  ['orchestration', 'a', 1],
-  ['rejected', 'a', 1],
-  ['early refusal', 'b', 1],
-  ['b signs out', 'a', 1],
-  ['fresh pane joins', 'b', 2],
-  ['fresh pane joins', 'a', 3],
-  ['fresh pane joins', 'a', 4],
-  ['fresh pane joins', 'a', 6],
-  ['host moved', 'a', 1],
-  ['person picked', 'a', 1]
+  ['both refuse', 'b', 1, 'codex'],
+  ['both refuse', 'b', 1, 'claude'],
+  ['driving', 'a', 1, 'codex'],
+  ['orchestration', 'a', 1, 'codex'],
+  ['rejected', 'a', 1, 'codex'],
+  ['early refusal', 'b', 1, 'codex'],
+  ['b signs out', 'a', 1, 'codex'],
+  ['b signs out', 'a', 1, 'claude'],
+  ['fresh pane joins', 'b', 2, 'codex'],
+  ['fresh pane joins', 'a', 3, 'codex'],
+  ['fresh pane joins', 'a', 4, 'codex'],
+  ['fresh pane joins', 'a', 6, 'codex'],
+  ['host moved', 'a', 1, 'codex'],
+  ['person picked', 'a', 1, 'codex']
 ] as const)(
-  'keeps pane refusals local when %s (%s, %i panes)',
-  async (scenario, expected, count) => {
+  'keeps pane refusals local when %s (%s, %i panes, %s)',
+  async (scenario, expected, count, provider) => {
     const signedOut = scenario === 'b signs out'
     const foreign = scenario === 'driving' || scenario === 'orchestration'
     const early = scenario === 'early refusal'
     const rejected = scenario === 'rejected'
     const delivery = foreign || rejected || early ? delayedDelivery() : undefined
-    const joined = count > 1
     const extra = count > 3
     const moved = scenario === 'host moved' || scenario === 'person picked'
     let gate: PromiseWithResolvers<void> | undefined
     const h = await setup({
-      provider: scenario === 'claude refuses' ? 'claude' : 'codex',
+      provider,
       host: 'a',
       order: moved || extra ? ['a', 'b', 'c'] : ['a', 'b'],
       spent: [],
@@ -480,7 +481,7 @@ it.each([
         ...(scenario === 'person picked' && { automaticAccountSwitchFloors: { codex: NOW - 995 } })
       })
     }
-    if (joined) {
+    if (count > 1) {
       if (count > 2) {
         h.setSettings(activePatch('codex', 'a'))
         expect(await stopOlder(40)).toEqual(older.map(() => MOVED))
@@ -495,7 +496,11 @@ it.each([
       expect(await fresh).toEqual(MOVED)
       expect(h.paneAccount(count - 1)).toBe(count === 2 ? 'a' : 'b')
     } else if (!early) {
-      if (signedOut || scenario === 'claude refuses') {
+      if (signedOut || scenario === 'both refuse') {
+        h.send('driving')
+        h.send('orchestration')
+      }
+      if (signedOut || provider === 'claude') {
         h.setSettings({ accountCooldowns: {} })
       }
       const result = await h.stop(0, 10, signedOut)

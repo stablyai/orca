@@ -54,7 +54,7 @@ export class TerminalUsageLimit {
     deps.runFacts?.onInput((ptyId, _at, data) => {
       if (this.pendingOnwardByPane.size && isPersonTypedTerminalInput(data)) {
         for (const [key, pending] of this.pendingOnwardByPane) {
-          if (pending.ptyId === ptyId) {
+          if (pending.ptyId === ptyId && !pending.accepted) {
             this.pendingOnwardByPane.delete(key)
           }
         }

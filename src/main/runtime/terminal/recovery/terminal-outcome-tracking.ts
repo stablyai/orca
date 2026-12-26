@@ -23,6 +23,7 @@ export type PendingTerminalOnward = {
   accountId: string
   sourceAccountId: string | null
   sessionId?: string
+  accepted?: boolean
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & {

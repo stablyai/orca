@@ -100,7 +100,7 @@ function rememberTerminalOnward(
   if (map.size >= 64) {
     map.delete(map.keys().next().value!)
   }
-  const pending = {
+  const pending: PendingTerminalOnward = {
     provider,
     originalCut,
     originalId,
@@ -113,6 +113,7 @@ function rememberTerminalOnward(
   }
   map.set(key, pending)
   return (accepted: boolean) => {
+    pending.accepted = accepted
     const current = terminal?.paneForKey?.(paneKey)?.pty
     if (
       map.get(key) === pending &&
