@@ -190,24 +190,39 @@ async function searchAssignableUsers(
     return []
   }
   const isServer = entry.site.authType === 'server'
-  // Cloud applies assignability after taking this user range, so 50 scanned users can
-  // produce an empty picker even when later users are assignable. Scan its supported
-  // 1,000-user window, then retain the existing 50-result picker limit.
-  const params = new URLSearchParams({ ...scope, maxResults: isServer ? '50' : '1000' })
+  const limit = 50
+  const params = new URLSearchParams({ ...scope, maxResults: String(limit) })
   if (query?.trim()) {
     // Server/DC filters assignable users by `username`; `query` is Cloud-only.
     params.set(isServer ? 'username' : 'query', query.trim())
   }
+  const users: JiraUser[] = []
   await acquire()
   try {
-    const response = await jiraRequest<JiraRecord[]>(
-      entry,
-      `${apiBasePath(entry.site)}/user/assignable/search?${params.toString()}`
-    )
-    return response
-      .map(mapUser)
-      .filter((user): user is JiraUser => !!user)
-      .slice(0, 50)
+    async function appendRange(): Promise<void> {
+      const response = await jiraRequest<JiraRecord[]>(
+        entry,
+        `${apiBasePath(entry.site)}/user/assignable/search?${params.toString()}`
+      )
+      for (const record of response) {
+        const user = mapUser(record)
+        if (user) {
+          users.push(user)
+          if (users.length === limit) {
+            break
+          }
+        }
+      }
+    }
+
+    await appendRange()
+    // Cloud filters after selecting the range, so even an empty first range can have later matches.
+    if (!isServer && users.length < limit) {
+      params.set('startAt', String(limit))
+      params.set('maxResults', String(1000 - limit))
+      await appendRange()
+    }
+    return users
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
@@ -217,7 +232,7 @@ async function searchAssignableUsers(
     if (strict) {
       throw error
     }
-    return []
+    return users
   } finally {
     release()
   }
