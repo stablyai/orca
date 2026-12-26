@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
@@ -56,6 +56,10 @@ function askedPage(
 const waitingCard = (): Element | null =>
   document.querySelector('[data-bot-item-question="waiting"]')
 
+/** The room kept for the answer to a comment sent during this visit. */
+const heldRoom = (): Element | null =>
+  document.querySelector('[role="status"] [data-item-activity-card]')
+
 it('shows the open question alone at once, and keeps its card as the rest lands', async () => {
   const worker: BotItemLinkView = {
     kind: 'dispatch',
@@ -106,5 +110,15 @@ it('holds no room for a wait on a comment sent before the item was opened', asyn
   const landed = { events: [question, older], eventsRead: true, refreshed: true }
   await act(async () => rerender(askedPage(landed)))
   expect(document.querySelector('[data-bot-item-comment-id="e6"]')).toBeTruthy()
-  expect(document.querySelector('[role="status"] [data-item-activity-card]')).toBeNull()
+  expect(heldRoom()).toBeNull()
+})
+
+it('holds room for a reply still on its way only during the visit that sent it', async () => {
+  const first = render(askedPage({}))
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /North/ })))
+  expect(heldRoom()).toBeTruthy()
+  first.unmount()
+  await act(async () => void render(askedPage({})))
+  expect(document.querySelectorAll('[data-bot-item-comment-id]')).toHaveLength(2)
+  expect(heldRoom()).toBeNull()
 })

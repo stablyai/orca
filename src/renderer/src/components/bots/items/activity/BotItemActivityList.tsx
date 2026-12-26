@@ -233,7 +233,7 @@ export function BotItemActivityList({
   )
   const unanswered = pending?.shown.at(-1)?.event ?? botItemUnansweredComment(events)
   // Null while the early question stands alone and nothing was sent: the read says what was there before.
-  const [openedOn, setOpenedOn] = useState(early ? null : unanswered?.id)
+  const [openedOn, setOpenedOn] = useState(early && !unanswered ? null : unanswered?.id)
   if (openedOn === null && (unanswered || !early)) {
     setOpenedOn(pending?.shown.length ? undefined : unanswered?.id)
   }
