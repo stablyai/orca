@@ -2,16 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 import type * as BackgroundDistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
-const { launch, openPath, running, runProcess } = vi.hoisted(() => ({
+const { launch, openPath, reveal, running, runProcess } = vi.hoisted(() => ({
   launch: vi.fn(async (_spec: { spawnArgs: string[] }) => {}),
   openPath: vi.fn(async (_path: string) => ''),
+  reveal: vi.fn(),
   running: vi.fn<() => Promise<boolean>>(),
-  runProcess: vi.fn<() => Promise<{ code: number; stdout: string }>>()
+  runProcess: vi.fn<(run: { args: string[] }) => Promise<{ code: number; stdout: string }>>()
 }))
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
-  shell: { showItemInFolder: vi.fn(), openExternal: vi.fn() },
+  shell: { showItemInFolder: reveal, openExternal: vi.fn() },
   BrowserWindow: { fromWebContents: vi.fn() },
   app: { getPath: () => 'C:\\Users\\me\\AppData\\Roaming\\Orca' }
 }))
@@ -77,6 +78,18 @@ afterEach(() => {
 it('opens a WSL file on a mounted Windows drive by the drive path its distro names', async () => {
   await expect(open()).resolves.toBe(true)
   expect(openPath).toHaveBeenCalledWith('D:\\App\\a.md')
+})
+
+it('reveals a link itself, though wslpath names the file it points to', async () => {
+  runProcess.mockImplementation(async ({ args }) => ({
+    code: 0,
+    stdout: args.at(-1) === '/mnt/d/App' ? 'D:\\App\n' : 'D:\\Other\\real.md\n'
+  }))
+  const openInFileManager = handlers.get('shell:openInFileManager')!
+  await expect(openInFileManager({}, '/mnt/d/App/a.md', 'runtime:wsl-ubuntu')).resolves.toEqual({
+    ok: true
+  })
+  expect(reveal).toHaveBeenCalledWith('D:\\App\\a.md')
 })
 
 it('keeps the share path when the distro mounts no drive there', async () => {

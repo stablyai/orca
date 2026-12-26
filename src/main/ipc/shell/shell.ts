@@ -39,27 +39,11 @@ import {
 import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
+import { openInFileManager } from './shell-file-manager-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
-}
-
-async function openInFileManager(
-  store: ShellHandlerStore,
-  pathValue: string,
-  ownerHostId: unknown
-): Promise<ShellOpenLocalPathResult> {
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
-  if (!target.ok) {
-    return target
-  }
-  try {
-    shell.showItemInFolder(target.path)
-    return { ok: true }
-  } catch {
-    return { ok: false, reason: 'launch-failed' }
-  }
 }
 
 type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
@@ -146,8 +130,7 @@ async function openWithSystemDefault(
       }
     }
     if (action !== 'open') {
-      shell.showItemInFolder(target.path)
-      return 'revealed'
+      return (await openInFileManager(store, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'

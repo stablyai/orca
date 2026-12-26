@@ -82,7 +82,8 @@ export function isLocallyOwned(ownerHostId: unknown): boolean {
 export async function resolveOwnedPathTarget(
   pathValue: string,
   ownerHostId: unknown,
-  store?: RuntimeStore
+  store?: RuntimeStore,
+  drivePathOf = wslMountedDrivePath
 ): Promise<
   | { ok: true; path: string; sharePath?: string }
   | { ok: false; reason: ShellOpenLocalPathFailureReason }
@@ -98,7 +99,7 @@ export async function resolveOwnedPathTarget(
   if (!sharePath) {
     return { ok: false, reason: 'not-absolute' }
   }
-  const drivePath = await wslMountedDrivePath(posix.normalize(pathValue), access.wslDistro)
+  const drivePath = await drivePathOf(posix.normalize(pathValue), access.wslDistro)
   const drive = drivePath ? await validateLocalPathTarget(drivePath, win32, store) : null
   return drive?.ok ? { ...drive, sharePath } : validateLocalPathTarget(sharePath, win32, store)
 }
