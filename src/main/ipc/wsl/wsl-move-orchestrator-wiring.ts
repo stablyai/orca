@@ -57,6 +57,7 @@ import {
 } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
+import type { relayedPhoneHold } from './wsl-move-relayed-phones'
 import { wslMoveUserPresence } from './wsl-move-user-away'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
@@ -90,7 +91,8 @@ function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): 
 
 function createOrchestrator(
   store: Store,
-  driverDepsFor: WslMoveOrchestratorDriverDeps
+  driverDepsFor: WslMoveOrchestratorDriverDeps,
+  phoneHold: WslMovePhoneHold
 ): WslMoveOrchestrator {
   const driverDeps = () => driverDepsFor('automatic')
   const userDataPath = app.getPath('userData')
@@ -113,16 +115,28 @@ function createOrchestrator(
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
       null,
     isHostReady: isWslMoveHostReady,
-    presence: wslMoveUserPresence,
-    preview: (distro, userAsked, initiator) =>
-      runTrackedWslMovePreview(distro, initiator, async () =>
-        previewWslMove(
-          // The user's click connects the host as Move in the dialog does; the start finds it connected.
-          driverDepsFor(userAsked ? 'user' : 'automatic'),
-          { distro, sleptPanes: await requestSleptPanes() },
+    // Phones first: their wait is counted even while the user is at the computer.
+    presence: () => phoneHold() ?? wslMoveUserPresence(),
+    preview: (distro, userAsked, initiator, stillWanted) =>
+      runTrackedWslMovePreview(distro, initiator, async () => {
+        const sleptPanes = await requestSleptPanes()
+        // The user's click connects the host as Move in the dialog does; the start finds it connected.
+        const deps = driverDepsFor(userAsked ? 'user' : 'automatic')
+        return previewWslMove(
+          {
+            ...deps,
+            connectHost: async (target) => {
+              // Not now since that click: connecting would still start the distro.
+              if (!stillWanted()) {
+                throw new Error('wsl_move_cancelled')
+              }
+              return await deps.connectHost(target)
+            }
+          },
+          { distro, sleptPanes },
           { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
         )
-      ),
+      }),
     start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
@@ -166,9 +180,12 @@ function createOrchestrator(
 /** The dialog's driver; with `automatic`, its host connect never boots a stopped distro. */
 type WslMoveOrchestratorDriverDeps = (hostConnect: WslMoveHostConnectMode) => WslMoveDriverDeps
 
+type WslMovePhoneHold = () => ReturnType<typeof relayedPhoneHold>
+
 export function registerWslMoveOrchestrator(
   store: Store,
-  driverDeps: WslMoveOrchestratorDriverDeps
+  driverDeps: WslMoveOrchestratorDriverDeps,
+  phoneHold: WslMovePhoneHold
 ): void {
   for (const channel of WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS) {
     ipcMain.removeHandler(channel)
@@ -249,7 +266,7 @@ export function registerWslMoveOrchestrator(
     return
   }
   startWslMoveOrchestratorWithHostService(
-    () => createOrchestrator(store, driverDeps),
+    () => createOrchestrator(store, driverDeps, phoneHold),
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
       publish(created.list(), created.choicesLoaded)

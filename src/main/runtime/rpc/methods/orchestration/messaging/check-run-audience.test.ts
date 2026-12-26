@@ -84,7 +84,7 @@ describe('orchestration.check audience isolation on bound external conversations
       onAgentPaneChange: () => () => {},
       onWorkspaceRemoved: () => () => {}
     })
-    vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seam)
+    vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seam)
 
     const fakeHost = {
       deps: {

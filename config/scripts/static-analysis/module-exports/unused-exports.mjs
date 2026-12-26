@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
 import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
@@ -166,6 +167,7 @@ export async function findUnusedExports(root) {
     const known = names.get(file)
     if (
       !GUARDED.test(file) ||
+      isVendoredSource(file) ||
       known.has(ANY_NAME) ||
       NOT_GUARDED.some((pattern) => pattern.test(file))
     ) {
