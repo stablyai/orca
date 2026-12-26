@@ -46,11 +46,11 @@ export function getAntigravityTuiStateScript(
     '#!/bin/sh',
     '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
     'export LC_ALL=C',
-    // Keep trailing newlines through command substitution so they count toward the byte limit.
-    'payload=$(command -p head -c 65537 && printf .) || exit 0',
-    'payload=${payload%.}',
-    '[ "${#payload}" -le 65536 ] || exit 0',
-    "payload=$(printf '%s' \"$payload\" | command -p tr -d '\\n') || exit 0",
+    // The x keeps trailing newlines in the byte count.
+    'payload=$(head -c 65537; cat >/dev/null; printf x)',
+    '[ "${#payload}" -le 65537 ] || exit 0',
+    'payload=${payload%x}',
+    "payload=$(printf '%s' \"$payload\" | tr -d '\\n')",
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',
     'orca_conv_id=',
     'case "$payload" in *\'"conversation_id":"\'*) orca_conv_id=${payload#*\'"conversation_id":"\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; *\'"conversation_id": "\'*) orca_conv_id=${payload#*\'"conversation_id": "\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; esac',
