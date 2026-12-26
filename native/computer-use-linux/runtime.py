@@ -534,9 +534,14 @@ def find_app(query):
 
 
 def reject_blocked_app(app):
-    haystacks = [name_of(app).lower()] + [name_of(window).lower() for _, window in windows_for(app)]
-    if any(fragment in value for fragment in BLOCKED_APP_FRAGMENTS for value in haystacks):
-        raise RuntimeError(f'appBlocked("{name_of(app)}")')
+    name = name_of(app)
+    titles = [name_of(window).lower() for _, window in windows_for(app)]
+    # Why the name first: the app being a password manager outranks a title match.
+    for matched, values in (("the app name", [name.lower()]), ("a window title", titles)):
+        for fragment in BLOCKED_APP_FRAGMENTS:
+            if any(fragment in value for value in values):
+                # Why only the entry: a full window title can hold private content.
+                raise RuntimeError(f'appBlocked("{name}"): {matched} matches blocked password manager "{fragment}"')
 
 
 def action_labels(node):
