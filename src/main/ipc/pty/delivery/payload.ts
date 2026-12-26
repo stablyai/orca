@@ -46,7 +46,8 @@ export function sendModelRestoreNeededMarker(
   markerSeq: number | undefined,
   hiddenDropEpisode?: number,
   hiddenTail?: PtyHiddenOutputTail,
-  resolvedSlot?: PtyWindowDeliverySlot | null
+  resolvedSlot?: PtyWindowDeliverySlot | null,
+  droppedInlineImage?: true
 ): boolean {
   if (!windowHearsPty(id)) {
     return false
@@ -62,7 +63,8 @@ export function sendModelRestoreNeededMarker(
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
       ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {}),
-      ...(hiddenTail ? { hiddenTail } : {})
+      ...(hiddenTail ? { hiddenTail } : {}),
+      ...(droppedInlineImage ? { droppedInlineImage } : {})
     })
   } catch (error) {
     // Disposed frames can throw synchronously on this data path.

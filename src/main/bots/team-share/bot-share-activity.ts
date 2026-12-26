@@ -4,12 +4,16 @@ import type { Bot } from '../../../shared/bot-types'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotChats } from '../../runtime/rpc/methods/bots-chats'
+import { readBotChats } from '../../runtime/rpc/methods/bots-chat-list'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotActivity, runtimeBotActivityHost, type BotActivityHost } from '../bot-activity-host'
+import {
+  readBotActivity,
+  runtimeBotActivityHost,
+  type BotActivityHost
+} from '../work/bot-activity-host'
 import { botShareChatIsTheirs } from './bot-share-chats'
 
 export async function readBotShareActivity(
