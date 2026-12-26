@@ -153,7 +153,7 @@
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
     "startupWorktreeRefresh": {
-      "loading": "Arbeitsbereiche werden gesucht…"
+      "loading": "Arbeitsbereiche werden geladen…"
     },
     "createProject": {
       "errors": {
@@ -533,7 +533,7 @@
         "canceled": "Download abgebrochen.",
         "failed": "Der Download konnte nicht abgeschlossen werden."
       },
-      "hostPaneOfflineTitle": "Dieses Gerät ist nicht mehr verbunden",
+      "hostPaneOfflineTitle": "Das Gerät ist nicht mehr verbunden",
       "hostPaneNamedTitle": "Anzeige auf {{device}}",
       "hostPaneTitle": "Anzeige auf einem anderen Gerät",
       "hostPaneOfflineDescription": "Diese Seite bleibt aufgelistet und kann von hier aus geschlossen werden. Sie wird wieder angezeigt, sobald das Gerät erneut verbunden ist.",
@@ -545,7 +545,7 @@
       "hostRowNamed": "Auf {{device}} bereitgestellt",
       "hostRow": "Auf einem anderen Gerät bereitgestellt",
       "teammatePaneTitle": "Auf dem Computer von {{name}} geöffnet",
-      "teammatePaneDescription": "Die Browser-Tabs von {{name}} werden auf dem eigenen Computer angezeigt."
+      "teammatePaneDescription": "Die Browser-Tabs von {{name}} werden dort angezeigt."
     },
     "navigation": {
       "back": "Zurück",
@@ -561,7 +561,7 @@
     "deviceMove": {
       "toThisComputer": "Auf diesem Computer öffnen",
       "toHost": "Auf {{host}} öffnen",
-      "tooltip": "Öffnet diese Adresse in einem neuen Tab auf der anderen Seite und schließt diesen. Eventuell musst du dich erneut anmelden.",
+      "tooltip": "Öffnet diese Adresse auf dem anderen Gerät in einem neuen Tab und schließt den aktuellen Tab. Eventuell musst du dich erneut anmelden.",
       "failedToThisComputer": "Diese Seite konnte auf diesem Computer nicht geöffnet werden."
     },
     "sshRoute": {
@@ -3550,11 +3550,11 @@
         "daemonKeptRunning": "Der Orca-Server dieses Hosts wurde neu gestartet, aber sein Terminal-Daemon lief weiter, weil beim Stoppen noch ein Terminal geöffnet war. Terminals haben daher möglicherweise weiterhin keinen Zugriff auf das lokale Netzwerk.",
         "stoppedButDidNotStart": "Der Orca-Server dieses Hosts wurde gestoppt, startete aber nicht erneut ({{outcome}}). Neu verbinden, um ihn zu starten.",
         "restartedEndedSshSession": "Der Orca-Server dieses Hosts wurde neu gestartet, seine Terminals gehören aber noch zu einer beendeten SSH-Sitzung: Entweder lief der Terminal-Daemon weiter oder diese Verbindung öffnet für jeden Befehl eine neue SSH-Sitzung. Aktiviere die Wiederverwendung von SSH-Verbindungen für diesen Host, falls sie aus ist, und starte dann erneut neu.",
-        "clearedButDidNotStartDetail": "Die Sperre wurde entfernt, aber der Orca-Server dieses Hosts konnte nicht gestartet werden: {{detail}}",
-        "clearedButDidNotStartOutcome": "Die Sperre wurde entfernt, aber der Orca-Server dieses Hosts startete nicht ({{outcome}}). Neu verbinden, um ihn zu starten.",
-        "noStaleLockRecovery": "Der Orca-Server dieses Hosts unterstützt keine Wiederherstellung veralteter Sperren.",
-        "predatesRecovery": "Der Orca-Server dieses Hosts ist älter als die Wiederherstellung veralteter Sperren.",
-        "serverTooOld": "Der Orca-Server dieses Hosts ist zu alt, als dass Orca die Sperre von hier aus entfernen könnte.",
+        "clearedButDidNotStartDetail": "Die Sperre wurde aufgehoben, aber der Orca-Server dieses Hosts konnte nicht gestartet werden: {{detail}}",
+        "clearedButDidNotStartOutcome": "Die Sperre wurde aufgehoben, aber der Orca-Server dieses Hosts startete nicht ({{outcome}}). Neu verbinden, um ihn zu starten.",
+        "noStaleLockRecovery": "Der Orca-Server dieses Hosts kann veraltete Sperren nicht aufheben.",
+        "predatesRecovery": "Der Orca-Server dieses Hosts ist zu alt, um veraltete Sperren aufzuheben.",
+        "serverTooOld": "Der Orca-Server dieses Hosts ist zu alt, als dass Orca die Sperre von hier aus aufheben könnte.",
         "unreadableAnswer": "Der Orca-Server dieses Hosts hat auf die Prüfung veralteter Sperren keine für Orca verständliche Antwort geliefert."
       }
     },
@@ -23001,7 +23001,7 @@
         "streamStopped": "Der Remote-Terminal-Stream reagiert nicht mehr."
       },
       "jira": {
-        "currentSprintNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um voreingestellte Issues nach dem aktuellen Sprint zu filtern.",
+        "currentSprintNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um Issues in voreingestellten Ansichten nach dem aktuellen Sprint zu filtern.",
         "transitionFieldsNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um erforderliche Übergangsfelder zu übermitteln, oder schließe den Übergang in Jira ab."
       },
       "runtimeGitSyncClient": {
@@ -23162,7 +23162,7 @@
       },
       "integrations": {
         "capabilities": {
-          "startWorkspaceFromIssue": "Aus einem beliebigen GitHub-Issue oder Pull Request einen Arbeitsbereich starten, dessen Titel und Kontext bereits ausgefüllt sind",
+          "startWorkspaceFromIssue": "Einen Arbeitsbereich aus einem beliebigen GitHub-Issue oder Pull Request starten; Titel und Kontext werden übernommen",
           "browseIssues": "GitHub-Issues und Pull Requests in der Ansicht „Aufgaben“ durchsuchen, ohne Orca zu verlassen",
           "reviewStatus": "Issue-Status, Review-Status und CI-Checks für jeden Worktree anzeigen",
           "managePullRequests": "Pull Requests lesen, kommentieren und mergen, ohne Orca zu verlassen"
