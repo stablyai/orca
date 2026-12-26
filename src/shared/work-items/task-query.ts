@@ -1,5 +1,7 @@
 import {
+  everyOrSideHas,
   hasQuoteOpeningApostrophe,
+  quoteFilterValue,
   quoteSearchValue,
   tokenizeTaskSearchQuery,
   type SearchQueryToken
@@ -25,6 +27,9 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
   ['is:pull-request', 'pr'],
   ['type:pr', 'pr']
 ])
+
+// Only pull requests have these, so they select that type, also when AND or OR joins them.
+const PR_FILTER = /^(?:is:"?draft"?$|review-requested:.|reviewed-by:.)/i
 
 const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
@@ -61,9 +66,11 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
+  let joinsPRFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
+      joinsPRFilter ||= grouped === true && PR_FILTER.test(token)
       continue
     }
     const normalized = token.toLowerCase()
@@ -145,7 +152,10 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   } else if (
     query.state === 'merged' ||
     query.reviewRequested !== null ||
-    query.reviewedBy !== null
+    query.reviewedBy !== null ||
+    (joinsPRFilter && !sawIssueScope) ||
+    // No issue can match when each side of an OR needs a pull request.
+    everyOrSideHas(rawQuery, PR_FILTER)
   ) {
     query.scope = 'pr'
   }
@@ -278,10 +288,7 @@ export function stripRepoQualifiers(rawQuery: string): string {
     } else if (quoted) {
       kept.push(quoteSearchValue(token))
     } else if (/\s/.test(token)) {
-      const [rawKey, ...rest] = token.split(':')
-      kept.push(
-        rest.length > 0 ? `${rawKey}:${quoteSearchValue(rest.join(':'))}` : quoteSearchValue(token)
-      )
+      kept.push(quoteFilterValue(token))
     } else {
       kept.push(hasQuoteOpeningApostrophe(token) ? raw : token)
     }

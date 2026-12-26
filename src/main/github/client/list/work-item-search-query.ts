@@ -1,15 +1,11 @@
 import {
+  GITHUB_QUALIFIER,
   quoteSearchValue,
   tokenizeTaskSearchQuery
 } from '../../../../shared/work-items/search-query-tokens'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
-
-// Named because text such as `node:http` or `index.js:1:1` also contains a colon.
-// Not `status` or `category`: advanced search rejects unknown values, as in `crash OR (status:500)`.
-const GITHUB_QUALIFIER =
-  /(?:^|[\s(])-?(?:archived|assignee|author|base|blocked-by|blocking|closed|commenter|comments|created|draft|field\.[^\s:(]+|has|head|in|interactions|involves|is|label|language|linked|mentions|merged|milestone|no|org|parent-issue|project|reactions|reason|repo|review|review-involves|review-requested|reviewed-by|state|sub-issue|team|team-review-requested|type|updated|user|user-review-requested):\S/i
 
 // GitHub's legacy search returns nothing for a qualifier inside a parenthesized group.
 function needsAdvancedSearch(freeText: string): boolean {
