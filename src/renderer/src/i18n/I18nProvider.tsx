@@ -1,16 +1,26 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '../store'
 import {
   i18n,
   getUiLanguageTag,
   setRendererPluginLanguagePacks,
   loadRendererUiLanguage,
-  RendererLanguageLoadError
+  RendererLanguageLoadError,
+  setRendererTimeFormat
 } from './i18n'
 import { usePluginLanguagePacks } from '../store/plugins/localization/plugin-language-packs'
 import { isPluginUiLanguage } from '../../../shared/i18n/ui-language'
+import { normalizeTimeFormatPreference } from '../../../shared/i18n/time-format-preference'
 import { initializeLanguageDetection, useLanguageReadiness } from './language-readiness'
 import { TranslationScopeProvider } from './translation-scope-provider'
+
+// Sync on store publication so the first render after hydration already uses the saved clock.
+const syncTimeFormat = (): void =>
+  setRendererTimeFormat(normalizeTimeFormatPreference(useAppStore.getState().settings?.timeFormat))
+syncTimeFormat()
+const unsubscribeTimeFormat = subscribeAppStoreKeys(['settings'], syncTimeFormat)
+import.meta.hot?.dispose(() => unsubscribeTimeFormat())
 
 export function I18nProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)

@@ -19,6 +19,7 @@ import {
   getThemeEntries,
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
+import { getTimeFormatEntries } from './appearance-time-format-search'
 
 export { getThemeEntries }
 
@@ -253,6 +254,7 @@ export function getAppearancePaneSearchEntries(
     ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
+    ...getTimeFormatEntries(),
     ...getTypographyEntries(),
     ...getZoomEntries(),
     ...getTerminalAppearanceSearchEntries(options),
