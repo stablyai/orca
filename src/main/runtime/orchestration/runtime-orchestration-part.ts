@@ -283,7 +283,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     this.deps.crew().bindOrchestrationReaders(db)
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
-    this.rearmWorkerTimeBudgets()
+    this.workerTimeBudgets.start()
     this.deps.crew().continueRestoredWorkerMail(db)
     // No terminal prompt's hold survives a restart; its card must not stay answerable.
     closeOrphanedTerminalApprovals(db)
@@ -293,6 +293,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     this.deps.mail().restoredMailRedrive.stop()
     this.deps.mail().mailPointerRepointScheduler.clear()
     disposeStrandedWorkerMailMonitor(this.deps.host.key)
+    this.workerTimeBudgets.stop()
   }
 
   private releaseDatabaseTimers(): void {

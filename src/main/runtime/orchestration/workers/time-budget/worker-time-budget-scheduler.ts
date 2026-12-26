@@ -21,6 +21,7 @@ export class WorkerTimeBudgetScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private passing = false
   private passRequested = false
+  private stopped = false
   /** When each owed report is due: its deadline, or its next try. */
   private dueAt = new Map<string, number>()
 
@@ -28,6 +29,18 @@ export class WorkerTimeBudgetScheduler {
     private readonly deps: WorkerTimeBudgetDeps,
     private readonly now: () => number = Date.now
   ) {}
+
+  /** The database's services started: checks budgets, again after a `stop`. */
+  start(): void {
+    this.stopped = false
+    this.rearm()
+  }
+
+  /** Quit has begun: a pending read or a late worker start must not send mail any more. */
+  stop(): void {
+    this.stopped = true
+    clearTimeout(this.timer)
+  }
 
   /** Never throws: a worker start calls it, and a failed read must not fail the start. */
   rearm(): void {
@@ -50,22 +63,26 @@ export class WorkerTimeBudgetScheduler {
   /** Reports every budget that is due, then arms the timer for the next one. */
   private async pass(): Promise<void> {
     clearTimeout(this.timer)
-    const db = this.deps.getDb()
+    const db = this.openDb()
     if (!db) {
       return
     }
     try {
       const open = await orchestrationReader().read(db, 'openWorkerTimeBudgets', {})
-      if (this.deps.getDb() === db) {
+      if (this.openDb() === db) {
         this.armAt(this.reportDue(db, open))
       }
     } catch (error) {
       // A database closed under the read owes nothing here: opening one again re-arms.
-      if (this.deps.getDb() === db) {
+      if (this.openDb() === db) {
         console.warn('[orchestration] worker time budgets could not be checked', error)
         this.armAt(this.now() + RETRY_MS)
       }
     }
+  }
+
+  private openDb(): OrchestrationDb | null {
+    return this.stopped ? null : this.deps.getDb()
   }
 
   private armAt(next: number | null): void {
