@@ -7,7 +7,10 @@ import type {
 import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
-import { inspectLocalGitCandidate } from './nested-repo-candidate-inspection'
+import {
+  inspectGitCandidateWithinDeadline,
+  inspectLocalGitCandidate
+} from './nested-repo-candidate-inspection'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -31,12 +34,8 @@ async function probeGitMarkers(dirPath: string): Promise<{
       possibleGitMarker = true
       return entry.isSymbolicLink() ? await stat(path).catch(() => null) : entry
     } catch (error) {
-      if (
-        !error ||
-        typeof error !== 'object' ||
-        !('code' in error) ||
-        (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
-      ) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
         possibleGitMarker = true
       }
       return null
@@ -265,12 +264,12 @@ export async function scanNestedRepos(args: {
           break
         }
         if (childHasGitMarker) {
-          const inspection = filesystem.inspectGitCandidate
-            ? await filesystem.inspectGitCandidate(childPath, scanSignal, {
-                scanRoot: args.path,
-                withRemoteIdentity: options.withRemoteIdentity
-              })
-            : undefined
+          const inspection = await inspectGitCandidateWithinDeadline(
+            filesystem.inspectGitCandidate,
+            childPath,
+            scanSignal,
+            { scanRoot: args.path, withRemoteIdentity: options.withRemoteIdentity }
+          )
           // Why: a marker-confirmed repo stays in the result even when inspection was cut short.
           repos.push({
             path: childPath,

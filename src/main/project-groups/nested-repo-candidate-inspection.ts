@@ -1,5 +1,5 @@
 import { constants as fsConstants } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, realpath } from 'node:fs/promises'
 import { join, posix, win32 } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
@@ -12,11 +12,32 @@ import {
 import { parseOriginUrlFromGitConfig, sanitizeGitRemoteUrl } from './nested-repo-remote-url'
 import type {
   NestedRepoCandidateInspectOptions,
-  NestedRepoCandidateInspection
+  NestedRepoCandidateInspection,
+  NestedRepoScanFilesystem
 } from './nested-repo-scan-rules'
 
 const MAX_GIT_POINTER_BYTES = 8 * 1024
 const MAX_GIT_CONFIG_BYTES = 128 * 1024
+
+export async function inspectGitCandidateWithinDeadline(
+  inspect: NonNullable<NestedRepoScanFilesystem['inspectGitCandidate']> | undefined,
+  dirPath: string,
+  signal: AbortSignal,
+  options: NestedRepoCandidateInspectOptions
+): Promise<NestedRepoCandidateInspection | undefined> {
+  if (!inspect) {
+    return undefined
+  }
+  try {
+    return await waitForPromiseWithSignal(
+      Promise.resolve(inspect(dirPath, signal, options)),
+      signal
+    )
+  } catch {
+    // Why: a stalled or failed inspection must not outlive the scan deadline.
+    return { gitMetadataUnknown: true }
+  }
+}
 
 async function lstatWithSignal(
   targetPath: string,
@@ -80,6 +101,9 @@ async function readBoundedRegularFile(
     if (handle === null) {
       // Why: an abandoned wait must not leak a handle that settles after cancellation.
       void openPromise.then((lateHandle) => lateHandle.close()).catch(() => {})
+    } else if (signal?.aborted) {
+      // Why: close waits for a stalled read, so an abort must not hold the scan deadline open.
+      void handle.close().catch(() => {})
     } else {
       await handle.close().catch(() => {})
     }
@@ -105,20 +129,46 @@ async function hasValidCommonGitDirectory(gitDir: string, signal?: AbortSignal):
 }
 
 /**
- * Byte-exact containment after dot resolution. Comparison keys fold NFC and case, which could
- * place an NFC-sibling or differently-cased repository's metadata inside the root; an absolute
- * pointer's `..` must not escape it either. Withholding on a mismatch is the safe direction.
+ * Byte-exact containment after dot resolution, using the resolved path's own separator.
+ * Comparison keys fold NFC and case, which could place an NFC-sibling or differently-cased
+ * repository's metadata inside the root; an absolute pointer's `..` must not escape it either.
+ * Withholding on a mismatch is the safe direction.
  */
-function isMetadataSourceInsideScanRoot(scanRoot: string, metadataSource: string): boolean {
-  const resolve = (value: string): string =>
-    (isWindowsAbsolutePathLike(value) ? win32 : posix).resolve('/', value)
-  const root = resolve(scanRoot)
-  const source = resolve(metadataSource)
-  if (source === root) {
+export function isPathInsideRootByteExact(rootPath: string, candidatePath: string): boolean {
+  const windowsPath = isWindowsAbsolutePathLike(rootPath)
+  if (windowsPath !== isWindowsAbsolutePathLike(candidatePath)) {
+    return false
+  }
+  const root = windowsPath ? win32.resolve('/', rootPath) : posix.resolve('/', rootPath)
+  const candidate = windowsPath
+    ? win32.resolve('/', candidatePath)
+    : posix.resolve('/', candidatePath)
+  if (candidate === root) {
     return true
   }
-  const boundary = root.endsWith('/') ? root : `${root}/`
-  return source.startsWith(boundary)
+  const separator = windowsPath ? '\\' : '/'
+  const boundary = root.endsWith(separator) ? root : `${root}${separator}`
+  return candidate.startsWith(boundary)
+}
+
+async function isMetadataSourceInsideScanRoot(
+  scanRoot: string,
+  metadataSource: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (!isPathInsideRootByteExact(scanRoot, metadataSource)) {
+    return false
+  }
+  try {
+    const [resolvedRoot, resolvedSource] = await Promise.all([
+      waitForPromiseWithSignal(realpath(scanRoot), signal),
+      waitForPromiseWithSignal(realpath(metadataSource), signal)
+    ])
+    return isPathInsideRootByteExact(resolvedRoot, resolvedSource)
+  } catch {
+    // Why: an unresolvable or aborted path cannot prove containment, so fail closed.
+    return false
+  }
 }
 
 async function readOriginIdentityFromGitConfig(
@@ -147,7 +197,8 @@ export async function inspectLocalGitCandidate(
   options?: NestedRepoCandidateInspectOptions
 ): Promise<NestedRepoCandidateInspection> {
   if (signal?.aborted) {
-    return {}
+    // Why: an aborted inspection cannot classify the candidate, so treat metadata as unknown.
+    return { gitMetadataUnknown: true }
   }
   const dotGitPath = join(dirPath, '.git')
   const marker = await lstatWithSignal(dotGitPath, signal)
@@ -159,6 +210,8 @@ export async function inspectLocalGitCandidate(
   if (marker?.isDirectory()) {
     if (await hasValidCommonGitDirectory(dotGitPath, signal)) {
       commonDir = dotGitPath
+    } else {
+      gitMetadataUnknown = true
     }
   } else if (marker?.isFile()) {
     const rawPointer = await readBoundedRegularFile(dotGitPath, MAX_GIT_POINTER_BYTES, signal)
@@ -198,15 +251,25 @@ export async function inspectLocalGitCandidate(
       // target, missing objects/refs, or cancellation) is neither a plain repo nor a worktree.
       gitMetadataUnknown = true
     }
-  } else if (!marker && (await hasValidCommonGitDirectory(dirPath, signal))) {
-    commonDir = dirPath
+  } else if (!marker) {
+    if (await hasValidCommonGitDirectory(dirPath, signal)) {
+      commonDir = dirPath
+    } else {
+      gitMetadataUnknown = true
+    }
+  } else {
+    // Why: symlinked or non-file `.git` markers cannot be verified without following them.
+    gitMetadataUnknown = true
   }
 
   let gitRemoteIdentity: GitRemoteIdentity | undefined
   if (commonDir && options?.withRemoteIdentity !== false) {
     // Why: origin metadata sourced outside the selected root is a disclosure, not the candidate's.
     const scanRoot = options?.scanRoot
-    if (scanRoot === undefined || isMetadataSourceInsideScanRoot(scanRoot, commonDir)) {
+    if (
+      scanRoot === undefined ||
+      (await isMetadataSourceInsideScanRoot(scanRoot, commonDir, signal))
+    ) {
       gitRemoteIdentity = await readOriginIdentityFromGitConfig(commonDir, signal)
     }
   }

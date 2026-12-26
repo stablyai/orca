@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parseOriginUrlFromGitConfig, sanitizeGitRemoteUrl } from './nested-repo-remote-url'
+import { isPathInsideRootByteExact } from './nested-repo-candidate-inspection'
 import { scanNestedRepos } from './nested-repo-discovery'
 
 function git(cwd: string, args: string[]): void {
@@ -113,6 +114,39 @@ describe('scanNestedRepos candidate classification', () => {
     }
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'withholds origin metadata when a gitdir pointer resolves through a symlink outside the scan root',
+    async () => {
+      const outsideDir = mkdtempSync(join(tmpdir(), 'orca-nested-outside-'))
+      try {
+        const outsideGitDir = join(outsideDir, 'outside-git-dir')
+        mkdirSync(join(outsideGitDir, 'objects'), { recursive: true })
+        mkdirSync(join(outsideGitDir, 'refs'), { recursive: true })
+        writeFileSync(join(outsideGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+        writeFileSync(
+          join(outsideGitDir, 'config'),
+          '[remote "origin"]\n\turl = https://github.com/acme/secret.git\n'
+        )
+        symlinkSync(outsideDir, join(rootDir, 'alias'))
+
+        const repoDir = join(rootDir, 'linked-through-symlink')
+        mkdirSync(repoDir, { recursive: true })
+        writeFileSync(
+          join(repoDir, '.git'),
+          `gitdir: ${join(rootDir, 'alias', 'outside-git-dir')}\n`
+        )
+
+        const scan = await scanNestedRepos({ path: rootDir })
+        const entry = scan.repos.find((candidate) => candidate.path === repoDir)
+        expect(entry).toBeDefined()
+        expect(entry?.gitMetadataUnknown).toBeUndefined()
+        expect(entry?.gitRemoteIdentity).toBeUndefined()
+      } finally {
+        rmSync(outsideDir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('marks gitdir candidates whose common directory cannot be established as unknown', async () => {
     const decoyCommonDir = join(rootDir, 'decoy-common')
     mkdirSync(decoyCommonDir, { recursive: true })
@@ -220,8 +254,41 @@ describe('scanNestedRepos candidate classification', () => {
       const byPath = new Map(scan.repos.map((entry) => [entry.path, entry]))
 
       expect(byPath.get(symlinkRepoDir)?.gitRemoteIdentity).toBeUndefined()
+      expect(byPath.get(symlinkRepoDir)?.gitMetadataUnknown).toBe(true)
     }
   )
+
+  it('marks a .git directory missing objects or refs as unknown metadata', async () => {
+    const brokenRepoDir = join(rootDir, 'broken-dotgit')
+    mkdirSync(join(brokenRepoDir, '.git'), { recursive: true })
+    writeFileSync(join(brokenRepoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+
+    const scan = await scanNestedRepos({ path: rootDir })
+    const entry = scan.repos.find((candidate) => candidate.path === brokenRepoDir)
+    expect(entry?.isLinkedWorktree).toBeUndefined()
+    expect(entry?.gitMetadataUnknown).toBe(true)
+    expect(entry?.gitRemoteIdentity).toBeUndefined()
+  })
+
+  it('settles at the deadline when candidate metadata inspection stalls', async () => {
+    const scan = await scanNestedRepos({
+      path: '/scan-root',
+      options: { timeoutMs: 500 },
+      filesystem: {
+        readDirectory: async (dirPath) =>
+          dirPath === '/scan-root' ? [{ name: 'repo', isDirectory: true, isSymlink: false }] : [],
+        joinPath: (parentPath, childName) => `${parentPath}/${childName}`,
+        basename: (filePath) => filePath.split('/').at(-1) ?? filePath,
+        hasGitMarker: (dirPath) => dirPath === '/scan-root/repo',
+        inspectGitCandidate: () => new Promise(() => {}),
+        isSelectedPathGitRepo: () => false
+      }
+    })
+    expect(scan.timedOut).toBe(true)
+    expect(scan.durationMs).toBeLessThan(2_000)
+    expect(scan.repos).toHaveLength(1)
+    expect(scan.repos[0]?.gitMetadataUnknown).toBe(true)
+  })
 
   it('parses git config values according to Git quoting and comment rules and sanitizes credentials', () => {
     expect(
@@ -269,5 +336,25 @@ describe('scanNestedRepos candidate classification', () => {
         '[remote "ORIGIN"]\n\turl = https://github.com/acme/upper.git\n[remote "origin"]\n\turl = https://github.com/acme/lower.git\n'
       )
     ).toBe('https://github.com/acme/lower.git')
+  })
+})
+
+describe('isPathInsideRootByteExact', () => {
+  it('matches Windows drive and UNC boundaries with native separators, byte-exactly', () => {
+    expect(isPathInsideRootByteExact('C:\\scan', 'C:\\scan\\repo')).toBe(true)
+    expect(isPathInsideRootByteExact('C:\\scan', 'C:\\scan')).toBe(true)
+    expect(isPathInsideRootByteExact('C:\\scan', 'C:\\scan2\\repo')).toBe(false)
+    expect(isPathInsideRootByteExact('C:\\scan', 'C:\\SCAN\\repo')).toBe(false)
+    expect(isPathInsideRootByteExact('C:\\', 'C:\\repo')).toBe(true)
+    expect(isPathInsideRootByteExact('\\\\server\\share', '\\\\server\\share\\repo')).toBe(true)
+    expect(isPathInsideRootByteExact('\\\\server\\share', '\\\\server\\share2\\repo')).toBe(false)
+  })
+
+  it('matches POSIX roots without folding case or Unicode', () => {
+    expect(isPathInsideRootByteExact('/scan', '/scan/repo')).toBe(true)
+    expect(isPathInsideRootByteExact('/scan', '/scan2/repo')).toBe(false)
+    expect(isPathInsideRootByteExact('/', '/repo')).toBe(true)
+    expect(isPathInsideRootByteExact('/scan', '/SCAN/repo')).toBe(false)
+    expect(isPathInsideRootByteExact('/caf\u00e9', '/cafe\u0301/repo')).toBe(false)
   })
 })
