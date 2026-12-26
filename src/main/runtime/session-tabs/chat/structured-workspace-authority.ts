@@ -92,13 +92,10 @@ export async function prepareStructuredWorkspaceAuthority(
     // Its chats stay here; the host, not a scan here, owns its files.
     ;({ path, registered } = moved)
   } else if (folder?.type === 'folder') {
-    if (!store.getFolderWorkspaces) {
-      throw new StructuredWorkspaceUnavailable('unknown')
-    }
     const folderNow = () =>
       resolveQualifiedFolderWorkspaceResult(
         {
-          folderWorkspaces: store.getFolderWorkspaces?.(),
+          folderWorkspaces: store.getFolderWorkspaces(),
           projectGroups: store.getProjectGroups(),
           repos: store.getRepos()
         },

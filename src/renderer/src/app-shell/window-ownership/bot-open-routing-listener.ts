@@ -12,11 +12,11 @@ import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotItem, openBotItemNumber } from '@/components/bots/items/opening/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
-} from '@/components/bots/items/bot-item-file-open'
+} from '@/components/bots/items/opening/bot-item-file-open'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,

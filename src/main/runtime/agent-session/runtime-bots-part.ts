@@ -118,7 +118,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.botChangeNotices = this.announcements.notices
     this.shareServices = new LazyBotShareServices({
-      listAutomations: () => host.store?.listAutomations?.() ?? [],
+      listAutomations: () => host.store?.listAutomations() ?? [],
       listRepos: () => catalog.listRepos()
     })
     this.lookAround = new BotLookAroundStore(
@@ -256,7 +256,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
-    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots-tools')
+    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots/tools/bots-tools')
     return scrub(this.deps.host.service, bot, agent)
   }
 

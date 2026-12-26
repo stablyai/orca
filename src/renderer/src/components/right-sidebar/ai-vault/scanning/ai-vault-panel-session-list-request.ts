@@ -23,7 +23,11 @@ export function resolveAiVaultPanelSessionListRequest(
 ): AiVaultSessionListRequest {
   const { worktree, repo } = selectAiVaultPanelWorkspace(state, { worktreeId: workspaceId })
   const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state))
-  const ownerWorkspaces = aiVaultSessionOwnerWorkspaces(allWorktrees, selectFolderWorkspaces(state))
+  const ownerWorkspaces = aiVaultSessionOwnerWorkspaces(
+    allWorktrees,
+    selectFolderWorkspaces(state),
+    null
+  )
   const projectHostSetupProjection = getProjectHostSetupProjectionFromState(state)
   const { activeProjectKey } = buildAiVaultProjectContext({
     repos: state.repos,

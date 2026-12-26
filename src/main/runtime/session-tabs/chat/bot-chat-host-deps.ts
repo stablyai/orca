@@ -6,6 +6,8 @@ import {
   botGroupRoomOwnerWorkspaceId,
   botGroupSessionMembershipCurrent
 } from '../../../bots/groups/bot-group-session-access'
+import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
+import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
@@ -29,6 +31,8 @@ export function botChatHostDeps(
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
     ...wired,
+    suggestFromLook: (sessionId: string, input: SuggestInput) =>
+      suggestFromLook(bots.lookAround, sessionId, input),
     resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
       if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
         return wired.resolveSessionEnv(record, launch)

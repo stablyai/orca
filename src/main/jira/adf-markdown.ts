@@ -160,7 +160,10 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
       return
     }
 
-    if (block.kind !== 'list' && !block.text.startsWith('```')) {
+    // Markdown reads a numbered list right under text as more text unless it starts at 1.
+    const needsBlankLine =
+      block.kind === 'list' ? /^(?!1\.)\d/.test(block.text) : !block.text.startsWith('```')
+    if (needsBlankLine) {
       lines.push('')
     }
     blockLines.forEach((line) => {
