@@ -8345,11 +8345,7 @@
           "55f75628c0": "Las carpetas de los proyectos en el disco no se eliminan.",
           "removeContainedProjects_one": "Quitar {{count}} proyecto del grupo",
           "removeContainedProjects_other": "Quitar {{count}} proyectos del grupo",
-          "removeContainedProjects_many": "Quitar {{count}} proyectos del grupo",
-          "deleteGroupDescription": "Eliminar <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} más",
-          "moreProjects_other": "+{{count}} más",
-          "moreProjects_many": "+{{count}} más"
+          "removeContainedProjects_many": "Quitar {{count}} proyectos del grupo"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Cancelar",
@@ -17316,9 +17312,15 @@
                   "total": {
                     "chip": {
                       "c8d5b21e07": "Fuente",
-                      "daa8e8e59b": "{{value0}} líneas agregadas, {{value1}} líneas eliminadas",
                       "8a9b97b666": "{{value0}} líneas agregadas",
                       "52c366d88d": "{{value0}} líneas eliminadas",
+                      "additions_one": "{{count}} adición",
+                      "additions_other": "{{count}} adiciones",
+                      "additions_many": "{{count}} adiciones",
+                      "deletions_one": "{{count}} eliminación",
+                      "deletions_other": "{{count}} eliminaciones",
+                      "deletions_many": "{{count}} eliminaciones",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} - código de prueba: {{value1}} líneas agregadas, {{value2}} líneas eliminadas",
                       "6b2d0f14a7": "Pruebas",
                       "9e4a3c5081": "No prueba",
@@ -31319,6 +31321,17 @@
       "changeSettingToo": "Cambiar «Ubicación del worktree» no basta por sí solo: sus otras carpetas de arriba también están fuera de {{distro}}.",
       "changeSetting": "En la configuración del proyecto, cambia «Ubicación del worktree» a una carpeta dentro de {{distro}} o déjala vacía. Luego vuelve a verificar.",
       "openSettings": "Abrir la configuración del proyecto"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Algunas pestañas y ediciones sin guardar se quedan en este equipo. Volverán cuando esta carpeta esté disponible.",
+      "folderMissing": "Algunas pestañas se quedan en este equipo. Volverán cuando esta carpeta esté disponible.",
+      "hostOutdated": "Algunas pestañas se quedan en este equipo hasta que se actualice el host {{distro}}.",
+      "notTaken": "Algunas pestañas se quedan en este equipo.",
+      "textAtNextStart": "Las ediciones sin guardar de este espacio de trabajo se abrirán la próxima vez que se inicie Orca.",
+      "outputKept": "Sus pestañas de terminal se abren con una shell nueva. Su salida anterior se queda en este equipo.",
+      "chatsKept": "Sus chats están en la barra lateral, en Movidos a hosts de WSL.",
+      "close": "Cerrar",
+      "hostHasTabs": "Algunas pestañas se quedan en este equipo porque este espacio de trabajo tiene sus propias pestañas. Para traer sus pestañas de terminal y de navegador, cierra todas las pestañas aquí y reinicia Orca."
     }
   },
   "automations": {
