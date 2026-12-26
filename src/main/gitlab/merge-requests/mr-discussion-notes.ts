@@ -3,7 +3,7 @@ import type { MRComment } from '../../../shared/gitlab/gitlab-types'
 import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { encodedProject } from '../projects/project-path-encoding'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -23,6 +23,10 @@ type GitLabRawNote = {
     new_path?: string | null
     old_line?: number | null
     new_line?: number | null
+    line_range?: {
+      start?: { type?: string | null; new_line?: number | null } | null
+      end?: { new_line?: number | null } | null
+    } | null
   } | null
 }
 
@@ -30,6 +34,16 @@ export type GitLabRawDiscussion = {
   id?: string
   individual_note?: boolean
   notes?: GitLabRawNote[]
+}
+
+function newSideRangeStart(position: GitLabRawNote['position']): number | undefined {
+  const line = position?.new_line
+  const start = position?.line_range?.start
+  // Older GitLab moves new_line to a new head but leaves line_range on the old lines.
+  if (!line || position.line_range?.end?.new_line !== line || start?.type === 'old') {
+    return undefined
+  }
+  return start?.new_line && start.new_line < line ? start.new_line : undefined
 }
 
 function flattenDiscussions(
@@ -51,6 +65,7 @@ function flattenDiscussions(
       const line = note.position?.new_line ?? note.position?.old_line
       const onRemovedLine =
         typeof note.position?.old_line === 'number' && note.position.new_line == null
+      const startLine = newSideRangeStart(note.position)
       // GitLab moves a note's position to each new head until its code changes, then leaves it behind.
       const positionHeadSha = note.position?.head_sha
       const isOutdated = Boolean(mrHeadSha && positionHeadSha && positionHeadSha !== mrHeadSha)
@@ -68,7 +83,8 @@ function flattenDiscussions(
         ...(path ? { path } : {}),
         ...(isOutdated ? { isOutdated } : {}),
         ...(onRemovedLine ? { side: 'LEFT' as const } : {}),
-        ...(typeof line === 'number' ? { line } : {})
+        ...(typeof line === 'number' ? { line } : {}),
+        ...(startLine ? { startLine } : {})
       })
     }
   }
@@ -87,7 +103,7 @@ export async function fetchDiscussionComments(
 ): Promise<MRComment[]> {
   const resource = type === 'mr' ? 'merge_requests' : 'issues'
   const hostArgs = glabHostnameArgs(projectRef, connectionId)
-  const options = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  const options = glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
   const [discussions, viewerUsername, headSha] = await Promise.all([
     fetchAllGitLabPages<GitLabRawDiscussion>(
       repoPath,

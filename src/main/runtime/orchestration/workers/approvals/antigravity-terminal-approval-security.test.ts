@@ -212,9 +212,9 @@ describe('Antigravity terminal approval security boundaries', () => {
       expect(opened).not.toBeNull()
 
       // Simulate a tampered sendTerminal path that mutates the action before writeTerminalAction.
-      const originalSend = env.runtime.sendTerminal.bind(env.runtime)
-      vi.spyOn(env.runtime, 'sendTerminal').mockImplementationOnce((handle, _action, options) =>
-        originalSend(handle, { text: '1', enter: true }, options)
+      const originalSend = env.runtime.parts.input.sendTerminal.bind(env.runtime.parts.input)
+      vi.spyOn(env.runtime.parts.input, 'sendTerminal').mockImplementationOnce(
+        (handle, _action, options) => originalSend(handle, { text: '1', enter: true }, options)
       )
 
       const result = await env.runtime.terminalWorkerApprovals.answer({

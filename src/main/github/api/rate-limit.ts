@@ -23,6 +23,13 @@ import {
   resolveReleaseApiToken
 } from '../../updater/releases/updater-release-api-token'
 import { registerGitHubReleaseApiAuthHooks } from './github-release-fetch'
+import type { GitHubRestResponse } from './github-rest-response'
+import {
+  currentRateLimitReading,
+  debitRateLimitReading,
+  recordRateLimitReading,
+  type RateLimitBucketKind
+} from './rate-limit-windows'
 
 // GET /rate_limit is quota-exempt; caching avoids a subprocess per refresh.
 const RATE_LIMIT_CACHE_TTL_MS = 30_000
@@ -81,9 +88,7 @@ const MIN_REMAINING_CORE = 50
 const MIN_REMAINING_GRAPHQL = 50
 const MIN_REMAINING_SEARCH = 2
 
-export type RateLimitBucketKind = 'core' | 'graphql' | 'search'
-
-/** Advisory failure envelope; absent snapshots fail open so callers can choose their own UI copy. */
+/** Advisory failure envelope; absent readings fail open so callers can choose their own UI copy. */
 export function rateLimitGuard(bucket: RateLimitBucketKind):
   | { blocked: false }
   | {
@@ -98,40 +103,29 @@ export function rateLimitGuard(bucket: RateLimitBucketKind):
     return {
       blocked: true,
       remaining: 0,
-      limit: cached?.[bucket].limit ?? 0,
+      limit: currentRateLimitReading(bucket)?.limit ?? 0,
       resetAt: Math.ceil(breakerBlockedUntilMs / 1000)
     }
   }
-  if (!cached) {
+  const b = currentRateLimitReading(bucket)
+  if (!b) {
     return { blocked: false }
   }
-  const b = cached[bucket]
   const floor =
     bucket === 'core'
       ? MIN_REMAINING_CORE
       : bucket === 'graphql'
         ? MIN_REMAINING_GRAPHQL
         : MIN_REMAINING_SEARCH
-  // An expired budget window cannot justify blocking new work.
-  if (b.resetAt * 1000 <= Date.now()) {
-    return { blocked: false }
-  }
-  // limit 0 means unknown; malformed snapshots must not block the app.
-  if (b.limit > 0 && b.remaining < floor) {
+  if (b.remaining < floor) {
     return { blocked: true, remaining: b.remaining, limit: b.limit, resetAt: b.resetAt }
   }
   return { blocked: false }
 }
 
-/** Debit successful spawns between probes so bursts cannot overrun the cached budget. */
+/** Debit spawns between readings so bursts cannot overrun the budget. */
 export function noteRateLimitSpend(bucket: RateLimitBucketKind, cost = 1): void {
-  if (!cached) {
-    return
-  }
-  const b = cached[bucket]
-  if (b.remaining > 0) {
-    cached = { ...cached, [bucket]: { ...b, remaining: Math.max(0, b.remaining - cost) } }
-  }
+  debitRateLimitReading(bucket, cost)
 }
 
 type RateLimitExecutionScope = {
@@ -174,6 +168,22 @@ export function noteRepositoryRateLimitSpend(
 ): void {
   if (spendsSharedGitHubComQuota(repository, executionOptions)) {
     noteRateLimitSpend(bucket, cost)
+  }
+}
+
+/** Keeps the balance a response reported, which `rate_limit` can miss for other endpoints. */
+export function noteRepositoryRateLimitResponse(
+  repository: { host?: string } | null | undefined,
+  response: GitHubRestResponse,
+  executionOptions?: RateLimitExecutionScope
+): void {
+  // A refused credential reports the anonymous quota.
+  if (
+    response.rateLimit &&
+    response.status < 400 &&
+    spendsSharedGitHubComQuota(repository, executionOptions)
+  ) {
+    recordRateLimitReading(response.rateLimit.bucket, response.rateLimit)
   }
 }
 
@@ -294,10 +304,6 @@ function startProbe(): Promise<GetRateLimitResult> {
   return probe
 }
 
-export function lastRateLimitReading(): GitHubRateLimitSnapshot | null {
-  return cached
-}
-
 export async function getRateLimit(options?: { force?: boolean }): Promise<GetRateLimitResult> {
   if (!options?.force && cached && Date.now() - cached.fetchedAt < RATE_LIMIT_CACHE_TTL_MS) {
     return { ok: true, snapshot: cached }
@@ -327,6 +333,9 @@ async function fetchRateLimitSnapshot(): Promise<GetRateLimitResult> {
       fetchedAt: Date.now()
     }
     cached = snapshot
+    for (const bucket of ['core', 'search', 'graphql'] as const) {
+      recordRateLimitReading(bucket, snapshot[bucket])
+    }
     probeFailure = null
     return { ok: true, snapshot }
   } catch (err) {

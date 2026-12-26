@@ -7,6 +7,7 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import {
   glabHostEnvOptions,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { resolveIssueSource } from './gitlab-issue-source-resolution'
@@ -77,7 +78,7 @@ export async function updateIssue(
           '-f',
           `description=${updates.body}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+        glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
       )
     } catch (err) {
       const stderr = errorMessage(err)

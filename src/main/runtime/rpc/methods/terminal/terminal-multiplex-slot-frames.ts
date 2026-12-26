@@ -3,17 +3,11 @@ import {
   decodeTerminalStreamJson,
   type TerminalStreamFrame
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import {
-  TerminalMultiplexLegacyAckFrame,
-  TerminalMultiplexSnapshotRequestFrame
-} from './stream-schemas'
+import * as streamSchemas from './stream-schemas'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import { handleMultiplexInputFrame } from './terminal-multiplex-input-frame'
 import * as streamReplay from './terminal-stream-replay'
-import {
-  sendSnapshotFrames,
-  serializeBudgetedRequestedSnapshot
-} from './terminal-snapshot-publication'
+import * as snapshotPub from './terminal-snapshot-publication'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
@@ -33,6 +27,8 @@ function decodeViewportFrame(
 export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiplexConnection): void {
   const { runtime, streams } = state
   const inputSequenceLedger = getTerminalInputSequenceLedger(runtime)
+  const canUpdateViewport = (stream: TerminalMultiplexStream): boolean =>
+    multiplexConn.isMultiplexStreamAttached(state, stream) && !stream.exitDrainTimer
   const applyStreamViewport = (
     stream: TerminalMultiplexStream,
     client: TerminalViewportClient,
@@ -59,10 +55,13 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
     }
     if (frame.opcode === TerminalStreamOpcode.Ack) {
       const payload = decodeTerminalStreamJson<unknown>(frame.payload) ?? {}
-      const parsed = TerminalMultiplexLegacyAckFrame.safeParse(payload)
+      const parsed = streamSchemas.TerminalMultiplexLegacyAckFrame.safeParse(payload)
       if (parsed.success) {
         state.acknowledgeOutput(stream, parsed.data.bytes)
       }
+      return
+    }
+    if (stream.exitDrainTimer) {
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Input) {
@@ -120,7 +119,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
         () =>
-          multiplexConn.isMultiplexStreamAttached(state, stream)
+          canUpdateViewport(stream)
             ? applyStreamViewport(stream, stream.client!, viewport)
             : Promise.resolve({ applied: false })
       )
@@ -134,7 +133,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       stream.registeredRemoteDesktopDriver = true
       const claim = () => {
         // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
-        if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
+        if (!canUpdateViewport(stream)) {
           return false
         }
         return runtime.updateRemoteDesktopViewer(
@@ -150,7 +149,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       return
     }
     if (frame.opcode === TerminalStreamOpcode.SnapshotRequest) {
-      const payload = TerminalMultiplexSnapshotRequestFrame.safeParse(
+      const payload = streamSchemas.TerminalMultiplexSnapshotRequestFrame.safeParse(
         decodeTerminalStreamJson<unknown>(frame.payload) ?? {}
       )
       void state.sendRequestedSnapshot(stream, payload.success ? payload.data : {})
@@ -173,11 +172,9 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       const scrollbackRows = streamReplay.normalizeMultiplexSnapshotScrollbackRows(
         request.scrollbackRows
       )
-      let serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
-        stream.ptyId,
-        scrollbackRows
-      )
+      const readSnapshot = () =>
+        snapshotPub.serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
+      let serialized = await readSnapshot()
       if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
         return
       }
@@ -186,14 +183,14 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         yieldedQueries.discardPendingMultiplexOutput(stream)
-        serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
+        serialized = await readSnapshot()
         if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
         displayMode = runtime.getMobileDisplayMode(stream.ptyId)
         if (stream.pendingOutputOverflowed) {
-          sendSnapshotFrames(
+          snapshotPub.sendSnapshotFrames(
             (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),
             {
               kind: 'scrollback',
@@ -233,29 +230,32 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
           stream.outputBatcher.flush()
         }
       }
-      sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
-        kind: 'scrollback',
-        cols: serialized?.cols ?? size?.cols ?? 80,
-        rows: serialized?.rows ?? size?.rows ?? 24,
-        requestId,
-        displayMode,
-        seq: serialized?.seq,
-        cwd: serialized?.cwd,
-        source: serialized?.source,
-        kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
-        alternateScreen: serialized?.alternateScreen,
-        terminalOwner: serialized?.terminalOwner,
-        lastTitle: serialized?.lastTitle,
-        oscLinks: serialized?.oscLinks,
-        pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
-        truncated: false,
-        truncatedByByteBudget: serialized?.truncatedByByteBudget,
-        scrollbackRows: serialized?.scrollbackRows,
-        droppedScrollbackAnsi: serialized?.droppedScrollbackAnsi,
-        // No serializer answer does not prove emptiness; never publish an invented empty buffer.
-        unavailable: serialized ? undefined : 'no-serializable-buffer',
-        data: serialized?.data ?? ''
-      })
+      snapshotPub.sendSnapshotFrames(
+        (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),
+        {
+          kind: 'scrollback',
+          cols: serialized?.cols ?? size?.cols ?? 80,
+          rows: serialized?.rows ?? size?.rows ?? 24,
+          requestId,
+          displayMode,
+          seq: serialized?.seq,
+          cwd: serialized?.cwd,
+          source: serialized?.source,
+          kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
+          alternateScreen: serialized?.alternateScreen,
+          terminalOwner: serialized?.terminalOwner,
+          lastTitle: serialized?.lastTitle,
+          oscLinks: serialized?.oscLinks,
+          pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
+          truncated: false,
+          truncatedByByteBudget: serialized?.truncatedByByteBudget,
+          scrollbackRows: serialized?.scrollbackRows,
+          droppedScrollbackAnsi: serialized?.droppedScrollbackAnsi,
+          // No serializer answer does not prove emptiness; never publish an invented empty buffer.
+          unavailable: serialized ? undefined : 'no-serializable-buffer',
+          data: serialized?.data ?? ''
+        }
+      )
     } catch (error) {
       state.sendStreamError(
         stream.streamId,
