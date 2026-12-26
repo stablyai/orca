@@ -15,6 +15,7 @@ import {
 } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
+import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -74,7 +75,10 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || validWorktrees().has(worktreeId)
+        : isFloating ||
+          // Projects can be missing from the list until startup has read it again.
+          !state.startupWorktreeRefreshCompleted ||
+          validWorktrees().has(worktreeId)
     if (mayExist) {
       return 'wait'
     }
@@ -95,6 +99,10 @@ export function strandedDraftWorkspace(
   // Two hosts list this workspace and the other one's is selected: the tab would go there.
   const tabsGoTo = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
   if (tabsGoTo !== (host.kind === 'runtime' ? host.environmentId : null)) {
+    return 'wait'
+  }
+  // The server's layout can still bring the file's own tab, with this text.
+  if (host.kind === 'runtime' && awaitsServerFrames(state, host.environmentId, worktreeId)) {
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.

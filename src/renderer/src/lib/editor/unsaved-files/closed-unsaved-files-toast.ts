@@ -1,3 +1,4 @@
+import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -80,6 +81,13 @@ export async function reopenClosedUnsavedFiles(
       const assertTabGoesToOwner = (): void => {
         if (runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) !== environmentId) {
           throw new Error("Another host's copy of the workspace is selected")
+        }
+        // The first layout of a replaced stream does not know this tab and would drop it.
+        if (
+          environmentId &&
+          awaitsServerFrames(useAppStore.getState(), environmentId, worktreeId)
+        ) {
+          throw new Error("The server's layout is not shown yet")
         }
       }
       assertTabGoesToOwner()

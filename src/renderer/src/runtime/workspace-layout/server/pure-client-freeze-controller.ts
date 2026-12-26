@@ -122,7 +122,7 @@ export function createPureClientFreezeController(
       stopFlushing()
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
-      noteServerStreamClosed(environmentId, returnWorkspaces)
+      noteServerStreamClosed(environmentId)
     }
   }
 }

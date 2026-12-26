@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
@@ -20,6 +22,7 @@ const fakes = vi.hoisted(
   (): {
     streams?: ReturnType<typeof createFakeLayoutStreams>
     server?: ReturnType<typeof createFakeServerMain>
+    makeFile?: () => Promise<void>
   } => ({})
 )
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
@@ -37,6 +40,24 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
     target.kind === 'environment' && method === 'layout.apply'
       ? fakes.server!.reply(params.command)
       : { ok: true, result: {} }
+}))
+
+vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
+  createUntitledMarkdownFile: async (
+    _path: string,
+    _worktreeId: string,
+    _connectionId: unknown,
+    _target: unknown,
+    options: { operationProvenance: unknown }
+  ) => {
+    await fakes.makeFile?.()
+    return {
+      ...record('a (recovered).txt'),
+      isUntitled: true,
+      mode: 'edit',
+      operationProvenance: options.operationProvenance
+    }
+  }
 }))
 
 const record = (name: string) => ({
@@ -79,7 +100,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('gives a restored file with unsaved text its tab on the server when no layout shows it', async () => {
+function pairedServer() {
   const streams = createFakeLayoutStreams()
   const server = createFakeServerMain(streams, { [WS]: layout })
   Object.assign(fakes, { streams, server })
@@ -110,7 +131,14 @@ it('gives a restored file with unsaved text its tab on the server when no layout
     runtimeEnvironmentCatalogHydrated: true,
     runtimeStatusByEnvironmentId: new Map([[SERVER, runtimeStatusEntry('r1', true)]]),
     activeWorktreeId: WS,
-    activeWorkspaceExecutionHostId: `runtime:${SERVER}`,
+    activeWorkspaceExecutionHostId: `runtime:${SERVER}`
+  })
+  return { streams, server }
+}
+
+it('gives a restored file with unsaved text its tab on the server when no layout shows it', async () => {
+  const { streams, server } = pairedServer()
+  useAppStore.setState({
     openFiles: [openFile('hidden.txt', true), openFile('clean.txt', false)],
     editorDrafts: { [idOf('hidden.txt')]: 'typed' }
   })
@@ -126,4 +154,35 @@ it('gives a restored file with unsaved text its tab on the server when no layout
   ])
   expect(editorDrafts[idOf('hidden.txt')]).toBe('typed')
   expect(server.sent.map((command) => command.type)).toEqual(['openEditorTab'])
+})
+
+it('keeps a recovered text when the server stream is replaced while its file is made', async () => {
+  const { streams, server } = pairedServer()
+  const made: (() => void)[] = []
+  fakes.makeFile = () => new Promise<void>((resolve) => made.push(resolve))
+  registerSessionWriteFlush(async () => {})
+  useAppStore.setState({
+    startupWorktreeRefreshCompleted: true,
+    strandedEditorDrafts: {
+      [WS]: [{ ...record('a.txt'), dirtyDraftContent: 'typed', runtimeEnvironmentId: SERVER }]
+    }
+  })
+  stop = installServerLayoutFrames(useAppStore)
+  recoverStrandedEditorDrafts()
+  server.connect(streams.openTo(SERVER))
+  await vi.waitFor(() => expect(made).toHaveLength(1))
+
+  useAppStore.setState({ runtimeEnvironments: [runtimeEnvironment(SERVER, 'r1', 2)] })
+  await settle()
+  made[0]()
+  await settle()
+  server.connect(streams.openTo(SERVER))
+  await vi.waitFor(() => expect(made).toHaveLength(2))
+  made[1]()
+  await settle()
+  await settle()
+
+  const { openFiles, editorDrafts, unifiedTabsByWorktree } = useAppStore.getState()
+  const recovered = openFiles.find((file) => editorDrafts[file.id] === 'typed')
+  expect(unifiedTabsByWorktree[WS]?.map((tab) => tab.entityId)).toContain(recovered?.id)
 })
