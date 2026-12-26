@@ -46,8 +46,8 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
     'case block',
     'linux',
-    ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', '*) e ;;', 'esac', '(f)', 'g'],
-    'case $x in a|b) y=$(c); (d); ;; *) e ;; esac; (f); g'
+    ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
+    "case $x in a|b) y=$(c); (d); ;; ')') h; ;; *) e ;; esac; (f); g"
   ],
   [
     'array',
@@ -56,16 +56,28 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'a=( "one)" $(two) ); b=(c d); ls'
   ],
   [
+    'array with parentheses that are not its own',
+    'linux',
+    ['a=(', '${v//)/}', '${v//(/}', '$(', 'one', 'two', ')', ')', 'ls'],
+    'a=( ${v//)/} ${v//(/} $( one; two; ) ); ls'
+  ],
+  [
     'function with its brace on the next line',
     'linux',
     ['hi()', '{', 'echo hi', '}', 'hi'],
     'hi() { echo hi; }; hi'
   ],
   [
+    'function with a subshell body',
+    'linux',
+    ['hi()', '(', 'echo hi', ')', 'hi'],
+    'hi() ( echo hi; ); hi'
+  ],
+  [
     'words that only look like syntax',
     'linux',
-    ['echo then', 'echo {', 'ls'],
-    'echo then; echo {; ls'
+    ['echo then', 'echo {', 'echo then case x in', 'ls'],
+    'echo then; echo {; echo then case x in; ls'
   ]
 ])('joins a saved script: %s', (_name, hostPlatform, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
