@@ -144,7 +144,7 @@ describe('orchestration mutation recovery', () => {
   })
 
   it('does not call a start that never left Orca possibly applied, and keeps its safe rerun', () => {
-    const recover = (startSent?: boolean) =>
+    const recover = (startSent?: boolean, flags?: ReadonlyMap<string, string>) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a recoverable code always comes back as a RuntimeClientError.
       orchestrationMutationRecoveryError(
         new RuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
@@ -152,10 +152,14 @@ describe('orchestration mutation recovery', () => {
           originalCommand: ['orca', 'orchestration', 'worker-start', '--on', 'studio'],
           server: 'studio',
           ...(startSent === undefined ? {} : { startSent })
-        })
+        }),
+        { flags }
       ) as RuntimeClientError
 
     expect(recover().message).toContain('may already have taken effect')
+    // An earlier try under the same request ID may have been sent.
+    const retry = recover(false, new Map([['retry-request', 'request_1']]))
+    expect(retry.message).toContain('may already have taken effect')
     const unsent = recover(false)
     expect(unsent.message).not.toContain('may already have taken effect')
     expect(unsent.message).toContain('--retry-request request_1')

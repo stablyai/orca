@@ -129,7 +129,7 @@ export function startedNoWorker(error: unknown, server: string): unknown {
   return said instanceof OrchestrationError
     ? new OrchestrationError(
         said.code,
-        `Nothing was sent to ${server}, so this command started no worker. ${said.message}`,
+        `This command sent nothing to ${server}, so it started no worker. ${said.message}`,
         { ...errorData(said), startSent: false }
       )
     : error

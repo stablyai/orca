@@ -49,6 +49,7 @@ import {
   failedStartOutcome,
   inServerTerms,
   serverNeverAnswered,
+  startedNoWorker,
   StartedOnServer
 } from './remote-owned-answers'
 
@@ -227,7 +228,10 @@ export async function startRemoteOwnedWorker(
       nothingSent,
       sendAttempt
     )
-    throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
+    const said = inServerTerms(error, { server: server.name, forward })
+    throw nothingSent && failedBeforeSending(error)
+      ? startedNoWorker(said, server.name)
+      : nameRefusingComputer(said, server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
   if (started.success) {

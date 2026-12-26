@@ -37,8 +37,8 @@ export function orchestrationMutationRecoveryError(
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
-  // The start never left the Orca this command reached, whose message already says so.
-  const startUnsent = data?.startSent === false
+  // The message already says so; a retry's earlier try may still have been sent.
+  const startUnsent = data?.startSent === false && !flags?.has('retry-request')
   const notSent = unsent || startUnsent
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)

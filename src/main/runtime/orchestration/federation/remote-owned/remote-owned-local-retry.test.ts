@@ -23,7 +23,7 @@ import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
-import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 
@@ -369,21 +369,21 @@ it('says no worker started only while no send of that start may have reached the
   await withPairedServer(async ({ home }) => {
     const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
     const answer = call.getMockImplementation()!
-    let failsAt: { method: string; stage: 'connect' | 'runtime' }
+    let failures: { method: string; stage: 'connect' | 'runtime'; code?: string }[] = []
     call.mockImplementation(async (...args) => {
-      if (args[1] === failsAt.method) {
-        throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
-          pairingStage: failsAt.stage
-        })
+      if (args[1] === failures[0]?.method) {
+        const { code = 'remote_runtime_unavailable', stage } = failures.shift()!
+        throw new RemoteRuntimeClientError(code, 'Could not connect.', { pairingStage: stage })
       }
       return answer(...args)
     })
     const dispatcher = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
+    const startMethod = 'orchestration.workerStart'
     const start = (requestId: string) =>
       dispatcher.dispatch({
         id: 'start',
         authToken: 'fixture',
-        method: 'orchestration.workerStart',
+        method: startMethod,
         params: {
           from: 'term_coord',
           on: 'server',
@@ -398,22 +398,25 @@ it('says no worker started only while no send of that start may have reached the
       ok: false,
       error: {
         code: 'remote_runtime_unavailable',
-        message:
-          'Nothing was sent to server, so this command started no worker. Could not connect.',
+        message: 'This command sent nothing to server, so it started no worker. Could not connect.',
         data: { startSent: false }
       }
     }
 
-    failsAt = { method: 'status.get', stage: 'connect' }
+    failures = [{ method: 'status.get', stage: 'connect' }]
     expect(await start('req_check_failed')).toMatchObject(noWorker)
 
-    failsAt = { method: 'orchestration.workerStart', stage: 'connect' }
+    failures = [{ method: startMethod, stage: 'connect' }]
     expect(await start('req_unsent')).toMatchObject(noWorker)
 
     // Sent, then its connection dropped: neither it nor its offline retry may claim no worker.
-    failsAt = { method: 'orchestration.workerStart', stage: 'runtime' }
+    failures = [
+      { method: startMethod, stage: 'runtime' },
+      // Refused before the server reads the resend, which ends the resending.
+      { method: startMethod, stage: 'runtime', code: 'unauthorized' }
+    ]
     const lost = await start('req_lost')
-    failsAt = { method: 'orchestration.workerStart', stage: 'connect' }
+    failures = [{ method: startMethod, stage: 'connect' }]
     for (const maybeSent of [lost, await start('req_lost')]) {
       expect(maybeSent).toMatchObject({ ok: false, error: { message: 'Could not connect.' } })
       expect(maybeSent).not.toHaveProperty('error.data.startSent')
