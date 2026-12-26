@@ -4,8 +4,6 @@ import type {
   BrowserPageAnnotation
 } from '../element-grab/browser-grab-types'
 import { formatBrowserAnnotationsAsMarkdown } from './browser-annotation-output'
-import { isValidBrowserAnnotationViewportBridgeMarkers } from './browser-annotation-viewport-bridge'
-import { formatGrabPayloadsForClipboard } from './browser-element-clipboard'
 import { browserPageAnnotationSchema } from './browser-page-annotation-schema'
 
 function makePayload(
@@ -67,20 +65,6 @@ function makePayload(
 }
 
 describe('multi-element browser annotations and clipboard format', () => {
-  it('formats numbered peer elements for clipboard copy/cut and chat paste', () => {
-    const first = makePayload('button', 'button.primary', 'Start trial')
-    const second = makePayload('h1', 'section.hero > h1', 'Simple pricing')
-    const formatted = formatGrabPayloadsForClipboard([first, second])
-
-    expect(formatted).toContain(
-      'Attached browser context (2 elements) from https://example.com/pricing'
-    )
-    expect(formatted).toContain('[1] <button> "Start trial"')
-    expect(formatted).toContain('- Selector: button.primary')
-    expect(formatted).toContain('[2] <h1> "Simple pricing"')
-    expect(formatted).toContain('- Selector: section.hero > h1')
-  })
-
   it('redacts metadata on additionalPayloads and renders multi-target markdown with equal fidelity', () => {
     const primary = makePayload(
       'button',
@@ -116,37 +100,5 @@ describe('multi-element browser annotations and clipboard format', () => {
     expect(markdown).toContain('**[2]**')
     expect(markdown).toContain('`button.secondary`')
     expect(markdown).toContain('**Feedback:** Swap the order of [1] and [2]')
-  })
-
-  it('validates selection and multi-target viewport bridge markers', () => {
-    const rect = { x: 10, y: 20, width: 100, height: 30 }
-    expect(
-      isValidBrowserAnnotationViewportBridgeMarkers([
-        {
-          id: 'sel-1',
-          index: 0,
-          label: '1',
-          kind: 'selection',
-          isFixed: false,
-          rectPage: rect,
-          rectViewport: rect
-        },
-        {
-          id: 'ann-1:0',
-          index: 0,
-          label: '1.1',
-          kind: 'annotation',
-          isFixed: false,
-          rectPage: rect,
-          rectViewport: rect
-        }
-      ])
-    ).toBe(true)
-
-    expect(
-      isValidBrowserAnnotationViewportBridgeMarkers([
-        { id: 'bad', index: 0, kind: 'unknown', isFixed: false, rectPage: rect, rectViewport: rect }
-      ])
-    ).toBe(false)
   })
 })

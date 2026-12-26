@@ -1,4 +1,17 @@
-import { getProcessOutputFields } from '../../process-observation/process-output-field-scanner'
+import {
+  getProcessOutputFields,
+  iterateProcessOutputLines
+} from '../../process-observation/process-output-field-scanner'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
+import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
+import { parseGitRemoteFetchUrls } from './git-remote-url-index'
+import {
+  normalizeGitRemoteUrl,
+  splitGitRemoteKey,
+  type GitRemoteKeyParts
+} from './git-remote-identity'
+import { getPublicForgeProviderForHost } from './public-forge-host'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type ForkSyncMode = 'ask' | 'safe-auto' | 'off'
 
@@ -23,17 +36,25 @@ export type GitForkSyncResult = {
 export type GitForkSyncExpectedUpstream = {
   owner: string
   repo: string
+  /** Absent means github.com. An upstream with this owner/repo on origin's server also matches. */
+  host?: string
 }
 
 export type GitForkSyncRunner = (args: string[]) => Promise<{ stdout: string; stderr?: string }>
 
+type ForkSyncMatchOptions = {
+  resolveForkParent?: (originPath: string) => Promise<GitForkSyncExpectedUpstream | null>
+  /** Expands the SSH config alias a remote URL connects through; null when it names no alias. */
+  resolveSshHost?: (remoteUrl: string) => Promise<string | null>
+}
+
+type ForkRemote = GitRemoteKeyParts & { url: string }
+
 const DEFAULT_ORIGIN_REMOTE = 'origin'
 const DEFAULT_UPSTREAM_REMOTE = 'upstream'
 const DEFAULT_BRANCH_FALLBACKS = ['main', 'master']
-const GITHUB_HOSTS = new Set(['github.com', 'ssh.github.com'])
-
 function parseRemoteHeadBranch(stdout: string): string | null {
-  for (const line of iterateGitOutputLines(stdout)) {
+  for (const line of iterateProcessOutputLines(stdout)) {
     const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
     if (match?.[1]) {
       return match[1]
@@ -47,67 +68,6 @@ function parseAheadBehind(stdout: string): { ahead: number; behind: number } {
   return {
     ahead: Number.parseInt(aheadRaw ?? '0', 10) || 0,
     behind: Number.parseInt(behindRaw ?? '0', 10) || 0
-  }
-}
-
-function* iterateGitOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
-function cleanGitHubRemotePath(path: string): string | null {
-  const normalized = path
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '')
-    .replace(/\.git$/i, '')
-  const parts = normalized.split('/').filter(Boolean)
-  if (parts.length !== 2) {
-    return null
-  }
-  return parts.join('/').toLowerCase()
-}
-
-function parseGitHubRemotePath(remoteUrl: string): string | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
-  const shorthand = trimmed.match(/^github:([^/].+)$/i)
-  if (shorthand) {
-    return cleanGitHubRemotePath(shorthand[1])
-  }
-
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+)$/)
-    if (scpLike && GITHUB_HOSTS.has(scpLike[1].toLowerCase())) {
-      return cleanGitHubRemotePath(scpLike[2])
-    }
-  }
-
-  try {
-    const url = new URL(trimmed)
-    if (
-      !['git:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase()) ||
-      !GITHUB_HOSTS.has(url.hostname.toLowerCase())
-    ) {
-      return null
-    }
-    return cleanGitHubRemotePath(url.pathname)
-  } catch {
-    return null
   }
 }
 
@@ -129,27 +89,37 @@ export function validateGitForkSyncExpectedUpstream(
     }
     return null
   }
-  if (!value || typeof value !== 'object') {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid expected upstream.')
   }
-  const candidate = value as { owner?: unknown; repo?: unknown }
-  const owner = typeof candidate.owner === 'string' ? candidate.owner.trim() : ''
-  const repo = typeof candidate.repo === 'string' ? candidate.repo.trim() : ''
+  const owner = typeof value.owner === 'string' ? value.owner.trim() : ''
+  const repo = typeof value.repo === 'string' ? value.repo.trim() : ''
+  const host = typeof value.host === 'string' ? value.host.trim() : ''
   if (!owner || !repo) {
     throw new Error('Invalid expected upstream.')
   }
-  return { owner, repo }
+  return host ? { owner, repo, host } : { owner, repo }
 }
 
-async function readGitHubRemotePath(
-  runGit: GitForkSyncRunner,
-  remote: string
-): Promise<string | null> {
-  try {
-    return parseGitHubRemotePath((await runGit(['remote', 'get-url', remote])).stdout)
-  } catch {
+function forkRemoteKey(key: string | null): GitRemoteKeyParts | null {
+  // The shared normalizer keeps an uppercase `.GIT`, which git hosts accept like `.git`.
+  return splitGitRemoteKey(key?.replace(/\.git$/i, ''), normalizeGitHubRemoteHost)
+}
+
+function expectedForkRemoteKey({
+  owner,
+  repo,
+  host
+}: GitForkSyncExpectedUpstream): GitRemoteKeyParts | null {
+  return forkRemoteKey(`${host?.trim() || 'github.com'}/${owner.trim()}/${repo.trim()}`)
+}
+
+function parseForkRemote(url: string | undefined): ForkRemote | null {
+  if (!url) {
     return null
   }
+  const key = forkRemoteKey(normalizeGitRemoteUrl(url))
+  return key ? { ...key, url } : null
 }
 
 async function fetchRemoteBranch(
@@ -158,13 +128,17 @@ async function fetchRemoteBranch(
   branchName: string
 ): Promise<boolean> {
   try {
-    await runGit([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      remote,
-      `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
-    ])
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--prune',
+        '--end-of-options',
+        remote,
+        `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
+      ],
+      runGit
+    )
     return true
   } catch {
     return false
@@ -184,7 +158,7 @@ async function resolveRemoteDefaultBranch(
   remote: string
 ): Promise<string | null> {
   try {
-    const { stdout } = await runGit(['ls-remote', '--symref', remote, 'HEAD'])
+    const { stdout } = await runGit(['ls-remote', '--symref', '--end-of-options', remote, 'HEAD'])
     const branchName = parseRemoteHeadBranch(stdout)
     if (branchName) {
       return branchName
@@ -204,17 +178,63 @@ async function resolveRemoteDefaultBranch(
   return null
 }
 
-async function isAncestor(
-  runGit: GitForkSyncRunner,
-  ancestorOid: string,
-  descendantOid: string
+/**
+ * The saved host is advisory when origin and upstream share a server: a stale or missing host
+ * falls back to origin's host, so a repo that moved servers still matches by owner/repo.
+ */
+async function isExpectedForkUpstream(
+  remoteUrls: ReadonlyMap<string, string>,
+  remotes: { originRemote: string; upstreamRemote: string },
+  saved: GitForkSyncExpectedUpstream,
+  { resolveForkParent, resolveSshHost }: ForkSyncMatchOptions
 ): Promise<boolean> {
-  try {
-    await runGit(['merge-base', '--is-ancestor', ancestorOid, descendantOid])
-    return true
-  } catch {
+  const expected = expectedForkRemoteKey(saved)
+  const upstream = parseForkRemote(remoteUrls.get(remotes.upstreamRemote))
+  if (!expected || !upstream) {
     return false
   }
+  // Saved hosts are resolved, so an SSH config alias is compared by the HostName it expands to.
+  const effectiveHost = async (remote: ForkRemote): Promise<string> => {
+    const resolved = await resolveSshHost?.(remote.url)
+    return resolved ? normalizeGitHubRemoteHost(resolved) : remote.host
+  }
+  let upstreamHost: Promise<string> | undefined
+  const upstreamMatches = async (target: GitRemoteKeyParts): Promise<boolean> => {
+    if (upstream.tail !== target.tail) {
+      return false
+    }
+    if (upstream.host === target.host) {
+      return true
+    }
+    upstreamHost ??= effectiveHost(upstream)
+    return (await upstreamHost) === target.host
+  }
+  if (await upstreamMatches(expected)) {
+    return true
+  }
+  const origin = parseForkRemote(remoteUrls.get(remotes.originRemote))
+  if (!origin) {
+    return false
+  }
+  // Hostless saves predate Enterprise host tracking, and a saved host goes stale when a repo
+  // migrates servers; a fork's parent lives on origin's server either way.
+  if (upstream.tail === expected.tail) {
+    const originHost = await effectiveHost(origin)
+    const forge = getPublicForgeProviderForHost(originHost)
+    if (
+      (!forge || forge === 'github') &&
+      (await upstreamMatches({ ...expected, host: originHost }))
+    ) {
+      return true
+    }
+  }
+  // A fork linked as its own project saves itself as repo.upstream; verify the real GitHub parent.
+  if (!resolveForkParent || origin.tail !== expected.tail) {
+    return false
+  }
+  const parentUpstream = await resolveForkParent(expected.tail)
+  const parent = parentUpstream && expectedForkRemoteKey(parentUpstream)
+  return !!parent && (await upstreamMatches(parent))
 }
 
 export async function syncForkDefaultBranch(
@@ -223,40 +243,38 @@ export async function syncForkDefaultBranch(
     originRemote?: string
     upstreamRemote?: string
     expectedUpstream?: GitForkSyncExpectedUpstream | null
-    resolveForkParent?: (originPath: string) => Promise<GitForkSyncExpectedUpstream | null>
-  } = {}
+  } & ForkSyncMatchOptions = {}
 ): Promise<GitForkSyncResult> {
   const originRemote = options.originRemote ?? DEFAULT_ORIGIN_REMOTE
   const upstreamRemote = options.upstreamRemote ?? DEFAULT_UPSTREAM_REMOTE
   const expectedUpstream = validateGitForkSyncExpectedUpstream(options.expectedUpstream)
   const baseResult = { originRemote, upstreamRemote, ahead: 0, behind: 0 }
-  const { stdout: remoteStdout } = await runGit(['remote'])
-  const remotes = new Set(Array.from(iterateGitOutputLines(remoteStdout), (line) => line.trim()))
+  const { stdout: remoteStdout } = await runGit(['remote', '-v'])
+  const remoteUrls = parseGitRemoteFetchUrls(remoteStdout)
+  const remotes = new Set<string>(remoteUrls.keys())
+  for (const line of iterateProcessOutputLines(remoteStdout)) {
+    const tabIndex = line.indexOf('\t')
+    const name = (tabIndex > 0 ? line.slice(0, tabIndex) : line).trim()
+    if (name) {
+      remotes.add(name)
+    }
+  }
   if (!remotes.has(originRemote)) {
     return { ...baseResult, status: 'blocked', reason: 'missing-origin' }
   }
   if (!remotes.has(upstreamRemote)) {
     return { ...baseResult, status: 'blocked', reason: 'missing-upstream' }
   }
-  if (expectedUpstream) {
-    const expectedPath = `${expectedUpstream.owner}/${expectedUpstream.repo}`.toLowerCase()
-    const upstreamPath = await readGitHubRemotePath(runGit, upstreamRemote)
-    if (upstreamPath !== expectedPath) {
-      // A fork linked as its own project saves itself as repo.upstream; verify the real GitHub parent.
-      const parent =
-        upstreamPath !== null &&
-        options.resolveForkParent &&
-        (await readGitHubRemotePath(runGit, originRemote)) === expectedPath
-          ? await options.resolveForkParent(expectedPath)
-          : null
-      const parentOwner = parent?.owner.trim()
-      const parentRepo = parent?.repo.trim()
-      const parentPath =
-        parentOwner && parentRepo ? `${parentOwner}/${parentRepo}`.toLowerCase() : null
-      if (!parentPath || parentPath !== upstreamPath) {
-        return { ...baseResult, status: 'blocked', reason: 'upstream-mismatch' }
-      }
-    }
+  if (
+    expectedUpstream &&
+    !(await isExpectedForkUpstream(
+      remoteUrls,
+      { originRemote, upstreamRemote },
+      expectedUpstream,
+      options
+    ))
+  ) {
+    return { ...baseResult, status: 'blocked', reason: 'upstream-mismatch' }
   }
 
   const branchName = await resolveRemoteDefaultBranch(runGit, upstreamRemote)
@@ -293,14 +311,20 @@ export async function syncForkDefaultBranch(
             .stdout
         )
 
-  if (counts.ahead > 0 || !(await isAncestor(runGit, originOid, upstreamOid))) {
+  // For valid commits, rev-list --left-right --count reports ahead === 0 iff originOid is an ancestor of upstreamOid.
+  if (counts.ahead > 0) {
     return { ...resultWithBranch, ...counts, status: 'blocked', reason: 'diverged' }
   }
   if (counts.behind === 0) {
     return { ...resultWithBranch, ...counts, status: 'up-to-date' }
   }
 
-  await runGit(['push', originRemote, `${upstreamOid}:refs/heads/${branchName}`])
+  await runGit([
+    'push',
+    '--end-of-options',
+    originRemote,
+    `${upstreamOid}:refs/heads/${branchName}`
+  ])
   await fetchRemoteBranch(runGit, originRemote, branchName)
   return { ...resultWithBranch, ...counts, status: 'synced' }
 }

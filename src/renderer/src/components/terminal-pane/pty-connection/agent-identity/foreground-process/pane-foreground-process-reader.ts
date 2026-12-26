@@ -24,6 +24,7 @@ export function createPaneForegroundProcessReader(deps: {
 
   return async (ptyId: string, requiresConfirmation: boolean) => {
     let processName: string | null = null
+    let observedForegroundProcess: string | null = null
     let remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null = null
     const expectedIncarnationId = deps.getExpectedIncarnationId?.() ?? null
     const options = expectedIncarnationId ? { expectedIncarnationId } : undefined
@@ -48,6 +49,7 @@ export function createPaneForegroundProcessReader(deps: {
         remoteEvidenceVerdict = 'unverifiable'
       } else if (typeof inspection === 'string' || inspection === null) {
         processName = inspection
+        observedForegroundProcess = inspection
         remoteEvidenceVerdict = remote ? 'unverifiable' : null
       } else if (remote) {
         const admitted = admitRemoteForegroundEvidence(inspection.foregroundProcessEvidence, {
@@ -68,9 +70,11 @@ export function createPaneForegroundProcessReader(deps: {
         remoteEvidenceVerdict = admitted?.verdict ?? 'unverifiable'
         if (admitted?.verdict === 'live') {
           processName = admitted.processName
+          observedForegroundProcess = admitted.processName ?? inspection.foregroundProcess ?? null
         }
       } else {
         processName = inspection.foregroundProcess
+        observedForegroundProcess = inspection.foregroundProcess
       }
     } catch {
       // Missing legacy/injected-provider answers remain unverifiable remote verdicts.
@@ -78,6 +82,7 @@ export function createPaneForegroundProcessReader(deps: {
     }
     return {
       processName,
+      observedForegroundProcess,
       remoteEvidenceVerdict,
       expectedIncarnationId,
       remote

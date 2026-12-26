@@ -5,6 +5,7 @@ import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
 } from '../../../shared/github/projects/project-gh-auth-commands'
+import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type GhGraphqlError = {
   type?: string
@@ -46,6 +47,17 @@ const optionalSchemaMembers: Record<OptionalProjectItemField, readonly string[]>
   ]
 }
 
+export function isMissingSchemaMemberError(error: GhGraphqlError): boolean {
+  const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
+  return (
+    ['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) ||
+    (code === '' &&
+      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
+        error.message ?? ''
+      ))
+  )
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -55,19 +67,10 @@ export function unsupportedItemFieldsFromErrors(
     unsupported.add('parent')
   }
   for (const error of errors) {
-    const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
-    const message = error.message ?? ''
-    const missing =
-      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
-        message
-      )
-    if (
-      !['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) &&
-      !(code === '' && missing)
-    ) {
+    if (!isMissingSchemaMemberError(error)) {
       continue
     }
-    const messageNames = message.toLowerCase().split(/[^a-z0-9_]+/)
+    const messageNames = (error.message ?? '').toLowerCase().split(/[^a-z0-9_]+/)
     for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
       if (
         optionalSchemaMembers[field].some(
@@ -176,7 +179,7 @@ export function classifyProjectError(
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l.length > 0) ?? ''
-  const safe = firstLine.length > 200 ? `${firstLine.slice(0, 200)}…` : firstLine
+  const safe = ellipsizeCodeUnits(firstLine, 200)
   return {
     type: 'unknown',
     message: safe ? `GitHub request failed: ${safe}` : 'GitHub request failed.',

@@ -1,9 +1,10 @@
-import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ClientSessionTabSelection,
-  ClientSessionTabTopology
+import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import {
+  emptyClientSessionTabSelection,
+  type ClientSessionTabSelection,
+  type ClientSessionTabTopology
 } from './client-session-tab-selection-projection'
 
 export type StoredClientSessionTabSelection = {
@@ -17,6 +18,31 @@ export type StoredClientSessionTabSelection = {
 
 function topLevelTabId(tab: RuntimeMobileSessionClientTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
+}
+
+/** A client's state in a workspace before it picks a tab: it follows the host's selection. */
+export function unpickedClientSessionTabState(): StoredClientSessionTabSelection {
+  return {
+    selection: emptyClientSessionTabSelection(),
+    revision: 0,
+    shouldPersist: false,
+    closedTabIds: new Set<string>()
+  }
+}
+
+/** The closed tabs still hidden once `tabId` (and its top-level tab) opens again. */
+export function reopenedClientSessionTabIds(
+  snapshot: RuntimeMobileSessionTabsResult,
+  previous: ReadonlySet<string>,
+  tabId: string
+): Set<string> {
+  const tab = snapshot.tabs.find((candidate) => candidate.id === tabId)
+  const closedTabIds = new Set(previous)
+  closedTabIds.delete(tabId)
+  if (tab) {
+    closedTabIds.delete(topLevelTabId(tab))
+  }
+  return closedTabIds
 }
 
 export function projectWithoutClosedClientSessionTabs(
@@ -146,10 +172,14 @@ export function forgetClosedClientSessionTabsByWorktree(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
   index: ClosedClientWorktreeIndex,
   worktreeId: string,
-  tabIds: readonly string[]
+  tabIds: readonly string[],
+  sees: (clientNavigationId: string) => boolean = () => true
 ): boolean {
   let persistedSelectionChanged = false
   for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    if (!sees(clientNavigationId)) {
+      continue
+    }
     const state = statesByWorktree.get(worktreeId)
     if (!state) {
       continue
@@ -174,18 +204,22 @@ export function forgetClosedClientSessionTabsByWorktree(
   }
   return persistedSelectionChanged
 }
-
+/** Unhides `tabId` across matching clients of a workspace's list when the host republishes it. */
 export function reopenClosedTabForAllClients(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
   index: ClosedClientWorktreeIndex,
   worktreeId: string,
-  tabId: string
+  tabId: string,
+  sees: (clientNavigationId: string) => boolean = () => true
 ): void {
   const byClient = index.byIdentity.get(worktreeIdentityKey(worktreeId))
   if (!byClient) {
     return
   }
   for (const [clientNavigationId, keys] of byClient) {
+    if (!sees(clientNavigationId)) {
+      continue
+    }
     const statesByWorktree = statesByClient.get(clientNavigationId)
     if (!statesByWorktree) {
       clearClosedClientIndexForClient(index, clientNavigationId)
@@ -211,10 +245,12 @@ export function reopenClosedTabForAllClients(
   }
 }
 
+/** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
 export function reopenManyClosedTabsForAllClients(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
   index: ClosedClientWorktreeIndex,
-  tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>
+  tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
+  sees: (worktreeId: string, clientNavigationId: string) => boolean = () => true
 ): void {
   if (tabIdsByWorktree.size === 0 || index.byIdentity.size === 0) {
     return
@@ -246,6 +282,9 @@ export function reopenManyClosedTabsForAllClients(
         continue
       }
       for (const key of keys) {
+        if (!sees(key, clientNavigationId)) {
+          continue
+        }
         const state = statesByWorktree.get(key)
         if (!state || state.closedTabIds.size === 0) {
           syncClosedClientWorktreeIndex(index, clientNavigationId, key, false)

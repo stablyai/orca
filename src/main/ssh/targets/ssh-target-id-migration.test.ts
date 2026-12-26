@@ -1,11 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  migrateUiHostScopeSshTargetId,
-  migrateWorkspaceSessionSshTargetId
-} from './ssh-target-id-migration'
+import { migrateWorkspaceSessionSshTargetId } from './ssh-target-id-migration'
 
 const OLD_ID = 'ssh-1783337351840-ohabf0'
 const NEW_ID = 'ssh-1783400000000-fresh1'
@@ -71,32 +67,5 @@ describe('migrateWorkspaceSessionSshTargetId', () => {
       tab1: `ssh:${NEW_ID}@@pty-3`,
       tab3: `ssh:other-target@@pty-1`
     })
-  })
-})
-
-describe('migrateUiHostScopeSshTargetId', () => {
-  const makeUi = (overrides: Partial<PersistedUIState>): PersistedUIState =>
-    ({ ...overrides }) as PersistedUIState
-
-  it('re-points scope, visible hosts, host order, and manual repo order', () => {
-    const ui = makeUi({
-      workspaceHostScope: `ssh:${OLD_ID}`,
-      visibleWorkspaceHostIds: ['local', `ssh:${OLD_ID}`, `ssh:${NEW_ID}`],
-      workspaceHostOrder: [`ssh:${OLD_ID}`, 'local'],
-      manualRepoOrder: [
-        { hostId: `ssh:${OLD_ID}`, repoId: 'remote-repo' },
-        { hostId: `ssh:${NEW_ID}`, repoId: 'remote-repo' },
-        { hostId: 'local', repoId: 'local-repo' }
-      ]
-    })
-
-    expect(migrateUiHostScopeSshTargetId(ui, OLD_ID, NEW_ID)).toBe(true)
-    expect(ui.workspaceHostScope).toBe(`ssh:${NEW_ID}`)
-    expect(ui.visibleWorkspaceHostIds).toEqual(['local', `ssh:${NEW_ID}`])
-    expect(ui.workspaceHostOrder).toEqual([`ssh:${NEW_ID}`, 'local'])
-    expect(ui.manualRepoOrder).toEqual([
-      { hostId: `ssh:${NEW_ID}`, repoId: 'remote-repo' },
-      { hostId: 'local', repoId: 'local-repo' }
-    ])
   })
 })

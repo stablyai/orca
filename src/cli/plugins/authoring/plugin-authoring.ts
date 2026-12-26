@@ -19,7 +19,9 @@ import { checkPluginPanels, formatPluginPanelCheck } from './plugin-panel-check'
 import { checkPluginEditors, formatPluginEditorCheck } from './plugin-editor-check'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { PLUGIN_INVALID_CODE } from '../../../shared/plugins/approval/plugin-cli-approval'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { formatPluginGrantLines } from '../plugin-grant-lines'
+import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function optionalString(flags: Map<string, string | boolean>, name: string): string | undefined {
   const value = flags.get(name)
@@ -60,10 +62,7 @@ async function readTarget<T extends PluginValidationReport>(
   try {
     return await read(path)
   } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RuntimeClientError('invalid_argument', errorMessage(error))
   }
 }
 
@@ -115,7 +114,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
           ? [`  ${created.typeFiles.join(', ')} (generated typings, ignored by Git)`]
           : []),
         ...formatGrants(report),
-        'Next: orca plugin dev load <dir>'
+        `Next: ${resolveInvokedCliCommand()} plugin dev load <dir>`
       ].join('\n')
     )
   },
@@ -127,7 +126,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
     } catch (error) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `cannot write typings into ${dir}: ${error instanceof Error ? error.message : String(error)}`
+        `cannot write typings into ${dir}: ${errorMessage(error)}`
       )
     }
     printPluginResult(
@@ -143,10 +142,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
   'plugin test': async (ctx) => {
     const dir = resolveLocalPluginPath(ctx, optionalString(ctx.flags, 'dir') ?? '.', 'test')
     const files = await findPluginTestFiles(dir).catch((error: unknown) => {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `cannot read ${dir}: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new RuntimeClientError('invalid_argument', `cannot read ${dir}: ${errorMessage(error)}`)
     })
     if (files.length === 0) {
       throw new RuntimeClientError('invalid_argument', `No *.test.ts(x) files under ${dir}.`, {
@@ -243,7 +239,11 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
       // Why not plugin_invalid: the files are valid; HEAD or the repository is what is missing.
       throw new RuntimeClientError('invalid_argument', result.note ?? 'no catalog release entry', {
         ...result,
-        nextSteps: ['Commit the plugin in a Git repository, then run this again.']
+        nextSteps: [
+          result.gitError
+            ? 'Make sure Git can run here and read the repository, then run this again.'
+            : 'Commit the plugin in a Git repository, then run this again.'
+        ]
       })
     }
     printPluginResult(ctx, result, formatPluginReleaseEntry(result))

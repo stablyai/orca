@@ -5,6 +5,7 @@ import { formatMegabytes, TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-l
 import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../shared/errors/error-message'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   allDrives,
@@ -38,7 +39,7 @@ export async function searchDrive(
   api: GoogleApi,
   args: { query?: string; in?: string; pageToken?: string; limit?: number }
 ): Promise<DriveListView> {
-  const folder = args.in ? await resolveFolder(api, args.in) : undefined
+  const folder = args.in ? await resolveFolder(api, args.in, 'search') : undefined
   const words = args.query?.trim()
   const terms = [
     ...(words
@@ -60,10 +61,10 @@ export async function searchDrive(
   if (args.pageToken) {
     url.searchParams.set('pageToken', args.pageToken)
   }
-  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema))
+  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema), folder?.headers)
   return {
     account: api.email,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {}),
     files: list.files.map(summarize),
     ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})
@@ -210,9 +211,9 @@ export async function shareDrive(
         parseGoogleJson(z.object({ id: z.string() }))
       )
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       throw new GoogleToolError(
-        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}not with ${email}: ${reason}`
+        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}stopped at ${email}: ${reason}`
       )
     }
     shared.push(email)

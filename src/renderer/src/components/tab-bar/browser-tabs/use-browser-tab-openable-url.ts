@@ -1,9 +1,10 @@
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
 import { getBrowserPagesForWorkspace } from '../../browser-pane/assemble-chrome/browser-pane-page-selection'
-import { getLiveBrowserUrl } from '../../browser-pane/describe-page/live-browser-url-registry'
+import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   getOpenableExternalUrl,
   getRemoteRoutedOpenableExternalUrl,
@@ -23,17 +24,23 @@ export function useOpenableBrowserTabUrl(tab: BrowserWorkspace): {
   sshPortForwards: readonly PortForwardEntry[]
 } {
   // A server-hosted page browses through that server, whose loopback this desktop cannot reach.
-  const serverHosted = useAppStore((s) => {
-    const pages = getBrowserPagesForWorkspace(s.browserPagesByWorkspace, tab.id)
-    const page = pages.find((candidate) => candidate.id === tab.activePageId) ?? pages[0]
-    return Boolean(
-      page &&
-      getBrowserPageRuntimeEnvironmentId(
-        page,
-        runtimeEnvironmentIdOrLocalUnlessTwin(s, tab.worktreeId)
+  const serverHosted = useAppStoreFields(
+    [...workspaceOwnerKeys, 'browserPagesByWorkspace'],
+    (s) => {
+      if (tab.clientHost?.desktopOnly) {
+        return false
+      }
+      const pages = getBrowserPagesForWorkspace(s.browserPagesByWorkspace, tab.id)
+      const page = pages.find((candidate) => candidate.id === tab.activePageId) ?? pages[0]
+      return Boolean(
+        page &&
+        getBrowserPageRuntimeEnvironmentId(
+          page,
+          runtimeEnvironmentIdOrLocalUnlessTwin(s, tab.worktreeId)
+        )
       )
-    )
-  })
+    }
+  )
   const sshRouted = useSshWorkspaceBrowsesThroughHost(tab.worktreeId) && !serverHosted
   const sshPortForwards = useSshRoutedPagePortForwards(tab.worktreeId, sshRouted)
   const liveUrl = getLiveBrowserUrl(tab.id) ?? tab.url

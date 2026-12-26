@@ -113,7 +113,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'terminal read',
       'terminal send',
       'terminal wait',
-      'terminal stop',
       'terminal rename',
       'terminal set-pane-title',
       'terminal create',
@@ -154,8 +153,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'orchestration ask',
       'orchestration dispatch-show',
       'orchestration brief',
-      'orchestration coordinator-start',
-      'orchestration coordinator-stop',
       'orchestration request-show',
       'orchestration gate-create',
       'orchestration gate-resolve',
@@ -172,13 +169,20 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'emulator devices',
       'emulator attach',
       'emulator tap',
+      'emulator wait',
       'emulator type',
+      'emulator key',
       'emulator gesture',
       'emulator button',
       'emulator rotate',
+      'emulator shake',
+      'emulator open-url',
+      'emulator screenshot',
       'emulator exec',
       'emulator kill',
       'emulator shutdown',
+      'emulator tabs',
+      'emulator close-tab',
       'emulator install',
       'emulator launch',
       'emulator permissions',
@@ -268,5 +272,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'ports',
     keys: ['ports'],
     load: async () => (await import('../workspace-ports/ports.js')).PORTS_HANDLERS
+  },
+  {
+    name: 'window',
+    keys: ['window list', 'window focus'],
+    load: async () => (await import('../windows/window-commands.js')).WINDOW_HANDLERS
+  },
+  {
+    name: 'tab-window',
+    keys: ['tab move'],
+    load: async () =>
+      (await import('../windows/tab-window-move-command.js')).TAB_WINDOW_MOVE_HANDLERS
   }
 ]

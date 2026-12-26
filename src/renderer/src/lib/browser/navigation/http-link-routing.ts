@@ -31,24 +31,14 @@ import { resolveModifierRouting } from './http-link-modifier-routing'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
-
-function settleHttpLinkBrowserOpen(
-  opening: Promise<string | null | void>,
-  reveal: { dispose: () => void },
-  background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
-): void {
-  void opening
-    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
-    .catch(showBrowserOpenFailure)
-    .finally(reveal.dispose)
-}
+import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
-  | { kind: 'runtime'; runtimeEnvironmentId: string }
+  | { kind: 'runtime'; runtimeEnvironmentId: string; executionHostId?: ExecutionHostId }
   | { kind: 'ssh'; connectionId: string }
   | { kind: 'unknown' }
 
@@ -60,6 +50,7 @@ export type HttpLinkStoreState = HttpLinkBrowserTabState & {
     Pick<
       GlobalSettings,
       | 'openLinksInAppInBackground'
+      | 'openLinksInAppPlacement'
       | 'openLinksInApp'
       | 'openLinksInAppModifierInverts'
       | 'activeRuntimeEnvironmentId'
@@ -109,6 +100,10 @@ export function registerWorkspaceHttpLinkBrowserOpener(
   workspaceHttpLinkBrowserOpener = fn
 }
 
+export function httpLinkModifierInverts(): boolean {
+  return storeAccessor?.().settings?.openLinksInAppModifierInverts === true
+}
+
 export function captureHttpLinkIntent(
   workspaceId: string,
   sourceTabId?: string | null,
@@ -127,9 +122,11 @@ export function canHttpLinkOpenInSourceGroup(
   sourceOwner?: HttpLinkSourceOwner
 ): boolean {
   const state = storeAccessor?.()
+  // A plain click already opens in the source group, so the explicit action would repeat it.
   if (
-    groupActionAvailability &&
-    !groupActionAvailability({ workspaceId, sourceTabId, url, sourceOwner })
+    opensLinksAsTab(state?.settings) ||
+    (groupActionAvailability &&
+      !groupActionAvailability({ workspaceId, sourceTabId, url, sourceOwner }))
   ) {
     return false
   }
@@ -196,7 +193,7 @@ function executeHttpLink(
   const modifier = resolveModifierRouting(
     Boolean(opts.modifierHeld),
     prefersOrca,
-    state?.settings?.openLinksInAppModifierInverts === true
+    httpLinkModifierInverts()
   )
   const wantsOrca =
     !forceSystemBrowser &&

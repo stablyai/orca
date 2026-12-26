@@ -10,11 +10,10 @@ import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   indexHiddenProjects,
-  isRepoHidden,
+  isRepoHiddenFromProjects,
   withoutHiddenFilterRepoIds
 } from '../../../../../../shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import '../../../../../../shared/worktree/visibility/ownership'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
@@ -53,7 +52,7 @@ export function buildImportedWorktreesCardCandidates(args: {
       continue
     }
     // A hidden project draws nothing in the sidebar, notices included.
-    if (!isGitRepoKind(repo) || isRepoHidden(repo)) {
+    if (!isGitRepoKind(repo) || isRepoHiddenFromProjects(repo)) {
       continue
     }
     if (typeof repo.externalWorktreeVisibilityPromptDismissedAt === 'number') {

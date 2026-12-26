@@ -1,47 +1,18 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
-import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
+import { joinGitFilePath } from '@/lib/path'
 import {
-  resolveEditorModelOwner,
-  resolvedEditorModelOwnerKey
-} from '../model-lifetime/identity/editor-model-owner'
-import type { EditorModelOwner } from '../model-lifetime/identity/editor-model-owner'
-import {
-  editorBufferOwnerPathKey,
-  isLocalWindowsEditorOwner
-} from '@/store/slices/editor/buffers/editor-buffer-identity'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-
-// Use host path rules: Windows model-URI normalization would conflate distinct backslash/slash paths on POSIX hosts.
-function physicalFileKey(owner: EditorModelOwner, filePath: string): string | null {
-  const ownerKey = resolvedEditorModelOwnerKey(owner)
-  if (ownerKey === null) {
-    return null
-  }
-  // Unify WSL UNC aliases using a tuple so a real share named wsl cannot collide.
-  const wsl = isLocalWindowsEditorOwner(owner) ? parseWslUncPath(filePath) : null
-  const pathKey = wsl
-    ? ['wsl', wsl.distro.toLowerCase(), wsl.linuxPath]
-    : editorBufferOwnerPathKey(filePath, owner)
-  return JSON.stringify([ownerKey, pathKey])
-}
+  getOpenFilesForExternalFileChange,
+  type EditorPathMutationTarget
+} from '@/lib/editor/autosave/editor-autosave'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 /** Share physical host/path holds across edit and unstaged-diff views; unresolved or non-writing tabs keep private IDs. */
 export function editorFileHoldKey(state: AppState, file: OpenFile): string {
   if (file.mode !== 'edit' && !(file.mode === 'diff' && file.diffSource === 'unstaged')) {
     return file.id
   }
-  return editorPathHoldKey(state, file, file.filePath) ?? file.id
-}
-
-/** The physical file `filePath` names on `owner`'s host; null while that host is unknown. */
-export function editorPathHoldKey(
-  state: AppState,
-  owner: Parameters<typeof resolveEditorModelOwner>[0],
-  filePath: string
-): string | null {
-  return physicalFileKey(resolveEditorModelOwner(owner, state), filePath)
+  return editorPhysicalFileKey(state, file, file.filePath) ?? file.id
 }
 
 /** Hold matched tabs plus the target physical path, including views opened only in other workspaces. */
@@ -54,17 +25,15 @@ export function pathMutationHoldKeys(
       editorFileHoldKey(state, file)
     )
   )
-  const targetKey = physicalFileKey(
-    resolveEditorModelOwner(
-      {
-        worktreeId: target.worktreeId,
-        ...(Object.hasOwn(target, 'runtimeEnvironmentId')
-          ? { runtimeEnvironmentId: target.runtimeEnvironmentId }
-          : {})
-      },
-      state
-    ),
-    joinPath(target.worktreePath, target.relativePath)
+  const targetKey = editorPhysicalFileKey(
+    state,
+    {
+      worktreeId: target.worktreeId,
+      ...(Object.hasOwn(target, 'runtimeEnvironmentId')
+        ? { runtimeEnvironmentId: target.runtimeEnvironmentId }
+        : {})
+    },
+    joinGitFilePath(target.worktreePath, target.relativePath)
   )
   // Unknown owners remain private per-tab keys and cannot supply shared holds.
   if (targetKey !== null) {

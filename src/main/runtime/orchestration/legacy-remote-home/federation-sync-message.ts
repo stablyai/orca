@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   MESSAGE_TYPES,
   type MessagePriority,
@@ -8,6 +9,10 @@ import {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { parseFederatedWorkerReportPayload } from './federation-worker-report-payload'
+import {
+  encodeTurnFailureResult,
+  PROVIDER_TURN_FAILURE_KIND
+} from '../db/dispatch-context/dispatch-worker-result'
 
 export type RelayedMessage = {
   from: string
@@ -79,7 +84,7 @@ export function parseFederatedLifecycle(
     return {
       kind: 'rejected',
       code: 'invalid_payload',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
   if (payload.dispatchId !== dispatchId || payload.taskId !== taskId) {
@@ -89,22 +94,27 @@ export function parseFederatedLifecycle(
       reason: `Federated report does not match Dispatch ${dispatchId}.`
     }
   }
+  const report = {
+    outcome: payload.outcome,
+    messageId,
+    reportedBy: `dispatch:${dispatchId}`,
+    subject: message.subject,
+    body: message.body,
+    completedBy: `dispatch:${dispatchId}`,
+    filesModified: payload.filesModified,
+    reportPath: payload.reportPath,
+    completedAt: new Date().toISOString()
+  }
   return {
     kind: 'worker_report',
     taskId: payload.taskId,
     outcome: payload.outcome,
-    result: JSON.stringify({
-      provenance: 'worker_report',
-      outcome: payload.outcome,
-      messageId,
-      reportedBy: `dispatch:${dispatchId}`,
-      subject: message.subject,
-      body: message.body,
-      completedBy: `dispatch:${dispatchId}`,
-      filesModified: payload.filesModified,
-      reportPath: payload.reportPath,
-      completedAt: new Date().toISOString()
-    })
+    result:
+      payload.outcome === 'failed' &&
+      payload.failureKind === PROVIDER_TURN_FAILURE_KIND &&
+      messageId.startsWith('msg_stop_')
+        ? encodeTurnFailureResult({ ...report, failureKind: payload.failureKind })
+        : JSON.stringify({ provenance: 'worker_report', ...report })
   }
 }
 

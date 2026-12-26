@@ -1,11 +1,12 @@
 import { PanelsTopLeft } from 'lucide-react'
 import { ContextMenuItem } from '@/components/ui/context-menu'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
-import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { floatingWorkspaceUnavailableReason } from '@/store/workspaces/floating/floating-workspace-availability'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceEnabled } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -19,7 +20,10 @@ export function BrowserTabOpenInFloatingWorkspaceItem({
   tab: BrowserWorkspace
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const floatingEnabled = useAppStore((s) => selectFloatingWorkspaceEnabled(s))
+  const floatingEnabled = useAppStoreFields(
+    ['settings', 'floatingWorkspaceEnabledForWindow'],
+    selectFloatingWorkspaceEnabled
+  )
   const { url } = useOpenableBrowserTabUrl(tab)
   // No offer for a tab that already lives there, with the feature off, or outside the desktop app.
   if (

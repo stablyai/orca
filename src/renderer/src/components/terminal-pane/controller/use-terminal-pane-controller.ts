@@ -14,40 +14,213 @@ import { useTerminalPaneReconciliation } from './use-terminal-pane-reconciliatio
 import { useTerminalPaneGlobalListeners } from './use-terminal-pane-global-listeners'
 import { useTerminalPanePasteListeners } from '../input/paste/use-terminal-pane-paste-listeners'
 import { useTerminalPaneTitleEffects } from './use-terminal-pane-title-effects'
-import { useTerminalPaneContextActions } from './use-terminal-pane-context-actions'
-import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions'
-import { useTerminalPaneProjection } from './use-terminal-pane-projection'
+import { useTerminalPaneViewStage } from './use-terminal-pane-view-stage'
 import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-// Switch point: the mounted tab follows main's pane tree. Chosen once per build, so hook order is fixed.
-const useLayoutOwnerPaneTreeWhenMain = ORCA_LAYOUT_OWNER_IS_MAIN
-  ? useLayoutOwnerPaneTree
-  : (): void => {}
-
-export function useTerminalPaneController(props: TerminalPaneProps) {
+export function useTerminalPaneController(props: TerminalPaneProps): TerminalPaneGroups {
   const foundation = useTerminalPaneFoundation(props)
-  const title = Object.assign(foundation, useTerminalPaneTitleState(foundation))
-  const chat = Object.assign(title, useTerminalPaneChatState(title))
-  const store = Object.assign(chat, useTerminalPaneStoreBindings(chat))
-  const startup = Object.assign(store, useTerminalPaneStartupActions(store))
-  const layout = Object.assign(startup, useTerminalPaneLayoutPersistence(startup))
-  const bindings = Object.assign(layout, useTerminalPaneLayoutBindings(layout))
-  const close = Object.assign(
-    bindings,
-    useTerminalPaneCloseActions(bindings),
-    useTerminalPaneTabDetachActions(bindings)
-  )
-  const mounted = Object.assign(close, useTerminalPaneLifecycleStage(close))
-  useHostPaneTitleSync(mounted)
-  const reconciliation = Object.assign(mounted, useTerminalPaneReconciliation(mounted))
-  useLayoutOwnerPaneTreeWhenMain(mounted)
-  useTerminalPaneGlobalListeners(reconciliation)
-  useTerminalPanePasteListeners(reconciliation)
-  useTerminalPaneTitleEffects(reconciliation)
-  const context = Object.assign(reconciliation, useTerminalPaneContextActions(reconciliation))
-  const mobile = Object.assign(context, useTerminalPaneMobileActions(context))
-  return Object.assign(mobile, useTerminalPaneProjection(mobile))
+  const {
+    tabSurface,
+    paneHost,
+    expansion,
+    sshReconnect,
+    linkAction,
+    search,
+    chatOwner,
+    dialogs,
+    errors,
+    paneProcess
+  } = foundation
+  const { titles, rename, layoutWrites, ptyCallbacks } = useTerminalPaneTitleState({
+    paneHost,
+    sshReconnect,
+    errors,
+    paneProcess
+  })
+  const { savedTab, chat } = useTerminalPaneChatState({ tabSurface, paneHost, chatOwner, titles })
+  const { storeActions, config, launch, restoredBanner } = useTerminalPaneStoreBindings({
+    tabSurface,
+    savedTab
+  })
+  const { bannerActions, quickCommands, preferences, startupActions } =
+    useTerminalPaneStartupActions({
+      tabSurface,
+      paneHost,
+      dialogs,
+      errors,
+      storeActions,
+      config,
+      launch,
+      restoredBanner
+    })
+  const { persistence, titleActions } = useTerminalPaneLayoutPersistence({
+    tabSurface,
+    paneHost,
+    expansion,
+    titles,
+    layoutWrites,
+    savedTab,
+    chat,
+    storeActions,
+    launch
+  })
+  const { ptyBindings, expandActions } = useTerminalPaneLayoutBindings({
+    tabSurface,
+    paneHost,
+    expansion,
+    storeActions,
+    persistence
+  })
+  const closeActions = useTerminalPaneCloseActions({
+    tabSurface,
+    paneHost,
+    dialogs,
+    errors,
+    storeActions,
+    bannerActions,
+    ptyBindings
+  })
+  const detachActions = useTerminalPaneTabDetachActions({ tabSurface, paneHost, persistence })
+  const mount = useTerminalPaneLifecycleStage({
+    tabSurface,
+    paneHost,
+    expansion,
+    linkAction,
+    chatOwner,
+    paneProcess,
+    titles,
+    rename,
+    layoutWrites,
+    ptyCallbacks,
+    chat,
+    storeActions,
+    config,
+    launch,
+    bannerActions,
+    preferences,
+    startupActions,
+    persistence,
+    titleActions,
+    ptyBindings,
+    expandActions,
+    detachActions
+  })
+  useHostPaneTitleSync({ paneHost, titles, savedTab, mount })
+  const processExitActions = useTerminalPaneReconciliation({
+    tabSurface,
+    paneHost,
+    expansion,
+    linkAction,
+    chatOwner,
+    errors,
+    paneProcess,
+    ptyCallbacks,
+    savedTab,
+    storeActions,
+    launch,
+    bannerActions,
+    startupActions,
+    persistence,
+    ptyBindings,
+    expandActions,
+    closeActions,
+    mount
+  })
+  useLayoutOwnerPaneTree({
+    tabSurface,
+    paneHost,
+    expansion,
+    savedTab,
+    storeActions,
+    persistence,
+    closeActions,
+    mount
+  })
+  useTerminalPaneGlobalListeners({
+    tabSurface,
+    paneHost,
+    expansion,
+    search,
+    rename,
+    chat,
+    config,
+    launch,
+    preferences,
+    persistence,
+    titleActions,
+    expandActions,
+    closeActions,
+    mount
+  })
+  useTerminalPanePasteListeners({ tabSurface, paneHost, errors, config, mount })
+  useTerminalPaneTitleEffects({
+    tabSurface,
+    paneHost,
+    expansion,
+    titles,
+    rename,
+    layoutWrites,
+    storeActions,
+    launch,
+    restoredBanner,
+    mount
+  })
+  const viewGroups = useTerminalPaneViewStage({
+    tabSurface,
+    paneHost,
+    expansion,
+    sshReconnect,
+    dialogs,
+    errors,
+    titles,
+    rename,
+    savedTab,
+    chat,
+    config,
+    launch,
+    quickCommands,
+    preferences,
+    persistence,
+    titleActions,
+    expandActions,
+    closeActions,
+    mount
+  })
+  return {
+    ...foundation,
+    titles,
+    rename,
+    layoutWrites,
+    ptyCallbacks,
+    savedTab,
+    chat,
+    storeActions,
+    config,
+    launch,
+    restoredBanner,
+    bannerActions,
+    quickCommands,
+    preferences,
+    startupActions,
+    persistence,
+    titleActions,
+    ptyBindings,
+    expandActions,
+    closeActions,
+    detachActions,
+    mount,
+    processExitActions,
+    ...viewGroups
+  }
 }
 
-export type TerminalPaneController = ReturnType<typeof useTerminalPaneController>
+/** What TerminalPaneRecoveryPortals reads, flat. */
+export type TerminalPaneController = Pick<
+  TerminalPaneGroups['tabSurface'],
+  'worktreeId' | 'isVisible' | 'isolatedPaneKey'
+> &
+  Pick<TerminalPaneGroups['paneHost'], 'paneTransportsRef'> &
+  Pick<TerminalPaneGroups['errors'], 'setTerminalError' | 'setTerminalErrorsByPaneId'> &
+  Pick<TerminalPaneGroups['paneProcess'], 'ptyRecoveryStatesByPaneId'> &
+  Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'>

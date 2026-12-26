@@ -1,3 +1,4 @@
+import type { AgentSessionCompactionTokens } from '../agent-session/conversation-context/agent-session-compaction'
 import type { StructuredAgentContextUsage } from '../agent-session/conversation-context/structured-agent-session-context-usage'
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
@@ -8,7 +9,13 @@ export type NativeChatContextUsageSummary = {
   percentage: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
-  rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
+  rows: readonly {
+    id?: string
+    name: string
+    tokens: number
+    percentage: number
+    deferred?: true
+  }[]
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -51,6 +58,7 @@ export function summarizeContextUsage(
     rows: usage.categories
       .filter((row) => row.tokens > 0)
       .map((row) => ({
+        ...(row.id ? { id: row.id } : {}),
         name: row.name,
         tokens: row.tokens,
         percentage: rowPercentage(row.tokens, usage.windowTokens),
@@ -87,4 +95,18 @@ export function formatContextTokenCount(tokens: number): string {
 
 function trimZero(value: string): string {
   return value.endsWith('.0') ? value.slice(0, -2) : value
+}
+
+/** Which sizes line a compaction row shows, with its formatted values; null when none was reported. */
+export function nativeChatCompactionSizes({
+  tokensBefore,
+  tokensAfter
+}: AgentSessionCompactionTokens): {
+  copy: 'tokens' | 'tokensBefore' | 'tokensAfter'
+  values: { before?: string; after?: string }
+} | null {
+  const before = tokensBefore ? formatContextTokenCount(tokensBefore) : undefined
+  const after = tokensAfter ? formatContextTokenCount(tokensAfter) : undefined
+  const copy = before ? (after ? 'tokens' : 'tokensBefore') : after ? 'tokensAfter' : null
+  return copy ? { copy, values: { before, after } } : null
 }
