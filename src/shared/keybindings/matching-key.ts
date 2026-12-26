@@ -127,7 +127,7 @@ export function physicalPunctuationKey(input: KeybindingInput): string | null {
   return isPunctuationKeyToken(physicalKey) ? physicalKey : null
 }
 
-export function shouldUseSemanticPunctuation(
+export function canMatchPunctuationChord(
   parsed: ParsedKeybinding,
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -146,9 +146,10 @@ export function shouldUseSemanticPunctuation(
       return false
     }
     const physicalKey = physicalPunctuationKey(input)
+    const semanticKey = semanticPunctuationKey(input)
     if (
       physicalKey === null ||
-      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+      (altGraphState === undefined && semanticKey !== null && physicalKey !== semanticKey)
     ) {
       return false
     }
@@ -181,12 +182,12 @@ export function keyMatches(
   }
 
   if (isPunctuationKeyToken(parsedKey)) {
+    if (!canMatchPunctuationChord(parsed, input, platform)) {
+      return false
+    }
     // Why: shortcut labels name logical punctuation, but international layouts can report it from different physical codes.
     const semanticKey = semanticPunctuationKey(input)
     if (semanticKey !== null) {
-      if (!shouldUseSemanticPunctuation(parsed, input, platform)) {
-        return false
-      }
       return semanticKey === parsedKey
     }
     return (

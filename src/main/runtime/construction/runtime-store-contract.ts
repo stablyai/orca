@@ -10,7 +10,7 @@ type StorePart<Name extends keyof StoreParts> = Partial<
 >
 
 export type RuntimeStoreParts = {
-  sessionSnapshots?: StorePart<'sessionSnapshots'>
+  sessionSnapshots: Pick<StoreParts['sessionSnapshots'], keyof StoreParts['sessionSnapshots']>
   ptyBindings?: StorePart<'ptyBindings'>
   remoteLayoutSnapshots?: StorePart<'remoteLayoutSnapshots'>
   sessions?: StorePart<'sessions'>
@@ -26,7 +26,7 @@ export type RuntimeStoreParts = {
 }
 
 export type RuntimeStore = {
-  parts?: RuntimeStoreParts
+  parts: RuntimeStoreParts
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
   getSshTarget?: Store['getSshTarget']
@@ -91,16 +91,15 @@ export type RuntimeStore = {
   getGitHubCache: Store['getGitHubCache']
   setGitHubCache?: Store['setGitHubCache']
   onGitHubCacheWritten?: Store['onGitHubCacheWritten']
-  getWorkspaceSession?: Store['getWorkspaceSession']
-  getWorkspaceSessionHostIds?: Store['getWorkspaceSessionHostIds']
-  getAllWorkspaceSessionPartitionIds?: Store['getAllWorkspaceSessionPartitionIds']
-  onWorkspaceSessionWritten?: Store['onWorkspaceSessionWritten']
-  onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
+  getWorkspaceSession: Store['getWorkspaceSession']
+  getWorkspaceSessionHostIds: Store['getWorkspaceSessionHostIds']
+  getAllWorkspaceSessionPartitionIds: Store['getAllWorkspaceSessionPartitionIds']
+  onWorkspaceSessionWritten: Store['onWorkspaceSessionWritten']
+  onWorkspaceSessionOperationEnded: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
   onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
-  runDurableMutation?: Store['runDurableMutation']
-  flushOrThrow?: Store['flushOrThrow']
-  flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
+  runDurableMutation: Store['runDurableMutation']
+  flushPendingOrThrowAsync: Store['flushPendingOrThrowAsync']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
   getPtyBindingGenerations?: Store['getPtyBindingGenerations']
   getPtyBindingGenerationVersion?: Store['getPtyBindingGenerationVersion']
