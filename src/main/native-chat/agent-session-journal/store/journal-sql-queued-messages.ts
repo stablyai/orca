@@ -70,7 +70,7 @@ export type JournalSqlQueueWrite =
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** Sends the card into the running turn once the agent can take it. */
-  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true; returnedAs?: string }
 
 type JournalSqlQueuePick =
   | Omit<Extract<JournalSqlQueueRead, { kind: 'eligible-input-card' }>, 'facts'>
@@ -288,6 +288,18 @@ export class SqlJournalQueuedMessages {
       messageId,
       ...(keepQueued ? { keepQueued: true as const } : {})
     }) as Promise<QueuedMessageRow | null>
+  }
+
+  /** Queues a message that came back only for the chat's account, if its body is still `fingerprint`. */
+  async releaseReturned(messageId: string, fingerprint: string): Promise<boolean> {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns the card from its writer command.
+    const card = (await this.port.write({
+      kind: 'queue-steer',
+      messageId,
+      keepQueued: true,
+      returnedAs: fingerprint
+    })) as QueuedMessageRow | null
+    return card?.state === 'waiting'
   }
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(

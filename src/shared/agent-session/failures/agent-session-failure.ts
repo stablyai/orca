@@ -310,6 +310,15 @@ function positiveInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 }
 
+/** Whether a message came back only because of the account its chat would run on: `kept` when the
+ *  chat's own is gone or signed out, `account` for the one a start was tried on, else false. */
+export function waitsForChatAccount(value: unknown): 'kept' | 'account' | false {
+  const failure = readAgentSessionFailureFact(value)
+  return failure?.keptAccount === 'removed' || failure?.keptAccount === 'signed_out'
+    ? 'kept'
+    : failure?.kind === 'notSignedIn' && 'account'
+}
+
 /** Return undefined for unplaceable/newer facts so readers use their no-fact fallback. */
 export function readAgentSessionFailureFact(value: unknown): AgentSessionFailureFact | undefined {
   if (!isPlainRecord(value) || !isAgentSessionFailureKind(value.kind)) {

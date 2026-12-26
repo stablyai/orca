@@ -211,6 +211,22 @@ export const HostAccountSignInStartParams = lazyZodSchema(() =>
   ])
 )
 
+const ShownText = lazyZodSchema(() => z.string().min(1).max(512))
+export const KeptChatParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId, messageId: ShownText })
+)
+export const UseAccountParams = lazyZodSchema(() =>
+  z.object({
+    sessionId: SessionId,
+    accountId: z.string().min(1).max(200).nullable(),
+    /** The waiting messages as shown, in order; one that changed since is not sent. */
+    messages: z
+      .array(z.object({ messageId: ShownText, fingerprint: ShownText }))
+      .min(1)
+      .max(500)
+  })
+)
+
 export const HostAccountSignInWaitParams = lazyZodSchema(() =>
   z.object({
     flowId: z.string().min(1).max(64),

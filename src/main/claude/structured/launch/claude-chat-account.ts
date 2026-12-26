@@ -75,24 +75,37 @@ export async function claudeChatSidecar(record: Resume, env: Record<string, stri
   return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }
 }
 
+/** The account a chat's last start found signed out, until one works or the app restarts. */
+export const failedLogins = new Map<string, { accountId: string | null; at: number }>()
+
 export function keptStartFailure(
   record: AgentSessionRecord | null | undefined,
   result: Extract<StructuredAgentSessionResumeOutcome, { ok: false }>,
   error: unknown,
-  fence?: AgentSessionRecord['accountHome']
+  fence?: AgentSessionRecord['accountHome'],
+  startedFor?: string,
+  bound?: { messageId: string; targetAccount?: { accountId: string | null } }
 ) {
   if (record?.provider !== 'claude' || !routes.manualAccountMovesEnabled('claude')) {
     return
   }
   const chat = claudeChatAccount(record)
-  if (!fence && result.accountFenced && error instanceof errors.AgentSessionPreSpawnError) {
+  // Only a start bound to the selected account gets past a removed one; its own sign-out stays as it is.
+  const removed = chat?.reason === 'removed'
+  const early = !removed && !fence && error instanceof errors.AgentSessionPreSpawnError
+  if (early && result.accountFenced) {
     result.retry = true
   }
   const reason = result.failure?.kind ?? result.refusal.details?.reason
+  if (chat && reason === 'notSignedIn') {
+    const { accountId } = (bound?.messageId === startedFor && bound?.targetAccount) || chat
+    failedLogins.set(record.sessionId, { accountId, at: Date.now() })
+  }
   if (!chat || chat.accountId === null || chat.selected) {
     return
   }
-  if (reason === 'claudeAccountFolderMissing' || reason === 'notSignedIn') {
+  const gone = reason === 'claudeAccountFolderMissing' || (removed && result.accountFenced)
+  if (gone || (!removed && reason === 'notSignedIn')) {
     const problem = reason === 'notSignedIn' ? 'signed_out' : (chat.reason ?? 'cannot_check')
     // Older clients offer the selected account for every notSignedIn row.
     result.failure = agentSessionFailureFact('launchPreparationFailed', {

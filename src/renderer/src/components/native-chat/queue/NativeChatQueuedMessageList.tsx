@@ -7,6 +7,7 @@ import {
   NativeChatQueuedMessageCard,
   queuedMessageCardCaption
 } from './NativeChatQueuedMessageCard'
+import type { KeptChat } from '../host-access/use-kept-chat-account'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import {
@@ -18,7 +19,8 @@ import type { AgentSessionFailureFact } from '../../../../../shared/agent-sessio
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
   headSendableQueuedMessageCard,
-  queuedMessageCardNeedsAttention
+  queuedMessageCardNeedsAttention,
+  type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
@@ -29,6 +31,7 @@ import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-nativ
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
   controller,
+  kept,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -39,6 +42,8 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
+  /** The messages the line above the message box speaks for, and whether they can be sent. */
+  kept?: Pick<KeptChat, 'covered' | 'sendable' | 'notSent'>
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -64,7 +69,9 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
-  const held = Boolean(pause || limit)
+  const covers = (card: QueuedMessageCard): boolean => !!kept?.covered.has(card.messageId)
+  const notSent = kept?.notSent === true
+  const held = !notSent && Boolean(pause || limit)
   const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
@@ -126,7 +133,7 @@ export function NativeChatQueuedMessageList({
   const attentionCaption = listShown
     ? null
     : (cards
-        .filter(queuedMessageCardNeedsAttention)
+        .filter((card) => queuedMessageCardNeedsAttention(card) && !covers(card))
         .map((card) =>
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
@@ -232,7 +239,8 @@ export function NativeChatQueuedMessageList({
             foldRef={foldRef}
             count={cards.length}
             attentionCaption={attentionCaption}
-            pause={limit ? null : pause}
+            pause={limit || notSent ? null : pause}
+            notSent={notSent}
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
@@ -244,7 +252,7 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
+              sendAll && !notSent && !usageLimitHoldsCard(limitHeld, cards[0])
                 ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
                 : undefined
             }
@@ -289,6 +297,7 @@ export function NativeChatQueuedMessageList({
                       chatWorktreeId={chatWorktreeId}
                       agentName={agentName}
                       statedFailures={statedFailures}
+                      kept={covers(card) ? (kept?.sendable ? 'ready' : 'stuck') : undefined}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
