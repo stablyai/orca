@@ -297,10 +297,10 @@ export async function runWindow() {
   }
   const press = async (text, ms = 6000) => { const c = await button(text); log(`press ${text}: ${c}`); if (/NOT FOUND/.test(c)) { await see('no button ' + text); setup('no button ' + text) } await sleep(ms) }
   try {
-    await prepare(); const before = { [name]: await look(name), 'm-ctl': await look('m-ctl') }; await saved(); await kill()
+    await prepare(); await terminal(oldFolder(name, 'a')); log('TEXT before the quit ' + J(await allLines(), 1500)); const before = { [name]: await look(name), 'm-ctl': await look('m-ctl') }; await saved(); await kill()
     asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }; await start('start with WSL folders offline')
     if (!(await js('return g().wslBridgeOffline===true'))) setup('the app does not report WSL folders as offline')
-    await open(oldFolder(name, 'a')); await sleep(4000); await q.shot('offline-workspace'); log('offline workspace says ' + J(await js(`return document.body.innerText.replace(/\\n+/g,' | ').slice(0,3500)`), 3500))
+    await open(oldFolder(name, 'a')); await sleep(4000); log('TEXT offline, before the distro is stopped ' + J(await allLines(), 1500)); await q.shot('offline-workspace'); log('offline workspace says ' + J(await js(`return document.body.innerText.replace(/\\n+/g,' | ').slice(0,3500)`), 3500))
     log('stop ' + await q.stopDistro('qarun')); if (q.running().split(',').includes('qarun')) setup('the distro does not stay stopped')
     await settings(); await press('Use Git for Windows', 20000); const stopped = await see('check with a stopped distro'), woke = q.running().split(',').includes('qarun')
     verdict('check with a stopped distro', { 'the check does not start it': !woke, 'says it is not running': /isn.t running/.test(stopped.page), 'offers Start': /Start qarun/.test(stopped.page) })
@@ -312,6 +312,19 @@ export async function runWindow() {
     await settings(); const notice = await see('notice after the restart'); verdict('notice after the restart', { 'says the workspaces are on the Windows drive': /now on your Windows drive/.test(notice.page), 'names the files only in the old folders': /ignored/.test(notice.page) })
     await press('Dismiss', 3000); await settings(); verdict('notice dismissed', { 'gone when the settings open again': !/now on your Windows drive/.test((await see('after Dismiss')).page) })
   } catch (error) { const line = `RESULT move from the settings: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
+/** what loses the text and folder of the terminal: the offline start, the stopped distro, or the move. No button is used, so main can do it too */
+export async function runText({ offline = true, stop = true } = {}) {
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
+  try {
+    await prepare(); await terminal(oldFolder(name, 'a')); log('TEXT before the quit ' + J(await allLines(), 1500)); const before = await look(name); await saved(); await kill()
+    asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: offline ? 'on' : 'off' }; await start('start again'); const now = await js('return g().wslBridgeOffline===true'); log('PROOF wslBridgeOffline=' + now); if (now !== offline) setup('the offline switch is not as asked')
+    await open(oldFolder(name, 'a')); await sleep(4000); log('TEXT after the start ' + J(await allLines(), 1500)); await q.shot('after-the-start')
+    if (stop) { log('stop ' + await q.stopDistro('qarun')); await sleep(20000); log('TEXT distro stopped ' + J(await allLines(), 1500)); q.hold('qarun') }
+    const { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('move not accepted ' + J(answer)); await comesBack(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name); await sleep(10000)
+    await moved(`m-go moved, offline ${offline}, distro stopped before ${stop}`, name, before, targets)
+  } catch (error) { const line = `RESULT terminal text: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
 export async function run(only = null) {
