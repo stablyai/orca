@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
+  extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
   isPathInsideWorktree,
   toWorktreeRelativePath
@@ -45,6 +46,29 @@ describe('terminal path helpers', () => {
     expect(toWorktreeRelativePath('//server/share/repo/src/file.ts', '//Server/Share/Repo')).toBe(
       'src/file.ts'
     )
+  })
+
+  it('reads a spaced git header name whole and never outside the repository', () => {
+    const spaced = (lineText: string) =>
+      extractTerminalFileLinkReadings(lineText)
+        .repoRootGuesses.filter((link) => link.pathText.includes(' '))
+        .map(({ pathText, startIndex, endIndex }) => [pathText, startIndex, endIndex])
+
+    expect(spaced('+++ b/docs/Release Notes.md\t')).toEqual([['docs/Release Notes.md', 6, 27]])
+    expect(spaced('rename to notes../v1..v2 log.md')).toEqual([['notes../v1..v2 log.md', 10, 31]])
+    expect(spaced('diff --git a/my dir/a b.txt b/my dir/a b.txt')).toEqual([
+      ['my dir/a b.txt', 13, 27],
+      ['my dir/a b.txt', 30, 44]
+    ])
+    for (const lineText of [
+      'diff --git a/old top.md b/new top.md',
+      '+++ b/~/my file.md',
+      '+++ b/docs/../../my file.md',
+      String.raw`rename to C:..\my file.md`,
+      'see +++ b/docs/Release Notes.md'
+    ]) {
+      expect(spaced(lineText)).toEqual([])
+    }
   })
 
   describe('Unicode spellings of a worktree path', () => {
