@@ -30,7 +30,7 @@ async function heldBatch(hang = false) {
             entered.resolve()
             await finish.promise
             moves.push(id)
-            return 'assigned'
+            return undefined
           }
         }
       })

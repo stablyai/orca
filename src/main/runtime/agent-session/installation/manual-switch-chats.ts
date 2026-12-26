@@ -15,6 +15,7 @@ import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
 import { pendingAccountMove, provenAccountId } from '../records/agent-session-account-move'
 import { selectedAccountRoom } from './switch-target-hold'
+import { chatMoveFailure } from './manual-switch-progress'
 import type { Batch, Pick } from './manual-switch-selection'
 
 export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<string, string>) {
@@ -131,7 +132,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
             })
             if (!(await withTimeoutResult(handoff, 30_000)).ok) {
               valid = false
-              return 'may have continued'
+              return 'unconfirmed'
             }
             return undefined
           }
@@ -172,7 +173,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       live: !!writer,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {
-          return 'superseded'
+          return 'changed'
         }
         const result = await host.moveAccount({
           record,
@@ -196,7 +197,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
             availability: new Map([[accountId, 'available']])
           }
         })
-        return result.outcome === 'interrupted-unconfirmed' ? 'may have continued' : result.outcome
+        return chatMoveFailure(result)
       }
     }
   }

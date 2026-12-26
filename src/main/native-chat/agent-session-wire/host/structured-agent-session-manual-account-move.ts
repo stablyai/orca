@@ -217,9 +217,8 @@ export async function moveAccount(
       }
     )
     options.liftRestartHold = async () => {}
-    const note = options.note
-    options.note = (sessionId, _, tone) =>
-      tone ? Promise.resolve() : note(sessionId, 'This chat was moved to another account.')
+    // The person who asked for the move hears of a failure there, not in the conversation.
+    options.note = async () => {}
     const started = await startStructuredAgentSessionContinuation(
       options,
       id,

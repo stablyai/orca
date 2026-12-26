@@ -13,6 +13,7 @@ import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.t
 import * as route from '../launch/structured-agent-account-route'
 import { setup } from './manual-switch-limited-agents.test-fixture'
 import { usageLimitedAgents } from './manual-switch-limited-agents'
+import { chatMoveFailure, paneMoveFailure } from './manual-switch-progress'
 import { manualSwitch } from './manual-switch-offer'
 
 let home: string
@@ -76,6 +77,25 @@ it('reports both refused restarts after a confirmed terminal batch', async () =>
   )
 })
 
+it('tells a stopped session from one that stayed and one it cannot vouch for', () => {
+  const none = { prompt: 'none', reason: null } as const
+  const moved = { stage: 'moved', ptyId: 'new', keptOldAccount: false } as const
+  const kept = { ...moved, keptOldAccount: true }
+  const pane = (...moves: Parameters<typeof paneMoveFailure>) => paneMoveFailure(...moves)
+  expect(pane({ ...none, stage: 'untouched', reason: 'timeout' })).toBe('not-moved')
+  expect(pane({ ...none, ...kept, reason: 'kept_old_account' })).toBe('not-moved')
+  expect(pane({ ...none, stage: 'stop_failed', stillRunning: true })).toBe('not-moved')
+  expect(pane({ ...none, stage: 'stopped', reason: 'superseded' })).toBe('stopped')
+  expect(pane({ ...none, ...moved, reason: 'agent_exited' })).toBe('stopped')
+  expect(pane({ ...moved, prompt: 'refused', reason: 'followup_refused' })).toBe('stopped')
+  expect(pane({ ...moved, prompt: 'unconfirmed', reason: null })).toBe('unconfirmed')
+  expect(pane({ ...none, ...moved })).toBeUndefined()
+  const chat = { outcome: 'interrupted-without-resume', reason: 'x' } as const
+  expect(chatMoveFailure({ ...chat, exitProven: true })).toBe('stopped')
+  expect(chatMoveFailure({ ...chat, exitProven: false })).toBe('unconfirmed')
+  expect(chatMoveFailure({ outcome: 'refused', reason: 'x' })).toBe('not-moved')
+})
+
 it('reports a terminal whose restart failed after its agent was stopped', async () => {
   const fixture = setup(false)
   const { runtime, panes } = fixture
@@ -97,7 +117,7 @@ it('reports a terminal whose restart failed after its agent was stopped', async 
     expect(await answer.status()).toEqual({
       action: 'progress',
       done: true,
-      skipped: { failed: 2 }
+      skipped: { stopped: 2 }
     })
   )
 })
@@ -134,7 +154,7 @@ it('reports a terminal stopped just before another account was selected', async 
     expect(await answer.status()).toEqual({
       action: 'progress',
       done: true,
-      skipped: { failed: 1 }
+      skipped: { stopped: 1 }
     })
   )
 })

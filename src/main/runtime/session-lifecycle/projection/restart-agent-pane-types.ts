@@ -1,3 +1,4 @@
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -57,5 +58,12 @@ export type AgentPaneRestartRefusal =
   | 'create_failed'
 
 export type AgentPaneRestartResult =
-  | { ok: true; ptyId: string; keptOldAccount?: true; followupAccepted?: Promise<boolean> }
+  | {
+      ok: true
+      ptyId: string
+      keptOldAccount?: true
+      followupAccepted?: Promise<boolean>
+      /** The terminal a manual move created. */
+      created?: RuntimeTerminalCreate
+    }
   | { ok: false; reason: AgentPaneRestartRefusal }
