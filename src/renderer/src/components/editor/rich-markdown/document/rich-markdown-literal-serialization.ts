@@ -37,7 +37,7 @@ export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
   htmlSuperscriptLinks: boolean
-): void {
+): (document: ProseMirrorNode) => string {
   const manager = editor.markdown!
   const render = manager.renderNodeToMarkdown.bind(manager)
   const cache = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
@@ -122,8 +122,7 @@ export function preserveLiteralMarkdownSource(
     return result
   }
 
-  editor.getMarkdown = () => {
-    const document = getRichMarkdownSerializationDocument(editor)
+  const serialize = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
@@ -144,4 +143,6 @@ export function preserveLiteralMarkdownSource(
       blocks = undefined
     }
   }
+  editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))
+  return serialize
 }

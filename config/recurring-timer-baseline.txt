@@ -29,7 +29,7 @@
 1 src/main/git/refs/maintenance/pack-refs-lock-ownership.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
-1 src/main/ipc/runtime-environments/catalog/runtime-environment-preference.ts
+1 src/main/runtime/environments/catalog/runtime-environment-preference.ts
 1 src/main/workspaces/watchers/git-directory/worktree-git-common-narrow-watch.ts
 1 src/main/workspaces/watchers/git-directory/worktree-git-common-native-upgrade-poll.ts
 1 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts

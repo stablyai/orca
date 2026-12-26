@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { usesNodePtySpawnHelper } from './node-pty-spawn-helper'
+import { usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS

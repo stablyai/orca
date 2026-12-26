@@ -24,7 +24,7 @@ import { awaitedAgentTabPlacement } from './awaited-agent-tab-placement'
 import { resolveTerminalLaunchResult, terminalLaunchPublicFacts } from './terminal-launch-result'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { revealCreatedTerminal } from './terminal-create-reveal'
-import type { TerminalCreationHost, TerminalCreationParts } from './terminal-creation-contract'
+import type { TerminalCreationHost, TerminalCreationStarts } from './terminal-creation-contract'
 import {
   resolveTerminalCreateScope,
   type TerminalWorkspaceCreationEvidence
@@ -37,7 +37,7 @@ import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operat
 export class TerminalCreation {
   constructor(
     private readonly host: TerminalCreationHost,
-    private readonly parts: TerminalCreationParts
+    private readonly starts: TerminalCreationStarts
   ) {}
 
   async create(
@@ -51,7 +51,8 @@ export class TerminalCreation {
     }
     const launcherSpawnArgs = admitPairedCreateColors(
       opts.terminalColorQueryReplies,
-      opts.terminalViewAttributes
+      opts.terminalViewAttributes,
+      opts.colorDevice
     )
     const presentation = resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing
@@ -67,19 +68,19 @@ export class TerminalCreation {
         opts,
         evidence
       )
-      const agentOpts = await this.parts.launches.resolveCreateOptions(workspace, opts)
+      const agentOpts = await this.starts.launches.resolveCreateOptions(workspace, opts)
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.host.getWorkspaceSession(list)
       const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
-      const launchStart = this.parts.launchRecords.startNow()
+      const launchStart = this.starts.launchRecords.startNow()
       let cwd = resolveTerminalStartupCwd(workspace.path, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
       const groupId =
         launchOpts.targetGroupId ??
         this.host.getShownGroupId(list) ??
         saved?.activeGroupIdByWorktree?.[list]
-      const initialSize = this.parts.inputs.firstPaneSize({
+      const initialSize = this.starts.inputs.firstPaneSize({
         workspaceId: list,
         tabId: opts.tabId,
         leafId: opts.leafId,
@@ -100,11 +101,11 @@ export class TerminalCreation {
       })
       const releaseStablePaneCreate = createIdempotentCallback(claimedStablePaneCreate)
       const launchToken = agentLaunchTokenFor(launchOpts, randomUUID)
-      const teamAllocation = terminalCreateTeamAllocation(this.parts.agentTeams)
+      const teamAllocation = terminalCreateTeamAllocation(this.starts.agentTeams)
       let effectiveLaunchConfig = launchOpts.launchConfig
       let result!: Awaited<ReturnType<NonNullable<typeof ptyController.spawn>>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
-        await this.parts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
+        await this.starts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
         const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
         const agentTeams = await teamAllocation
           .prepare(
@@ -124,7 +125,7 @@ export class TerminalCreation {
           })
         const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
-        const env = this.parts.inputs.workspaceEnv(
+        const env = this.starts.inputs.workspaceEnv(
           workspace,
           sequencedStartupCommand
             ? { ...baseEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
@@ -178,12 +179,12 @@ export class TerminalCreation {
               operation
             }),
             ...awaitedAgentTabPlacement(
-              this.parts.workspacesAwaitingAgentTab,
+              this.starts.workspacesAwaitingAgentTab,
               list,
               saved,
               launchOpts
             ),
-            ...this.parts.paneStarts.spawnArgs(launchOpts)
+            ...this.starts.paneStarts.spawnArgs(launchOpts)
           })
         } finally {
           releaseStablePaneCreate?.()
@@ -211,7 +212,7 @@ export class TerminalCreation {
         })
         if (adoptedBeforeLaunch) {
           result = materializedStablePaneReply(adoptedBeforeLaunch, preAllocatedHandle)
-          Object.assign(result, this.parts.launchRecords.savedResultOf(result.id))
+          Object.assign(result, this.starts.launchRecords.savedResultOf(result.id))
         } else if (!ptyController.adoptStablePane) {
           result = await spawnFresh({ mustExist: false })
           teamAllocation.acceptFresh(result)
@@ -231,25 +232,25 @@ export class TerminalCreation {
           ;({ terminalHandle: preAllocatedHandle, tabId, leafId } = launch.surface)
           paneKey = makePaneKey(tabId, leafId)
         }
-        this.parts.spawned.assertRegistrationAllowed(result)
+        this.starts.spawned.assertRegistrationAllowed(result)
         // Provider reattachment still needs this runtime's handle and workspace binding.
         if (!result.stablePaneOwner) {
-          this.parts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId, {
+          this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId, {
             tabId,
             leafId,
             terminalHandle: preAllocatedHandle,
             ...(result.incarnationId ? { incarnationId: result.incarnationId } : {})
           })
         }
-        const pty = this.parts.spawned.record(result.id)
+        const pty = this.starts.spawned.record(result.id)
         if (pty) {
-          this.parts.launchRecords.record(pty, result, launch, launchOpts.command, launchStart)
+          this.starts.launchRecords.record(pty, result, launch, launchOpts.command, launchStart)
         }
-        const handle = pty ? this.parts.spawned.issueHandle(pty) : preAllocatedHandle
-        const executionHostMetadata = this.parts.spawned.executionHostMetadata(result.id)
+        const handle = pty ? this.starts.spawned.issueHandle(pty) : preAllocatedHandle
+        const executionHostMetadata = this.starts.spawned.executionHostMetadata(result.id)
         const launchIncarnationId = result.incarnationId ?? executionHostMetadata.incarnationId
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {
-          this.parts.sessionTabs.publish(list, pty, {
+          this.starts.sessionTabs.publish(list, pty, {
             tabId,
             leafId,
             title: launch.effectiveTitle ?? null,
@@ -294,7 +295,7 @@ export class TerminalCreation {
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
           ...(warning ? { warning } : {})
         }
-        return this.parts.agentLaunches.deliverFollowup(
+        return this.starts.agentLaunches.deliverFollowup(
           terminal,
           launchOpts,
           launch.adoptedStablePane

@@ -1,5 +1,4 @@
 import type { useComposerAsyncState } from './async-composer-state'
-import type { useAttachmentDropState } from './attachments/attachment-drop-state'
 import type { useComposerNavigationActions } from './card-projection/composer-navigation-actions'
 import type { useDerivedComposerState } from './derived-composer-state'
 import type { useGitHubProviderSelection } from './linked-work-items/github-provider-selection'
@@ -40,7 +39,6 @@ export type ComposerGroups = {
   githubSourceApplication: ReturnType<typeof useGitHubSourceApplication>
   githubSubmitResolution: ReturnType<typeof useGitHubSubmitResolution>
   sourceIdentityActions: ReturnType<typeof useSourceIdentityActions>
-  attachmentDropState: ReturnType<typeof useAttachmentDropState>
   targetChangeActions: ReturnType<typeof useTargetChangeActions>
   projectTargetActions: ReturnType<typeof useProjectTargetActions>
   branchStartPointActions: ReturnType<typeof useBranchStartPointActions>

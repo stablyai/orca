@@ -155,7 +155,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
     }
     const support = await structuredAgentCreateSupportAt({
       agent,
-      runtime: this.deps.host.service,
+      runtime: this.deps.host,
       location: this.structuredSessionLocations.ofRepo(repo, workspace),
       workspacePath: async () => workspace?.path ?? repo.path,
       accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),

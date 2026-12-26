@@ -122,7 +122,7 @@ async function openGoalChat() {
     openConnection: (_launch, handlers) => codex.connect(handlers ?? {}),
     readProcessStartTime: async () => now,
     sharedServers: () => false,
-    onDispatchSettledLate: (settlement) => host.settleLateDispatch(settlement)
+    onDispatchSettledLate: (settlement) => host.mutations.settleLateDispatch(settlement)
   })
   const host: StructuredAgentSessionHost = new StructuredAgentSessionHost({
     agents: new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }]),

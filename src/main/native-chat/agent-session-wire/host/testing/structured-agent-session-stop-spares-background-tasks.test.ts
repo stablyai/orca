@@ -245,7 +245,7 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
     commandsOnly: true
   } as const
   const stop = (fence: number | null, op = hostTestOperationId()) =>
-    current.host.cancel(QUEUED_RIG_CALLER, {
+    current.host.mutations.cancel(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: {
         ...current.envelope(fields, 'agentSession.cancel', op),

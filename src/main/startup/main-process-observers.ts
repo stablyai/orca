@@ -24,7 +24,7 @@ import {
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
-import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
+import { setBunAotRuntimeHealthSink } from '../bun-runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
   getLastRustPtyHostLaunchStatus,
@@ -59,6 +59,32 @@ function feedWakeSignalClock(): () => void {
     powerMonitor.off('resume', onResume)
     powerMonitor.off('unlock-screen', onUnlock)
   }
+}
+
+/** Wires Codex app-server launch, start, and problem telemetry into main's telemetry client. */
+export function registerCodexServerTelemetry(): void {
+  const codexModesTracked = new Set<string>()
+  setCodexServerLaunchTelemetry((mode, reason) => {
+    const key = reason ? `${mode}:${reason}` : mode
+    if (
+      !codexModesTracked.has(key) &&
+      track('codex_server_launched', reason ? { mode, reason } : { mode })
+    ) {
+      codexModesTracked.add(key)
+    }
+  })
+  setCodexServerStartedTelemetry((mode, relayed) => {
+    if (!isTelemetryEnabled()) {
+      return false
+    }
+    track('codex_server_started', { mode, relayed })
+    return true
+  })
+  setCodexSharedServerProblemTelemetry(
+    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
+      track('codex_shared_server_problem', props)
+    )
+  )
 }
 
 /** Main's power, presence, awake, telemetry and hang observers; core observers start in composition. */
@@ -170,24 +196,7 @@ export function initializeMainProcessObservers(store: Store): void {
   if (existingRustPtyHostLaunch) {
     reportMainRustPtyHostLaunch(existingRustPtyHostLaunch)
   }
-  const codexModesTracked = new Set<string>()
-  setCodexServerLaunchTelemetry((mode, reason) => {
-    const key = reason ? `${mode}:${reason}` : mode
-    if (
-      !codexModesTracked.has(key) &&
-      track('codex_server_launched', reason ? { mode, reason } : { mode })
-    ) {
-      codexModesTracked.add(key)
-    }
-  })
-  setCodexServerStartedTelemetry((mode, relayed) =>
-    track('codex_server_started', { mode, relayed })
-  )
-  setCodexSharedServerProblemTelemetry(
-    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
-      track('codex_shared_server_problem', props)
-    )
-  )
+  registerCodexServerTelemetry()
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {
     track('profile_state_authority_selected', {

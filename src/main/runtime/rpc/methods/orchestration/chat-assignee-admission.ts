@@ -12,7 +12,7 @@ import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { BOT_ITEM_ORIGIN_PREFIX } from '../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../bots/items/worker-origin'
 import { replacementWorkerCommand } from './worker/start/replacement-worker-command'
 import {
   refuseUndeliverableSessionRecipient,

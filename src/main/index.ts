@@ -14,6 +14,10 @@ import {
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
 import { openMainWindow } from './startup/main-window/lazy-open-main-window'
+import {
+  checkMacWindowReopen,
+  isWindowlessBundleRestarting
+} from './startup/quit/mac-window-reopen'
 import { mainProcessState as state } from './startup/main-process-state'
 import { mainWindow } from './window/app-window-registry'
 import { sendToMainWindow } from './window/app-window-routing'
@@ -30,7 +34,10 @@ import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/win
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
-import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
+import {
+  shouldActivateDesktopForSecondInstance,
+  type SecondInstanceLaunchKind
+} from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import {
   canCaptureOsOpenedDocument,
@@ -117,17 +124,29 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
-const captureOsDocs = (argv: readonly string[], publish?: () => void) =>
-  state.osOpenedDocuments.capture(argv, publish, (p) =>
-    canCaptureOsOpenedDocument(state, p, { sidecarHandoff: isOrcadSidecarLaunch() })
-  )
+const isCapturableOsDoc = (filePath: string) =>
+  canCaptureOsOpenedDocument(state, filePath, { sidecarHandoff: isOrcadSidecarLaunch() })
 
-function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpenOrigin): void {
+const captureOsDocs = (argv: readonly string[], publish?: () => void) =>
+  state.osOpenedDocuments.capture(argv, publish, isCapturableOsDoc)
+
+function requestDesktopActivation(
+  argv: readonly string[] = [],
+  origin?: MacOpenOrigin,
+  launchKind?: SecondInstanceLaunchKind
+): void {
+  if (isWindowlessBundleRestarting()) {
+    return
+  }
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) =>
     sendToMainWindow('ui:openPluginInstallLink', link)
   )
   captureOsDocs(argv.slice(1), publishOsOpenedDocuments)
+  // Only an explicit `orca open` may show a tray-closed window from an automated launch.
+  if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
+    return
+  }
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
@@ -135,8 +154,15 @@ function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpen
   if (takeOpenForDesktopApp(origin)) {
     return
   }
+  const plainReopen =
+    origin === 'activate' || (!origin && argv.length === 1 && argv[0] === process.execPath)
+  if (plainReopen && checkMacWindowReopen(launchKind === 'user')) {
+    return
+  }
+  const background = argvRequestsBackgroundOpen(argv)
   state.desktopActivationGate?.requestActivation({
-    background: argvRequestsBackgroundOpen(argv)
+    background,
+    userLaunch: launchKind === 'user' && !background
   })
 }
 
@@ -164,7 +190,8 @@ const preflightReady =
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
     focusExistingWindow: focusExistingWindowAction,
-    requestDesktopActivation
+    requestDesktopActivation: (argv, launchKind) =>
+      requestDesktopActivation(argv, undefined, launchKind)
   }) &&
   ensureWindowsRendererRuntimeFiles(state.isServeMode)
 
@@ -190,6 +217,9 @@ if (preflightReady) {
     )
   }
   app.on('open-url', (event, url) => {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
     if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
       return
     }
@@ -198,7 +228,16 @@ if (preflightReady) {
   })
   // macOS can deliver Open With before ready; claim only supported paths.
   app.on('open-file', (event, filePath) => {
-    if (!captureOsDocs([filePath], publishOsOpenedDocuments)) {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
+    if (
+      !state.osOpenedDocuments.captureFilePaths(
+        [filePath],
+        publishOsOpenedDocuments,
+        isCapturableOsDoc
+      )
+    ) {
       return
     }
     event.preventDefault()

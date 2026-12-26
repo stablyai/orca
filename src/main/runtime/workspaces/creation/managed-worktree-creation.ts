@@ -18,6 +18,7 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
+import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
@@ -102,10 +103,11 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveManagedWorktreeCreateStartup(args, createSettings, {
+    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
       agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
       draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
     })
+    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,
@@ -195,7 +197,7 @@ export class ManagedWorktreeCreation {
         this.remoteFetches.resolveRemoteTrackingBase(path, base, ...options),
       hasRemoteTrackingRef: (path, base, ...options) =>
         this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
-      refreshRemoteTrackingBase: (path, base, ...options) =>
+      getOrStartRemoteTrackingBaseRefresh: (path, base, ...options) =>
         this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchMissingBase: (base, options) =>
         fetchMissingCreateBase(repo, base, this.remoteFetches, options),
