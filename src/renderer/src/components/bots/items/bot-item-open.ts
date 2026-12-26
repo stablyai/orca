@@ -17,20 +17,33 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-ho
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ItemChatFollow } from './bot-item-beside-chat-open'
 import type { BotItemShow } from './use-bot-items'
 import { seedBotItemView } from './use-bot-item-view'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+export type BotItemOpenRequest = {
+  bot: string
+  uid: string
+  ownerBotId?: string
+  follow?: ItemChatFollow
+}
 
 let request: BotItemOpenRequest | null = null
 const listeners = createListenerSet()
 
-export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+export function openBotItem(
+  bot: BotRef,
+  uid: string,
+  ownerBotId?: string,
+  follow?: ItemChatFollow
+): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
+    follow?.cancel()
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
+  request?.follow?.cancel()
+  request = { bot: botRefKey(bot), uid, ownerBotId, follow }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   listeners.notify()
@@ -152,6 +165,7 @@ export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | 
 /** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
 export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   if (request === ask) {
+    ask.follow?.cancel()
     request = null
     listeners.notify()
   }
@@ -160,14 +174,14 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string, follow?: ItemChatFollow) => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       listeners.notify()
-      open(pending.uid, pending.ownerBotId)
+      open(pending.uid, pending.ownerBotId, pending.follow)
     }
   }, [pending, open])
 }
