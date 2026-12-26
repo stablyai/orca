@@ -7,7 +7,7 @@ import { createGzip } from 'node:zlib'
 import { z } from 'zod'
 import { GUEST_HELPERS_ASSET } from '../../../shared/runtime/guest-program'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
+import { guestHelpersFileSelection } from '../../runtime/linux-server-selection'
 import { createReleaseFileStore } from '../../runtime/release-file-store'
 
 const PACKED = 'guest-helpers.gz'
@@ -31,7 +31,7 @@ const store = createReleaseFileStore({
   urlEnv: 'ORCA_GUEST_HELPERS_URL',
   // About twice today's sizes (24 MB packed, 68 MB unpacked).
   limits: { packed: 60 * MIB, unpacked: 150 * MIB, free: 512 * MIB },
-  isWanted: () => guestHelpersSelection() === 'on',
+  isWanted: () => guestHelpersFileSelection() === 'on',
   describe: async ({ staging, unpackedPath, unpackedSha256, appVersion, signal }) => {
     const packed = join(staging, PACKED)
     await pipeline(createReadStream(unpackedPath), createGzip(), createWriteStream(packed), {
@@ -52,8 +52,12 @@ const store = createReleaseFileStore({
 export const downloadGuestHelpers = store.download
 /** For a copy whose bytes a host refused; the next relay start downloads it again. */
 export const removeGuestHelpers = store.remove
-/** For an install whose switch is off. */
-export const removeAllGuestHelpers = store.removeAll
+/** Deletes the download once every switch that uses it is off for good. */
+export function removeUnwantedGuestHelpers(): void {
+  if (guestHelpersFileSelection() === 'leave') {
+    void store.removeAll().catch(() => {})
+  }
+}
 
 export async function findGuestHelpers(): Promise<GuestHelpersFile | null> {
   const dir = store.versionDir()
