@@ -263,8 +263,9 @@ export class BotController {
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }
-      if (next.claudeAccountId !== bot.claudeAccountId) {
+      if (updates.claudeAccountId !== undefined) {
         // A crash inside the save debounce would put its chats back on the account it was moved off.
+        // A retry after a failed write sets the same account, so flush even when nothing changed.
         await persistBotStore(store)
       }
       return next
