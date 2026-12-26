@@ -118,9 +118,11 @@ function unconcludedMergeMessage(operation: PullLikeOperation): string {
 
 // Share merge-error patterns so unconcluded/fresh-conflict wording stays consistent.
 export const UNCONCLUDED_MERGE_ERROR_PATTERN =
-  /unmerged files|needs merge|you have not concluded your merge/i
+  /unmerged files|needs merge|not concluded your merge/i
 export const FRESH_MERGE_CONFLICT_ERROR_PATTERN =
   /automatic merge failed|CONFLICT \(|fix conflicts/i
+// Why: Git's rebase stop lines (merge and apply backends); a rebase has no merge to commit.
+const REBASE_STOP_PATTERN = /could not apply|Failed to merge in the changes/i
 export const FORCE_PUSH_REJECTED_PATTERN =
   /non-fast-forward|fetch first|updates were rejected|stale info/i
 export const PUSH_REJECTED_PATTERN = /non-fast-forward|fetch first|updates were rejected/i
@@ -213,7 +215,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
-    return mergeConflictsMessage(pullLikeOperation)
+    return mergeConflictsMessage(REBASE_STOP_PATTERN.test(message) ? 'rebase' : pullLikeOperation)
   }
 
   const operation = requestedOperation(options, OPERATION_PRECEDENCE)

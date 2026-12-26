@@ -2,10 +2,11 @@ import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-es
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
 import { findRemoteRejection } from './git-push-remote-rejection'
 import {
-  sliceAtCodeUnitLimit,
-  sliceTailAtCodeUnitLimit
-} from '../../text/surrogate-safe-text-slice'
-import { iterateLinesFromEnd } from '../../text/line-iteration'
+  extractDiagnosticLine,
+  findDiagnosticLine,
+  limitDiagnosticLine,
+  stderrTail
+} from './git-diagnostic-line'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -110,86 +111,17 @@ export function formatSubmodulePushFailureDetail(message: string): string | null
   return classifySubmodulePushFailure(message)?.detail ?? null
 }
 
-// Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
-// fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
-// Git pull's missing-ref diagnostic is two lines, with neither line prefixed.
-const GIT_DIAGNOSTIC_LINE_PATTERN =
-  /^(?:(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*|Your configuration specifies to merge with the ref '[^\r\n]+'\r?\nfrom the remote, but no such ref was fetched\.$)/gm
-// Why: remote.c wraps "not a full refname (i.e.," mid-clause.
-const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
-// Why: Git Credential Manager prints this ahead of Git's own error.
-const CREDENTIAL_STORE_NOISE_LINE = 'fatal: No credential store has been selected.'
-// Why: ssh prints the cause unprefixed before this line, among follow-ups and notices (gitlab-shell banner, known-hosts, post-quantum).
-const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repository.'
-export const REMOTE_READ_FAILURE_CAUSE_PATTERN =
-  /^(?:ERROR:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
-const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
-  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*)$/
-// Why: bound work and output against hostile multi-MB stderr.
-const DIAGNOSTIC_STDERR_TAIL_MAX_CHARS = 64 * 1024
-const DIAGNOSTIC_LINE_MAX_CHARS = 500
-
-function extractDiagnosticLine(message: string): string {
-  // Why: one line only; the full blob risks leaking local paths/env to the UI.
-  const stderr = stderrTail(message)
-  const line = (findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
-    .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
-    .trimEnd()
-  return line.length > DIAGNOSTIC_LINE_MAX_CHARS
-    ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
-    : line
-}
-
-// Why: a window that starts mid-line would offer a fragment as the cause.
-function stderrTail(message: string): string {
-  if (message.length <= DIAGNOSTIC_STDERR_TAIL_MAX_CHARS) {
-    return message
+// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
+function extractPullConflict(error: Error, stderr: string): string | null {
+  const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
+  const conflict = /^CONFLICT \(.*/m.exec(stdout)?.[0]
+  if (!conflict) {
+    return null
   }
-  const tail = sliceTailAtCodeUnitLimit(message, DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
-  return tail.slice(tail.indexOf('\n') + 1)
-}
-
-function findDiagnosticLine(stderr: string): string | null {
-  let credentialStoreLine: string | null = null
-  for (const diagnostic of stderr.matchAll(GIT_DIAGNOSTIC_LINE_PATTERN)) {
-    const line = diagnostic[0].replace(/\r?\n\s*/, ' ').trim()
-    if (line === CREDENTIAL_STORE_NOISE_LINE) {
-      credentialStoreLine = line
-      continue
-    }
-    if (line === REMOTE_READ_FAILURE_LINE) {
-      return findRemoteReadFailureCause(stderr.slice(0, diagnostic.index)) ?? line
-    }
-    return line
-  }
-  return credentialStoreLine
-}
-
-function findRemoteReadFailureCause(stderrBefore: string): string | null {
-  let lastLine: string | null = null
-  for (const rawLine of iterateLinesFromEnd(stderrBefore)) {
-    const line = rawLine.trim()
-    if (line.startsWith('Command failed:')) {
-      break
-    }
-    if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
-      return line
-    }
-    if (lastLine === null && !REMOTE_READ_FAILURE_NOISE_LINE_PATTERN.test(line)) {
-      lastLine = line
-    }
-  }
-  return lastLine
-}
-
-function lastNonEmptyLine(message: string): string | null {
-  for (const rawLine of iterateLinesFromEnd(message)) {
-    const line = rawLine.trim()
-    if (line.length > 0) {
-      return line
-    }
-  }
-  return null
+  const line = limitDiagnosticLine(stripCredentialsFromMessage(stripAnsiEscapeSequences(conflict)))
+  // Why: a rebase's stop line ("could not apply") keeps the renderer from advising a merge commit.
+  const stopLine = findDiagnosticLine(stderrTail(stderr))
+  return stopLine ? `${line}\n${limitDiagnosticLine(stopLine)}` : line
 }
 
 // Why: Git 2.27+ refuses divergent pulls when no pull.rebase/pull.ff policy is set; detected so callers can retry as merge.
@@ -255,6 +187,12 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   const submodulePushFailureDetail = formatSubmodulePushFailureDetail(raw)
   if ((operation === 'push' || operation === undefined) && submodulePushFailureDetail) {
     return submodulePushFailureDetail
+  }
+
+  // Why: checked before the rest; a rebase's stderr quotes the commit subject that later checks scan.
+  const pullConflict = operation === 'pull' ? extractPullConflict(error, raw) : null
+  if (pullConflict) {
+    return pullConflict
   }
 
   // Why: `non-fast-forward`/`fetch first` also occur on fetch/pull, so gate this push-specific guidance to push.
