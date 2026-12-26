@@ -3,6 +3,7 @@ import {
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
+  QWEN3_ASR_DICTATION_LANGUAGES,
   SENSE_VOICE_DICTATION_LANGUAGES,
   WHISPER_LANGUAGES
 } from '../../shared/speech/models/dictation-language'
@@ -162,6 +163,32 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     languages: [...WHISPER_LANGUAGES, 'yue'],
     ...getSpeechModelErrorRates('whisper-large-v3-turbo'),
     licence: 'MIT',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    id: 'qwen3-asr-0.6b',
+    label: 'Qwen3-ASR 0.6B',
+    type: 'qwen3-asr',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('qwen3-asr-0.6b'),
+    dictationLanguages: QWEN3_ASR_DICTATION_LANGUAGES,
+    languages: QWEN3_ASR_DICTATION_LANGUAGES,
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    id: 'qwen3-asr-1.7b',
+    label: 'Qwen3-ASR 1.7B',
+    type: 'qwen3-asr',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('qwen3-asr-1.7b'),
+    dictationLanguages: QWEN3_ASR_DICTATION_LANGUAGES,
+    languages: QWEN3_ASR_DICTATION_LANGUAGES,
+    licence: 'Apache-2.0',
     sampleRate: 16000,
     streaming: false
   },

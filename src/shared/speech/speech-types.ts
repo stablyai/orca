@@ -3,6 +3,7 @@ export type SpeechModelType =
   | 'transducer'
   | 'paraformer'
   | 'whisper'
+  | 'qwen3-asr'
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'

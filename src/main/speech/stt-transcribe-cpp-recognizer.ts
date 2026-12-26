@@ -46,12 +46,16 @@ export async function createTranscribeCppRecognizer(
     timestamps: 'none',
     ...(language ? { language } : {})
   }
-  // A plain list as context, not the `vocabulary` option: in the 2026-11 dev bench that dropped
-  // Whisper's sentence-final periods. Whisper keeps a long prompt's end, so the first terms go last.
-  const streamOptions = (vocabulary: readonly string[]): TranscribeCpp.TranscribeOptions =>
-    vocabulary.length > 0 && model.supports('context_prompt')
-      ? { ...baseOptions, prompt: `${vocabulary.toReversed().join(', ')}.` }
-      : baseOptions
+  // Whisper lost sentence-final periods with vocabulary in the 2026-11 bench. It keeps a
+  // long prompt's end, whereas Qwen3-ASR drops excess vocabulary from the end.
+  const streamOptions = (vocabulary: readonly string[]): TranscribeCpp.TranscribeOptions => {
+    if (vocabulary.length > 0 && model.supports('context_prompt')) {
+      return model.supports('vocabulary') && !model.accepts({ kind: 'whisper' })
+        ? { ...baseOptions, vocabulary }
+        : { ...baseOptions, prompt: `${vocabulary.toReversed().join(', ')}.` }
+    }
+    return baseOptions
+  }
   const modelRate = model.capabilities.nativeSampleRate || init.sampleRate
   const vadModel = await loadSileroVad(transcribe, init.vadModelPath, modelRate)
   const streams = new Map<string, StreamCoverage>()
