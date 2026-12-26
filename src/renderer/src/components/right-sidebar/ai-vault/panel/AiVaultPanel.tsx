@@ -29,6 +29,7 @@ import {
 } from '../session-list/AiVaultSessionListBar'
 import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
+import { useFloatingSessionOwnerWorkspace } from '../session-list/use-floating-session-owner-workspace'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
@@ -76,11 +77,13 @@ export default function AiVaultPanel({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const floatingWorkspace = useFloatingSessionOwnerWorkspace()
   const resumeTargetState = useAppStore(
     useShallow((state) => ({
       projects: state.projects,
       settings: state.settings,
       folderWorkspaces: selectFolderWorkspaces(state),
+      floatingWorkspace,
       projectGroups: state.projectGroups,
       repos: state.repos,
       worktreesByRepo: selectWorktreesByRepo(state)
