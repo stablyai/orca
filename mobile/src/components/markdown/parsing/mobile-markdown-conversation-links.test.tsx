@@ -16,6 +16,7 @@ vi.mock('../math/MobileMarkdownMath', () => ({
 }))
 
 import { DEFAULT_MARKDOWN_TONE, stylesSheet } from '../mobile-markdown-styles'
+import { renderImageParagraph } from '../blocks/mobile-markdown-image-paragraph'
 import { renderInline, type MarkdownInlineContext } from './mobile-markdown-inline'
 
 function hasOnPress(node: ReactNode): boolean {
@@ -72,5 +73,37 @@ describe('mobile conversation:// inline markdown rendering', () => {
     const web = renderInline([linkNode('https://example.com', 'Docs')], ctx)
     expect(collectText(web)).toBe('Docs')
     expect(hasOnPress(web)).toBe(true)
+  })
+
+  it('declines document-image links targeting conversation:// so they fall back to inert inline text', () => {
+    const renderImage = vi.fn(
+      (_url: string, alt: string, _w: number | undefined, _opts: { onPress?: () => void }) => alt
+    )
+    const blockCtx = {
+      ...ctx,
+      documentImages: true,
+      renderImage
+    }
+    const paragraphText = { style: undefined, selectable: true }
+    const conversationImageLink: PhrasingContent = {
+      type: 'link',
+      url: 'conversation://ce00f905-874b-4e33-85e8-358bdd2f1e03',
+      children: [{ type: 'image', url: 'https://example.com/a.png', alt: 'Worker' }]
+    }
+    expect(renderImageParagraph([conversationImageLink], [], 0, blockCtx, paragraphText)).toBeNull()
+    expect(renderImage).not.toHaveBeenCalled()
+
+    const fallback = renderInline([conversationImageLink], ctx)
+    expect(collectText(fallback)).toBe('Worker')
+    expect(hasOnPress(fallback)).toBe(false)
+
+    const webImageLink: PhrasingContent = {
+      type: 'link',
+      url: 'https://example.com',
+      children: [{ type: 'image', url: 'https://example.com/a.png', alt: 'Docs' }]
+    }
+    expect(renderImageParagraph([webImageLink], [], 0, blockCtx, paragraphText)).not.toBeNull()
+    expect(renderImage).toHaveBeenCalledTimes(1)
+    expect(typeof renderImage.mock.calls[0]?.[3]?.onPress).toBe('function')
   })
 })
