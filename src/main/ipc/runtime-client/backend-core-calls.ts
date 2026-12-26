@@ -5,14 +5,14 @@ import {
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
-  GetAllowedRootsResultSchema,
   GetSshTargetResultSchema,
+  PermitShellNetworkPathsResultSchema,
   StoreLocalChatAttachmentResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
-  type GetAllowedRootsResult,
   type GetSshTargetResult,
+  type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '../../../shared/backend/backend-desktop-core-contract'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
@@ -21,7 +21,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
-  getAllowedRoots(): Promise<GetAllowedRootsResult>
+  permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
 }
@@ -60,11 +60,11 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async getAllowedRoots() {
-      const raw = await invoke({ call: 'getAllowedRoots', args: {} })
-      const parsed = GetAllowedRootsResultSchema.safeParse(raw)
-      if (!parsed.success) {
-        throw new Error('Access denied: backend returned invalid allowed roots.')
+    async permitShellNetworkPaths(paths) {
+      const raw = await invoke({ call: 'permitShellNetworkPaths', args: { paths: [...paths] } })
+      const parsed = PermitShellNetworkPathsResultSchema.safeParse(raw)
+      if (!parsed.success || parsed.data.allowed.length !== paths.length) {
+        throw new Error('Access denied: backend returned invalid network path permissions.')
       }
       return parsed.data
     },

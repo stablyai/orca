@@ -23,11 +23,8 @@ export async function pathExists(pathValue: string): Promise<boolean> {
 export async function validateLocalPathTarget(
   pathValue: string,
   // Injectable path rules allow checking Windows-only WSL UNC paths.
-  pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean } = {
-    normalize,
-    isAbsolute
-  },
-  core?: Pick<ShellCorePort, 'getAllowedUncHosts' | 'getAllowedRoots'>
+  pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean },
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>
 ): Promise<{ ok: true; path: string } | { ok: false; reason: 'not-absolute' | 'not-found' }> {
   const normalizedPath = pathApi.normalize(pathValue)
   if (!pathApi.isAbsolute(normalizedPath)) {
@@ -56,7 +53,7 @@ export function isLocallyOwned(ownerHostId: unknown): boolean {
 export async function resolveOwnedPathTarget(
   pathValue: string,
   ownerHostId: unknown,
-  core?: Pick<ShellCorePort, 'getAllowedUncHosts' | 'getAllowedRoots'>,
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   drivePathOf = wslMountedDrivePath
 ): Promise<
   | { ok: true; path: string; sharePath?: string }

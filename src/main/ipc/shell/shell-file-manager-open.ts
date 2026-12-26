@@ -5,7 +5,7 @@ import type { ShellCorePort } from './shell-core-port'
 import { resolveOwnedPathTarget } from './shell-owned-path-target'
 
 export async function openInFileManager(
-  core: Pick<ShellCorePort, 'getAllowedUncHosts' | 'getAllowedRoots'>,
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   pathValue: string,
   ownerHostId: unknown
 ): Promise<ShellOpenLocalPathResult> {

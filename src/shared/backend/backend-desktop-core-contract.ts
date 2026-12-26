@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
+import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
+import type { SshTarget } from '../remote-runtime/ssh/ssh-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
@@ -10,6 +12,14 @@ export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
 
 const isBoundedAttachmentBytes = (value: unknown): value is Uint8Array =>
   value instanceof Uint8Array && value.byteLength <= MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES
+
+const isSshTargetRecord = (value: unknown): value is SshTarget =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  'id' in value &&
+  typeof value.id === 'string' &&
+  value.id.length > 0
 
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
@@ -25,8 +35,8 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({
-      call: z.literal('getAllowedRoots'),
-      args: z.object({})
+      call: z.literal('permitShellNetworkPaths'),
+      args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
     }),
     z.object({
       call: z.literal('getSshTarget'),
@@ -51,44 +61,15 @@ export const StoreLocalChatAttachmentResultSchema = lazyZodSchema(() =>
 )
 export type StoreLocalChatAttachmentResult = z.infer<typeof StoreLocalChatAttachmentResultSchema>
 
-export const GetAllowedRootsResultSchema = lazyZodSchema(() =>
+export const PermitShellNetworkPathsResultSchema = lazyZodSchema(() =>
   z.object({
-    roots: z.array(z.string()),
-    allowedUncHosts: z.array(z.string())
+    allowed: z.array(z.boolean())
   })
 )
-export type GetAllowedRootsResult = z.infer<typeof GetAllowedRootsResultSchema>
+export type PermitShellNetworkPathsResult = z.infer<typeof PermitShellNetworkPathsResultSchema>
 
 export const GetSshTargetResultSchema = lazyZodSchema(() =>
-  z
-    .object({
-      id: z.string(),
-      label: z.string(),
-      host: z.string(),
-      port: z.number(),
-      username: z.string(),
-      owner: z.object({ type: z.literal('on-demand-runtime'), runtimeId: z.string() }).optional(),
-      configHost: z.string().optional(),
-      identityFile: z.string().optional(),
-      identityFiles: z.array(z.string()).optional(),
-      identityFileNone: z.boolean().optional(),
-      identityAgent: z.string().optional(),
-      identitiesOnly: z.boolean().optional(),
-      gssapiAuthentication: z.boolean().optional(),
-      proxyCommand: z.string().optional(),
-      jumpHost: z.string().optional(),
-      source: z.enum(['ssh-config', 'manual']).optional(),
-      systemSshConnectionReuse: z.boolean().optional(),
-      systemSshProxyConnectionReuse: z.boolean().optional(),
-      generation: z.number().optional(),
-      orcadFence: z
-        .object({
-          environmentId: z.string(),
-          sourceChangedAt: z.string().optional()
-        })
-        .optional()
-    })
-    .nullable()
+  z.custom<SshTarget>(isSshTargetRecord).nullable()
 )
 export type GetSshTargetResult = z.infer<typeof GetSshTargetResultSchema>
 

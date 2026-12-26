@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   validatePathExistenceBatch,
@@ -10,20 +9,25 @@ import {
   WslDistroStoppedError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { isPermittedShellNetworkPath, type ShellCorePort } from './shell-core-port'
+import {
+  isPermittedShellNetworkPath,
+  permitShellNetworkPaths,
+  type ShellCorePort
+} from './shell-core-port'
 
 /** Existence checks of host paths; a stopped WSL distro's UNC path is refused unless a user act asks. */
 export function registerShellPathExistenceHandlers(
-  ipc: IpcHandleRegistrar = ipcMain,
-  core?: Pick<ShellCorePort, 'getAllowedUncHosts' | 'getAllowedRoots'>
+  ipc: IpcHandleRegistrar,
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>
 ): void {
   ipc.handle('shell:pathsExist', async (_event, paths: string[]): Promise<ShellPathExistence[]> => {
     validatePathExistenceBatch(paths)
     // Chat link renders and terminal hovers ask unprompted: a stat of a stopped distro's UNC path
     // boots it. Refuse that path alone, so the caller retries it and keeps the rest.
+    const permitted = await permitShellNetworkPaths(paths, core)
     return Promise.all(
-      paths.map(async (path) => {
-        if (!(await isPermittedShellNetworkPath(path, core))) {
+      paths.map(async (path, index) => {
+        if (!permitted[index]) {
           return false
         }
         return guardWslUncPathAccess(path, () => pathExists(path)).catch(

@@ -25,8 +25,14 @@ export function registerBackendDesktopActions(
   )
   const disposeShell = registerLazyShellHandlers({
     getOpenInApplications: () => nativeSettings?.getSettings().openInApplications,
-    getAllowedUncHosts: () => nativeSettings?.getSettings().allowedUncHosts,
-    getAllowedRoots: () => coreCalls.getAllowedRoots(),
+    permitNetworkPaths: async (paths) => {
+      try {
+        const { allowed } = await coreCalls.permitShellNetworkPaths(paths)
+        return allowed.length === paths.length ? allowed : paths.map(() => false)
+      } catch {
+        return paths.map(() => false)
+      }
+    },
     getSshTarget: async (connectionId) => {
       try {
         return (await coreCalls.getSshTarget(connectionId)) ?? undefined
@@ -36,13 +42,7 @@ export function registerBackendDesktopActions(
     },
     approveUncHost: async (hostKey, persist) => {
       try {
-        const { approved } = await coreCalls.approveUncHost(hostKey, persist)
-        if (!approved) {
-          return false
-        }
-        const { approveUncHostForSession } = await import('../filesystem/access/unc-host-approval')
-        approveUncHostForSession(hostKey)
-        return true
+        return (await coreCalls.approveUncHost(hostKey, persist)).approved
       } catch {
         return false
       }

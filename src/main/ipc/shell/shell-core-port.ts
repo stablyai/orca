@@ -16,15 +16,9 @@ import { usesWindowsPaths } from '../../filesystem/windows-entry-name'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
-export type ShellAllowedRootsSnapshot = {
-  readonly roots: readonly string[]
-  readonly allowedUncHosts?: readonly string[]
-}
-
 export type ShellCorePort = {
   getOpenInApplications(): readonly OpenInApplication[] | undefined
-  getAllowedUncHosts(): readonly string[] | undefined
-  getAllowedRoots(): Promise<ShellAllowedRootsSnapshot>
+  permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
   approveUncHost(hostKey: string, persist: boolean): Promise<boolean> | boolean
 }
@@ -32,14 +26,40 @@ export type ShellCorePort = {
 type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
   Omit<RuntimeStore, 'getSettings'>
 
-/** Store-backed shell core port for normal mode. */
+/** Store-backed shell core port for normal mode and the backend's `desktop:core` handlers. */
 export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePort {
   return {
     getOpenInApplications: () => store.getSettings().openInApplications,
-    getAllowedUncHosts: () => store.getSettings().allowedUncHosts,
-    getAllowedRoots: async () => ({ roots: await getAllowedRoots(store) }),
+    permitNetworkPaths: async (paths) => {
+      const allowedUncHosts = store.getSettings().allowedUncHosts
+      let roots: readonly string[] | undefined
+      const results: boolean[] = []
+      for (const filePath of paths) {
+        if (isDeviceNamespacePath(filePath)) {
+          results.push(false)
+          continue
+        }
+        if (!isNetworkSharePath(filePath)) {
+          results.push(true)
+          continue
+        }
+        const host = extractUncShareHost(filePath)
+        if (host && isApprovedUncHost(host, allowedUncHosts)) {
+          results.push(true)
+          continue
+        }
+        roots ??= await getAllowedRoots(store)
+        const resolvedTarget = resolve(filePath)
+        results.push(roots.some((root) => isPathInsideOrEqual(root, resolvedTarget)))
+      }
+      return results
+    },
     getSshTarget: (connectionId) => store.getSshTarget(connectionId),
-    approveUncHost: (hostKey, persist) => {
+    approveUncHost: (rawHost, persist) => {
+      const hostKey = normalizeUncHostKey(rawHost)
+      if (!hostKey) {
+        return false
+      }
       approveUncHostForSession(hostKey)
       if (persist) {
         const existing = store.getSettings().allowedUncHosts ?? []
@@ -72,32 +92,38 @@ export async function approvePickedUncPaths(
   }
 }
 
-/** External UNC stats trigger outbound SMB/NTLM on Windows; permit only approved hosts or allowed roots. */
+/** External UNC stats trigger outbound SMB/NTLM on Windows; permit only approved hosts or allowed roots in one batch. */
+export async function permitShellNetworkPaths(
+  paths: readonly string[],
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>
+): Promise<boolean[]> {
+  const results = Array.from({ length: paths.length }, () => false)
+  const networkIndices: number[] = []
+  const networkPaths: string[] = []
+  for (let index = 0; index < paths.length; index += 1) {
+    const filePath = paths[index]!
+    if (isDeviceNamespacePath(filePath)) {
+      results[index] = false
+    } else if (!isNetworkSharePath(filePath)) {
+      results[index] = true
+    } else {
+      networkIndices.push(index)
+      networkPaths.push(filePath)
+    }
+  }
+  if (networkPaths.length > 0) {
+    const allowed = await core.permitNetworkPaths(networkPaths)
+    const valid = allowed.length === networkPaths.length
+    for (let index = 0; index < networkIndices.length; index += 1) {
+      results[networkIndices[index]!] = valid && allowed[index] === true
+    }
+  }
+  return results
+}
+
 export async function isPermittedShellNetworkPath(
   filePath: string,
-  core?: Pick<ShellCorePort, 'getAllowedUncHosts' | 'getAllowedRoots'>
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>
 ): Promise<boolean> {
-  if (isDeviceNamespacePath(filePath)) {
-    return false
-  }
-  if (!isNetworkSharePath(filePath)) {
-    return true
-  }
-  if (!core) {
-    return false
-  }
-  const host = extractUncShareHost(filePath)
-  if (host && isApprovedUncHost(host, core.getAllowedUncHosts())) {
-    return true
-  }
-  try {
-    const { roots, allowedUncHosts } = await core.getAllowedRoots()
-    if (host && allowedUncHosts && isApprovedUncHost(host, allowedUncHosts)) {
-      return true
-    }
-    const resolvedTarget = resolve(filePath)
-    return roots.some((root) => isPathInsideOrEqual(root, resolvedTarget))
-  } catch {
-    return false
-  }
+  return (await permitShellNetworkPaths([filePath], core))[0] === true
 }

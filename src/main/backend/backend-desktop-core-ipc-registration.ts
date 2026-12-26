@@ -4,8 +4,8 @@ import {
   GetSshTargetResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
-  type GetAllowedRootsResult,
   type GetSshTargetResult,
+  type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '../../shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
@@ -31,7 +31,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
     ): Promise<
       | AuthorizeLocalPathResult
       | StoreLocalChatAttachmentResult
-      | GetAllowedRootsResult
+      | PermitShellNetworkPathsResult
       | GetSshTargetResult
       | ApproveUncHostResult
     > => {
@@ -44,44 +44,32 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
       }
-      if (req.call === 'getAllowedRoots') {
-        const { getAllowedRoots } = await import('../filesystem/access/filesystem-allowed-roots')
-        const roots = [...(await getAllowedRoots(store))]
+      if (req.call === 'permitShellNetworkPaths') {
+        const { createStoreShellCorePort, permitShellNetworkPaths } =
+          await import('../ipc/shell/shell-core-port')
+        const allowed = await permitShellNetworkPaths(
+          req.args.paths,
+          createStoreShellCorePort(store)
+        )
         if (disposed) {
           throw new Error('Backend desktop core calls are disposed.')
         }
-        return {
-          roots,
-          allowedUncHosts: [...(store.getSettings().allowedUncHosts ?? [])]
-        }
+        return { allowed }
       }
       if (req.call === 'getSshTarget') {
         const target = store.getSshTarget(req.args.connectionId)
         return target ? GetSshTargetResultSchema.parse(target) : null
       }
       if (req.call === 'approveUncHost') {
-        const [{ normalizeUncHostKey }, { approveUncHostForSession }] = await Promise.all([
-          import('../../shared/file-access/unc-host'),
-          import('../filesystem/access/unc-host-approval')
-        ])
+        const { createStoreShellCorePort } = await import('../ipc/shell/shell-core-port')
         if (disposed) {
           throw new Error('Backend desktop core calls are disposed.')
         }
-        const hostKey = normalizeUncHostKey(req.args.host)
-        if (!hostKey) {
-          return { approved: false }
+        return {
+          approved: Boolean(
+            await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
+          )
         }
-        approveUncHostForSession(hostKey)
-        if (req.args.persist) {
-          const existing = store.getSettings().allowedUncHosts ?? []
-          if (!existing.some((entry) => normalizeUncHostKey(entry) === hostKey)) {
-            store.updateSettings(
-              { allowedUncHosts: [...existing, hostKey] },
-              { notifyListeners: true }
-            )
-          }
-        }
-        return { approved: true }
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },

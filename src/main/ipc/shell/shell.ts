@@ -205,19 +205,13 @@ export function registerShellHandlers(
   registerShellPathExistenceHandlers(ipc, core)
   registerShellUncConfirmationHandler(core, ipc)
 
-  const showOpenDialog = async (
+  const showOpenDialog = (
     options: Electron.OpenDialogOptions,
     event: Electron.IpcMainInvokeEvent
-  ) => {
-    const result = await showSingleFlightOpenDialog(
-      options,
-      BrowserWindow.fromWebContents(event.sender)
+  ) =>
+    showSingleFlightOpenDialog(options, BrowserWindow.fromWebContents(event.sender), (paths) =>
+      approvePickedUncPaths(paths, core)
     )
-    if (!result.canceled && result.filePaths.length > 0) {
-      await approvePickedUncPaths(result.filePaths, core)
-    }
-    return result
-  }
 
   ipc.handle(
     'shell:pickDirectory',
