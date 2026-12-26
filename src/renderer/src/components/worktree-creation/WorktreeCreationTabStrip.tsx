@@ -26,6 +26,13 @@ export default function WorktreeCreationTabStrip({
         // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
         <CollapsedSidebarHeaderSpacer />
       ) : null}
+      {/* Match the real strip’s leading gutter inside the shell card, including when the sidebar is open;
+          main.css displays it there and this drag region stays off outside the shell card. */}
+      <div
+        aria-hidden
+        data-shell-top-strip-leading-gutter=""
+        className="hidden w-tab-strip-inset shrink-0 self-stretch [-webkit-app-region:drag]"
+      />
       <div
         data-creation-tab=""
         className="flex h-full max-w-[240px] items-center gap-1.5 border-r border-border px-2.5 text-xs"
