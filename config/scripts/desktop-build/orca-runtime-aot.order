@@ -1354,7 +1354,7 @@ M 627 src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
 F 627 0 b0 - 1:1
 M 628 src/main/claude-accounts/runtime-auth/claude-refresh-lock.ts
 F 628 0 b0 - 1:1
-M 629 src/main/startup/quit/host-shutdown-state.ts
+M 629 src/main/host/host-shutdown-state.ts
 F 629 0 b0 - 1:1
 M 630 src/shared/agent-session/failures/agent-session-failure-details.ts
 F 630 0 b0 - 1:1
