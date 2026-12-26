@@ -3,6 +3,7 @@ import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
 import * as cc from './account-cooldown-codec'
+import { isFiniteNumber } from '../validation/finite-number'
 
 /** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
 export function accountsAfterInOrder<T extends { id: string }>(
@@ -137,7 +138,6 @@ export const demandReadingShowsRoom = (r: Reading, d: Demand | undefined, now: n
     cur?.status === 'ok' && d?.scope !== 'unknown' && sOf(cur, d) === undefined && hasRoom(cur, d)
   )
 }
-const fin = (n?: number | null): n is number => typeof n === 'number' && Number.isFinite(n)
 export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts): Verdict {
   const p = d.provider
   const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
@@ -153,8 +153,8 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   let [unk, rK] = [false, 0]
   for (const w of act && !over ? demandWins(act, d) : []) {
     if (w && w.usedPercent >= 100) {
-      unk ||= Boolean(fresh) && !fin(w.resetsAt)
-      rK = fin(w.resetsAt) && w.resetsAt > now ? Math.max(rK, w.resetsAt) : rK
+      unk ||= Boolean(fresh) && !isFiniteNumber(w.resetsAt)
+      rK = isFiniteNumber(w.resetsAt) && w.resetsAt > now ? Math.max(rK, w.resetsAt) : rK
     }
   }
   const known = Math.max(cdU ?? 0, rK) || undefined
@@ -169,6 +169,8 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
 }
 export const earliestViablePayerResetAt = (vs: readonly Verdict[], now: number) => {
   const ok = vs.length > 0 && vs.every((v) => v.status === 'spent')
-  const t = ok ? vs.flatMap((v) => (fin(v.freesAt) && v.freesAt > now ? [v.freesAt] : [])) : []
+  const t = ok
+    ? vs.flatMap((v) => (isFiniteNumber(v.freesAt) && v.freesAt > now ? [v.freesAt] : []))
+    : []
   return t.length ? Math.min(...t) : undefined
 }

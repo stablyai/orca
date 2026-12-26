@@ -40,6 +40,18 @@ const permissionsSchema = lazyZodSchema(() =>
     .loose()
 )
 
+/** Fails the call rather than answer that a saved permission is missing. */
+function savedGrants(caller: BrowserExtensionCaller) {
+  const saved = getBrowserExtensionProfileStateStore().read(
+    caller.browserProfileId,
+    caller.extension.id
+  )
+  if (!saved) {
+    throw new BrowserExtensionApiError('Could not read the saved permissions')
+  }
+  return saved
+}
+
 function gestureKey(profileId: string, extensionId: string): string {
   return `${profileId}\n${extensionId}`
 }
@@ -67,7 +79,7 @@ async function request(
   const { extension, browserProfileId } = caller
   const plan = planBrowserExtensionPermissionRequest(
     extension.manifest,
-    readBrowserExtensionProfileGrants(browserProfileId, extension.id),
+    savedGrants(caller),
     wanted
   )
   if (plan.kind === 'invalid') {
@@ -120,7 +132,7 @@ async function remove(
   const { extension, browserProfileId } = caller
   const plan = planBrowserExtensionPermissionRemoval(
     extension.manifest,
-    readBrowserExtensionProfileGrants(browserProfileId, extension.id),
+    savedGrants(caller),
     wanted
   )
   if (plan.kind === 'invalid') {
@@ -148,17 +160,10 @@ export function registerPermissionsNamespace(): void {
   registerBrowserExtensionNamespace('permissions', {
     methods: {
       contains: defineBrowserExtensionMethod(z.tuple([permissionsSchema]), (caller, wanted) =>
-        containsBrowserExtensionPermissions(
-          caller.extension.manifest,
-          readBrowserExtensionProfileGrants(caller.browserProfileId, caller.extension.id),
-          wanted
-        )
+        containsBrowserExtensionPermissions(caller.extension.manifest, savedGrants(caller), wanted)
       ),
       getAll: defineBrowserExtensionMethod(z.tuple([]), (caller) =>
-        effectiveBrowserExtensionPermissions(
-          caller.extension.manifest,
-          readBrowserExtensionProfileGrants(caller.browserProfileId, caller.extension.id)
-        )
+        effectiveBrowserExtensionPermissions(caller.extension.manifest, savedGrants(caller))
       ),
       request: defineBrowserExtensionMethod(z.tuple([permissionsSchema]), request),
       remove: defineBrowserExtensionMethod(z.tuple([permissionsSchema]), remove)

@@ -1,6 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { botRecordForCaller, canManageSharedSpecialty, ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -40,6 +40,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
+  if (u.sharedSpecialty !== undefined && !canManageSharedSpecialty(context)) {
+    throw new InvalidArgumentError(
+      'Only your owner can change the specialty shared with paired computers.'
+    )
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
@@ -47,13 +52,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined ||
-    u.sharedSpecialty !== undefined
+    u.projectSecretGrants !== undefined
   ) {
-    const refusal =
-      u.sharedSpecialty !== undefined
-        ? 'Only your owner can change the specialty shared with paired computers.'
-        : 'Only your owner changes your Who can ask or permissions, in Orca.'
+    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
     // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
     if (isTeammate) {
@@ -184,5 +185,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     })
   }
   // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  return {
+    bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? botRecordForCaller(bot, context)
+  }
 }

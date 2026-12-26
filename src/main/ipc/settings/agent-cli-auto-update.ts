@@ -1,6 +1,9 @@
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { answerAgentCliAutoUpdateCard } from '../../agent-cli-update/agent-cli-consent'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -53,28 +56,38 @@ export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVe
   return { settle, dispose }
 }
 
-export function registerAgentCliAutoUpdate(runtime: OrcaRuntimeService, store: Store): void {
+type AgentCliAutoUpdateIpcChannel = (typeof AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS)[number]
+
+export function registerAgentCliAutoUpdate(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  ipc: IpcHandleRegistrar<AgentCliAutoUpdateIpcChannel>
+): () => void {
   const service = runtime.agentCliAutoUpdate()
-  const byDefault = followAgentCliAutoUpdateDefault(store, app.getVersion())
-  app.once('will-quit', byDefault.dispose)
+  const byDefault = followAgentCliAutoUpdateDefault(store, getAppEnvironment().getVersion())
   let state = service.state
-  service.changed = (next) => {
+  const onChanged = (next: typeof state): void => {
     state = next
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('agentCliAutoUpdate:changed', state)
+    broadcastToAllWindows('agentCliAutoUpdate:changed', state)
+  }
+  service.changed = onChanged
+  registerIpcHandlers(ipc, {
+    'agentCliAutoUpdate:getState': () => state,
+    'agentCliAutoUpdate:evaluate': () => {
+      byDefault.settle()
+      service.loaded?.schedule()
+    },
+    'agentCliAutoUpdate:answerCard': (_event, mode: unknown) => {
+      if (mode !== 'auto' && mode !== 'remind') {
+        throw new Error('Invalid agent CLI update choice')
       }
+      return answerAgentCliAutoUpdateCard(store, mode)
+    }
+  })
+  return () => {
+    byDefault.dispose()
+    if (service.changed === onChanged) {
+      service.changed = undefined
     }
   }
-  ipcMain.handle('agentCliAutoUpdate:getState', () => state)
-  ipcMain.handle('agentCliAutoUpdate:evaluate', () => {
-    byDefault.settle()
-    service.loaded?.schedule()
-  })
-  ipcMain.handle('agentCliAutoUpdate:answerCard', (_event, mode: unknown) => {
-    if (mode !== 'auto' && mode !== 'remind') {
-      throw new Error('Invalid agent CLI update choice')
-    }
-    return answerAgentCliAutoUpdateCard(store, mode)
-  })
 }

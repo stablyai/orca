@@ -7,6 +7,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   buildWorktreeLineageChildrenIndex,
   getConnectedWorktreeLineageIds,
@@ -287,4 +288,24 @@ export async function resolveScopedWorktreeIdRow(
   )
   const projected = projectResolvedWorktreeLineage([...ownerRows, ...otherRows.flat()], lineageById)
   return projected[ownerRows.findIndex((row) => row.id === target.id)] ?? null
+}
+
+/** The repo plus each repo on its host that its worktree lineage reaches, so a scan of these
+ *  projects that repo's lineage as the fleet scan would. */
+export function lineageConnectedRepos(
+  store: Pick<RuntimeStore, 'getRepos' | 'getAllWorktreeLineage'>,
+  repo: Repo
+): Repo[] {
+  const lineageById = store.getAllWorktreeLineage?.() ?? {}
+  const repoIdOf = (id: string): string | undefined => splitWorktreeIdForFilesystem(id)?.repoId
+  const seeds = Object.entries(lineageById)
+    .flatMap(([childId, lineage]) => [childId, lineage.parentWorktreeId])
+    .filter((id) => repoIdOf(id) === repo.id)
+  const related = getConnectedWorktreeLineageIds(seeds, lineageById)
+  const relatedRepoIds = new Set([...related].map(repoIdOf))
+  relatedRepoIds.delete(repo.id)
+  const hostId = getRepoExecutionHostId(repo)
+  const isRelated = (candidate: Repo): boolean =>
+    relatedRepoIds.has(candidate.id) && getRepoExecutionHostId(candidate) === hostId
+  return [repo, ...store.getRepos().filter(isRelated)]
 }

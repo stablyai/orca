@@ -10,6 +10,11 @@ import { claudeProfileMarkerPath } from '../claude-profile-paths'
 import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
 
+/** Past the lease: the user may just have stopped the distro, and a step would boot it. */
+export function requireRunningNow(distro: string): () => Promise<void> {
+  return () => assertWslUncPathRunning('', distro, { fresh: true })
+}
+
 export class WslAddressChecks {
   private readonly jobs = new Map<string, Promise<string>>()
   private readonly retrying = new Set<string>()
@@ -78,7 +83,7 @@ export class WslAddressChecks {
       return 'skipped'
     }
     await this.setups.get(id)?.catch(() => {})
-    const requireRunning = () => assertWslUncPathRunning('', distro)
+    const requireRunning = requireRunningNow(distro)
     await requireRunning()
     const { profile } = wslClaudeProfile(home, distro, id)
     const marker = posix.join(posix.dirname(profile.home), 'address-checked.json')
@@ -101,7 +106,8 @@ export class WslAddressChecks {
       helperArgs: [home, distro, 'check:address', id],
       input: JSON.stringify(settings.agentDefaultEnv?.claude ?? {}),
       requireRunning,
-      timeoutMs: 15_000
+      timeoutMs: 15_000,
+      task: { name: 'claude-profile', answered: (code, output) => code === 0 && output !== '' }
     })
   }
 }

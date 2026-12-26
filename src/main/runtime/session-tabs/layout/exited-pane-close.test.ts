@@ -46,11 +46,13 @@ async function splitTab(exited: number) {
   }
   /** Runs `meanwhile` once a close reaches main's layout, before it is written. */
   const beforeCommit = (meanwhile: () => Promise<unknown>): void => {
-    const apply = runtime.applyLayoutCommand.bind(runtime)
-    vi.spyOn(runtime, 'applyLayoutCommand').mockImplementationOnce(async (command, run) => {
-      await meanwhile()
-      return apply(command, run)
-    })
+    const apply = runtime.parts.layout.applyLayoutCommand.bind(runtime.parts.layout)
+    vi.spyOn(runtime.parts.layout, 'applyLayoutCommand').mockImplementationOnce(
+      async (command, run) => {
+        await meanwhile()
+        return apply(command, run)
+      }
+    )
   }
   return { runtime, dead, sibling, siblingPtyId: started[1]!.ptyId!, panes, beforeCommit }
 }
@@ -77,8 +79,8 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   })
   const saved = earlier.store.getWorkspaceSession()
   store.parts.sessionSnapshots.setWorkspaceSession(saved)
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
   const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {

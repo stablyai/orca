@@ -235,6 +235,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     launch,
     projectId,
     sharedSpecialty,
+    expectedSharedSpecialtyRevision,
     removeMember,
     removeMembers,
     addMembers,
@@ -247,10 +248,20 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
-  if (sharedSpecialty === null) {
-    delete next.sharedSpecialty
-  } else if (sharedSpecialty !== undefined) {
-    next.sharedSpecialty = sharedSpecialty
+  if (sharedSpecialty !== undefined) {
+    const revision = bot.sharedSpecialtyRevision ?? 0
+    if (
+      expectedSharedSpecialtyRevision !== undefined &&
+      expectedSharedSpecialtyRevision !== revision
+    ) {
+      throw new Error('bot_shared_specialty_changed')
+    }
+    next.sharedSpecialtyRevision = revision + 1
+    if (sharedSpecialty === null) {
+      delete next.sharedSpecialty
+    } else {
+      next.sharedSpecialty = sharedSpecialty
+    }
   }
   if (projectId === null) {
     delete next.projectId

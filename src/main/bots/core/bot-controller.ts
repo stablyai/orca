@@ -86,6 +86,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private pendingSpecialty?: { store: BotStore; confirmed: (bot: Bot) => Bot }
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -99,7 +100,7 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
-    this.avatarUploads = new BotAvatarUploadGate(
+    this.avatarUploads = new BotAvatarUploadGate<BotStore>(
       {
         filesystem: deps.filesystem,
         botsRoot: deps.botsRoot,
@@ -121,7 +122,10 @@ export class BotController {
   }
 
   list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
+    const store = this.deps.getStore()
+    const bots = store?.getBots?.() ?? []
+    const pending = this.pendingSpecialty
+    return pending && pending.store === store ? bots.map(pending.confirmed) : bots
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -225,7 +229,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const listed = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, listed)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -257,7 +262,11 @@ export class BotController {
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
-      store.saveBot(next)
+      if (updates.sharedSpecialty !== undefined) {
+        await this.saveWithSharedSpecialty(store, listed, next)
+      } else {
+        store.saveBot(next)
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -265,6 +274,56 @@ export class BotController {
       }
       return next
     })
+  }
+
+  private async saveWithSharedSpecialty(
+    store: RuntimeStore & BotStore,
+    previous: Bot,
+    next: Bot
+  ): Promise<void> {
+    // Paired pulls can read during the disk write. Hide only this tentative choice.
+    const tentative = (current: Bot) =>
+      current.id === next.id &&
+      current.sharedSpecialtyRevision === next.sharedSpecialtyRevision &&
+      current.sharedSpecialty === next.sharedSpecialty
+    const confirmed = (current: Bot): Bot => {
+      if (!tentative(current)) {
+        return current
+      }
+      const { sharedSpecialty: _text, sharedSpecialtyRevision: _revision, ...rest } = current
+      return {
+        ...rest,
+        ...(previous.sharedSpecialty && { sharedSpecialty: previous.sharedSpecialty }),
+        ...(previous.sharedSpecialtyRevision !== undefined && {
+          sharedSpecialtyRevision: previous.sharedSpecialtyRevision
+        })
+      }
+    }
+    try {
+      const saved = await store.runDurableMutation(() => {
+        if (!store.getBots().includes(previous)) {
+          return { value: false, persist: false }
+        }
+        this.pendingSpecialty = { store, confirmed }
+        store.saveBot(next)
+        return {
+          value: true,
+          writtenHostIds: [],
+          rollbackOnIndeterminate: true,
+          rollback: () => {
+            const current = store.getBots().find(tentative)
+            if (current) {
+              store.saveBot(confirmed(current))
+            }
+          }
+        }
+      })
+      if (!saved) {
+        throw new Error('bot_shared_specialty_changed')
+      }
+    } finally {
+      this.pendingSpecialty = undefined
+    }
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

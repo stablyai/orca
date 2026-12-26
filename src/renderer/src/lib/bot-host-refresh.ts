@@ -1,4 +1,6 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
+import type { Bot } from '#shared/bot-types'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import type { BotsListAnswer } from '../../../shared/rpc-contract/bots-rpc-results'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,19 +24,23 @@ import {
   publishBots as publish,
   readBotHostState,
   readBotNeedsYouStaleAt,
+  readHostBots,
   readLiveBotHostIds
 } from './bot-catalog-snapshot'
 import { botHostTarget } from './bot-hosts'
 import {
+  botHostGeneration,
   botHostLinkReadCurrent,
   noteBotHostLinkRead,
   sendBotHostLinkRead
 } from './bot-host-link-read'
 
+// Undefined marks an edit in progress. A completed hold has no saved fields to protect.
+type HostEdit = { fields: readonly string[]; saved?: Bot | false }
+
 type HostRefresh = {
-  updatesInFlight: number
-  // Bumped as each update starts, so a read sent before it never lands after it.
-  edits: number
+  confirmedGeneration?: number
+  updates: { generation: number; pending: Set<HostEdit> } | null
   reading: Promise<void> | null
   queued: Promise<void> | null
   // Reads the list again as the next counted Needs you item goes stale, so its count drops.
@@ -46,7 +52,7 @@ const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
 function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   let entry = hostRefreshes.get(hostId)
   if (!entry) {
-    entry = { updatesInFlight: 0, edits: 0, reading: null, queued: null, staleTimer: null }
+    entry = { updates: null, reading: null, queued: null, staleTimer: null }
     hostRefreshes.set(hostId, entry)
   }
   return entry
@@ -57,31 +63,112 @@ export const BOTS_LIST_TIMEOUT_MS = 30_000
 const pairedReadLimiter = createPairedHostReadLimiter(PAIRED_READS_AT_ONCE)
 const withPairedReadSlot = <T>(read: () => Promise<T>): Promise<T> => pairedReadLimiter.run(read)
 
+// A delayed reply may include a specialty another window already changed or withdrew.
+export function withNewerSpecialty(current: Bot, confirmed: Bot): Bot {
+  if (
+    confirmed.sharedSpecialtyRevision === undefined ||
+    current.id !== confirmed.id ||
+    current.createdAt !== confirmed.createdAt ||
+    (current.sharedSpecialtyRevision ?? 0) >= confirmed.sharedSpecialtyRevision
+  ) {
+    return current
+  }
+  const next = { ...current, sharedSpecialtyRevision: confirmed.sharedSpecialtyRevision }
+  if (confirmed.sharedSpecialty) {
+    next.sharedSpecialty = confirmed.sharedSpecialty
+  } else {
+    delete next.sharedSpecialty
+  }
+  return next
+}
+
+// Only specialties are independently versioned. Keep membership, order and other edits from bots.
+function withNewerSpecialties(bots: readonly Bot[], confirmed: readonly Bot[]): readonly Bot[] {
+  let byId: Map<string, Bot> | undefined
+  let merged: Bot[] | undefined
+  for (let index = 0; index < bots.length; index++) {
+    const current = bots[index]
+    let bot: Bot | undefined = confirmed[index]
+    if (bot?.id !== current.id) {
+      byId ??= new Map(confirmed.map((entry) => [entry.id, entry]))
+      bot = byId.get(current.id)
+    }
+    const next = bot ? withNewerSpecialty(current, bot) : current
+    if (next === current) {
+      continue
+    }
+    merged ??= bots.slice()
+    merged[index] = next
+  }
+  return merged ?? bots
+}
+
+export function publishConfirmedSpecialties(
+  hostId: ExecutionHostId,
+  generation: number,
+  bots: readonly Bot[]
+): void {
+  if (readBotHostState(hostId) !== 'live' || generation !== botHostGeneration(hostId)) {
+    return
+  }
+  const listed = readHostBots(hostId)
+  const merged = withNewerSpecialties(listed, bots)
+  if (merged !== listed) {
+    hostRefresh(hostId).confirmedGeneration = generation
+    publish(merged, undefined, hostId)
+  }
+}
+
+// An update answers with the whole bot, including unrelated fields that another
+// window may since have changed. Protect only this edit, never that older snapshot.
+function includesEdit(bots: readonly Bot[], { saved, fields }: HostEdit): boolean {
+  if (!saved) {
+    return saved === false
+  }
+  const listed = bots.find((entry) => entry.id === saved.id)
+  if (!listed || listed.createdAt !== saved.createdAt) {
+    return true
+  }
+  if (fields.includes('sharedSpecialty')) {
+    return (listed.sharedSpecialtyRevision ?? 0) >= (saved.sharedSpecialtyRevision ?? 0)
+  }
+  if (listed.updatedAt > saved.updatedAt) {
+    return true
+  }
+  const read: Record<string, unknown> = listed
+  const written: Record<string, unknown> = saved
+  return fields.every((field) => reuseEqualJson(written[field], read[field]) === written[field])
+}
+
 async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
   // A disconnected server keeps its last read; it reads again once it is back.
   if (readBotHostState(hostId) !== 'live') {
     return
   }
-  const edits = state.edits
   const ticket = sendBotHostLinkRead(hostId)
+  const updates = state.updates
+  const pending = updates?.generation === ticket.generation ? [...updates.pending] : []
   try {
     const read = (): Promise<BotsListAnswer> =>
       callRuntimeRpc(botHostTarget(hostId), 'bots.list', undefined, {
         timeoutMs: BOTS_LIST_TIMEOUT_MS
       })
     const result = await (hostId === LOCAL_EXECUTION_HOST_ID ? read() : withPairedReadSlot(read))
-    // While an update is out the shown list is newer than any answer; the last one to land refreshes.
-    // A read sent before the host went away answers for a host that may have changed: its re-read follows.
-    if (
-      state.updatesInFlight > 0 ||
-      state.edits !== edits ||
-      readBotHostState(hostId) === null ||
-      !botHostLinkReadCurrent(hostId, ticket)
-    ) {
+    // For an older list only independently versioned specialties are safe.
+    if (state.updates !== updates || !pending.every((edit) => includesEdit(result.bots, edit))) {
+      publishConfirmedSpecialties(hostId, ticket.generation, result.bots)
       return
     }
+    if (readBotHostState(hostId) !== 'live' || !botHostLinkReadCurrent(hostId, ticket)) {
+      return
+    }
+    const bots =
+      state.confirmedGeneration === ticket.generation
+        ? withNewerSpecialties(result.bots, readHostBots(hostId))
+        : result.bots
+    state.confirmedGeneration = ticket.generation
     publish(
-      result.bots,
+      bots,
       {
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
@@ -178,13 +265,22 @@ export async function refreshBots(): Promise<void> {
 }
 
 /** Holds the host's reads back while an edit is out; the returned end re-reads once the last one lands. */
-export function beginBotHostUpdate(hostId: ExecutionHostId): () => Promise<void> {
+export function beginBotHostUpdate(
+  hostId: ExecutionHostId,
+  fields: readonly string[] = []
+): (saved?: Bot | false) => Promise<void> {
   const state = hostRefresh(hostId)
-  state.updatesInFlight += 1
-  state.edits += 1
-  return async () => {
-    state.updatesInFlight -= 1
-    if (state.updatesInFlight === 0) {
+  const generation = botHostGeneration(hostId)
+  // Invalidate reads sent before this edit. Only wait for edits on this connection.
+  const pending =
+    state.updates?.generation === generation ? state.updates.pending : new Set<HostEdit>()
+  const edit: HostEdit = { fields }
+  pending.add(edit)
+  state.updates = { generation, pending }
+  return async (saved) => {
+    edit.saved = saved ?? false
+    pending.delete(edit)
+    if (pending.size === 0 && generation === botHostGeneration(hostId)) {
       await refreshBotHost(hostId)
     }
   }

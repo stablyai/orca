@@ -47,7 +47,10 @@ export function MobileBotAgentPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
+  const read = useNewBotAgentChoices(props.client)
+  // The host's `agents` also has ones it would install first; as on desktop, those show only when none is ready.
+  const ready = read?.agents.filter((agent) => read.unavailable?.[agent] === undefined)
+  const choices = ready?.length ? ready : (read?.agents ?? null)
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)

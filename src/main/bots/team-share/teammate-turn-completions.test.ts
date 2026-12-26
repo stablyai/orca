@@ -246,7 +246,7 @@ function setupHost() {
         }
       }
     },
-    sessionAgent: () => 'codex',
+    reads: { sessionAgent: () => 'codex' },
     subscribeTurnCompletions: (sub: { emit: (event: StreamEvent) => void }) => {
       subscribers.add(sub.emit)
       return () => {

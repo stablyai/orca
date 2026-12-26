@@ -157,7 +157,8 @@ export const BotSharedSpecialtySchema = lazyZodSchema(() =>
   z
     .string()
     .max(500)
-    .transform(toSafeDisplayLine)
+    // Stripping hidden characters can bring two spaces together.
+    .transform((value) => toSafeDisplayLine(value).replace(/ {2,}/g, ' '))
     .refine((line) => line !== '' && Array.from(line).length <= BOT_SHARED_SPECIALTY_MAX_LENGTH)
 )
 
@@ -245,6 +246,8 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
     /** Short owner-written specialty for always-allowed paired computers; absent shares nothing. Older hosts drop it. */
     sharedSpecialty: BotSharedSpecialtySchema.nullable().optional().catch(undefined),
+    /** Survives clearing so a delayed draft cannot undo an intervening opt-in and withdrawal. */
+    sharedSpecialtyRevision: z.number().int().nonnegative().optional().catch(undefined),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.

@@ -345,7 +345,20 @@
       "certificateChallengeChanged": "证书请求已更改，请重试该页面并查看新的警告",
       "certificateProceedFailed": "Orca 无法批准此证书请求，请重试该页面后再试，",
       "certificateChallengeUnavailable": "此证书请求已不可用，请重试该页面以重新请求",
-      "thisAddress": "此地址"
+      "thisAddress": "此地址",
+      "cantReachHost": "无法访问 {{value0}}",
+      "cantLoadPage": "无法加载此页面",
+      "blockedTitle": "{{host}} 已被阻止",
+      "blockedDescription": "某个扩展程序阻止了此页面。要打开它，请在该扩展程序中允许此网站，然后重试",
+      "notRunningTitle": "{{host}} 上还没有运行任何服务",
+      "notRunningDescription": "请启动此地址的开发服务器",
+      "refusedTitle": "{{host}} 拒绝了连接",
+      "refusedDescription": "网站可能已关闭，或地址有误",
+      "dnsTitle": "找不到 {{host}}",
+      "dnsDescription": "请检查地址是否有拼写错误",
+      "offlineTitle": "你已离线",
+      "timeoutTitle": "{{host}} 响应时间过长",
+      "resetTitle": "与 {{host}} 的连接已中断"
     },
     "pagePrompt": {
       "downloadStarted": "正在下载到主机上的 {{path}}",
@@ -728,7 +741,11 @@
       "couldNotSend": "发送失败",
       "couldNotSendRetryAfterTurn": "发送失败 · 请在本轮结束后重试",
       "sendFailedWaitForAgent": "未能发送——待智能体完成后轻点“发送”重试",
-      "stoppedBeforeSent": "发送前已停止"
+      "stoppedBeforeSent": "发送前已停止",
+      "stopCommands": "停止所有命令以切换到 {{agent}}",
+      "stopCommandsTitle": "停止所有 {{from}} 后台命令，以便此聊天切换到 {{agent}}？",
+      "stopCommandsWarning": "这包括 Codex 处理请求时正在运行的所有命令，即使是你确认之后才启动的命令。开发服务器可能会停止，且不会自动重启。你的消息仍会保留在队列中",
+      "stopCommandsConfirm": "停止所有命令"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -3069,7 +3086,11 @@
     },
     "filePreviewShare": {
       "preparing": "正在准备分享文件…",
-      "retry": "重试分享"
+      "retry": "重试分享",
+      "savingVideo": "正在存储视频…",
+      "saveVideoFailed": "无法存储视频",
+      "videoTooLarge": "大于 256 MB 的视频无法存储到手机",
+      "videoHostOutdated": "请更新运行此工作区的 Orca 以存储视频"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 编辑器"
@@ -3153,7 +3174,9 @@
     },
     "filePreviewActions": {
       "openInSession": "在会话中打开",
-      "saveFirst": "请先保存更改"
+      "saveFirst": "请先保存更改",
+      "saveVideo": "存储视频",
+      "videoSaved": "已存储视频"
     },
     "markdownFileLink": {
       "openFailed": "无法打开 {{path}}",
@@ -4324,6 +4347,7 @@
       "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
       "launchFolderMissing": "此聊天运行所在的文件夹已不存在。请恢复该文件夹以继续此聊天",
       "launchPreparationFailed": "Orca 无法在运行此聊天的计算机上准备启动 {{agent}}",
+      "wslDriveWorkspaceOffline": "此工作区位于 {{distro}} 内，Orca 不再从 Windows 打开它。请在电脑上将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
       "managedAccountEnvOverride": "此次 Claude 启动设置了自己的 Anthropic 登录变量。请移除这些变量以使用受管理的 Claude 账户",
       "managedAccountUnsupported": "虽然已在 WSL 中添加 Claude 账户，但 Claude 聊天仍需使用 Windows 中的 Claude 账户",
       "modelUnavailable": "{{agent}} 无法使用 {{detail}}。请选择其他模型并重新发送",
@@ -4423,6 +4447,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作树",
+      "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
       "showSidebar": "显示侧边栏",
@@ -5995,6 +6020,7 @@
     "githubProjectList": {
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
+      "currentIteration": "当前",
       "emptyField": "空",
       "issueSubtitle": "议题 · {{repository}}{{number}}",
       "itemSubtitle": "项目事项 · {{repository}}{{number}}",
@@ -6003,6 +6029,7 @@
       "moreFields_other": "+{{count}} 个字段",
       "loading": "正在加载项目…",
       "noMatches": "没有匹配的事项",
+      "noField": "无 {{field}}",
       "noItems": "此项目暂无事项",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 个"
@@ -6834,6 +6861,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请在电脑上将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先在电脑上转换：{{command}}",
+      "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在电脑上以其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "allAutomations": "全部自动化",
       "schedule": "日程",
       "agent": "智能体",
@@ -7029,8 +7058,6 @@
         "unsupported": "所选自动化主机不支持此项目"
       },
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
-      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
-      "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "botsOff": "设置中已关闭机器人，因此 Orca 跳过了这次运行",
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
@@ -8387,6 +8414,7 @@
         "links": "链接",
         "activity": "活动",
         "showEarlier": "显示更早的",
+        "earlierFailed": "无法显示更早的",
         "showLess": "收起",
         "showMore": "展开",
         "placeOf": "第 {{index}} 项，共 {{total}} 项",

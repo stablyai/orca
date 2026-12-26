@@ -7,7 +7,7 @@ import {
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
-import { readBotWriteTurn } from '../../bot-write-turn'
+import { readBotWriteTurn } from '../../bots/access/write-turn'
 import {
   AgentIssueContext,
   AgentSearchIssues,
@@ -42,6 +42,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.saveIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearSaveIssue,
     handler: async (params, { runtime, signal }) =>
       runtime.linearSaveIssue({ ...params, writeId: parseLinearWriteId(params.writeId) }, signal)
@@ -50,6 +51,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentSearchIssues',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentSearchIssues,
     handler: async (params, { runtime }) =>
       runtime.linearSearchForAgents({
@@ -62,6 +64,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueContext',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentIssueContext,
     handler: async (params, { runtime }) => runtime.linearIssueContext(params)
   }),
@@ -69,6 +72,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentTeamList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearWorkspaceRead,
     handler: async (params, { runtime }) => runtime.linearTeamListForAgents(params)
   }),
@@ -76,6 +80,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentTeamMembers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearTeamLookup,
     handler: async (params, { runtime }) => runtime.linearTeamMembersForAgents(params)
   }),
@@ -83,6 +88,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentTeamStates',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearTeamLookup,
     handler: async (params, { runtime }) => runtime.linearTeamStatesForAgents(params)
   }),
@@ -90,6 +96,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentTeamLabels',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearTeamLookup,
     handler: async (params, { runtime }) => runtime.linearTeamLabelsForAgents(params)
   }),
@@ -97,6 +104,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentIssueList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueList,
     handler: async (params, { runtime, signal }) => runtime.linearIssueListForAgents(params, signal)
   }),
@@ -104,6 +112,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.agentProjectList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearProjectList,
     handler: async (params, { runtime, signal }) =>
       runtime.linearProjectListForAgents(params, signal)
@@ -112,6 +121,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.resolveCurrentIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: LinearCurrentContext,
     handler: async (params, { runtime }) => runtime.linearResolveCurrentIssue(params)
   }),
@@ -119,6 +129,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueSetState',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueSetState,
     handler: async (params, { runtime, signal }) => runtime.linearIssueSetState(params, signal)
   }),
@@ -126,6 +137,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueUpdateTask',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueUpdateTask,
     handler: async (params, { runtime, signal }) => runtime.linearIssueUpdateTask(params, signal)
   }),
@@ -133,6 +145,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueRelationWrite',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueRelationWrite,
     handler: async (params, { runtime, signal }) => runtime.linearIssueRelationWrite(params, signal)
   }),
@@ -140,6 +153,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueAddComment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueAddComment,
     handler: async ({ callerSessionId, ...params }, { runtime, signal, pairedDeviceId }) => {
       const write = await readBotWriteTurn(runtime, callerSessionId, pairedDeviceId).catch(
@@ -170,6 +184,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.commentEdit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearCommentEdit,
     handler: async (params, { runtime, signal }) => runtime.linearCommentEdit(params, signal)
   }),
@@ -177,6 +192,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.commentDelete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearCommentDelete,
     handler: async (params, { runtime, signal }) => runtime.linearCommentDelete(params, signal)
   }),
@@ -184,6 +200,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueAttachLink',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueAttachLink,
     handler: async (params, { runtime, signal }) =>
       runtime.linearIssueAttachLink(
@@ -195,6 +212,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     name: 'linear.issueCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueCreate,
     handler: async (params, { runtime, signal }) =>
       runtime.linearIssueCreate({ ...params, writeId: parseLinearWriteId(params.writeId) }, signal)

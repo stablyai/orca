@@ -4,10 +4,10 @@ import { TerminalOscCwdTitleScanner } from '../../../daemon/emulation/terminal-o
 
 class CwdProbeRuntime extends OrcaRuntimeService {
   trackedCwd(ptyId: string): string | undefined {
-    return this.terminalCwds.cwdOf(ptyId)
+    return this.parts.records.terminalCwds.cwdOf(ptyId)
   }
   osc7ScanTail(ptyId: string): string | undefined {
-    return this.terminalCwds['scanTails'].get(ptyId)
+    return this.parts.records.terminalCwds['scanTails'].get(ptyId)
   }
 }
 
@@ -21,8 +21,8 @@ it.each([
   for (let split = 1; split < output.length; split += 1) {
     const ptyId = `pty-${split}`
     runtime.registerPty(ptyId, 'repo::/wt', null)
-    runtime.onPtyData(ptyId, output.slice(0, split), 1)
-    runtime.onPtyData(ptyId, output.slice(split), 2)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(0, split), 1)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(split), 2)
     if (runtime.trackedCwd(ptyId) !== '/Users/me/proj') {
       missed.push(`runtime cwd @${split}`)
     }

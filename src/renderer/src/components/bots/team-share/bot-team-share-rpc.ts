@@ -1,6 +1,7 @@
 // The owner's share-list calls, on the host that runs the bot; each answers the bot as changed.
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
-import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
+import { botHostGeneration } from '@/lib/bot-host-link-read'
+import { beginBotHostUpdate, withNewerSpecialty } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -12,14 +13,21 @@ async function changeShares<TResult extends { bot: Bot }>(
   params: unknown
 ): Promise<TResult> {
   const { hostId } = target
+  const generation = botHostGeneration(hostId)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const answer = await callBotRpc<TResult>(target, method, params)
-    publishBots(
-      readHostBots(hostId).map((entry) => (entry.id === target.id ? answer.bot : entry)),
-      undefined,
-      hostId
-    )
+    if (generation === botHostGeneration(hostId) && answer.bot.id === target.id) {
+      publishBots(
+        readHostBots(hostId).map((entry) =>
+          entry.id === target.id && entry.createdAt === answer.bot.createdAt
+            ? withNewerSpecialty(answer.bot, entry)
+            : entry
+        ),
+        undefined,
+        hostId
+      )
+    }
     return answer
   } finally {
     await endUpdate()

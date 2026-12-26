@@ -183,7 +183,12 @@ export function endPairedServerAsks(
  *  person lets this server's agents message them (none while agents are off here), so a change
  *  reaches the server by the next pull. */
 export function pairedServerPullParams(
-  runtime: { bots: { enabled(): boolean; list(): readonly Bot[] } },
+  runtime: {
+    bots: {
+      enabled(): boolean
+      list(): readonly Pick<Bot, 'id' | 'name' | 'paused' | 'sharedSpecialty'>[]
+    }
+  },
   db: OrchestrationDb,
   asks: PairedServerAsks | null | undefined
 ): { clientAsks?: PairedServerAsks['wire'] } {

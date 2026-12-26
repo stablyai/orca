@@ -8,14 +8,15 @@ import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-re
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
   isBotItemsReadLanded
-} from '@/components/bots/items/use-bot-items'
+} from '@/components/bots/items/list/use-bot-items'
 import {
   botNeedsYouItemsLastRead,
   readBotChatItems,
@@ -41,6 +42,7 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
   | {
@@ -196,6 +198,9 @@ function showBotHomePanel(): void {
   setRightSidebarOpen(true)
 }
 
+const ownsBotHome = (bot: Bot): boolean =>
+  isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+
 let pendingBotChatItemLookup: { token: number; controller: AbortController } | null = null
 let nextBotChatItemLookupToken = 0
 
@@ -215,10 +220,7 @@ function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
     openBotItem(bot, cached.uid)
     return
   }
-  const ownedHere = isWorkspaceOwnedByThisWindow(
-    folderWorkspaceKey(bot.folderWorkspaceId),
-    bot.hostId
-  )
+  const ownedHere = ownsBotHome(bot)
   if (ownedHere) {
     showBotHomePanel()
   }
@@ -295,8 +297,6 @@ function AgentEntryRow({
   )
 }
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
-
 function ItemEntryRow({
   entry,
   isFirst,
@@ -315,7 +315,7 @@ function ItemEntryRow({
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them, and none that Unreads keeps past its reply.
   const list = useBotNeedsYouItems(gone && keptLeft === undefined ? bot : null)
-  const watch = gone ? subscribeToBotChanges : NO_SUBSCRIPTION
+  const watch = gone ? subscribeToBotChanges : subscribeToNothing
   const live = useSyncExternalStore(watch, () => gone && readBotHostState(bot.hostId) === 'live')
   const botDropped = useSyncExternalStore(
     watch,
@@ -332,15 +332,15 @@ function ItemEntryRow({
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
-    if (!canOpenInBot) {
-      return
+    if (canOpenInBot) {
+      cancelPendingBotChatItemLookup()
+      if (ownsBotHome(bot)) {
+        const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
+        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+      } else {
+        openBotItem(bot, item.uid)
+      }
     }
-    cancelPendingBotChatItemLookup()
-    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
-      openBotItem(bot, item.uid)
-      return
-    }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
   }
   return (
     <ActivityInboxBotItemPopover

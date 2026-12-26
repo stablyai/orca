@@ -149,7 +149,9 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    return resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
+    const live = [liveBefore, liveWork()]
+    const closedItsChat = chatClosedOnItsOwnTurn(send)
+    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {

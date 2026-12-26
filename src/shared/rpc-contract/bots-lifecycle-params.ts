@@ -36,7 +36,12 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
-import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalBoolean,
+  OptionalString,
+  requiredString
+} from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -57,6 +62,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 
 export const BotCreate = lazyZodSchema(() =>
   z.object({
+    clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
@@ -220,6 +226,8 @@ export const BotUpdate = lazyZodSchema(() =>
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         /** Short owner-written specialty for always-allowed paired computers; null stops sharing it. */
         sharedSpecialty: BotSharedSpecialtySchema.nullable().optional(),
+        /** The revision when editing began, checked in the host's update queue. */
+        expectedSharedSpecialtyRevision: z.number().int().nonnegative().optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.

@@ -9,9 +9,9 @@ import {
   BOT_SHARED_SPECIALTY_MAX_LENGTH,
   BotSharedSpecialtySchema,
   type Bot
-} from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+} from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { SettingsControlsOffContext, SettingsInsetGroup } from './BotSettingsRows'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -27,15 +27,17 @@ export function BotSharedSpecialtySection({
   const controlsOff = useContext(SettingsControlsOffContext)
   const inputId = useId()
   const saved = bot.sharedSpecialty ?? ''
-  const [edit, setEdit] = useState<string | null>(null)
-  const draft = edit ?? saved
+  const revision = bot.sharedSpecialtyRevision ?? 0
+  const [edit, setEdit] = useState<{ value: string; base: string; revision: number } | null>(null)
+  const draft = edit?.value ?? saved
   const [saving, setSaving] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const pendingRef = useRef(false)
 
-  // Another window can also save the text we're editing.
-  if (!saving && edit === saved) {
+  // Another window changed the owner's choice. Never auto-save an older draft over it.
+  if (!saving && edit && (saved !== edit.base || revision !== edit.revision)) {
     setEdit(null)
+    setValidationError(null)
   }
 
   const save = async (value: string): Promise<void> => {
@@ -48,9 +50,12 @@ export function BotSharedSpecialtySection({
       return
     }
     pendingRef.current = true
-    setEdit(value)
+    setEdit({ value, base: saved, revision })
     setSaving(true)
-    await update({ sharedSpecialty: value || null }).finally(() => {
+    await update({
+      sharedSpecialty: value || null,
+      expectedSharedSpecialtyRevision: revision
+    }).finally(() => {
       // The saved prop may have changed in another window during this request.
       setEdit(null)
       pendingRef.current = false
@@ -115,7 +120,8 @@ export function BotSharedSpecialtySection({
             )}
             className="min-w-0 flex-1"
             onChange={(event) => {
-              setEdit(event.target.value === saved ? null : event.target.value)
+              const value = event.target.value
+              setEdit(value === saved ? null : { value, base: saved, revision })
               setValidationError(null)
             }}
             onKeyDown={(event) => {
