@@ -1,5 +1,5 @@
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   resolveCanonicalPluginWritePath,
   writeCanonicalOpenCodePluginAtomically,
@@ -13,6 +13,7 @@ import {
   type ManagedPlugin
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
+import { hasManagedOpenCodeAccounts } from '../accounts/opencode-managed-account-data-dirs'
 
 // OpenCode 1.x writes exactly this into a config folder right before it starts the npm install there.
 const OPENCODE_1_GITIGNORE =
@@ -22,7 +23,11 @@ type InspectedFile = { contents: string | null; isLink: boolean; isForeign: bool
 
 function inspectFile(path: string): InspectedFile {
   try {
-    const isLink = resolveCanonicalPluginWritePath(path) !== path
+    const folder = dirname(path)
+    // A linked `-tui` folder holds the user's files, not Orca's.
+    const isLink = [path, ...(folder.endsWith('-tui') ? [folder] : [])].some(
+      (entry) => resolveCanonicalPluginWritePath(entry) !== entry
+    )
     const contents = readOpenCodeFile(path)
     return { contents, isLink, isForeign: contents?.includes(OPENCODE_MARKER) === false }
   } catch {
@@ -74,6 +79,7 @@ export function writeOpenCodePluginConfig(options: {
   }
   // OpenCode 1.x waits for an npm install of its plugin package once `plugins/` holds a server file (#30963).
   // It skips subfolders and OpenCode 2 does not, so the file sits in one after an install that did not finish.
+  // Managed accounts keep the flat file: only its shell.env hook gives shell commands the host's data folders.
   const nest =
     tuiReports &&
     !flat.isLink &&
@@ -81,7 +87,8 @@ export function writeOpenCodePluginConfig(options: {
     !nested.isForeign &&
     OPENCODE_1_GITIGNORE.test(started.contents ?? '') &&
     (installed.contents === null ||
-      !locks.some(({ contents }) => contents?.includes('@opencode-ai/plugin"')))
+      !locks.some(({ contents }) => contents?.includes('@opencode-ai/plugin"'))) &&
+    !hasManagedOpenCodeAccounts()
   const [target, previous] = nest ? [nested, flat] : [flat, nested]
   if (target.contents !== source) {
     writeCanonicalOpenCodePluginAtomically(nest ? paths.nested : paths.flat, source)

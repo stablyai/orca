@@ -1,18 +1,18 @@
 export function getLegacyOpenCodeTuiSource(): string[] {
   return String.raw`
-// OpenCode 1.x loads the server file only from the top of plugins/, and that copy then reports.
-async function hasFlatServerPlugin() {
+// Orca puts server.js here only where OpenCode 1.x would wait for npm; 1.x skips it, so this copy reports.
+async function replacesServerPlugin() {
   const { existsSync } = await import("node:fs");
   const file = "orca-" + ORCA_STATUS_AGENT + "-status.js";
   const overlay = process.env.OPENCODE_CONFIG_DIR;
-  return existsSync(new URL("../" + file, import.meta.url)) || Boolean(overlay && existsSync(overlay + "/plugins/" + file));
+  return existsSync(new URL("./server.js", import.meta.url)) && !existsSync(new URL("../" + file, import.meta.url)) && !(overlay && existsSync(overlay + "/plugins/" + file));
 }
 
 async function setupLegacyOpenCodeTui(api) {
   const noop = async () => {};
   if (!process.env.ORCA_PANE_KEY) return noop;
   if (!/^1\./.test(String(api?.app?.version || ""))) return noop;
-  if (!process.argv.includes("attach") && (await hasFlatServerPlugin())) return noop;
+  if (!process.argv.includes("attach") && !(await replacesServerPlugin())) return noop;
   const session = api.state?.session;
   if (typeof session?.get !== "function" || typeof session.status !== "function" || typeof api.event?.on !== "function") return noop;
   reportingOpenCodeTui = true;
