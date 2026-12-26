@@ -74,7 +74,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       return binary
     }
 
-    async function startCli(binary: string, cli: string) {
+    async function startCli(binary: string, cli: string, launcher: string[] = []) {
       exec = spawn(
         binary,
         [
@@ -84,6 +84,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
           'session',
           'stdin-end-and-sigterm',
           '--',
+          ...launcher,
           process.execPath,
           '-e',
           cli
@@ -138,9 +139,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
 
     it('reports a job running on its own only once its own shell is gone, until the stop ends it', async () => {
       const binary = await buildProviderExec()
-      const job = `'${process.execPath}' -e 'setTimeout(() => {}, 30000)'`
+      // Setting a title wipes a process's arguments, which macOS keeps next to its environment.
+      const job = `'${process.execPath}' -e 'process.title = "job"; require("fs").writeFileSync("${dir}/job", String(process.pid)); setTimeout(() => {}, 30000)'`
       // A tool server the CLI still holds stays its child; the job's shell exits when told to.
-      const cli = `const { spawn } = require('child_process'); spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { detached: true, stdio: 'ignore' }); spawn('/bin/sh', ['-c', ${JSON.stringify(`nohup ${job} & echo $! > ${dir}/job; while [ ! -e ${dir}/leave ]; do sleep 0.05; done`)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 30000)`
+      const cli = `process.title = 'pi'; const { spawn } = require('child_process'); spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { detached: true, stdio: 'ignore' }); spawn('/bin/sh', ['-c', ${JSON.stringify(`nohup ${job} & while [ ! -e ${dir}/leave ]; do sleep 0.05; done`)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 30000)`
       const { owner, leaderPid } = await startCli(binary, cli)
       await vi.waitFor(() => expect(readFileSync(join(dir, 'job'), 'utf8').trim()).not.toBe(''), {
         timeout: 5000
@@ -155,8 +157,26 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       const completion = readLine(owner)
       owner.write('term\n')
       expect(await completion).toBe('group-absent')
+      const jobPid = Number(readFileSync(join(dir, 'job'), 'utf8'))
+      await expect.poll(() => alive(jobPid), { timeout: 2000 }).toBe(false)
       expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('none')
     })
+
+    // Linux finds jobs by ancestry, so only macOS can lose track of them.
+    it.runIf(process.platform === 'darwin')(
+      'is unsure about its own CLI once the tag is lost, and never about another process',
+      async () => {
+        const binary = await buildProviderExec()
+        const cli = `require('fs').writeFileSync('${dir}/ready', 'y'); setTimeout(() => {}, 30000)`
+        const { leaderPid } = await startCli(binary, cli, ['env', '-u', 'ORCA_PROVIDER_TREE'])
+        await vi.waitFor(() => expect(readFileSync(join(dir, 'ready'), 'utf8')).toBe('y'), {
+          timeout: 5000
+        })
+        expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('unknown')
+        outsider = spawn('sleep', ['30'], { stdio: 'ignore' })
+        expect(await readProviderDetachedJobs(outsider.pid, binary)).toBe('none')
+      }
+    )
 
     it('lets go of a day-old job, and of nothing when the read fails', async () => {
       dir = await mkdtemp(join(tmpdir(), 'provider-exec-tree-'))
@@ -167,6 +187,8 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(await answer('echo 86399')).toBe('running')
       expect(await answer('echo 86400')).toBe('none')
       expect(await answer('exit 71')).toBe('unknown')
+      expect(await answer('echo unknown 86399')).toBe('unknown')
+      expect(await answer('echo unknown 86400')).toBe('none')
       // A helper from before the question, or gone with its version, closes as it always did.
       expect(await answer('exit 64')).toBe('none')
       expect(await readProviderDetachedJobs(1234, join(dir, 'gone'))).toBe('none')

@@ -8,7 +8,8 @@
 //          <stdin-end|stdin-end-and-sigterm> -- <command> [args...]
 // The fixed --cli-input-fd7 prefix identifies the private input protocol.
 // Also: orca-provider-exec --newest-detached-job <cliPid> prints the age in seconds of the newest
-// job a stop of that CLI's chat would end though it left the CLI's process tree, or "none".
+// job a stop of that CLI's chat would end though it left the CLI's process tree, or "none", or
+// "unknown <age of the CLI>" when it can't tell.
 // Linux also: orca-provider-exec --exec-without-inherited-fds -- <command> [args...] execs in place
 // keeping only fds 0-2 and NODE_CHANNEL_FD, so a durable child can't hold the launcher's sockets.
 #if !defined(__APPLE__)
@@ -300,6 +301,7 @@ enum { TREE_UNPROVABLE = -2 };
 enum { REAPER_UNPROVEN = -1, REAPER_START_UNREAD = -2 };
 // Inherited by every tool the CLI starts, so one reparented to launchd is still found on macOS.
 #define TREE_TAG_NAME "ORCA_PROVIDER_TREE"
+enum { TREE_NONCE_BYTES = 16 };
 
 // Exact process identities kept sorted, so each lookup is a binary search.
 struct identity {
@@ -535,9 +537,12 @@ static struct proc_row *read_table(size_t *count) {
 #define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
 #define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
 
-// Points *entry at the environment the process was exec'd with, NUL-separated up to *end and valid
-// until the next read. 0 read, -1 unreadable right now.
-static int read_environment(pid_t pid, const char **entry, const char **end) {
+// Points *entry at the strings the process was exec'd with (path, arguments, environment, kernel
+// entries), NUL-separated up to *end and valid until the next read. 0 read, -1 unreadable right now.
+// Setting process.title overwrites the arguments in place, so argc can't find where the environment
+// starts. Callers match whole strings anywhere: a tag is random, so only its own tree could pass it
+// as an argument.
+static int read_exec_strings(pid_t pid, const char **entry, const char **end) {
     static char *args;
     static size_t args_max;
     if (args == NULL) {
@@ -555,23 +560,8 @@ static int read_environment(pid_t pid, const char **entry, const char **end) {
     if (sysctl(mib, 3, args, &size, NULL, 0) != 0 || size < sizeof(int)) {
         return -1;
     }
-    int argc;
-    memcpy(&argc, args, sizeof argc);
-    // Only environment entries count. An empty argv[0] merges into the exec path's padding, which
-    // can only hide a tag (a miss), never admit one.
-    const char *p = memchr(args + sizeof argc, '\0', size - sizeof argc);
+    *entry = args + sizeof(int);
     *end = args + size;
-    while (p != NULL && p < *end && *p == '\0') {
-        p++;
-    }
-    for (int i = 0; p != NULL && p < *end && i < argc; i++) {
-        const char *z = memchr(p, '\0', (size_t)(*end - p));
-        if (z == NULL) {
-            return -1;
-        }
-        p = z + 1;
-    }
-    *entry = p != NULL ? p : *end;
     return 0;
 }
 
@@ -581,17 +571,13 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
     const char *own_service = getenv("XPC_SERVICE_NAME");
     const char *p;
     const char *end;
-    if (read_environment(pid, &p, &end) != 0) {
+    if (read_exec_strings(pid, &p, &end) != 0) {
         return -1;
     }
     size_t tag_length = strlen(tag);
     int tagged = 0;
-    while (p < end && *p != '\0') {
-        const char *z = memchr(p, '\0', (size_t)(end - p));
-        if (z == NULL) {
-            return -1;
-        }
-        size_t length = (size_t)(z - p);
+    for (size_t length; p < end; p += length + 1) {
+        length = strnlen(p, (size_t)(end - p));
         if (length == tag_length && memcmp(p, tag, tag_length) == 0) {
             tagged = 1;
         } else if (length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
@@ -600,7 +586,6 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
                     strcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service) != 0)) {
             return 0;
         }
-        p = z + 1;
     }
     return tagged;
 }
@@ -1528,7 +1513,8 @@ done:
 }
 
 // The orphans a stop of this CLI's chat would end: jobs its tools left running on their own.
-// Sets *newest to the youngest one's age in seconds, or -1 with none. 0 read, -1 unreadable now.
+// Sets *newest to the youngest one's age in seconds, or -1 with none. 0 read, -1 unreadable now,
+// 1 the CLI's tag can't be found, with *newest the CLI's own age, which none of its jobs can exceed.
 #if defined(__linux__)
 static int newest_detached_job(pid_t leader, long long *newest) {
     // Linux cuts comm to 15 characters.
@@ -1576,6 +1562,45 @@ static int newest_detached_job(pid_t leader, long long *newest) {
     return 0;
 }
 #else
+static long long row_age(const struct proc_row *row) {
+    long long age = (long long)time(NULL) - row->start / 1000000LL;
+    return age > 0 ? age : 0;
+}
+
+// While the CLI lives its parent is the wrapper that started it. 1 it is, 0 it isn't, -1 unreadable.
+static int started_by_wrapper(const struct proc_row *cli) {
+    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, cli->ppid};
+    struct kinfo_proc parent;
+    size_t size = sizeof parent;
+    if (sysctl(mib, 4, &parent, &size, NULL, 0) != 0) {
+        return -1;
+    }
+    return size == sizeof parent &&
+           strncmp(parent.kp_proc.p_comm, "orca-provider-exec", MAXCOMLEN) == 0;
+}
+
+// Copies the CLI's own tag. The environment follows the arguments, so its entry is the last one.
+static int read_tree_tag(pid_t leader, char *tag, size_t capacity) {
+    static const char TAG_ENTRY[] = TREE_TAG_NAME "=";
+    const size_t name_length = sizeof TAG_ENTRY - 1;
+    const size_t tag_length = name_length + TREE_NONCE_BYTES * 2;
+    const char *p;
+    const char *end;
+    if (tag_length >= capacity || read_exec_strings(leader, &p, &end) != 0) {
+        return -1;
+    }
+    int found = -1;
+    for (size_t length; p < end; p += length + 1) {
+        length = strnlen(p, (size_t)(end - p));
+        if (length == tag_length && p + length < end && memcmp(p, TAG_ENTRY, name_length) == 0 &&
+                strspn(p + name_length, "0123456789abcdef") == TREE_NONCE_BYTES * 2) {
+            memcpy(tag, p, length + 1);
+            found = 0;
+        }
+    }
+    return found;
+}
+
 static int newest_detached_job(pid_t leader, long long *newest) {
     *newest = -1;
     struct proc_row cli;
@@ -1583,23 +1608,14 @@ static int newest_detached_job(pid_t leader, long long *newest) {
     if (found != 1) {
         return found;
     }
-    const char *p;
-    const char *end;
-    if (read_environment(leader, &p, &end) != 0) {
-        return -1;
+    int ours = started_by_wrapper(&cli);
+    if (ours != 1) {
+        return ours;
     }
     struct watcher w = {.group = leader, .leader_start = cli.start};
-    static const char TAG_ENTRY[] = TREE_TAG_NAME "=";
-    while (p < end && *p != '\0' && w.tree_tag[0] == '\0') {
-        size_t length = strnlen(p, (size_t)(end - p));
-        if (length < sizeof w.tree_tag && strncmp(p, TAG_ENTRY, sizeof TAG_ENTRY - 1) == 0) {
-            memcpy(w.tree_tag, p, length);
-        }
-        p += length + 1;
-    }
-    // Not a CLI this wrapper started.
-    if (w.tree_tag[0] == '\0') {
-        return 0;
+    if (read_tree_tag(leader, w.tree_tag, sizeof w.tree_tag) != 0) {
+        *newest = row_age(&cli);
+        return 1;
     }
     struct tree_scan scan = {.leader_alive = 1};
     scan.rows = read_table(&scan.n);
@@ -1613,8 +1629,7 @@ static int newest_detached_job(pid_t leader, long long *newest) {
     for (size_t i = 0; result == 0 && i < scan.n; i++) {
         const struct proc_row *row = &scan.rows[i];
         if (row->ppid == 1 && tree_member(scan.state[i]) && !row->zombie) {
-            long long age = (long long)time(NULL) - row->start / 1000000LL;
-            age = age > 0 ? age : 0;
+            long long age = row_age(row);
             *newest = *newest < 0 || age < *newest ? age : *newest;
         }
     }
@@ -2116,7 +2131,7 @@ static _Noreturn void run_leader(struct watcher *watcher, char *command[]) {
     }
     watcher->leader_start = leader_row.start;
     // Random, so no unrelated process can carry it by deriving it from public process data.
-    unsigned char nonce[16];
+    unsigned char nonce[TREE_NONCE_BYTES];
     arc4random_buf(nonce, sizeof nonce);
     int tag_length = snprintf(watcher->tree_tag, sizeof watcher->tree_tag, TREE_TAG_NAME "=");
     for (size_t i = 0; i < sizeof nonce; i++) {
@@ -2267,12 +2282,14 @@ static int print_newest_detached_job(const char *text) {
         return EXIT_USAGE;
     }
     long long newest;
-    if (newest_detached_job(leader, &newest) != 0) {
+    int answer = newest_detached_job(leader, &newest);
+    if (answer < 0) {
         return EXIT_BOOTSTRAP;
     }
     char frame[32];
     int length = newest < 0 ? snprintf(frame, sizeof frame, "none\n")
-                            : snprintf(frame, sizeof frame, "%lld\n", newest);
+                            : snprintf(frame, sizeof frame, "%s%lld\n",
+                                       answer == 1 ? "unknown " : "", newest);
     return write_all(1, frame, (size_t)length) == 0 ? 0 : EXIT_BOOTSTRAP;
 }
 #endif

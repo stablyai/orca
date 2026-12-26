@@ -29,11 +29,15 @@ export async function readProviderDetachedJobs(
     if (result.stdout === 'none\n' || result.code === PROVIDER_EXEC_USAGE_EXIT) {
       return 'none'
     }
-    const seconds = /^(\d+)\n$/.exec(result.stdout)?.[1]
-    if (result.code !== 0 || seconds === undefined) {
+    const answer = /^(unknown )?(\d+)\n$/.exec(result.stdout)
+    if (result.code !== 0 || !answer) {
       return 'unknown'
     }
-    return Number(seconds) * 1000 < DETACHED_JOB_HOLD_MS ? 'running' : 'none'
+    // An unknown answer carries the agent's own age, so it can't hold a close forever either.
+    if (Number(answer[2]) * 1000 >= DETACHED_JOB_HOLD_MS) {
+      return 'none'
+    }
+    return answer[1] ? 'unknown' : 'running'
   } catch (error) {
     return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? 'none' : 'unknown'
   }
