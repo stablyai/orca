@@ -499,8 +499,8 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
     })
     expect(await sent.result).toMatchObject({ ok: true })
     await eventually(() => expect(lookup).toBeDefined())
-    expect(await actions.sendAll()).toBe(LIMITED)
     expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+    expect(await actions.sendAll()).toBe(LIMITED)
     expect(await current.queuePause()).toBeNull()
     // A Resume that got through would have lifted this.
     expect(await journal.queuedMessages.pauses()).toMatchObject([{ reason: 'failed' }])
@@ -620,8 +620,8 @@ it('refuses the limited provider after a limited /compact while a message is pen
   const mine = await actions.queue('mine')
   await actions.queue('mine too')
   await typeUnanswered(chat)
-  expect(await actions.sendAll()).toBe(LIMITED)
   expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+  expect(await actions.sendAll()).toBe(LIMITED)
 })
 
 it('holds agent mail behind a limited /compact only until a message is pending', async () => {
