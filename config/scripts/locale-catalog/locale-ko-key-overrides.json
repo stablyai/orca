@@ -3887,15 +3887,6 @@
   "dashboardPopout.terminal.close": {
     "ko": "닫기"
   },
-  "components.native-chat.backgroundTasks.countShellCommandOne": {
-    "ko": "셸 명령 1개"
-  },
-  "components.native-chat.backgroundTasks.countShellMany": {
-    "ko": "셸 {{value0}}개"
-  },
-  "components.native-chat.backgroundTasks.countShellOne": {
-    "ko": "셸 1개"
-  },
   "components.native-chat.backgroundTasks.groupShell": {
     "ko": "셸"
   },
@@ -5160,7 +5151,7 @@
     "ko": "터미널에서 명령을 사용할 수 있도록 Orca가 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.EphemeralVmCleanupStopDialog.title": {
-    "ko": "정리를 중지하시겠습니까?"
+    "ko": "{{name}} 정리를 중지할까요?"
   },
   "auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed": {
     "ko": "클라우드 VM 정리를 중지할 수 없습니다."

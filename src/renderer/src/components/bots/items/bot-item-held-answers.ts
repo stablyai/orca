@@ -1,11 +1,11 @@
 // An ask's answers held on this device, in chat's draft store so a reload keeps them: picked or typed
 // on its card, until the host has the comment that sent them. What a held answer is, and how it is
-// stored, is the shared model's (src/shared/bots/bot-item-held-answers).
+// stored, is the shared model's (src/shared/bots/items/bot-item-held-answers).
 import { useCallback, useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Translate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswersAfterDelivery,
   readBotItemHeldAnswers,
@@ -13,20 +13,20 @@ import {
   type BotItemHeldAnswer,
   type BotItemHeldAnswers,
   type BotItemHeldAnswersLimit
-} from '../../../../../shared/bots/bot-item-held-answers'
-import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/items/bot-item-pending-comments'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
   addRestoredNativeChatDraftImages,
   holdNativeChatStagedInput,
   noteRestoredNativeChatHeldImages,
   type NativeChatStagedInput
-} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
-import { returnMessageToComposer } from '../../native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 
 const NOT_COMPOSING = (): boolean => false
 const heldStagedInputsByBox = new Map<string, Map<string, NativeChatStagedInput>>()

@@ -11,7 +11,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -279,6 +279,19 @@ export class RuntimeRepositoryRegistrationController {
     invalidateAuthorizedRootsCache()
     this.invalidate(repo.id)
     return { repo: store.getRepo(repo.id) ?? repo }
+  }
+
+  /** Root of the repository that `folderPath` is the root or a tracked folder of, by Add project's rule. */
+  async findGitRepoRoot(folderPath: string): Promise<string | null> {
+    const path = withoutWin32Namespace(folderPath.trim())
+    const folder = isAbsolute(path) ? await stat(path).catch(() => null) : null
+    if (!folder?.isDirectory()) {
+      return null
+    }
+    await awaitWindowsHostGitEnvironmentReady({ cwd: path })
+    const { findEnclosingGitRepoRootAsync } =
+      await import('../../git/repositories/discovery/enclosing-git-repo')
+    return findEnclosingGitRepoRootAsync(path)
   }
 
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */

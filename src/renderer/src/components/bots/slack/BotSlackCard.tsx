@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
@@ -14,13 +14,11 @@ import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { BotConnectorRow, type BotConnectorFix } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useOwnedSlackSetup } from './slack-setup-request'
 import { BotSlackSection } from './BotSlackSection'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
-
-export { slackCardFace }
 
 function slackAppSettingsUrl(appId: string): string {
   return `https://api.slack.com/apps/${encodeURIComponent(appId)}`

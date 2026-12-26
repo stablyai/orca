@@ -1,12 +1,14 @@
 import type { CreateHostedReviewResult } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { hostedReviewCreateErrorText } from '../../../source-control/hosted-review-create-error-text'
+
 export function classifyCreatePRError(error: unknown): CreateHostedReviewResult {
   const { stderr, stdout } = extractExecError(error)
   const message = `${stderr}\n${stdout}`.trim()
   if (message) {
     console.warn('createGitHubPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||

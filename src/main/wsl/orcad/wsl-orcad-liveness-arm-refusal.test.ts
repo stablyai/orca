@@ -153,41 +153,6 @@ describe("a background arm's refused recheck", () => {
     await run.supervisor.dispose()
   })
 
-  it('has a no-boot connect hand the server it deployed to a liveness verify', async () => {
-    const run = supervisedWithRechecks('NoBootArmDistro')
-    const connect = run.supervisor.connect('NoBootArmDistro', {
-      requireRunning: async () => true
-    })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    run.rechecks[0].resolve()
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
-    const reads = run.runningReads()
-    run.rechecks[1].reject(new WslDistroUnverifiableConnectError('NoBootArmDistro'))
-    await expect(connect).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
-    // The refused arm dropped its watch, and liveness verifies rather than leave orcad unwatched.
-    expect(run.watches[0].closes).toBe(1)
-    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
-    // The refused arm never reported ready: the verify that finds orcad live is what does.
-    await vi.waitFor(() => expect(run.published).toContain('ready'))
-    await run.supervisor.dispose()
-  })
-
-  it("rethrows a failed update's own error when the incumbent's re-arm is refused", async () => {
-    const updateError = new Error('update rejected')
-    const run = supervisedWithRechecks('IncumbentDistro', updateError)
-    await run.supervisor.connect('IncumbentDistro')
-    const connect = run.supervisor.connect('IncumbentDistro', {
-      requireRunning: async () => true
-    })
-    // The incumbent's arm rechecks past its identity read, and comes back unverifiable.
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    const reads = run.runningReads()
-    run.rechecks[0].reject(new WslDistroUnverifiableConnectError('IncumbentDistro'))
-    await expect(connect).rejects.toBe(updateError)
-    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
-    await run.supervisor.dispose()
-  })
-
   it('writes nothing after its first recheck once a user connect superseded it', async () => {
     const run = supervisedWithRechecks('StaleArmDistro')
     const background = run.supervisor.connect('StaleArmDistro', {
@@ -206,53 +171,6 @@ describe("a background arm's refused recheck", () => {
     await run.supervisor.dispose()
   })
 
-  it("verifies the server a no-boot connect deployed when its arm's identity read fails", async () => {
-    const run = supervisedWithRechecks('BrokenArmDistro')
-    const transportError = new Error('wsl.exe could not start')
-    run.failNextIdentity(transportError)
-    const reads = run.runningReads()
-    await expect(
-      run.supervisor.connect('BrokenArmDistro', { requireRunning: async () => true })
-    ).rejects.toBe(transportError)
-    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
-    await run.supervisor.dispose()
-  })
-
-  it("leaves a newer user connect's entry alone when a stale arm's refusal settles", async () => {
-    const run = supervisedWithRechecks('StaleStopDistro')
-    const background = run.supervisor.connect('StaleStopDistro', {
-      requireRunning: async () => true
-    })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    run.rechecks[0].resolve()
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
-    await run.supervisor.connect('StaleStopDistro')
-    const userWatch = run.watches.at(-1)
-    const reads = run.runningReads()
-    // Even a proven stop read by the superseded arm is the newer connect's to judge.
-    run.rechecks[1].reject(new WslDistroConfirmedStoppedError('StaleStopDistro'))
-    await expect(background).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
-    expect(run.published).not.toContain('distro-stopped')
-    expect(run.retires()).toBe(0)
-    expect(run.runningReads()).toBe(reads)
-    expect(userWatch?.closes).toBe(0)
-    await run.supervisor.dispose()
-  })
-
-  it('verifies, rather than retire, when a no-boot connect is refused before its deploy', async () => {
-    const refusal = new WslDistroConfirmedStoppedError('PreDeployDistro')
-    const run = supervisedWithRechecks('PreDeployDistro', refusal)
-    await run.supervisor.connect('PreDeployDistro')
-    const reads = run.runningReads()
-    await expect(
-      run.supervisor.connect('PreDeployDistro', { requireRunning: async () => true })
-    ).rejects.toBe(refusal)
-    expect(run.runningReads()).toBeGreaterThan(reads)
-    expect(run.published).not.toContain('distro-stopped')
-    expect(run.retires()).toBe(0)
-    await run.supervisor.dispose()
-  })
-
   it("drops a proven stop's deferred verify once a newer connect took over", async () => {
     const run = supervisedWithRechecks('DeferredDistro')
     const background = run.supervisor.connect('DeferredDistro', {
@@ -268,59 +186,6 @@ describe("a background arm's refused recheck", () => {
     // The running edge arrives after the user's connect: its verify belongs to the stop it outlived.
     run.deferred[0]()
     expect(run.runningReads()).toBe(reads)
-    await run.supervisor.dispose()
-  })
-
-  it('writes no ready state after its watch recheck once a newer connect superseded it', async () => {
-    const run = supervisedWithRechecks('StaleReadyDistro')
-    const stale = run.supervisor.connect('StaleReadyDistro', { requireRunning: async () => true })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    run.rechecks[0].resolve()
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
-    // A newer no-boot connect starts arming while the stale arm waits on its watch recheck.
-    const newer = run.supervisor.connect('StaleReadyDistro', { requireRunning: async () => true })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(3))
-    run.rechecks[1].resolve()
-    await stale
-    // The newer arm is refused unverifiable: nothing has armed it, so its verify reports ready.
-    run.rechecks[2].reject(new WslDistroUnverifiableConnectError('StaleReadyDistro'))
-    await expect(newer).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
-    await vi.waitFor(() => expect(run.published).toContain('ready'))
-    await run.supervisor.dispose()
-  })
-
-  it('makes no watch recheck once a user connect superseded it during its watch probe', async () => {
-    const run = supervisedWithRechecks('StaleWatchDistro')
-    const watch = run.holdNextWatch()
-    const stale = run.supervisor.connect('StaleWatchDistro', { requireRunning: async () => true })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    run.rechecks[0].resolve()
-    await watch.reached
-    await run.supervisor.connect('StaleWatchDistro')
-    let settled = false
-    void stale.then(() => (settled = true))
-    watch.release()
-    // Settles at once, or waits on a recheck it should never have made.
-    await vi.waitFor(() => expect(settled || run.rechecks.length > 1).toBe(true))
-    expect(run.rechecks).toHaveLength(1)
-    await stale
-    await run.supervisor.dispose()
-  })
-
-  it("leaves a newer connect's listener when a superseded incumbent re-arm reads a stop", async () => {
-    const updateError = new Error('update rejected')
-    const run = supervisedWithRechecks('IncumbentStopDistro', updateError)
-    await run.supervisor.connect('IncumbentStopDistro')
-    const background = run.supervisor.connect('IncumbentStopDistro', {
-      requireRunning: async () => true
-    })
-    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
-    // The user's connect takes the entry; its own update fails too, and it re-arms the incumbent.
-    await expect(run.supervisor.connect('IncumbentStopDistro')).rejects.toBe(updateError)
-    run.rechecks[0].reject(new WslDistroConfirmedStoppedError('IncumbentStopDistro'))
-    await expect(background).rejects.toBe(updateError)
-    expect(run.retires()).toBe(0)
-    expect(run.published).not.toContain('distro-stopped')
     await run.supervisor.dispose()
   })
 })

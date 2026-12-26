@@ -12,10 +12,28 @@ import {
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
+  /** Code highlighted in one update, which is synchronous; blocks past it stay plain. */
+  maxHighlightedCode: number
 }
+
+type HighlightOptions = Pick<RichMarkdownCodeBlockOptions, 'defaultLanguage' | 'maxHighlightedCode'>
 
 type CodeBlockAt = { node: ProseMirrorNode; pos: number }
 type DocumentRange = { from: number; to: number }
+
+function highlightBlocks(
+  blocks: CodeBlockAt[],
+  { defaultLanguage, maxHighlightedCode }: HighlightOptions
+): Decoration[] {
+  let remaining = maxHighlightedCode
+  return blocks.flatMap((block) => {
+    if (block.node.content.size > remaining) {
+      return []
+    }
+    remaining -= block.node.content.size
+    return highlightBlock(block, defaultLanguage)
+  })
+}
 
 function highlightBlock(
   block: CodeBlockAt,
@@ -95,23 +113,20 @@ function findCodeBlocksNearRanges(
 function createDecorations(
   doc: ProseMirrorNode,
   name: string,
-  defaultLanguage: string | null | undefined
+  options: HighlightOptions
 ): DecorationSet {
-  return DecorationSet.create(
-    doc,
-    findAllCodeBlocks(doc, name).flatMap((block) => highlightBlock(block, defaultLanguage))
-  )
+  return DecorationSet.create(doc, highlightBlocks(findAllCodeBlocks(doc, name), options))
 }
 
 function updateDecorations(
   transaction: Transaction,
   decorationSet: DecorationSet,
   name: string,
-  defaultLanguage: string | null | undefined,
+  options: HighlightOptions,
   pluginKey: PluginKey<DecorationSet>
 ): DecorationSet {
   if (transaction.getMeta(pluginKey)) {
-    return createDecorations(transaction.doc, name, defaultLanguage)
+    return createDecorations(transaction.doc, name, options)
   }
   if (!transaction.docChanged) {
     return decorationSet
@@ -119,7 +134,7 @@ function updateDecorations(
 
   const changedRanges = getChangedRanges(transaction)
   if (changedRanges.length === 0) {
-    return createDecorations(transaction.doc, name, defaultLanguage)
+    return createDecorations(transaction.doc, name, options)
   }
 
   const oldBlocks = findCodeBlocksNearRanges(
@@ -142,19 +157,13 @@ function updateDecorations(
   )
   const cleaned = staleDecorations.length > 0 ? mapped.remove(staleDecorations) : mapped
 
-  return cleaned.add(
-    transaction.doc,
-    newBlocks.flatMap((block) => highlightBlock(block, defaultLanguage))
-  )
+  return cleaned.add(transaction.doc, highlightBlocks(newBlocks, options))
 }
 
 function createRichMarkdownHighlightPlugin({
   name,
-  defaultLanguage
-}: {
-  name: string
-  defaultLanguage: string | null | undefined
-}): Plugin<DecorationSet> {
+  ...options
+}: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
   return new Plugin<DecorationSet>({
@@ -162,10 +171,10 @@ function createRichMarkdownHighlightPlugin({
     state: {
       init: (_, { doc }) => {
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, defaultLanguage)
+        return createDecorations(doc, name, options)
       },
       apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, defaultLanguage, key)
+        updateDecorations(transaction, decorationSet, name, options, key)
     },
     view: (editorView) => {
       const refresh = (): void => {
@@ -231,7 +240,8 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
   addOptions() {
     return {
       ...CodeBlock.options,
-      defaultLanguage: null
+      defaultLanguage: null,
+      maxHighlightedCode: Infinity
     }
   },
   addKeyboardShortcuts() {
@@ -252,7 +262,8 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
       ...(basePlugins?.() ?? []),
       createRichMarkdownHighlightPlugin({
         name: this.name,
-        defaultLanguage: this.options.defaultLanguage
+        defaultLanguage: this.options.defaultLanguage,
+        maxHighlightedCode: this.options.maxHighlightedCode
       })
     ]
   }
