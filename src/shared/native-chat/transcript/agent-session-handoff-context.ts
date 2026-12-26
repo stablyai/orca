@@ -23,6 +23,7 @@ const MIN_ENTRY_CHARS = 256
 const OMISSION_MARKER = '[Orca: some saved chat messages or tool details omitted from this excerpt]'
 const SWITCH_NOTICE_CHARS = 192
 const SHORTENING_MARKER = '\n[Orca: middle omitted]\n'
+const INLINE_SHORTENING_MARKER = SHORTENING_MARKER.replaceAll('\n', ' ')
 
 type ToolEvidencePart = { block: NativeChatToolCallBlock | NativeChatToolResultBlock; text: string }
 type ContextEntry = { messageIndex: number; blockIndex: number; text: string }
@@ -300,9 +301,9 @@ function formatToolPair(
     const limit = input
       ? Math.min(MAX_TOOL_INPUT_CHARS, pair.result ? Math.floor(remaining / 2) : remaining)
       : Math.min(MAX_TOOL_OUTPUT_CHARS, remaining)
-    // A line in an earlier tool result must not start a new speaker row.
+    // Neither an original newline nor a cut before a role label may start a speaker row.
     const source = switching ? value.replace(/(?:\r\n?|\n|\u2028|\u2029)(?=\[)/g, '\\n') : value
-    const preview = excerpt(source, limit)
+    const preview = excerpt(source, limit, switching)
     part.text += preview
     remaining -= preview.length
     shortened ||= preview !== source
@@ -314,7 +315,7 @@ function toolCallReference(callId: string | undefined): string {
   return callId ? `call=${excerpt(callId, 100)} ` : ''
 }
 
-function excerpt(value: string, maxChars: number): string {
+function excerpt(value: string, maxChars: number, inlineMarker = false): string {
   if (value.length <= maxChars) {
     return value
   }
@@ -322,7 +323,8 @@ function excerpt(value: string, maxChars: number): string {
     return sliceAtCodeUnitLimit(value, maxChars)
   }
   const { headEnd, tailStart } = excerptBounds(value, maxChars)
-  return value.slice(0, headEnd) + SHORTENING_MARKER + value.slice(tailStart)
+  const marker = inlineMarker ? INLINE_SHORTENING_MARKER : SHORTENING_MARKER
+  return value.slice(0, headEnd) + marker + value.slice(tailStart)
 }
 
 function excerptBounds(value: string, maxChars: number): { headEnd: number; tailStart: number } {
