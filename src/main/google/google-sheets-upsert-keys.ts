@@ -6,6 +6,12 @@ export function normalizeUpsertInputKey(rawText: string): string {
   return (rawText.startsWith("'") ? rawText.slice(1) : rawText).trim()
 }
 
+/** Sheets would store `007` as 7 and cut an ID past 15 digits, so the next upsert would not find the row. */
+export function keyCellForNewRow<T>(cell: T): T | string {
+  const text = typeof cell === 'string' ? cell.trim() : ''
+  return /^(?:0\d+|\d{16,})$/.test(text) ? `'${text}` : cell
+}
+
 export function createUpsertRowIndex(keys: readonly string[], column: string): Map<string, number> {
   const rows = new Map<string, number>()
   for (const key of keys) {

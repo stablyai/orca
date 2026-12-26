@@ -14,6 +14,7 @@ import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
 import {
   createUpsertRowIndex,
+  keyCellForNewRow,
   keyColumn,
   normalizeUpsertInputKey
 } from './google-sheets-upsert-keys'
@@ -263,12 +264,13 @@ export async function upsertSheet(
   for (const [rowIndex, row] of rows.entries()) {
     const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
-      additions.push(row)
+      additions.push(row.with(keyIndex, keyCellForNewRow(row[keyIndex])))
       continue
     }
+    // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row], formulas)
+      values: cellsForInput([row.with(keyIndex, null)], formulas)
     })
   }
   const ranges: string[] = []
