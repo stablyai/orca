@@ -136,12 +136,9 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       'components.settings.nativeChat.expandFinishedTurnsCopy',
       'Keep the activity above each final reply visible. You can still collapse individual turns.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.settings.nativeChat.expandFinishedTurnsSearchWorkedFor',
-        'worked for'
-      )
-    ]
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.expandFinishedTurnsSearchWorkedFor', 'worked for']
+    ])
   },
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
