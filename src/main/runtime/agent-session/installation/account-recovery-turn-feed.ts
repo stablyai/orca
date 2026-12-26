@@ -20,10 +20,13 @@ import {
 } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { higherAccountReturn, type Selection } from './higher-account-return'
 type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
   Partial<Pick<RateLimitService, 'onUsageRevision'>>
 export type AccountRecoveryOptions = {
+  selection?: Selection
+  subscribe?: (changed: () => void) => (() => void) | undefined
   noteRecovered?: (p: MP, key: string, at: number) => void
   isNonSubscription?: (p: MP) => boolean
   rateLimitsSource?: {
@@ -35,7 +38,8 @@ type Seen = [run: number | null, idle: number, start: number | null, paused: boo
 export function createHostAccountRecovery(
   settings: () => Cooldowns,
   launchEnv: (p: MP) => Readonly<Record<string, string | undefined>>,
-  rateLimitsSource?: AccountRecoveryOptions['rateLimitsSource']
+  rateLimitsSource?: AccountRecoveryOptions['rateLimitsSource'],
+  auto?: Pick<AccountRecoveryOptions, 'selection' | 'subscribe'>
 ) {
   // In-memory only: after restart, a still-open guessed cut re-arms until the next recovery reading.
   const recoveredAt = new Map<string, number>()
@@ -68,6 +72,7 @@ export function createHostAccountRecovery(
           : undefined,
     options: {
       noteRecovered,
+      ...auto,
       isNonSubscription: (p) => {
         const env = p === 'claude' ? launchEnv(p) : undefined
         return Boolean(
@@ -87,6 +92,8 @@ export function createAccountRecoveryDeps(
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
 ) {
+  const returns =
+    options && updateSettings && higherAccountReturn(settings, updateSettings, options)
   const sweep = (s: UsageReader) => {
     const now = Date.now()
     for (const p of ['claude', 'codex'] as const) {
@@ -99,6 +106,7 @@ export function createAccountRecoveryDeps(
       if (patch) {
         updateSettings?.(patch)
       }
+      returns?.sweep(p)
     }
   }
   return {
@@ -146,13 +154,14 @@ export function createAccountRecoveryDeps(
       }
       const src = options?.rateLimitsSource
       let stop: (() => void) | undefined
+      const stopWatching = options?.subscribe?.(() => returns?.arm())
       const bind = (s: UsageReader | null) => {
         stop?.()
         stop = s ? (sweep(s), s.onUsageRevision?.(() => sweep(s))) : undefined
       }
       bind(src ? src.usageRateLimits() : rateLimits())
       src?.onRateLimits.add(bind)
-      return () => (src?.onRateLimits.delete(bind), stop?.())
+      return () => (src?.onRateLimits.delete(bind), stop?.(), stopWatching?.(), returns?.dispose())
     }
   }
 }

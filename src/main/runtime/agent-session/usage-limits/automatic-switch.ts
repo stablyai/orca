@@ -39,7 +39,17 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
   const recovery = createHostAccountRecovery(
     settings,
     (provider) => chatHost.structuredAgentLaunchEnv(provider, settings()),
-    host.accounts
+    host.accounts,
+    {
+      selection: (p) =>
+        adapters.get(p)?.switching?.() ? undefined : host.accounts.hostAccountSelection(p),
+      subscribe: (changed) =>
+        host.requireStore().onSettingsChanged?.((patch) => {
+          if (Object.keys(patch).some((k) => /account/i.test(k))) {
+            changed()
+          }
+        })
+    }
   )
   const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
     `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`

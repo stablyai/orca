@@ -112,8 +112,8 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
   z
     .object({
       provider: automaticAccountSwitchProviderSchema,
-      surface: automaticAccountSwitchSurfaceSchema,
-      trigger: z.enum(['limit', 'late']).optional(),
+      surface: z.union([automaticAccountSwitchSurfaceSchema, z.literal('host')]),
+      trigger: z.enum(['limit', 'late', 'return']).optional(),
       launch_source: launchSourceSchema.optional(),
       reason: z.enum(switchReasons).optional(),
       previous: z.enum([...switchReasons, 'moved']).optional(),

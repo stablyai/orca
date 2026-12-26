@@ -136,6 +136,7 @@ export function createHostAutomaticSwitchAdapters(
       liveAccount: targetHold.liveAccount,
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
+      switching: () => !!inFlightSwitch,
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
