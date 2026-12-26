@@ -27,6 +27,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { errorMessage } from '#shared/errors/error-message'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
@@ -148,7 +149,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         const remote = serverFlag ? ` ${serverFlag}` : ''
         throw new RuntimeClientError(
           error instanceof RuntimeClientError ? error.code : 'runtime_error',
-          `Created tab ${browserPageId}, but could not switch the window to it: ${error instanceof Error ? error.message : String(error)}`,
+          `Created tab ${browserPageId}, but could not switch the window to it: ${errorMessage(error)}`,
           {
             browserPageId,
             nextSteps: [
