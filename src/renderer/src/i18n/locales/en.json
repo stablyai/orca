@@ -29977,7 +29977,9 @@
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.",
       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
       "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
-      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work."
+      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work.",
+      "workspaceMoveWhy": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive: in the project’s settings under “Project runtime”, choose “Use Git for Windows”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL).",
+      "moveToDrive": "Move to your Windows drive…"
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
@@ -36756,5 +36758,107 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} and {{more}} more",
+    "card": {
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "togetherOnly": "All of them have to move together, and these can’t yet:",
+      "move": "Move to Windows…",
+      "checkAgain": "Check again",
+      "distroStopped": "{{distro}} isn’t running, so Orca can’t check the workspaces this project has in it.",
+      "distroUnknown": "Orca can’t tell whether {{distro}} is running, so it didn’t check the workspaces this project has in it.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records, so it can’t move anything.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "notYet": "It can’t move yet:",
+      "gitTooOld": "This project has workspaces inside its WSL distro. To move them to your Windows drive, Orca needs Git for Windows 2.33 or later, and this computer has {{version}}. Update Git for Windows, then check again."
+    },
+    "failed": "Orca could not move these workspaces.",
+    "confirm": {
+      "title": "Move {{count}} workspaces to Windows?",
+      "what": "Orca recreates these workspaces in the new folders, switches this project to Git for Windows and then restarts.",
+      "noBranch": "No branch, at {{commit}}",
+      "from": "From: {{path}}",
+      "to": "To: {{path}}",
+      "ignoredFiles": "These ignored files are not copied and exist only in the old folder:",
+      "together": "They move together: if one can’t be recreated, all go back to their old folders and the project stays on WSL Git.",
+      "oldFolders": "The old folders stay in {{distro}}, and Orca deletes nothing in them. The branches are then checked out in the new folders only.",
+      "terminals": "Terminals in these workspaces close, and anything running in them stops. Their tabs reopen in the new folders.",
+      "wslGit": "Git in WSL terminals can’t use the new folders.",
+      "nested": "These checkouts are inside an old folder and stay there: {{paths}}",
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "chatsUnreadable": "Orca couldn’t read all saved chats. Closed chats stay in the history, but you may not be able to continue them in the new folder.",
+      "unsettled": "Git stopped halfway. Orca restarts and then finishes the move or puts all workspaces back.",
+      "move": "Move and restart",
+      "moving": "Moving…",
+      "restarting": "Restarting…",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}"
+    },
+    "notice": {
+      "copied": "Path copied",
+      "copyFailed": "Could not copy the path",
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "oldFolders": "The old folders are still in {{distro}}. The branches are now checked out in the new folders only.",
+      "ignoredFilesEnv": "Some ignored files exist only in the old folders. Copy the ones you need, such as .env.",
+      "ignoredFiles": "Some ignored files exist only in the old folders. Copy the ones you need.",
+      "onlyThere": "Only in the old folder:",
+      "copyOldPath": "Copy old path",
+      "dismiss": "Dismiss",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
+    },
+    "blocker": {
+      "uncommittedChanges": "Has uncommitted changes. Commit or stash them first.",
+      "operationInProgress": "A {{operation}} is in progress. Finish or cancel it first.",
+      "hiddenChanges": "Git is told to ignore changes to {{path}}, so Orca can’t tell whether it changed.",
+      "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
+      "noCommit": "Has no commit yet.",
+      "locked": "Locked with git worktree lock. Unlock it first.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "folderMissing": "Its folder is gone.",
+      "folderUnreadable": "Orca couldn’t read its folder.",
+      "otherRepo": "Its folder belongs to another repository.",
+      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
+      "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
+      "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",
+      "executableFile": "{{path}} is marked executable. Windows can’t keep that, so Git would show it as changed. To move it anyway, turn off core.fileMode in this repository, then check again.",
+      "pathTooLong": "The new path would be too long for Windows: {{path}}.",
+      "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
+      "noFreeFolder": "Orca found no free folder name for it.",
+      "checkFailed": "Orca couldn’t finish checking it."
+    },
+    "closeChatsFirst": "Close these chats first: {{names}}.",
+    "untitledChat": "Untitled chat",
+    "result": {
+      "changed": "Something changed since the check, so nothing was moved.",
+      "agentOpen": "An agent is running or asleep in one of these workspaces. Close it first.",
+      "pauseFailed": "Orca couldn’t close the terminals, so nothing was moved.",
+      "savedDataConflict": "Orca has different saved data for the old and the new folder of {{path}}, so nothing was moved.",
+      "movePending": "An earlier move finishes when Orca restarts.",
+      "gitTooOld": "This Git for Windows is too old to move workspaces. Update it to 2.33 or later.",
+      "incomplete": "Git recreated {{path}}, but its files differ from the commit.",
+      "gitRefused": "Git couldn’t recreate {{path}}. Git’s message: {{detail}}",
+      "changedOne": "{{path}} changed since the check.",
+      "nothingMoved": "Nothing was moved.",
+      "wentBack": "No workspace was moved; the project stays on WSL Git.",
+      "closeChatsIn": "Close these chats in {{folders}} first: {{names}}.",
+      "agentOpenIn": "An agent is running or asleep in {{folders}}. Close it first."
+    },
+    "left": {
+      "branch": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.",
+      "noBranch": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.",
+      "newFolder": "The new folder is still there: {{path}}. To remove it, first commit or copy what you need from it, then run “git worktree remove” with Git for Windows.",
+      "newFolderGone": "No new folder is left at {{path}}.",
+      "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it."
+    }
   }
 }

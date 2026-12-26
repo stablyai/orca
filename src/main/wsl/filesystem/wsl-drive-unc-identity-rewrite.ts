@@ -84,12 +84,19 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
     }
     return paths.bare(value)
   }
+  // Its id names no path, so it stays the same; at a drive path its terminals may be Windows ones.
+  const isMovedFolderWorkspace = (id: string): boolean =>
+    parseWorkspaceKey(id)?.type === 'folder' && ownerInScope(id)
   const { inDistro } = paths
   return inDistro
     ? {
         identity,
         startFolder: (worktreeId, folder) =>
-          identity(worktreeId) === worktreeId ? folder : inDistro(folder)
+          isMovedFolderWorkspace(worktreeId)
+            ? inDistro(folder, 'drive')
+            : identity(worktreeId) === worktreeId
+              ? folder
+              : inDistro(folder)
       }
     : { identity }
 }

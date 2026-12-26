@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -11,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useWslMoveTargetForRepo } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveRuntimeRow } from '../../../wsl-move/WslMoveRuntimeRow'
 import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjectGitRow'
+import { WslDriveWorktreeMoveNotices } from '../../../wsl-drive-project/WslDriveWorktreeMoveNotice'
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
@@ -60,6 +62,7 @@ export function RepositoryWindowsRuntimeSection({
   // The drive-path conversion ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
   // refuses them. A project already on Git for Windows still shows that state.
   const d1cAvailable = useWslHostsAcceptNewWork()
+  const [noticeReads, setNoticeReads] = useState(0)
   if (!settings || !project || !updateProject || !isLocalWindowsProject) {
     return null
   }
@@ -117,8 +120,10 @@ export function RepositoryWindowsRuntimeSection({
             availableWslDistros: wslDistros
           })}
           updateProject={updateProject}
+          onMoveResultCleared={() => setNoticeReads((reads) => reads + 1)}
         />
       ) : null}
+      <WslDriveWorktreeMoveNotices key={`${project.id}:${noticeReads}`} projectId={project.id} />
       {d1cAvailable && repo ? <WslDriveUncConversionRow repo={repo} /> : null}
     </SearchableSetting>
   )

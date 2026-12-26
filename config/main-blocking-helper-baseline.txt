@@ -75,7 +75,7 @@
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
-2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
+1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
@@ -623,7 +623,8 @@
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
+4 src/main/ipc/wsl/distro-worktree-move-handler.ts # one-shot: the user's click, right before a restart; same calls as wsl-drive-unc-conversion-handlers.ts; +1 profile index read per opening of a project's settings
+2 src/main/ipc/wsl/wsl-drive-project-handlers.ts # +1 one-shot: registers the worktree move, which reads the profile only on the user's click
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
@@ -1572,7 +1573,7 @@
 1 src/main/startup/main-process-preflight-failure.ts
 24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
 11 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-13 src/main/startup/main-process-ready-foundation.ts
+12 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
@@ -1606,6 +1607,7 @@
 2 src/main/startup/windows-startup/windows-renderer-runtime-files.ts
 1 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
 5 src/main/startup/windows-startup/windows-user-data-acl.ts
+2 src/main/startup/wsl-startup/journaled-project-moves.ts # one-shot startup before the profile loads; one moved here from main-process-ready-foundation.ts and backend-wsl-startup.ts
 1 src/main/stats/collector.ts
 1 src/main/text-generation/agent-generation-request.ts
 1 src/main/text-generation/commit-message-text-generation.ts
@@ -1706,12 +1708,15 @@
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts # one-shot: a small journal, written on the user's click and read once at startup before the profile loads
+5 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
+3 src/main/wsl/filesystem/saved-state-rekey-commit.ts # moved from wsl-drive-unc-conversion-startup.ts (5 -> 2); one-shot startup before the profile loads
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
-5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
-7 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
+2 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
+8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
 1 src/main/wsl/filesystem/wsl-guest-drive-path.ts
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts

@@ -2,6 +2,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { StructuredSessionLocations } from './structured-session-locations'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -57,6 +58,33 @@ export class WorkspaceChatRecords {
     }
     const store = await this.host.openRecords()
     return { saved: store.listRecords(), deletedIds: store.deletedChats.sessionIds() }
+  }
+
+  /**
+   * This computer's chats an agent holds a conversation for, also ones this build can't fully read.
+   * Rejects when a saved chat doesn't even say where it belongs: the list would miss it.
+   */
+  async listContinuable(): Promise<
+    { sessionId: string; workspaceId: string; name: string | null }[]
+  > {
+    if (!this.host.hasSavedRecords()) {
+      return []
+    }
+    const store = await this.host.openRecords()
+    if (store.conversationCount() < store.listHeldSessionIds().length) {
+      throw new Error('saved_chat_unreadable')
+    }
+    return store
+      .listConversations()
+      .filter(
+        ({ location, neverStarted }) =>
+          location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted
+      )
+      .map(({ sessionId, location, conversationName }) => ({
+        sessionId,
+        workspaceId: location.workspaceId,
+        name: conversationName ?? null
+      }))
   }
 
   assertWritable(): Promise<void> {

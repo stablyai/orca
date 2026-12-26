@@ -14,8 +14,8 @@ import { prepareFirstRunEducationState } from './profile-startup/onboarding-sett
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { errorMessage } from '../../shared/errors/error-message'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
-import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import { finishJournaledProjectMoves } from './wsl-startup/journaled-project-moves'
+import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -151,17 +151,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
-  // Recover journaled conversions before the profile opens, on every platform.
   const userDataPath = getAppEnvironment().getPath('userData')
-  if (wslHostsGateOpen() && mayHaveWslDriveUncConversions(userDataPath, profile.profile.id)) {
-    const { runPendingWslDriveUncConversions } =
-      await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
-    await runPendingWslDriveUncConversions({
-      userDataPath,
-      profileUserDataPath: getProfileUserDataPath(),
-      profileId: profile.profile.id
-    })
-  }
+  await finishJournaledProjectMoves(userDataPath, profile.profile.id)
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.

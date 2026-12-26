@@ -466,8 +466,9 @@
 1 src/main/wsl/execution/wsl-executable-path.ts
 1 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 1 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-saved-state.ts # one-shot startup, only with a journaled move: one stat per folder project inside a moved folder
 3 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
-9 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
+3 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
 2 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-share-path-resolution.ts # realpathSync.native of a drive root, only on Windows for a drive-letter config target in a promotion pass that writes back or holds values back, so a drive mapped to a distro share is never written (#45247)
 1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts

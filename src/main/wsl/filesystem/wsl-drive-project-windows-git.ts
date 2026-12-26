@@ -40,6 +40,8 @@ export type WslDriveProjectDeps = {
   runWindowsGit: WindowsGitRunner
   /** The `gitdir` link of each linked worktree under `<commonDir>/worktrees`. */
   readWorktreeLinks: (commonDir: string) => Promise<string[]>
+  /** The same with each worktree's record folder (`entry`). */
+  readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
   /** Whether a drive-letter path's drive was last known mapped to a distro share; never reads it. */
   driveMapsIntoWsl?: (path: string) => boolean
 }
