@@ -178,6 +178,10 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       return false
     }
     if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+      // xterm skips updateCursorStyle when customKeyEventHandler suppresses a modifier-only keyup.
+      if (event.type === 'keyup' && !event.altKey) {
+        pane.terminal.element?.classList.remove('column-select')
+      }
       return false
     }
     const jisYenInput = resolveTerminalJisYenInput(event, {
