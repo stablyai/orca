@@ -250,7 +250,7 @@ export function acpStructuredLaunchPart(
     ]
     return {
       launch: {
-        spec: effectiveSpec,
+        spec: effectiveSpec.specForUserArgs?.(effectiveSpec, userArgs) ?? effectiveSpec,
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
