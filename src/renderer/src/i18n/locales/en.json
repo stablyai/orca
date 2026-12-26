@@ -23124,6 +23124,10 @@
   },
   "components": {
     "onboarding": {
+      "wslHost": {
+        "title": "Working in WSL?",
+        "description": "Add your distro as a host. Git, files and terminals then run inside the distro."
+      },
       "flow": {
         "stepTooltip": {
           "agent": "Default Agent",

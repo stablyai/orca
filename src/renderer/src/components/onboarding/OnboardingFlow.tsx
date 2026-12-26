@@ -17,7 +17,10 @@ import { WindowsTerminalStep } from './WindowsTerminalStep'
 import { useOnboardingFlow } from './use-onboarding-flow'
 import { OnboardingSkipConfirmationDialog } from './OnboardingSkipConfirmationDialog'
 import { OnboardingFooter } from './OnboardingFooter'
-import { shouldRequestOnboardingSkipConfirmation } from './onboarding-dismiss-target'
+import {
+  isDialogOpenOverOnboarding,
+  shouldRequestOnboardingSkipConfirmation
+} from './onboarding-dismiss-target'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -86,7 +89,7 @@ export default function OnboardingFlow({
   // Depend on stable callbacks/step ID so the changing flow object cannot churn the key listener.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!canNavigate() || languagePickerOpen || skipConfirmOpen) {
+      if (!canNavigate() || languagePickerOpen || skipConfirmOpen || isDialogOpenOverOnboarding()) {
         return
       }
       // Do not submit while typing in clone URL or another editable field.
@@ -110,7 +113,8 @@ export default function OnboardingFlow({
         event.key !== 'Escape' ||
         isImeOwnedKeyboardEvent(event) ||
         skipConfirmOpen ||
-        languagePickerOpen
+        languagePickerOpen ||
+        isDialogOpenOverOnboarding()
       ) {
         return
       }
