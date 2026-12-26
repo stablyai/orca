@@ -1,5 +1,4 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   withHeldProjectRecency,
   type SidebarFeedIndex
@@ -7,7 +6,7 @@ import {
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { mergeHeldOrder } from './held-order'
-import { reuseArrayIfEqual } from '../../workspace-card/activity/worktree-agent-row-selectors'
+import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
 export type OrderHoldList = 'projects' | 'bots'
@@ -20,9 +19,11 @@ const LIST_SELECTORS: [OrderHoldList, string][] = [
 let pointerList: OrderHoldList | null = null
 let pressedList: OrderHoldList | null = null
 let dragList: OrderHoldList | null = null
+let rowMenuList: OrderHoldList | null = null
+let rowMenuObserver: MutationObserver | null = null
 const listeners = new Set<() => void>()
 
-function listOf(target: EventTarget | null): OrderHoldList | null {
+export function orderHoldListOf(target: EventTarget | null): OrderHoldList | null {
   if (!(target instanceof Element)) {
     return null
   }
@@ -33,78 +34,132 @@ type Engagement = {
   pointer: OrderHoldList | null
   pressed: OrderHoldList | null
   drag: OrderHoldList | null
+  rowMenu: OrderHoldList | null
 }
 
 function update(next: Partial<Engagement>): void {
-  const before = [pointerList, pressedList, dragList].join()
+  const before = [pointerList, pressedList, dragList, rowMenuList].join()
   pointerList = next.pointer === undefined ? pointerList : next.pointer
   pressedList = next.pressed === undefined ? pressedList : next.pressed
   dragList = next.drag === undefined ? dragList : next.drag
-  if (before !== [pointerList, pressedList, dragList].join()) {
+  rowMenuList = next.rowMenu === undefined ? rowMenuList : next.rowMenu
+  if (rowMenuList === null) {
+    rowMenuObserver?.disconnect()
+    rowMenuObserver = null
+  }
+  if (before !== [pointerList, pressedList, dragList, rowMenuList].join()) {
     listeners.forEach((listener) => listener())
   }
 }
 
 function isEngaged(list: OrderHoldList): boolean {
-  return pointerList === list || pressedList === list || dragList === list
+  return pointerList === list || pressedList === list || dragList === list || rowMenuList === list
 }
 
-const DOCUMENT_HANDLERS: [string, (event: Event) => void][] = [
-  ['pointerover', (event) => update({ pointer: listOf(event.target) })],
+const OPEN_ROW_MENU_TRIGGER =
+  '[data-worktree-sidebar-container] [aria-haspopup="menu"][aria-expanded="true"], [data-order-hold-list="projects"][aria-expanded="true"]'
+
+/** A project row's menu is portaled out of the list. Its button stays in the row; a right-click anchor names its list. */
+function findOpenRowMenu(): HTMLElement | null {
+  const menuId = document.querySelector(OPEN_ROW_MENU_TRIGGER)?.getAttribute('aria-controls')
+  return menuId ? document.getElementById(menuId) : null
+}
+
+/** Escape or a click elsewhere closes a menu without a pointerover, so the menu itself ends its hold. */
+function observeRowMenuClose(menu: HTMLElement): void {
+  rowMenuObserver?.disconnect()
+  rowMenuObserver = new MutationObserver(() => {
+    if (!menu.isConnected || menu.dataset.state !== 'open') {
+      update({ rowMenu: null })
+    }
+  })
+  rowMenuObserver.observe(menu, { attributeFilter: ['data-state'] })
+  rowMenuObserver.observe(document.body, { childList: true })
+}
+
+function handlePointerOver(event: Event): void {
+  const pointer = orderHoldListOf(event.target)
+  const rowMenu = pointerList === 'projects' && pointer !== 'projects' ? findOpenRowMenu() : null
+  if (rowMenu) {
+    observeRowMenuClose(rowMenu)
+    update({ pointer, rowMenu: 'projects' })
+  } else {
+    update({ pointer })
+  }
+}
+
+let presses = 0
+
+/** React renders between two listeners of one event, so the drag must finish its drop before the order moves. */
+function endAfterEvent(end: 'pressed' | 'drag'): void {
+  const press = presses
+  setTimeout(() => {
+    // A press since then holds on its own.
+    if (press === presses) {
+      update({ [end]: null })
+    }
+  })
+}
+
+// Pointer events pause during a drag, so its end also ends the hover hold.
+function endNativeDrag(): void {
+  update({ pointer: null, rowMenu: null })
+  endAfterEvent('drag')
+}
+
+// On window: a row drag stops its pointerup there, so document never sees the press end.
+const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
+  ['pointerover', handlePointerOver],
   [
     'pointerout',
     (event) => {
       if (event instanceof PointerEvent && event.relatedTarget === null) {
-        update({ pointer: null })
+        update({ pointer: null, rowMenu: null })
       }
     }
   ],
-  ['pointerdown', (event) => update({ pressed: listOf(event.target) })],
-  ['pointerup', () => update({ pressed: null })],
-  ['pointercancel', () => update({ pressed: null })],
-  ['dragstart', (event) => update({ drag: listOf(event.target) })],
-  // Pointer events pause during a drag, so its end also ends the hover hold.
-  ['dragend', () => update({ drag: null, pointer: null })],
-  ['drop', () => update({ drag: null, pointer: null })]
+  [
+    'pointerdown',
+    (event) => {
+      presses += 1
+      update({ pressed: orderHoldListOf(event.target), drag: null })
+    }
+  ],
+  ['pointerup', () => endAfterEvent('pressed')],
+  ['pointercancel', () => endAfterEvent('pressed')],
+  // The release can then go to another app. A row's own blur passes here too.
+  ['blur', (event) => event.target === window && endAfterEvent('pressed')],
+  ['dragstart', (event) => update({ drag: orderHoldListOf(event.target) })],
+  ['dragend', endNativeDrag],
+  ['drop', endNativeDrag]
 ]
 
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
-    for (const [type, handler] of DOCUMENT_HANDLERS) {
-      document.addEventListener(type, handler, true)
+    for (const [type, handler] of WINDOW_HANDLERS) {
+      window.addEventListener(type, handler, true)
     }
   }
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
-      for (const [type, handler] of DOCUMENT_HANDLERS) {
-        document.removeEventListener(type, handler, true)
+      for (const [type, handler] of WINDOW_HANDLERS) {
+        window.removeEventListener(type, handler, true)
       }
-      pointerList = pressedList = dragList = null
+      update({ pointer: null, pressed: null, drag: null, rowMenu: null })
     }
   }
 }
 
-const noSubscription = (): (() => void) => () => {}
 const notEngaged = (): boolean => false
 const ENGAGED_BY_LIST: Record<OrderHoldList, () => boolean> = {
   projects: () => isEngaged('projects'),
   bots: () => isEngaged('bots')
 }
 
-// The legacy projects list settles on its own; the bots list has only this hold, in every build.
-function holdsInThisBuild(list: OrderHoldList): boolean {
-  return list === 'bots' || ORCA_SIDEBAR_INPUTS_IS_MAIN
-}
-
 function useListEngaged(list: OrderHoldList): boolean {
-  const enabled = holdsInThisBuild(list)
-  return useSyncExternalStore(
-    enabled ? subscribe : noSubscription,
-    enabled ? ENGAGED_BY_LIST[list] : notEngaged,
-    notEngaged
-  )
+  return useSyncExternalStore(subscribe, ENGAGED_BY_LIST[list], notEngaged)
 }
 
 /** Hold Recent/Smart order during hover or drag so clicks cannot target moving rows; release on leave/end. */
@@ -123,20 +178,19 @@ export function useOrderHeldWhileEngaged(
       ? { ids: mergeHeldOrder(shown.ids, ids), sortBy }
       : { ids: reuseArrayIfEqual(shown.ids, ids), sortBy }
   const changed = next.ids !== shown.ids || next.sortBy !== shown.sortBy
-  const enabled = holdsInThisBuild(list)
-  if (enabled && changed) {
+  if (changed) {
     setShown(next)
   }
-  return enabled ? next.ids : ids
+  return next.ids
 }
 
 /** As above for project sections in Recent order: they keep the stamps they had at engagement. */
-export function useProjectRecencyHeldWhileEngaged(
-  index: SidebarFeedIndex,
+export function useProjectRecencyHeldWhileEngaged<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+  index: T,
   projectOrderBy: ProjectOrderBy
-): SidebarFeedIndex {
+): T {
   const holds = useListEngaged('projects') && projectOrderBy === 'recent'
-  const [heldFrom, setHeldFrom] = useState<SidebarFeedIndex | null>(null)
+  const [heldFrom, setHeldFrom] = useState<T | null>(null)
   const nextHeldFrom = holds ? (heldFrom ?? index) : null
   if (nextHeldFrom !== heldFrom) {
     setHeldFrom(nextHeldFrom)

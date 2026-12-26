@@ -68,7 +68,14 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
       setBusy(false)
     }
   }
-  const change = async (method: string, params: Record<string, string> = {}) => {
+  const change = async (
+    method:
+      | 'bots.a2a.publish'
+      | 'bots.a2a.unpublish'
+      | 'bots.a2a.createClient'
+      | 'bots.a2a.revokeClient',
+    params: Record<string, string> = {}
+  ) => {
     const current = generation.current
     setBusy(true)
     setError(null)

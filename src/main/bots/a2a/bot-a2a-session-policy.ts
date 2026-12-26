@@ -59,7 +59,7 @@ export function withBotA2aSessionPolicy(
       }
       return policy.instructions(bot.id, record.sessionId)
     },
-    resolveSessionEnv: async (record, readOnly) =>
+    resolveSessionEnv: async (record, launch, readOnly) =>
       readOnly === 'external-a2a' || external(record.sessionId)
         ? {
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
@@ -67,7 +67,7 @@ export function withBotA2aSessionPolicy(
             CLAUDE_CODE_PLUGIN_DIRS: '',
             ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
           }
-        : wiring.resolveSessionEnv(record),
+        : wiring.resolveSessionEnv(record, launch, readOnly),
     prepareSessionLaunch: async (...args) => {
       const [record, , readOnly] = args
       const bot = botOfRecord(record)
@@ -125,9 +125,9 @@ export function withBotA2aSessionPolicy(
           wiring.turnContext.providerDisconnected?.(id)
         }
       },
-      compacted: (id) => {
+      compacted: (id, held) => {
         if (!external(id)) {
-          wiring.turnContext.compacted?.(id)
+          wiring.turnContext.compacted?.(id, held)
         }
       },
       compactionGeneration: (id) =>

@@ -1,12 +1,12 @@
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import type { AgentListStatus } from '../../../../../../shared/agent-status/presentation/agent-list-status'
 import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 
 export const EMPTY_KEYS: readonly string[] = Object.freeze([])
 
 export type AgentGroupSummary = {
-  state: AgentDotState
+  state: AgentListStatus
   count: number
   icons: Pick<DashboardAgentRow, 'paneKey' | 'agentType'>[]
   identities: { agentType: DashboardAgentRow['agentType']; count: number }[]
@@ -16,7 +16,7 @@ export type AgentChildren = {
   keys: readonly string[]
   active: readonly string[]
   idle: readonly string[]
-  signal?: AgentDotState
+  signal?: AgentListStatus
 }
 
 export const EMPTY_CHILDREN: AgentChildren = {
@@ -44,6 +44,6 @@ export type Placement = {
   owner: string
   rank: number
   parent?: string
-  state: AgentDotState
+  state: AgentListStatus
   agentType: DashboardAgentRow['agentType']
 }

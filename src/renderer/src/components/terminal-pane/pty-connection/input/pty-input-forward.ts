@@ -5,23 +5,64 @@ import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime
 import { useAppStore } from '@/store/index'
 import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   isXtermMouseReport,
   isXtermWheelCursorKey
 } from '../../input/pointer/terminal-pointer-input-sequences'
-import { shouldDropQuarantinedTerminalInput } from '../../input/terminal-input-quarantine'
+import {
+  createInterruptedLineGuard,
+  shouldDropQuarantinedTerminalInput
+} from '../../input/terminal-input-quarantine'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import { isCodexPaneStale } from './codex-pane-stale'
-import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
+import {
+  installTerminalSelectionFitGuard,
+  type TerminalSelectionFitGuard
+} from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { IDisposable } from '@xterm/xterm'
 
-export function installPtyInputForward(session: ConnectPanePtySession): void {
+export type PtyInputForward = {
+  terminalSelectionFitGuard: TerminalSelectionFitGuard | null
+  forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
+  interruptStatusBaselineSequence: number
+  onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
+  imeCompositionRouteDisposable: IDisposable
+}
+
+type PtyInputForwardSession = PaneSessionBase &
+  PtyInputForward &
+  InterruptInputIntent &
+  Pick<
+    ConnectPanePtySession,
+    | 'interruptedLine'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'isNativeWindowsConpty'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+    | 'captureAgentPreReadyInput'
+    | 'noteTerminalInputForPty'
+    | 'predictiveEcho'
+    | 'claimViewportForUserActivity'
+    | 'cancelSuspendedShellCommandInference'
+    | 'markAcceptedTerminalInputSent'
+    | 'observeAcceptedShellCommandInput'
+    | 'observeTitleOnlyInterrupt'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'scheduleForegroundGridDriftCheck'
+  >
+
+export function installPtyInputForward(session: PtyInputForwardSession): void {
+  session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -68,6 +109,14 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
     if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      session.clearPendingTerminalInputIntent()
+      return
+    }
+    if (
+      wasUserInput &&
+      !isXtermMouseReport(data) &&
+      session.interruptedLine.shouldDropTyped(data)
+    ) {
       session.clearPendingTerminalInputIntent()
       return
     }

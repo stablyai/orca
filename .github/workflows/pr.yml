@@ -1,5 +1,5 @@
 name: PR Checks
-run-name: "PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | workflow ${{ github.workflow_sha }} | unit ${{ github.event.pull_request.draft && vars.ORCA_UNIT_SELECTION_MODE == 'selected' && 'selected' || 'full' }}"
+run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | workflow ${{ github.workflow_sha }}'
 
 on:
   pull_request:
@@ -51,9 +51,11 @@ jobs:
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
+      mobile_web_builder: ${{ steps.filter.outputs.mobile_web_builder }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
+      main_bundle: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.main_bundle }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
-      xterm_patch_sync: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_patch_sync }}
+      xterm_build: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_build }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       relay_integration: ${{ steps.filter.outputs.relay_integration }}
       orcad_browser: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.orcad_browser }}
@@ -71,7 +73,6 @@ jobs:
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
       unit_shards: ${{ steps.unit_matrix.outputs.shards }}
-      unit_shard_count: ${{ steps.unit_matrix.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -84,6 +85,10 @@ jobs:
             /package.json
             /README.md
             /docs/readme/
+            /docs/ARCHITECTURE.md
+            /mobile/README.md
+            /src/shared/settings/README.md
+            /.github/CONTRIBUTING.md
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
             /.github/scripts/check-pull-request-job-timeouts.mjs
@@ -94,7 +99,6 @@ jobs:
             /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
-            /config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs
             /config/scripts/workflow/source-routing/pr-added-package-imports.mjs
             /.oxfmtrc.json
             /config/scripts/workflow/source-routing/pr-package-test-paths.mjs
@@ -112,7 +116,7 @@ jobs:
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
 
       # The full Git index retains link targets outside the sparse working tree.
-      - name: Check README local links
+      - name: Check README links and paths named in code guides
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
 
       - name: Set up Bun for required workflow validation
@@ -207,13 +211,12 @@ jobs:
             echo "No specs requiring the reusable E2E workflow"
           fi
 
-      # Emit full unit matrix inline on non-draft PRs to avoid a serial runner hop before shards queue.
+      # Emit the unit matrix inline to avoid a serial runner hop before shards queue.
       - name: Emit full unit shard matrix
         id: unit_matrix
         if: >-
           steps.readiness.outputs.reused != 'true' &&
-          steps.filter.outputs.test == 'true' &&
-          !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
+          steps.filter.outputs.test == 'true'
         env:
           # Approved fork runs can lack both shard-count settings.
           ORCA_UNIT_FULL_SHARD_COUNT: >-
@@ -344,7 +347,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          node node_modules/oxlint/bin/oxlint --config config/oxlint-js-plugins.json --format github src config tests mobile native .github
+          node node_modules/oxlint/bin/oxlint --config config/oxlint-js-plugins.json --format github src config tests mobile native cloud .github
 
       - name: Enforce ast-grep rules
         if: needs.code_paths.outputs.static_analysis == 'true'
@@ -422,29 +425,6 @@ jobs:
           test -n "$NODE18_EXECUTABLE"
           "$NODE18_EXECUTABLE" config/scripts/desktop-distribution/runtime-verification/smoke-process-host-node18.mjs
 
-      # Reuse this checkout and install for the advisory comparison after all shards finish.
-      - name: Plan shadow unit selection
-        id: shadow-plan
-        if: needs.code_paths.outputs.unit_shards != ''
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          ORCA_UNIT_SELECTION_MODE: shadow
-          ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ needs.code_paths.outputs.unit_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
-        run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
-
-      - name: Share shadow unit selection
-        if: steps.shadow-plan.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-shadow-plan-attempt-${{ github.run_attempt }}
-          path: ci-shards/unit-selection.json
-          retention-days: 1
-          if-no-files-found: error
-
   preflight_quality:
     name: code quality
     needs: [code_paths]
@@ -470,7 +450,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
         run: |
           if [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          node node_modules/oxlint/bin/oxlint --config config/oxlint-code-quality-native-plugins.json src config tests mobile --deny-warnings
+          node node_modules/oxlint/bin/oxlint --config config/oxlint-code-quality-native-plugins.json src config tests mobile cloud --deny-warnings
 
       - name: Enforce type-aware code-quality baseline
         run: node node_modules/oxlint/bin/oxlint --type-aware --config config/oxlint-code-quality-type-aware.json src config tests --deny-warnings
@@ -496,6 +476,11 @@ jobs:
         run: node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs "${{ github.event.pull_request.base.sha }}"
 
       - wait: changed-code-quality
+
+      # package and e2e skip ordinary PRs, so nothing else builds the Electron main bundle.
+      - name: Build Electron main and preload bundles
+        if: "!cancelled() && needs.code_paths.outputs.main_bundle != 'false'"
+        run: node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload
 
   typecheck:
     name: typecheck
@@ -690,13 +675,14 @@ jobs:
           pnpm run smoke:orcad-terminal
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs
 
-  xterm_patch_sync:
-    name: xterm patch sync
+  xterm_build:
+    name: vendored xterm
     needs: [code_paths]
-    if: needs.code_paths.outputs.xterm_patch_sync == 'true'
-    # Use ARM for four-package pristine/patched rebuild byte comparison: output generated on Linux x64 reproduces on darwin-arm64.
+    if: needs.code_paths.outputs.xterm_build == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
 
     steps:
       - name: Checkout
@@ -704,32 +690,14 @@ jobs:
         with:
           persist-credentials: false
 
-      # The generator uses Node built-ins and installs its own upstream toolchain.
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          check-latest: true
-          package-manager-cache: false
+      - uses: ./.github/actions/install-node-dependencies
 
-      # Rebuild both pristine and patched bundles; reuse only the pinned toolchain.
-      - uses: ./.github/actions/prepare-xterm-dependencies
+      # The unmodified upstream source must build to the exact files xterm published.
+      - name: Compare our build of upstream with the published packages
+        run: pnpm --dir src/packages/xterm/ run check:upstream-build
 
-      - name: Verify xterm patches match the pinned upstream build
-        env:
-          WORK_DIR: ${{ runner.temp }}/xterm-patch-build
-        run: node config/scripts/terminal-dependencies/xterm-patches/regenerate-xterm-patches.mjs --check --work-dir="$WORK_DIR"
-
-  # Full runs compute the matrix inline in code_paths; only selected-draft PRs need the planning runner.
-  unit_plan:
-    needs: [code_paths]
-    if: >-
-      needs.code_paths.outputs.test == 'true' &&
-      vars.ORCA_UNIT_SELECTION_MODE == 'selected' &&
-      github.event.pull_request.draft == true
-    uses: ./.github/workflows/unit-plan.yml
-    with:
-      selection_mode: ${{ vars.ORCA_UNIT_SELECTION_MODE || 'shadow' }}
-      defer_shadow: false
+      - name: Run xterm's unit tests
+        run: pnpm --dir src/packages/xterm/ run test
 
   fish_test:
     name: fish integration test
@@ -772,30 +740,15 @@ jobs:
         run: node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/pty/shell-startup/fish-cli-path-restore.live-shell.test.ts
 
   test:
-    needs: [code_paths, unit_plan]
-    if: >-
-      !cancelled() &&
-      needs.code_paths.result == 'success' &&
-      needs.code_paths.outputs.test == 'true' &&
-      (needs.unit_plan.result == 'success' ||
-      (needs.unit_plan.result == 'skipped' && needs.code_paths.outputs.unit_shards != ''))
+    needs: [code_paths]
+    if: needs.code_paths.outputs.test == 'true'
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
       runner: ubuntu-24.04-arm
       module_cache: shared
       phase_diagnostics: true
-      shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
-      download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
-
-  # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
-  unit_selection_evidence:
-    needs: [code_paths, unit_plan, test, preflight]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
-    uses: ./.github/workflows/unit-selection-evidence.yml
-    with:
-      rebuild_plan: ${{ needs.unit_plan.outputs.selection_planned != 'true' }}
-      full_shard_count: ${{ needs.code_paths.outputs.unit_shard_count }}
+      shards: ${{ needs.code_paths.outputs.unit_shards }}
 
   # Build and verify the shipped mobile web bundle.
   mobile_web_app:
@@ -819,7 +772,7 @@ jobs:
             src/packages
             src/shared
 
-      # Why no native-runtime: the builder is esbuild; nothing in this job loads node-pty.
+      # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: none
@@ -1268,10 +1221,11 @@ jobs:
 
       - wait: full-source
 
-      # Without a producer or on a rerun, start a local export early.
+      # Without a producer, on a rerun, or when the page's builder changed, start a local export early.
+      # A builder change can break on Windows alone, which the Linux-built page would hide.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
+        if: needs.code_paths.outputs.mobile_web_builder == 'true' || (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
         background: true
         shell: bash
         run: *package_mobile_bundle
@@ -1309,7 +1263,7 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_builder != 'true' && (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: *package_mobile_download
@@ -1437,7 +1391,7 @@ jobs:
       - preflight_generated
       - preflight_ratchets
       - orcad_terminal_smoke
-      - xterm_patch_sync
+      - xterm_build
       - fish_test
       - test
       - mobile_web_app
@@ -1465,8 +1419,8 @@ jobs:
           STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
           TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
           PREFLIGHT_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.managed_hook_node18 == 'true' }}
-          XTERM_PATCH_SYNC: ${{ needs.xterm_patch_sync.result }}
-          XTERM_PATCH_SYNC_SHOULD_RUN: ${{ needs.code_paths.outputs.xterm_patch_sync }}
+          XTERM_BUILD: ${{ needs.xterm_build.result }}
+          XTERM_BUILD_SHOULD_RUN: ${{ needs.code_paths.outputs.xterm_build }}
           FISH_TEST: ${{ needs.fish_test.result }}
           TEST: ${{ needs.test.result }}
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
@@ -1520,7 +1474,7 @@ jobs:
           check_job preflight_generated "$PREFLIGHT_GENERATED" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job preflight_ratchets "$PREFLIGHT_RATCHETS" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job orcad_terminal_smoke "$ORCAD_TERMINAL_SMOKE" "$STATIC_ANALYSIS_SHOULD_RUN"
-          check_job xterm_patch_sync "$XTERM_PATCH_SYNC" "$XTERM_PATCH_SYNC_SHOULD_RUN"
+          check_job xterm_build "$XTERM_BUILD" "$XTERM_BUILD_SHOULD_RUN"
           check_job fish_test "$FISH_TEST" "$TEST_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job mobile_web_app "$MOBILE_WEB_APP" "$MOBILE_WEB_APP_SHOULD_RUN"

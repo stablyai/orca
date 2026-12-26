@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -29,8 +30,14 @@ export function NativeChatDockedTaskList({
       : null
   }
   return (
-    <div className="shrink-0 px-3 pb-2 sm:px-4">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) overflow-hidden rounded-lg border border-border bg-muted/30">
+    // In a subagent's view the open list shares a short pane with the transcript, so it scrolls.
+    <div className={cn('shrink-0 px-3 pb-2 sm:px-4', inline && 'flex max-h-1/3 flex-col')}>
+      <div
+        className={cn(
+          'mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/30',
+          inline ? 'scrollbar-sleek min-h-0 overflow-y-auto' : 'overflow-hidden'
+        )}
+      >
         <NativeChatTaskList list={list} presentation="composer" />
       </div>
     </div>

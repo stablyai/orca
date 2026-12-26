@@ -1,7 +1,5 @@
 const PSEUDO_LOCALE = 'en-XA'
 
-export const PSEUDO_LOCALIZATION_LOCALE = PSEUDO_LOCALE
-
 const ACCENTED: Readonly<Record<string, string>> = {
   a: 'á',
   e: 'é',

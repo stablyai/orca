@@ -8,8 +8,8 @@ import { SendMessageRequest } from '@a2a-js/sdk'
 import { ClientFactory, JsonRpcTransportFactory } from '@a2a-js/sdk/client'
 import { botA2aStoreForHost, registerBotA2a } from './bot-a2a-services'
 import { botA2aLaunchPolicy } from './bot-a2a-launch-policy'
-import { runtimeBotChats, startBotSession } from '../bot-chat-session'
-import { watchBotTurnEnds } from '../bot-run-turn-watch'
+import { runtimeBotChats, startBotSession } from '../chats/bot-chat-session'
+import { watchBotTurnEnds } from '../runs/bot-run-turn-watch'
 import { BotA2aHandler } from './bot-a2a-handler'
 import { botA2aHttp } from './bot-a2a-http'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -136,7 +136,9 @@ it.skipIf(process.platform === 'win32')(
         })
     } as unknown as OrcaRuntimeService
     registerBotA2a(runtime, current.directory, () => true)
-    const policy = botA2aLaunchPolicy(runtime, (id) => db?.getBotConversationActsFor(id))
+    const policy = botA2aLaunchPolicy(runtime, (id) =>
+      db?.botConversationActsFor.getBotConversationActsFor(id)
+    )
     const store = (await botA2aStoreForHost(runtime))!
     const service = new BotA2aHandler(
       store,
@@ -187,9 +189,9 @@ it.skipIf(process.platform === 'win32')(
       }
       expect(first.parts[0]?.content).toEqual({ $case: 'text', value: 'Healthy Claude reply' })
       const context = store.context(first.contextId, publication.id, key.id)!
-      expect(db.getBotConversationActsFor(context.sessionId)?.actsFor).toEqual([
-        { kind: 'external', source: 'a2a', clientId: key.id }
-      ])
+      expect(
+        db.botConversationActsFor.getBotConversationActsFor(context.sessionId)?.actsFor
+      ).toEqual([{ kind: 'external', source: 'a2a', clientId: key.id }])
       expect(current.host.getSessionTabId(context.sessionId)).toBeNull()
       const followup = await client.sendMessage(
         request('followup', 'Explain the authorization bypass.', first.contextId)
@@ -207,7 +209,7 @@ it.skipIf(process.platform === 'win32')(
           .every((row) => row.frame.client_composed === true)
       ).toBe(true)
       await current.host.close(context.sessionId, 'user-close')
-      db.deleteBotConversationActsFor({ sessionIds: [context.sessionId] })
+      db.botConversationActsFor.deleteBotConversationActsFor({ sessionIds: [context.sessionId] })
       await expect(policy.verifyLaunch!(context.sessionId, bot.id, false)).rejects.toThrow(
         'External A2A session authorization could not be confirmed'
       )
@@ -218,7 +220,7 @@ it.skipIf(process.platform === 'win32')(
       expect(store.context(first.contextId, publication.id, key.id)?.sessionId).toBe(
         context.sessionId
       )
-      db.recordBotConversationActsFor(context.sessionId, {
+      db.botConversationActsFor.recordBotConversationActsFor(context.sessionId, {
         actsFor: [{ kind: 'external', source: 'a2a', clientId: key.id }]
       })
       const claudeRecovered = await client.sendMessage(
@@ -227,7 +229,7 @@ it.skipIf(process.platform === 'win32')(
       expect(claudeRecovered.contextId).toBe(first.contextId)
       const claudeSession = store.context(first.contextId, publication.id, key.id)!.sessionId
       expect(claudeSession).not.toBe(context.sessionId)
-      expect(db.getBotConversationActsFor(claudeSession)?.actsFor).toEqual([
+      expect(db.botConversationActsFor.getBotConversationActsFor(claudeSession)?.actsFor).toEqual([
         { kind: 'external', source: 'a2a', clientId: key.id }
       ])
       const recoveredFrames = (await current.claudeFrames()).filter(
@@ -355,7 +357,7 @@ it.skipIf(process.platform === 'win32')(
       }
       expect(await ordinaryTurn('Ordinary first turn')).toMatchObject({ outcome: 'success' })
       await current.host.close(ordinary, 'user-close')
-      db.deleteBotConversationActsFor({ sessionIds: [ordinary] })
+      db.botConversationActsFor.deleteBotConversationActsFor({ sessionIds: [ordinary] })
       expect(await ordinaryTurn('Ordinary recovered turn')).toMatchObject({ outcome: 'success' })
       expect(policy.isSession(ordinary)).toBe(false)
     } finally {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { botStructuredSessionWiring } from '../bot-structured-session-wiring'
+import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
@@ -21,11 +21,13 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     writeFileSync(join(directory, 'SOUL.md'), 'PRIVATE_OWNER_INSTRUCTIONS')
     writeFileSync(join(directory, 'MEMORY.md'), 'PRIVATE_OWNER_MEMORY')
     const sessionId = '11111111-1111-4111-8111-111111111111'
-    db.recordBotConversationActsFor(sessionId, {
+    db.botConversationActsFor.recordBotConversationActsFor(sessionId, {
       actsFor: [{ kind: 'external', source: 'a2a', clientId: 'client-a' }]
     })
     const external = (id: string) =>
-      db.getBotConversationActsFor(id)?.actsFor.some((asker) => asker.kind === 'external') === true
+      db.botConversationActsFor
+        .getBotConversationActsFor(id)
+        ?.actsFor.some((asker) => asker.kind === 'external') === true
     let configuredAgent = 'claude'
     const privateRead = () => {
       throw new Error('Private runtime data accessed')
@@ -91,9 +93,14 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     )
     expect(await wiring.resolveSessionOwnSkills(record)).toEqual([])
     expect(wiring.readOnlySession(sessionId)).toBe('external-a2a')
+    const ordinarySession = '22222222-2222-4222-8222-222222222222'
+    wiring.turnContext.compacted?.(ordinarySession)
+    wiring.turnContext.compacted?.(sessionId)
+    expect(wiring.turnContext.compactionGeneration?.(ordinarySession)).toBe(1)
+    expect(wiring.turnContext.compactionGeneration?.(sessionId)).toBe(0)
     const options = await claudeBotSessionOptions(
       { instructions: async () => prompt, readOnly: wiring.readOnlySession(sessionId) },
-      [],
+      NO_LINKED_SKILLS,
       SessionMcpTools.none,
       { refused: { mcpConfig: false, envToDelete: [] }, mcpServersDelivery: 'argv' }
     )
@@ -116,7 +123,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     await expect(
       claudeBotSessionOptions(
         { instructions: async () => prompt, readOnly: 'external-a2a' },
-        [],
+        NO_LINKED_SKILLS,
         SessionMcpTools.none,
         { refused: { mcpConfig: true, envToDelete: [] }, mcpServersDelivery: 'argv' }
       )

@@ -4,8 +4,8 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../../store/index'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
-import { requestEditorFileClose } from '../../../../components/editor/autosave/editor-autosave'
-import { runAfterEditorFramesFlush } from '../../../../components/editor/save/flush/editor-pending-flush'
+import { requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -17,7 +17,7 @@ import {
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,
@@ -34,15 +34,13 @@ export function createWorkspaceTabCloseCommands({
     whenEmptied: (() => void) | null
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
-    if (!otherReference) {
-      if (needsSavePromptOnClose(useAppStore.getState(), entityId)) {
-        // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
-        requestEditorFileClose(entityId, {
-          tabId: closingTabId,
-          ...(whenEmptied ? { onClosed: whenEmptied } : {})
-        })
-        return false
-      }
+    if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
+      // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
+      requestEditorFileClose(entityId, {
+        tabId: closingTabId,
+        ...(whenEmptied ? { onClosed: whenEmptied } : {})
+      })
+      return false
     }
     return true
   }
@@ -66,7 +64,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id)) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
           whenEmptied?.()
         }
       }
@@ -119,7 +117,7 @@ export function createWorkspaceTabCloseCommands({
                 copyKind: 'chat-agent',
                 agent: chat.agentSessionAgent,
                 worktreeId,
-                chat: { label: savedName ?? chat.label, owner },
+                chat: { tabId: chat.id, label: savedName ?? chat.label, owner },
                 onConfirm: confirmed,
                 onCancel: resolve
               })

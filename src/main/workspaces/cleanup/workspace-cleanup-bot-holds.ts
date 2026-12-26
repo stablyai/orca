@@ -37,17 +37,15 @@ import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-inde
 export {
   buildBotAutomationIndex,
   createPassBotAutomationIndex,
-  type BotAutomationIndex,
-  type PassBotAutomationIndex
+  type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
 export {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
-  normalizePathForContainment,
-  parseGitHubPrUrl
+  normalizePathForContainment
 } from './workspace-cleanup-bot-review-holds'
-export { isHandedOverWorkspace, isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
+export { isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
 
 export type BotItemsCleanupHolds =
   | { status: 'absent' }
@@ -132,7 +130,9 @@ function isLosslessBotGitState(
   const mayAwaitUser =
     agentOpen &&
     merge?.closedReview === undefined &&
-    getWorkspaceCleanupMergeReasons(merge).includes('unchanged')
+    // A companion's landing outranks this repo's own "unchanged", but the agent may still be waiting.
+    (merge?.anchorUnchanged === true ||
+      getWorkspaceCleanupMergeReasons(merge).includes('unchanged'))
   if (
     merge &&
     !mayAwaitUser &&

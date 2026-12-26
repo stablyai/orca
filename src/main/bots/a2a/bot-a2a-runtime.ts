@@ -2,9 +2,9 @@ import { UnsupportedOperationError } from '@a2a-js/sdk/errors'
 import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { startBotSession, runtimeBotChats } from '../bot-chat-session'
-import { requireStructuredHostUnlessShuttingDown } from '../bot-structured-host'
-import { watchBotTurnEnds } from '../bot-run-turn-watch'
+import { startBotSession, runtimeBotChats } from '../chats/bot-chat-session'
+import { requireStructuredHostUnlessShuttingDown } from '../hosts/bot-structured-host'
+import { watchBotTurnEnds } from '../runs/bot-run-turn-watch'
 import { BotA2aExecutionRefusal, type A2aExecution } from './bot-a2a-handler'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { bindBotA2aSession, matchesBotA2aAudience } from './bot-a2a-session-authority'
@@ -24,7 +24,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
       matchesBotA2aAudience(
         runtime
           .getExistingOrchestrationDbForReceipts()
-          ?.getBotConversationActsFor(context.sessionId),
+          ?.botConversationActsFor.getBotConversationActsFor(context.sessionId),
         context.clientId
       )
     const requireAudience = () => {

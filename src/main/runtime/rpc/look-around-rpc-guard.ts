@@ -1,4 +1,4 @@
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type { OrcaRuntimeService } from '../orca-runtime'
 import { activeBotA2aSession } from '../../bots/a2a/bot-a2a-session-authority'
 import { hasKnownBotA2aSession } from '../../bots/a2a/bot-a2a-services'
 import { createChatOrcaSessionIdResolver } from '../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -7,21 +7,22 @@ import {
   lookAroundOrchestrationAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../bots/bot-look-around-policy'
-import type { BotLookAroundStore } from '../../bots/bot-look-around-store'
+import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
 import { InvalidArgumentError } from './core'
 
-/** An orchestration call from a look-around run may only read: no workers, runs or messages. A
- *  tidy-up run calls nothing: its inputs are all in its prompt. */
+/** Posts whose own handlers don't refuse a look-around run. */
+const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
+  'connector.postOwner',
+  'connector.reply'
+])
+
+/** A look-around run may only read: no workers, runs, messages or posts. A tidy-up run calls
+ *  nothing: its inputs are all in its prompt. */
 export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.
   runtime: {
     lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
-    getExistingOrchestrationDbForReceipts?: () => {
-      getBotConversationActsFor: (
-        sessionId: string
-      ) => { actsFor: readonly BotRequestAsker[] } | null | undefined
-    } | null
-  },
+  } & Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDbForReceipts'>>,
   request: { method: string; orchestrationCompatibilityEvidence?: { agentSessionId?: string } },
   pairedDeviceId: string | undefined,
   params?: unknown
@@ -35,29 +36,32 @@ export function assertLookAroundMayCall(
       ? params.callerSessionId
       : undefined
   for (const id of [sessionId, caller]) {
-    if (typeof id === 'string') {
-      const root = createChatOrcaSessionIdResolver()(id)
-      if (
-        activeBotA2aSession(runtime, root) ||
-        hasKnownBotA2aSession(runtime, root) ||
-        runtime
-          .getExistingOrchestrationDbForReceipts?.()
-          ?.getBotConversationActsFor(root)
-          ?.actsFor.some((asker) => asker.kind === 'external')
-      ) {
-        throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')
-      }
+    if (typeof id !== 'string' || !id) {
+      continue
     }
-    if (typeof id === 'string' && id && runtime.lookAround?.botOfTidyUp(id)) {
+    const root = createChatOrcaSessionIdResolver()(id)
+    if (
+      activeBotA2aSession(runtime, root) ||
+      hasKnownBotA2aSession(runtime, root) ||
+      runtime
+        .getExistingOrchestrationDbForReceipts?.()
+        ?.botConversationActsFor.getBotConversationActsFor(root)
+        ?.actsFor.some((asker) => asker.kind === 'external')
+    ) {
+      throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')
+    }
+    if (runtime.lookAround?.botOfTidyUp(id)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
+    if (writes(request.method) && runtime.lookAround?.botOfLook(id)) {
+      throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
   }
-  if (
-    sessionId &&
-    request.method.startsWith('orchestration.') &&
-    !lookAroundOrchestrationAllowed(request.method) &&
-    runtime.lookAround?.botOfLook(sessionId)
-  ) {
-    throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
-  }
+}
+
+function writes(method: string): boolean {
+  return (
+    CONNECTOR_POSTS_REFUSED_HERE.has(method) ||
+    (method.startsWith('orchestration.') && !lookAroundOrchestrationAllowed(method))
+  )
 }

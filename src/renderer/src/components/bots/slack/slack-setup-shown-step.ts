@@ -12,7 +12,7 @@ export function slackSetupShownStep(
   outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean },
   slack: ConnectorBotSlackStateResponse | null
 ): BotSlackSetupStep {
-  if (step.kind === 'prepare') {
+  if (step.kind === 'prepare' || step.kind === 'admin') {
     if (outcome.installed) {
       return { kind: 'installed', teamId: step.teamId }
     }
