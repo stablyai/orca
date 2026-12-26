@@ -18,10 +18,14 @@ const LAYERS = [
       'Renderer lib/, store/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
   },
   {
-    lower: /^src\/main\/runtime\//,
+    // Start-up files that register the handlers may import them.
+    lower:
+      /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
+    unfinished:
+      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|memory|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|ripgrep|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces|wsl|zcode)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
-      'src/main/runtime also runs without a window. Move the logic out of the IPC handler into its own src/main/<domain> folder and call it from both.'
+      'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
   }
 ]
 

@@ -290,7 +290,7 @@ export function setTargetSelectionPlan(
     conversationWrite: true as const,
     fields: { targetSelection: params.targetSelection },
     run: async () => ({ ok: true as const, value: { stagedTargetSelection: null } }),
-    replay: (_ctx, outcome) =>
+    replay: (_ctx: AgentSessionReplayContext, outcome: AgentSessionOperationOutcome) =>
       outcome.status === 'succeeded'
         ? { stagedTargetSelection: readCurrent ? readCurrent() : params.targetSelection }
         : null
