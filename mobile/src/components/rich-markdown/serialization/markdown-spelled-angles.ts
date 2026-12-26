@@ -12,8 +12,12 @@ export const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
 const ANGLE_REFERENCE = /&(?:lt|gt|#0*6[02]|#x0*3[ce]);/gi
 
 // `&amp;copy;` shows as `&copy;`; written bare it would show as ©. References the reader decodes are escaped by the writer instead.
+export const ESCAPED_NAMED_REFERENCE = new RegExp(
+  `&(?:amp|#0*38|#x0*26);(?=[a-z][a-z0-9]*;)(?!(?:${ENTITY});)`,
+  'i'
+)
 const SPELLED_REFERENCE = new RegExp(
-  `${ANGLE_REFERENCE.source}|&(?:amp|#0*38|#x0*26);(?=[a-z][a-z0-9]*;)(?!(?:${ENTITY});)`,
+  `${ANGLE_REFERENCE.source}|${ESCAPED_NAMED_REFERENCE.source}`,
   'gi'
 )
 
