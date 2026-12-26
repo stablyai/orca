@@ -13,7 +13,7 @@ export function claudeTerminalPaneAccount(
     pty: Pick<AutomaticSwitchTerminalPane['pty'], 'ptyId' | 'incarnationId'>
   },
   readHostFolders: () => ClaudeHostFolders,
-  fromFolder?: () => string | undefined
+  identityOnly = false
 ): string | null | undefined {
   const persisted = rt.persistedPaneAccounts?.match('claude', pane)
   if (persisted?.matched) {
@@ -24,11 +24,11 @@ export function claudeTerminalPaneAccount(
   }
   const restarted = !persisted?.sameTerminal && rt.restartedClaudePanes.get(pane.pty.ptyId)
   if (restarted) {
-    return !fromFolder || restarted.session.id === pane.session?.id
+    return !identityOnly || restarted.session.id === pane.session?.id
       ? restarted.accountId
       : undefined
   }
-  if (!claudeTranscriptConfigDir(pane.session?.transcriptPath)) {
+  if (identityOnly || !claudeTranscriptConfigDir(pane.session?.transcriptPath)) {
     return undefined
   }
   const rows = rt.getAgentStatusRowsForPane(pane.paneKey).filter((c) => c.agentType === 'claude')
@@ -38,9 +38,6 @@ export function claudeTerminalPaneAccount(
     (persisted?.sameTerminal && !rows.some((row) => row.providerSession?.id === pane.session?.id))
   ) {
     return undefined
-  }
-  if (fromFolder) {
-    return fromFolder()
   }
   const folder = resolveClaudePaneFolder(
     pane.session?.transcriptPath,

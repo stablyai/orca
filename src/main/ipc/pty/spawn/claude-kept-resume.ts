@@ -2,36 +2,21 @@ import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { dirname } from 'node:path'
-import {
-  claudeTranscriptConfigDir,
-  resolveClaudePaneFolder
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import {
-  CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_INJECTED_CONFIG_DIR_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import {
-  normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
-import {
-  getClaudeProfileRouter,
-  withClaudeProfileTerminalEnv
-} from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
-import {
-  keepsClaudeOwner,
-  manualAccountMovesEnabled
-} from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import * as chats from '../../../claude/structured/launch/claude-chat-account'
+import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyIpcSpawnState } from '../ipc/spawn-state'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 type State = PtyIpcSpawnState | RuntimePtySpawnState
-type Reason = 'removed' | 'signed_out' | 'cannot_check' | 'selection_changed'
+type Reason = 'removed' | 'signed_out' | 'cannot_check'
 
 class ClaudeResumeAccountError extends Error {
   constructor(readonly reason: Reason) {
@@ -40,32 +25,27 @@ class ClaudeResumeAccountError extends Error {
 }
 
 function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
-  const dir = claudeTranscriptConfigDir(path)
+  const dir = folders.claudeTranscriptConfigDir(path)
   if (!dir) {
     return
   }
   const id = claudeProfileHomeAccountId(dirname(dirname(router.pointerPath)), dir)
-  const matches = router
-    .savedAccounts()
-    .filter(
-      (row) =>
-        row.managedAuthRuntime !== 'wsl' &&
-        (row.id === id ||
-          resolveClaudePaneFolder(path, [row], undefined, process.platform)?.kind === 'account')
-    )
+  const matches = router.savedAccounts().filter((row) => {
+    const folder = folders.resolveClaudePaneFolder(path, [row], undefined, process.platform)
+    return row.managedAuthRuntime !== 'wsl' && (row.id === id || folder?.kind === 'account')
+  })
   if (matches.length > 1) {
     return
   }
-  if (!matches.length && id) {
-    throw new ClaudeResumeAccountError('removed')
-  }
-  return matches[0]?.id
+  const system =
+    folders.claudeConfigFolderKey(dir) === folders.claudeConfigFolderKey(router.systemDefaultHome())
+  return matches[0]?.id ?? id ?? (system ? null : undefined)
 }
 
-async function terminalOwner(
+async function ownerOf(
   router: ClaudeProfileRouter,
   runtime: OrcaRuntimeService | undefined,
-  session: AgentProviderSessionMetadata
+  session: sessions.AgentProviderSessionMetadata
 ) {
   const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
   const owners = new Set<string | null | undefined>()
@@ -88,71 +68,74 @@ async function terminalOwner(
               session: row.providerSession
             }
       const path = identity?.session?.transcriptPath ?? row.providerSession.transcriptPath
-      const fromFolder = () => (row.providerSessionOnly ? undefined : transcriptOwner(router, path))
-      owners.add(
-        identity && terminal?.resumePaneAccount
-          ? terminal.resumePaneAccount(identity, fromFolder)
-          : fromFolder()
-      )
+      const known = identity && terminal?.resumePaneAccount?.(identity)
+      owners.add(known === undefined ? transcriptOwner(router, path) : known)
     }
   }
-  if (!owners.size) {
-    return transcriptOwner(router, session.transcriptPath)
-  }
-  return owners.size === 1 ? [...owners][0] : undefined
-}
-
-function requireAccount(router: ClaudeProfileRouter, id: string) {
-  const saved = router.savedAccount(id)
-  if (!saved || saved.managedAuthRuntime === 'wsl') {
-    throw new ClaudeResumeAccountError('removed')
-  }
-  if (saved.signedOutAt !== undefined) {
-    throw new ClaudeResumeAccountError('signed_out')
-  }
+  owners.delete(undefined)
+  return owners.size
+    ? owners.size === 1
+      ? [...owners][0]
+      : undefined
+    : transcriptOwner(router, session.transcriptPath)
 }
 
 async function prepareKept(
   runtime: OrcaRuntimeService | undefined,
   router: ClaudeProfileRouter,
-  session: AgentProviderSessionMetadata
-) {
+  session: sessions.AgentProviderSessionMetadata,
+  env: Record<string, string> = {},
+  retry = true
+): Promise<State['claudeAuth'] | undefined> {
   const { host, hostPick } = router.hostSelection()
-  if (!keepsClaudeOwner(host, hostPick)) {
+  if (!hostPick?.keep) {
     return
   }
-  const accountId = await terminalOwner(router, runtime, session)
-  if (accountId == null) {
-    return
-  }
-  const current = () => {
-    const next = router.hostSelection()
-    return (
-      getClaudeProfileRouter() === router &&
-      next.host === host &&
-      keepsClaudeOwner(next.host, next.hostPick)
-    )
-  }
-  const check = () => {
-    if (!current()) {
-      throw new ClaudeResumeAccountError('selection_changed')
-    }
-    requireAccount(router, accountId)
-  }
-  check()
   try {
-    const home = await router.prepareAccount(accountId, 'launch')
-    await checkClaudeTarget({ accountId, current }, router, { route: 'managed', accountId, home })
-    check()
-    return {
-      configDir: home,
-      provenance: `profile:${accountId}`,
-      envPatch: { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home },
-      validateResume: check
+    const terminalOwner = await ownerOf(router, runtime, session)
+    if (terminalOwner === undefined) {
+      return
     }
-  } catch {
-    check()
-    throw new ClaudeResumeAccountError('cannot_check')
+    const source = { terminalOwner }
+    const prepared = await chats.claudeChatSidecar(source, env).catch(() => {
+      throw new ClaudeResumeAccountError(chats.claudeChatAccount(source)?.reason ?? 'cannot_check')
+    })
+    if (!prepared) {
+      return
+    }
+    const configDir = prepared.home
+    const envPatch = {
+      ...router.terminalEnv(),
+      CLAUDE_CONFIG_DIR: configDir,
+      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: configDir
+    }
+    return {
+      configDir,
+      provenance: terminalOwner === null ? 'system' : `profile:${terminalOwner}`,
+      envPatch,
+      validateResume: () => {
+        const next = chats.claudeChatAccount(source)
+        if (!next || next.selected) {
+          return router.terminalEnv()
+        }
+        if (next.reason || next.home() !== configDir) {
+          throw new ClaudeResumeAccountError(next.reason ?? 'cannot_check')
+        }
+        return {
+          ...envPatch,
+          ORCA_CLAUDE_AFTER_RESUME: router.routedHome() ?? router.systemDefaultHome(),
+          ORCA_CLAUDE_RESUME_ID: session.id,
+          ORCA_CLAUDE_RESUME_HOME: configDir
+        }
+      }
+    }
+  } catch (error) {
+    if (retry && router.hostSelection().host !== host) {
+      return prepareKept(runtime, router, session, env, false)
+    }
+    throw error instanceof ClaudeResumeAccountError
+      ? error
+      : new ClaudeResumeAccountError('cannot_check')
   }
 }
 
@@ -164,12 +147,15 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   if (skip || !paneKey || !runtime || !manualAccountMovesEnabled('claude')) {
     return
   }
-  const router = getClaudeProfileRouter()
+  const router = profiles.getClaudeProfileRouter()
   const saved = savedResumeRecord(store, paneKey)
-  const source = coldRestoreSource(runtime.getAgentProviderSessionRows(), paneKey, saved)
+  const source = coldRestoreSource(runtime, paneKey, saved)
   if (router && source?.agent === 'claude') {
-    const auth = await prepareKept(runtime, router, source.providerSession)
+    const auth = await prepareKept(runtime, router, source.providerSession, args.env)
     if (auth) {
+      if (/cmd(\.exe)?$/i.test(ctx.spawnOptions.shellOverride ?? '')) {
+        throw new ClaudeResumeAccountError('cannot_check')
+      }
       const prior = ctx.applyTeamRules
       ctx.applyTeamRules = (options) => {
         prior?.(options)
@@ -191,15 +177,16 @@ export async function prepareClaudeTerminal(ctx: State) {
     !('assertManualResume' in args && args.assertManualResume) &&
     manualAccountMovesEnabled('claude')
   ) {
-    const router = getClaudeProfileRouter()
-    const session = normalizeAgentProviderSession(args.resumeProviderSession)
-    const kept = router && session && (await prepareKept(ctx.deps.runtime, router, session))
+    const router = profiles.getClaudeProfileRouter()
+    const session = sessions.normalizeAgentProviderSession(args.resumeProviderSession)
+    const kept =
+      router && session && (await prepareKept(ctx.deps.runtime, router, session, args.env))
     if (kept) {
       ctx.claudeAuth = kept
       return
     }
   }
-  args.env = withClaudeProfileTerminalEnv(args.env, target)
+  args.env = profiles.withClaudeProfileTerminalEnv(args.env, target)
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
       ? await ctx.deps.prepareClaudeAuth(target)
@@ -210,19 +197,14 @@ export function pinClaudeResume(options: PtySpawnOptions, auth: State['claudeAut
   if (!auth?.validateResume) {
     return
   }
-  auth.validateResume()
   const env = (options.env ??= {})
-  const discard = [CLAUDE_PROFILE_POINTER_ENV, 'CLAUDE_CODE_OAUTH_TOKEN']
-  const keys = new Set(['CLAUDE_CONFIG_DIR', CLAUDE_INJECTED_CONFIG_DIR_ENV, ...discard])
-  for (const key of Object.keys(env)) {
-    if (keys.has(key.toUpperCase())) {
-      delete env[key]
-    }
+  delete env.CLAUDE_CONFIG_DIR
+  delete env[CLAUDE_INJECTED_CONFIG_DIR_ENV]
+  delete env.ORCA_CLAUDE_RESUME_HOME
+  delete env.ORCA_CLAUDE_RESUME_ID
+  Object.assign(env, auth.validateResume())
+  if (env.ORCA_CLAUDE_RESUME_HOME) {
+    delete env.CLAUDE_CODE_OAUTH_TOKEN
+    options.envToDelete = [...new Set([...(options.envToDelete ?? []), 'CLAUDE_CODE_OAUTH_TOKEN'])]
   }
-  options.envToDelete = [
-    ...(options.envToDelete ?? []).filter((key) => !keys.has(key.toUpperCase())),
-    ...discard
-  ]
-  env.CLAUDE_CONFIG_DIR = auth.configDir
-  env[CLAUDE_INJECTED_CONFIG_DIR_ENV] = auth.configDir
 }

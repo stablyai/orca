@@ -12,16 +12,18 @@ import * as routes from '../../../runtime/agent-session/launch/structured-agent-
 import * as errors from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { claudeTargetEnv, prepareClaudeTarget } from './claude-launch-account'
 
-export function claudeChatAccount(record: AgentSessionRecord) {
-  if (record.provider !== 'claude' || !routes.manualAccountMovesEnabled('claude')) {
+type Resume = AgentSessionRecord | { terminalOwner: string | null }
+export function claudeChatAccount(record: Resume) {
+  const terminal = 'terminalOwner' in record
+  if (!terminal && (record.provider !== 'claude' || !record.providerHandleChain.length)) {
     return
   }
-  const router = getClaudeProfileRouter()
-  const pick = router?.hostSelection().hostPick
-  if (!router || !pick?.keep || pick.by !== 'person' || !record.providerHandleChain.length) {
+  const router = routes.manualAccountMovesEnabled('claude') && getClaudeProfileRouter()
+  const pick = router && router.hostSelection().hostPick
+  if (!router || !pick || !pick.keep || pick.by !== 'person') {
     return
   }
-  const route = routes.structuredAgentAccountRoute(record, {
+  const facts: Parameters<typeof routes.routeKnownAccount>[0] = {
     provider: 'claude',
     executionHostId: LOCAL_EXECUTION_HOST_ID,
     hostCredentials: true,
@@ -38,7 +40,10 @@ export function claudeChatAccount(record: AgentSessionRecord) {
         return row?.signedOutAt === undefined ? 'available' : 'unavailable'
       }
     }
-  })
+  }
+  const route = terminal
+    ? routes.routeKnownAccount(facts, record.terminalOwner)
+    : routes.structuredAgentAccountRoute(record, facts)
   if (!('accountId' in route) || route.accountId === undefined) {
     return
   }
@@ -56,7 +61,7 @@ export function claudeChatAccount(record: AgentSessionRecord) {
 }
 export type ClaudeChatAccount = NonNullable<ReturnType<typeof claudeChatAccount>>
 
-export async function claudeChatSidecar(record: AgentSessionRecord, env: Record<string, string>) {
+export async function claudeChatSidecar(record: Resume, env: Record<string, string>) {
   const chat = claudeChatAccount(record)
   if (!chat || chat.selected || !(await claudeUsesHostCredentials(chat.home(), env))) {
     return
@@ -64,7 +69,7 @@ export async function claudeChatSidecar(record: AgentSessionRecord, env: Record<
   if (chat.reason) {
     throw claudeProfileMissing()
   }
-  const basis = { record, targetAccount: chat }
+  const basis = { record: 'terminalOwner' in record ? undefined : record, targetAccount: chat }
   const sources = { inheritedEnv: {}, overlay: undefined }
   const recipe = await prepareClaudeTarget(chat.router, basis, sources, false, false)
   return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }

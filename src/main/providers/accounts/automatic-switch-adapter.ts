@@ -237,8 +237,7 @@ export type AutomaticSwitchTerminalAdapter = {
   resumePaneAccount?(
     pane: Pick<AutomaticSwitchTerminalPane, 'paneKey' | 'session'> & {
       pty: Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'incarnationId'>
-    },
-    fromFolder: () => string | undefined
+    }
   ): string | null | undefined
   accountRevision?(): number
   hostAccount(): string | null

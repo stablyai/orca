@@ -102,26 +102,33 @@ export async function admitColdRestoreReattach(
   if (!runtime || !result.coldRestore || result.isReattach || !paneKey || wslDistro !== null) {
     return null
   }
-  const first = coldRestoreSource(runtime.getAgentProviderSessionRows(), paneKey, saved)
+  const first = coldRestoreSource(runtime, paneKey, saved)
   return first ? judgeResumes(runtime, [first], paneKey) : null
 }
 
 export function coldRestoreSource(
-  rows: AgentStatusIpcPayload[],
+  runtime: { getAgentProviderSessionRows(): AgentStatusIpcPayload[] },
   paneKey: string,
-  saved: SleepingAgentSessionRecord | undefined
+  saved?: SleepingAgentSessionRecord
 ) {
-  for (const row of rows) {
-    if (row.paneKey !== paneKey || row.state === 'done' || row.structuredHost || row.connectionId) {
-      continue
-    }
-    if (row.agentType && row.providerSession) {
-      return { agent: row.agentType, providerSession: row.providerSession }
-    }
-  }
-  return saved && !saved.connectionId
-    ? { agent: saved.agent, providerSession: saved.providerSession }
-    : undefined
+  const resumes = [
+    ...runtime
+      .getAgentProviderSessionRows()
+      .flatMap((row) =>
+        row.paneKey === paneKey &&
+        row.state !== 'done' &&
+        !row.structuredHost &&
+        !row.connectionId &&
+        row.agentType &&
+        row.providerSession
+          ? [{ agent: row.agentType, providerSession: row.providerSession }]
+          : []
+      ),
+    ...(saved && !saved.connectionId
+      ? [{ agent: saved.agent, providerSession: saved.providerSession }]
+      : [])
+  ]
+  return resumes[0]
 }
 
 async function judgeResumes(

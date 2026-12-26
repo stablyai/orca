@@ -1,3 +1,4 @@
+import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { prepareSavedPtyResume } from './spawn-resume'
 import { createDaemonPtyEnvironment } from '../../../daemon/pty-subprocess/spawn-environment'
@@ -192,10 +193,28 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       const child = createDaemonPtyEnvironment({ ...spawnOptions, sessionId: 'test' })
       stubPlatform(originalPlatform)
       expect(child.CLAUDE_CONFIG_DIR).toBe(home)
-      expect(child.ORCA_CLAUDE_PROFILE_POINTER).toBeUndefined()
-      expect(spawnOptions.envToDelete).toContain('ORCA_CLAUDE_PROFILE_POINTER')
+      expect(child.ORCA_CLAUDE_PROFILE_POINTER).toBe(router.pointerPath)
+      expect(child.ORCA_CLAUDE_RESUME_ID).toBe(id)
+      if (shell === 'cmd') {
+        expect(spawnOptions.command).toContain('%ORCA_CLAUDE_AFTER_RESUME%')
+        expect(child.ORCA_CLAUDE_AFTER_RESUME).toBe(accounts.homeB.path)
+      }
       expect(spawnOptions.command).not.toContain(home)
     }
+    if (originalPlatform === 'linux') {
+      const { spawnOptions } = await resume()
+      checkProfile(root, spawnOptions, home, accounts.homeB.path)
+    }
+    await checkRows(providerSession, home, router.systemDefaultHome())
+    const original = providerSession.transcriptPath
+    providerSession.transcriptPath = join(
+      router.systemDefaultHome(),
+      'projects',
+      'test',
+      `${id}.jsonl`
+    )
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(router.systemDefaultHome())
+    providerSession.transcriptPath = original
     const cold = async () => {
       const paneKey = 'tab:leaf'
       const deps = makeRuntimePtySpawnTestDeps('/bin/bash')
@@ -232,13 +251,19 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     }
     expect(await cold()).toBe(home)
     const second = accounts.savedAccount('b')!
+    second.signedOutAt = 2
+    providerSession.transcriptPath = original.replace(home, accounts.homeB.path)
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_ID).toBeUndefined()
+    providerSession.transcriptPath = original
+    delete second.signedOutAt
     const previous = second.managedAuthPath
     second.managedAuthPath = home
     expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
     second.managedAuthPath = previous
     const start = await resume()
     pick('automatic')
-    expect(() => start.applyTeamRules(start.spawnOptions)).toThrow('selection_changed')
+    start.applyTeamRules(start.spawnOptions)
+    expect(start.spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
     expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
     pick('person')
     expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
@@ -249,6 +274,12 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     delete saved.signedOutAt
     writeFileSync(claudeStateFile(home), 'invalid')
     await expect(resume()).rejects.toMatchObject({ reason: 'cannot_check' })
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({ env: { ANTHROPIC_API_KEY: 'test' } })
+    )
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_ID).toBeUndefined()
+    rmSync(join(home, 'settings.json'))
     accounts.removeAccount('a')
     await expect(cold()).rejects.toMatchObject({ reason: 'removed' })
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
