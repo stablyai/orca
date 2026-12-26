@@ -215,9 +215,6 @@ export function nextJournalDomainQueueCard(
         // A person's card that could go now holds every later card until earlier mail is taken in.
         return { kind: 'selected', card: null }
       }
-      if (pastUnavailableMail && mail) {
-        continue
-      }
       let owed: QueuedMessageOwed | undefined
       const { from } = card.body
       if (isOrchestrationMessage(from)) {
@@ -229,6 +226,7 @@ export function nextJournalDomainQueueCard(
           return { kind: 'needs-custody', source: from }
         }
         if (owed === 'unavailable') {
+          // Why: a held card stays queued, but later mail still asks its own custody.
           pastUnavailableMail = true
           pastUnreadableTask ||= !mail
           continue
