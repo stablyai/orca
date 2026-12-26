@@ -28,17 +28,18 @@ import {
   getTaskPageGitHubWorkItemStateLabel
 } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
-import { ActivityRowButton } from '../ActivityRowButton'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
+import { ActivityRowButton } from '../work/ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
-import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
+import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
 import {
   BOT_ITEM_LINK_ROWS,
+  botItemGitHubRef,
   botItemLinkPage,
   botItemWorkerRow,
   type BotItemGitHubRow,
   type BotItemLinkRow
-} from '../../../../../shared/bots/bot-item-link-rows'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
 import type { BotItemFileContext } from './bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
@@ -197,7 +198,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const openWeb = useOpenWeb()
   // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
-  const where = `${row.showRepo ? row.repo : ''}#${row.number}`
   const tip = [
     row.state
       ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
@@ -224,7 +224,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       title={
         <TitleWithLabel
           title={name}
-          label={row.title ? where : row.showRepo ? row.repo : null}
+          label={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
           muted={!row.title}
         />
       }

@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { splitOpenCodeSqliteCandidate } from '../../agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { resolveNativeChatTranscriptAgent } from '../../native-chat/native-chat-agent-support'
 import type { AiVaultAgent } from './ai-vault-types'
 
@@ -23,12 +24,26 @@ export function isAiVaultDatabaseSession(session: {
   )
 }
 
+/** Rows whose host must save, find or unpack the conversation before a new agent can read it. */
+export function isHostPreparedAiVaultHandoff(session: {
+  agent: AiVaultAgent
+  filePath: string
+}): boolean {
+  return (
+    isAiVaultDatabaseSession(session) ||
+    // Kimi's state file names which of its logs is the conversation.
+    (session.agent === 'kimi' && getRuntimePathBasename(session.filePath) === 'state.json') ||
+    // Codex and DeepSeek Harness compress their logs.
+    /\.zstd?$/i.test(session.filePath)
+  )
+}
+
 /** How long a hand-off waits for the host's saved copy before using the preview. */
 export const AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS = 30_000
 
 export type AiVaultSessionHandoffArgs = {
   agent: AiVaultAgent
-  /** The database path, or `<db>#<session id>`. */
+  /** The row's path; for a database, its file or `<db>#<session id>`. */
   filePath: string
   sessionId?: string
   executionHostId?: ExecutionHostId

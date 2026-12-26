@@ -1,7 +1,7 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
-import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
-import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
+import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
@@ -166,8 +166,13 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   appendParkedTerminalTabsToGraph(graph, state, ambiguousTerminalTabIds, generatedTitlesEnabled)
 
+  const resetEpoch = graphState.backendResetEpoch
   try {
     const result = await window.api.runtime.syncWindowGraph(graph)
+    if (graphState.backendResetEpoch !== resetEpoch) {
+      scheduleTrailingGraphSync()
+      return
+    }
     rendererStatusGraphAccepted()
     graphState.publishedTerminalGroupGridSizesKey = JSON.stringify(gridSizes ?? null)
     graphState.publishedProjectSectionCatalog =

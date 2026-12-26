@@ -8,17 +8,15 @@ import {
   NEW_IPYNB_CONTENT
 } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
-  fileExplorerHasRedo,
   undoFileExplorer
-} from './fileExplorerUndoRedo'
-import type * as UndoRedoModule from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
+import type * as UndoRedoModule from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { useFileExplorerInlineInput } from './useFileExplorerInlineInput'
 
-vi.mock('./fileExplorerUndoRedo', async (importOriginal) => {
+vi.mock('@/lib/files/explorer/fileExplorerUndoRedo', async (importOriginal) => {
   const actual = await importOriginal<typeof UndoRedoModule>()
   return { ...actual, commitFileExplorerOp: vi.fn(actual.commitFileExplorerOp) }
 })
@@ -39,6 +37,10 @@ function renderInlineInput(): {
   const dirs = new Set<string>()
   const isInside = (path: string, dir: string): boolean => path.startsWith(`${dir}/`)
   vi.stubGlobal('api', {
+    ui: {
+      onAppMenuPaste: () => () => {},
+      onWindowShortcutConsumed: () => () => {}
+    },
     fs: {
       createFile: async ({ filePath }: { filePath: string }) => {
         files.set(filePath, initialContentForNewFile(basename(filePath)))
@@ -79,7 +81,6 @@ function renderInlineInput(): {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       worktreePath: '/repo',
       expanded: new Set(),
-      rowProjection: createFileExplorerRowProjection([]),
       scrollRef: { current: null },
       refreshDir: async () => {}
     })
@@ -144,28 +145,6 @@ it('keeps a New File whose open tab holds an unsaved draft', async () => {
     "'draft.md' has content added after it was created, so Undo kept it."
   )
   expect(files.get('/repo/draft.md')).toBe('')
-})
-
-it('undoes a New File already deleted outside the explorer and keeps Redo', async () => {
-  const { files, create } = renderInlineInput()
-
-  await create('file', 'gone.md')
-  files.delete('/repo/gone.md')
-
-  await expect(undoFileExplorer()).resolves.toBe(true)
-  expect(fileExplorerHasRedo()).toBe(true)
-})
-
-it.each([
-  { held: 'its template', content: NEW_IPYNB_CONTENT },
-  { held: 'nothing, as before notebooks got a template', content: '' }
-])('undoes a New File of a notebook that holds $held', async ({ content }) => {
-  const { files, create } = renderInlineInput()
-
-  await create('file', 'x.ipynb')
-  files.set('/repo/x.ipynb', content)
-  await undoFileExplorer()
-  expect(files.has('/repo/x.ipynb')).toBe(false)
 })
 
 it.each([

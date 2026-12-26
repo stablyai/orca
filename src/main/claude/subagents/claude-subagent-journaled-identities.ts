@@ -1,13 +1,9 @@
 import {
-  indexClaudeBackgroundTask,
   selectClaudeBackgroundTask,
   type ClaudeBackgroundTaskIndex,
   type ClaudeBackgroundTaskDescriptor
 } from '../background-tasks/claude-background-task-identity'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { namedSubagents } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import type { JournalItemLinkageVisitor } from '../../native-chat/agent-session-journal/journal-store-contracts'
 import { isBoundedClaudeTaskId } from '../background-tasks/claude-background-task-frames'
 import type { JournalThreadGoalSource } from '../../native-chat/agent-session-journal/projection/journal-thread-goal-source'
 
@@ -74,32 +70,6 @@ export function claudeAgentRowFacts({
     isBoundedClaudeTaskId(agentId) &&
     isBoundedClaudeTaskId(providerParentRef)
   return { agentId, parentRef: aliases ? providerParentRef : null, attempt: attempt ?? 1 }
-}
-
-/** The memory journal's fold; the SQL journal reads the same facts from claudeAgentRowFacts columns. */
-type ClaudeLinkageJournal = {
-  visitItemsWithLinkage(visit: JournalItemLinkageVisitor): void
-  threadGoalSource(): JournalThreadGoalSource
-}
-
-/** Visit visible items in insertion order, as the memory journal does. */
-export function readClaudeJournalSnapshot(journal: ClaudeLinkageJournal): ClaudeJournalSnapshot {
-  const reading = read(journal)
-  return {
-    canonicalByToolUse: [...reading.canonicalByToolUse],
-    attemptByAgent: [...reading.attemptByAgent],
-    parents: [...reading.parents].map(([id, runs]) => [id, [...runs]]),
-    backgrounds: [...reading.backgrounds].map(([id, index]) => [
-      id,
-      {
-        ...index,
-        aliases: [...index.aliases]
-      }
-    ]),
-    subagents: [...reading.subagents],
-    backgroundSubagents: [...reading.backgroundSubagents],
-    threadGoal: journal.threadGoalSource()
-  }
 }
 
 /** Cache per bound journal epoch; reads before binding must not populate the cache. */
@@ -177,70 +147,5 @@ export class ClaudeJournaledSubagents {
       }
     }
     return this.reading
-  }
-}
-
-function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Reading {
-  const reading: Reading = {
-    canonicalByToolUse: new Map(),
-    attemptByAgent: new Map(),
-    parents: new Map(),
-    latestParent: new Map(),
-    backgrounds: new Map(),
-    subagents: new Set(),
-    backgroundSubagents: new Set(),
-    launchOriginByKey: new Map()
-  }
-  journal.visitItemsWithLinkage((itemId, _sequence, body, linkage) => {
-    if (linkage.agentId !== undefined && linkage.producerKind === 'agent') {
-      const parents = reading.parents.get(linkage.agentId) ?? new Map()
-      parents.delete(linkage.providerParentRef)
-      parents.set(linkage.providerParentRef, linkage)
-      reading.parents.set(linkage.agentId, parents)
-      reading.latestParent.set(linkage.agentId, linkage.parentAgentId)
-    }
-    if (body.kind === 'message') {
-      for (const block of body.blocks.filter(isBackgroundTaskBlock)) {
-        const index = reading.backgrounds.get(block.taskId) ?? { aliases: new Map() }
-        indexClaudeBackgroundTask(index, itemId, block.taskId, block.parentToolUseId, linkage)
-        reading.backgrounds.set(block.taskId, index)
-      }
-    }
-    readAgentRow(reading, linkage)
-    if (body.kind === 'message' && linkage.agentId === undefined) {
-      for (const entry of body.blocks.flatMap(namedSubagents)) {
-        reading.subagents.add(entry.id)
-      }
-      for (const block of body.blocks) {
-        if (block.type === 'subagent' && block.background === true) {
-          reading.backgroundSubagents.add(block.id)
-        }
-        // The saved roster row names its launching call, so a reattach maps a subagent that saved
-        // no row of its own yet; the subagent's own rows, where saved, name it too.
-        if (
-          block.type === 'subagent' &&
-          block.run &&
-          block.run !== block.id &&
-          !reading.canonicalByToolUse.has(block.run)
-        ) {
-          reading.canonicalByToolUse.set(block.run, block.id)
-        }
-      }
-    }
-  })
-  return reading
-}
-
-function readAgentRow(reading: Reading, linkage: AgentJournalProducerLinkage): void {
-  const facts = claudeAgentRowFacts(linkage)
-  if (!facts) {
-    return
-  }
-  reading.attemptByAgent.set(
-    facts.agentId,
-    Math.max(facts.attempt, reading.attemptByAgent.get(facts.agentId) ?? 1)
-  )
-  if (facts.parentRef !== null) {
-    reading.canonicalByToolUse.set(facts.parentRef, facts.agentId)
   }
 }

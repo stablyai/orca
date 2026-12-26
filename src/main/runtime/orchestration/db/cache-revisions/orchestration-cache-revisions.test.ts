@@ -38,12 +38,12 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     expect(vProj0.startsWith('rev:')).toBe(true)
 
     // 1. Same-connection write + rollback: own-bump tracking cancels out so external version does not move.
-    const runId = mainDb.createRun({
+    const runId = mainDb.runs.createRun({
       objective: 'test run',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: null
     }).id
-    const taskId = mainDb.createTask({ runId, spec: 'spec' }).id
+    const taskId = mainDb.tasks.createTask({ runId, spec: 'spec' }).id
     expect(readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')).toBe(vProj0)
     expect(readOrchestrationCacheExternalVersion(mainDb.db, 'linked_worker_states')).toBe(vLink0)
 
@@ -228,12 +228,12 @@ it('refreshes completion membership after a watched write commits past the pinne
       .map((row) => row.id)
 
   try {
-    const { id: runId } = main.createRun({
+    const { id: runId } = main.runs.createRun({
       objective: 'late completion',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const { id: taskId } = main.createTask({ runId, spec: 'complete outside the reader' })
+    const { id: taskId } = main.tasks.createTask({ runId, spec: 'complete outside the reader' })
     const initial = withPresentationCompletionSource(main.db, now, (snapshot) => snapshot)
     writer
       .prepare(

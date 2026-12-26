@@ -1,4 +1,4 @@
-import { BotChatRoom } from '../bots/use-bot-chat-composer-room'
+import { BotChatRoom } from '../bots/chats/use-bot-chat-composer-room'
 import { NativeChatSessionGate } from './host-access/NativeChatSessionGate'
 import { NativeChatStructuredSession } from './NativeChatStructuredSession'
 import { NativeChatResolvedView } from './NativeChatResolvedView'

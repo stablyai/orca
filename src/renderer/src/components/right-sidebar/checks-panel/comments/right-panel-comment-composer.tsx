@@ -23,13 +23,14 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { runWithFinally } from '@/lib/run-with-finally'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type RightPanelCommentSubmitResult = { ok: true } | { ok: false; error: string }
 
 type MarkdownAction = 'bold' | 'italic' | 'code' | 'quote' | 'list'
 
 type RightPanelCommentComposerProps = {
+  draftKey: string
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder: string
   submitLabel: string
@@ -82,6 +83,7 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
 }
 
 export function RightPanelCommentComposer({
+  draftKey,
   imageUploadAddress,
   placeholder,
   submitLabel,
@@ -93,9 +95,8 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
+  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
-  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
@@ -186,32 +187,30 @@ export function RightPanelCommentComposer({
       )
       return
     }
-    setSubmitting(true)
     setError(null)
-    await runWithFinally(
-      async () => {
-        try {
-          const result = await onSubmit(bodyState.body)
-          if (result.ok) {
-            setBody('')
-            onCancel?.()
-          } else {
-            setError(codeHostErrorText(result))
-          }
-        } catch (err) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
-                  'Failed to post comment.'
-                )
-          )
+    try {
+      const sent = await send(async () => {
+        // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+        const result = await onSubmit(body)
+        if (!result.ok) {
+          setError(codeHostErrorText(result))
         }
-      },
-      () => setSubmitting(false)
-    )
-  }, [body, disabled, onCancel, onSubmit, submitting, imagePendingRef])
+        return result.ok
+      })
+      if (sent) {
+        onCancel?.()
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : translate(
+              'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
+              'Failed to post comment.'
+            )
+      )
+    }
+  }, [body, disabled, onCancel, onSubmit, send, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
   const handleKeyDown = useCallback(
@@ -309,7 +308,16 @@ export function RightPanelCommentComposer({
       )}
       <div className="flex min-w-0 items-center justify-end gap-1 border-t border-border px-2 py-1.5">
         {onCancel && (
-          <Button type="button" variant="ghost" size="xs" disabled={submitting} onClick={onCancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={submitting}
+            onClick={() => {
+              discard()
+              onCancel()
+            }}
+          >
             {t('auto.components.right.sidebar.right.panel.comment.composer.9bca633dee', 'Cancel')}
           </Button>
         )}
@@ -336,11 +344,7 @@ export function RightPanelCommentComposer({
             ) : (
               <span className="flex items-center gap-2">
                 <span>{submitLabel}</span>
-                <ShortcutKeyCombo
-                  keys={[isMac ? '⌘' : 'Ctrl', 'Enter']}
-                  className="shrink text-[10px] [&_span]:min-w-0 [&_span]:px-1"
-                  separatorClassName="mx-0 text-[10px] text-muted-foreground"
-                />
+                <ShortcutKeyCombo keys={[isMac ? '⌘' : 'Ctrl', 'Enter']} size="compact" />
               </span>
             )}
           </TooltipContent>

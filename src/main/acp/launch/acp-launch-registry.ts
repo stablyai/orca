@@ -6,7 +6,10 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  hasReachedAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
@@ -33,7 +36,7 @@ import { assertOpenCodeCopyUsesLocalStore } from '../../../shared/agent-launch/s
 import { ompAgentDir, ompDefaultAgentDir, readOmpMcpServers } from '../../omp/omp-mcp-servers'
 import { OMP_SESSION_HISTORY } from '../../omp/omp-session-history'
 import { OMP_TRANSCRIPT_IMPORT } from '../../omp/omp-transcript-import'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { COPILOT_LAUNCH_SPEC } from '../../copilot/copilot-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
@@ -49,6 +52,7 @@ import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec
 import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
+import { MUSE_LAUNCH_SPEC } from '../../muse/muse-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
@@ -177,10 +181,13 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],
   // CLI listings include disabled models; use a disposable session (OMP cannot delete sessions).
+  // OMP applies config.yml and workspace settings in session/new and reports them in configOptions.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
-    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
+    listingNamesConfiguredModel: true,
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder],
+    // Earlier releases answer session/new while provider discovery still runs.
+    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0')
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
   // The account binding always sets PI_CODING_AGENT_DIR.
@@ -222,6 +229,7 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
+  MUSE_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
   QODER_CN_LAUNCH_SPEC
 ]

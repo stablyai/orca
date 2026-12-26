@@ -3,7 +3,9 @@ import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-ma
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
-function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
+export function ompHasUnknownBackgroundWork(
+  session: Pick<AcpStructuredChild, 'spec' | 'connection' | 'lane'>
+): boolean {
   const kept = session.connection.kept
   return (
     session.spec.agent === 'omp' &&
@@ -105,7 +107,7 @@ export function acpChildConfirmIdle(
     : undefined
 }
 
-/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+/** Settle wake-pinned tasks whose process exited or bounded hold elapsed while idle (no active turn). */
 export function acpChildReconcileStaleWork(
   session: AcpStructuredChild | undefined,
   now = Date.now()
@@ -164,20 +166,23 @@ export async function acpChildKeptLaunchOutgrown(
   return undefined
 }
 
-/** Account key a running ACP child should match: forces a replacement at idle or next send once
- *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+/** Account key a running ACP child should match: forces a replacement once its login has been
+ *  retired/invalidated, except while a stuck switch (`current() !== null && target() === null`)
+ *  holds Google-account chats on their working child. */
 export function acpChildLaunchAccountKey(
   session: AcpStructuredChild | undefined,
-  launchAccount?: { target(): string | null }
+  launchAccount?: { target(): string | null; current?(): string | null }
 ): string | null {
   const target = launchAccount?.target() ?? null
-  if (target === null) {
-    return null
-  }
-  return isAcpReadySession(session) &&
+  const stuck = target === null && (launchAccount?.current?.() ?? null) !== null
+  if (
+    !stuck &&
+    isAcpReadySession(session) &&
     (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
-    ? `${target}\0retired`
-    : target
+  ) {
+    return `${target ?? ''}\0retired`
+  }
+  return target
 }
 
 /** Whether a running ACP child's auth config was retired (applies even when account target is null). */
