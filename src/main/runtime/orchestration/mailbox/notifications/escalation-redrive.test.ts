@@ -36,8 +36,9 @@ const WORKER_ADDRESS = formatOrcaSessionAddress(WORKER)
 const SECOND_COORDINATOR = testOrcaSessionId('b6becf4f-2616-5341-ad08-564def3e737b')
 
 class Runtime extends OrcaRuntimeService {
-  protected override orchestrationDbPath(): string {
-    return join(directory, 'orchestration.sqlite')
+  constructor() {
+    super()
+    this.parts.orchestration.orchestrationDbPath = () => join(directory, 'orchestration.sqlite')
   }
 
   observeEndedWorker(db: OrchestrationDb, dispatch: DispatchContextRow): void {
@@ -53,7 +54,7 @@ class Runtime extends OrcaRuntimeService {
         processExited: true,
         gone: { reason: 'exited', lastOutput: undefined }
       },
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
@@ -63,7 +64,7 @@ class Runtime extends OrcaRuntimeService {
   ): Promise<void> {
     return reportWorkerStopsAcrossRestart({
       db,
-      reportDeps: this.workerTurnStopReportDeps,
+      reportDeps: this.parts.workers.workerTurnStopReportDeps,
       reportRestingPane: async () => {},
       reportUnconfirmedStart: async () => {},
       chats
@@ -76,7 +77,7 @@ class Runtime extends OrcaRuntimeService {
       { kind: 'local', dispatch },
       { reason: 'exited', from: WORKER_ADDRESS, lastOutput: undefined },
       stopReportId(dispatch.id, 'exit'),
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
@@ -94,26 +95,26 @@ class Runtime extends OrcaRuntimeService {
           lastOutput: undefined
         }
       },
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
   pointerDeliveries() {
-    return this.orchestrationMailboxPointerDelivery
+    return this.parts.mail.orchestrationMailboxPointerDelivery
   }
 
   pendingRetries(): number {
-    return this.mailPointerRepointScheduler.pendingCount
+    return this.parts.mail.mailPointerRepointScheduler.pendingCount
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
+    this.parts.mail.mailPointerRepointScheduler.clear()
     this.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {
     return new Promise((resolve) => {
-      this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
+      this.parts.mail.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
         mailbox,
         undefined,
         resolve
@@ -138,17 +139,17 @@ beforeEach(async () => {
   await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
   runtime = new Runtime()
   runtime.setOrchestrationDb(db)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate an idle chat',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
   })
   const coordinator = testOrcaSessionId(HOST_TEST_SESSION)
-  const lead = db.createTask({ spec: 'Coordinate the worker', runId: run.id })
+  const lead = db.tasks.createTask({ spec: 'Coordinate the worker', runId: run.id })
   const creator = createRootDispatch(db, lead.id, formatOrcaSessionAddress(coordinator))
-  const task = db.createTask({ spec: 'Check worker exit', runId: run.id })
-  dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ spec: 'Check worker exit', runId: run.id })
+  dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: WORKER_ADDRESS,
     creator: { kind: 'session', orcaSessionId: coordinator },
@@ -174,11 +175,11 @@ async function expectOneWake(): Promise<void> {
     },
     { timeout: 6_000 }
   )
-  const [escalation] = db.getAllMessages(mailbox)
+  const [escalation] = db.inbox.getAllMessages(mailbox)
   expect(escalation?.delivered_at).toBeTruthy()
   await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
   expect(rig.dispatch.mock.calls).toHaveLength(1)
-  expect(db.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
+  expect(db.inbox.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
   const notice = orchestrationMailNotice(rig.dispatch.mock.calls[0]?.[0].body.from)
   expect(notice?.messages.map(({ messageId }) => messageId)).toEqual([escalation?.id])
   await runtime.redeliver(mailbox)
@@ -190,7 +191,7 @@ it.each([
   ['unattached', AGENT_SESSION_NOT_ATTACHED]
 ] as const)('retries an idle chat’s %s admission exactly once', async (_label, refusal) => {
   const send = vi.spyOn(rig.host, 'send').mockImplementationOnce(async () => {
-    expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
+    expect(db.inbox.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
     return { ok: false, refusal }
   })
   runtime.report(db, dispatch)
@@ -227,14 +228,14 @@ it('offers a failed escalation to the replacement coordinator on takeover after 
   mailbox = `run:${dispatch.run_id}`
   runtime.report(db, { ...dispatch, creator_dispatch_id: null })
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-  db.unbindOtherRunsForCoordinator(
+  db.runs.unbindOtherRunsForCoordinator(
     { orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION), terminalHandle: null, paneKey: null },
     ''
   )
   await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
   expect(rig.dispatch.mock.calls).toHaveLength(0)
 
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: dispatch.run_id,
     coordinatorHandle: null,
     coordinatorPaneKey: null,

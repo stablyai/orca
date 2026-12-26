@@ -138,7 +138,7 @@ export function useMobileNativeChatImageAttachments({
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
   const attachments = useMemo(() => [...images], [images])
 
-  const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
+  const { attachImage } = useMobileNativeChatImageUpload({
     client,
     activeHandleRef,
     getActiveWorktreeConnectionId,
@@ -343,7 +343,7 @@ export function useMobileNativeChatImageAttachments({
   return {
     phoneAttachments: Boolean(upload.attachmentSessionId),
     attachments,
-    isAttaching: isAttaching || (pending ?? 0) > 0,
+    isAttaching: (pending ?? 0) > 0,
     attachImage,
     removeAttachment,
     sendNativeChat

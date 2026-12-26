@@ -80,7 +80,7 @@ it.each(['worktree removal', 'project removal', 'adoption'])(
         })
       ).toBe(true)
     } else {
-      store['state'].workspaceSession = {
+      store['runtime'].state.workspaceSession = {
         ...store.getWorkspaceSession(),
         activeWorktreeId: target.id
       }

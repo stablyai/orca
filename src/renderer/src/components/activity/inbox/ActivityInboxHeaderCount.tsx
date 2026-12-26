@@ -3,23 +3,35 @@ import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
+type CountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & { read?: boolean; todo?: true }
+
 type ActivityCountStyle = React.CSSProperties & { '--activity-count': number }
 
 /** Counts the filtered list, excluding rows kept only because they were opened. */
 export function ActivityInboxHeaderCount({
   rows,
+  unreadsOnly = false,
   target,
   pending = false
 }: {
   /** The rows the list shows. */
-  rows: readonly Pick<ActivityInboxEntry, 'gone' | 'openedOnly'>[]
+  rows: readonly CountedRow[]
+  /** Under Unreads, a read row that is no to-do is listed only because it was opened. */
+  unreadsOnly?: boolean
   target: HTMLElement | null | undefined
   pending?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const count = useMemo(
-    () => rows.reduce((total, entry) => (entry.gone || entry.openedOnly ? total : total + 1), 0),
-    [rows]
+    () =>
+      rows.reduce(
+        (total, entry) =>
+          entry.gone || entry.openedOnly || (unreadsOnly && entry.read && !entry.todo)
+            ? total
+            : total + 1,
+        0
+      ),
+    [rows, unreadsOnly]
   )
   if (!target) {
     return null

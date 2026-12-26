@@ -29,7 +29,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
     if (!claim) {
       return { file, high, chatGuid }
     }
-    const { rows } = loadRows(
+    const rows = loadRows(
       { db, chat, file, high },
       target,
       claim.baseline,
@@ -37,7 +37,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
       claim.issued,
       now,
       randomBytes(32)
-    )
+    ).rows.filter((row) => !row.photo)
     const matches = rows.findIndex(
       (row) => !row.fromMe && row.sender === target.address && row.text === claim.code
     )
