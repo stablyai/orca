@@ -2,7 +2,7 @@ import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { taskFolderBaseCandidates } from '../../../runtime/workspaces/task-folder/task-folder-git'
+import { taskFolderBaseCandidates } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   withWorkspaceCleanupTimeout,
