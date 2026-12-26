@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import { recordScannerBunAotPreReadyFault } from '../../runtime/bun-aot-circuit-breaker'
 import { clearBunAotStartupChild } from '../../runtime/bun-aot-runtime-health'
+import { aiVaultServiceClientAdmissionError } from './session-scanner-service-admission'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   attachAiVaultServiceChild,
@@ -71,10 +72,19 @@ export function buildAiVaultServicePendingRequest(args: {
   body: AiVaultServiceRequestBody
   signal?: AbortSignal
   scanListener?: AiVaultServiceScanListener
+  active: ReadonlyMap<AiVaultServicePendingCall['lane'], AiVaultServicePendingCall>
   queue: AiVaultServicePendingCall[]
   onCancel: (call: AiVaultServicePendingCall) => void
   onEnqueued: () => void
 }): Promise<unknown> {
+  const admissionError = aiVaultServiceClientAdmissionError(
+    args.body.operation,
+    args.active,
+    args.queue
+  )
+  if (admissionError) {
+    return Promise.reject(admissionError)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spreading a discriminated union with its required `id` satisfies AiVaultServiceRequest.
   const request = { ...args.body, id: args.id } as AiVaultServiceRequest
   return new Promise((resolve, reject) => {
@@ -253,7 +263,7 @@ export function pumpAiVaultServiceLanes(state: {
   onDeadline: (error: Error) => void
   onStartFailure: (call: AiVaultServicePendingCall, error: Error) => void
 }): void {
-  for (const lane of ['cache', 'interactive'] as const) {
+  for (const lane of ['cache', 'interactive', 'conversationRead'] as const) {
     if (state.active.has(lane)) {
       continue
     }

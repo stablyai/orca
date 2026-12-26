@@ -1,10 +1,13 @@
-import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
@@ -51,26 +54,34 @@ export async function parseCodexSessionFile(
   platform: NodeJS.Platform = process.platform,
   codexHome: string | null = null,
   executionHostId?: ExecutionHostId,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   // readTranscriptLines decodes UTF-8 across chunk boundaries, so both streams stay binary.
-  const raw = openTranscriptReadStream(file.path, {}, 'scan')
+  const raw = openTranscriptReadStream(file.path, {}, 'scan', signal)
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
-  const lines = readTranscriptLines(input)
-  try {
-    return await parseCodexSessionLines({
-      file,
-      lines,
-      platform,
-      codexHome,
-      executionHostId,
-      messages,
-      titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-    })
-  } finally {
-    // An abandoned zstd decoder would keep inflating.
-    input.destroy()
-  }
+  const titleReader = (sessionId: string) =>
+    readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+  return readStreamingSessionFile({
+    stream: input,
+    extraStream: raw,
+    signal,
+    read: async (lines) => {
+      const state = createCodexParseState(file, messages)
+      await consumeStreamingSessionLines({
+        lines,
+        onLine: (line) => consumeCodexRecordLine(state, line),
+        shouldStop: () => state.nonUserOrigin !== null || messages?.shouldStop?.() === true,
+        signal
+      })
+      return finalizeCodexParseState(state, platform, {
+        codexHome,
+        titleReader,
+        signal,
+        executionHostId
+      })
+    }
+  })
 }
 export type CodexSessionParseState = {
   accumulator: SessionAccumulator
@@ -290,29 +301,4 @@ export function codexResumeStateFromParseState(
     finalize: (platform, options?: ResumableParseFinalizeOptions) =>
       finalizeCodexParseState(state, platform, { codexHome, titleReader, ...options })
   }
-}
-
-async function parseCodexSessionLines(args: {
-  file: FileWithMtime
-  lines: AsyncIterable<string> | Iterable<string>
-  platform: NodeJS.Platform
-  codexHome: string | null
-  executionHostId?: ExecutionHostId
-  executionHostPlatform?: NodeJS.Platform | null
-  titleReader?: (sessionId: string) => Promise<string | null>
-  messages?: TranscriptMessageSink
-}): Promise<AiVaultSession | null> {
-  const state = createCodexParseState(args.file, args.messages)
-  for await (const line of args.lines) {
-    consumeCodexRecordLine(state, line)
-    if (state.nonUserOrigin) {
-      return null
-    }
-  }
-  return finalizeCodexParseState(state, args.platform, {
-    codexHome: args.codexHome,
-    titleReader: args.titleReader,
-    executionHostId: args.executionHostId,
-    executionHostPlatform: args.executionHostPlatform
-  })
 }

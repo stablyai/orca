@@ -2,6 +2,8 @@ import { botMentionSpec } from '../../../../../../shared/native-chat/input/compo
 import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
+import { NativeChatConversationReferencePill } from '../../NativeChatConversationReferencePill'
+import { CONVERSATION_REFERENCE_NODE } from '../../../../../../shared/conversation-reference'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'
@@ -24,6 +26,18 @@ import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/inpu
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+
+export const NativeChatConversationReference = Node.create({
+  name: CONVERSATION_REFERENCE_NODE,
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addNodeView: () => ReactNodeViewRenderer(NativeChatConversationReferencePill),
+  addAttributes: () => ({ token: { default: '' }, uri: { default: '' }, title: { default: '' } }),
+  renderText: ({ node }) => node.attrs.token,
+  renderHTML: ({ node }) => ['span', { 'data-native-chat-conversation-reference': node.attrs.uri }]
+})
 
 export const NativeChatSkill = Node.create({
   name: SKILL_NODE,
@@ -84,6 +98,7 @@ export const NativeChatBotMention = Node.create({
 /** The composer's pill nodes, with the keys that delete and step over them in one press. */
 export const nativeChatPromptPills = [
   NativeChatSkill,
+  NativeChatConversationReference,
   NativeChatFileReference,
   NativeChatImageReference,
   NativeChatBotMention,
@@ -149,7 +164,8 @@ export function promptSkillRefs(document: JSONContent | undefined): AgentJournal
 export function promptHasAttachmentReferences(document: JSONContent | undefined): boolean {
   return (
     document !== undefined &&
-    (document.type === NativeChatFileReference.name ||
+    (document.type === NativeChatConversationReference.name ||
+      document.type === NativeChatFileReference.name ||
       document.type === NativeChatImageReference.name ||
       (document.content ?? []).some(promptHasAttachmentReferences))
   )

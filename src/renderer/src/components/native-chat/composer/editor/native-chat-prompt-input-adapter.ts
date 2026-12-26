@@ -74,6 +74,12 @@ export function createNativeChatPromptInput({
     const focused = document.activeElement
     let next = 0
     const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
+    const insertText = (at: number, value: string): boolean => {
+      const { tr } = editor.state
+      tr.insert(at, editor.schema.nodeFromJSON(promptTextContent(value)).firstChild!.content)
+      editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+      return true
+    }
     const insertion: AttachmentInsertion = {
       ...entry,
       active,
@@ -95,17 +101,14 @@ export function createNativeChatPromptInput({
         if (!active()) {
           return false
         }
-        const { doc, tr } = editor.state
+        const { doc } = editor.state
         const at = inlinePosition(point.position)
         const text = imageReferenceInsertion(
           doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
           doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
           [id]
         )
-        const content = editor.schema.nodeFromJSON(promptTextContent(text)).firstChild!.content
-        tr.insert(at, content)
-        editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
-        return true
+        return insertText(at, text)
       },
       insert(paths, placements = [insertion]) {
         if (!placements.every((p) => p.active())) {
@@ -143,7 +146,8 @@ export function createNativeChatPromptInput({
           ).setTime(0)
         )
         return true
-      }
+      },
+      text: (value) => active() && insertText(inlinePosition(point.position), value)
     }
     return insertion
   }

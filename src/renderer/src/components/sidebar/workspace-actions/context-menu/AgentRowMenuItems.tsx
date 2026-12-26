@@ -1,5 +1,10 @@
+import {
+  agentRowConversationReference,
+  canReferenceAgentRow
+} from '@/lib/agent-row-conversation-reference'
+import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight, X } from 'lucide-react'
+import { Bell, BellOff, Folder, MessageSquareQuote, SquareArrowOutUpRight, X } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -108,6 +113,16 @@ function AgentRowMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {canReferenceAgentRow(agent) ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            void referenceConversationInFocusedChat(agentRowConversationReference(agent))
+          }
+        >
+          <MessageSquareQuote className="size-3.5" />
+          {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
+        </DropdownMenuItem>
+      ) : null}
       {markable ? (
         <DropdownMenuItem
           onSelect={() =>

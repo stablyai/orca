@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import {
   isAiVaultAgent,
   type AiVaultAgent,
@@ -9,6 +10,7 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { writeConversationReferenceDrag } from '../../../conversation-reference-drag'
 
 export const AI_VAULT_SESSION_DRAG_TYPE = 'application/x-orca-ai-vault-session'
 export const AI_VAULT_SESSION_DRAG_START_EVENT = 'orca-ai-vault-session-drag-start'
@@ -144,6 +146,19 @@ export function writeAiVaultSessionDragData(
   dataTransfer: DataTransfer,
   payload: AiVaultSessionDragPayload
 ): void {
+  writeConversationReferenceDrag(dataTransfer, {
+    source: payload.structuredSession
+      ? { kind: 'structured', ...payload.structuredSession }
+      : {
+          kind: 'transcript',
+          agent: payload.agent,
+          sessionId: payload.sessionId,
+          ...(payload.sessionFilePath ? { filePath: payload.sessionFilePath } : {}),
+          codexHome: payload.codexHome
+        },
+    title: sliceAtCodeUnitLimit(payload.title, 1024),
+    executionHostId: payload.sessionExecutionHostId ?? 'local'
+  })
   let effectivePayload = payload
   let serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
   if (

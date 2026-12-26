@@ -1,3 +1,4 @@
+import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
@@ -97,7 +98,7 @@ export async function dispatchNativeChatStructuredComposerText(
   > & { interactionModeCommand?: string } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
-  const prompt = nativeChatStructuredPrompt(draftText, attachments)
+  let prompt = nativeChatStructuredPrompt(draftText, attachments)
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
@@ -112,6 +113,7 @@ export async function dispatchNativeChatStructuredComposerText(
       return { ...command, revealsTranscript: false }
     }
   }
+  prompt = withConversationReferenceInstructions(prompt)
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
     prompt,

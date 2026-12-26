@@ -1,5 +1,8 @@
-import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   accumulatorSessionIdentity,
@@ -17,11 +20,6 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import type { FileWithMtime, ResumableSessionParseState } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-
-type ParserOptions = {
-  executionHostId?: ExecutionHostId
-  executionHostPlatform?: NodeJS.Platform | null
-}
 
 function createQoderState(
   file: FileWithMtime,
@@ -80,27 +78,21 @@ export function createQoderSessionResumeState(
 export async function parseQoderSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
-) {
-  const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  const lines = readTranscriptLines(stream)
-  try {
-    return await parseLines(file, lines, platform, {}, messages)
-  } finally {
-    stream.destroy()
-  }
-}
-
-async function parseLines(
-  file: FileWithMtime,
-  lines: AsyncIterable<string> | Iterable<string>,
-  platform: NodeJS.Platform,
-  options: ParserOptions,
-  messages?: TranscriptMessageSink
-) {
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
+): Promise<AiVaultSession | null> {
   const state = createQoderState(file, messages)
-  for await (const line of lines) {
-    consumeQoderLine(state, line)
-  }
-  return finalizeClaudeSessionParseState(state, platform, options)
+  return readStreamingSessionFile({
+    stream: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal),
+    signal,
+    read: async (lines) => {
+      await consumeStreamingSessionLines({
+        lines,
+        onLine: (line) => consumeQoderLine(state, line),
+        shouldStop: () => messages?.shouldStop?.(state.accumulator.sessionId) ?? false,
+        signal
+      })
+      return finalizeClaudeSessionParseState(state, platform, { signal })
+    }
+  })
 }
