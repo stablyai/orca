@@ -81,7 +81,10 @@ import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-
 import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
+import {
+  BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
+  BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
+} from '../../../shared/bots/items/bot-item-version-capability'
 
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
@@ -220,6 +223,7 @@ export class AdvertisedRuntimeCapabilities {
         ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
         ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+        BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
         ...(hasBrowserIdentity ? [BROWSER_IDENTITY_RUNTIME_CAPABILITY] : []),

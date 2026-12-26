@@ -68,6 +68,8 @@ export const BotItemsSet = lazyZodSchema(() =>
     comment: OptionalString,
     /** With needs-you: the comment's body (`--comment`), its question lines (`--ask`) and quick replies (`--option`). */
     ask: BotItemAskSchema.optional(),
+    /** With `ask`: keep the item's unanswered questions too. Older hosts drop this field. */
+    keepUnanswered: OptionalBoolean,
     /** Attached to the comment `comment` or `ask` writes. */
     files: Files
   })
