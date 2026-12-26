@@ -36,6 +36,7 @@ import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-clien
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
 import { notifyDesktopBrowserBridgeSharedControlReady } from '../../browser/desktop-browser-bridge-reconcile'
+import { closeIdleReadSockets } from './runtime-environment-reused-reads'
 import * as relayLink from './runtime-environment-relay-link'
 import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
 import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
@@ -112,6 +113,7 @@ export function closeRemoteRuntimeRequestConnection(environmentId: string): void
   const cached = requestConnections.get(environmentId)
   requestConnections.delete(environmentId)
   cached?.connection.close()
+  closeIdleReadSockets(environmentId)
   closeRemoteRuntimeSharedControlConnection(environmentId)
 }
 

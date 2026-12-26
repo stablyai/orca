@@ -9,7 +9,7 @@ import {
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
 type FakeLegacyAdapter = DaemonPtyAdapter & {

@@ -4,6 +4,7 @@ import type { DaemonClient } from '../../../../daemon/transport/client/daemon-cl
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
 import {
   INSTANCE,
   SESSION,
@@ -300,13 +301,20 @@ it.skipIf(process.platform === 'win32')(
       }).record
       expect(await relays.providerRelayRunLiveness(upgraded, { fresh: true })).toBe('gone')
 
-      const probedOut = evictAgentSessionOwner({
-        record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
-        expectedFence: 3,
-        probe: { outcome: 'pid-absent' },
-        now: 5
-      })
-      expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+      // A probed exit, absent pid or not, proves the root gone and ends the turn at its last proof of life.
+      for (const outcome of ['pid-absent', 'exit-observed'] as const) {
+        const probedOut = evictAgentSessionOwner({
+          record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
+          expectedFence: 3,
+          probe: { outcome },
+          now: 5
+        })
+        expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+        expect(turnVerdictFromDeathEvidence(probedOut.lease.deathEvidence, 3)).toEqual({
+          state: 'interrupted',
+          completedAt: 2
+        })
+      }
 
       // Pooled workloads settle when their shared server PID is proven dead (except under delete's
       // requireTreeCloseProof), stay unknown while their shared server PID is live, and unstamped

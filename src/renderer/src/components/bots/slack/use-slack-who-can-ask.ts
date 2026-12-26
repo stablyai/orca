@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import {

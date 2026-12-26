@@ -10,9 +10,9 @@ import {
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { botGroupRoomTimeline } from '../../../src/shared/bots/bot-group-room-order'
-import type { BotGroupTurn } from '../../../src/shared/bots/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
@@ -20,7 +20,7 @@ import {
   type BotGroupTranscript,
   type BotGroupTranscriptAction,
   type ReadRoom
-} from '../../../src/shared/bots/bot-group-transcript'
+} from '../../../src/shared/bots/groups/bot-group-transcript'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
@@ -35,7 +35,7 @@ import {
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/bot-change-scope'
+} from '../../../src/shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.
