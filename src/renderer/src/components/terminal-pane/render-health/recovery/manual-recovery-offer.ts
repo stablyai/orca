@@ -29,6 +29,7 @@ export function useManualRecoveryOffer(paneKey: string): number | undefined {
   return useStore(manualRecoveryStore, (state) => state.instanceIdByPaneKey[paneKey])
 }
 
+const remountPendingKey = (tabId: string): string => `remount-pending:${tabId}`
 const startRetryKey = (tabId: string): string => `start-retry:${tabId}`
 
 /** Automatic recovery gave up on a tab whose start timed out in WSL: only a Retry click starts it. */
@@ -37,7 +38,13 @@ export const offerStartRetry = (tabId: string): void => offerManualRecovery(star
 export const withdrawStartRetry = (tabId: string): void =>
   withdrawManualRecovery(startRetryKey(tabId), 0)
 
-/** Never beside a Reconnect offer in the tab: that is recovery's own way on. */
+/** Hides Retry while recovery has a remount of the tab scheduled. */
+export const noteRemountPending = (tabId: string, pending: boolean): void =>
+  pending
+    ? offerManualRecovery(remountPendingKey(tabId), 0)
+    : withdrawManualRecovery(remountPendingKey(tabId), 0)
+
+/** Never beside recovery's own ways on: a scheduled remount, or a Reconnect offer in the tab. */
 export function isStartRetryOffered(
   tabId: string,
   state = manualRecoveryStore.getState()
@@ -45,6 +52,7 @@ export function isStartRetryOffered(
   const offers = state.instanceIdByPaneKey
   return (
     startRetryKey(tabId) in offers &&
+    !(remountPendingKey(tabId) in offers) &&
     !Object.keys(offers).some((key) => key.startsWith(`${tabId}:`))
   )
 }

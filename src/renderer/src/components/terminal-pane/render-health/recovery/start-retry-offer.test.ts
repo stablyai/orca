@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { RECOVERY_WINDOW_MS } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
+import {
+  RECOVERY_COOLDOWN_MS,
+  RECOVERY_WINDOW_MS
+} from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import { isStartRetryOffered } from './manual-recovery-offer'
 import {
   captureTerminalPaneRecoveryGeneration,
@@ -19,14 +22,16 @@ function mount(): void {
   pane = registerTerminalPaneRecoveryInstance(TAB, LEAF)
 }
 
-async function failStart(startRetryable = true): Promise<boolean> {
+let stillFailed = true
+
+async function failStart(retryable = true): Promise<boolean> {
   const generation = captureTerminalPaneRecoveryGeneration(TAB)
   settleTerminalPaneRecovery(TAB, generation, 'failed')
   const remounted = await requestTerminalPaneRecovery({
     tabId: TAB,
     ptyId: null,
     reason: 'spawn-left-pane-unbound',
-    startRetryable,
+    startRetryable: () => retryable && stillFailed,
     terminalRecoveryGeneration: generation,
     terminalRecoveryInstanceId: pane.id
   })
@@ -56,6 +61,7 @@ function remountFromOutside(): void {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  stillFailed = true
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   useAppStore.setState({
     tabsByWorktree: {
@@ -123,29 +129,55 @@ it('leaves the capped tab to the Reconnect banner and its timer', async () => {
 })
 
 /** Another reason inside the cooldown: recovery schedules a remount of the tab. */
-async function scheduleOtherRemount(): Promise<void> {
+async function scheduleOther(
+  reason: 'reattach-unverifiable' | 'input-undeliverable'
+): Promise<void> {
   await requestTerminalPaneRecovery({
     tabId: TAB,
     ptyId: null,
-    reason: 'reattach-unverifiable',
+    reason,
     terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(TAB),
     terminalRecoveryInstanceId: pane.id
   })
   expect(vi.getTimerCount()).toBe(1)
 }
 
-it('withdraws Retry when recovery finds another way on later', async () => {
+it('hides Retry when recovery finds another way on later', async () => {
   await failStart()
   await failStart()
   expect(isStartRetryOffered(TAB)).toBe(true)
-  await scheduleOtherRemount()
+  await scheduleOther('reattach-unverifiable')
   expect(isStartRetryOffered(TAB)).toBe(false)
 })
 
 it('offers no Retry on giving up while another remount is already scheduled', async () => {
   await failStart()
   settleTerminalPaneRecovery(TAB, captureTerminalPaneRecoveryGeneration(TAB), 'failed')
-  await scheduleOtherRemount()
+  await scheduleOther('reattach-unverifiable')
   await failStart()
+  expect(isStartRetryOffered(TAB)).toBe(false)
+})
+
+it('shows Retry again when the scheduled request could not remount the pane', async () => {
+  await failStart()
+  await failStart()
+  // A key typed into the dead pane: there is no terminal behind it, so nothing remounts.
+  await scheduleOther('input-undeliverable')
+  expect(isStartRetryOffered(TAB)).toBe(false)
+  await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(isStartRetryOffered(TAB)).toBe(true)
+})
+
+it('offers no Retry from a late timer once the pane connected again', async () => {
+  await failStart()
+  await failStart()
+  await clickRetry()
+  await failStart()
+  await clickRetry()
+  await failStart()
+  stillFailed = false
+  pane.withdrawManualOffer()
+  await vi.advanceTimersByTimeAsync(RECOVERY_WINDOW_MS)
   expect(isStartRetryOffered(TAB)).toBe(false)
 })

@@ -87,7 +87,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
-        retryable = isStartRetryable(session, message)
+        retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
           claimedReplacedPtyId,

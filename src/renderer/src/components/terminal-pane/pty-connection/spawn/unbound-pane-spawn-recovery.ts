@@ -4,6 +4,8 @@ import { requestTerminalPaneRecovery } from '../../render-health/recovery/termin
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { wslDistroStoppedHoldStore } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
+import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
+import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import { findColdRestoreResumeSource } from '../startup/cold-restore-resume-startup'
 import { isWslLoginCheckTimeout } from '../../errors/terminal-error-display'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
@@ -16,10 +18,10 @@ export function isStartRetryable(
       ConnectPanePtySession,
       'paneStartup' | 'runtimeEnvironmentId' | 'getSleepingRecordForPane'
     >,
-  message: string
+  message: string,
+  startup: PtyPaneStartup | ColdRestoreAgentResumeStartup
 ): boolean {
   const state = useAppStore.getState()
-  const startup = session.paneStartup
   const queued = state.pendingStartupByTabId[session.deps.tabId]
   return (
     isWslLoginCheckTimeout(message) &&
@@ -27,7 +29,7 @@ export function isStartRetryable(
     // Setup terminals are not rebuilt by a remount.
     !isEphemeralSetupTerminalWorktreeId(session.deps.worktreeId) &&
     // A saved conversation may be open in another pane by the time of the click.
-    startup?.telemetry?.request_kind !== 'resume' &&
+    session.paneStartup?.telemetry?.request_kind !== 'resume' &&
     !startup?.resumeProviderSession &&
     !findColdRestoreResumeSource(session, state) &&
     // A remount runs what the tab still queues, which may be a closed pane's.
@@ -39,6 +41,7 @@ type UnboundPaneSpawnRecoverySession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'deferredSpawn'
+    | 'transportStreamGeneration'
     | 'settlePaneAttachAttempt'
     | 'terminalRecoveryGeneration'
     | 'terminalRecoveryInstance'
@@ -74,11 +77,12 @@ export function settleSpawnThatLeftPaneUnbound(
     paneId: session.pane.id,
     ptyId: null
   })
+  const stream = session.transportStreamGeneration
   void requestTerminalPaneRecovery({
     tabId: session.deps.tabId,
     ptyId: null,
     reason: 'spawn-left-pane-unbound',
-    startRetryable: refusal.retryable,
+    startRetryable: () => refusal.retryable && stream === session.transportStreamGeneration,
     terminalRecoveryGeneration: session.terminalRecoveryGeneration,
     terminalRecoveryInstanceId: session.terminalRecoveryInstance.id
   })
