@@ -57,7 +57,29 @@ export type AgentJournalDispatchRejection = {
 /** row describes the chat; rejection describes a rejected message; answer describes a refused approval/question answer. */
 export type AgentSessionFailureSurface = 'row' | 'rejection' | 'answer'
 
+export const ANTIGRAVITY_RESTART = {
+  platformOff:
+    'This chat is no longer set to use Google Agent Platform, so it continues in a new Antigravity conversation.',
+  keyOff:
+    'This chat is no longer set to use a Gemini API key, so it continues in a new Antigravity conversation.',
+  platformOn:
+    'This chat is now set to use Google Agent Platform, so it continues in a new Antigravity conversation.',
+  keyOn:
+    'This chat is now set to use a Gemini API key, so it continues in a new Antigravity conversation.',
+  platformToKey:
+    'This chat is now set to use a Gemini API key instead of Google Agent Platform, so it continues in a new Antigravity conversation.',
+  keyToPlatform:
+    'This chat is now set to use Google Agent Platform instead of a Gemini API key, so it continues in a new Antigravity conversation.',
+  models:
+    "Antigravity's available models didn't match this chat's previous conversation, so it continues in a new one.",
+  unreadable:
+    "Orca couldn't read its saved record of this Antigravity conversation, so this chat continues in a new one.",
+  unknown:
+    "This chat couldn't resume its previous Antigravity conversation, so it continues in a new one."
+} as const
+
 export type AgentSessionFailureWordsContext = {
+  antigravityRestart?: keyof typeof ANTIGRAVITY_RESTART
   /** The chat's agent, when the writer knows it. */
   agentName?: string
   stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
@@ -278,7 +300,8 @@ const FAILURE_SENTENCES = {
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  sessionBackendChanged: ({ antigravityRestart }) =>
+    ANTIGRAVITY_RESTART[antigravityRestart ?? 'unknown'],
   sessionReplacedForMcpServers: (_context, _fact, _surface, say) =>
     say('sessionReplacedForMcpServers')
 } satisfies Record<AgentSessionFailureKind, Sentence>
