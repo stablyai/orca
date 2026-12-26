@@ -180,7 +180,8 @@ async function resolveHead(
       oid,
       prefix,
       root,
-      commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
+      // Git answers relative to the physical folder, which a symlinked fileDir does not spell.
+      commonDir: isAbsolute ? commonDir : `${root}/${prefix}${commonDir}`,
       shallow: shallow === 'true'
     }
   } catch {
