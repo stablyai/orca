@@ -25,6 +25,7 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
+  describeOfflineWslRefusal,
   describeScheduledRefusal,
   describeStoppedWslDistroRefusal
 } from './dispatch-refusal'
@@ -150,7 +151,9 @@ export async function requestAutomationDispatch(
   }
   // The distro may have stopped since the tick decided; a manual run may start it.
   const stopped =
-    run.trigger === 'scheduled' ? await describeStoppedWslDistroRefusal(ctx.store, target) : null
+    run.trigger === 'scheduled'
+      ? await describeStoppedWslDistroRefusal(ctx.store, target)
+      : describeOfflineWslRefusal(target)
   if (stopped) {
     return refuse(stopped)
   }

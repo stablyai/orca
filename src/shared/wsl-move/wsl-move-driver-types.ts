@@ -266,6 +266,9 @@ export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
  */
 export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
 
+/** `wsl_move_pause_failed`'s `detail` for a run that threw after its pause: nothing proves it undone. */
+export const WSL_MOVE_THREW_AFTER_PAUSE = 'threw-after-pause'
+
 /** The `detail` of an earlier move committed on the host whose desktop half waits for a restart. */
 export const WSL_MOVE_FINISH_PENDING_DETAIL = 'finish-pending'
 

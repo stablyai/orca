@@ -143,6 +143,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+        ...(input.followsChatModel ? { followsChatModel: true } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }

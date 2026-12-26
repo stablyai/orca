@@ -2,6 +2,7 @@
 import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcome-log'
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
@@ -37,6 +38,7 @@ export type OrcadDeployOptions = {
   remoteHome: string
   /** An already assembled bundle; otherwise materialize the packaged template for this host. */
   localOrcadDir?: string
+  packed?: PackedSlotSource
   /** The bundle's runtime target; read from `localOrcadDir` or probed when absent. */
   target?: NodeRuntimeTarget
   /** Where the pinned runtime archive is cached; defaults beside the orcad artifact cache. */
@@ -103,7 +105,7 @@ export async function deployOrcad(
   const target =
     input.target ??
     (input.localOrcadDir
-      ? readOrcadBundleTarget(input.localOrcadDir)
+      ? await readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
     input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
@@ -118,7 +120,7 @@ export async function deployOrcad(
     localOrcadDir:
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
-  const fullVersion = readLocalFullVersion(options.localOrcadDir)
+  const fullVersion = await readLocalFullVersion(options.localOrcadDir)
   const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')

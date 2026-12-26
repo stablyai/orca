@@ -188,6 +188,7 @@ export async function sendToReusableSession(
     handle: session.handle,
     agent: automation.agentId,
     freshLaunch: false,
+    refuseComposerDraft: true,
     text,
     // Windows cannot prove which agent is foreground; refuse only a proven shell.
     unprovableHost: 'write-unless-shell'

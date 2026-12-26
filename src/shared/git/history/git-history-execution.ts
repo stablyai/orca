@@ -147,7 +147,7 @@ export async function loadGitHistoryFromExecutor(
       ? options.branchListOnly
         ? // The list needs only the base to cut at; its counts cost several Git commands per read.
           { range: { baseRef: rawBaseRef }, unpushedIds: null }
-        : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
+        : await resolveBranchRange(git, cwd, headOid, rawBaseRef, remoteRef?.id)
       : undefined
 
   // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.

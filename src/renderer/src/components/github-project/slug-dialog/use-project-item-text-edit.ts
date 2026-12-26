@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubDescriptionEdit } from '../../../../../shared/work-items/issue-mutation-types'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 
 export function useProjectItemTitleEdit({
@@ -81,31 +82,39 @@ export function useProjectItemBodyEdit({
   const [editingBody, setEditingBody] = useState(false)
   const [bodyDraft, setBodyDraft] = useState('')
   const [bodySaving, setBodySaving] = useState(false)
+  const [descriptionEdit, setDescriptionEdit] = useState<GitHubDescriptionEdit>({})
   const commitBody = useCallback(async () => {
     if (bodyDraft === body || !row) {
       setEditingBody(false)
       return
     }
     setBodySaving(true)
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft }).catch(
-      (err: unknown) => {
-        toast.error(errorMessage(err))
-        return null
-      }
-    )
+    const res = await patchProjectIssueOrPr(cacheKey, row.id, {
+      body: bodyDraft,
+      ...descriptionEdit
+    }).catch((err: unknown) => {
+      toast.error(errorMessage(err))
+      return null
+    })
     setBodySaving(false)
-    if (!res) {
+    if (!res?.ok) {
+      if (!res?.bodyNotSent) {
+        setDescriptionEdit((prev) => ({
+          ...prev,
+          unconfirmedBodies: [...new Set([...(prev.unconfirmedBodies ?? []), bodyDraft])]
+        }))
+      }
+      if (res) {
+        toast.error(projectViewErrorMessage(res.error))
+      }
       return
     }
-    if (!res.ok) {
-      toast.error(projectViewErrorMessage(res.error))
-      return
-    }
+    setDescriptionEdit({})
     setEditingBody(false)
     setDetails((prev) =>
-      prev ? { ...prev, body: bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
+      prev ? { ...prev, body: res.body ?? bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
     )
-  }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row, setDetails])
+  }, [bodyDraft, descriptionEdit, body, patchProjectIssueOrPr, cacheKey, row, setDetails])
 
   return {
     editing: editingBody,
@@ -114,6 +123,7 @@ export function useProjectItemBodyEdit({
     setDraft: setBodyDraft,
     start: () => {
       setBodyDraft(body)
+      setDescriptionEdit((prev) => ({ ...prev, baseBody: body }))
       setEditingBody(true)
     },
     cancel: () => setEditingBody(false),

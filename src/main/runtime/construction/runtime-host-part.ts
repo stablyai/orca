@@ -35,11 +35,13 @@ import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-ent
 import { createAgentLaunchRecordWarmupGate } from './agent-launch-record-warmup-gate'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
 import { readRuntimeStatus } from './runtime-status-read'
+import type { RuntimeKey } from './runtime-key'
 import type { RuntimeStore } from './runtime-store-contract'
 
 export class RuntimeHostPart implements RuntimeHost {
   readonly runtimeId = randomUUID()
   readonly startedAt = Date.now()
+  readonly key: RuntimeKey
   readonly service: OrcaRuntimeService
   readonly inputs: RuntimeInputs
   readonly store: RuntimeStore | null
@@ -66,6 +68,7 @@ export class RuntimeHostPart implements RuntimeHost {
 
   constructor(private readonly deps: RuntimeHostDeps) {
     const { service, inputs } = deps
+    this.key = service
     this.service = service
     this.inputs = inputs
     this.store = inputs.store
@@ -143,10 +146,6 @@ export class RuntimeHostPart implements RuntimeHost {
     return isTeammateViewDevice(deviceId) && !viewerDeviceOfView(deviceId)
       ? this.readMachineName()
       : this.inputs.getPairedDeviceName(deviceId)
-  }
-
-  readPairedDeviceName(deviceId: string): string | null {
-    return this.pairedDeviceName(deviceId)
   }
 
   /** The Orca account a paired device says it is signed in to; null when it named none. */

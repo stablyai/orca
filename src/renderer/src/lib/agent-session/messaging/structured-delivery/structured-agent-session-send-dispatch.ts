@@ -16,6 +16,19 @@ import {
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 
+type ReturnSendIfLost = (
+  sessionId: string,
+  clientMessageId: string,
+  target: RuntimeClientTarget
+) => void
+
+let returnSendIfLost: ReturnSendIfLost | undefined
+
+// Registered by the app shell: it reads the app store, whose slices import this sender.
+export function registerStructuredAgentSessionLostSendReturn(returnIfLost: ReturnSendIfLost): void {
+  returnSendIfLost = returnIfLost
+}
+
 async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> {
   const runtime = runtimes.get(entry.clientMessageId)
   if (!runtime) {
@@ -56,6 +69,12 @@ export function dispatchStructuredAgentSessionSend(
   target: RuntimeClientTarget
 ): StructuredAgentSessionSent {
   const sent = beginSend(entry, target)
+  void sent.outcome.then((outcome) => {
+    // A caller that keeps the text has already heard 'unconfirmed', so a return would only drop it from the chat.
+    if (outcome === 'unconfirmed' && !entry.callerKeepsText) {
+      returnSendIfLost?.(entry.sessionId, entry.clientMessageId, target)
+    }
+  })
   void attempt(entry)
   return sent
 }

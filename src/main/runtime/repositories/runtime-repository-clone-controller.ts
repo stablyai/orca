@@ -20,7 +20,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
-import { withoutWin32Namespace } from './win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 import {
   RepositoryCloneOperations,

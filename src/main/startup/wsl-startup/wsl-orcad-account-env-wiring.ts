@@ -53,11 +53,16 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
       if (!runtimeHome || !getSelectedCodexAccountIdForTarget(store.getSettings(), target)) {
         return null
       }
-      if (purpose === 'push') {
-        await assertWslUncPathRunning('', target.wslDistro, { fresh: true })
-      }
       // Do not install desktop relay hooks: WSL agent status belongs to that host's orcad.
-      return runtimeHome.prepareForCodexLaunchAsync(target)
+      return runtimeHome.prepareForCodexLaunchAsync(
+        target,
+        undefined,
+        purpose === 'push'
+          ? {
+              requireRunning: () => assertWslUncPathRunning('', target.wslDistro, { fresh: true })
+            }
+          : undefined
+      )
     },
     managedAccountSelected: (target) => {
       const settings = store.getSettings()

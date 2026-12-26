@@ -33,14 +33,18 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { WindowlessTerminalActivity } from '../../terminal/stop/windowless-terminal-activity'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { AntigravityMailGuard } from '../../terminal/wait/antigravity-mail-guard'
-import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import type { LaunchedAgentForegrounds } from '../../terminal/wait/launched-agent-foregrounds'
 import type { RestoredAgentDialogs } from '../../terminal/wait/restored-agent-dialogs'
 import type { TuiIdleEvidenceSource } from '../../terminal/wait/tui-idle-evidence-source'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
-import type { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type {
+  HookRowSelectionOptions,
+  selectFreshExplicitAgentStatus
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentResume } from '../lifecycle/agent-resume-contract'
 import type { PaneAgentStatuses } from './pane-agent-statuses'
 
@@ -101,7 +105,8 @@ export type PaneAgents = {
   ): ReturnType<typeof selectFreshExplicitAgentStatus>
   getFreshExplicitAgentStatusForPty(
     handle: string,
-    ptyId: string
+    ptyId: string,
+    options?: HookRowSelectionOptions
   ): {
     status: NonNullable<RuntimeTerminalAgentStatus['status']>
     updatedAt: number
@@ -133,6 +138,7 @@ export type PaneAgents = {
 }
 
 export type PaneAgentsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -197,6 +203,5 @@ export const PANE_AGENTS_API = [
   'readAgentStatusOfPanes',
   'readCommandMarkForeground',
   'readLaunchedAgentForeground',
-  'readPaneAgentIdentity',
   'restoreReattachedAgentStatus'
 ] as const
