@@ -45,8 +45,9 @@ export class RuntimeRepositoryIssueCommand {
         kind
       )
     }
-    // Why: an `ssh:` repo is not served here; it reads as having no command.
+    // Why: an `ssh:` repo is not served here; an issue command reads as absent, a review one as unavailable.
     return {
+      ...(kind === 'review' ? { status: 'error' as const } : {}),
       localContent: null,
       sharedContent: null,
       effectiveContent: null,

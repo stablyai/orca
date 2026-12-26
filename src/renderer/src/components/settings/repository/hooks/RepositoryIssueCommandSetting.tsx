@@ -110,6 +110,14 @@ export function RepositoryIssueCommandSetting({
           )}
         </p>
       ) : null}
+      {kind === 'review' && issueCommandReadOnly && !issueCommandStoppedDistro ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.RepositoryHooksSection.reviewCommandUnavailable',
+            "This project's review command can't be read from here, so it can't be edited."
+          )}
+        </p>
+      ) : null}
       {issueCommandSaveError ? (
         <p className="text-xs text-destructive">{issueCommandSaveError}</p>
       ) : null}
