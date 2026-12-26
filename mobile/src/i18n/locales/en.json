@@ -1845,6 +1845,8 @@
       "newScriptLabel": "New setup script",
       "scriptLabel": "Setup script",
       "runHooks": "Run hooks",
+      "trustVersion": "Trust this version",
+      "trustAutomationVersion": "Trust this version for this automation",
       "dontRun": "Don't run",
       "runArchiveTitle": "Run archive script from {{repoName}}?",
       "archiveScriptChangedTitle": "{{repoName}}'s archive script changed",

@@ -26396,7 +26396,6 @@
         "keywordTrust": "Vertrauen",
         "orcaYamlApprovalDescription": "Genehmige gemeinsam genutzte Repository-Skripte, damit sie ohne Rückfrage ausgeführt werden können.",
         "orcaYamlApprovalTitle": "Skripte aus orca.yaml",
-        "orcaYamlApproved": "Genehmigt",
         "orcaYamlApprovalUnavailable": "Servergenehmigung nicht abrufbar",
         "orcaYamlNeedsApproval": "Genehmigung erforderlich",
         "revokeOrcaYamlApproval": "Widerrufen",

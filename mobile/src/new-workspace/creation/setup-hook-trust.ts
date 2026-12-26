@@ -4,7 +4,9 @@ import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
+  repoRequiresVersionedSetupTrust,
   type OrcaHookTrustKind,
+  type OrcaHookTrustRepoRef,
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
 } from '../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
@@ -33,12 +35,21 @@ export type SetupHookTrust = {
   scriptContent: string
 }
 
-/** Same-id repos on several hosts keep per-version approvals; an unknown repo list can't rule that out. */
+/** Same-id repos on several hosts or per-version setup repos keep per-version approvals; an unknown repo list can't rule that out. */
 export function usesVersionedOrcaHookTrust(
-  repos: readonly { id: string }[] | null,
-  repoId: string
+  repos: readonly OrcaHookTrustRepoRef[] | null,
+  repoId: string,
+  kind?: OrcaHookTrustKind
 ): boolean {
-  return !repos || isOrcaHookRepoIdOnSeveralHosts(asHostRepos(repos), hostRepoId(repoId))
+  if (!repos) {
+    return true
+  }
+  const listed = asHostRepos(repos)
+  const id = hostRepoId(repoId)
+  return (
+    isOrcaHookRepoIdOnSeveralHosts(listed, id) ||
+    (kind === 'setup' && repoRequiresVersionedSetupTrust(listed, id, kind))
+  )
 }
 
 /** Trust is the host's: an aliased twin still counts as one id on several hosts. */
@@ -48,7 +59,7 @@ function asHostRepos<T extends { id: string }>(repos: readonly T[]): T[] {
 
 export function isOrcaHookTrusted(
   trust: PersistedTrustedOrcaHooks,
-  repos: readonly { id: string }[] | null,
+  repos: readonly OrcaHookTrustRepoRef[] | null,
   repoId: string,
   kind: OrcaHookTrustKind,
   contentHash: string,
@@ -56,7 +67,7 @@ export function isOrcaHookTrusted(
 ): boolean {
   const id = hostRepoId(repoId)
   return (
-    (repos !== null && canUseRepoWideTrust(trust, asHostRepos(repos), id)) ||
+    (repos !== null && canUseRepoWideTrust(trust, asHostRepos(repos), id, { scriptKind: kind })) ||
     isOrcaHookContentApproved(trust, id, kind, contentHash)
   )
 }
@@ -93,13 +104,13 @@ export type CreateSetupApproval = { approvedSetupHash?: string }
 export async function resolveCreateSetupApproval(args: {
   client: RpcClient
   trust: PersistedTrustedOrcaHooks
-  repos: readonly { id: string }[]
+  repos: readonly OrcaHookTrustRepoRef[]
   repo: { id: string; displayName: string }
   createSource: SetupHooksCreateSource
 }): Promise<{ approved: CreateSetupApproval } | { ask: OrcaHookTrustPrompt }> {
   const repoId = args.repo.id
   const trustId = hostRepoId(repoId)
-  if (canUseRepoWideTrust(args.trust, asHostRepos(args.repos), trustId)) {
+  if (canUseRepoWideTrust(args.trust, asHostRepos(args.repos), trustId, { scriptKind: 'setup' })) {
     return { approved: {} }
   }
   // Older hosts ignore createSource and report the project checkout's setup.
@@ -119,6 +130,11 @@ export async function resolveCreateSetupApproval(args: {
     }
   }
   if (isOrcaHookContentApproved(args.trust, trustId, 'setup', setupTrust.contentHash)) {
+    // A saved grant can be revoked before creation. Only a fresh interactive choice
+    // should authorize this create independently of the owner's current policy.
+    if (repoRequiresVersionedSetupTrust(asHostRepos(args.repos), trustId, 'setup')) {
+      return { approved: {} }
+    }
     return { approved: { approvedSetupHash: setupTrust.contentHash } }
   }
   return {
@@ -129,18 +145,18 @@ export async function resolveCreateSetupApproval(args: {
       scriptContent: setupTrust.scriptContent,
       contentHash: setupTrust.contentHash,
       previouslyApproved: wasOrcaHookPreviouslyApproved(args.trust, repoId, 'setup'),
-      versionOnly: usesVersionedOrcaHookTrust(args.repos, repoId)
+      versionOnly: usesVersionedOrcaHookTrust(args.repos, repoId, 'setup')
     }
   }
 }
 
 /** Repo trust runs any content; otherwise the host runs only the shown content. */
 export function approvedCreateSetup(
-  repos: readonly { id: string }[] | null,
+  repos: readonly OrcaHookTrustRepoRef[] | null,
   prompt: Pick<OrcaHookTrustPrompt, 'repoId' | 'contentHash'>,
   alwaysTrust: boolean
 ): CreateSetupApproval {
-  return alwaysTrust && !usesVersionedOrcaHookTrust(repos, prompt.repoId)
+  return alwaysTrust && !usesVersionedOrcaHookTrust(repos, prompt.repoId, 'setup')
     ? {}
     : { approvedSetupHash: prompt.contentHash }
 }
@@ -148,10 +164,12 @@ export function approvedCreateSetup(
 type HookTrustApproval = {
   client: RpcClient
   trust: PersistedTrustedOrcaHooks
-  repos: readonly { id: string }[] | null
+  repos: readonly OrcaHookTrustRepoRef[] | null
   repoId: string
   contentHash: string
   alwaysTrust: boolean
+  /** Explicit per-version persistence choice; false keeps Run once non-persisting. */
+  saveVersion?: boolean
 }
 
 function isMissingAtomicHookTrustMethod(
@@ -164,21 +182,24 @@ function isMissingAtomicHookTrustMethod(
   )
 }
 
-/** Run once stores nothing and Always trust stores repo trust; same-id repos also keep this version. */
+/** Run once stores nothing, Trust this version stores the hash, and Always trust stores repo trust. */
 export async function persistOrcaHookTrustApproval(
   args: HookTrustApproval & { kind: OrcaHookTrustKind }
 ): Promise<PersistedTrustedOrcaHooks> {
   const repoId = hostRepoId(args.repoId)
-  const versionOnly = usesVersionedOrcaHookTrust(args.repos, repoId)
-  const confirmed = versionOnly
+  const versionOnly = usesVersionedOrcaHookTrust(args.repos, repoId, args.kind)
+  const shouldSaveVersion =
+    args.saveVersion !== undefined ? args.saveVersion && versionOnly : versionOnly
+  const shouldAlwaysTrust = args.alwaysTrust && !versionOnly
+  const confirmed = shouldSaveVersion
     ? withOrcaHookScriptConfirmed(args.trust, repoId, args.kind, args.contentHash)
     : args.trust
-  const next = args.alwaysTrust ? withOrcaHookRepoAlwaysTrusted(confirmed, repoId) : confirmed
+  const next = shouldAlwaysTrust ? withOrcaHookRepoAlwaysTrusted(confirmed, repoId) : confirmed
   if (next === args.trust) {
     return next
   }
   const mutations = [
-    ...(versionOnly
+    ...(shouldSaveVersion
       ? [
           {
             action: 'confirm' as const,
@@ -188,7 +209,7 @@ export async function persistOrcaHookTrustApproval(
           }
         ]
       : []),
-    ...(args.alwaysTrust ? [{ action: 'alwaysTrust' as const, repoId }] : [])
+    ...(shouldAlwaysTrust ? [{ action: 'alwaysTrust' as const, repoId }] : [])
   ]
   let persisted: PersistedTrustedOrcaHooks | null = null
   for (const mutation of mutations) {
@@ -234,10 +255,10 @@ export async function persistOrcaHookTrustApproval(
     throw new Error(approvalsLoadFailed())
   }
   const latestTrust = parsedUi.trustedOrcaHooks ?? {}
-  const latestConfirmed = versionOnly
+  const latestConfirmed = shouldSaveVersion
     ? withOrcaHookScriptConfirmed(latestTrust, repoId, args.kind, args.contentHash)
     : latestTrust
-  const latestNext = args.alwaysTrust
+  const latestNext = shouldAlwaysTrust
     ? withOrcaHookRepoAlwaysTrusted(latestConfirmed, repoId)
     : latestConfirmed
   if (latestNext !== latestTrust) {

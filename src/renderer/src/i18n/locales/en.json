@@ -26490,7 +26490,6 @@
         "folderArchiveFieldDescription": "Runs before a workspace is removed.",
         "orcaYamlApprovalTitle": "orca.yaml scripts",
         "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
-        "orcaYamlApproved": "Approved",
         "orcaYamlApprovalUnavailable": "Server approval unavailable",
         "orcaYamlNeedsApproval": "Needs approval",
         "approveOrcaYaml": "Approve",
@@ -26500,8 +26499,13 @@
         "keywordApprove": "approve",
         "keywordApproval": "approval",
         "keywordTrust": "trust",
+        "keywordVersion": "version",
         "keywordRevoke": "revoke",
-        "orcaYamlPartiallyApproved": "Partially approved"
+        "orcaYamlAlwaysTrusted": "Always trusted",
+        "orcaYamlTrustedVersion": "Trusted version",
+        "orcaYamlPartiallyApproved": "Partially approved",
+        "setupTrustPolicyTitle": "Ask again when orca.yaml setup changes",
+        "setupTrustPolicyDescription": "Trust only the exact setup script version you approved, and prompt again when a branch changes it."
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",
@@ -29000,7 +29004,9 @@
       "branchSetupScript": "Branch's setup script",
       "runOnce": "Run once",
       "alwaysTrust": "Always trust",
-      "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
+      "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking.",
+      "trustVersion": "Trust this version",
+      "trustVersionScope": "Trust this version runs matching <code>orca.yaml</code> setup in <repo/> without asking, and asks again if it changes."
     },
     "archiveTrust": {
       "deletedApproveTitle": "Approve archive script from {{repo}}?",
@@ -31008,6 +31014,7 @@
       "skippedReview": "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs.",
       "reviewAction": "Review setup",
       "listSkipped": "Setup skipped",
+      "skippedReviewSettings": "Setup was skipped. Review the current setup commands in Repository Settings or select setup again in the automation editor. Approval only affects future runs.",
       "listSkippedTitle": "The last run skipped setup because its branch's orca.yaml setup commands changed. Review them from the actions menu."
     },
     "once": "Once",

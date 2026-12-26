@@ -25306,7 +25306,6 @@
         "keywordTrust": "信任",
         "orcaYamlApprovalDescription": "批准共享的仓库脚本，使其无需再次确认即可运行。",
         "orcaYamlApprovalTitle": "orca.yaml 脚本",
-        "orcaYamlApproved": "已批准",
         "orcaYamlApprovalUnavailable": "无法获取服务器批准状态",
         "orcaYamlNeedsApproval": "需要批准",
         "revokeOrcaYamlApproval": "撤销批准",

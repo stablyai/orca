@@ -26270,7 +26270,6 @@
         "keywordTrust": "güven",
         "orcaYamlApprovalDescription": "Paylaşılan repository betiklerinin onay istemeden çalışabilmesi için onaylayın.",
         "orcaYamlApprovalTitle": "orca.yaml betikleri",
-        "orcaYamlApproved": "Onaylandı",
         "orcaYamlApprovalUnavailable": "Sunucu onay durumu alınamıyor",
         "orcaYamlNeedsApproval": "Onay gerekli",
         "revokeOrcaYamlApproval": "Onayı geri al",

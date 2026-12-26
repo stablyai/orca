@@ -52,11 +52,17 @@ export function prepareLocalCreateSetup(
   return create.timing.time('prepare_setup', async () => {
     const yamlHooks = await loadHooksAsync(checkout.worktreePath)
     const anchorScript = getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.setup
-    const trustMismatch = checkCreatedWorktreeSetupTrust(repo, yamlHooks, args.setupDecision, args)
     const lacksApproval = sharedSetupLacksApproval(repo, yamlHooks, args.setupDecision, args, {
       trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store),
       repos: store.getRepos()
     })
+    const trustMismatch = checkCreatedWorktreeSetupTrust(
+      repo,
+      yamlHooks,
+      args.setupDecision,
+      args,
+      lacksApproval
+    )
     const isUnapproved = Boolean(trustMismatch) || lacksApproval
     // Only the approved content may run; the client re-prompts with the branch's.
     const setupDecision = isUnapproved ? 'skip' : args.setupDecision

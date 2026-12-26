@@ -144,7 +144,7 @@ export function reviewOrcaYamlApproval(
       const effectiveTrust = paired.trust ?? state.trustedOrcaHooks
       const alreadyTrusted =
         review === 'settings' || paired.trust !== undefined
-          ? canUseRepoWideTrust(effectiveTrust, trustRepos, repoId)
+          ? canUseRepoWideTrust(effectiveTrust, trustRepos, repoId, { scriptKind })
           : isDesktopHookRepoTrusted(
               { ...state, repos: trustRepos, trustedOrcaHooks: effectiveTrust },
               repoId,
@@ -238,7 +238,7 @@ export async function ensureHooksApproved(
     }
     const trustRepos = [...reposForPairedHookTrustHost(state.repos, inspectedHostId)]
     const alreadyTrusted = paired.trust
-      ? canUseRepoWideTrust(paired.trust, trustRepos, repoId)
+      ? canUseRepoWideTrust(paired.trust, trustRepos, repoId, { scriptKind })
       : isDesktopHookRepoTrusted(
           { ...state, repos: trustRepos },
           repoId,
