@@ -60,11 +60,8 @@ it.each([
     stdout: `${REMOTE_NAME}\t${REMOTE_URL} (fetch)\n`,
     stderr: ''
   })
-  const store = {
-    getAllWorktreeMeta: () => ({
-      [composeWorktreeId(REPO_ID, '/repo/still-live')]: metaWithPushTarget()
-    })
-  }
+  const saved = { [composeWorktreeId(REPO_ID, '/repo/still-live')]: metaWithPushTarget() }
+  const store = { getAllWorktreeMeta: () => saved }
 
   await reconcileOrphanedPrRemotes(REPO_PATH, REPO_ID, store)
 
