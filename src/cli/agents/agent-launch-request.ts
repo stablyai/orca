@@ -16,6 +16,7 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_STRICT_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
@@ -30,10 +31,13 @@ import {
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
+import {
+  readStatusCapabilities,
+  withMemberSelectionCheck
+} from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -49,6 +53,7 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  noFallback?: boolean
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -76,6 +81,7 @@ export function readCliAgentLaunch(
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const surface = readSurfaceFlag(flags)
+  const noFallback = readNoFallbackFlag(flags, surface)
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -98,10 +104,19 @@ export function readCliAgentLaunch(
   return {
     agent,
     ...(surface ? { surface } : {}),
+    ...(noFallback ? { noFallback: true } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
+}
+
+function readNoFallbackFlag(flags: Flags, surface: AgentLaunchSurface | undefined): boolean {
+  const noFallback = flags.get('no-fallback') === true
+  if (noFallback && surface !== 'chat') {
+    throw new RuntimeClientError('invalid_argument', '--no-fallback requires --surface chat.')
+  }
+  return noFallback
 }
 
 export function hasLaunchModelFlags(flags: Flags): boolean {
@@ -111,6 +126,64 @@ export function hasLaunchModelFlags(flags: Flags): boolean {
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
 export const SURFACE_UNSUPPORTED_MESSAGE =
   'This Orca host cannot start an agent as a chat or a terminal on request. Update Orca on the execution host, or omit --surface.'
+
+// An older host strips `noFallback` and may still fall back to a terminal.
+export const NO_FALLBACK_UNSUPPORTED_MESSAGE =
+  'This Orca host cannot enforce strict chat-only launches without terminal fallback. Update Orca on the execution host, or omit --no-fallback.'
+
+const NO_FALLBACK_RETRY_UNSUPPORTED_MESSAGE =
+  'This Orca host cannot enforce strict chat-only launches without terminal fallback. Return to the original execution host or update Orca on the execution host; do not drop --no-fallback on a retry.'
+
+function assertNoFallbackSupported(
+  capabilities: readonly string[] | null,
+  operationId?: string
+): void {
+  if (
+    capabilities &&
+    capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY) &&
+    capabilities.includes(AGENT_LAUNCH_STRICT_SURFACE_RUNTIME_CAPABILITY)
+  ) {
+    return
+  }
+  if (operationId) {
+    throw new RuntimeClientError(
+      'agent_session_operation_unknown',
+      NO_FALLBACK_RETRY_UNSUPPORTED_MESSAGE,
+      {
+        effectsApplied: false,
+        requestSent: false,
+        launchOutcome: 'unknown',
+        operationId
+      }
+    )
+  }
+  throw new RuntimeClientError('incompatible_runtime', NO_FALLBACK_UNSUPPORTED_MESSAGE, {
+    effectsApplied: false,
+    requestSent: false
+  })
+}
+
+// Check the same connection that will dispatch so a downgraded replacement host cannot strip noFallback.
+function withNoFallbackCheck(
+  launch: Pick<CliAgentLaunch, 'noFallback' | 'operationId'>,
+  params: unknown,
+  options?: RuntimeCallOptions
+): RuntimeCallOptions | undefined {
+  if (!launch.noFallback) {
+    return options
+  }
+  const selection = options?.requestSelection
+  return {
+    ...options,
+    requestSelection: {
+      ...selection,
+      paramsForStatus(raw) {
+        assertNoFallbackSupported(readStatusCapabilities(raw), launch.operationId)
+        return selection ? selection.paramsForStatus(raw) : params
+      }
+    }
+  }
+}
 
 export async function getAgentLaunchCapabilities(
   client: RuntimeClient
@@ -128,11 +201,40 @@ export async function callAgentLaunch(
   rawArgs?: readonly string[]
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
   const replaySupported = capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY)
+  assertAgentLaunchCapabilities(launch, capabilities, replaySupported)
+  const operationId = replaySupported
+    ? (launch.operationId ?? createStructuredAgentSessionOperationId(randomUUID))
+    : undefined
+  const params = {
+    ...request,
+    ...launch,
+    ...(operationId ? { operationId } : {}),
+    launchSource: 'cli'
+  }
+  const result = await withCliAgentLaunchRecovery(
+    client.call<AgentLaunchResult>(
+      operationId ? 'agent.launchReplay' : 'agent.launch',
+      params,
+      buildAgentLaunchCallOptions(launch, request.target, params)
+    ),
+    { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
+  )
+  return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
+}
+
+function assertAgentLaunchCapabilities(
+  launch: CliAgentLaunch,
+  capabilities: readonly string[],
+  replaySupported: boolean
+): void {
   if (launch.operationId && !replaySupported) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
       'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
     )
+  }
+  if (launch.noFallback) {
+    assertNoFallbackSupported(capabilities, launch.operationId)
   }
   if (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -169,26 +271,18 @@ export async function callAgentLaunch(
       'This Orca host cannot honor CLI launch focus or background behavior. Update Orca on the execution host.'
     )
   }
-  const operationId = replaySupported
-    ? (launch.operationId ?? createStructuredAgentSessionOperationId(randomUUID))
-    : undefined
-  const params = {
-    ...request,
-    ...launch,
-    ...(operationId ? { operationId } : {}),
-    launchSource: 'cli'
-  }
-  const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(
-      operationId ? 'agent.launchReplay' : 'agent.launch',
-      params,
-      request.target.kind === 'create-worktree'
-        ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
-    ),
-    { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
+}
+
+function buildAgentLaunchCallOptions(
+  launch: CliAgentLaunch,
+  target: CliAgentLaunchTarget,
+  params: unknown
+): RuntimeCallOptions | undefined {
+  return withNoFallbackCheck(
+    launch,
+    params,
+    target.kind === 'create-worktree' ? withMemberSelectionCheck(target.create, params) : undefined
   )
-  return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
 }
 
 export function formatAgentLaunch(result: AgentLaunchResult & { operationId?: string }): string {

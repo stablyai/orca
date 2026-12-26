@@ -38,6 +38,13 @@ export function agentLaunchFailureCode(error: unknown): string {
     : 'agent_launch_failed'
 }
 
+/** Preserve the machine-readable surface refusal reason beside `code` on replay. */
+export function agentLaunchFailureReason(error: unknown): string | undefined {
+  return error instanceof AgentLaunchSurfaceUnavailableError && error.reason
+    ? sliceAtCodeUnitLimit(error.reason, LAUNCH_FAILURE_CODE_MAX_LENGTH)
+    : undefined
+}
+
 /** A coded refusal's own words, kept beside its code so a replay says the same; bounded likewise. */
 export function agentLaunchFailureMessage(
   error: unknown,
@@ -76,8 +83,11 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof FolderWorkspaceCreateRefusedError) {
     return folderCreateRefusalCode(error)
   }
-  // Raised only before launch effects, including definitive existing-workspace refusals.
+  // A strict chat can be refused after its requested workspace was created.
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
+    if (targetKind !== 'existing' && error.data?.phase !== 'before-effects') {
+      return null
+    }
     return agentLaunchFailureCode(error)
   }
   if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {

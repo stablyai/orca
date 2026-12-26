@@ -59,6 +59,8 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** `agent.launch`'s `noFallback`: with `surface: 'chat'`, refuse instead of falling back to a terminal. */
+  noFallback?: boolean
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

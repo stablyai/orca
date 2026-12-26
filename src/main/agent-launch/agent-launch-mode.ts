@@ -21,7 +21,7 @@ import type { StructuredAgentCreateSupportReason } from '../../shared/agent-sess
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import { createAgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
@@ -88,11 +88,13 @@ export function decideAgentLaunchMode(args: {
   settings: AgentLaunchModeSettings | null | undefined
   terminalOnly?: boolean
   surface?: AgentLaunchSurface
+  noFallback?: boolean
   /** Prefer a chat whatever the settings say, falling back (never refusing) where none can run. */
   chatLineage?: boolean
   vocabulary?: AgentLaunchModeVocabulary
 }): AgentLaunchModeReceipt {
   const { placement, settings, surface } = args
+  const noFallback = surface === 'chat' && args.noFallback === true
   const vocabulary = args.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unrecognized agent name is handled rather than trusted; the registered-agent check rejects it and the launch downgrades to a terminal.
   const agent = placement.agent as TuiAgent
@@ -106,11 +108,14 @@ export function decideAgentLaunchMode(args: {
   }
   const preference: ChatPreference =
     surface === 'chat' ? 'requested' : args.chatLineage ? 'lineage' : 'default'
+  const blockContext: AgentLaunchModeSettlement = {
+    agent,
+    phase: 'before-effects',
+    cwd: placement.cwd,
+    ...(noFallback ? { noFallback: true } : {})
+  }
   const blocked = (reason: AgentLaunchDowngradeReason): AgentLaunchModeReceipt =>
-    unavailableLaunchMode(reason, vocabulary, preference, {
-      agent,
-      phase: 'before-effects'
-    })
+    unavailableLaunchMode(reason, vocabulary, preference, blockContext)
   if (
     args.terminalOnly ||
     (preference === 'default' && !nativeChatPreferenceFor(settings, agent))
@@ -167,7 +172,7 @@ export function decideAgentLaunchMode(args: {
       }
 }
 
-/** Refuse explicit chat only before effects; a created workspace keeps its terminal fallback. */
+/** Only strict chat also refuses after workspace creation. */
 export type { AgentLaunchSupportPlace }
 
 export async function resolveAgentLaunchModeOnHost(
@@ -213,30 +218,25 @@ export function downgradeAgentLaunchModeForHost(
     return receipt
   }
   const preference = chatPreferenceOf(receipt)
+  const downgrade = (reason: AgentLaunchDowngradeReason, conclusive = true, detail?: string) =>
+    unavailableLaunchMode(reason, vocabulary, preference, context, conclusive, detail)
   if (support === null) {
-    return downgraded(BLOCKER_REASON['runtime-capability-unknown'], vocabulary, preference)
+    return downgrade(BLOCKER_REASON['runtime-capability-unknown'], false)
   }
   if (support.chatToolIdentityGap) {
     const reason = 'chat_cannot_run_orca_commands'
-    const detail = `${support.chatToolIdentityGap}, so ${DOWNGRADE_DETAIL[reason]}`
-    return unavailableLaunchMode(reason, vocabulary, preference, context, true, detail)
+    return downgrade(reason, true, `${support.chatToolIdentityGap}, so ${DOWNGRADE_DETAIL[reason]}`)
   }
   if (support.installation) {
     const { agent, installedVersion, minimumVersion } = support.installation
-    return unavailableLaunchMode(
+    return downgrade(
       'agent_cli_too_old',
-      vocabulary,
-      preference,
-      context,
       true,
       `the installed ${formatAgentTypeLabel(agent)} CLI is ${installedVersion}, and chats need ${minimumVersion} or newer — update it`
     )
   }
-  return unavailableLaunchMode(
-    support.reason ? HOST_SUPPORT_REASON[support.reason] : 'structured_unsupported_on_host',
-    vocabulary,
-    preference,
-    context
+  return downgrade(
+    support.reason ? HOST_SUPPORT_REASON[support.reason] : 'structured_unsupported_on_host'
   )
 }
 
@@ -264,6 +264,8 @@ export type AgentLaunchModeSettlement = {
   agent?: TuiAgent
   workspacePath?: string
   cwd?: string
+  noFallback?: boolean
+  worktreeId?: string
 }
 
 function launchCwdRelation(placement: Pick<AgentLaunchModePlacement, 'cwd' | 'workspacePath'>) {
@@ -284,11 +286,19 @@ function unavailableLaunchMode(
   conclusive = true,
   detailOverride?: string
 ): AgentLaunchModeReceipt {
-  if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
-    throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
-      reason
-    )
+  const noFallback = context?.noFallback === true
+  if (
+    preference === 'requested' &&
+    (noFallback || (conclusive && context?.phase === 'before-effects'))
+  ) {
+    throw createAgentLaunchSurfaceUnavailableError({
+      agent: context?.agent,
+      reason,
+      phase: context?.phase ?? 'before-effects',
+      noFallback,
+      ...(context?.worktreeId ? { worktreeId: context.worktreeId } : {}),
+      detail: detailOverride ?? DOWNGRADE_DETAIL[reason]
+    })
   }
   return downgraded(reason, vocabulary, preference, detailOverride)
 }

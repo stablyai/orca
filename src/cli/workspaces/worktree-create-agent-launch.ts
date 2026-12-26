@@ -19,6 +19,7 @@ import {
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
   type CliAgentLaunch,
+  NO_FALLBACK_UNSUPPORTED_MESSAGE,
   SURFACE_UNSUPPORTED_MESSAGE
 } from '../agents/agent-launch-request'
 import { formatWorktreeShow } from './workspace-format'
@@ -75,6 +76,12 @@ export async function createWorktreeWithAgent(args: {
         'incompatible_runtime',
         'This Orca host cannot start an agent on a chosen model or effort. Update Orca on the execution host, or omit --model and --effort.'
       )
+    }
+    if (launch.noFallback) {
+      throw new RuntimeClientError('incompatible_runtime', NO_FALLBACK_UNSUPPORTED_MESSAGE, {
+        effectsApplied: false,
+        requestSent: false
+      })
     }
     if (launch.surface) {
       throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)

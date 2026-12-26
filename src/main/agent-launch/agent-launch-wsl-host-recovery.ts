@@ -82,6 +82,9 @@ export async function withWslHostChatRecovery(
     wslHostChatFactsReader(() => readWslHostsSettingOn(settings))
   ).catch(() => null)
   return recovery
-    ? new AgentLaunchSurfaceUnavailableError(error.message, error.reason, recovery)
+    ? new AgentLaunchSurfaceUnavailableError(error.message, error.reason, {
+        ...error.data,
+        ...recovery
+      })
     : error
 }

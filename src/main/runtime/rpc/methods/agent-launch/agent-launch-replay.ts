@@ -19,7 +19,7 @@ import { resolveAgentSessionReplayOutcome } from '../../../../native-chat/agent-
 import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
-import { agentLaunchFailureMessage } from './agent-launch-failure-code'
+import { agentLaunchFailureMessage, agentLaunchFailureReason } from './agent-launch-failure-code'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 
 /** Partition the ledger by transport-proven caller; an unnamed caller gets no replay safety or shared namespace. */
@@ -31,7 +31,12 @@ export function agentLaunchOperationCallerKey(context: Pick<RpcContext, 'caller'
 }
 
 /** Launch failures retain their own codes and original words (said), outside the closed agentSession refusal vocabulary. */
-export type AgentLaunchRefusal = { code: string; message: string; said?: string }
+export type AgentLaunchRefusal = {
+  code: string
+  message: string
+  said?: string
+  reason?: string
+}
 
 /** What a launch admitted under an operation id carries into its execution. */
 export type ReplaySafeLaunch = {
@@ -69,13 +74,18 @@ function answerFromRecordedRow(
       typeof outcome.message === 'string' && outcome.message.length > 0
         ? outcome.message
         : undefined
+    const reason =
+      typeof outcome.launchReason === 'string' && outcome.launchReason.length > 0
+        ? outcome.launchReason
+        : undefined
     // Replay the original code verbatim; narrowing to agentSession refusals would falsely label a failed launch as an invalid id and invite retry.
     return {
       decision: 'refuse',
       refusal: {
         code: outcome.code,
         message: message ?? `Launch operation ${operationId} already failed: ${outcome.code}.`,
-        ...(message ? { said: message } : {})
+        ...(message ? { said: message } : {}),
+        ...(reason ? { reason } : {})
       }
     }
   }
@@ -227,10 +237,16 @@ export async function admitAgentLaunchOperation(
     settle: succeeded,
     fail: (code, cause) => {
       const message = agentLaunchFailureMessage(cause, params.target.kind)
+      const launchReason = agentLaunchFailureReason(cause)
       return store.recordOperationOutcome({
         callerKey,
         operationId,
-        outcome: { status: 'failed', code, ...(message ? { message } : {}) }
+        outcome: {
+          status: 'failed',
+          code,
+          ...(message ? { message } : {}),
+          ...(launchReason ? { launchReason } : {})
+        }
       })
     }
   }

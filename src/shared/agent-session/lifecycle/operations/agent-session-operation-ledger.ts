@@ -37,6 +37,8 @@ export type AgentSessionOperationOutcome =
       status: 'failed'
       code: string
       message?: string
+      /** Machine-readable launch surface refusal reason kept beside `code` so replays preserve it. */
+      launchReason?: string
       rewindReason?: AgentSessionRewindReason
       /** Beside the code, so a replay says what the first answer did. Read back against the code,
        *  since the code is a string here; a row written before details carries none. */

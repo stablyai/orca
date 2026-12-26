@@ -1,15 +1,15 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { decideAgentLaunchIntentMode } from './agent-launch-intent-mode'
 /** Structured launches create the workspace without an agent, then ask its host for chat support.
- * The host needs the created workspace to answer; a definitive refusal starts a terminal agent. */
+ * A strict caller refuses a terminal even if chat support changes after placement. */
+import { strictChatRequested, strictChatSurfaceRefusal } from './agent-launch-surface-refusal'
 
 import { assertAgentPromptRequestActive } from '../runtime/terminal/input/agent-prompt-signals'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import {
-  type AgentLaunchResult,
-  withoutReservedAgentCreateFields,
-  type AgentLaunchModeReceipt
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
+import type {
+  AgentLaunchResult,
+  AgentLaunchModeReceipt
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 import {
   combineLaunchWarnings,
   ignoredStructuredLaunchInputsWarning
@@ -34,7 +34,6 @@ import {
 
 import {
   assertLegacyHostTarget,
-  createLaunchPromptInputs,
   createdWorkspaceReport,
   legacyHostCreateResult
 } from './agent-launch-legacy-host'
@@ -42,11 +41,11 @@ import {
   AgentLaunchStructuredSessionRefusedError,
   assertTerminalLaunchAdmissible,
   terminalLaunchInputs,
-  type AgentLaunchStructuredSurface,
-  type AgentLaunchWorkspaceFactory
+  type AgentLaunchStructuredSurface
 } from './agent-launch-surface-factories'
 import type { AgentLaunchExecution, AgentLaunchSurfaceExecution } from './agent-launch-execution'
 import {
+  resolveWorkspace,
   beginCreatedWorkspaceLaunch,
   recoverCreatedWorkspace
 } from './agent-launch-created-workspace'
@@ -72,6 +71,7 @@ export async function openAgentLaunch(
   const { intent, runtime } = execution
   const vocabulary = execution.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY
   const preflight = execution.decidedMode ?? decideAgentLaunchIntentMode(execution)
+  const strict = strictChatRequested(execution, preflight)
   assertTerminalLaunchAdmissible(intent, preflight.mode)
   // A caller's own preparation (intent resolution) may have outlived its request.
   assertAgentPromptRequestActive(execution.signal)
@@ -111,6 +111,9 @@ export async function openAgentLaunch(
   try {
     placed = await resolveWorkspace(execution, preflight, launch?.onWorkspaceCreated)
     if (placed.startupTerminalHandle) {
+      if (strict) {
+        throw strictChatSurfaceRefusal(intent, 'created-workspace', placed.worktreeId)
+      }
       const startup = published(execution, {
         outcome: {
           kind: 'terminal',
@@ -143,14 +146,15 @@ export async function openAgentLaunch(
       )
     }
 
-    // Recover a created workspace on cancellation before an agent exists.
     recoverableWorktreeId = execution.signal?.aborted ? placed.worktreeId : undefined
     assertAgentPromptRequestActive(execution.signal)
     const settlement: AgentLaunchModeSettlement = {
       phase: intent.target.kind === 'existing' ? 'before-effects' : 'created-workspace',
       agent: intent.agent,
       workspacePath: placed.workspacePath,
-      cwd: intent.cwd
+      cwd: intent.cwd,
+      ...(strict ? { noFallback: true } : {}),
+      ...(strict && intent.target.kind !== 'existing' ? { worktreeId: placed.worktreeId } : {})
     }
     execution.onStage?.('mode_settle')
     let settled =
@@ -165,6 +169,9 @@ export async function openAgentLaunch(
             settlement
           )
 
+    if (strict && settled.mode !== 'structured') {
+      throw strictChatSurfaceRefusal(intent, settlement.phase, placed.worktreeId)
+    }
     execution.onStage?.('surface_create')
     recoverableWorktreeId = placed.worktreeId
     assertAgentPromptRequestActive(execution.signal)
@@ -181,6 +188,9 @@ export async function openAgentLaunch(
       }
       // Cancellation must prevent a fallback from starting a new agent and argv prompt.
       assertAgentPromptRequestActive(execution.signal)
+      if (strict) {
+        throw strictChatSurfaceRefusal(intent, 'surface-create', placed.worktreeId)
+      }
       settled = downgradeAgentLaunchModeForStructuredRefusal(settled, vocabulary, settlement)
       created = await createTerminalSurface(execution, placed)
     }
@@ -205,7 +215,8 @@ export async function openAgentLaunch(
     )
   } catch (error) {
     const createdWorktreeId = recoverableWorktreeId ?? launch?.createdWorktreeId()
-    if (!surfacePublished && intent.target.kind !== 'existing' && createdWorktreeId) {
+    // A recovery shell would also violate a chat-only request. Leave the workspace for inspection.
+    if (!strict && !surfacePublished && intent.target.kind !== 'existing' && createdWorktreeId) {
       await recoverCreatedWorkspace(execution.workspaces, createdWorktreeId)
     }
     throw error
@@ -218,44 +229,6 @@ function published(execution: AgentLaunchExecution, surface: AgentLaunchResult):
   warnStructuredLaunchDowngrade(execution.intent.agent, surface.receipt)
   execution.onSurfacePublished?.(surface)
   return surface
-}
-
-async function resolveWorkspace(
-  execution: AgentLaunchExecution,
-  preflight: AgentLaunchModeReceipt,
-  onWorkspaceCreated?: (worktreeId: string) => void
-): Promise<Awaited<ReturnType<AgentLaunchWorkspaceFactory['createWorktree']>>> {
-  const { intent } = execution
-  if (intent.target.kind === 'existing') {
-    const { worktree: worktreeId, connectionId, workspacePath } = intent.target
-    return { worktreeId, connectionId, workspacePath, startupTerminalHandle: undefined }
-  }
-  const workspaces = execution.workspaces
-  if (!workspaces) {
-    throw new Error('agent_launch_workspace_factory_required')
-  }
-  execution.onStage?.('worktree_create')
-  const createWorkspace =
-    intent.target.kind === 'create-folder-workspace'
-      ? workspaces.createFolderWorkspace?.bind(workspaces)
-      : workspaces.createWorktree.bind(workspaces)
-  if (!createWorkspace) {
-    throw new Error('agent_launch_workspace_factory_required')
-  }
-  const created = await createWorkspace({
-    // Reserved fields must come from the launch intent, not a stale create payload.
-    create: withoutReservedAgentCreateFields(intent.target.create),
-    ...(onWorkspaceCreated ? { onWorkspaceCreated } : {}),
-    ...(preflight.mode === 'structured' ? { promisedAgentChat: true } : {}),
-    startupAgent: preflight.mode === 'structured' ? undefined : intent.agent,
-    ...createLaunchPromptInputs(execution, preflight.mode),
-    ...(preflight.mode === 'structured' ? {} : terminalLaunchInputs(intent))
-  })
-  // Without a startup terminal, no command carried the prompt; delivery is still owed.
-  const { promptRodeLaunchCommand, ...rest } = created
-  return rest.startupTerminalHandle && promptRodeLaunchCommand
-    ? { ...rest, promptRodeLaunchCommand: true }
-    : rest
 }
 
 /** Keep the structured create receipt for prompt settlement. */
