@@ -102,7 +102,7 @@ export function TerminalQuickCommandScopeField({
           </ToggleGroupItem>
           <ToggleGroupItem
             value="repo"
-            disabled={repos.length === 0}
+            disabled={getQuickCommandProjectScopeRepoId(repos, lastRepoScopeId) === null}
             className={QUICK_COMMAND_TOGGLE_ITEM_CLASS}
           >
             {t(

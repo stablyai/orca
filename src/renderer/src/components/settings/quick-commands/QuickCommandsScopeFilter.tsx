@@ -17,25 +17,32 @@ export function getQuickCommandRepoLabel(repo: Pick<Repo, 'displayName' | 'path'
 function ScopeTriggerLabel({
   showAll,
   effectiveSelection,
-  repos
+  repos,
+  folderNameByScopeKey
 }: {
   showAll: boolean
   effectiveSelection: ReadonlySet<string>
   repos: readonly Repo[]
+  folderNameByScopeKey: ReadonlyMap<string, string>
 }): React.JSX.Element {
   const t = useTranslate()
   if (showAll) {
     return <span>{t('auto.components.settings.QuickCommandsPane.c6b155911b', 'All commands')}</span>
   }
   const includesGlobal = effectiveSelection.has(GLOBAL_SCOPE_KEY)
-  const selectedRepos = repos.filter((repo) => effectiveSelection.has(repo.id))
+  const selectedNames = [
+    ...repos.filter((repo) => effectiveSelection.has(repo.id)).map((repo) => repo.displayName),
+    ...[...folderNameByScopeKey]
+      .filter(([key]) => effectiveSelection.has(key))
+      .map(([, name]) => name)
+  ]
   const parts: string[] = []
   if (includesGlobal) {
     parts.push('Global')
   }
-  if (selectedRepos.length > 0) {
-    const [first, ...rest] = selectedRepos
-    parts.push(rest.length > 0 ? `${first.displayName} +${rest.length}` : first.displayName)
+  if (selectedNames.length > 0) {
+    const [first, ...rest] = selectedNames
+    parts.push(rest.length > 0 ? `${first} +${rest.length}` : first)
   }
   return (
     <span className="truncate">
@@ -46,6 +53,7 @@ function ScopeTriggerLabel({
 
 export function QuickCommandsScopeFilter({
   repos,
+  folderNameByScopeKey,
   effectiveSelection,
   showAll,
   scopePopoverOpen,
@@ -54,6 +62,7 @@ export function QuickCommandsScopeFilter({
   toggleScope
 }: {
   repos: readonly Repo[]
+  folderNameByScopeKey: ReadonlyMap<string, string>
   effectiveSelection: ReadonlySet<string>
   showAll: boolean
   scopePopoverOpen: boolean
@@ -81,6 +90,7 @@ export function QuickCommandsScopeFilter({
               showAll={showAll}
               effectiveSelection={effectiveSelection}
               repos={repos}
+              folderNameByScopeKey={folderNameByScopeKey}
             />
             <ChevronsUpDown className="size-3.5 opacity-50" />
           </Button>
@@ -149,6 +159,22 @@ export function QuickCommandsScopeFilter({
                   </CommandItem>
                 )
               })}
+              {[...folderNameByScopeKey].map(([key, name]) => (
+                <CommandItem
+                  key={key}
+                  value={key}
+                  onSelect={() => toggleScope(key)}
+                  className="items-center gap-2 px-3 py-1.5 text-xs"
+                >
+                  <Check
+                    className={cn(
+                      'size-3 text-muted-foreground',
+                      effectiveSelection.has(key) ? 'opacity-70' : 'opacity-0'
+                    )}
+                  />
+                  <span className="truncate">{name}</span>
+                </CommandItem>
+              ))}
             </CommandList>
           </Command>
         </PopoverContent>
