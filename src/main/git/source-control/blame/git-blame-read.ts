@@ -24,6 +24,7 @@ import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
+import { resolveGitConfigPath } from '../input-stamps/stamped-git-config-parser'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
@@ -54,17 +55,23 @@ async function readMailmapIdentity(
   config: StampedGitConfig | null
 ): Promise<string | null> {
   const paths = [join(repoRoot, '.mailmap')]
-  if (config?.values.get('mailmap.file')) {
-    // Git expands path modifiers such as :(optional) before opening the file.
+  const file = config?.values.get('mailmap.file')
+  if (file && /^(?:[:%]\(|~(?!\/))/.test(file)) {
+    // Only Git can expand :(optional), %(prefix) and ~user.
     try {
       const { stdout } = await gitExecFileAsync(
         ['config', '--null', '--path', '--get', 'mailmap.file'],
         gitReadOptionsForWorktree(repoRoot, options)
       )
       paths.push(resolve(repoRoot, stdout.replace(/\0$/, '')))
-    } catch {
-      return null
+    } catch (error) {
+      // Git ignores an optional file that does not exist.
+      if (!exitedWithCode1(error)) {
+        return null
+      }
     }
+  } else if (file) {
+    paths.push(resolveGitConfigPath(file, repoRoot))
   }
   // A blob can be a moving ref or an index entry relative to blame's cwd (e.g. :./authors).
   const blob = config?.values.get('mailmap.blob')
