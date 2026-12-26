@@ -23,17 +23,23 @@ const REUSED_READS = new Set([
 ])
 const IDLE_SOCKET_MS = 30_000
 const MAX_IDLE_SOCKETS_PER_HOST = 3
+// A network change can kill a socket without closing it, so a quiet one is asked for a sign of life.
+const QUIET_READ_MS = 1_500
+const SIGN_OF_LIFE_MS = 2_500
 
 type ReadSocket = {
   pairingKey: string
   closer: AbortController
   open: boolean
+  era: number
   handle?: RemoteRuntimeTransportSubscription
   idleSince: number
   idleTimer?: ReturnType<typeof setTimeout>
 }
 
 const idleSockets = new Map<string, Set<ReadSocket>>()
+// Moves on with every close, so a socket still reading at that moment isn't kept afterwards.
+let era = 0
 
 function takeFromIdle(environmentId: string, socket: ReadSocket): void {
   clearTimeout(socket.idleTimer)
@@ -50,7 +56,7 @@ function closeIdle(environmentId: string, socket: ReadSocket): void {
 
 function keepIdle(environmentId: string, socket: ReadSocket): void {
   const idle = idleSockets.get(environmentId) ?? new Set()
-  if (!socket.open || idle.size >= MAX_IDLE_SOCKETS_PER_HOST) {
+  if (!socket.open || socket.era !== era || idle.size >= MAX_IDLE_SOCKETS_PER_HOST) {
     socket.closer.abort()
     return
   }
@@ -80,7 +86,15 @@ function reuseIdle(
   return null
 }
 
+export function closeAllIdleReadSockets(): void {
+  for (const environmentId of idleSockets.keys()) {
+    closeIdleReadSockets(environmentId)
+  }
+  era++
+}
+
 export function closeIdleReadSockets(environmentId: string): void {
+  era++
   for (const socket of idleSockets.get(environmentId) ?? []) {
     closeIdle(environmentId, socket)
   }
@@ -116,23 +130,28 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
   }
   throwIfSignalAborted(options.signal)
   const pairingKey = runtimeEnvironmentConnectionPairingKey(connection)
+  const sockets = new Set<ReadSocket>()
   let ended = false
-  let current: ReadSocket | null = null
+  let quietTimer: ReturnType<typeof setTimeout> | undefined
+  let redialed: Promise<unknown> | undefined
 
   const end = (): boolean => {
     const first = !ended
     ended = true
+    clearTimeout(quietTimer)
     options.signal?.removeEventListener('abort', close)
     return first
   }
   // After the answer the socket is no longer this read's to close.
   const close = (): void => {
     if (end()) {
-      current?.closer.abort(options.signal?.reason)
+      sockets.forEach((socket) => socket.closer.abort(options.signal?.reason))
     }
   }
   const answer = (socket: ReadSocket, response: RuntimeRpcResponse<TResult>): void => {
     if (end()) {
+      sockets.delete(socket)
+      sockets.forEach((other) => other.closer.abort())
       keepIdle(environmentId, socket)
       callbacks.onResponse(response)
     }
@@ -142,9 +161,10 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
       pairingKey,
       closer: new AbortController(),
       open: true,
+      era,
       idleSince: 0
     }
-    current = socket
+    sockets.add(socket)
     const lost = (): void => {
       socket.open = false
       takeFromIdle(environmentId, socket)
@@ -185,22 +205,31 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
       throw error
     }
   }
-  current = reused
+  sockets.add(reused)
+  const redial = (): Promise<unknown> => (redialed ??= ended ? Promise.resolve() : dial())
+  const failed = (error: Error & { code: string }): void => {
+    if (!ended) {
+      callbacks.onError(error)
+    }
+    if (end()) {
+      callbacks.onClose?.()
+    }
+  }
   // Without a deadline of its own: `timeoutMs` bounds opening a read, and its caller bounds the answer.
   void reused.handle.sendRequest!(method, params, MAX_TIMER_DELAY_MS, options.idlePassive)
     .then((response) => answer(reused, response as RuntimeRpcResponse<TResult>))
-    .catch(async () => {
-      if (!ended) {
-        await dial()
-      }
-    })
-    .catch((error) => {
-      if (!ended) {
-        callbacks.onError(error)
-      }
-      if (end()) {
-        callbacks.onClose?.()
-      }
-    })
+    .catch(() => redial().then(undefined, failed))
+  quietTimer = setTimeout(() => {
+    quietTimer = setTimeout(() => {
+      closeIdleReadSockets(environmentId)
+      // The quiet socket stays in the race: it may only be busy with a large answer.
+      redial().catch(() => {})
+    }, SIGN_OF_LIFE_MS)
+    // Its own timeout would close the socket.
+    reused.handle.sendRequest!('status.get', undefined, MAX_TIMER_DELAY_MS, true).then(
+      () => clearTimeout(quietTimer),
+      () => {}
+    )
+  }, QUIET_READ_MS)
   return { ...reused.handle, close }
 }
