@@ -35,7 +35,7 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 
 export type SessionTabsFrameCacheInputs = {
   readonly readHostMobileTerminalTheme: () => unknown
@@ -49,7 +49,7 @@ export type SessionTabsFrameCacheInputs = {
 }
 
 export type RuntimeSessionTabsFrameCollectorHost = {
-  readonly runtime: OrcaRuntimeWithRuntimeId
+  readonly runtime: OrcaRuntimeService
   readonly readGraphStatus: () => string
   readonly readAuthoritativeWindowId: () => number | null
   readonly readRendererGeneration: () => string | null

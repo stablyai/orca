@@ -3,7 +3,7 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { isMissingDuplicateOfFlag, setClosedIssueReason } from '../issues/issue-update'
+import { closeGitHubIssue } from '../issues/issue-update'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
@@ -122,37 +122,19 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
   if (guard.blocked) {
     return { ok: false, error: rateLimitedError(guard) }
   }
-  const stateArgs =
-    state === 'closed'
-      ? ['issue', 'close', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-      : ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-  if (state === 'closed') {
-    if (stateReason === 'completed') {
-      stateArgs.push('--reason', 'completed')
-    } else if (stateReason === 'not_planned') {
-      stateArgs.push('--reason', 'not planned')
-    } else if (stateReason === 'duplicate') {
-      stateArgs.push('--duplicate-of', String(duplicateOf))
-    }
+  const ghOptions: Parameters<typeof ghExecFileAsync>[1] = {
+    encoding: 'utf-8',
+    ...projectGhExecOptions(args.host)
   }
   await acquire()
   noteRepositoryRateLimitSpend(args, 'graphql')
   try {
-    await ghExecFileAsync(stateArgs, {
-      encoding: 'utf-8',
-      ...projectGhExecOptions(args.host)
-    }).catch((error: unknown) => {
-      if (stateReason !== 'duplicate' || !isMissingDuplicateOfFlag(error)) {
-        throw error
-      }
-      return setClosedIssueReason(
-        args,
-        args.number,
-        stateReason,
-        duplicateOf,
-        projectGhExecOptions(args.host)
-      )
-    })
+    await (state === 'closed'
+      ? closeGitHubIssue(args, args.number, stateReason, duplicateOf, ghOptions)
+      : ghExecFileAsync(
+          ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`],
+          ghOptions
+        ))
     return { ok: true }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)
