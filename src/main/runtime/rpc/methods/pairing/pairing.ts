@@ -172,7 +172,7 @@ export const PAIRING_METHODS = [
     name: DECLARE_MOBILE_DEVICE_METHOD,
     permission: 'device-self',
     share: 'not-shared',
-    callers: { phone: 'paired-desktop' },
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: MobileDeviceIdentitySchema,
     handler: (params, ctx) => {
       ctx.deviceSelf?.declareMobileIdentity(params)
