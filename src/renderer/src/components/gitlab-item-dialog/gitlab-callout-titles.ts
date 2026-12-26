@@ -1,37 +1,36 @@
 import type { Blockquote, Nodes, PhrasingContent, Root } from 'mdast'
-import {
-  HTML_COMMENTS_ONLY,
-  readGitHubCalloutKind
-} from '../../../../shared/github/markdown/github-callouts'
-import { stripHtmlComments } from '../../../../shared/text/html-comments'
+import type { VFile } from 'vfile'
+import { HTML_COMMENTS_ONLY, readGitHubCalloutKind } from '#shared/github/markdown/github-callouts'
+import { stripHtmlComments } from '#shared/text/html-comments'
 
 const MARKER = /^\[!([a-z]+)\]/i
 
-function phrasingText(node: PhrasingContent): string {
-  if (node.type === 'html') {
-    return stripHtmlComments(node.value)
-  }
-  if (node.type === 'image') {
-    return `![${node.alt ?? ''}](${node.url})`
-  }
-  if (node.type === 'link') {
-    return `[${node.children.map(phrasingText).join('')}](${node.url})`
+// GitLab shows a title's Markdown unprocessed, so links, images and references keep their source.
+const SHOWN_AS_SOURCE: ReadonlySet<string> = new Set([
+  'link',
+  'linkReference',
+  'image',
+  'imageReference',
+  'footnoteReference',
+  'html'
+])
+
+function titleText(node: PhrasingContent, source: string): string {
+  if (node.position && SHOWN_AS_SOURCE.has(node.type)) {
+    return stripHtmlComments(source.slice(node.position.start.offset, node.position.end.offset))
   }
   if ('value' in node) {
     return node.value
   }
-  return 'children' in node ? node.children.map(phrasingText).join('') : ''
+  return 'children' in node ? node.children.map((child) => titleText(child, source)).join('') : ''
 }
 
-function containsBreak(node: PhrasingContent): boolean {
-  if (node.type === 'break') {
-    return true
-  }
-  return 'children' in node && node.children.some(containsBreak)
+function spansLines({ position }: PhrasingContent): boolean {
+  return position !== undefined && position.end.line > position.start.line
 }
 
 // GitLab reads the rest of the marker line (which ends at a break node here) as the alert's title.
-function takeGitLabCalloutTitle(quote: Blockquote): void {
+function takeGitLabCalloutTitle(quote: Blockquote, source: string): void {
   const markerIndex = quote.children.findIndex(
     (child) => child.type !== 'html' || !HTML_COMMENTS_ONLY.test(child.value)
   )
@@ -45,11 +44,15 @@ function takeGitLabCalloutTitle(quote: Blockquote): void {
   }
   const lineEnd = children.findIndex((child) => child.type === 'break')
   const line = lineEnd === -1 ? children : children.slice(0, lineEnd)
-  // A break inside an inline node would move the rest of that node (e.g. a link) into the title.
-  if (line.some((child) => child.type !== 'break' && containsBreak(child))) {
+  // An inline node that crosses lines would move the rest of itself (e.g. a link) into the title.
+  if (line.some(spansLines)) {
     return
   }
-  const title = line.map(phrasingText).join('').slice(match[0].length).trim()
+  const title = line
+    .map((child) => titleText(child, source))
+    .join('')
+    .slice(match[0].length)
+    .trim()
   if (!title) {
     return
   }
@@ -63,19 +66,19 @@ function takeGitLabCalloutTitle(quote: Blockquote): void {
   }
 }
 
-function visit(node: Nodes): void {
+function visit(node: Nodes, source: string): void {
   if (node.type === 'blockquote') {
     if (!node.data?.hProperties?.dataCallout) {
-      takeGitLabCalloutTitle(node)
+      takeGitLabCalloutTitle(node, source)
     }
     return
   }
   if (node.type !== 'list' && 'children' in node) {
-    node.children.forEach(visit)
+    node.children.forEach((child) => visit(child, source))
   }
 }
 
 /** Shows GitLab's titled alerts, which the shared GitHub rule leaves as quotes. */
-export function remarkGitLabCalloutTitles(): (tree: Root) => void {
-  return visit
+export function remarkGitLabCalloutTitles(): (tree: Root, file: VFile) => void {
+  return (tree, file) => visit(tree, String(file))
 }
