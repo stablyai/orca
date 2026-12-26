@@ -241,7 +241,16 @@ export function useGlobalKeybindings(args: {
           floatingWorkspaceShortcutsActive
         )
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
-        matchShortcut(actionId) && !targetYields(actionId)
+        matchShortcut(actionId) &&
+        !targetYields(actionId) &&
+        // Monaco's EditContext div lacks the textarea guard for the shared macOS shortcut.
+        !(
+          actionId === 'sidebar.sourceControl.toggle' &&
+          shortcutPlatform === 'darwin' &&
+          input.target instanceof Element &&
+          input.target.matches('[data-editor-monaco-surface] .native-edit-context') &&
+          matchShortcut('editor.findPrevious')
+        )
 
       // Reviewed plugin chords beat built-in defaults; in a terminal they follow the terminal shortcut policy like built-ins.
       if (!targetYields()) {

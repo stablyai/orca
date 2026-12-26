@@ -238,8 +238,9 @@ export function findKeybindingConflictsForDefinitions(
       actionIds: Array.from(actionIds).filter((id) => {
         const definition = byId.get(id)
         return (
-          !definition?.implicitDefaultYields ||
-          // Why: an override can carry the action's own default, which still shares that chord on purpose.
+          !definition ||
+          (!definition.implicitDefaultYields && definition.id !== 'editor.findPrevious') ||
+          // An edit can retain a shared default such as Shift+Cmd+G for Find Previous and Source Control.
           !getDefaultBindings(definition, platform).some((ownDefault) =>
             bindingsOverlap(definition, binding, definition, ownDefault, platform)
           ) ||

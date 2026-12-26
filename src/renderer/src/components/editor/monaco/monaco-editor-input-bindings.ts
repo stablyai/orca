@@ -1,5 +1,15 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
+import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import type { editor } from 'monaco-editor'
+import { StandaloneServices } from 'monaco-editor/esm/vs/editor/standalone/browser/standaloneServices.js'
+import { IKeybindingService } from 'monaco-editor/esm/vs/platform/keybinding/common/keybinding.js'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import { isFunctionKeyToken } from '#shared/keybindings/parser'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '#shared/keybindings/text-input-shortcut-policy'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -29,6 +39,7 @@ import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 type MonacoEditorInputBindingsParams = {
   editorInstance: editor.IStandaloneCodeEditor
   worktreeId: string | undefined
+  autoFocusOwnerRef?: RefObject<boolean>
   passiveMirror?: boolean
   editorContainerRef: MutableRefObject<HTMLDivElement | null>
   propsRef: MonacoEditorPropsRef
@@ -39,6 +50,105 @@ type MonacoEditorInputBindingsParams = {
   setSelectionAnnotationTarget: Dispatch<
     SetStateAction<MonacoMarkdownSelectionAnnotationTarget | null>
   >
+}
+
+const EDITOR_COMMANDS = KEYBINDING_DEFINITIONS.flatMap(({ id, fileEditorCommand }) =>
+  fileEditorCommand ? [[id, fileEditorCommand] as const] : []
+)
+
+function installEditorCommandShortcuts(
+  editorInstance: editor.IStandaloneCodeEditor,
+  owner: RefObject<boolean>
+) {
+  // Ask Monaco which command would run here: F12 also navigates peek results and completes chords.
+  const resolver = StandaloneServices.get(IKeybindingService)
+  const onBodyKeyDown = editorInstance.onKeyDown((key) => {
+    const event = key.browserEvent
+    if (
+      event.keyCode === 229 ||
+      (!event.ctrlKey && !event.metaKey && !event.altKey && !isFunctionKeyToken(event.key)) ||
+      textInputOwnsComposition(event) ||
+      !owner.current ||
+      !editorInstance.hasTextFocus() ||
+      key.target !== key.target.ownerDocument.activeElement ||
+      !resolver?.softDispatch ||
+      resolver.inChordMode
+    ) {
+      return
+    }
+
+    const bindings = useAppStore.getState().keybindings
+    if (!EDITOR_COMMANDS.some(([id]) => bindings[id] !== undefined)) {
+      return
+    }
+    const platform = getShortcutPlatform()
+    const native = resolver.softDispatch(key, key.target).commandId
+    const displaced = EDITOR_COMMANDS.some(
+      ([id, command]) => bindings[id] !== undefined && command === native
+    )
+    // A window handler can prevent the default without stopping Monaco's bubbling listener.
+    if (event.defaultPrevented) {
+      if (displaced) {
+        key.stopPropagation()
+      }
+      return
+    }
+    const shortcut = EDITOR_COMMANDS.find(
+      ([id]) => bindings[id] !== undefined && keybindingMatchesAction(id, event, platform, bindings)
+    )
+    // Leave retained defaults (and their context-sensitive alternatives) to Monaco.
+    if (
+      shortcut &&
+      (shortcut[1] === native || keybindingMatchesAction(shortcut[0], event, platform))
+    ) {
+      return
+    }
+
+    const producesText = shortcutProducesText(event, platform)
+    if (!displaced && (!shortcut || producesText)) {
+      return
+    }
+    key.stopPropagation()
+    if (producesText) {
+      return
+    }
+    key.preventDefault()
+    if (shortcut && !event.repeat) {
+      editorInstance.trigger('keyboard', shortcut[1], undefined)
+    }
+  })
+
+  // Find and rename inputs bypass onKeyDown, but Monaco still handles Find on container bubble.
+  const container = editorInstance.getContainerDomNode()
+  const onWidgetKeyDown = (event: KeyboardEvent): void => {
+    if (
+      !event.defaultPrevented ||
+      !owner.current ||
+      editorInstance.hasTextFocus() ||
+      event.keyCode === 229 ||
+      textInputOwnsComposition(event) ||
+      resolver?.inChordMode
+    ) {
+      return
+    }
+    const bindings = useAppStore.getState().keybindings
+    const platform = getShortcutPlatform()
+    for (const id of ['editor.findNext', 'editor.findPrevious'] as const) {
+      if (
+        bindings[id] !== undefined &&
+        keybindingMatchesAction(id, event, platform) &&
+        !keybindingMatchesAction(id, event, platform, bindings)
+      ) {
+        event.stopPropagation()
+        return
+      }
+    }
+  }
+  container.addEventListener('keydown', onWidgetKeyDown, true)
+  return () => {
+    container.removeEventListener('keydown', onWidgetKeyDown, true)
+    onBodyKeyDown.dispose()
+  }
 }
 
 // Share teardown so editor disposal preserves shortcut and paste cleanup order.
@@ -67,6 +177,10 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     }
   })
   const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
+  const cleanupCommandShortcuts =
+    passiveMirror || !params.autoFocusOwnerRef
+      ? undefined
+      : installEditorCommandShortcuts(editorInstance, params.autoFocusOwnerRef)
   const cleanupHistoryBindings = passiveMirror
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
@@ -177,6 +291,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     disposeInputBindings: () => {
       cleanupSaveShortcut()
       cleanupFindShortcut()
+      cleanupCommandShortcuts?.()
       cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })

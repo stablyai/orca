@@ -12,6 +12,7 @@ import {
   omitRivalKeybindingOverrides,
   resolveKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
+import { fileEditorBindingError } from '#shared/keybindings/normalization'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
   KeybindingActionId,
@@ -242,6 +243,12 @@ export function writeKeybindingOverride(
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
       : normalizeWriteBindingValue(actionId, bindings)
+  if (normalizedBindings) {
+    const failure = fileEditorBindingError(actionId, normalizedBindings, platform)
+    if (failure) {
+      throw new Error(failure.error)
+    }
+  }
   const candidateOverrides = {
     ...fallbackOverrides,
     ...currentSnapshot.commonOverrides,

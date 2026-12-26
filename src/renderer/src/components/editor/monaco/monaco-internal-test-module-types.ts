@@ -33,10 +33,6 @@ declare module 'monaco-editor/esm/vs/editor/contrib/snippet/browser/snippetVaria
   }
 }
 
-declare module 'monaco-editor/esm/vs/editor/standalone/browser/standaloneServices.js' {
-  export const StandaloneServices: { get(serviceId: unknown): unknown }
-}
-
 declare module 'monaco-editor/esm/vs/platform/label/common/label.js' {
   export const ILabelService: unknown
 }

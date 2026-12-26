@@ -9,10 +9,13 @@ import type {
 import { getKeybindingPlatform, isDigitIndexActionId } from './definitions-support'
 import {
   canonicalizeDigitIndexBinding,
+  fileEditorBindingError,
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction
 } from './normalization'
 import { hasModifier } from './parser'
+import { getKeybindingDefinition } from './definitions'
+import { shortcutProducesText, textInputOwnsComposition } from './text-input-shortcut-policy'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
@@ -91,8 +94,26 @@ export function keybindingFromInputForAction(
     platform,
     normalizeOptionsForAction(actionId)
   )
-  if (!result.ok || !isDigitIndexActionId(actionId)) {
+  if (!result.ok) {
     return result
   }
-  return canonicalizeDigitIndexBinding(result.value)
+  if (isDigitIndexActionId(actionId)) {
+    return canonicalizeDigitIndexBinding(result.value)
+  }
+  const definition = getKeybindingDefinition(actionId)
+  if (!definition?.fileEditorCommand) {
+    return result
+  }
+  // Check the actual layout before the physical-key fallback loses the typed character.
+  if (
+    textInputOwnsComposition(input) ||
+    input.keyCode === 229 ||
+    input.nativeEvent?.isComposing ||
+    input.nativeEvent?.keyCode === 229 ||
+    (shortcutProducesText(input, platform) &&
+      !definition.defaultBindings[getKeybindingPlatform(platform)].includes(result.value))
+  ) {
+    return keybindingValidationFailure('reservedEditorShortcut')
+  }
+  return fileEditorBindingError(actionId, [result.value], platform) ?? result
 }
