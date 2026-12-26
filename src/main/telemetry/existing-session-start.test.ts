@@ -34,7 +34,7 @@ const record = agentSessionRecordFixture({
   }
 })
 beforeEach(() => {
-  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+  settings.claudeManagedAccounts = ['a', 'b', 'c'].map((id) => ({
     id,
     email: `${id}@example.test`,
     managedAuthPath: `/${id}`,
@@ -75,7 +75,7 @@ it('uses the child reply, fences old turns, and publishes only closed labels onc
     surface: 'chat',
     last_pick: 'person',
     wanted: 'own',
-    ran_on: 'other',
+    ran_on: 'current',
     first_turn: 'completed',
     reason: undefined
   }
@@ -90,8 +90,8 @@ it('uses the child reply, fences old turns, and publishes only closed labels onc
 })
 it('measures the new terminal hook, sampling selected starts but keeping mismatches', () => {
   settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'automatic' }
-  function run(actual: string) {
-    terminalStart('claude', '/a/projects/x/saved.jsonl', 'token')
+  function run(actual: string, owner = 'a') {
+    terminalStart('claude', `/${owner}/projects/x/saved.jsonl`, 'token')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only live hook identity and the first settled turn are read.
     const row = {
       launchToken: 'token',
@@ -109,9 +109,14 @@ it('measures the new terminal hook, sampling selected starts but keeping mismatc
     wanted: 'current',
     ran_on: 'own'
   })
-  vi.spyOn(Math, 'random').mockReturnValue(0.01)
-  run('b')
+  run('c')
   expect(capture.mock.calls[1]?.[1]).toMatchObject({ wanted: 'current', ran_on: 'other' })
+  vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  for (const owner of ['a', 'b', 'unknown']) {
+    run('b', owner)
+    expect(capture.mock.calls.at(-1)?.[1]).toMatchObject({ wanted: 'current', ran_on: 'current' })
+  }
+  expect(capture).toHaveBeenCalledTimes(5)
 })
 it('does not leak refusal details, inspect a single account or emit after opt out', () => {
   const failure = Object.assign(new Error('private'), { reason: 'removed' })
@@ -126,7 +131,7 @@ it('does not leak refusal details, inspect a single account or emit after opt ou
   startRefused(pending, failure)
   expect(chatStart(record)).toBeUndefined()
   vi.mocked(client.isTelemetryEnabled).mockReturnValue(true)
-  settings.claudeManagedAccounts?.pop()
+  settings.claudeManagedAccounts?.splice(1)
   expect(chatStart(record)).toBeUndefined()
   expect(capture.mock.calls).toHaveLength(1)
 })

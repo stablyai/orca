@@ -1,4 +1,3 @@
-import { codexRunningAccount } from '../../../telemetry/existing-session-start'
 import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured-connection-opener'
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
@@ -94,7 +93,6 @@ export async function openCodexStructuredSession(
     ? start.named.init
     : await wait(initializeCodexAppServerConnection(connection, null, { mcpApps: start.mcpApps }))
   current()
-  codexRunningAccount(sessionId, input.fence, connection)
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
   current()

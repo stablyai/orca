@@ -2,7 +2,6 @@ import { pending, type Observation } from './pending-session-starts'
 import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
 import { hostSelectionId } from '../providers/accounts/host-account-mutation-queue'
 import { normalizeHostAccountPick } from '../../shared/agent-accounts/managed-account-types'
-import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import {
@@ -77,18 +76,16 @@ function observe(
     const actual = observation.actual
     const ran_on = failure
       ? 'not_started'
-      : actual === undefined || owner === undefined
+      : actual === undefined
         ? 'unknown'
-        : actual === owner
-          ? 'own'
-          : 'other'
-    if (
-      wanted === 'current' &&
-      !failure &&
-      actual !== undefined &&
-      actual === selected &&
-      Math.random() >= 0.05
-    ) {
+        : actual === selected && wanted === 'current'
+          ? 'current'
+          : actual === owner
+            ? 'own'
+            : actual === selected
+              ? 'current'
+              : 'other'
+    if (wanted === 'current' && ran_on === 'current' && Math.random() >= 0.05) {
       return
     }
     if (isTelemetryEnabled()) {
@@ -242,16 +239,6 @@ function transcriptOwner(provider: string, path?: string): Owner {
     }
   }
   return undefined
-}
-
-export function codexRunningAccount(
-  id: string,
-  fence: number,
-  connection: Pick<CodexAppServerRpc, 'request'>
-) {
-  runningAccount(id, fence, () =>
-    connection.request('account/read', { refreshToken: false }, { timeoutMs: 3000 })
-  )
 }
 
 export function terminalStart(
