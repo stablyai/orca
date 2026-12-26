@@ -22,12 +22,11 @@ import {
   journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
-import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
+import { appendJournalDomainQueueSplitEvent } from './queued-messages/journal-domain-queue-split-event'
 import type { JournalDomainSubmissionTarget } from './submissions/journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './writing/journal-writer-command'
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
@@ -37,6 +36,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import { batchTargetFields } from './journal-sql-turn-pick'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -264,20 +264,7 @@ export function admitJournalQueueBatch(
       pauses,
       later.map(({ run }) => run.rows[0]!.card)
     )
-    if (changedIds.length > 0 || hold) {
-      const head = db
-        .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
-        .get(target.sessionId, target.epoch)
-      if (!head) {
-        throw new Error('queue batch targets a retired chat epoch')
-      }
-      const splitSeq = Number(head.last_sequence) + 1
-      if (hold) {
-        writeJournalDomainQueueReopenMark(db, target, splitSeq, hold.since ?? splitSeq, 'split')
-      }
-      const change = { items: [], submissions: [], cards: changedIds }
-      appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })
-    }
+    appendJournalDomainQueueSplitEvent(db, target, hold, changedIds, savedAt, fence)
   }
   const firstSingle = firstRun.rows.length === 1
   const body = firstSingle ? firstRun.cards[0]!.body : combinedQueueBody(firstRun.cards)
@@ -292,7 +279,7 @@ export function admitJournalQueueBatch(
       ? firstRun.cards[0]!.fingerprint
       : agentSessionSendBodyFingerprint(target.sessionId, body),
     ...(firstRun.options ? { options: firstRun.options } : {}),
-    ...(firstRun.targetSelection ? { targetSelection: firstRun.targetSelection } : {})
+    ...batchTargetFields(firstRun, operation.picksApply === true, work.record.provider)
   }
   return { input, rows: firstRun.rows }
 }

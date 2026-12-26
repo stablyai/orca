@@ -19,6 +19,7 @@ import {
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
+import { botFallbackFields, botOwnFallbackEntries } from '../bots/bot-fallback-agents'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -181,7 +182,7 @@ export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
-  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
+  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers' | 'lastFallback'> &
   Pick<
     Bot,
     | 'acceptedOffers'
@@ -246,6 +247,21 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  // An update with a list but no mode comes from a client before modes: a list is own, empty is off.
+  // A list of agent names alone (an older client) replaces the saved entries too.
+  const sent = updates.fallbackEntries ?? updates.fallbackAgents
+  // Rebuilt only when asked, so a rename keeps a model a newer Orca saved that this one can't read.
+  if (sent !== undefined || updates.fallbackMode !== undefined) {
+    const listMode = sent?.length ? 'own' : 'off'
+    const fallback = botFallbackFields(
+      updates.fallbackMode ?? (sent ? listMode : next.fallbackMode),
+      sent ?? botOwnFallbackEntries(bot)
+    )
+    delete next.fallbackMode
+    delete next.fallbackAgents
+    delete next.fallbackEntries
+    Object.assign(next, fallback)
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

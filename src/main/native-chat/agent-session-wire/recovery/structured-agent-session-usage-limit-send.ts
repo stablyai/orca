@@ -5,6 +5,14 @@ import {
 } from './structured-agent-session-usage-limit-account-cache'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import {
+  pruneUsageLimitRestarts,
+  reserveUsageLimitLaunch,
+  USAGE_LIMIT_CONTINUE_SENDS_PER_PASS,
+  type UsageLimitLaunchBudget,
+  type UsageLimitLaunchDeps,
+  type UsageLimitRestart
+} from './structured-agent-session-usage-limit-launch-budget'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   attemptIdentity,
@@ -21,17 +29,7 @@ import {
 import type { ResetContinueGate } from '../../../telemetry/native-chat-reset-continue-telemetry'
 type HeldReason = Exclude<ResetContinueGate, 'sent' | 'ended'>
 
-/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
-/** Restarts counted at once before the next stopped chat waits. Work Orca did not restart never
- *  counts: a host busier than this would hold a stopped chat for good. */
-const USAGE_LIMIT_CONTINUE_MAX_RESTARTS = 12
-/** One idle reading can fall between a turn's writes; a restart is done once it stays idle this long. */
-const USAGE_LIMIT_RESTART_IDLE_MS = 5000
-/** A restart waiting on a person or a background task never reads idle; it stops counting here. */
-const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
-
-export type UsageLimitRestart = { at: number; idleSince?: number }
+export type { UsageLimitRestart } from './structured-agent-session-usage-limit-launch-budget'
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -247,57 +245,37 @@ export async function sendDueUsageLimitContinues<
   T extends { id: string; at: number; cut: { resetsAt: number } }
 >(args: {
   due: T[]
-  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'distroAsleep' | 'now'>
+  deps: UsageLimitLaunchDeps & Pick<UsageLimitContinueDeps, 'distroAsleep'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
   onDeferred?: (entry: T, reason: 'queue_or_busy') => void
+  budget?: UsageLimitLaunchBudget
 }): Promise<void> {
   const { due, deps, restarts, send, onDeferred } = args
+  const budget = args.budget ?? { sent: 0 }
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  const now = deps.now()
-  for (const [id, restart] of restarts) {
-    const idleSince = deps.agentBusy?.(id) ? undefined : (restart.idleSince ?? now)
-    if (
-      now - restart.at >= USAGE_LIMIT_RESTART_HOLD_MS ||
-      (idleSince !== undefined && now - idleSince >= USAGE_LIMIT_RESTART_IDLE_MS)
-    ) {
-      restarts.delete(id)
-    } else {
-      restart.idleSince = idleSince
-    }
-  }
-  let sent = 0
+  pruneUsageLimitRestarts(deps, restarts, deps.now())
   for (const next of due) {
-    if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+    if (
+      budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS ||
+      // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
+      (await deps.distroAsleep?.(next.id))
+    ) {
       onDeferred?.(next, 'queue_or_busy')
       continue
     }
-    // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
-    if (await deps.distroAsleep?.(next.id)) {
+    // A send that did not act gives back its send and the restart slot it took.
+    const release = reserveUsageLimitLaunch(deps, restarts, budget, next.id)
+    if (!release) {
       onDeferred?.(next, 'queue_or_busy')
       continue
-    }
-    let reservedRestart = false
-    if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
-      if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
-        onDeferred?.(next, 'queue_or_busy')
-        continue
-      }
-      // Taken before the send: acceptance can precede delivery.
-      restarts.set(next.id, { at: now })
-      reservedRestart = true
     }
     try {
-      const acted = (await send(next.id, next.cut, next)) !== false
-      if (acted) {
-        sent += 1
-      } else if (reservedRestart) {
-        restarts.delete(next.id)
+      if ((await send(next.id, next.cut, next)) === false) {
+        release()
       }
     } catch (error) {
-      if (reservedRestart) {
-        restarts.delete(next.id)
-      }
+      release()
       throw error
     }
   }

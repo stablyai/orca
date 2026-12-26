@@ -34,7 +34,8 @@ export type ProviderSwitchedHook = ((
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  source?: ProviderSwitchSource
+  source?: ProviderSwitchSource,
+  clientMessageId?: string
 ) => Promise<void> | void) & { isOwnerHomeSwitch?: bo.BotOwnerHomeSwitchCheck<AgentSessionRecord> }
 
 export type ProviderSwitchHostContext = Pick<
@@ -269,7 +270,7 @@ async function commitProviderSwitchRecord(
           : undefined
       typedBy = target.typedBy ?? (sub?.kind === 'message' ? sub.typedBy : undefined)
       isConnector = sub?.kind === 'message' && sub.origin === 'connector'
-      await onSw(updated, record.provider, typedBy, target.source)
+      await onSw(updated, record.provider, typedBy, target.source, target.clientMessageId)
     } catch (error: unknown) {
       homeSyncFailed = true
       console.warn('[agent-session] onProviderSwitched failed:', error)

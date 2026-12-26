@@ -169,6 +169,10 @@ const HOST_OWNED_SETTINGS = {
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),
+  // Unknown agent ids survive so a newer host's agents are not lost; readers normalize the list.
+  sharedFallbackAgents: hostSetting(() => z.array(z.string()), []),
+  // The same list with models and efforts; the host derives sharedFallbackAgents from it.
+  sharedFallbackEntries: hostSetting(() => z.array(z.unknown()), []),
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
@@ -247,18 +251,7 @@ export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHost
     hostSettingWrites: HostWriteKey[]
   }
 
-/** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
-export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
-  // Sharing shell history can expose commands from other workspaces.
-  'terminalScopeHistoryByWorktree',
-  'codexTerminalServerIsolation',
-  'artifactSharingEnabled',
-  'agentSkillSharingEnabled',
-  'nestedWorkerMaxDepth',
-  'orchestrationWorkerAutoReleaseEnabled',
-  // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
-]
+export { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from './paired-desktop-only-host-settings'
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */

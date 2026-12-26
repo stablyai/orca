@@ -3,6 +3,7 @@ import { ResetParams } from '../../../../../../shared/rpc-contract/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { listLiveRemoteRunLinkEnvironments } from '../../../../orchestration/db/remote-owned/remote-run-links'
+import { releaseWorkerAgentFallbackMail } from '../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 
 export const ORCHESTRATION_RESET_METHODS = [
   defineOrchestrationMethod({
@@ -19,6 +20,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       const resetting = <T>(result: T): T => {
         runtime.withdrawStaleChatMail()
         runtime.releaseUsageLimitStalls()
+        releaseWorkerAgentFallbackMail(runtime)
         return result
       }
       // Workers' records go with their Dispatches: a kept-open worker chat is then read by its stamp.

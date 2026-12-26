@@ -45,7 +45,10 @@ const before = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  // Unset until written; the host reads them as empty.
+  sharedFallbackAgents: undefined,
+  sharedFallbackEntries: undefined
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -54,7 +57,9 @@ const after = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  sharedFallbackAgents: ['claude'],
+  sharedFallbackEntries: [{ agent: 'claude', model: 'opus' }]
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]

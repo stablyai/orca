@@ -28,6 +28,8 @@ export type StructuredSessionMailHost = {
     | 'deliverRestoredForHandle'
   >
   getModelWait(): Pick<ChatWorkerModelWait, 'observe' | 'end'>
+  /** Lets a bot chat's hung-turn watch see the edge. */
+  botStatusChanged(sessionId: string, status: 'working' | 'attention' | 'idle' | null): void
   getTurnStopReportDeps(): WorkerTurnStopReportDeps
   getExistingDb(): OrchestrationDb | null
   deliverMailbox(mailbox: string): void
@@ -54,6 +56,7 @@ export class StructuredSessionMail {
     }
     try {
       this.host.getModelWait().observe(summary.sessionId, summary.status)
+      this.host.botStatusChanged(summary.sessionId, summary.status)
     } catch (error) {
       console.warn('[orchestration] chat model-wait watch failed', summary.sessionId, error)
     }

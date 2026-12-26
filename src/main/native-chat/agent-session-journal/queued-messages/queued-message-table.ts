@@ -59,6 +59,8 @@ export type QueuedMessageRow = {
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Its target only pinned the agent the chat ran when it was queued, so it is no person's pick. */
+  defaultTarget?: true
   steerIntoTurnItemId?: string
   /** The sender chose no settings: only while joining a running turn does it take that turn's. */
   steerWithRunningTurnOptions?: true

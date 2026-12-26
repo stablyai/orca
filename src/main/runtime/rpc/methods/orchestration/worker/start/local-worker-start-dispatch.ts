@@ -1,6 +1,14 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
+import {
+  normalizeWorkerFallbackEntries,
+  readWorkerFallbackEntries,
+  resolveWorkerFallbackAgents,
+  workerFallbackFields
+} from '#shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -9,6 +17,49 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+/** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
+ *  A launcher alias counts as the agent it starts, so it is never tried twice. */
+function fallbackStartOptions(
+  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'parts'>,
+  params: WorkerStartInput,
+  agent: string | undefined
+) {
+  const requested =
+    params.fallbackAgents === undefined
+      ? undefined
+      : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
+  const list = resolveWorkerFallbackAgents({
+    requested,
+    shared: requested === undefined ? runtime.parts.workers.getSharedFallbackAgents() : [],
+    movedByFallback: params.agentFallbackFrom !== undefined,
+    modelPinned: params.model !== undefined,
+    reusedTerminal: Boolean(params.terminal),
+    onServer: Boolean(params.on)
+  })
+  const entries = normalizeWorkerFallbackEntries(
+    { agent, model: params.model },
+    list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
+  )
+  return {
+    ...workerFallbackFields(entries),
+    ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
+  }
+}
+
+function resolvedAgent(
+  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>,
+  selector: string
+): string {
+  if (isTuiAgent(selector)) {
+    return selector
+  }
+  try {
+    return runtime.resolveOrchestrationAgentLauncher?.(selector) ?? selector
+  } catch {
+    return selector
+  }
+}
 
 export function createLocalWorkerStartDispatch(
   {
@@ -90,6 +141,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    ...fallbackStartOptions(runtime, params, agent),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
