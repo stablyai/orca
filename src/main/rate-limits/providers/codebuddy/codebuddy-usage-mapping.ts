@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { parseUsageNumber } from '../usage-number'
 
 /** Backend sends decimal strings ("779.21000055"); 4 decimals absorbs their float noise. */
@@ -23,20 +24,19 @@ export type CodebuddyEnvelope =
 
 /** Splits `{code, msg, data}`; `code !== 0` is a business rejection carrying the backend message. */
 export function parseCodebuddyEnvelope(payload: unknown): CodebuddyEnvelope {
-  if (typeof payload !== 'object' || payload === null) {
+  if (!isPlainRecord(payload)) {
     return { kind: 'unparseable' }
   }
-  const record = payload as Record<string, unknown>
-  const code = typeof record.code === 'number' ? record.code : 0
+  const code = typeof payload.code === 'number' ? payload.code : 0
   if (code !== 0) {
-    const raw = record.msg ?? record.message
+    const raw = payload.msg ?? payload.message
     const message =
       typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 200) : `code ${code}`
     return { kind: 'rejected', code, message }
   }
-  const data = record.data
-  return typeof data === 'object' && data !== null
-    ? { kind: 'ok', data: data as Record<string, unknown> }
+  const data = payload.data
+  return isPlainRecord(data)
+    ? { kind: 'ok', data }
     : {
         kind: 'rejected',
         code,
@@ -62,12 +62,12 @@ export function parseCodebuddyPersonalSummary(
   let used = 0
   const packages = Array.isArray(data.Packages) ? data.Packages : []
   for (const pkg of packages) {
-    if (typeof pkg !== 'object' || pkg === null) {
+    if (!isPlainRecord(pkg)) {
       continue
     }
-    total += amount((pkg as Record<string, unknown>).CycleTotalCapacity)
-    remaining += amount((pkg as Record<string, unknown>).CycleRemainCapacity)
-    used += amount((pkg as Record<string, unknown>).CycleUsedCapacity)
+    total += amount(pkg.CycleTotalCapacity)
+    remaining += amount(pkg.CycleRemainCapacity)
+    used += amount(pkg.CycleUsedCapacity)
   }
   // TotalCredits is the backend's own rollup and outranks the package sum when both exist.
   const reportedTotal = parseUsageNumber(data.TotalCredits)

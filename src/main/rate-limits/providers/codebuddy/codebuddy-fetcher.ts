@@ -61,7 +61,7 @@ async function postMeter(
   try {
     // Business rejections ride non-200 statuses (a personal account gets 400 + code 10001),
     // so the body must be readable either way; a body we cannot parse stays null.
-    const payload = (await res.json().catch(() => null)) as unknown
+    const payload: unknown = await res.json().catch(() => null)
     return { status: res.status, ok: res.ok, payload }
   } finally {
     void res.body?.cancel().catch(() => {})

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const AUTH_DIR_PARTS = ['CodeBuddyExtension', 'Data', 'Public', 'auth']
 export const CODEBUDDY_CREDENTIAL_FILENAME = 'Tencent-Cloud.coding-copilot.info'
@@ -78,21 +80,15 @@ export function parseCodebuddyCredentials(raw: string): CodebuddyCredentials | n
   } catch {
     return null
   }
-  if (typeof value !== 'object' || value === null) {
+  if (!isPlainRecord(value)) {
     return null
   }
-  const auth = (value as Record<string, unknown>).auth
-  const account = (value as Record<string, unknown>).account
-  if (
-    typeof auth !== 'object' ||
-    auth === null ||
-    typeof account !== 'object' ||
-    account === null
-  ) {
+  const { auth, account } = value
+  if (!isPlainRecord(auth) || !isPlainRecord(account)) {
     return null
   }
-  const accessToken = firstString(auth as Record<string, unknown>, 'accessToken')
-  const uid = firstString(account as Record<string, unknown>, 'uid')
+  const accessToken = firstString(auth, 'accessToken')
+  const uid = firstString(account, 'uid')
   if (!accessToken || !uid) {
     return null
   }
@@ -102,20 +98,10 @@ export function parseCodebuddyCredentials(raw: string): CodebuddyCredentials | n
   return {
     accessToken,
     uid,
-    domain: firstString(auth as Record<string, unknown>, 'domain'),
-    expiresAt: msTimestamp((auth as Record<string, unknown>).expiresAt),
-    refreshExpiresAt: msTimestamp((auth as Record<string, unknown>).refreshExpiresAt)
+    domain: firstString(auth, 'domain'),
+    expiresAt: msTimestamp(auth.expiresAt),
+    refreshExpiresAt: msTimestamp(auth.refreshExpiresAt)
   }
-}
-
-function readErrorMessage(err: unknown): string {
-  const message = (err as { message?: unknown } | null)?.message
-  return typeof message === 'string' ? message : 'Unable to read CodeBuddy credentials'
-}
-
-function isMissingPathError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 /** Content digest of the credential version a request actually used; the rejection lock binds to it. */
@@ -133,9 +119,9 @@ export async function readCodebuddyCredentials(
       'utf-8'
     )
   } catch (err) {
-    return isMissingPathError(err)
+    return isDefinitiveAbsence(err)
       ? { status: 'missing' }
-      : { status: 'error', error: readErrorMessage(err) }
+      : { status: 'error', error: 'Unable to read CodeBuddy credentials' }
   }
   const digest = digestCodebuddyCredential(raw)
   const credentials = parseCodebuddyCredentials(raw)
