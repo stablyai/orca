@@ -9,11 +9,28 @@ const OPEN_TAG = new RegExp(
   'y'
 )
 
-/** Where the last `-->` search landed: -2 before the first one, -1 once none is left. Keeps unclosed `<!--` runs O(n). */
-export type CommentCloseCursor = [number]
+const STAR_OR_BACKTICK = /[*`]/g
 
-/** Where the raw HTML tag or comment starting at `start` ends, or -1; the reader shows it as written. */
-export function rawHtmlEnd(text: string, start: number, cursor: CommentCloseCursor): number {
+/** Where the last `-->` and star-or-backtick searches landed (`text.length` once none is left), so `<!--` runs stay O(n). */
+export type RawHtmlCursor = [commentClose: number, starOrBacktick: number]
+
+/**
+ * Where the raw HTML tag or comment starting at `start` ends, or -1; the reader shows it as written.
+ * One holding `*` or a backtick gives -1: the writer's star and code-span checks do not see raw HTML.
+ */
+export function rawHtmlEnd(text: string, start: number, cursor: RawHtmlCursor): number {
+  const end = tagOrCommentEnd(text, start, cursor)
+  if (end === -1) {
+    return -1
+  }
+  if (cursor[1] < start) {
+    STAR_OR_BACKTICK.lastIndex = start
+    cursor[1] = STAR_OR_BACKTICK.exec(text)?.index ?? text.length
+  }
+  return cursor[1] < end ? -1 : end
+}
+
+function tagOrCommentEnd(text: string, start: number, cursor: RawHtmlCursor): number {
   if (text.startsWith('<!--', start)) {
     if (text.startsWith('>', start + 4)) {
       return start + 5
@@ -21,10 +38,11 @@ export function rawHtmlEnd(text: string, start: number, cursor: CommentCloseCurs
     if (text.startsWith('->', start + 4)) {
       return start + 6
     }
-    if (cursor[0] !== -1 && cursor[0] < start + 4) {
-      cursor[0] = text.indexOf('-->', start + 4)
+    if (cursor[0] < start + 4) {
+      const close = text.indexOf('-->', start + 4)
+      cursor[0] = close === -1 ? text.length : close
     }
-    return cursor[0] === -1 ? -1 : cursor[0] + 3
+    return cursor[0] === text.length ? -1 : cursor[0] + 3
   }
   OPEN_TAG.lastIndex = start
   return OPEN_TAG.test(text) ? OPEN_TAG.lastIndex : -1
