@@ -56,13 +56,28 @@ export async function isLinkedGitLabIssueInOriginProject(
     .find((project) => project !== null)
   // The saved link proves its host is GitLab, even when glab is missing or signed out.
   const hosts = linked ? [...knownHosts, linked.host.replace(/:\d+$/, '')] : knownHosts
-  const [upstream, origin] = await Promise.all(
-    ['upstream', 'origin'].map((remote) =>
-      getProjectRefForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
-    )
-  )
-  // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
-  return isSameProject(linked ?? upstream ?? origin, origin)
+  const remoteProject = (remote: string): Promise<ProjectRef | null> =>
+    getProjectRefForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
+  const origin = await remoteProject('origin')
+  if (!linked) {
+    // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+    return isSameProject((await remoteProject('upstream')) ?? origin, origin)
+  }
+  // An SSH remote names no web port, but two different web ports are two GitLab servers.
+  const webPorts = [linked.host, origin?.host ?? ''].map((host) => /:\d+$/.exec(host)?.[0])
+  if (
+    !origin ||
+    comparableHost(linked) !== comparableHost(origin) ||
+    (webPorts[0] && webPorts[1] && webPorts[0] !== webPorts[1])
+  ) {
+    return false
+  }
+  if (isSameProject(linked, origin)) {
+    return true
+  }
+  // Origin can hold a project's old name; GitLab answers with the current one.
+  const issue = await getIssue(repoPath, number, connectionId, localGitOptions, origin)
+  return isSameProject(linked, issueProject(issue?.url, number, connectionId, localGitOptions))
 }
 
 /** `undefined` when the linked issue belongs to a project that is not a remote of this checkout. */
