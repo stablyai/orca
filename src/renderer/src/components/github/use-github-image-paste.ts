@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useTranslate } from '@/i18n/use-translate'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import type { GitHubImageUploadAddress } from './github-image-upload'
 import { useGitHubImageEvents, useGitHubImageUploads } from './use-github-image-uploads'
 
@@ -111,7 +112,8 @@ export function useGitHubImagePaste(
     pending: uploads.pending,
     attachDrop: events.attachDrop,
     handlePaste: (_view: unknown, event: ClipboardEvent) => {
-      if (!events.paste(event)) {
+      // Spreadsheets put a picture of the copied cells beside them.
+      if (clipboardEventHasRealText(event) || !events.paste(event)) {
         return false
       }
       event.preventDefault()
