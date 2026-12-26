@@ -1,6 +1,6 @@
 import type { RpcContext } from '../../core'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -22,15 +22,24 @@ export function firedWaits(
   }
 }
 
-// Compute against the full host inventory, but only return rules in the CLI's visible rows.
+/** For the CLI only: apps re-read lists often and show no omissions there. */
 export async function triggerOmissions(
   context: RpcContext,
   rows: readonly Automation[],
   fired?: string[]
 ) {
-  if (!isAgentRpcCaller(context.caller)) {
-    return {}
-  }
+  return isAgentRpcCaller(context.caller) ? omissionsOf(context, rows, fired) : {}
+}
+
+/** For one opened automation, which a person's window also shows. */
+export async function shownTriggerOmissions(context: RpcContext, automation: Automation) {
+  return isAgentRpcCaller(context.caller) || isPersonRpcCaller(context)
+    ? omissionsOf(context, [automation])
+    : {}
+}
+
+// Compute against the full host inventory, but only return rules in the caller's visible rows.
+async function omissionsOf(context: RpcContext, rows: readonly Automation[], fired?: string[]) {
   const finished = new Set(fired ?? firedWaits(context.runtime, rows))
   const visible = rows.filter(
     (row) =>

@@ -25,7 +25,7 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { firedWaits, shownTriggerOmissions, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -109,7 +109,7 @@ export const AUTOMATION_METHODS = [
       return {
         automation,
         ...(owner ? { owner } : {}),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await shownTriggerOmissions(context, automation))
       }
     }
   }),

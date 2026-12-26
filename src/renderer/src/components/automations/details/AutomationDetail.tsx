@@ -1,5 +1,5 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
-import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -334,7 +334,7 @@ export function AutomationDetail({
         </p>
       </header>
 
-      {automation.bot ? <AutomationWontFireNote automation={automation} /> : null}
+      {automation.bot ? <AutomationBotNotes automation={automation} host={hostEntry} /> : null}
       {needsMigration ? (
         <DetailNotice>
           <span className="min-w-0">
