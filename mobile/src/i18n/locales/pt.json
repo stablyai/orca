@@ -1747,6 +1747,13 @@
       "meta_other": "As últimas {{count}} verificações falharam",
       "meta_many": "As últimas {{count}} verificações falharam"
     },
+    "keptAccount": {
+      "continueWith": "Continuar com {{account}}",
+      "removed": "Conta removida",
+      "sendWith": "Enviar com {{account}}",
+      "signInOnHost": "Entre em {{account}} em {{host}}.",
+      "signedOut": "{{account}} está desconectado."
+    },
     "sharedHeld": {
       "waiting": "Aguardando o computador de {{owner}}",
       "notSent": "Não enviada",
@@ -4522,6 +4529,7 @@
       "interactiveAgentNotSignedIn": "Entre na conta de {{agent}} executando `{{loginCommand}}` e usando `{{slashCommand}}` no computador que executa este chat.",
       "launchFolderMissing": "A pasta em que este chat foi executado não existe mais. Restaure-a para continuar este chat.",
       "launchPreparationFailed": "O Orca não conseguiu preparar a inicialização de {{agent}} no computador que executa este chat.",
+      "wslDriveWorkspaceOffline": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. No computador, remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "managedAccountEnvOverride": "Esta inicialização do Claude define suas próprias variáveis de login da Anthropic. Remova-as para usar uma conta gerenciada do Claude.",
       "managedAccountUnsupported": "Embora uma conta do Claude tenha sido adicionada no WSL, os chats do Claude precisam de uma conta do Claude no Windows.",
       "modelUnavailable": "{{agent}} não conseguiu usar {{detail}}. Selecione outro modelo e envie novamente.",
@@ -4624,6 +4632,7 @@
     },
     "header": {
       "backToWorktrees": "Voltar às worktrees",
+      "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
       "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",

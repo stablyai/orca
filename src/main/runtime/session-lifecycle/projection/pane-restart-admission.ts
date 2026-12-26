@@ -48,7 +48,7 @@ export class PaneRestartAdmission {
     }
     const recorded = this.host.terminals.paneOf(pty)
     const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId
-    const saved = this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const saved = this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     const taken =
       saved !== undefined &&
       recorded.tabId !== null &&
@@ -127,7 +127,7 @@ export class PaneRestartAdmission {
         return 'viewer_cannot_follow'
       }
       const ref = { worktreeId, tabId, leafId }
-      const local = this.host.getStore()?.getWorkspaceSession?.('local')
+      const local = this.host.getStore()?.getWorkspaceSession('local')
       const localBinding = local?.terminalLayoutsByTabId?.[tabId]?.ptyIdsByLeafId?.[leafId]
       return (localBinding && indexedPaneBinding(ref, local) !== pty.ptyId) ||
         indexedPaneBinding(ref, this.host.getWorkspaceSession(worktreeId), this.host.getStore()) !==

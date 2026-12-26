@@ -156,7 +156,7 @@ export type JournalWriterInputOperation =
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
-  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true; returnedAs?: string }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number; cause: JournalQueueReopenCause }
   | { kind: 'pending-unknown'; fence: number; reason?: string }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }

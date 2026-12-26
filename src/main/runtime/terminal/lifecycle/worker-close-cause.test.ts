@@ -87,7 +87,11 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     Object.assign(runtime.parts.catalog, {
       listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
     })
-    await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+    await runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
+      MAILBOX_REPO.id,
+      [WORKTREE_ID],
+      null
+    )
     for (const ptyId of pending) {
       if (outcome === 'new user close') {
         runtime.markPtyStopRequested(ptyId)

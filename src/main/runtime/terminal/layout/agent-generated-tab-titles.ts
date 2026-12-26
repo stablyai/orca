@@ -117,7 +117,7 @@ export class AgentGeneratedTabTitles {
     if (!hostId || parseExecutionHostId(hostId)?.kind === 'runtime') {
       return null
     }
-    const session = this.host.getStore()?.getWorkspaceSession?.(hostId)
+    const session = this.host.getStore()?.getWorkspaceSession(hostId)
     const tab = session?.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
     if (!tab) {
       return null

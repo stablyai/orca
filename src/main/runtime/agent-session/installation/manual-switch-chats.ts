@@ -22,7 +22,10 @@ const SEND_WAIT_MS = 30_000
 
 export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<string, string>) {
   const { runtime, host, provider, current, accountId, signal } = pick
-  if (!host || (provider === 'codex' && !runtime.getAutomaticSwitchRuntime().canNameCodex())) {
+  if (
+    !host ||
+    (provider === 'codex' && !runtime.parts.usageLimits.getAutomaticSwitchRuntime().canNameCodex())
+  ) {
     return
   }
   const { rows } = batch

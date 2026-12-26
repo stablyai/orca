@@ -1,8 +1,11 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useRemovalLostTextLines } from '@/components/sidebar/workspace-actions/deletion/use-removal-lost-texts'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   wslMoveAddOnHostConfirm,
@@ -51,6 +54,11 @@ export function WslMoveLeftOutProjectActions({
       ? (tabs[folderKey] ?? []).filter((tab) => tab.contentType === 'agent-session').length
       : 0
   )
+  const removed = useMemo<WorktreePurgeTarget[]>(
+    () => (folderKey ? [{ id: folderKey, hostId: LOCAL_EXECUTION_HOST_ID }] : []),
+    [folderKey]
+  )
+  const lostTextLines = useRemovalLostTextLines(removed)
   if (!step) {
     return null
   }
@@ -110,6 +118,11 @@ export function WslMoveLeftOutProjectActions({
               {openChats > 0 ? (
                 <p className="font-medium text-foreground">{wslMoveOpenChatsClose(openChats, t)}</p>
               ) : null}
+              {lostTextLines.map((line) => (
+                <p key={line} className="font-medium text-foreground">
+                  {line}
+                </p>
+              ))}
               <p>{wslMoveRemoveLeavesHistory(distro, t)}</p>
             </>
           )}

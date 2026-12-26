@@ -24,7 +24,7 @@ import {
   useBotItemWalk,
   type BotItemWalkList
 } from './use-bot-item-walk'
-import type { BotItemsClosedPage } from './use-bot-items-shown-list'
+import type { BotItemsClosedPage } from './list/use-bot-items-shown-list'
 
 const closed = (number: number): BotItem => makeTestBotItem(number, { status: 'done' })
 

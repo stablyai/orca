@@ -83,8 +83,6 @@ export const TERMINAL_QUERIES_API = [
   'refreshAuthoritativeTerminalInventory',
   'renameTerminal',
   'resolveActiveTerminal',
-  'resolveTerminalCwd',
-  'resolveTerminalFileUriHostname',
   'resolveTerminalPane',
   'setPaneTitle',
   'showTerminal',

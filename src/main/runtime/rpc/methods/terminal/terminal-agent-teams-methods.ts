@@ -63,7 +63,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         // Local CLI spawns `claude` directly in its own process.cwd(); non-local callers fail closed.
         const trustedCwd = caller?.kind === 'local-cli' ? cwd : undefined
         await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined, () =>
-          runtime.resolveTerminalResumeScopeByPtyId?.(ptyId, trustedCwd)
+          runtime.parts.resume.resolveTerminalResumeScopeByPtyId(ptyId, trustedCwd)
         )
       }
       return {
