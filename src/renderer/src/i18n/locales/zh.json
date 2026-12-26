@@ -3807,6 +3807,7 @@
         "ownerChanged": "无法确认哪个主机拥有此工作区，请在它重新连接后重试，",
         "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
         "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试",
+        "osDropOpenFailed": "无法打开 {{fileName}}。请确认文件仍然存在且其所在主机已连接，然后重新拖放",
         "nativeDropUnresolvedPathsDescription": "请先将文件保存到磁盘，再拖放已保存的文件",
         "nativeDropUnresolvedPaths": "Orca 无法读取所拖放文件的路径",
         "nativeDropTempCopyFailed_one": "Orca 无法复制 {{count}} 个拖放的文件",
@@ -16369,7 +16370,9 @@
               "03d238218c": "详情",
               "a9bf7c171a": "推送失败",
               "834cb3f23d": "使用 AI 修复",
-              "783a808870": "关闭"
+              "783a808870": "关闭",
+              "kindLint": "Lint",
+              "kindHook": "钩子"
             },
             "97e7124eac": "无法刷新源代码管理，请重试！",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -19489,7 +19492,11 @@
           "directoryAccessRequestOverflow": "{{folders}}，以及另外 {{count}} 个",
           "directoryAccessRequestMultiple": "此预览想要读取 {{folders}} 中的文件",
           "allowDirectories": "允许访问 {{count}} 个文件夹",
-          "editAddressControl": "编辑地址"
+          "editAddressControl": "编辑地址",
+          "networkBlockedHostsOverflow": "{{hosts}}，以及另外 {{count}} 个",
+          "networkBlockedNotice_one": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "networkBlockedNotice_other": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "openInSystemBrowser": "在系统浏览器中打开"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "默认不渲染大型差异",
