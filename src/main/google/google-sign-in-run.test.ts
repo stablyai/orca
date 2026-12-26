@@ -12,7 +12,7 @@ vi.mock('node:os', async (actual) => ({
 
 const { readGoogleAccount, saveGoogleAccount } = await import('./google-credential-store')
 const { runGoogleSignIn } = await import('./google-sign-in-run')
-const { googleAccountView } = await import('./google-connect')
+const { GoogleConnect, googleAccountView } = await import('./google-connect')
 const { googleAccountApp } = await import('../../shared/google/google-account-app')
 
 const CURRENT = {
@@ -125,4 +125,48 @@ describe('the Google app a sign-in goes through', () => {
     expect((await readGoogleAccount('other@gmail.com'))?.client).toEqual(OWN)
     expect((await readGoogleAccount('me@gmail.com'))?.client).toEqual(OWN)
   })
+})
+
+it('keeps the saved Google account when reconnect is cancelled during a service check', async () => {
+  const email = 'work@example.org'
+  await saveAccount(email)
+  const original = await readGoogleAccount(email)
+  const checking = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<Response>()
+  const connect = new GoogleConnect({
+    client: () => CURRENT,
+    http: async (input) => {
+      if (String(input) === 'https://oauth2.googleapis.com/token') {
+        return Response.json({
+          access_token: 'access',
+          expires_in: 3600,
+          refresh_token: 'refresh',
+          scope: 'openid email https://www.googleapis.com/auth/gmail.modify',
+          id_token: idToken(email)
+        })
+      }
+      checking.resolve()
+      return response.promise
+    }
+  })
+  const owner = 'desktop'
+  const { flowId, revision } = await connect.startSignIn(owner, {
+    loginHint: email,
+    currentApp: true,
+    services: ['gmail'],
+    callerLoopbackPort: 4567,
+    openBrowser: false
+  })
+  const { prompt } = await connect.waitSignIn(owner, flowId, revision)
+  if (!prompt) {
+    throw new Error('Expected a Google sign-in prompt')
+  }
+  const state = new URL(prompt.authorizeUrl).searchParams.get('state')
+  connect.finishSignIn(owner, flowId, `${prompt.redirectUri}?state=${state}&code=the-code`)
+  await checking.promise
+  const cancelled = connect.cancelSignIn(owner, flowId)
+  response.resolve(Response.json({}))
+  const result = await cancelled
+  expect(await readGoogleAccount(email)).toEqual(original)
+  expect(result.phase).toBe('cancelled')
 })

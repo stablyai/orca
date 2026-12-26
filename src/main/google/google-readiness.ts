@@ -119,14 +119,16 @@ async function probe(
   http: GoogleHttp,
   service: GoogleService,
   accessToken: string,
-  projectId?: string
+  projectId?: string,
+  signal?: AbortSignal
 ): Promise<GoogleServiceReadiness> {
   const { url, absentIsReady } = PROBES[service]
+  const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS)
   let response: Response
   try {
     response = await http(url, {
       headers: { authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
   } catch {
     return {
@@ -150,12 +152,13 @@ export async function checkGoogleServices(args: {
   grantedScopes: readonly string[]
   choices: readonly GoogleServiceChoice[]
   projectId?: string
+  signal?: AbortSignal
 }): Promise<GoogleServiceReadiness[]> {
   const granted = new Set(args.grantedScopes)
   return Promise.all(
     googleChoiceServices(args.choices).map((service) =>
       GOOGLE_SERVICE_INFO[service].scopes.every((scope) => granted.has(scope))
-        ? probe(args.http, service, args.accessToken, args.projectId)
+        ? probe(args.http, service, args.accessToken, args.projectId, args.signal)
         : Promise.resolve<GoogleServiceReadiness>({ service, state: 'needs-permission' })
     )
   )
