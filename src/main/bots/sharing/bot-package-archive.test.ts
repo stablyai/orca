@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
@@ -11,6 +12,8 @@ import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
+import { buildBotPackageContent } from './bot-package-content'
+import { archiveRawFiles } from './bot-package-content-files'
 import { readBotShareable } from './bot-share-sources'
 import { within } from './bot-share-own-path'
 
@@ -109,6 +112,7 @@ describe('bot package export and archive', () => {
           id: 'a2',
           name: 'Summarize release PRs',
           prompt: 'Summarize the PR.',
+          dtstart: Date.UTC(9999, 0, 1),
           on: [
             {
               id: 'r1',
@@ -224,6 +228,68 @@ describe('bot package export and archive', () => {
       connectors: ['github', 'slack'],
       setupNote: 'Connect GitHub on the repo you ship from.'
     })
+  })
+
+  it('tells both people which schedule parts stayed behind, never the check command', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const check = { command: 'node private-inbox-check.mjs', timeoutSeconds: 60 }
+    const event = { source: 'github', event: 'pr_merged' } as const
+    const shareable = await readBotShareable({
+      bot,
+      home,
+      automations: [
+        automation({ precheck: check }),
+        automation({ id: 'a2', name: 'Weekly tidy' }),
+        automation({ id: 'a3', name: 'Not picked', precheck: check }),
+        automation({
+          id: 'a4',
+          name: 'Merged PR notes',
+          precheck: check,
+          on: [
+            { id: 'r1', ...event, in: ['acme/web'] },
+            { id: 'r2', ...event, in: ['acme/api'] }
+          ]
+        }),
+        automation({
+          id: 'a5',
+          name: 'Events only',
+          dtstart: Date.UTC(9999, 0, 1),
+          on: [{ id: 'r3', ...event }]
+        })
+      ]
+    })
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const { candidateId, notIncluded } = await candidates.prepare({
+      bot,
+      shareable,
+      selection: { skills: [], schedules: ['a1', 'a2'] },
+      packageId: 'pkg-1'
+    })
+    const leftBehind = ['Check command in Weekday release check', 'Schedule in Merged PR notes']
+    expect(notIncluded).toEqual(leftBehind)
+
+    const archivePath = candidates.get(candidateId)?.archivePath ?? ''
+    expect(gunzipSync(await readFile(archivePath)).toString('utf8')).not.toContain(
+      'private-inbox-check'
+    )
+    const directory = join(root, 'read')
+    const read = await readBotPackageArchive({ archivePath, destinationDirectory: directory })
+    const received = buildBotPackageContent({
+      bot: read.bot,
+      files: await archiveRawFiles(directory, read.transport)
+    })
+    expect(received.notIncluded).toEqual(leftBehind)
+
+    // Nothing lost: the link's contents stay as an older Orca published them, so it reads Up to date.
+    const complete = await candidates.prepare({
+      bot,
+      shareable,
+      selection: { skills: [], schedules: ['a2'], eventSuggestions: ['a5'] },
+      packageId: 'pkg-1'
+    })
+    expect(complete.notIncluded).toEqual([])
+    expect(JSON.stringify(complete.bot)).not.toContain('NotShared')
   })
 
   it('blocks a candidate whose text holds a secret', async () => {

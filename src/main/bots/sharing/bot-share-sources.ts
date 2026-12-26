@@ -2,7 +2,10 @@
 // and the ones that never go out.
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
-import { isConnectorTrigger } from '../../../shared/automation-event-triggers'
+import {
+  hasAutomationSchedule,
+  isConnectorTrigger
+} from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -114,6 +117,7 @@ function readAutomations(
         prompt: automation.prompt,
         rrule: automation.rrule,
         ...(automation.timezoneExplicit ? { timezone: automation.timezone } : {}),
+        ...(automation.precheck ? { checkNotShared: true as const } : {}),
         results: results === 'thread' ? 'chat' : results
       })
       continue
@@ -132,6 +136,7 @@ function readAutomations(
         source: trigger.source,
         event: trigger.event,
         ...(textContains ? { textContains } : {}),
+        ...(hasAutomationSchedule(automation) ? { scheduleNotShared: true as const } : {}),
         results
       })
     }
