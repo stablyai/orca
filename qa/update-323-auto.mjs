@@ -59,6 +59,7 @@ async function firstAuto(t, offline) {
 const movedAlready = (s) => (s.worktrees ?? []).some((p) => norm(p) === HOST.distro)
 /** after the move: nothing announced, reloaded or moved again */
 async function quietStart(t, offline) {
+  log('OK on the message about the move ' + await press(`[...document.querySelectorAll('[data-sonner-toast] button')].find(b=>/^OK$/.test(b.innerText.trim())&&/Orca moved your/.test(b.closest('[data-sonner-toast]').innerText))`, 6)); await sleep(3000); log('record after OK ' + short(record(TAG), 3000))
   log('quit ' + String(await q.quitApp().catch(String)).slice(0, 60)); await sleep(3000); const before = short(record(TAG), 5000)
   await step(`second start, ${t}`, () => q.startApp(TAG, { ...AUTO, ORCA_QA_WSL_BRIDGE_OFFLINE: offline })); await sleep(20000)
   const seen = () => js(`return {born:performance.timeOrigin,shown:[...document.querySelectorAll('[role=dialog],[data-sonner-toast],[data-testid=wsl-bridge-move-prompt]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))}`)
