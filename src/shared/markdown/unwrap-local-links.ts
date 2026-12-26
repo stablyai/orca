@@ -10,7 +10,7 @@ const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
 const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
-const LOCAL_URI_LABEL_RE = /^(\s*)((?:file:\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>\uE000]+)/i
+const LOCAL_URI_LABEL_RE = /^(\s*)((?:file:|sandbox:(?:\/\/)?\/(?!\/))[^\s<>\uE000]+)/i
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {

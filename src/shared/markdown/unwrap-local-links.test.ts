@@ -146,6 +146,12 @@ describe('unwrapLocalLinks', () => {
     expect(result.endsWith(copy)).toBe(true)
   })
 
+  it('masks relative file URI labels but keeps the literal ID and adjacent code', () => {
+    expect(
+      unwrapLocalLinks('[file:private/r.pdf](001234) [File:dir%2Fx.pdf#L2 `ID`](42)', 'literal')
+    ).toBe('[r.pdf](001234) [x.pdf `ID`](42)')
+  })
+
   it('preserves ordinary File labels for web links and literal numbers', () => {
     const text = '[File: Report](https://example.com) [File: Invoice](001234)'
     expect(unwrapLocalLinks(text, 'literal')).toBe(text)
