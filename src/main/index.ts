@@ -14,6 +14,10 @@ import {
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
 import { openMainWindow } from './startup/main-window/lazy-open-main-window'
+import {
+  checkMacWindowReopen,
+  isWindowlessBundleRestarting
+} from './startup/quit/mac-window-reopen'
 import { mainProcessState as state } from './startup/main-process-state'
 import { mainWindow } from './window/app-window-registry'
 import { sendToMainWindow } from './window/app-window-routing'
@@ -115,6 +119,9 @@ function publishDeepLink(link: DeepLink): void {
 }
 
 function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpenOrigin): void {
+  if (isWindowlessBundleRestarting()) {
+    return
+  }
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     sendToMainWindow('ui:openPluginInstallLink', link)
@@ -125,6 +132,11 @@ function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpen
     return
   }
   if (takeOpenForDesktopApp(origin)) {
+    return
+  }
+  const plainReopen =
+    origin === 'activate' || (!origin && argv.length === 1 && argv[0] === process.execPath)
+  if (plainReopen && checkMacWindowReopen()) {
     return
   }
   state.desktopActivationGate?.requestActivation({
@@ -204,6 +216,9 @@ if (preflightReady) {
     )
   }
   app.on('open-url', (event, url) => {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
     if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
       return
     }
@@ -212,6 +227,9 @@ if (preflightReady) {
   })
   // macOS can deliver Open With before ready; claim only supported paths.
   app.on('open-file', (event, filePath) => {
+    if (isWindowlessBundleRestarting()) {
+      return
+    }
     if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
       return
     }
