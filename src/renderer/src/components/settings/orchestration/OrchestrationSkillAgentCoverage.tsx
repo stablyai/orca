@@ -7,7 +7,12 @@ import type {
   SkillDiscoverySource
 } from '../../../../../shared/skills/discovery/skills'
 
+import { Monitor, Server } from 'lucide-react'
+import { useSkillDiscoveryHostLabel } from '@/components/skills/catalog/use-skill-discovery-host-label'
+import { Badge } from '@/components/ui/badge'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ProjectAgentSkillRuntime } from '@/lib/skills/runtime/project-skill-runtime'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
@@ -111,6 +116,8 @@ function AgentCoverageChip({ status }: { status: AgentCoverageStatus }): React.J
 }
 
 export function OrchestrationSkillAgentCoverage(props: {
+  runtimeTarget: RuntimeClientTarget | null
+  agentRuntime?: ProjectAgentSkillRuntime
   plan?: BundledSkillPlan
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
@@ -121,6 +128,10 @@ export function OrchestrationSkillAgentCoverage(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { skills, sources, loading: skillsLoading, embedded = false, className } = props
+  const { runtimeTarget, agentRuntime } = props
+  const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
+  const hostName = agentRuntime?.runtime === 'wsl' ? agentRuntime.label : hostLabel
+  const HostIcon = runtimeTarget?.kind === 'environment' ? Server : Monitor
   const { detectedIds, isLoading: agentsLoading } = useDetectedAgents(
     props.plan ? undefined : { kind: 'local' }
   )
@@ -194,12 +205,22 @@ export function OrchestrationSkillAgentCoverage(props: {
       )}
     >
       <div className="space-y-1">
-        <h3 className="text-sm font-medium text-foreground">
-          {t(
-            'auto.components.settings.OrchestrationSkillAgentCoverage.6dec5ce2d2',
-            'Agent coverage'
-          )}
-        </h3>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-sm font-medium text-foreground">
+            {t(
+              'auto.components.settings.OrchestrationSkillAgentCoverage.6dec5ce2d2',
+              'Agent coverage'
+            )}
+          </h3>
+          {runtimeTarget && hostName?.trim() ? (
+            <Badge variant="hostContext" className="min-w-0 max-w-48 shrink">
+              <HostIcon aria-hidden="true" className="shrink-0" />
+              <span dir="auto" className="truncate" title={hostName}>
+                {hostName}
+              </span>
+            </Badge>
+          ) : null}
+        </div>
         <p className="text-xs leading-relaxed text-muted-foreground">{summary}</p>
       </div>
 
