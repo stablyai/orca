@@ -5151,6 +5151,9 @@
     "terminal": {
       "inputLabel": "终端输入"
     },
+    "terminalText": {
+      "unconfirmed": "未能确认发送。请先查看终端再重试。"
+    },
     "terminalSelection": {
       "selectAll": "全选"
     }

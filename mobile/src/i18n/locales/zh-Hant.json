@@ -5153,6 +5153,9 @@
     },
     "terminal": {
       "inputLabel": "終端機輸入"
+    },
+    "terminalText": {
+      "unconfirmed": "尚未確認送出。再次傳送前請先檢查終端機。"
     }
   },
   "settings": {

@@ -5017,6 +5017,9 @@
     "terminal": {
       "inputLabel": "Terminal girişi"
     },
+    "terminalText": {
+      "unconfirmed": "Doğrulanamadı. Tekrar göndermeden önce terminali kontrol edin."
+    },
     "terminalSelection": {
       "selectAll": "Tümünü seç"
     }

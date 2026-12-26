@@ -5201,6 +5201,9 @@
     "terminal": {
       "inputLabel": "ターミナル入力"
     },
+    "terminalText": {
+      "unconfirmed": "送信を確認できませんでした。再送信する前にターミナルを確認してください。"
+    },
     "terminalSelection": {
       "selectAll": "すべて選択"
     }

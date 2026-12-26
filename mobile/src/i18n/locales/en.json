@@ -4057,6 +4057,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalText": {
+      "unconfirmed": "Not confirmed. Check the terminal before sending again."
     }
   },
   "chat": {

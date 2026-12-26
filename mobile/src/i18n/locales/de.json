@@ -5208,6 +5208,9 @@
     "terminal": {
       "inputLabel": "Terminal-Eingabe"
     },
+    "terminalText": {
+      "unconfirmed": "Nicht bestätigt. Prüfe das Terminal vor dem erneuten Senden."
+    },
     "terminalSelection": {
       "selectAll": "Alles auswählen"
     }
