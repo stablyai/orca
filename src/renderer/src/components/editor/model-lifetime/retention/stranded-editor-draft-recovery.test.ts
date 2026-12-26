@@ -20,6 +20,7 @@ import {
   claimHostCatalogFence,
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
+import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
 import {
@@ -170,14 +171,24 @@ it('keeps the text of a project missing from the list at startup out of other pr
 
 it('keeps a text without a server until the paired servers listed their projects', async () => {
   connect()
+  const { runtimeEnvironments } = useAppStore.getState()
+  serverListArrives()
+  advanceRuntimeEnvironmentConnectionGeneration('server')
   useAppStore.setState({
     startupWorktreeRefreshCompleted: false,
     startupLocalProjectsRead: true,
+    runtimeEnvironments: [],
+    runtimeEnvironmentCatalogHydrated: false,
     strandedEditorDrafts: { 'moved::/moved': [draft('moved')] }
   })
   recoverStrandedEditorDrafts()
   await settle()
-  expect(recovered()).toEqual({})
+  expect(created).toEqual([])
+
+  // The list is from before the server connected again.
+  useAppStore.setState({ runtimeEnvironments, runtimeEnvironmentCatalogHydrated: true })
+  await settle()
+  expect(created).toEqual([])
 
   useAppStore.setState(({ repos, worktreesByRepo }) => ({
     repos: [...repos, repo('moved', SERVER)],
