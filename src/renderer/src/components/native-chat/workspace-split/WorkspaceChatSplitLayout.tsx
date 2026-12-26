@@ -25,7 +25,7 @@ import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import {
@@ -33,10 +33,7 @@ import {
   registerTabGroupBody
 } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -110,7 +107,19 @@ function WorkspaceChatSplitPane({
   const { setNodeRef, isOver, active } = useDroppable({ id: index + 1, disabled: !!split.expanded })
   const dropping = isOver && active?.id !== index + 1
   const host = parseExecutionHostId(entry.owner)
-  const workspace = useWorktreeById(entry.worktreeId, host?.id)
+  const workspace = useAppStoreFields(
+    [
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'folderWorkspaces',
+      'floatingWorkspacePath',
+      'repos',
+      'projectGroups',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId'
+    ],
+    (state) => selectKnownWorktreeById(state, entry.worktreeId, host?.id)
+  )
   const projectName = useAppStoreKey('repos', (repos) =>
     workspace
       ? getIndexedReposById(repos, workspace.repoId).find(

@@ -1,6 +1,4 @@
 // Per-device revocable tokens isolate compromises; persist with hardened metadata-style permissions.
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { mintTokenDevice } from './device-credential'
 import { planDeviceKeyFork } from './device-key-fork'
 import {
   isExchangeSignIn,
@@ -9,22 +7,21 @@ import {
   promoteExchangedTicket
 } from './pairing-ticket-exchange'
 import { planIdleEphemeralPrune } from './ephemeral-device-rows'
+import { DeviceRegistryOffers } from './device-registry-offers'
 import { DeviceRegistrySightings } from './device-registry-sightings'
+import { DeviceRegistryStore } from './device-registry-store'
+import { DeviceSessionTokens } from './device-session-tokens'
+import { DeviceSightingFlush } from './device-sighting-flush'
+import { matchesDeviceToken } from './device-token-hash'
+import { PairedDeviceNotices, type PairedDevicesChange } from './paired-device-notices'
+import { UnsavedDeviceChanges } from './unsaved-device-changes'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { DelegatedPhone } from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import {
   planDelegatedMobileDevices,
   type DelegatedMobileDeviceEntry
 } from './delegated-mobile-devices'
-import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
-import { validGrants } from './device-registry-row-validation'
-import {
-  reusablePairingOffer,
-  withoutExpiredUnboundOffers,
-  withoutStaleUnreusableUnboundOffers
-} from './pairing-offer-expiry'
 import { sameOrcaAccount } from './paired-device-typist'
 import {
   mobilePairingConnectionModeOf,
@@ -35,104 +32,78 @@ import {
   type DeviceEntry,
   type DeviceOrcaAccount,
   type DeviceKeyLookup,
-  type PendingOfferOptions,
-  type TokenDeviceEntry,
   withPushRegistration
 } from './device-entry'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
-export class DeviceRegistry extends DeviceRegistrySightings {
-  addDevice(
-    name: string,
-    scope: DeviceScope = 'mobile',
-    pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = [],
-    options: PendingOfferOptions = {}
-  ): TokenDeviceEntry {
-    return this.createAndPersistDevice(this.devices, name, scope, pairingReach, grants, options)
-  }
+type Store = DeviceRegistryStore
+type Offers = DeviceRegistryOffers
+type Sightings = DeviceRegistrySightings
 
-  private createAndPersistDevice(
-    existingDevices: DeviceEntry[],
-    name: string,
-    scope: DeviceScope,
-    pairingReach: RuntimePairingReach,
-    grants: readonly RuntimeDeviceGrant[],
-    options: PendingOfferOptions
-  ): TokenDeviceEntry {
-    const entry = mintTokenDevice(name, scope, pairingReach, grants, options)
-    const nextDevices = [...existingDevices, entry]
-    // Credentials become valid only after durable persistence.
-    this.devices = this.save(nextDevices)
-    this.sessionTokens.set(entry.deviceId, entry.token)
-    if (options.accountPhone) {
-      this.separateOfferIds.add(entry.deviceId)
-    }
-    return { ...(this.getDevice(entry.deviceId) ?? entry), token: entry.token }
-  }
+/** The devices paired with this host: who may sign in, what each may do, and what is known about it. */
+export class DeviceRegistry {
+  private readonly sessionTokens = new DeviceSessionTokens()
+  private readonly notices = new PairedDeviceNotices()
+  private readonly store: DeviceRegistryStore
+  private readonly flush: DeviceSightingFlush
+  private readonly sightings: DeviceRegistrySightings
+  private readonly offers: DeviceRegistryOffers
 
-  /** Coalesce re-advertisement onto one unused token so repeated QR requests cannot orphan credentials. */
-  getOrCreatePendingDevice(
-    name: string,
-    scope: DeviceScope = 'mobile',
-    pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = [],
-    options: PendingOfferOptions = {}
-  ): TokenDeviceEntry {
-    // Never show a QR for an offer an admin removed on disk.
-    this.adoptExternalEdits({ fresh: true })
-    // Relay-bound rows leave through the caller's discard, which queues the cloud revoke first.
-    const live = withoutExpiredUnboundOffers(this.devices, this.seenDeviceIds)
-    if (live !== this.devices) {
-      this.saveOrLog({}, 'prune expired pairing offers', this.devices, live)
-    }
-    // Reuse only identical grants so re-advertisement cannot expand permissions.
-    const existing = this.getPendingDevice(
-      scope,
-      options.offerTtlMs,
-      grants,
-      options.createdByDeviceId
+  constructor(userDataPath: string) {
+    const { sessionTokens, notices } = this
+    const unsaved = new UnsavedDeviceChanges()
+    this.store = new DeviceRegistryStore(userDataPath, sessionTokens, unsaved, notices)
+    this.flush = new DeviceSightingFlush(this.store, unsaved)
+    this.sightings = new DeviceRegistrySightings(
+      this.store,
+      sessionTokens,
+      unsaved,
+      this.flush,
+      notices
     )
-    if (existing) {
-      // Widen advertised reach, never narrow it and break an off-host link already handed out.
-      const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
-      // Removed on disk meanwhile: mint a fresh offer rather than hand out a revoked one.
-      const offered = widen ? this.setPairingReach(existing, 'network') : existing
-      return offered ?? this.addDevice(name, scope, pairingReach, grants, options)
-    }
-    const retained = withoutStaleUnreusableUnboundOffers(
-      this.devices,
-      scope,
-      this.seenDeviceIds,
-      validGrants(grants, scope) ?? [],
-      options.offerTtlMs,
-      options.createdByDeviceId,
-      (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
-    )
-    return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
+    this.offers = new DeviceRegistryOffers(this.store, sessionTokens, this.sightings)
   }
 
-  private setPairingReach(
-    existing: TokenDeviceEntry,
-    pairingReach: RuntimePairingReach
-  ): TokenDeviceEntry | null {
-    const updated: TokenDeviceEntry = { ...existing, pairingReach }
-    return this.replaceRow(existing.deviceId, () => updated) ? updated : null
+  isReadable: Store['isReadable'] = (...args) => this.store.isReadable(...args)
+  getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
+
+  /** Fires when a save, label refresh, or adopted external edit changes a listed phone or runtime grant. */
+  setOnPairedDevicesChanged(listener: ((change: PairedDevicesChange) => void) | null): void {
+    this.notices.setListener(listener)
   }
 
-  /** Explicit QR regeneration revokes leaked unused offers; ordinary re-advertisement reuses them. */
-  rotatePendingDevice(
-    name: string,
-    scope: DeviceScope = 'mobile',
-    pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = [],
-    options: PendingOfferOptions = {}
-  ): TokenDeviceEntry {
-    // Authentication marks seen before child sync, so pending runtime offers cannot have children.
-    const pending = new Set<DeviceEntry>(this.listPendingDevices(scope, options.createdByDeviceId))
-    this.dropSessionTokens([...pending].map((d) => d.deviceId))
-    const retained = this.devices.filter((d) => !pending.has(d))
-    return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
+  // Pairing offers
+  addDevice: Offers['addDevice'] = (...args) => this.offers.addDevice(...args)
+  getOrCreatePendingDevice: Offers['getOrCreatePendingDevice'] = (...args) =>
+    this.offers.getOrCreatePendingDevice(...args)
+  rotatePendingDevice: Offers['rotatePendingDevice'] = (...args) =>
+    this.offers.rotatePendingDevice(...args)
+  getPendingDevice: Offers['getPendingDevice'] = (...args) => this.offers.getPendingDevice(...args)
+  listPendingDevices: Offers['listPendingDevices'] = (...args) =>
+    this.offers.listPendingDevices(...args)
+  listExpiredPairingOffers: Offers['listExpiredPairingOffers'] = (...args) =>
+    this.offers.listExpiredPairingOffers(...args)
+
+  // Sightings
+  updateLastSeen: Sightings['updateLastSeen'] = (...args) => this.sightings.updateLastSeen(...args)
+  updateLastSeenDeferred: Sightings['updateLastSeenDeferred'] = (...args) =>
+    this.sightings.updateLastSeenDeferred(...args)
+  refreshMobileDeviceLabel: Sightings['refreshMobileDeviceLabel'] = (...args) =>
+    this.sightings.refreshMobileDeviceLabel(...args)
+
+  flushPendingLastSeen(): void {
+    this.flush.flushNow()
+  }
+
+  /** Plaintext token for an unscanned offer or delegated child created in this process. */
+  getSessionToken(deviceId: string): string | undefined {
+    const device = this.getDevice(deviceId)
+    return device ? (this.sessionTokens.get(deviceId) ?? device.token) : undefined
+  }
+
+  matchesDeviceToken(deviceId: string, token: string): boolean {
+    const device = this.getDevice(deviceId)
+    return device !== null && matchesDeviceToken(device, token)
   }
 
   /** Create-or-return one mobile child per phoneKey under `parent`, in `phones` order. */
@@ -142,25 +113,25 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     origin?: string
   ): DelegatedMobileDeviceEntry[] {
     // Plan over the file as it is: an unchanged child removed on disk would skip the save's merge.
-    this.adoptExternalEdits({ fresh: true })
+    this.store.adoptExternalEdits({ fresh: true })
     const plan = planDelegatedMobileDevices(
-      this.devices,
+      this.store.devices,
       parent,
       phones,
       origin,
       Date.now(),
       this.sessionTokens
     )
-    if (plan.nextDevices !== this.devices) {
-      this.devices = this.save(plan.nextDevices)
+    if (plan.nextDevices !== this.store.devices) {
+      this.store.save(plan.nextDevices)
     }
     // A child the file had already lost is dropped by the save: never hand out its token.
     return plan.entries.filter((entry) => {
       const kept = this.getDevice(entry.deviceId) !== null
       if (kept) {
-        this.sessionTokens.set(entry.deviceId, entry.token)
+        this.sessionTokens.keep(entry.deviceId, entry.token)
       } else {
-        this.sessionTokens.delete(entry.deviceId)
+        this.sessionTokens.drop([entry.deviceId])
       }
       return kept
     })
@@ -171,42 +142,26 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   removeDevices(deviceIds: ReadonlySet<string>): boolean {
-    this.dropSessionTokens(deviceIds)
-    const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
-    if (nextDevices.length === this.devices.length) {
+    this.sessionTokens.drop(deviceIds)
+    const nextDevices = this.store.devices.filter((device) => !deviceIds.has(device.deviceId))
+    if (nextDevices.length === this.store.devices.length) {
       return false
     }
-    this.devices = this.save(nextDevices)
+    this.store.save(nextDevices)
     return true
-  }
-
-  /** The offer re-advertisement under `offerTtlMs` would reuse (only when its token is still in memory). */
-  getPendingDevice(
-    scope: DeviceScope = 'mobile',
-    offerTtlMs?: number,
-    grants: readonly RuntimeDeviceGrant[] = [],
-    createdByDeviceId?: string
-  ): TokenDeviceEntry | null {
-    this.adoptExternalEdits({ fresh: true })
-    return reusablePairingOffer(
-      this.pendingOffersWithSessionTokens(this.listPendingDevices(scope)),
-      validGrants(grants, scope) ?? [],
-      offerTtlMs,
-      createdByDeviceId
-    )
   }
 
   setRelayBinding(deviceId: string, binding: RelayDeviceBinding): boolean {
     return (
       binding.relayDeviceId === deviceId &&
-      this.replaceRow(deviceId, (device) => ({ ...device, relayBinding: binding }))
+      this.store.replaceRow(deviceId, (device) => ({ ...device, relayBinding: binding }))
     )
   }
 
   setPushRegistration(deviceId: string, registration: MobilePushRegistration | null): boolean {
     return (
       this.getDevice(deviceId)?.scope === 'mobile' &&
-      this.replaceRow(deviceId, (device) => withPushRegistration(device, registration))
+      this.store.replaceRow(deviceId, (device) => withPushRegistration(device, registration))
     )
   }
 
@@ -219,20 +174,23 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     if (sameOrcaAccount(current.orcaAccount, account)) {
       return true
     }
-    return this.replaceRow(deviceId, (device) => {
+    return this.store.replaceRow(deviceId, (device) => {
       const { orcaAccount: _dropped, ...rest } = device
       return account ? { ...rest, orcaAccount: account } : rest
     })
   }
 
   setOriginClientInstance(deviceId: string, originClientInstanceId: string): boolean {
-    return this.replaceRow(deviceId, (device) => ({ ...device, originClientInstanceId }))
+    return this.store.replaceRow(deviceId, (device) => ({ ...device, originClientInstanceId }))
   }
 
   setMobilePairingConnectionMode(deviceId: string, mode: MobilePairingConnectionMode): boolean {
     return (
       this.getDevice(deviceId)?.scope === 'mobile' &&
-      this.replaceRow(deviceId, (device) => ({ ...device, mobilePairingConnectionMode: mode }))
+      this.store.replaceRow(deviceId, (device) => ({
+        ...device,
+        mobilePairingConnectionMode: mode
+      }))
     )
   }
 
@@ -242,32 +200,32 @@ export class DeviceRegistry extends DeviceRegistrySightings {
 
   listDevices(options: { fresh?: boolean } = {}): readonly DeviceEntry[] {
     if (options.fresh) {
-      this.adoptExternalEdits({ fresh: true })
+      this.store.adoptExternalEdits({ fresh: true })
     }
-    return this.devices
+    return this.store.devices
   }
 
   validateToken(token: string): DeviceEntry | null {
-    this.adoptExternalEdits()
-    const device = findTokenDevice(this.devices, token, this.seenDeviceIds)
+    this.store.adoptExternalEdits()
+    const device = findTokenDevice(this.store.devices, token, this.sightings.seenDeviceIds)
     return device && isExchangeSignIn(device, token) ? this.retirePairingToken(device) : device
   }
 
   /** Durable before the reply, so a client that stores the replacement can always sign in with it. */
   exchangePairingTicket(deviceId: string, presentedToken: string, exchangeToken: string): void {
-    this.adoptExternalEdits()
-    const next = planTicketExchange(this.devices, deviceId, presentedToken, exchangeToken)
-    this.devices = this.save(next, { durable: true })
+    this.store.adoptExternalEdits()
+    const next = planTicketExchange(this.store.devices, deviceId, presentedToken, exchangeToken)
+    this.store.save(next, { durable: true })
   }
 
   /** After an authenticated key sign-in; a failed write is retried on the next one. */
   retireForkedTicket(signedInDeviceId: string): void {
-    const next = planForkedTicketRetirement(this.devices, signedInDeviceId)
+    const next = planForkedTicketRetirement(this.store.devices, signedInDeviceId)
     if (next) {
-      this.saveOrLog(
+      this.store.saveOrLog(
         { durable: true },
         'retire a pairing code a browser replaced',
-        this.devices,
+        this.store.devices,
         next
       )
     }
@@ -277,8 +235,8 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   private retirePairingToken(device: DeviceEntry): DeviceEntry {
     const promoted = promoteExchangedTicket(device)
     try {
-      this.devices = this.save(
-        this.devices.map((d) => (d === device ? promoted : d)),
+      this.store.save(
+        this.store.devices.map((d) => (d === device ? promoted : d)),
         { durable: true }
       )
       return this.getDevice(device.deviceId) ?? promoted
@@ -294,9 +252,9 @@ export class DeviceRegistry extends DeviceRegistrySightings {
 
   // Clients erase keys on unknown; reserve that verdict for readable absence.
   lookupDeviceKey(deviceId: string): DeviceKeyLookup {
-    this.adoptExternalEdits()
-    const lookup = lookupDeviceKeyRow(this.getDevice(deviceId), this.devices)
-    return lookup.kind === 'unknown' && (this.registryUnreadable || this.registryDoubtful)
+    this.store.adoptExternalEdits()
+    const lookup = lookupDeviceKeyRow(this.getDevice(deviceId), this.store.devices)
+    return lookup.kind === 'unknown' && !this.store.provesAbsence()
       ? { kind: 'unavailable' }
       : lookup
   }
@@ -308,7 +266,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     options: { ephemeral?: boolean } = {}
   ): DeviceEntry {
     const fork = planDeviceKeyFork(
-      this.devices,
+      this.store.devices,
       legacyDeviceId,
       devicePublicKeyB64,
       label,
@@ -324,22 +282,22 @@ export class DeviceRegistry extends DeviceRegistrySightings {
               : device
           )
         : fork.nextDevices
-      this.devices = this.save(next, { durable: true })
+      this.store.save(next, { durable: true })
     }
     return fork.entry
   }
 
   /** Removal revokes credentials, so pruning must persist durably. */
   pruneIdleEphemeralDevices(now: number, isLive: (deviceId: string) => boolean): string[] {
-    const plan = planIdleEphemeralPrune(this.devices, now, isLive)
+    const plan = planIdleEphemeralPrune(this.store.devices, now, isLive)
     if (plan.removed.length > 0) {
-      this.devices = this.save(plan.nextDevices, { durable: true })
+      this.store.save(plan.nextDevices, { durable: true })
     }
     return plan.removed
   }
 
   resolveAuthenticatedPrincipal(principal: AuthenticatedPrincipalBinding): DeviceEntry | null {
-    this.adoptExternalEdits()
-    return findPrincipalDevice(this.devices, principal)
+    this.store.adoptExternalEdits()
+    return findPrincipalDevice(this.store.devices, principal)
   }
 }

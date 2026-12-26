@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import {
   chatGridSize,
   type WorkspaceChatSplit,

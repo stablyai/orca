@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { acquireWebviewsDragPassthrough } from '@/components/browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -237,7 +237,9 @@ export function WorkspaceChatSplitGrid({
   return (
     <div
       className={
-        split.expanded ? 'flex min-h-0 flex-1' : 'relative grid min-h-0 flex-1 gap-px bg-border'
+        split.expanded
+          ? 'flex min-h-0 flex-1'
+          : 'relative grid min-h-0 flex-1 gap-px bg-[var(--split-divider)]'
       }
       style={
         split.expanded

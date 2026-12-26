@@ -1,6 +1,7 @@
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { waitForAgentPaneSleep } from '@/store/terminals/agent-pane-sleep-in-flight'
 import { dispatchHibernatedAgentWake } from './hibernated-agent-wake-owners'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
 import {
   activationTreatsNoteAsFinished,
@@ -150,14 +151,21 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   const getWorktreeTabIds = (): Set<string> =>
     (worktreeTabIds ??= new Set((state.tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id)))
   // Why: main resumes a workspace sleep's placed records; whole-workspace opens keep completed hibernated panes asleep until their own tab opens.
-  const worktreeRecords = sleptRecords.filter(
-    (record) =>
-      !isWorkspaceSleepRecord(record) ||
-      isStrandedWorkspaceSleepRecord(record, state, getWorktreeTabIds)
-  )
+  const placedClaims = new Map<string, string>()
+  const requestedRecords = []
   const wokenClaimKeys = new Set<string>()
   let needsSweep = false
-  for (const record of worktreeRecords) {
+  for (const record of sleptRecords) {
+    if (
+      isWorkspaceSleepRecord(record) &&
+      !isStrandedWorkspaceSleepRecord(record, state, getWorktreeTabIds)
+    ) {
+      placedClaims.set(record.paneKey, getProviderSessionClaimKey(record))
+      continue
+    }
+    if (!sweepTreatsAsFinished(record)) {
+      requestedRecords.push(record)
+    }
     const finished = activationTreatsNoteAsFinished(record)
     if (!finished && !isWorkspaceSleepRecord(record)) {
       // Mounted reveal-held unfinished panes (quit/live) wake in place; listeners match stable UUIDs or live numeric pane IDs.
@@ -186,10 +194,10 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   }
   // Inactive panes look unowned locally even with live host PTYs; require host inventory to prove exit (STA-3859). Paired runtimes instead retain per-pane mirror parking.
   if (resolveActivationPtyListScope(state, worktreeId)) {
-    // Desktop recovery can also find tabs that became stranded after the phone opened the workspace.
     return gateWorktreeAgentActivation(worktreeId, {
       ...resumeOptions,
-      requestedRecords: worktreeRecords.filter((record) => !sweepTreatsAsFinished(record))
+      requestedRecords,
+      placedClaims
     })
   }
   resumeSleepingAgentSessionsForWorktree(worktreeId, resumeOptions)
