@@ -34,7 +34,7 @@ import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
@@ -48,24 +48,18 @@ export function MobileSessionBotItemsHost({
 }: {
   controller: MobileSessionBotItemsHostController
 }) {
-  const {
-    routeBot,
-    client,
-    showToast,
-    nativeChatController,
-    hostId,
-    worktreeId,
-    worktreePath,
-    sessionTabs,
-    activeSessionTabId,
-    switchSessionTab,
-    openNativeSession,
-    itemsOnPhone,
-    connState,
-    dictation,
-    botItemsPageSlot,
-    chatDictationPreview
-  } = controller
+  const { routeBot, itemsOnPhone } = controller.bot
+  const { client, connState } = controller.connection
+  const { showToast } = controller.feedback
+  const { hostName: controllerHostName } = controller.hostDetails
+  const { nativeChatController } = controller.nativeChat
+  const { hostId, worktreeId } = controller.route
+  const { worktreePath } = controller.workspace
+  const { sessionTabs, activeSessionTabId } = controller.tabState
+  const { switchSessionTab } = controller.tabSwitching
+  const { openNativeSession } = controller.nativeSessions
+  const { dictation, chatDictationPreview } = controller.dictationControls
+  const { botItemsPageSlot } = controller.sheets
   const server = useContext(WorkspaceServerContext)
   const router = useWorkspaceRouteHandoff()
   const hostRouter = useRouteHandoff()
@@ -74,9 +68,14 @@ export function MobileSessionBotItemsHost({
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
-  const dictationLive = useMobileDictationLive(dictation, controller.cancelDictation, hostId ?? '')
-  const { dictationEnabled, dictationMode, handleDictationToggle } = controller
-  const { handleDictationPressIn, handleDictationPressOut } = controller
+  const dictationLive = useMobileDictationLive(
+    dictation,
+    controller.dictationControls.cancelDictation,
+    hostId ?? ''
+  )
+  const { dictationEnabled, dictationMode } = controller.dictationSettings
+  const { handleDictationToggle } = controller.dictationControls
+  const { handleDictationPressIn, handleDictationPressOut } = controller.dictationControls
   const { isStarting, isRecording, isProcessing } = dictation
   const mic = useMemo(
     () => ({
@@ -304,7 +303,7 @@ export function MobileSessionBotItemsHost({
   )
   const online = connState === 'connected'
   const hostName =
-    (server ? server.name : controller.hostName) || t('bots.items.thisComputer', 'The computer')
+    (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
   // Drawn by the page, inside this session's dictation and Connect trips; memoized so unrelated session renders do not republish.
   const page = useMemo<BotItemsPageHost | null>(() => {
@@ -381,8 +380,8 @@ export function MobileSessionBotItemsHost({
       source={signInTrip?.source ?? 'linear'}
       client={client}
       worktreeId={worktreeId}
-      screencastSupported={controller.browserScreencastSupported}
-      hostSupport={controller.browserHostSupport}
+      screencastSupported={controller.hostFeatures.browserScreencastSupported}
+      hostSupport={controller.hostFeatures.browserHostSupport}
       onCancel={connectTrips.cancelSignIn}
     />
   )

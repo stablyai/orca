@@ -257,7 +257,7 @@ export function createOutOfProcessLauncher(
             `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${appImage ? 'from its own mount' : 'from the current mount'}`
           )
         }
-        let launched
+        let launched: launchedChild.LaunchedDaemonChild
         try {
           const spawned = await spawnDaemonProcess({
             macLabelSuffix: policy.macLaunchdLabelSuffix,
@@ -269,7 +269,7 @@ export function createOutOfProcessLauncher(
           if (spawned.kind === 'mac') {
             return spawned.handle
           }
-          launched = spawned.launched
+          launched = preflightGuard.requireLaunchedDaemonChild(spawned)
         } catch (error) {
           if (
             !(error instanceof launchedChild.DaemonEndpointUnavailableError) ||

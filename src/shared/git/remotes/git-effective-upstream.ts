@@ -4,7 +4,7 @@ import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget
+  resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
 import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
@@ -206,15 +206,7 @@ export async function getEffectiveGitUpstreamStatus(
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    const hasConfiguredPushTarget = currentBranchName
-      ? await hasConfiguredBranchPushTarget(runGit, currentBranchName)
-      : false
-    return {
-      hasUpstream: false,
-      ahead: 0,
-      behind: 0,
-      ...(hasConfiguredPushTarget ? { hasConfiguredPushTarget: true } : {})
-    }
+    return getNoGitUpstreamStatus(runGit, currentBranchName)
   }
 
   return getGitUpstreamStatusForUpstreamName(
@@ -244,10 +236,29 @@ async function pushDestinationIsUpstream(
   if (neededNetwork || target?.kind !== 'target') {
     return false
   }
-  const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  const remoteBranch =
+    target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:refs\/heads\//, '')
   const destination = `${target.remote}/${remoteBranch}`
   // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
   return upstreamName === destination || upstreamName === `remotes/${destination}`
+}
+
+/** Status of a branch with no readable upstream ref; branch push config alone decides the push target. */
+export async function getNoGitUpstreamStatus(
+  runGit: GitCommandRunner,
+  currentBranchName: string | null
+): Promise<GitUpstreamStatus> {
+  const pushTarget = currentBranchName
+    ? await resolveConfiguredBranchPushTarget(runGit, currentBranchName)
+    : null
+  // Like getPublishTargetStatus, a missing target ref keeps its name so a linked review can match it.
+  return {
+    hasUpstream: false,
+    ...(pushTarget?.upstreamName ? { upstreamName: pushTarget.upstreamName } : {}),
+    ahead: 0,
+    behind: 0,
+    ...(pushTarget ? { hasConfiguredPushTarget: true } : {})
+  }
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */

@@ -6,7 +6,7 @@ import {
 } from '@/lib/browser/documents/file-preview'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { changedFileOpenLabel } from '@/lib/files/open/changed-file-view'
-import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { useNativeChatFileOpen } from '../links/actions/native-chat-link-click-context'
 import type { NativeChatFileCardAction } from './NativeChatFileCard'

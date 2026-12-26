@@ -61,6 +61,16 @@ export async function resolveGitDir(
   return dotGitPath
 }
 
+/** Git status prints `(detached)` both for a detached HEAD and for a branch with that name; only HEAD tells them apart. */
+export async function readBranchNamedDetached(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<'(detached)' | null> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const head = await readFile(path.join(gitDir, 'HEAD'), 'utf-8').catch(() => '')
+  return head.trim() === 'ref: refs/heads/(detached)' ? '(detached)' : null
+}
+
 /**
  * Walk up from `startPath`'s physical path to locate an enclosing checkout or bare repository.
  * Stops immediately (returning null) on a broken `.git` marker so an outer repo is never misattributed.
