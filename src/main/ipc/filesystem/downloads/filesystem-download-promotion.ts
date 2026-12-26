@@ -120,6 +120,12 @@ export async function promoteDownloadedFile(
     }
     throw error
   }
+  // A writer with an open handle can still update the old file while we claim the name.
+  const latest = await inspectDownloadDestination(backupPath).catch(() => null)
+  if (latest?.content !== destinationVersion.content) {
+    console.warn(`[downloads] Skipped cleanup of a changed or unreadable backup at ${backupPath}`)
+    return
+  }
   await cleanupLocalTransferPath(backupPath)
 }
 
