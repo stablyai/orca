@@ -1,4 +1,7 @@
-import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  getObservedAccountUsage,
+  indexAccountUsageObservations
+} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { makeReading } from './automatic-switch.test-fixture'
@@ -73,9 +76,11 @@ it.each([
   async (provider, at) => {
     const t = await startBesideStopOnB(provider, at)
     const threads = [t.thread(), t.thread('session-b')]
+    const b = { accountId: 'b', runtime: 'host', wslDistro: null } as const
+    const readB = () => getObservedAccountUsage(t.rateLimits.cachedAccountUsage(provider, true), b)
+    expect(readB()).not.toBeNull()
     await t.sweep()
-    // Selecting B evicted the reading that showed its room.
-    expect(t.rateLimits.cachedAccountUsage(provider, true).has('b')).toBe(false)
+    expect(readB()).toBeNull()
     await eventually(() => expect([t.sends(), t.sends('session-b')]).toEqual([1, 1]))
     await t.sweep()
     expect([t.sends(), t.sends('session-b')]).toEqual([1, 1])
