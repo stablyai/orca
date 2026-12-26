@@ -201,11 +201,18 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
     return socket.handle
   }
 
+  // A one-reply read sends nothing more, and its socket may be another read's by then.
+  const lease = ({ requestId }: RemoteRuntimeTransportSubscription) => ({
+    requestId,
+    close,
+    sendBinary: () => false
+  })
+
   options.signal?.addEventListener('abort', close, { once: true })
   const reused = reuseIdle(environmentId, pairingKey)
   if (!reused) {
     try {
-      return { ...(await dial()), close }
+      return lease(await dial())
     } catch (error) {
       end()
       throw error
@@ -229,6 +236,7 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
     (error) => {
       clearTimeout(quietTimer)
       sockets.delete(reused)
+      reused.closer.abort()
       return redial().then(() => failUnlessReading(error), failUnlessReading)
     }
   )
@@ -255,5 +263,5 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
     }, SIGN_OF_LIFE_MS)
   }
   quietTimer = setTimeout(askForSignOfLife, QUIET_READ_MS)
-  return { ...handle, close }
+  return lease(handle)
 }
