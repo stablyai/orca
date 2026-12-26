@@ -1,5 +1,6 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { confirmedStoppedDistro } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
@@ -124,6 +125,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
           ),
         { ...args, coordinatorBranch }
       )
+  const stoppedWslDistro = args.wslStopped
+    ? await confirmedStoppedDistro(worktree.path)
+    : gitEvidence.stoppedWslDistro
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
@@ -160,6 +164,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
       ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(stoppedWslDistro ? { stoppedWslDistro } : {}),
       ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
