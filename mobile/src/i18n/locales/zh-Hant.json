@@ -3077,7 +3077,11 @@
     },
     "filePreviewShare": {
       "preparing": "正在準備分享檔案…",
-      "retry": "重試分享"
+      "retry": "重試分享",
+      "savingVideo": "正在儲存影片…",
+      "saveVideoFailed": "無法儲存影片",
+      "videoTooLarge": "大於 256 MB 的影片無法儲存到手機",
+      "videoHostOutdated": "請更新執行此工作區的 Orca 以儲存影片"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 編輯器"
@@ -3161,7 +3165,9 @@
     },
     "filePreviewActions": {
       "openInSession": "在工作階段中開啟",
-      "saveFirst": "請先儲存變更"
+      "saveFirst": "請先儲存變更",
+      "saveVideo": "儲存影片",
+      "videoSaved": "已儲存影片"
     },
     "markdownFileLink": {
       "openFailed": "無法開啟 {{path}}",
