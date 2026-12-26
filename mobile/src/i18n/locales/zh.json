@@ -604,6 +604,7 @@
     "nativeChatVisual": {
       "defaultTitle": "可视化",
       "openFullscreen": "全屏打开 {{title}}",
+      "openZoom": "放大查看 {{title}}",
       "retryHint": "尝试重新加载",
       "imageNotFound": "找不到图片",
       "imageNotAnImage": "不是图片文件",

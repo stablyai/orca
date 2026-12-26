@@ -660,6 +660,7 @@
     "nativeChatVisual": {
       "defaultTitle": "ビジュアライゼーション",
       "openFullscreen": "「{{title}}」を全画面で開く",
+      "openZoom": "「{{title}}」を拡大して表示",
       "retryHint": "もう一度読み込みます。",
       "imageNotFound": "画像が見つかりません",
       "imageNotAnImage": "画像ファイルではありません",

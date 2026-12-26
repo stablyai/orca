@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  MAX_PAN_ZOOM,
   type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
@@ -28,6 +29,7 @@ type Geometry = {
   viewport: PanZoomSize
   fitScale: number
   insets?: PanZoomInsets
+  maxZoom?: number
 }
 type Pinch = { mid: PanZoomPoint; distance: number }
 type Tap = { at: number; point: PanZoomPoint }
@@ -48,9 +50,49 @@ export type MobilePanZoom = {
   offset: PanZoomPoint | null
 }
 
+function geometryOf(
+  content: PanZoomSize | null,
+  viewport: PanZoomSize | null,
+  upscale: boolean,
+  insets: MobilePanZoomInsets | undefined,
+  resizable: boolean
+): Geometry | null {
+  if (!content || !viewport) {
+    return null
+  }
+  let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
+  if (insets?.topCornerWidth) {
+    // A narrow image can extend between the controls. Wider images must fit below them.
+    const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
+    const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
+    fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
+  }
+  return {
+    content,
+    viewport,
+    fitScale,
+    insets,
+    // Of the document's own size, or of the fit where that is larger.
+    maxZoom: resizable ? MAX_PAN_ZOOM / Math.min(1, fitScale) : undefined
+  }
+}
+
 // Rotation can leave a panned view past the new edges, and insets move the fitted one, so contain against the current geometry.
 function containedView(view: PanZoomView | null, g: Geometry): PanZoomView {
   return containPanZoomView(view ?? getFittedPanZoomView(g.content), g)
+}
+
+/** Carries a view over to a new size of its content: what is on screen stays there, as large as it is. */
+function resizedView(
+  view: PanZoomView | null,
+  from: Geometry | null,
+  to: Geometry | null
+): PanZoomView | null {
+  if (!view || !from || !to) {
+    return null
+  }
+  const shown = containedView(view, from)
+  return { ...shown, zoom: (shown.zoom * from.fitScale) / to.fitScale }
 }
 
 function pinchOf(points: PanZoomPoint[]): Pinch {
@@ -66,7 +108,10 @@ export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
   insets?: MobilePanZoomInsets,
-  swipe?: MobilePanZoomSwipe | null
+  swipe?: MobilePanZoomSwipe | null,
+  /** The content is one document whose size can still change: that keeps the reader's place, and the
+   *  zoom limit follows the document's own size instead of the fit, which would drop as it grows. */
+  resizable = false
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
@@ -87,7 +132,15 @@ export function useMobilePanZoom(
   const [viewContent, setViewContent] = useState(content)
   if (viewContent?.width !== content?.width || viewContent?.height !== content?.height) {
     setViewContent(content)
-    setManualView(null)
+    setManualView(
+      resizable
+        ? resizedView(
+            manualView,
+            geometryOf(viewContent, viewport, upscale, insets, resizable),
+            geometryOf(content, viewport, upscale, insets, resizable)
+          )
+        : null
+    )
   }
 
   useEffect(() => {
@@ -102,19 +155,10 @@ export function useMobilePanZoom(
     return () => observer.disconnect()
   }, [canvas])
 
-  const geometry = useMemo<Geometry | null>(() => {
-    if (!content || !viewport) {
-      return null
-    }
-    let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
-    if (insets?.topCornerWidth) {
-      // A narrow image can extend between the controls. Wider images must fit below them.
-      const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
-      const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
-      fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
-    }
-    return { content, viewport, fitScale, insets }
-  }, [content, viewport, upscale, insets])
+  const geometry = useMemo(
+    () => geometryOf(content, viewport, upscale, insets, resizable),
+    [content, viewport, upscale, insets, resizable]
+  )
   const view = geometry ? containedView(manualView, geometry) : null
 
   // While zoomed, Back returns to fit; on iOS this also stops the full-screen back swipe from eating a pan.
@@ -252,7 +296,7 @@ export function useMobilePanZoom(
         const delta = { x: point.x - last.x, y: point.y - last.y }
         setManualView((current) => {
           const from = containedView(current, geometry)
-          return panView(
+          const next = panView(
             from,
             delta,
             geometry.fitScale * from.zoom,
@@ -260,6 +304,9 @@ export function useMobilePanZoom(
             geometry.viewport,
             geometry.insets
           )
+          // A drag with nowhere to go leaves the view fitted, so it still is when the content grows.
+          const moved = next.center.x !== from.center.x || next.center.y !== from.center.y
+          return current || moved ? next : null
         })
       },
       onPointerUp: endPointer,

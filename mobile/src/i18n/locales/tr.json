@@ -593,6 +593,7 @@
     "nativeChatVisual": {
       "defaultTitle": "Görselleştirme",
       "openFullscreen": "{{title}} öğesini tam ekran aç",
+      "openZoom": "{{title}} öğesini büyüt",
       "retryHint": "Yeniden yüklemeyi dener",
       "imageNotFound": "Görsel bulunamadı",
       "imageNotAnImage": "Görsel dosyası değil",

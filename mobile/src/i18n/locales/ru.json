@@ -614,6 +614,7 @@
     "nativeChatVisual": {
       "defaultTitle": "Визуализация",
       "openFullscreen": "Открыть «{{title}}» на весь экран",
+      "openZoom": "Увеличить «{{title}}»",
       "retryHint": "Повторяет попытку загрузки",
       "imageNotFound": "Изображение не найдено",
       "imageNotAnImage": "Это не файл изображения",

@@ -4611,7 +4611,8 @@
       "imageNotAnImage": "Not an image file",
       "imageTooLarge": "Image too large",
       "imageUnavailable": "Image unavailable",
-      "openFullscreen": "Open {{title}} full screen"
+      "openFullscreen": "Open {{title}} full screen",
+      "openZoom": "View {{title}} larger"
     },
     "diffCard": {
       "diffTruncated": "Diff truncated",

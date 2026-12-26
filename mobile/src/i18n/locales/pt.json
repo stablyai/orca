@@ -662,6 +662,7 @@
     "nativeChatVisual": {
       "defaultTitle": "Visualização",
       "openFullscreen": "Abrir {{title}} em tela cheia",
+      "openZoom": "Ver {{title}} maior",
       "retryHint": "Tenta carregar novamente",
       "imageNotFound": "Imagem não encontrada",
       "imageNotAnImage": "Não é um arquivo de imagem",
