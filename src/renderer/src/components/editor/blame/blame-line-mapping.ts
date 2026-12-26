@@ -1,5 +1,5 @@
 import { diffArrays } from 'diff'
-import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
 import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
