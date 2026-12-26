@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import { armStartRetry, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
+import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
@@ -76,6 +76,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     )
     let ownerRefused = false
     let paneClosed = false
+    let retryable = false
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
@@ -86,7 +87,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
-        armStartRetry(session, message, startupOverride)
+        retryable = isStartRetryable(session, message)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
           claimedReplacedPtyId,
@@ -306,7 +307,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
           return
         }
-        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
+        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

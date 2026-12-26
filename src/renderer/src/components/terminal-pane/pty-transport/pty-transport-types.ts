@@ -274,8 +274,6 @@ export type PtyTransport = {
   retryRecovery?: (askedByUser?: boolean) => boolean
   /** A held pane's Retry; null when none is armed. */
   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
-  /** Set while WSL's login check timed out: a Retry click remounts the pane, which starts it again. */
-  retryTimedOutStart?: () => Promise<boolean>
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.

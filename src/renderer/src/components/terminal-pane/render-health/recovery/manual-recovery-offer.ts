@@ -28,3 +28,27 @@ export function withdrawManualRecovery(paneKey: string, instanceId: number): voi
 export function useManualRecoveryOffer(paneKey: string): number | undefined {
   return useStore(manualRecoveryStore, (state) => state.instanceIdByPaneKey[paneKey])
 }
+
+const startRetryKey = (tabId: string): string => `start-retry:${tabId}`
+
+/** Automatic recovery gave up on a tab whose start timed out in WSL: only a Retry click starts it. */
+export const offerStartRetry = (tabId: string): void => offerManualRecovery(startRetryKey(tabId), 0)
+
+export const withdrawStartRetry = (tabId: string): void =>
+  withdrawManualRecovery(startRetryKey(tabId), 0)
+
+/** Never beside a Reconnect offer in the tab: that is recovery's own way on. */
+export function isStartRetryOffered(
+  tabId: string,
+  state = manualRecoveryStore.getState()
+): boolean {
+  const offers = state.instanceIdByPaneKey
+  return (
+    startRetryKey(tabId) in offers &&
+    !Object.keys(offers).some((key) => key.startsWith(`${tabId}:`))
+  )
+}
+
+export function useStartRetryOffered(tabId: string): boolean {
+  return useStore(manualRecoveryStore, (state) => isStartRetryOffered(tabId, state))
+}

@@ -2,6 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError, isWslLoginCheckTimeout } from '../errors/terminal-error-display'
+import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
+import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
@@ -86,7 +88,7 @@ export function TerminalPaneLazyOverlays({
   hasOpenedSearch: boolean
 }): React.JSX.Element {
   const { isActive, tabId } = tabSurface
-  const { paneCount, paneTransportsRef } = paneHost
+  const { paneTransportsRef } = paneHost
   const { closeTerminalLinkActions, terminalLinkActionRequest } = linkAction
   const { searchInputRef, searchOpen, searchStateRef, setSearchOpen } = search
   const {
@@ -137,18 +139,10 @@ export function TerminalPaneLazyOverlays({
       })
     )
   }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
-  const [canRetryStart, setCanRetryStart] = useState(false)
-  useEffect(() => {
-    setCanRetryStart(
-      activePaneId !== undefined &&
-        paneTransportsRef.current.size === 1 &&
-        paneTransportsRef.current.get(activePaneId)?.retryTimedOutStart !== undefined
-    )
-  }, [activePaneId, paneCount, visibleTerminalError, paneTransportsRef])
   // Its remount rebuilds every split, and a tab in chat view refuses one.
   const offersStartRetry =
-    canRetryStart &&
-    paneCount === 1 &&
+    useStartRetryOffered(tabId) &&
+    paneHost.paneCount === 1 &&
     !activeView.showsChat &&
     isWslLoginCheckTimeout(visibleTerminalError?.error ?? '')
   const connectHost =
@@ -192,10 +186,13 @@ export function TerminalPaneLazyOverlays({
                         )
                       }
                     : offersStartRetry
-                      ? async () =>
-                          (await paneTransportsRef.current
-                            .get(activePane.id)
-                            ?.retryTimedOutStart?.()) ?? false
+                      ? () =>
+                          requestTerminalPaneRecovery({
+                            tabId,
+                            ptyId: null,
+                            reason: 'spawn-left-pane-unbound',
+                            trigger: 'user'
+                          })
                       : undefined
                 }
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}

@@ -6,8 +6,8 @@ import {
 } from '../startup/terminal-launch-result-policy'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import { withdrawStartRetry } from '../../render-health/recovery/manual-recovery-offer'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
-import { isWslLoginCheckTimeout } from '../../errors/terminal-error-display'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
   createTerminalStartupTiming,
@@ -72,7 +72,7 @@ export function bindCaptureTransportOutputCallbacks(
     savedStartup: ColdRestoreAgentResumeStartup | PtyPaneStartup = session.paneStartup
   ) => {
     const launchContext = captureTerminalLaunchContext(session, savedStartup)
-    session.transport.retryTimedOutStart = undefined
+    withdrawStartRetry(session.deps.tabId)
     // New stream generations drop old replay fit continuations and release live-data waiters.
     session.pendingHiddenSnapshotFit?.cancel()
     session.pendingHiddenSnapshotFit = null
@@ -162,9 +162,6 @@ export function bindCaptureTransportOutputCallbacks(
               if (isPaneOwnerRefusal(line)) {
                 ownerErrors.add(line)
               }
-            }
-            if (isWslLoginCheckTimeout(message)) {
-              ownerErrors.add(message)
             }
             session.startupTiming?.finish('error')
             onError(message)

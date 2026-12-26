@@ -14,7 +14,12 @@ import type { TerminalPaneRecoveryReason } from '../../../../../../shared/worksp
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
-import { offerManualRecovery, withdrawManualRecovery } from './manual-recovery-offer'
+import {
+  offerManualRecovery,
+  offerStartRetry,
+  withdrawManualRecovery,
+  withdrawStartRetry
+} from './manual-recovery-offer'
 
 // Renderer death can leave the PTY alive; remount rebuilds xterm and reattaches/replays without restarting the shell (#2836, #8104). Store budget/epoch on the durable tab row, with only concrete xterm registration module-local.
 
@@ -37,6 +42,8 @@ type RecoveryRequest = {
   /** Read just before an endpoint-replaced remount: some pane holds input its host never
    *  applied, which the remount discards. */
   hasUndeliveredInput?: () => boolean
+  /** Nothing started, so a Retry click may start the pane again once automatic recovery gave up. */
+  startRetryable?: boolean
 }
 
 /** Mounted xterms; a pane at the cap keeps its latest declined request, set before its liveness probe, for the banner's Reconnect. */
@@ -107,6 +114,7 @@ export function registerTerminalPaneRecoveryInstance(
     unregister: () => {
       activeRecoveryInstances.delete(id)
       withdrawManualRecovery(paneKey, id)
+      withdrawStartRetry(tabId)
       const pendingRetry = pendingRetryByTabId.get(tabId)
       pendingRetry?.requestsByInstanceId.delete(id)
       if (pendingRetry?.requestsByInstanceId.size === 0) {
@@ -140,6 +148,7 @@ function scheduleRecoveryRetry(request: RecoveryRequest, delayMs: number): void 
   if (!isCurrentTerminalRecoveryRequest(request)) {
     return
   }
+  withdrawStartRetry(request.tabId)
   const pendingRetry = pendingRetryByTabId.get(request.tabId)
   if (pendingRetry) {
     // Deduplicate per concrete xterm; a sibling’s disposal cannot cancel another pane’s heal.
@@ -245,6 +254,12 @@ function handleDeclinedRecovery(request: RecoveryRequest, decline: TerminalRecov
   }
   if (shouldScheduleRecoveryRetry(request, decline)) {
     scheduleRecoveryRetry(request, decline.retryInMs)
+  } else if (
+    request.startRetryable &&
+    decline.declinedBy === 'settled-failure' &&
+    !pendingRetryByTabId.has(request.tabId)
+  ) {
+    offerStartRetry(request.tabId)
   }
   return false
 }
