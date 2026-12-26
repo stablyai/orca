@@ -140,6 +140,9 @@ function isAllowedSubresourceExtension(
   resourceType: string | undefined,
   filePath: string
 ): boolean {
+  if (!resourceType) {
+    return false
+  }
   const ext = extname(filePath).toLowerCase()
   switch (resourceType) {
     case 'subFrame':

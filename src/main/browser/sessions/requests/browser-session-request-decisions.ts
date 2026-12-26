@@ -180,7 +180,10 @@ export function removeBrowserSessionRequestLifecycle(session: Electron.Session):
 }
 
 function ensureHeadersReceivedInstalled(session: Electron.Session): void {
-  if (releaseHeadersReceived.has(session)) {
+  if (
+    releaseHeadersReceived.has(session) ||
+    typeof session.webRequest?.onHeadersReceived !== 'function'
+  ) {
     return
   }
   releaseHeadersReceived.set(
