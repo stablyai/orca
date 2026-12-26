@@ -9,6 +9,7 @@ import { useReachableServerClients } from '../../worktree/execution-hosts/use-re
 import { useServerRepos } from '../../worktree/repositories/use-server-repos'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { routeTaskRepoCalls } from './task-repo-host-routing'
+import { aliasTwinRepos } from './twin-repo-ids'
 import type { HostRepoListResource } from './use-host-repo-list'
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
@@ -28,7 +29,11 @@ export function useTaskHostRepos(args: {
     connState === 'connected',
     serverListGeneration
   )
-  const serverRepoList = useMemo(() => [...reposByHost.values()].flat(), [reposByHost])
+  const desktopRepos = desktopRepoList.state.repos
+  const serverRepoList = useMemo(
+    () => aliasTwinRepos(desktopRepos, [...reposByHost.values()].flat()),
+    [desktopRepos, reposByHost]
+  )
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
     () =>
@@ -40,7 +45,6 @@ export function useTaskHostRepos(args: {
           },
     [desktopPlatform, serverRepoList, servers]
   )
-  const desktopRepos = desktopRepoList.state.repos
   const repos = useMemo(
     () => (serverRepoList.length === 0 ? desktopRepos : [...desktopRepos, ...serverRepoList]),
     [desktopRepos, serverRepoList]

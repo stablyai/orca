@@ -7,6 +7,7 @@ import {
   scopeRpcClientToExecutionHost
 } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { withHostRepoIds } from './twin-repo-ids'
 
 type RoutedRepo = { id: string; executionHostId?: ExecutionHostId | null }
 
@@ -29,12 +30,25 @@ export function routeTaskRepoCalls(
   client: RpcClient,
   repos: () => readonly RoutedRepo[]
 ): RpcClient {
-  return routeRpcClientCalls(client, (params) => {
+  // Routed by the phone's ids, sent with the host's.
+  return routeRpcClientCalls(sendHostRepoIds(client), (params) => {
     const repoId = selectedRepoId(params)
     return repoId === undefined
       ? undefined
       : taskRepoServer(repos().find((repo) => repo.id === repoId))
   })
+}
+
+function sendHostRepoIds(client: RpcClient): RpcClient {
+  const sender: RpcClient = {
+    ...routeRpcClientCalls(client, () => undefined),
+    requestRoute: () => ({ client: sender }),
+    sendRequest: (method, params, options) =>
+      client.sendRequest(method, withHostRepoIds(params), options),
+    subscribe: (method, params, onData, options) =>
+      client.subscribe(method, withHostRepoIds(params), onData, options)
+  }
+  return sender
 }
 
 export function taskRepoClient(client: RpcClient, repo: RoutedRepo): RpcClient {
