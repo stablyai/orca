@@ -147,6 +147,21 @@ describe('WSL move orchestrator sidecar', () => {
     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
   })
 
+  it('keeps what the user has to save before a refused move can go, across a restart', async () => {
+    const first = start()
+    vi.mocked(ports.preview).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed',
+      detail: 'unsaved-text-not-kept'
+    })
+    await first.trigger('Ubuntu', 'connect')
+    first.dispose()
+    expect(start().list()[0]?.state).toMatchObject({
+      kind: 'backoff',
+      detail: 'unsaved-text-not-kept'
+    })
+  })
+
   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {
     const newer = JSON.stringify({ version: 2, distros: {} })
     writeFileSync(path, newer)

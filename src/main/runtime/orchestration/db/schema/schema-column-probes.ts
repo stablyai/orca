@@ -4,6 +4,7 @@ import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
+import { MAIL_PRIORITY_RANK_SQL } from '../messages/message-priority-order'
 
 type TableColumn = { name: string; notnull: number; dflt_value: unknown }
 
@@ -102,10 +103,11 @@ export function createMailboxDeliveryIndexesIfPossible(db: Database.Database): v
     return
   }
   if (hasColumn(db, 'messages', 'pointer_enter_pending')) {
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_mail_wake_candidate
-      ON messages(to_handle)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_undelivered_priority
+      ON messages(to_handle, ${MAIL_PRIORITY_RANK_SQL}, sequence)
       WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
         AND delivery_contract = 'current_delivery';
+      DROP INDEX IF EXISTS idx_messages_mail_wake_candidate;
       DROP INDEX IF EXISTS idx_messages_undelivered_urgent`)
   }
   db.exec(`
@@ -115,6 +117,9 @@ export function createMailboxDeliveryIndexesIfPossible(db: Database.Database): v
         AND delivery_contract = 'current_delivery';
     CREATE INDEX IF NOT EXISTS idx_messages_unread_current_inbox
       ON messages(to_handle, sequence)
+      WHERE read = 0 AND delivery_contract = 'current_delivery';
+    CREATE INDEX IF NOT EXISTS idx_messages_unread_priority
+      ON messages(to_handle, ${MAIL_PRIORITY_RANK_SQL}, sequence)
       WHERE read = 0 AND delivery_contract = 'current_delivery';
     CREATE INDEX IF NOT EXISTS idx_messages_unread_current_inbox_type
       ON messages(to_handle, type, sequence)

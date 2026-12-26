@@ -3,7 +3,7 @@ import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { prepareClosingBotSideChatHandover } from '../../../bots/bot-side-chat-handover'
+import { prepareClosingBotSideChatHandover } from '../../../bots/runs/bot-side-chat-handover'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
@@ -179,7 +179,7 @@ export function captureStructuredSessionSurface(
 ): StructuredSessionSurface | null {
   try {
     return {
-      tableId: host.getSessionTabId(sessionId),
+      tableId: host.tabs.getSessionTabId(sessionId),
       ...(runtime
         ? { presentation: runtime.captureStructuredAgentSessionPresentation(sessionId) }
         : {})
@@ -202,7 +202,7 @@ export function structuredSessionSurfaceIsCurrent(
   hidden = false
 ): boolean {
   try {
-    if (!surface || host.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
+    if (!surface || host.tabs.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
       return false
     }
     if (!surface.presentation || !runtime) {
@@ -270,7 +270,7 @@ export async function retireCapturedStructuredSessionSurface(
   let failure: unknown
   const obsolete = new Error('Chat tab was replaced')
   try {
-    await host.setSessionTabVisibility(sessionId, false, undefined, {
+    await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
       check: () => {
@@ -317,7 +317,7 @@ export function finishCapturedTabRetirement(
       if (presentation) {
         runtime?.removeCapturedStructuredSessionSavedTabs(sessionId, presentation.saved)
       }
-      host.notifySessionTabHidden?.(sessionId)
+      host.tabs.notifySessionTabHidden?.(sessionId)
     }
   } catch (error) {
     const scope = 'tab-close-presentation-cleanup'

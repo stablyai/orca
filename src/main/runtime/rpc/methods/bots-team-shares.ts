@@ -6,7 +6,7 @@ import {
   withBotShareInvites,
   withBotShareRenewed,
   withBotSharesEmailed
-} from '../../../../shared/bots/bot-team-shares'
+} from '../../../../shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
   BotTeamSharesRemove,
@@ -142,7 +142,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         botId,
         shareId
       )
-      await context.runtime.teammateWorkspaceEnding.endUnshared()
+      await context.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared()
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,

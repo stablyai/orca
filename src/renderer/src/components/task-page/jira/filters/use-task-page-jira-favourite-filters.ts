@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -5,22 +6,11 @@ import {
   type JiraFavouriteFiltersResult
 } from '@/runtime/jira/runtime-jira-favourite-filters-client'
 import type { JiraFavouriteFilter } from '../../../../../../shared/jira/jira-favourite-filters'
-import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_FAVOURITES: readonly JiraFavouriteFilter[] = []
-type FavouriteModel = Pick<
-  TaskPageLinearViewStateModel,
-  | 'jiraTaskSourceContext'
-  | 'jiraTaskSourceScopeKey'
-  | 'accountBackedTaskSourceHostId'
-  | 'taskResumeApplied'
-  | 'taskSource'
-  | 'selectedJiraSiteId'
-  | 'jiraConnected'
->
 type Lifetime = {
   enabled: boolean
   pending: boolean
@@ -36,21 +26,28 @@ type Snapshot = {
   error: string | null
 }
 
-export function useTaskPageJiraFavouriteFilters(model: FavouriteModel) {
+export function useTaskPageJiraFavouriteFilters(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+  >
+) {
   const t = useTranslate()
-  const ownerKey = model.jiraTaskSourceContext?.hostId ?? model.accountBackedTaskSourceHostId
+  const ownerKey =
+    groups.sourceHosts.jiraTaskSourceContext?.hostId ??
+    groups.sourceHosts.accountBackedTaskSourceHostId
   const target = useMemo(() => ipcOrRuntimeTargetForHostId(ownerKey), [ownerKey])
-  const siteId = model.selectedJiraSiteId
+  const siteId = groups.accountScope.selectedJiraSiteId
   const enabled = Boolean(
-    model.taskResumeApplied &&
-    model.taskSource === 'jira' &&
-    model.jiraConnected &&
-    model.jiraTaskSourceContext &&
+    groups.resumeState.taskResumeApplied &&
+    groups.sourceState.taskSource === 'jira' &&
+    groups.providerStatus.jiraConnected &&
+    groups.sourceHosts.jiraTaskSourceContext &&
     target &&
     siteId &&
     siteId !== 'all'
   )
-  const scopeKey = model.jiraTaskSourceScopeKey
+  const scopeKey = groups.sourceHosts.jiraTaskSourceScopeKey
   const lifetime = useMemo<Lifetime>(
     () => ({ ownerKey, siteId, scopeKey, enabled, pending: false, intent: 0 }),
     [ownerKey, siteId, scopeKey, enabled]
@@ -154,9 +151,8 @@ export function useTaskPageJiraFavouriteFilters(model: FavouriteModel) {
         setApplyError({
           lifetime,
           message:
-            reason instanceof Error
-              ? reason.message
-              : t('jira.favourites.applyFailed', 'Could not apply the Jira favourite.')
+            readIpcErrorDetail(reason) ??
+            t('jira.favourites.applyFailed', 'Could not apply the Jira favourite.')
         })
       }
       return false

@@ -2,7 +2,7 @@ import { useEffect, type MutableRefObject } from 'react'
 import {
   isWebviewDragPassthroughActive,
   registerWebviewDragPassthroughSurface
-} from '../drag/webview-drag-passthrough'
+} from '@/lib/browser/guest/webview-drag-passthrough'
 
 /**
  * Keeps the page's own hit testing off while input is locked.

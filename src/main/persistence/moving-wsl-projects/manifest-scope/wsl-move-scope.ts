@@ -41,6 +41,8 @@ export type WslMoveScopeRefusal =
   | 'saved-state-clash'
   /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
   | 'outside-workspace-tabs'
+  /** A copied distro has no such folder (wsl-move-missing-folders). */
+  | 'folder-not-in-distro'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
@@ -49,6 +51,8 @@ export type WslMoveScopeDrives = {
   windowsGitRefusals?: ReadonlyMap<string, WslMoveScopeRefusal>
   /** Letters Windows didn't answer for that may map into this distro. */
   unverifiableLetters?: readonly string[]
+  /** Letters whose lookup hasn't finished: a Worktree location there waits for the answer. */
+  pendingLetters?: readonly string[]
 }
 
 export type WslMoveScope = {
@@ -57,10 +61,12 @@ export type WslMoveScope = {
   refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
-type WslMoveScopeState = {
+export type WslMoveScopeState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  /** The distro whose Git makes a repo's worktrees; undefined for Git for Windows. */
+  gitDistroOf?: (repo: Repo) => string | undefined
 }
 
 export function collectWslMoveScope(
@@ -73,16 +79,21 @@ export function collectWslMoveScope(
   const toLinux = (path: string): string | null =>
     wslMoveSourcePathToLinux(path, distro, mappedDrives)
   // Listed, not dropped: the drive may well map here, so the user should check it again.
-  const unverifiable = (path: string): boolean =>
-    drives.unverifiableLetters?.includes(/^([A-Za-z]):[\\/]/.exec(path)?.[1].toUpperCase() ?? '') ??
-    false
-  const outsideRefusal = (repo: Repo): Omit<WslMoveScope['refused'][number], 'kind' | 'id'> => {
-    const outside = wslMoveOutsideFolders(repo, distro, mappedDrives)
+  const onLetter = (path: string, letters: readonly string[] | undefined): boolean =>
+    letters?.includes(/^([A-Za-z]):[\\/]/.exec(path)?.[1].toUpperCase() ?? '') ?? false
+  const unverifiable = (path: string): boolean => onLetter(path, drives.unverifiableLetters)
+  const pending = (path: string): boolean => onLetter(path, drives.pendingLetters)
+  const outsideRefusal = (
+    repo: Repo
+  ): Omit<WslMoveScope['refused'][number], 'kind' | 'id'> | null => {
+    const outside = wslMoveOutsideFolders(repo, distro, mappedDrives, state.gitDistroOf?.(repo))
     const folders = outside?.folders.filter((path) => !unverifiable(path)) ?? []
     const base = outside?.worktreeLocation
-    const worktreeLocation = base && !unverifiable(base) ? base : undefined
+    const worktreeLocation = base && !pending(base) ? base : undefined
     if (!worktreeLocation && folders.length === 0) {
-      return { reason: 'mapped-drive-unverifiable' }
+      return outside?.folders.length || pending(repo.worktreeBasePath ?? '')
+        ? { reason: 'mapped-drive-unverifiable' }
+        : null
     }
     // Changing the setting is enough when nothing else is outside, so the host isn't offered then.
     const hostPath = folders.length > 0 ? toLinux(repo.path) : null
@@ -109,9 +120,12 @@ export function collectWslMoveScope(
     if (!paths.some((path) => toLinux(path) !== null)) {
       continue
     }
-    const reason = refusalFor(paths, toLinux, !local) ?? git ?? null
-    if (reason === 'mixed-locations') {
-      scope.refused.push({ kind: 'repo', id: repo.id, ...outsideRefusal(repo) })
+    const { worktreeBasePath: _location, ...folders } = repo
+    const own = refusalFor(wslMoveMappedRepoPaths(folders, mappedDrives), toLinux, !local)
+    const outside = own === null || own === 'mixed-locations' ? outsideRefusal(repo) : null
+    const reason = own ?? git ?? null
+    if (outside) {
+      scope.refused.push({ kind: 'repo', id: repo.id, ...outside })
     } else if (reason) {
       scope.refused.push({ kind: 'repo', id: repo.id, reason })
     } else {

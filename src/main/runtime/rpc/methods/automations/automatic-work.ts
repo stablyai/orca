@@ -8,6 +8,7 @@ export const AUTOMATIC_WORK_METHODS = [
     name: 'runtime.automaticWork.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
       const status = await runtime.getAutomaticWorkStatus()
@@ -18,6 +19,7 @@ export const AUTOMATIC_WORK_METHODS = [
     name: 'runtime.automaticWork.resume',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AutomaticWorkResumeParams,
     handler: async (params, { runtime }) => {
       // The CLI requests an immediate resume without a displayed preview. Pin it before startup too.
