@@ -409,7 +409,8 @@
       "savedForLater": "{{what}} を後で確認できるように保存しました",
       "moreOptions": "その他のオプション",
       "notNow": "後で",
-      "copyLink": "リンクをコピー"
+      "copyLink": "リンクをコピー",
+      "paste": "貼り付け"
     },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
@@ -498,6 +499,7 @@
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
       "continuedInNewHome": "新しいホームチャットで続けられました。",
       "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+      "dshSandboxKept": "このチャットは DeepSeek Harness のサンドボックスがオンの状態で保存されたため、コマンドとファイルの変更はサンドボックス内で開始されます。フルアクセスでは、サンドボックス外で実行するリクエストを Orca が自動的に承認します。サンドボックスなしで作業するには、新規チャットを開始してください。",
       "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
       "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。"
@@ -984,6 +986,7 @@
       "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
+      "waitingForYou": "あなたの操作待ち",
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
@@ -1054,7 +1057,9 @@
         "update": "更新送信元:",
         "message": "メッセージ送信元:",
         "notSentYet": "未送信",
-        "workerWaiting": "待機中"
+        "workerWaiting": "待機中",
+        "notTakenYet": "未受け取り",
+        "namesAndMore": "{{names}} ほか {{count}} 件"
       },
       "kind": {
         "started": "開始済み",
@@ -1813,6 +1818,12 @@
     "botNotice": {
       "settings": "設定"
     },
+    "automation": {
+      "waitingUntil": "{{time}} まで待機中",
+      "updated": "更新済み",
+      "created": "作成済み",
+      "ran": "実行済み"
+    },
     "question": {
       "fromChat": "「{{chat}}」から",
       "saved": "質問を「アイテム」に保存しました",
@@ -2478,7 +2489,8 @@
         "noAccess": "アクセス不可",
         "earlierMessages_one": "スレッド内の以前のメッセージ {{count}} 件",
         "earlierMessages_other": "スレッド内の以前のメッセージ {{count}} 件",
-        "via": "{{bot}} 経由の {{name}}"
+        "via": "{{bot}} 経由の {{name}}",
+        "itemPlace": "{{source}} {{place}}"
       },
       "slackMirror": {
         "copyText": "テキストをコピー",
@@ -4308,6 +4320,7 @@
       "historyTooLarge": "この会話の履歴は大きすぎるため、ここでは復元できません。",
       "hostFault": "Orca で問題が発生したため、この操作は完了しませんでした。",
       "hostFaultTryAgain": "Orca で問題が発生したため、この操作は完了しませんでした。もう一度お試しください。",
+      "hostDiskFull": "このチャットを実行しているコンピュータのディスクがいっぱいになったため、{{agent}} は停止しました。",
       "hostRestarted": "このメッセージが送信される前に Orca が再起動しました。",
       "hostStopped": "{{agent}} の起動が完了しなかったため、Orca が停止させました。",
       "interactiveAgentNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を起動し、`{{slashCommand}}` を使って {{agent}} にサインインしてください。",
@@ -4384,6 +4397,7 @@
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
+      "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
       "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
     },
@@ -6984,6 +6998,7 @@
       "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。"
     },
     "runFailures": {
+      "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
       "noDispatchHost": "オートメーションを起動できる Orca ウィンドウがありませんでした。",
       "unevaluableSchedule": "Orca はこのオートメーションを評価できず、今回の実行をスキップしました。",
       "noRunnableHost": "このオートメーションには実行するホストがありません。",
@@ -7041,6 +7056,7 @@
       "agentCommandMissing": "オートメーション Agent を起動できませんでした。このホストでコマンド（{{missingCommandLine}}）を実行できませんでした。",
       "agentNoResultWithin6h": "{{agent}} は 6 時間以内に結果を報告しませんでした。チャットを開いてから再実行してください。",
       "agentUnconfirmedAfterRestart": "Orca の再起動後、{{agent}} は今回の実行を確認できませんでした。ワークスペースを開いてから再実行してください。",
+      "agentStoppedOnError": "{{agent}} はこの実行を完了する前にエラーで停止しました。",
       "agentStoppedReporting": "{{agent}} は今回の実行結果の報告を停止しました。チャットを開いてから再実行してください。",
       "blocked": {
         "trustWorkspace": "Agent はこのフォルダーを信頼するよう求めて待機しています。",
@@ -7211,6 +7227,11 @@
               "expired": {
                 "label": "サインインの有効期限切れ",
                 "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
+              }
+            },
+            "copilot": {
+              "cached": {
+                "label": "キャッシュされた使用量"
               }
             },
             "usage": {
@@ -8210,6 +8231,7 @@
           "inChat": "チャット：{{chat}}",
           "newStatus": "新規 · {{status}}",
           "forOwner": "{{name}} 宛て",
+          "stateWith": "{{state}} · {{context}}",
           "commented": "コメント追加 · {{status}}",
           "linkedTo": "{{name}} をリンク · {{status}}",
           "linked": "リンク済み · {{status}}",
@@ -8439,7 +8461,8 @@
         "heldImagesLimit": "回答は1件のコメントとして送信され、写真は{{max}}枚までです。いくつか削除して、もう一度お試しください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。",
         "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。",
-        "sending": "送信中…"
+        "sending": "送信中…",
+        "answeredCount": "{{total}} 件中 {{count}} 件に回答済み"
       },
       "wait": {
         "offlineSave": "{{host}} はオフラインです。入力した内容は保持され、戻ると保存できるようになります。",
@@ -8950,8 +8973,10 @@
       "signInFailure": {
         "unsupported": "このアプリにはまだ対応していません。",
         "unavailable": "このアプリに接続できません。アドレスを確認してから、もう一度お試しください。",
+        "privateSignInServer": "このアプリのサインインサーバー（{{origin}}）はプライベートアドレス上にあります。公開アドレス上のアプリでは、Orca はこれをブロックします。",
         "noTool": "このボットにはそのツールがなくなりました。",
         "desktopOnly": "{{host}} の Orca からサインインしてください。",
+        "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
         "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
