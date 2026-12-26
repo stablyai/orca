@@ -13,6 +13,7 @@ import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-se
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
+import { AgentSessionConversationNameQueue } from './agent-session-conversation-name-queue'
 import { AgentSessionFolderWorkspaces } from './agent-session-folder-workspaces'
 import { AgentSessionJournalChatReads } from './agent-session-journal-chat-reads'
 import { AgentSessionRecordForgets } from './agent-session-record-forgets'
@@ -55,6 +56,7 @@ function subscribe<T>(listeners: Set<T>, listener: T): () => void {
  *  options are here; every other concern belongs to the part named for it. */
 export class AgentSessionRecordStore {
   private readonly tabs: AgentSessionRecordTabs
+  private readonly names: AgentSessionConversationNameQueue
   private readonly folderWorkspaces: AgentSessionFolderWorkspaces
   private readonly chatReads: AgentSessionJournalChatReads
   private readonly forgets: AgentSessionRecordForgets
@@ -73,6 +75,7 @@ export class AgentSessionRecordStore {
     loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
     this.tabs = new AgentSessionRecordTabs(transactions)
+    this.names = new AgentSessionConversationNameQueue(transactions)
     this.folderWorkspaces = new AgentSessionFolderWorkspaces(
       transactions,
       loadedLocalFolderWorkspaceIds
@@ -197,15 +200,16 @@ export class AgentSessionRecordStore {
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
+  userNameRevision = (sessionId: string): number => this.names.userNameRevision(sessionId)
+
   setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
+    this.names.setUserConversationName(sessionId, name, write, expectation)
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
-    this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
-
-  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
-    this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
+    this.titles.isHome(id)
+      ? Promise.resolve(null)
+      : this.names.compareAndSetConversationName(id, ...rest)
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })
@@ -241,7 +245,7 @@ export class AgentSessionRecordStore {
 
   queueTail = (): Promise<unknown> => this.transactions.queueTail()
 
-  drain = (): Promise<void> => this.transactions.drain()
+  drain = (): Promise<void> => this.names.drain()
 
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
