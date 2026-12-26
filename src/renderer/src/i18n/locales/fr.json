@@ -29372,7 +29372,7 @@
       "attached": "Un client est maintenant attaché à ce terminal. Actualisez avant de réessayer.",
       "unverifiableEnd": "Non vérifiable : l’hôte n’a pas pu confirmer le résultat. Le terminal est peut-être encore en cours d’exécution.",
       "agentRunning": "Agent en cours d’exécution",
-      "workStarted": "Une tâche a démarré. Utilisez de nouveau « Tout arrêter » pour vérifier.",
+      "workStarted": "Une tâche a démarré.",
       "project": "Projet",
       "process": "Dernier processus observé",
       "notInTab": "Sans onglet",

@@ -29583,7 +29583,7 @@
       "attached": "客户端现在已连接到此终端。请刷新后重试",
       "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行",
       "agentRunning": "智能体运行中",
-      "workStarted": "已有任务启动。请再次点击“全部结束”进行确认。",
+      "workStarted": "已有任务启动。",
       "project": "项目",
       "process": "上次检测到的进程",
       "notInTab": "不在标签页中",

@@ -29429,7 +29429,7 @@
       "attached": "Bu terminale artık bir istemci bağlı. Tekrar denemeden önce yenileyin.",
       "unverifiableEnd": "Doğrulanamıyor: terminalin çalıştığı makinede sonuç doğrulanamadı. Terminal hâlâ çalışıyor olabilir.",
       "agentRunning": "Ajan çalışıyor",
-      "workStarted": "Bir iş başladı. İncelemek için Tümünü sonlandır seçeneğini yeniden kullanın.",
+      "workStarted": "Bir iş başladı.",
       "project": "Proje",
       "process": "Son görülen işlem",
       "notInTab": "Sekmede değil",

@@ -235,6 +235,13 @@ const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
 export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
+/** What one End confirms and ends together: a whole group, or the rows the user selected. */
+export type ResourcePtyEndScope = Pick<ResourcePtyGroup, 'key'> & {
+  kind: ResourcePtyGroup['kind'] | 'selection'
+}
+
+export const RESOURCE_PTY_SELECTION_SCOPE = { key: 'selection', kind: 'selection' } as const
+
 export function resourcePtyGroupKey(row: ResourcePtyRow): string {
   return row.binding === 'unbound'
     ? UNBOUND_RESOURCE_PTY_GROUP_KEY

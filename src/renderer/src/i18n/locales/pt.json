@@ -29998,7 +29998,7 @@
       "claimed": "Um agente assumiu este terminal. Atualize antes de tentar novamente.",
       "unverifiableEnd": "Não foi possível verificar: o host não confirmou o resultado. O terminal pode ainda estar em execução.",
       "agentRunning": "Agente em execução",
-      "workStarted": "Um trabalho foi iniciado. Use Encerrar todos novamente para revisar.",
+      "workStarted": "Um trabalho foi iniciado.",
       "project": "Projeto",
       "process": "Último processo detectado",
       "notInTab": "Fora de uma aba",

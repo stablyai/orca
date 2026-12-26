@@ -2260,6 +2260,8 @@
     "resourceManager.pty.endAllNamed",
     "resourceManager.pty.endAllRunningCount",
     "resourceManager.pty.endAllUnverifiableCount",
+    "resourceManager.pty.endCount",
+    "resourceManager.pty.endSelectedConfirmTitle",
     "runtimeRpc.startupFailure.continueButton",
     "runtimeRpc.startupFailure.detail",
     "runtimeRpc.startupFailure.guidance.addressInUse",

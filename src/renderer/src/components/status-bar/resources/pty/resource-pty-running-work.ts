@@ -3,7 +3,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import type { PtyRunningWorkObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { ResourcePtyGroup, ResourcePtyRow } from './resource-pty-view-model'
+import type { ResourcePtyEndScope, ResourcePtyRow } from './resource-pty-view-model'
 
 const MAX_CONCURRENT_INSPECTIONS = 4
 const WORKSPACE_END_CHECK_TIMEOUT_MS = 4_000
@@ -78,41 +78,41 @@ export async function checkResourcePtysRunningWork(
   return observed
 }
 
-export function useResourcePtyWorkspaceCheck(
+export function useResourcePtyEndCheck(
   active: boolean,
   onChecked: (
-    group: ResourcePtyGroup,
+    scope: ResourcePtyEndScope,
     rows: readonly ResourcePtyRow[],
     observations: ReadonlyMap<string, PtyRunningWorkObservation>
   ) => void
 ) {
-  const [checkingGroup, setCheckingGroup] = useState<string | null>(null)
+  const [checkingKey, setCheckingKey] = useState<string | null>(null)
   const check = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     return active ? () => check.current?.abort() : undefined
   }, [active])
   const start = useCallback(
-    (group: ResourcePtyGroup, targets: readonly ResourcePtyRow[]) => {
+    (scope: ResourcePtyEndScope, targets: readonly ResourcePtyRow[]) => {
       if (check.current || targets.length === 0) {
         return
       }
       const controller = new AbortController()
       check.current = controller
-      setCheckingGroup(group.key)
+      setCheckingKey(scope.key)
       const checked = targets.filter(
-        (row) => !skipsEndAllRunningWorkCheck(row, group.kind === 'unbound')
+        (row) => !skipsEndAllRunningWorkCheck(row, scope.kind === 'unbound')
       )
       void checkResourcePtysRunningWork(checked, controller.signal).then((observations) => {
         check.current = null
-        setCheckingGroup(null)
+        setCheckingKey(null)
         if (!controller.signal.aborted) {
-          onChecked(group, targets, observations)
+          onChecked(scope, targets, observations)
         }
       })
     },
     [onChecked]
   )
-  return { checkingGroup, start }
+  return { checkingKey, start }
 }
 
 /** A protected agent's terminal on a host that takes the idle fence: the host refuses it for its owner. */

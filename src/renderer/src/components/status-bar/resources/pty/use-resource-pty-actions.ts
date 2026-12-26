@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PtyFencedTerminationRequest } from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import { resourcePtyGroupKey, type ResourcePtyRow } from './resource-pty-view-model'
+import {
+  resourcePtyGroupKey,
+  type ResourcePtyEndScope,
+  type ResourcePtyRow
+} from './resource-pty-view-model'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
@@ -23,7 +27,7 @@ export function ptyTerminationReason(
     case 'agent_running':
       return t('resourceManager.pty.agentRunning', 'Agent running')
     case 'running_work':
-      return t('resourceManager.pty.workStarted', 'Work started. Use End all again to review.')
+      return t('resourceManager.pty.workStarted', 'Work started, so it was left open.')
     case 'claimed':
       return t(
         'resourceManager.pty.claimed',
@@ -219,9 +223,13 @@ export function canEndResourcePty(row: ResourcePtyRow): boolean {
 }
 
 /** A PTY whose tab moved to another workspace during an End all check or dialog is no longer its target. */
-export function canEndResourcePtyInGroup(
+export function canEndResourcePtyInScope(
   row: ResourcePtyRow | undefined,
-  groupKey: string
+  scope: ResourcePtyEndScope
 ): boolean {
-  return !!row && resourcePtyGroupKey(row) === groupKey && canEndResourcePty(row)
+  return (
+    !!row &&
+    (scope.kind === 'selection' || resourcePtyGroupKey(row) === scope.key) &&
+    canEndResourcePty(row)
+  )
 }

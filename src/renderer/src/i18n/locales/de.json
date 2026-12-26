@@ -29988,7 +29988,7 @@
       "attached": "Ein Client ist jetzt mit diesem Terminal verbunden. Vor einem erneuten Versuch aktualisieren.",
       "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch.",
       "agentRunning": "Agent läuft",
-      "workStarted": "Arbeit gestartet. Nutze „Alle beenden“ erneut zur Überprüfung.",
+      "workStarted": "Arbeit gestartet.",
       "project": "Projekt",
       "process": "Zuletzt erfasster Prozess",
       "notInTab": "Nicht in einem Tab",
