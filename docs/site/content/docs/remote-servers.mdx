@@ -201,6 +201,18 @@ Use only one host mode at a time. If the Orca desktop app is already sharing tha
 
 `orca serve` runs on Orca's own Node server (orcad) by default. If orcad can't serve on this computer, it uses the desktop app's server instead and prints one line saying why. On a packaged macOS app it uses the desktop app's server, so paired clients can still update it, unless you set `ORCA_SERVE_RUNTIME=orcad` (see [A Mac reached only over SSH](#a-mac-reached-only-over-ssh)). To always use the desktop app's server, set `ORCA_SERVE_RUNTIME=electron`.
 
+### Fit terminals to the phone on open
+
+Headless hosts keep the desktop terminal grid when a phone opens a terminal. If you mainly use the host from the mobile app, set `ORCA_MOBILE_TERMINAL_FIT_ON_OPEN=1` in the environment that starts `orca serve` (or in its service unit) and restart the host:
+
+```bash
+ORCA_MOBILE_TERMINAL_FIT_ON_OPEN=1 orca serve --mobile-pairing
+# Linux
+ORCA_MOBILE_TERMINAL_FIT_ON_OPEN=1 orca-ide serve --mobile-pairing
+```
+
+Opening a terminal from the phone then resizes it for everyone viewing it. You can still switch an individual terminal to desktop width from the mobile app, and a teammate's own terminals keep their width. If you installed the server with `orca serve service install`, add the variable to the service unit yourself.
+
 ### Install only the server on Linux
 
 Each release also publishes the server alone for Linux x64 and arm64: orcad, the Node runtime it runs on, and the `orca-ide` CLI. It needs no desktop packages (GTK, X11, Xvfb), so it suits your own headless Linux servers, VMs and containers. It is about 60 MB to download, against 190 MB for the `.deb`. Download it, check it, and unpack it:
@@ -337,7 +349,7 @@ See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk.
 
-If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, or `ORCA_SERVE_GPU`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
+If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, `ORCA_SERVE_GPU`, or `ORCA_MOBILE_TERMINAL_FIT_ON_OPEN`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
 
 On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. [Terminal memory limits](#limit-terminal-memory-on-a-linux-server) apply after the terminal host process restarts too.
 
