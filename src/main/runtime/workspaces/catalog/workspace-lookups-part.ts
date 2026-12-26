@@ -105,7 +105,7 @@ export class WorkspaceLookupsPart implements Lookups {
       cachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
       scanWorktrees: () => this.listResolvedWorktrees(),
       resolveRepo: (selector) => this.resolveRepoSelector(selector),
-      getOrchestrationDbIfAvailable: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      openedDb: () => deps.orchestration.openedDb,
       openAgentSessionRecordStore: () => deps.host.openAgentSessionRecordStore(),
       listRepos: () => this.listRepos()
     })

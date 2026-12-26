@@ -20,7 +20,7 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
-vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+vi.mock('../agent-acp/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 // The host's package managers are not part of these cases.
 vi.mock('./agent-cli-system-package', () => ({
   systemPackageFor: async () => null,
