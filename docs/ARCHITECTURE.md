@@ -55,7 +55,7 @@ flowchart TB
 | Backend                        | A supervised child process. By default it only computes usage statistics. An opt-in switch (`ORCA_DESKTOP_CORE_OWNER=backend`) moves the whole desktop runtime here; main then forwards to it and terminal traffic uses the MessagePort.                 | [`src/main/backend/backend-entry.ts`](../src/main/backend/backend-entry.ts), supervised by [`src/main/backend-desktop/`](../src/main/backend-desktop) |
 | Terminal daemon                | Terminal sessions, scrollback and screen state. It is detached, so terminals survive an app restart. Read its [`AGENTS.md`](../src/main/daemon/AGENTS.md) before touching the socket path.                                                               | [`src/main/daemon/daemon-entry.ts`](../src/main/daemon/daemon-entry.ts)                                                                               |
 | `orca-terminal-host`           | PTY handles and their child processes, nothing else. Where `node-pty` is bundled, it is the fallback.                                                                                                                                                    | [`native/orca-terminal-host/`](../native/orca-terminal-host/README.md)                                                                                |
-| `orcad`                        | The same runtime without Electron. `orca serve` runs it by default, except in the packaged macOS app, which normally [stays on Electron](../src/cli/runtime/serve/startup/serve-orcad-launch.ts); Orca also installs it on SSH hosts and in WSL distros. | [`src/main/orcad/launcher.ts`](../src/main/orcad/launcher.ts), then [`main.ts`](../src/main/orcad/main.ts)                                            |
+| `orcad`                        | The same runtime without Electron. `orca serve` runs it by default, except in the packaged macOS app, which normally [stays on Electron](../src/cli/runtime/serve/startup/serve-orcad-launch.ts); Orca also installs it on SSH hosts and in WSL distros. | [`src/main/orcad/launcher.cjs`](../src/main/orcad/launcher.cjs), then [`main.ts`](../src/main/orcad/main.ts)                                          |
 | Preload                        | The typed `window.api` bridge. No product logic.                                                                                                                                                                                                         | [`src/preload/index.ts`](../src/preload/index.ts)                                                                                                     |
 | Renderer                       | The React UI and its store. The web client is the same UI with `window.api` [reimplemented over the runtime connection](../src/renderer/src/web/web-preload-api.ts).                                                                                     | [`src/renderer/src/main.tsx`](../src/renderer/src/main.tsx)                                                                                           |
 | CLI                            | Parses arguments, calls the runtime, prints the result.                                                                                                                                                                                                  | [`src/cli/index.ts`](../src/cli/index.ts)                                                                                                             |
@@ -93,9 +93,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 - [`runtime-part-list.ts`](../src/main/runtime/parts/runtime-part-list.ts) lists every part with its one job. Start here to find where something lives.
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
-- A contract has two lists. Its type is what other parts may call. Its `_API` list is what callers outside the runtime get on the service. A method only they use needs just the `_API` list.
+- A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers every part's `_API` list.
+- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -103,9 +103,11 @@ To let a part use another one:
 
 1. Add it to the `Deps` type in the part's contract. Name one that is built later as `Late<Part, 'member'>`, with only the members you call.
 2. Pass it where the part is built, in the `<stage>-parts.ts` file: the part itself, or `later.<part>`.
-3. If no earlier part has called back into it before, add it to [`late.ts`](../src/main/runtime/parts/late.ts) and to `later` in `runtime-parts.ts`.
+3. If no earlier part has called back into it before, take it off the `NeverLate` list in [`late.ts`](../src/main/runtime/parts/late.ts) and add it to `later` in `runtime-parts.ts`.
 
-To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
+A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
+
+To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, and add it to `runtime-part-list.ts`. Callers outside the runtime reach it as `runtime.parts.<part>`; a function that needs only one part takes that part, not the runtime.
 
 A test that replaces a method must do it on the part (`runtime.parts.mail`), because the other parts call it there, not on the service.
 

@@ -13,104 +13,90 @@ export function normalizeSoftBreaks(editor: Editor): void {
   normalizeRichMarkdownDocument(editor, { splitSoftBreakParagraphs: true })
 }
 
+/** The document as `normalizeSoftBreaks` leaves it in an editor, built in one pass. */
+export function splitSoftBreakParagraphs(node: PmNode): PmNode {
+  const children = node.children.flatMap(
+    (child) =>
+      normalizedNodes(child, { splitSoftBreakParagraphs: true }) ?? [
+        child.isTextblock ? child : splitSoftBreakParagraphs(child)
+      ]
+  )
+  return children.some((child, index) => child !== node.children[index])
+    ? node.copy(Fragment.from(children))
+    : node
+}
+
 function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions): void {
   // Use view.state for both traversal and transaction; editor.state can lag after setContent until React rerenders.
-  const { doc, schema } = editor.view.state
-  const paragraphType = schema.nodes.paragraph
-  if (!paragraphType) {
-    return
-  }
+  const { tr } = editor.view.state
 
   // Traverse nested containers too; top-level iteration misses blockquotes and table cells.
-  const replacements: (
-    | { from: number; to: number; kind: 'soft-break-paragraphs'; paragraphs: Fragment[] }
-    | { from: number; to: number; kind: 'empty-list-item'; node: PmNode }
-  )[] = []
-
-  doc.descendants((node, pos) => {
-    if (node.type.name === 'listItem' && node.childCount === 0) {
-      // marked can emit paragraph-less empty list items before headings, leaving no editable caret target.
-      replacements.push({
-        from: pos,
-        to: pos + node.nodeSize,
-        kind: 'empty-list-item',
-        node: node.type.create(node.attrs, paragraphType.create(), node.marks)
-      })
-      return false
+  const replacements: { from: number; to: number; nodes: PmNode[] }[] = []
+  tr.doc.descendants((node, pos) => {
+    const nodes = normalizedNodes(node, options)
+    if (nodes) {
+      replacements.push({ from: pos, to: pos + node.nodeSize, nodes })
     }
-
-    if (node.type !== paragraphType) {
-      return true // continue descending into container nodes
-    }
-    if (!options.splitSoftBreakParagraphs) {
-      // Document-editor prose reflows soft breaks through CSS, preserving clean diffs.
-      return false
-    }
-    if (!node.textContent.includes('\n')) {
-      return false // no need to descend into inline content
-    }
-
-    const lines: Fragment[] = []
-    let currentNodes: PmNode[] = []
-
-    node.content.forEach((child) => {
-      if (!child.isText || !child.text?.includes('\n')) {
-        currentNodes.push(child)
-        return
-      }
-
-      const text = child.text!
-      let segmentStart = 0
-      for (let index = 0; index <= text.length; index += 1) {
-        if (index < text.length && text.charCodeAt(index) !== 10) {
-          continue
-        }
-        if (index > segmentStart) {
-          currentNodes.push(schema.text(text.slice(segmentStart, index), child.marks))
-        }
-        if (index < text.length) {
-          // Scan soft-break boundaries directly to avoid split-array allocations in large pasted paragraphs.
-          lines.push(Fragment.from(currentNodes))
-          currentNodes = []
-          segmentStart = index + 1
-        }
-      }
-    })
-
-    lines.push(Fragment.from(currentNodes))
-
-    if (lines.length <= 1) {
-      return false
-    }
-
-    replacements.push({
-      from: pos,
-      to: pos + node.nodeSize,
-      kind: 'soft-break-paragraphs',
-      paragraphs: lines
-    })
-
-    return false // paragraph's inline children don't need further traversal
+    return !nodes && !node.isTextblock
   })
 
-  if (replacements.length === 0) {
-    return
+  // Apply replacements in reverse document order to preserve positions.
+  for (const { from, to, nodes } of replacements.toReversed()) {
+    tr.replaceWith(from, to, nodes)
+  }
+  if (tr.docChanged) {
+    // Structural load normalization must not become a user undo step.
+    editor.view.dispatch(tr.setMeta('addToHistory', false))
+  }
+}
+
+/** What replaces `node`, or null when it stays and only its children may change. */
+function normalizedNodes(node: PmNode, options: NormalizeOptions): PmNode[] | null {
+  const { schema } = node.type
+  const paragraphType = schema.nodes.paragraph
+  if (!paragraphType) {
+    return null
+  }
+  if (node.type.name === 'listItem' && node.childCount === 0) {
+    // marked can emit paragraph-less empty list items before headings, leaving no editable caret target.
+    return [node.type.create(node.attrs, paragraphType.create(), node.marks)]
+  }
+  // Document-editor prose reflows soft breaks through CSS, preserving clean diffs.
+  if (
+    node.type !== paragraphType ||
+    !options.splitSoftBreakParagraphs ||
+    !node.textContent.includes('\n')
+  ) {
+    return null
   }
 
-  const tr = editor.view.state.tr
+  const lines: Fragment[] = []
+  let currentNodes: PmNode[] = []
 
-  // Apply replacements in reverse document order to preserve positions.
-  replacements.sort((a, b) => b.from - a.from)
-  for (const replacement of replacements) {
-    if (replacement.kind === 'empty-list-item') {
-      tr.replaceWith(replacement.from, replacement.to, replacement.node)
-      continue
+  node.content.forEach((child) => {
+    if (!child.isText || !child.text?.includes('\n')) {
+      currentNodes.push(child)
+      return
     }
 
-    const newNodes = replacement.paragraphs.map((content) => paragraphType.create(null, content))
-    tr.replaceWith(replacement.from, replacement.to, newNodes)
-  }
+    const text = child.text!
+    let segmentStart = 0
+    for (let index = 0; index <= text.length; index += 1) {
+      if (index < text.length && text.charCodeAt(index) !== 10) {
+        continue
+      }
+      if (index > segmentStart) {
+        currentNodes.push(schema.text(text.slice(segmentStart, index), child.marks))
+      }
+      if (index < text.length) {
+        // Scan soft-break boundaries directly to avoid split-array allocations in large pasted paragraphs.
+        lines.push(Fragment.from(currentNodes))
+        currentNodes = []
+        segmentStart = index + 1
+      }
+    }
+  })
 
-  // Structural load normalization must not become a user undo step.
-  editor.view.dispatch(tr.setMeta('addToHistory', false))
+  lines.push(Fragment.from(currentNodes))
+  return lines.length > 1 ? lines.map((content) => paragraphType.create(null, content)) : null
 }

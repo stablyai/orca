@@ -4,6 +4,10 @@ import {
   type AgentSessionFailureCopyValues
 } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import {
+  offlineWslDriveProjectText,
+  offlineWslProjectText
+} from '../../../automations/automation-offline-wsl-project-text'
 
 export function startFailureCopy(t: Translate) {
   return {
@@ -245,6 +249,15 @@ export function startFailureCopy(t: Translate) {
       t(
         'session.failure.launchPreparationFailed',
         "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+        values
+      ),
+    wslOffline: ({ distro = '' }) => offlineWslProjectText(distro, t),
+    wslDriveOffline: ({ distro = '' }) => offlineWslDriveProjectText(distro, t),
+    // The phone cannot remove the workspace, so it does not reuse the shared copy.
+    wslDriveWorkspaceOffline: (values) =>
+      t(
+        'session.failure.wslDriveWorkspaceOffline',
+        'This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
         values
       ),
     conversationOpenElsewhere: (values) =>
