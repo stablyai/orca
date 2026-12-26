@@ -136,6 +136,11 @@ export function EditorPanelHeader({
     'settings',
     (settings) => settings?.editorWordWrap !== false
   )
+  const notebookWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.notebookWordWrap === true
+  )
+  const showsNotebookCells = isNotebook && effectiveToggleValue === 'rich'
   const updateSettings = appStoreActions.updateSettings
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
@@ -244,7 +249,7 @@ export function EditorPanelHeader({
         isDiffSurface={isDiffSurface}
         diffWordWrap={diffWordWrap}
         diffShowWhitespace={diffShowWhitespace}
-        editorWordWrap={editorWordWrap}
+        editorWordWrap={showsNotebookCells ? notebookWordWrap : editorWordWrap}
         shouldShowMarkdownExportAction={shouldShowMarkdownExportAction}
         canExportMarkdownToPdf={canExportMarkdownToPdf}
         canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
@@ -253,7 +258,13 @@ export function EditorPanelHeader({
         onToggleDiffWhitespace={() =>
           void updateSettings({ diffShowWhitespace: !diffShowWhitespace })
         }
-        onToggleEditorWordWrap={() => void updateSettings({ editorWordWrap: !editorWordWrap })}
+        onToggleEditorWordWrap={() =>
+          void updateSettings(
+            showsNotebookCells
+              ? { notebookWordWrap: !notebookWordWrap }
+              : { editorWordWrap: !editorWordWrap }
+          )
+        }
         onToggleMarkdownFrontmatter={onToggleMarkdownFrontmatter}
         onExportMarkdownToPdf={onExportMarkdownToPdf}
       />

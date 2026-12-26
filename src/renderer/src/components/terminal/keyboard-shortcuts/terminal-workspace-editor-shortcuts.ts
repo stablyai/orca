@@ -1,5 +1,6 @@
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
+import { showsNotebookCells } from '@/lib/editor/notebook/shown-notebook-cells'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
@@ -56,6 +57,8 @@ export function handleTerminalWorkspaceEditorShortcut({
       if (activeFile?.mode === 'diff') {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
+      } else if (showsNotebookCells(state.activeFileId)) {
+        void state.updateSettings({ notebookWordWrap: state.settings?.notebookWordWrap !== true })
       } else {
         const wrapOn = state.settings?.editorWordWrap !== false
         void state.updateSettings({ editorWordWrap: !wrapOn })

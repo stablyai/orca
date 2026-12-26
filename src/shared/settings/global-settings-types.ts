@@ -82,6 +82,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   editorInlineBlame: boolean
   /** Defaults on for profiles saved before file-editor wrapping became configurable. */
   editorWordWrap?: boolean
+  /** Wraps code cells in the rendered notebook view; the raw view follows editorWordWrap. */
+  notebookWordWrap?: boolean
   /** Fetch remote JSON schemas and SchemaStore filename mappings for JSON/JSONC validation. */
   editorRemoteJsonSchemas?: boolean
   /** Persisted opt-out for browser spellcheck noise in rich Markdown editing surfaces. */
