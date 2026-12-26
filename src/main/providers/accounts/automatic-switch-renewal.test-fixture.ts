@@ -27,20 +27,10 @@ import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/in
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
-import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
+import { makeCodexAccounts, makeLimitFailure, makeReading } from './automatic-switch.test-fixture'
 
 export const NOW = 1_800_000_000_000
 export const HOUR = 60 * 60_000
-
-const makeLimitFailure = (provider: 'claude' | 'codex', resetsAt: number, weekly: boolean) => {
-  const blocker =
-    provider === 'claude'
-      ? { provider, scope: '7d' as const, resetsAt }
-      : { provider, scope: 'window' as const, minutes: 10080, resetsAt }
-  return agentSessionFailureFact('usageLimitReached', {
-    usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
-  })
-}
 
 /** Real selection, usage and sweep code over fixture accounts, with one chat attached on A. */
 export async function createRenewalRig(
@@ -242,6 +232,15 @@ export async function createRenewalRig(
     enable: () => void (enabled = true),
     refuse: (refuse = true) => void (refusing = refuse),
     setClock: (at: number) => void (clock = at),
+    readWindows: (id: string, session?: number, weekly?: number) =>
+      cache.set(
+        id,
+        makeReading(provider, id, {
+          session: session === undefined ? undefined : [session, NOW + 3 * HOUR],
+          weekly: weekly === undefined ? undefined : [weekly, NOW + 60 * HOUR],
+          updatedAt: clock
+        })
+      ),
     /** A usage reading of another account. */
     readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = NOW) =>
       void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
@@ -285,7 +284,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number | 'signed-out',
+      resetsAt: number | 'signed-out' | undefined,
       at: number,
       weekly = false,
       name = 'usage-limited',

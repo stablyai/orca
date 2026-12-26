@@ -10,6 +10,8 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import type { AccountSwitchSettings } from './automatic-account-switch'
 import { cutMarks } from './automatic-switch-adapter'
 
+const bothWindows = (['5h', '7d'] as const).map((scope) => ({ provider: 'claude' as const, scope }))
+
 type Refusals = HostUsageLimitCut['refused']
 export function standingRefusals(
   refused: Refusals,
@@ -32,7 +34,9 @@ export function standingRefusals(
     const fresh =
       r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
     const current = fresh && withoutResetWindows(r, now)
-    if (current && stoppingWindowRecovered({ ...cut, resetsAt }, current, true)) {
+    const blockers =
+      p === 'claude' && !cut.window && !cut.blockers?.length ? bothWindows : cut.blockers
+    if (current && stoppingWindowRecovered({ ...cut, resetsAt, blockers }, current, true)) {
       continue
     }
     const payer = codec.hostCooldownPayer(p, id)!

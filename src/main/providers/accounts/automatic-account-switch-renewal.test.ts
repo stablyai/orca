@@ -4,7 +4,7 @@ import {
 } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { makeReading } from './automatic-switch.test-fixture'
+import { makeReading, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
 import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -423,25 +423,21 @@ describe('provider-dated marks after an early reset', () => {
   })
 })
 
-it.each([
-  ['claude', 'both refuse', 99, 2],
-  ['codex', 'b signs out', 99, 2],
-  ['codex', 'new period', 99, 2],
-  ['claude', 'new period', 8, 2],
-  ['codex', 'person picked', 99, 2],
-  ['codex', 'host moved', 99, 3],
-  ['codex', 'fresh chat joins', 99, 2],
-  ['codex', 'upgrade', 50, 2]
-] as const)('continues the right %s chat when %s', async (provider, scenario, used, count) => {
+it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
   const batch = scenario === 'fresh chat joins'
   const hand = scenario === 'person picked'
   const t = await start(provider, ['a', 'b', 'c'].slice(0, count), 'a', {})
   const end = NOW + 3 * HOUR
-  t.readInactive('b', 99, UNTIL)
+  if (unnamed) {
+    t.readWindows('b', 10, 99)
+  } else {
+    t.readInactive('b', 99, UNTIL)
+  }
   if (count === 3) {
     t.readInactive('c', 8, UNTIL)
   }
-  await t.stop(SESSION, end, NOW, true)
+  const resetAt = unnamed ? unnamed.hours && NOW + unnamed.hours * HOUR : end
+  await t.stop(SESSION, resetAt, NOW, !unnamed)
   t.enable()
   await t.sweep()
   await eventually(() => expect(t.sends()).toBe(1))
@@ -452,21 +448,23 @@ it.each([
   }
   t.updateSettings({ automaticAccountSwitching: false })
   const second = scenario === 'b signs out' ? 'signed-out' : NOW + 4.5 * HOUR
-  await t.stop(SESSION, second, NOW + 4000, true, 'second', true)
+  await t.stop(SESSION, second, NOW + 4000, !unnamed, 'second', true)
   if (batch) {
     await t.stop('session-b', NOW + 4.5 * HOUR, NOW + 4000, true)
   }
   const follow = hand || scenario === 'host moved' || scenario === 'upgrade'
   t.updateSettings({
     automaticAccountSwitching: true,
-    ...(batch || follow ? { accountCooldowns: {} } : {}),
+    ...(batch || follow || unnamed ? { accountCooldowns: {} } : {}),
     ...(follow && {
       activeCodexManagedAccountId: 'a',
       activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
     }),
     ...(hand && { automaticAccountSwitchFloors: { codex: NOW + 2000 } })
   })
-  if (follow) {
+  if (unnamed) {
+    t.readWindows('a', unnamed.session, unnamed.weekly)
+  } else if (follow) {
     t.readLive(used, end)
   } else {
     const stale = scenario === 'both refuse' || scenario === 'b signs out'
@@ -480,9 +478,12 @@ it.each([
     await eventually(() => expect(t.sends()).toBe(2))
     return
   }
-  if (scenario === 'both refuse') {
+  if (scenario === 'both refuse' || unnamed?.blocked) {
     expect(t.moves).toEqual(['b'])
     expect(t.sends()).toBe(1)
+    if (unnamed) {
+      return
+    }
     t.setClock(end + 1000)
     await t.sweep()
   }
