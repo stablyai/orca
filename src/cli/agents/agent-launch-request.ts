@@ -18,7 +18,8 @@ import {
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_MISTRAL_VIBE_MODEL_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -178,6 +179,16 @@ export async function callAgentLaunch(
   ) {
     // An older host drops a level outside the built-in list without a word.
     checkModelPreferences({ agent: launch.agent, ...launch.sessionOptions })
+  }
+  if (
+    launch.agent === 'mistral-vibe' &&
+    launch.sessionOptions &&
+    !capabilities.includes(AGENT_LAUNCH_MISTRAL_VIBE_MODEL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start Mistral Vibe on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
