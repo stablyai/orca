@@ -35,7 +35,7 @@ it.each([
     promptDelivery: 'draft',
     hookPreparation: {
       executionHostId: 'local',
-      draftTemplate: { kind: 'review', number: 7, artifactUrl: url }
+      reviewPrompt: { number: 7, artifactUrl: url }
     }
   }
   const asked: unknown[] = []

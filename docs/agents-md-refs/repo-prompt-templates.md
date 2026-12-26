@@ -1,26 +1,27 @@
-# Repo prompt templates: `issueCommand` and `reviewCommand`
+# Repo templates: `issueCommand` and `reviewCommand`
 
-A repository can supply the prompt Orca hands the agent when a workspace is
-created from a linked work item and the user typed no note of their own. There
-are two templates, chosen by what the workspace is linked to:
+A repository can set one template per kind of linked work item. They are read
+and stored the same way, but used differently:
 
-| Linked item                               | Key             | Built-in default            |
-| ----------------------------------------- | --------------- | --------------------------- |
-| GitHub issue, GitLab issue                | `issueCommand`  | `Complete {{artifact_url}}` |
-| GitHub pull request, GitLab merge request | `reviewCommand` | `Review {{artifact_url}}`   |
+| Linked item                               | Key             | What Orca does with it                  |
+| ----------------------------------------- | --------------- | --------------------------------------- |
+| GitHub issue, GitLab issue                | `issueCommand`  | Runs it in a terminal of the workspace. |
+| GitHub pull request, GitLab merge request | `reviewCommand` | Puts it in the agent's draft prompt.    |
+
+A GitLab issue opened from the Tasks page is the exception: its `issueCommand`
+does not run (`enableIssueAutomation` is off there).
+
+`reviewCommand` is prompt-only and is never run as a command. It applies when an
+agent is selected and the user typed no note, and replaces the plain linked URL
+that would otherwise be the draft. The draft is never submitted for the user.
+Without a template, the draft is `Review {{artifact_url}}`.
 
 The naming is deliberately provider-neutral. One key covers pull requests and
 merge requests, because they are the same concept on two forges; there is no
 `pullRequestCommand` or `mergeRequestCommand`.
 
-`issueCommand` does double duty. When the user picked an agent and typed no
-note, it becomes the agent's draft prompt and is not run. Otherwise (a note, or
-no agent) Orca runs it as a shell command in a terminal of the new worktree. It
-is never used both ways for one workspace. `reviewCommand` is prompt-only and is
-never executed as a command.
-
-The composer reads the template after Create, on the repository's host, while
-the workspace is being prepared. The draft is never submitted for the user.
+The composer reads either template after Create, on the repository's host, while
+the workspace is being prepared.
 
 ## Three configuration layers
 
@@ -35,7 +36,8 @@ For each kind, Orca resolves the template from the first layer that has content:
    project default, shared with everyone who clones the repository. Because it
    arrives from the repository rather than from you, it passes the trust gate
    below before it is used.
-3. **The built-in default** in the table above.
+3. **The built-in default**, for reviews only: `Review {{artifact_url}}`. With no
+   `issueCommand`, nothing runs.
 
 A blank local override is not an empty template: clearing the field deletes the
 file, so the `orca.yaml` value applies again.
@@ -43,7 +45,7 @@ file, so the `orca.yaml` value applies again.
 For a repository on a remote Orca server, both the `.orca/` file and `orca.yaml`
 are read, and the `.orca/` file written, on that server. A repository added over
 plain SSH has no such route: the read reports an error, so Settings shows the
-field read-only and the agent gets the built-in default.
+field read-only, no issue command runs, and a review gets the built-in default.
 
 ## Tokens
 
@@ -61,24 +63,23 @@ scripts:
   setup: |
     pnpm install
 issueCommand: |
-  Complete {{artifact_url}}
+  echo "Linked issue: {{artifact_url}}"
 reviewCommand: |
   Review !{{issue}} at {{artifact_url}} and list the risks you find.
 ```
 
 ## The trust gate on shared content
 
-Anything from `orca.yaml` or a committed `.orca/` file is repository text. For a
-prompt template that text becomes an autonomous agent's instructions, so Orca
-asks before using it. The dialog names the kind, shows the exact content, and
-states what will actually happen: run on your machine, or become the prompt
-Orca sends the agent. Declining drops the template and leaves the plain
-linked-URL draft.
+Anything from `orca.yaml` or a committed `.orca/` file is repository text, so
+Orca asks before using it. The dialog shows the exact content and says what will
+happen: `issueCommand` runs on your machine, `reviewCommand` becomes the prompt
+Orca sends the agent. Declining a review template leaves the plain linked-URL
+draft.
 
 Always trust, or an approved script, covers both kinds, as for setup and archive
 scripts (`src/renderer/src/runtime/repo-hooks/hook-script-confirmation.ts`). The
-reverse does not hold: approving text as a prompt never approves running it, so
-issue text used as a prompt is recorded as `issuePrompt`, not `issueCommand`.
+reverse does not hold: approving a review template never approves running
+anything.
 
 ## Remote hosts running an older Orca
 

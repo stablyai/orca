@@ -9346,11 +9346,7 @@
           "reviewPromptChangedTitle": "{{repo}}'s review prompt changed — use the new version?",
           "reviewPromptUseTitle": "Use review prompt from {{repo}}?",
           "reviewPromptUseBody": "Orca sends this text from the repository to the agent as its prompt when this workspace launches with a linked pull or merge request. Only use it if you trust <repo/>.",
-          "reviewPrompt": "Review prompt",
-          "issuePromptChangedTitle": "{{repo}}'s issue prompt changed — use the new version?",
-          "issuePromptUseTitle": "Use issue prompt from {{repo}}?",
-          "issuePromptUseBody": "Orca sends this text from the repository to the agent as its prompt when this workspace launches with a linked issue. Only use it if you trust <repo/>.",
-          "issuePrompt": "Issue prompt"
+          "reviewPrompt": "Review prompt"
         },
         "PendingWorktreeRow": {
           "af21e953d1": "Cancel worktree creation",
@@ -11871,6 +11867,7 @@
           "da37d6f10e": "Copy",
           "3149964b66": "Copied",
           "waitForSetupBeforeAgent": "Wait for setup to complete before starting agent",
+          "issueCommandDescription": "Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue or PR URL.",
           "issueCommandSharedDefault": "Leave blank to use the repo default from <yaml>orca.yaml</yaml>.",
           "issueCommandOptionalDefault": "Leave blank to use the repo default from <yaml>orca.yaml</yaml> when one exists.",
           "commandSourceDescription": "When both <yaml>orca.yaml</yaml> and local commands exist, choose which run.",
@@ -11891,7 +11888,6 @@
           "noValidDefinitions": "The file is present, but Orca could not find valid `scripts`, `issueCommand`, or `reviewCommand` definitions.",
           "reviewCommandPromptOnlyDescription": "Optional override. Orca sends this text to the agent as its prompt and never runs it as a command. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked pull or merge request URL.",
           "reviewCommandPlaceholder": "Review {{artifact_url}}",
-          "issueCommandLinkedIssueDescription": "Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue URL.",
           "saveReviewCommandFailed": "Failed to save review command.",
           "readReviewCommandFailed": "Couldn't read the review command. This project's host may be running an older version of Orca."
         },

@@ -26,7 +26,7 @@ export type ConfirmedRuntimeIssueCommand = {
   trustDecision: 'run' | 'skip'
 }
 
-/** What the user approves: `issueCommand` runs in a shell, the others only prompt the agent. */
+/** What the user approves: `issueCommand` runs in a shell, `reviewCommand` only prompts the agent. */
 export type RepoCommandTrustKind = 'issueCommand' | OrcaPromptTrustKind
 
 export async function confirmIssueCommandReadResult(

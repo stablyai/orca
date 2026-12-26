@@ -109,7 +109,6 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
         ),
         prefilledName: getGitLabWorkItemWorkspaceSeed(item),
         initialRepoId: item.repoId,
-        enableIssueAutomation: true,
         telemetrySource: 'sidebar'
       })
     },

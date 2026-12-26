@@ -302,6 +302,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.reviewCommandRead',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoIssueCommandRead,
     handler: async (params, { runtime }) =>
       runtime.readRepoReviewCommand(params.repo, { wakeWslDistro: params.wakeWslDistro })
@@ -309,6 +310,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.reviewCommandWrite',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoIssueCommandWrite,
     handler: async (params, { runtime }) =>
       runtime.writeRepoReviewCommand(params.repo, params.content, {

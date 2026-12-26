@@ -12374,6 +12374,7 @@
           "da37d6f10e": "Копировать",
           "3149964b66": "Скопировано",
           "waitForSetupBeforeAgent": "Дождаться завершения настройки перед запуском агента",
+          "issueCommandDescription": "Необязательное переопределение. Используйте <artifactUrl>{{artifact_url}}</artifactUrl> для URL связанной задачи или PR.",
           "issueCommandSharedDefault": "Оставьте пустым, чтобы использовать настройки репозитория из <yaml>orca.yaml</yaml>.",
           "issueCommandOptionalDefault": "Оставьте пустым, чтобы использовать настройки репозитория из <yaml>orca.yaml</yaml>, если они заданы.",
           "commandSourceDescription": "Если есть и <yaml>orca.yaml</yaml>, и локальные команды, выберите, что запускать.",

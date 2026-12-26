@@ -2,14 +2,16 @@ import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   deriveWorkspaceSetupState,
   readWorkspaceSetupInspection,
   getComposerSetupInspectionCommit
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import { planRepoCommandPreparation } from '@/lib/workspace/creation/composer-issue-command'
+import { getReviewPromptTarget } from '@/lib/workspace/creation/composer-issue-command'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
+import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
@@ -133,15 +135,26 @@ export function useQuickSubmitPreparation(
       const submitLinkedWorkItemProvider = submitLinkedWorkItem
         ? getWorkspaceSourceProvider(submitLinkedWorkItem)
         : null
-      const hookPreparation = planRepoCommandPreparation({
-        executionHostId: selectedRepoExecutionHostId,
-        enabled: selectedRepoIsGit && Boolean(selectedRepoHookContextKey),
-        issueAutomation: enableIssueAutomation,
-        provider: submitLinkedWorkItemProvider,
-        linkedWorkItem: submitLinkedWorkItem,
-        issueNumber: submitLinkedIssueNumber,
-        becomesDraft: agent !== null && !note.trim()
-      })
+      // Setup trust applies to folder projects too; the issue command needs a Git repo.
+      const hookPreparation: WorktreeCreationRequest['hookPreparation'] = {
+        executionHostId: selectedRepoExecutionHostId ?? undefined,
+        issueCommand:
+          selectedRepoIsGit &&
+          enableIssueAutomation &&
+          submitLinkedIssueNumber !== null &&
+          canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
+          selectedRepoExecutionHostId &&
+          selectedRepoHookContextKey
+            ? {
+                provider: submitLinkedWorkItemProvider,
+                issueNumber: submitLinkedIssueNumber,
+                artifactUrl: submitLinkedWorkItem?.url ?? null
+              }
+            : undefined,
+        reviewPrompt: selectedRepoIsGit
+          ? getReviewPromptTarget(submitLinkedWorkItem, agent, note)
+          : undefined
+      }
 
       const linkedLinearIssue =
         submitLinkedWorkItem && submitLinkedWorkItemProvider === 'linear'

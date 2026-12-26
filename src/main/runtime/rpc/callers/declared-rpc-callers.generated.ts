@@ -892,6 +892,11 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'repo.reorder': { phone: 'refused', teammate: 'refused' },
+  'repo.reviewCommandRead': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'repo.reviewCommandWrite': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'repo.rm': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'repo.saveSparsePreset': {
     phone: 'execution-host',

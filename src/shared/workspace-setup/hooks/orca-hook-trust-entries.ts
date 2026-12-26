@@ -6,7 +6,7 @@ import type {
 export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all'>
 
 /** Approvals of text that only becomes an agent's prompt; they never allow running anything. */
-export type OrcaPromptTrustKind = 'issuePrompt' | 'reviewCommand'
+export type OrcaPromptTrustKind = 'reviewCommand'
 export type OrcaScriptTrustKind = Exclude<OrcaHookTrustKind, OrcaPromptTrustKind>
 
 const ORCA_SCRIPT_TRUST_KINDS = [

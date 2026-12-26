@@ -5,17 +5,6 @@ export const REPO_COMMAND_YAML_KEY = {
   review: 'reviewCommand'
 } as const satisfies Record<RepoCommandKind, string>
 
-export const DEFAULT_REPO_COMMAND_TEMPLATE = {
-  issue: 'Complete {{artifact_url}}',
-  review: 'Review {{artifact_url}}'
-} as const satisfies Record<RepoCommandKind, string>
-
 export function isRepoCommandKind(value: unknown): value is RepoCommandKind {
   return value === 'issue' || value === 'review'
-}
-
-export function getRepoCommandKindForLinkedItemType(
-  type: 'issue' | 'pr' | 'mr' | undefined | null
-): RepoCommandKind {
-  return type === 'pr' || type === 'mr' ? 'review' : 'issue'
 }

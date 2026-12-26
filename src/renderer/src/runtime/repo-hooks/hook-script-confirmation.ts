@@ -15,12 +15,7 @@ import {
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
-import {
-  findHookRepo,
-  hookExecutionHostLabel,
-  hookRepoOwnerHostId,
-  sharedArchiveFolder
-} from './hook-owner-resolution'
+import { findHookRepo, hookExecutionHostLabel, hookRepoOwnerHostId } from './hook-owner-resolution'
 import {
   capturePairedHookTrustPairing,
   isPairedRuntimeHostId,
@@ -50,6 +45,19 @@ function usesVersionedHookTrust(
 ): boolean {
   const trustRepos = reposForPairedHookTrustHost(state.repos, hostId)
   return context === 'vm' || isOrcaHookRepoIdOnSeveralHosts(trustRepos, repoId)
+}
+
+function sharedArchiveFolder(
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
+  repoId: string,
+  scriptKind: OrcaHookTrustKind | undefined,
+  hostId: ExecutionHostId | undefined
+): string | null {
+  if (scriptKind !== 'archive') {
+    return null
+  }
+  const owner = findHookRepo(state, repoId, hostId)
+  return owner?.kind === 'folder' ? owner.path : null
 }
 
 export function isDesktopHookRepoTrusted(

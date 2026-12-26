@@ -50,8 +50,8 @@ export function RepositoryIssueCommandSetting({
             'Custom GitHub issue command'
           ),
           description: t(
-            'auto.components.settings.RepositoryHooksSection.issueCommandLinkedIssueDescription',
-            'Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue URL.',
+            'auto.components.settings.RepositoryHooksSection.issueCommandDescription',
+            'Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue or PR URL.',
             token
           ),
           placeholder: t(

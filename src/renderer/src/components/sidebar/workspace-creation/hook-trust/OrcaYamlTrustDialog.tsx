@@ -26,7 +26,7 @@ import {
   getDescription,
   getScriptHeading
 } from './orca-yaml-trust-copy'
-import { getPromptCopy } from './agent-prompt-trust-copy'
+import { getReviewPromptCopy } from './review-prompt-trust-copy'
 import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = OrcaHookTrustKind
@@ -51,8 +51,8 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
       ? 'archive'
       : modalData.scriptKind === 'issueCommand'
         ? 'issueCommand'
-        : modalData.scriptKind === 'reviewCommand' || modalData.scriptKind === 'issuePrompt'
-          ? modalData.scriptKind
+        : modalData.scriptKind === 'reviewCommand'
+          ? 'reviewCommand'
           : modalData.scriptKind === 'vmRecipe'
             ? 'vmRecipe'
             : 'setup'
@@ -79,11 +79,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         : modalData.skippedSetupReview === 'deleted-archive'
           ? getDeletedArchiveApproveCopy(repoName, t)
           : null
-  const isPrompt = scriptKind === 'reviewCommand' || scriptKind === 'issuePrompt'
+  const isPrompt = scriptKind === 'reviewCommand'
   const copy =
     reviewCopy ??
     (isPrompt
-      ? getPromptCopy(scriptKind, repoName, previouslyApproved, t)
+      ? getReviewPromptCopy(repoName, previouslyApproved, t)
       : {
           title: getTitle(scriptKind, repoName, previouslyApproved, t),
           description: getDescription(

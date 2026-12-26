@@ -18,10 +18,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import {
-  buildLinkedItemDraftPrompt,
-  buildTrustedComposerIssueCommand
-} from './composer-issue-command'
+import { buildReviewDraftPrompt, buildTrustedComposerIssueCommand } from './composer-issue-command'
 import { getInitialWorktreeCreationPhase } from './worktree-creation-flow-startup'
 
 /** The launch was planned around the linked URL at submit; plan it again around the repo's prompt. */
@@ -121,26 +118,21 @@ export async function prepareWorktreeCreationHooks(
   }
 
   let launchRequest = request
-  const { draftTemplate } = preparation
+  const { reviewPrompt } = preparation
   // Declining setup scripts says nothing about a review prompt, which runs nothing.
-  if (
-    draftTemplate &&
-    preparation.executionHostId &&
-    (draftTemplate.kind === 'review' || trustDecision !== 'skip')
-  ) {
+  if (reviewPrompt && preparation.executionHostId) {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
       useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
       trustContext,
-      // A prompt approval must not also let the same text run in a shell.
-      draftTemplate.kind === 'review' ? 'reviewCommand' : 'issuePrompt'
+      'reviewCommand'
     )
     if (isCancelled()) {
       return null
     }
-    const draft = buildLinkedItemDraftPrompt({ ...draftTemplate, ...confirmed })
+    const draft = buildReviewDraftPrompt({ ...reviewPrompt, ...confirmed })
     if (draft) {
       launchRequest = withDraftPrompt(request, draft)
       if (request.launchDraftPrompt && request.agentLaunchRoute === 'structured-native-chat') {
