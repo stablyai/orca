@@ -57,24 +57,27 @@ describe('saved agent status between batched saves', () => {
     vi.restoreAllMocks()
   })
 
-  it('saves a resumed session after the computer wakes, before its agent reports', () => {
+  it('saves the first prompt that reopens a retired pane after the computer wakes', () => {
+    report(PANE, 'working', 'old')
+    server.retirePaneAuthority(PANE)
     report(GOOD_PANE, 'working', 'first')
     vi.advanceTimersByTime(2_000)
     report(GOOD_PANE, 'working', 'pending for the batch')
     // Sleep moves the clock but not the batch timer.
     vi.setSystemTime(Date.now() + 600_000)
-    server.recordLaunchResumeIdentity({
-      paneKey: PANE,
-      worktreeId: 'wt-1',
-      agentType: 'claude',
-      launchToken: 'new-launch',
-      providerSession: { key: 'session_id', id: 'resumed' },
-      launchedAt: Date.now()
-    })
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        launchToken: 'new-launch',
+        payload: { agentType: 'claude', state: 'working', prompt: 'new' }
+      },
+      null
+    )
     vi.advanceTimersByTime(1_000)
-    expect(JSON.parse(readSavedStatus(lastStatusPath())).entries[PANE]).toMatchObject({
-      providerSession: { id: 'resumed' }
-    })
+    expect(saved(PANE).prompt).toBe('new')
   })
 
   it('saves what other terminals still owe when an idle reported session is dismissed', () => {
