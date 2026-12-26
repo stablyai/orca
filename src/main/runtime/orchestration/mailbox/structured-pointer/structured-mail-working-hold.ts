@@ -65,6 +65,44 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     }
   }
 
+  /** The earlier cards to send again now: none while the chat holds agent mail. While a person's
+   *  turn keeps mail out, only one that carries urgent mail; the others stay reserved, and the
+   *  turn's end settles them again. */
+  async resendable(
+    db: Selection['db'],
+    mailboxHandle: string,
+    { sessionId }: StructuredPointerTarget,
+    resend: readonly mailCustody.StructuredMailResend[],
+    reservedTypes: Selection['reservedTypes']
+  ): Promise<readonly mailCustody.StructuredMailResend[]> {
+    if (this.admission().deps.host.mailHeld?.(sessionId, mailboxHandle)) {
+      return []
+    }
+    if (resend.length === 0 || !(await this.keptOut({ mailboxHandle, sessionId, reservedTypes }))) {
+      return resend
+    }
+    const urgent = new Set(
+      resend.flatMap(({ row }) =>
+        sentUrgent(db, { id: row.message_id }) ? [row.operation_id] : []
+      )
+    )
+    return resend.filter(({ row }) => urgent.has(row.operation_id))
+  }
+
+  private async keptOut({
+    mailboxHandle,
+    sessionId,
+    reservedTypes
+  }: Pick<Selection, 'mailboxHandle' | 'sessionId' | 'reservedTypes'>): Promise<boolean> {
+    const { host } = this.admission().deps
+    if (!(await host.turnKeepsMailOut?.(sessionId))) {
+      return false
+    }
+    this.parking.park(mailboxHandle, sessionId, reservedTypes)
+    // Read again once parked: a turn that ended before the watch began gave it no edge.
+    return (await host.turnKeepsMailOut?.(sessionId)) === true
+  }
+
   /** Held: later mail waits, and any escalation has gone. Otherwise `idle` if it was read. */
   async check(
     target: StructuredPointerTarget,
@@ -76,12 +114,7 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
   ): Promise<{ held: boolean; idle?: boolean }> {
     const { mailboxHandle, sessionId, db } = selection
     const { host } = this.admission().deps
-    let keptOut = await host.turnKeepsMailOut?.(sessionId)
-    if (keptOut) {
-      this.parking.park(mailboxHandle, sessionId, selection.reservedTypes)
-      // Read again once parked: a turn that ended before the watch began gave it no edge.
-      keptOut = await host.turnKeepsMailOut?.(sessionId)
-    }
+    const keptOut = await this.keptOut(selection)
     await this.seed(selection, outstanding)
     const card = this.ordinaryCard.get(mailboxHandle)
     if (!card && !keptOut) {
