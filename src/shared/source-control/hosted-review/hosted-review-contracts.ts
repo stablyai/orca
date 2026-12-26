@@ -179,6 +179,8 @@ export type CreateHostedReviewResult =
       error: string
       /** Absent from older hosts; clients then show `error`. */
       reason?: CreateHostedReviewFailureReason
+      /** The server's own words for `rejected` or `create_failed`; shown in place of advice. */
+      errorDetail?: string
       /** The base branch named by the `base_not_on_remote` reason. */
       base?: string
       existingReview?: HostedReviewSummary
@@ -198,6 +200,7 @@ export type CreateStackedHostedReviewResult =
       error: string
       /** Plain create-step reason or a stacked `stack_*` reason; absent from older hosts. */
       reason?: CreateHostedReviewFailureReason
+      errorDetail?: string
       base?: string
       /** The current branch named by `stack_head_ambiguous`. */
       head?: string

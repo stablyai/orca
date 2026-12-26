@@ -1,6 +1,10 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
+import {
+  glabServerReason,
+  withServerReason
+} from '../../source-control/hosted-review-server-reason'
 import { readHostedReviewTemplate } from '../../source-control/pull-request-template'
 import type {
   CreateHostedReviewInput,
@@ -33,6 +37,10 @@ function execErrorMessage(error: unknown): string {
 }
 
 export function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
+  return withServerReason(classifyCreateMRFailure(error), 'MR', glabServerReason(error))
+}
+
+function classifyCreateMRFailure(error: unknown): CreateHostedReviewResult {
   const message = execErrorMessage(error)
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
