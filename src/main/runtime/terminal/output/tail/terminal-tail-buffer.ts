@@ -92,7 +92,11 @@ export function appendNormalizedToTailBuffer(
     )
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
-  const nextPartialLine = trimTerminalLineRight(partialResult.text)
+  // Keep separators until the next chunk, but don't let padding push visible text past the cap.
+  const nextPartialLine =
+    partialResult.text.length > MAX_TAIL_PARTIAL_CHARS
+      ? trimTerminalLineRight(partialResult.text)
+      : partialResult.text
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
@@ -143,7 +147,7 @@ export function appendNormalizedToTailBuffer(
   const truncated =
     previousPartialWasCapped ||
     omittedNewCompleteLines > 0 ||
-    nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
+    partialResult.text.length > MAX_TAIL_PARTIAL_CHARS ||
     builtTruncated
 
   const redrawCursor =

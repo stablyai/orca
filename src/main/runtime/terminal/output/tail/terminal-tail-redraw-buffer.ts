@@ -200,10 +200,13 @@ function finalizeRetainedTerminalRows(
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
-  let truncated = initialTruncated
+  const last = rows.at(-1)
+  const partial = last?.completed ? undefined : last
+  const partialTooLong = (partial?.text.length ?? 0) > MAX_TAIL_PARTIAL_CHARS
+  let truncated = initialTruncated || partialTooLong
   let droppedLeadingRows = initialDroppedLeadingRows
   let retainedRows = rows.map((row) => ({
-    text: retainedRowSnapshot(row),
+    text: row === partial && !partialTooLong ? row.text : retainedRowSnapshot(row),
     completed: row.completed
   }))
 
