@@ -117,7 +117,7 @@ export type WslMoveDriverDeps = {
   /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
   driveWorkspaces?: WslMoveDriveWorkspacePorts
   /** Which of these Linux paths the connected host's distro has. Reads only; throws when it can't tell. */
-  foldersPresent?: (
+  foldersPresent: (
     environmentId: string,
     distro: string,
     paths: readonly string[]

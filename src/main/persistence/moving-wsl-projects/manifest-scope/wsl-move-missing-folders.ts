@@ -20,7 +20,7 @@ export async function readWslMoveMissingFolders(
   const copied = [finished, ...(finished?.earlier ?? [])].some(
     (move) => move?.distroGuid && host.distroGuid && move.distroGuid !== host.distroGuid
   )
-  if (!foldersPresent || !copied) {
+  if (!copied) {
     return new Set()
   }
   const { untaken } = readWslMoveUntakenProjects(userDataPath, state, distro, drives)
