@@ -79,7 +79,9 @@ export default function SidebarAgentsList({
   const summary = useSidebarActivitySummary(counts)
   const badge = (
     <>
-      {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
+      {badgeTarget
+        ? createPortal(<SidebarActivityBadge summary={summary} counts={counts} />, badgeTarget)
+        : null}
       {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
     </>
   )
@@ -136,6 +138,7 @@ function SidebarAgentsListBody({
     storeData,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = threads
@@ -150,9 +153,12 @@ function SidebarAgentsListBody({
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
@@ -229,6 +235,8 @@ function SidebarAgentsListBody({
         onMarkThreadUnread={markThreadUnread}
         onMarkThreadsRead={markThreadsRead}
         onMarkThreadsUnread={markThreadsUnread}
+        onClearThread={clearThread}
+        onClearThreads={clearThreads}
         canJumpToWorkspace={canJumpToWorkspace}
         allowMarkUnreadWhenSelected
         showJumpAction={false}

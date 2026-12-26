@@ -12,6 +12,7 @@ export const SKILLS_SHARE_METHOD = defineMethod({
   name: 'skills.share',
   permission: 'skills-admin',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: AgentSkillShareRequestSchema,
   handler: async (params, { runtime, signal, clientKind }) => {
     runtime.assertAgentSkillSharingAllowed()

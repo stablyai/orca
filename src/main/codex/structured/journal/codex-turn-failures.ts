@@ -217,7 +217,8 @@ export class CodexTurnFailures {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
         return agentSessionFailureFact('modelUnavailable', {
-          detail: providerDiagnostic(model, 'log')
+          detail: providerDiagnostic(model, 'log'),
+          modelConfirmedGone: true
         })
       }
       case 'serverOverloaded':
@@ -230,6 +231,7 @@ export class CodexTurnFailures {
           info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
         )
       case 'cyberPolicy':
+      case 'bioPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
         return agentSessionFailureFact('providerSafetyStopped')

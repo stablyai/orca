@@ -1,5 +1,47 @@
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
+import { isPlainRecord } from '../validation/plain-record'
+
+export type HostAccountPickCause = 'person' | 'automatic'
+
+export type HostAccountPick = {
+  id: string | null
+  by: HostAccountPickCause
+  keep?: true
+}
+
+/** Valid persisted pick marker for `selectedHostId`; malformed or mismatched values count as none. */
+export function normalizeHostAccountPick(
+  raw: unknown,
+  selectedHostId: string | null
+): HostAccountPick | undefined {
+  if (!isPlainRecord(raw)) {
+    return undefined
+  }
+  const { id, by, keep } = raw
+  if (by !== 'person' && by !== 'automatic') {
+    return undefined
+  }
+  if (id !== null && (typeof id !== 'string' || id.trim().length === 0)) {
+    return undefined
+  }
+  if (keep !== undefined && keep !== true) {
+    return undefined
+  }
+  if (id !== selectedHostId) {
+    return undefined
+  }
+  return keep === true ? { id, by, keep: true } : { id, by }
+}
+
+export function withMatchingHostPick(
+  host: string | null,
+  wsl: Record<string, string | null>,
+  hostPick: unknown
+): { host: string | null; wsl: Record<string, string | null>; hostPick?: HostAccountPick } {
+  const normalizedPick = normalizeHostAccountPick(hostPick, host)
+  return normalizedPick ? { host, wsl, hostPick: normalizedPick } : { host, wsl }
+}
 
 export type ManagedDataAccountProvider = 'opencode' | 'devin'
 
@@ -24,6 +66,13 @@ export type CodexManagedAccount = {
   managedHomeRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
   wslLinuxHomePath?: string | null
+  chatgptUser?: {
+    id: string
+    email: string
+    providerAccountId?: string | null
+    workspaceAccountId?: string | null
+    lastAuthenticatedAt: number
+  }
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
@@ -72,6 +121,7 @@ export type CodexRateLimitAccountsState = {
 export type CodexManagedAccountRuntimeSelection = {
   host: string | null
   wsl: Record<string, string | null>
+  hostPick?: HostAccountPick
 }
 
 export type ClaudeManagedAccount = {
@@ -84,6 +134,8 @@ export type ClaudeManagedAccount = {
   authMethod: 'subscription-oauth' | 'unknown'
   organizationUuid?: string | null
   organizationName?: string | null
+  /** Who Claude says this login is. Main process only: never part of a summary or window settings. */
+  claudeUser?: { id: string; organizationUuid: string }
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
@@ -140,7 +192,7 @@ export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
   activeAccountIdsByRuntime?: ClaudeManagedAccountRuntimeSelection
-  /** The login System default holds, when the host can read it and accounts exist. */
+  /** The login System default holds, when the host can read it. */
   systemDefaultEmail?: string
   systemDefaultOrganizationUuid?: string
   /** The host folder System default launches use, when accounts exist. */
@@ -195,4 +247,5 @@ export type ClaudeAccountSelectedHandler = (
 export type ClaudeManagedAccountRuntimeSelection = {
   host: string | null
   wsl: Record<string, string | null>
+  hostPick?: HostAccountPick
 }

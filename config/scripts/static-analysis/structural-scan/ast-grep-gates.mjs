@@ -2,12 +2,8 @@
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import {
-  AST_GREP_CONFIG,
-  AST_GREP_SCAN_PATHS,
-  resolveAstGrepBinary,
-  scanAstGrep
-} from './ast-grep-scan.mjs'
+import { AST_GREP_CONFIG, AST_GREP_SCAN_PATHS, resolveAstGrepBinary } from './ast-grep-scan.mjs'
+import { scanTreeCached } from './cached-tree-scan.mjs'
 import { main as checkFlakyTestPatterns } from '../ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs'
 
 const LINT_SEVERITIES = new Set(['error', 'warning'])
@@ -54,7 +50,7 @@ export function main(root = process.cwd(), argv = []) {
   const format = argv
     .find((argument) => argument.startsWith('--format='))
     ?.slice('--format='.length)
-  const matches = scanAstGrep(root)
+  const matches = scanTreeCached(root)
   const files = lintFindingFiles(matches)
   const lint = files.length > 0 ? reportLintFindings(root, files, format) : 0
   const flaky = checkFlakyTestPatterns(root, undefined, matches)

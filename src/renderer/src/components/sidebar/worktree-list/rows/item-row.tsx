@@ -82,7 +82,7 @@ export function renderWorktreeItemRow(
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
-  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active).
   const isActiveWorktree =
     !isWindowMarker &&
     isActiveSidebarWorkspace(itemRow.worktree, {
@@ -151,6 +151,7 @@ export function renderWorktreeItemRow(
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+        offlineMarkInHeader={groupedByProject && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}

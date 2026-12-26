@@ -1,6 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
+const CLOSE_TAB_NOTE =
+  '--close-tab closes the emulator tab of every worktree using the device. If any is pinned, the command is refused with tab_pinned and nothing stops.'
+
 export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'list'],
@@ -23,25 +26,85 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       args: '<device>',
       summary: 'Attach/start helper and make active for the worktree'
     },
-    usage: 'orca emulator attach [device] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device'],
-    positionalArgs: ['device']
+    usage:
+      'orca emulator attach [device] [--gpu <avd|auto|host>] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'focus',
+      'device',
+      'gpu',
+      'split',
+      'direction',
+      'terminal'
+    ],
+    booleanFlags: ['split'],
+    positionalArgs: ['device'],
+    notes: [
+      '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the host GPU on macOS when the config sets no renderer (`hw.gpu.mode` is `auto` or missing), falling back to the AVD config if the emulator exits, and the AVD config otherwise. Omit it to use the setting in Settings > Mobile Emulator, which starts as `auto`. Running devices keep their renderer.',
+      '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
+      '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
+    ]
   },
   {
     path: ['emulator', 'tap'],
-    summary: 'Tap at normalized 0..1 coords (preferred for single taps)',
+    summary: 'Tap an element by its label, or at normalized 0..1 coords',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<x> <y>' },
-    usage: 'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y'],
+    usage:
+      'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]\n       orca emulator tap --label <text> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y', 'label'],
     positionalArgs: ['x', 'y']
+  },
+  {
+    path: ['emulator', 'wait'],
+    summary: 'Wait until an element with a label is on screen, or with --gone until it is not',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '--label',
+      summary: 'Wait until a label is on screen (--gone: until it is not)'
+    },
+    usage:
+      'orca emulator wait --label <text> [--gone] [--timeout-ms <ms>] [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'device',
+      'emulator',
+      'worktree',
+      'label',
+      'gone',
+      'timeout-ms'
+    ],
+    notes: ['Waits 10000 ms by default.']
   },
   {
     path: ['emulator', 'type'],
     summary: 'Type any text (Android without a stream: US ASCII)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<text>' },
-    usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
-    positionalArgs: ['text']
+    usage:
+      'orca emulator type (<text> [--device <id>] | --text-stdin --device <udid|serial>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'text', 'text-stdin', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['text'],
+    notes: [
+      "Use --text-stdin for a password. Orca keeps the text out of process arguments, Orca's own output and logs, and the clipboard. Screenshots, `orca emulator ax` and live viewers still show whatever the field shows.",
+      '--text-stdin needs the exact UDID or serial of a running device, takes US keyboard text only, and on Android needs a live stream. One trailing newline is dropped.',
+      'Success means the keys were sent, not that a field took them. Check with `orca emulator ax`.'
+    ],
+    examples: ['pass show test-app/login | orca emulator type --text-stdin --device <udid> --json']
+  },
+  {
+    path: ['emulator', 'key'],
+    summary: 'Press a keyboard key (Backspace, Enter, Tab, Escape, Delete, arrows)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<key>' },
+    usage: 'orca emulator key <key> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['key'],
+    notes: [
+      'Supported keys: Backspace, Delete, Enter, Tab, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown (case-insensitive; aliases include Return, Esc, Del, Up, Down, Left, Right).',
+      'iOS sends a hardware keyboard event over the active stream, so it needs an attached session.',
+      'Android sends the key over the live stream when attached, or with adb shell input keyevent.',
+      'Success means the key was sent, not that the app acted on it. Check with `orca emulator ax`.'
+    ],
+    examples: ['orca emulator key Backspace --json']
   },
   {
     path: ['emulator', 'gesture'],
@@ -135,28 +198,59 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     summary: 'Stop helper for device',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
-    usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+    usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    booleanFlags: ['close-tab'],
+    notes: [CLOSE_TAB_NOTE]
   },
   {
     path: ['emulator', 'shutdown'],
     destructive: true,
     summary: 'Stop helper and shut down the simulator device',
     usage:
-      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    booleanFlags: ['close-tab'],
+    notes: [CLOSE_TAB_NOTE]
+  },
+  {
+    path: ['emulator', 'tabs'],
+    summary: 'List open emulator tabs, including those with no device attached',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'List open emulator tabs'
+    },
+    usage: 'orca emulator tabs [--worktree <selector>|all] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+  },
+  {
+    path: ['emulator', 'close-tab'],
+    destructive: true,
+    summary: "Close a worktree's emulator tab, or one tab by id",
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Close the emulator tab'
+    },
+    usage: 'orca emulator close-tab [<tabId>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'tab', 'worktree'],
+    valueFlags: ['tab'],
+    positionalArgs: ['tab'],
+    notes: [
+      'Works like closing the tab in Orca: unless someone else still watches the session, it ends and a device Orca booted shuts down.',
+      'If any of the tabs is pinned, nothing is closed (tab_pinned).'
+    ]
   },
   {
     path: ['emulator', 'install'],
-    summary: 'Install an APK onto the target Android device',
-    usage: 'orca emulator install <apkPath> [--reinstall] [--device <id>] [--json]',
+    summary: 'Install an app onto the target device (Android .apk, iOS simulator .app)',
+    usage: 'orca emulator install <path> [--reinstall] [--device <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'path', 'reinstall'],
     positionalArgs: ['path']
   },
   {
     path: ['emulator', 'launch'],
-    summary: 'Launch an Android app by package (and optional activity)',
-    usage: 'orca emulator launch <package> [--activity <name>] [--device <id>] [--json]',
+    summary: 'Launch an app by Android package (and optional activity) or iOS bundle id',
+    usage: 'orca emulator launch <package|bundleId> [--activity <name>] [--device <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'package', 'activity'],
     positionalArgs: ['package']
   },

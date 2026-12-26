@@ -41,6 +41,8 @@ export type NativeChatGlobalSettings = {
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
+  /** Bare `#123` in chat text links to the project's GitHub repo. Absent means on. */
+  nativeChatLinkBareGitHubReferences?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
   nativeChatMarkNewMessages?: boolean
   /** Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on. */
@@ -86,6 +88,13 @@ export function nativeChatShowsCiResultLines(
   settings: { readonly nativeChatCiResultLines?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatCiResultLines !== false
+}
+
+/** Only explicit OFF leaves bare `#123` as text; `owner/repo#123` and URLs link either way. */
+export function nativeChatLinksBareGitHubReferences(
+  settings: { readonly nativeChatLinkBareGitHubReferences?: unknown } | null | undefined
+): boolean {
+  return settings?.nativeChatLinkBareGitHubReferences !== false
 }
 
 export const MIN_NATIVE_CHAT_FONT_SIZE = 12
@@ -218,13 +227,6 @@ export function resetNativeChatAppearanceSettings(
     )
   )
 }
-
-export type NativeChatPromptSuggestionSettingsSlice = Pick<
-  NativeChatGlobalSettings,
-  | 'nativeChatPromptSuggestions'
-  | 'nativeChatPromptSuggestionsFallback'
-  | 'nativeChatPromptSuggestionPredictor'
->
 
 /** Only explicit OFF stops this client asking for, and showing, suggested next prompts. */
 export function nativeChatShowsPromptSuggestions(

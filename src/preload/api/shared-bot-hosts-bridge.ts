@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from './subscribe-to-ipc'
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { PreloadApi } from '../api-types'
 
 export const sharedBotHostsApi = {

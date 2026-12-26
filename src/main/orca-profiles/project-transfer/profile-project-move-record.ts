@@ -7,6 +7,7 @@ import {
   type ProfileProjectDomainChanges
 } from './profile-project-domain-changes'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const PROFILE_MOVE_INTENT_VERSION = 1
 const INTENT_FILE_PATTERN = /^[0-9a-f-]{36}\.json$/
@@ -72,9 +73,7 @@ function readProfileProjectMoveIntent(path: string): ProfileProjectMoveIntent {
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'))
   } catch (error) {
-    throw new Error(
-      `Profile move intent is unreadable: ${path}: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new Error(`Profile move intent is unreadable: ${path}: ${errorMessage(error)}`)
   }
   if (!isPlainRecord(parsed)) {
     throw new Error(`Profile move intent is malformed: ${path}`)

@@ -8,8 +8,9 @@ import {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
 import {
   selectFolderWorkspaces,
@@ -262,10 +263,6 @@ export async function handlePluginViewRequest(
       }
     }
   } catch (error) {
-    return fail(
-      request.requestId,
-      'renderer_error',
-      error instanceof Error ? error.message : String(error)
-    )
+    return fail(request.requestId, 'renderer_error', errorMessage(error))
   }
 }

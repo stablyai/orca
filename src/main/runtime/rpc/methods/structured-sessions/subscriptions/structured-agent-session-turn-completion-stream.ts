@@ -1,6 +1,6 @@
 // Emit future turn completions and opted-in prompts only; unlike status snapshots, missed edges never replay.
 
-import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import {
   requireStructuredCapability,
@@ -29,7 +29,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
       requireStructuredCapability(ctx)
       const host = getStructuredAgentSessionHost()
       const scope = host
-        ? host.attentionReads.sessionLocation(params.sessionId)
+        ? host.reads.attentionReads.sessionLocation(params.sessionId)
         : (await ctx.runtime.openAgentSessionRecordStore()).getConversation(params.sessionId)
             ?.location
       ctx.runtime.acknowledgeNotificationAttention(
@@ -71,6 +71,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         : (sessionId: string) => isOwnerWorkSession(ctx.runtime, sessionId)
       const stopCompletions = host.subscribeTurnCompletions({
         id: subscriptionId,
+        userNotifications: true,
         // A client that cannot read an agent's rows is not told that agent's edges either.
         emit: (event) => {
           const deliver = (): void => {
@@ -85,7 +86,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
                   : undefined
             if (
               sessionId === undefined ||
-              (clientReadsStructuredSessionAgent(ctx, host.sessionAgent(sessionId) ?? '') &&
+              (clientReadsStructuredSessionAgent(ctx, host.reads.sessionAgent(sessionId) ?? '') &&
                 ownsSession(sessionId))
             ) {
               emit(event)

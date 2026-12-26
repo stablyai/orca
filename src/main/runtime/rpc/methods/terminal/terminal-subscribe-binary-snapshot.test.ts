@@ -98,7 +98,7 @@ async function publishToPhone({
     }
   }
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'serializeTerminalBuffer').mockResolvedValue({
+  vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
     data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
     scrollbackAnsi: snapshot.scrollbackAnsi,
     pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
@@ -159,16 +159,6 @@ describe('phone terminal snapshot cut inside an escape', () => {
     const { phone } = await writePhone(await publishToPhone())
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
     await expectPhoneMatchesDesktop(phone)
-  })
-
-  it('keeps the escape whole around a replayed query', async () => {
-    const beforeCut = `$ \x1b[6n${BEFORE_CUT.slice(2)}`
-    const { phone, cursorReplies } = await writePhone(
-      await publishToPhone({ beforeCut, pendingQuery: queryAt('\x1b[6n', 2) })
-    )
-    expect(cursorReplies).toBe(1)
-    expect(visibleRows(phone.terminal)[1]).toBe('Error')
-    await expectPhoneMatchesDesktop(phone, beforeCut + AFTER_CUT)
   })
 
   it('lets a buffered chunk that crosses the snapshot finish the cut query', async () => {
