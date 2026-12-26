@@ -109,7 +109,7 @@ export function createAgentStatusExtensionHarness(args: {
   readFileSync?: (path: string, encoding: string) => string
   statSync?: (path: string) => { mtimeMs: number; size: number; ino: number }
   curlExitCode?: number | null
-  fetchImpl?: (...params: Parameters<typeof fetch>) => Promise<unknown>
+  fetchImpl?: (...params: Parameters<typeof fetch>) => Promise<{ ok: boolean }>
   seedEventBus?: (bus: EventEmitter) => void
   // OMP hands extensions its package exports as `pi.pi`.
   ompModule?: unknown
@@ -117,6 +117,21 @@ export function createAgentStatusExtensionHarness(args: {
   sharedEventBus?: boolean
 }): AgentStatusExtensionHarness {
   const fetchMock = vi.fn(args.fetchImpl ?? (async () => ({ ok: true })))
+  // The extension posts with http.request; each post is read and answered here as a fetch call.
+  const requestMock = (
+    url: string,
+    options: RequestInit,
+    onResponse: (response: { statusCode: number; headers: object; resume: () => void }) => void
+  ) => {
+    const request = new EventEmitter()
+    const end = (body: string): void => {
+      void fetchMock(url, { ...options, body }).then(
+        ({ ok }) => onResponse({ statusCode: ok ? 200 : 500, headers: {}, resume: () => {} }),
+        (error) => request.emit('error', error)
+      )
+    }
+    return Object.assign(request, { end })
+  }
 
   const spawnedChildren: FakeCurlChild[] = []
   const spawnMock = vi.fn(() => {
@@ -174,6 +189,9 @@ export function createAgentStatusExtensionHarness(args: {
     if (specifier === 'child_process') {
       return { spawn: spawnMock }
     }
+    if (specifier === 'node:http') {
+      return { request: requestMock }
+    }
     throw new Error(`unexpected require(${specifier})`)
   })
 
@@ -202,7 +220,6 @@ export function createAgentStatusExtensionHarness(args: {
     exports: module.exports,
     require: requireMock,
     process: processMock,
-    fetch: fetchMock,
     console: { warn: vi.fn(), error: vi.fn(), log: vi.fn() },
     Promise,
     Buffer,
