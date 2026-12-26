@@ -2,6 +2,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ORCHESTRATION_WORKER_START_MEMBERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../../projects/project-selector'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
@@ -91,8 +92,8 @@ function explainRefusedReplay(error: unknown, flags: Map<string, string | boolea
   if (!requestId || !(error instanceof RuntimeClientError)) {
     return error
   }
-  const environment = getOptionalStringFlag(flags, 'environment')
-  const query = `orca orchestration request-show --request ${requestId}${environment ? ` --environment ${environment}` : ''}`
+  const serverFlag = followUpServerFlag(flags)
+  const query = `orca orchestration request-show --request ${requestId}${serverFlag ? ` ${serverFlag}` : ''}`
   return new RuntimeClientError(
     error.code,
     `${error.message} This only stopped the replay; the earlier start may have succeeded. Run \`${query}\` before starting this Task again, and keep the same --retry-request ID.`,

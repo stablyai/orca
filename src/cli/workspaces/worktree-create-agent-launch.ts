@@ -131,6 +131,7 @@ export async function createWorktreeWithAgent(args: {
     // stderr keeps --json output parseable while still reporting the skipped setup.
     console.error(`warning: ${setupWarning}`)
   }
+  printHookWarning({ setupTrustMismatch: launched.result.setupTrustMismatch }, json)
   const result: WorktreeAgentLaunchResult = {
     ...(worktree
       ? {
