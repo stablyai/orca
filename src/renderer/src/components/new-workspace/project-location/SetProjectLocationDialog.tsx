@@ -9,6 +9,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  typedPathForHost,
+  typedPathForHostOrRefuse
+} from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
 import {
@@ -113,7 +117,7 @@ function SetProjectLocationDialogBody({
   const [cloneUrl, setCloneUrl] = useState(defaultCloneUrl)
   const [cloneDestination, setCloneDestination] = useState('')
   const { cloneFolder, cloneArgs, setCloneFolderName, checkCloneFolderTaken } =
-    useCloneFolderOverride(cloneUrl, cloneDestination)
+    useCloneFolderOverride(cloneUrl, typedPathForHost(cloneDestination.trim(), option.hostId))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const existingCheckouts = useExistingCheckoutSuggestions({
     hostId: option.hostId,
@@ -161,8 +165,12 @@ function SetProjectLocationDialogBody({
     setView('browse')
   }
 
-  const submitExistingFolder = async (path: string, kind: RepoKind): Promise<void> => {
-    if (!path) {
+  const submitExistingFolder = async (typed: string, kind: RepoKind): Promise<void> => {
+    if (!typed) {
+      return
+    }
+    const path = typedPathForHostOrRefuse(typed, option.hostId)
+    if (path === null) {
       return
     }
     setIsSubmitting(true)
@@ -184,6 +192,9 @@ function SetProjectLocationDialogBody({
 
   const handleCloneSubmit = async (): Promise<void> => {
     if (!cloneUrl.trim() || !cloneDestination.trim()) {
+      return
+    }
+    if (typedPathForHostOrRefuse(cloneArgs.destination, option.hostId) === null) {
       return
     }
     setIsSubmitting(true)

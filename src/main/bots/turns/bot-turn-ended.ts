@@ -182,7 +182,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
     chatsOf: async (bot, sessionId) => {
-      const { readBotChats } = await import('../../runtime/rpc/methods/bots-chats')
+      const { readBotChats } = await import('../../runtime/rpc/methods/bots-chat-list')
       return readBotChats(runtime, bot, sessionId, true, 'sessions')
     },
     sendItemMail: async (mail) => {

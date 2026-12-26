@@ -74,6 +74,8 @@ export async function startWorkerFollowUp(args: {
   message: { subject: string; body?: string | undefined }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
   /** `send --for <message id>`: the question this follow-up is started to answer. */
@@ -130,7 +132,8 @@ export async function startWorkerFollowUp(args: {
           }
         },
         ...(ctx.orchestrationMutation ? { acceptedBy: ctx.orchestrationMutation } : {}),
-        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {})
+        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {}),
+        ...(args.answersDispatch ? { answersDispatch: args.answersDispatch } : {})
       }
     )
   } catch (error) {
