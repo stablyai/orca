@@ -27,7 +27,14 @@ function methodNames(node) {
   if (ts.isUnionTypeNode(node)) {
     return node.types.flatMap(methodNames)
   }
-  if (ts.isParenthesizedExpression(node)) {
+  if (ts.isParenthesizedTypeNode(node)) {
+    return methodNames(node.type)
+  }
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
     return methodNames(node.expression)
   }
   const literal = ts.isLiteralTypeNode(node) ? node.literal : node
