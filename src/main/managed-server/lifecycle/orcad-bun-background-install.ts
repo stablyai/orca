@@ -24,6 +24,7 @@ import { remoteFreeSpaceProbeCommand } from '../install/remote-install-out-of-sp
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import { installOrcadSlot } from './orcad-bun-deploy'
+import { syncBunDaemonSwitch } from './orcad-bun-daemon-host-switch'
 import { isBunSlotInstalled } from './orcad-bun-offer'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
 import {
@@ -64,6 +65,10 @@ async function prepare(userDataPath: string, environmentId: string): Promise<voi
     return
   }
   await reportServing(context, environmentId, active)
+  const terminals = await syncBunDaemonSwitch(context, active)
+  if (terminals) {
+    trackOnce(environmentId, { phase: 'terminals', ...terminals })
+  }
   // Only beside this app version's Node server, which is its way back and unpacks it.
   if (active !== (await bundledManagedOrcadVersion(context.serverTarget))) {
     return
