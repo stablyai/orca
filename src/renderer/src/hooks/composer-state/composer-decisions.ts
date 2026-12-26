@@ -1,61 +1,22 @@
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace-name'
-import { normalizeExecutionHostId } from '../../../../shared/execution-host'
-import { isWorkItemLookupText } from '@/lib/work-item-lookup-text'
-import { resolveGitHubWorkItemIdentity } from '@/lib/github-work-item-identity'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-linked-item-source-context'
-import { getGitHubLinkedWorkItemIdentity } from './source-selection-decisions'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../shared/task-source-context'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
-import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { shouldApplyWorkspaceSourceAutoName } from '../../../../shared/new-workspace/workspace-source'
+import { resolveGitHubWorkItemIdentity } from '../../../../shared/new-workspace/github-work-item-identity'
+import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
+import {
+  getGitHubLinkedWorkItemIdentity,
+  type SmartGitHubPrStartPointSelection
+} from './linked-work-items/source-selection-decisions'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
-export type ComposerDecisions = {
-  canResolveFolderSmartGitHubSubmit: (input: { hasFolderSourceRepos: boolean }) => boolean
-  getInitialAutoManagedWorkspaceName: (input: {
-    draftName?: string | null
-    draftLinkedWorkItem?: LinkedWorkItemSummary | null
-    initialName: string
-    initialLinkedWorkItem?: LinkedWorkItemSummary | null
-  }) => string
-  getInitialGitHubPrStartPointSelection: (input: {
-    item: GitHubWorkItem | null | undefined
-    linkedWorkItem: LinkedWorkItemSummary | null | undefined
-    repoId: string | null | undefined
-  }) => SmartGitHubPrStartPointSelection | null
-  getMatchingLinkedTaskSourceContext: (
-    item: LinkedWorkItemSummary | null | undefined,
-    context: TaskSourceContext | null | undefined
-  ) => TaskSourceContext | null
-  isExplicitWorkspaceNameInput: (input: { name: string; lastAutoName: string }) => boolean
-  resolveInitialWorkspaceRunSeed: (input: {
-    draftProjectId?: string | null
-    draftHostId?: string | null
-    draftProjectHostSetupId?: string | null
-    initialTaskSourceContext?: Pick<
-      TaskSourceContext,
-      'projectId' | 'hostId' | 'projectHostSetupId'
-    > | null
-  }) => {
-    projectId: string | null
-    hostId: ExecutionHostId | null
-    projectHostSetupId: string | null
-  }
-  resolveSmartGitHubCreateNames: (input: {
-    resolutionKind: 'metadata-only' | 'pr-start-point'
-    smartWorkspaceName: string
-    smartDisplayName: string | undefined
-    fallbackWorkspaceName: string
-    nameIsAutoManaged: boolean
-  }) => { workspaceName: string; displayName: string | undefined }
-  retargetGitHubPrStartPointSelection: (
-    selection: SmartGitHubPrStartPointSelection | null,
-    repoId: string
-  ) => SmartGitHubPrStartPointSelection | null
-}
+import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
+
+import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
 export function canResolveFolderSmartGitHubSubmit({
   hasFolderSourceRepos
@@ -67,13 +28,15 @@ export function canResolveFolderSmartGitHubSubmit({
 
 export function isExplicitWorkspaceNameInput({
   name,
-  lastAutoName
+  lastAutoName,
+  lookupTextIsQuery
 }: {
   name: string
   lastAutoName: string
+  lookupTextIsQuery?: boolean
 }): boolean {
   // Why: a user-authored name must win over linked-item and first-message AI naming.
-  return Boolean(name.trim()) && name !== lastAutoName && !isWorkItemLookupText(name)
+  return !shouldApplyWorkspaceSourceAutoName({ currentName: name, lastAutoName, lookupTextIsQuery })
 }
 
 export function resolveSmartGitHubCreateNames({
@@ -95,34 +58,43 @@ export function resolveSmartGitHubCreateNames({
   return { workspaceName: smartWorkspaceName, displayName: smartDisplayName }
 }
 
-function getLinkedWorkItemSeedName(item: LinkedWorkItemSummary | null | undefined): string {
+function getLinkedWorkItemSeedName(
+  item: LinkedWorkItemSummary | null | undefined,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
   if (!item) {
     return ''
   }
-  return getLinkedWorkItemWorkspaceName(item)?.seedName ?? getLinkedWorkItemSuggestedName(item)
+  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({
   draftName,
   draftLinkedWorkItem,
   initialName,
-  initialLinkedWorkItem
+  initialLinkedWorkItem,
+  jiraIssueKeyCasing
 }: {
   draftName?: string | null
   draftLinkedWorkItem?: LinkedWorkItemSummary | null
   initialName: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): string {
   // Why: a prefilled name counts as user input unless it exactly matches the linked-item seed Orca generated.
   const candidateName = draftName ?? initialName
-  const seedName = getLinkedWorkItemSeedName(draftLinkedWorkItem ?? initialLinkedWorkItem)
+  const seedName = getLinkedWorkItemSeedName(
+    draftLinkedWorkItem ?? initialLinkedWorkItem,
+    jiraIssueKeyCasing
+  )
   return candidateName && seedName && candidateName === seedName ? candidateName : ''
 }
 
-export type InitialWorkspaceRunSeedInput = {
+type InitialWorkspaceRunSeedInput = {
   draftProjectId?: string | null
   draftHostId?: string | null
   draftProjectHostSetupId?: string | null
+  initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialTaskSourceContext?: Pick<
     TaskSourceContext,
     'projectId' | 'hostId' | 'projectHostSetupId'
@@ -133,17 +105,19 @@ export function resolveInitialWorkspaceRunSeed({
   draftProjectId,
   draftHostId,
   draftProjectHostSetupId,
+  initialWorkspaceTarget,
   initialTaskSourceContext
 }: InitialWorkspaceRunSeedInput): {
   projectId: string | null
   hostId: ExecutionHostId | null
   projectHostSetupId: string | null
 } {
+  // Why: the linked provider account can belong to a different project or host than creation.
+  const initialRunTarget = initialWorkspaceTarget ?? initialTaskSourceContext
   return {
-    projectId: draftProjectId ?? initialTaskSourceContext?.projectId ?? null,
-    hostId: normalizeExecutionHostId(draftHostId ?? initialTaskSourceContext?.hostId),
-    projectHostSetupId:
-      draftProjectHostSetupId ?? initialTaskSourceContext?.projectHostSetupId ?? null
+    projectId: draftProjectId ?? initialRunTarget?.projectId ?? null,
+    hostId: normalizeExecutionHostId(draftHostId ?? initialRunTarget?.hostId),
+    projectHostSetupId: draftProjectHostSetupId ?? initialRunTarget?.projectHostSetupId ?? null
   }
 }
 
@@ -169,6 +143,7 @@ export function getInitialGitHubPrStartPointSelection({
     return null
   }
   return {
+    kind: 'github-pr',
     repoId,
     item: { ...item, type: itemIdentity.type, number: itemIdentity.number }
   }
@@ -178,7 +153,7 @@ export function retargetGitHubPrStartPointSelection(
   selection: SmartGitHubPrStartPointSelection | null,
   repoId: string
 ): SmartGitHubPrStartPointSelection | null {
-  return selection ? { repoId, item: selection.item } : null
+  return selection ? { kind: 'github-pr', repoId, item: selection.item } : null
 }
 
 export function getMatchingLinkedTaskSourceContext(

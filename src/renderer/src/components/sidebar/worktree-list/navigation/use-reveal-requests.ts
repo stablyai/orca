@@ -1,19 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { Crosshair } from 'lucide-react'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
-} from '@/lib/scroll-to-current-workspace-status'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspace-types'
+} from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import type { WorktreeGroupBy } from '../grouping/row-types'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
+import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runWithFinally } from '@/lib/run-with-finally'
+
+function isHiddenByBotFilter(worktree: Worktree): boolean {
+  return readBotHiddenWorktreeIdentities(useAppStore.getState(), readRuntimeStatuses()).has(
+    getWorktreeHostIdentity(worktree)
+  )
+}
 
 function workspacePassesFilters(
   worktree: Worktree,
@@ -27,11 +40,10 @@ function workspacePassesFilters(
   )
 }
 
-// Turns a "show me the current workspace" request into whatever the sidebar must change
-// first — grouping mode, active filters — before the viewport can scroll to it.
+// Adjust grouping and filters before scheduling the requested workspace’s viewport reveal.
 export function useSidebarRevealRequests(args: {
   groupBy: WorktreeGroupBy
-  renderedSidebarRowKeys: ReadonlySet<string>
+  sectionRows: readonly HostSectionRow[]
   visibleWorktrees: readonly Worktree[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
   currentSidebarWorktreeId: string | null
@@ -44,7 +56,7 @@ export function useSidebarRevealRequests(args: {
 }): void {
   const {
     groupBy,
-    renderedSidebarRowKeys,
+    sectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces,
     currentSidebarWorktreeId,
@@ -55,10 +67,8 @@ export function useSidebarRevealRequests(args: {
     hasFilters,
     revealWorkspaceFilters
   } = args
-  const setGroupBy = useAppStore((s) => s.setGroupBy)
-  const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
-  const revealSidebarRow = useAppStore((s) => s.revealSidebarRow)
-  const revealWorktreeInSidebar = useAppStore((s) => s.revealWorktreeInSidebar)
+  const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
+  const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const confirm = useConfirmationDialog()
   const confirmationPending = useRef(false)
   const latestArgs = useRef(args)
@@ -67,7 +77,10 @@ export function useSidebarRevealRequests(args: {
   })
 
   useEffect(() => {
-    if (!pendingRevealSidebarRow) {
+    if (
+      !pendingRevealSidebarRow ||
+      useAppStore.getState().pendingRevealSidebarRow !== pendingRevealSidebarRow
+    ) {
       return
     }
     const rowKey = pendingRevealSidebarRow.rowKey
@@ -79,7 +92,7 @@ export function useSidebarRevealRequests(args: {
       setGroupBy('repo')
       return
     }
-    if (!renderedSidebarRowKeys.has(rowKey) && hasFilters) {
+    if (!hasRenderedSidebarRowKey(sectionRows, rowKey)) {
       const target = getKnownSidebarWorktreeById(
         rowKey,
         worktreeMap,
@@ -87,7 +100,7 @@ export function useSidebarRevealRequests(args: {
         worktrees,
         currentSidebarExecutionHostId
       )
-      if (target) {
+      if (target && (hasFilters || isHiddenByBotFilter(target))) {
         revealWorkspaceFilters(target)
       }
     }
@@ -97,7 +110,7 @@ export function useSidebarRevealRequests(args: {
     currentSidebarExecutionHostId,
     folderWorkspaces,
     pendingRevealSidebarRow,
-    renderedSidebarRowKeys,
+    sectionRows,
     setGroupBy,
     worktreeMap,
     worktrees,
@@ -124,6 +137,11 @@ export function useSidebarRevealRequests(args: {
       if (!currentSidebarWorktreeId) {
         return
       }
+      // Bots rows, and what no section lists, are not this list's to reveal: no filter
+      // dialog, no filter or group change, no pending reveal that could never land.
+      if (readSidebarRevealTarget().section !== 'projects') {
+        return
+      }
       const activeWorktree = getKnownSidebarWorktreeById(
         currentSidebarWorktreeId,
         worktreeMap,
@@ -136,30 +154,29 @@ export function useSidebarRevealRequests(args: {
       }
       // Collapsed groups hide rows without excluding their workspaces from the filter results.
       if (
-        hasFilters &&
+        (hasFilters || isHiddenByBotFilter(activeWorktree)) &&
         !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspaces)
       ) {
         if (confirmationPending.current) {
           return
         }
         confirmationPending.current = true
-        let confirmed: boolean
-        try {
-          confirmed = await confirm({
-            icon: Crosshair,
-            initialFocus: 'confirm',
-            cancelVariant: 'ghost',
-            title: translate('sidebar.revealFiltered.title', 'Reveal hidden workspace?'),
-            description: translate(
-              'sidebar.revealFiltered.description',
-              'The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.'
-            ),
-            confirmLabel: translate('sidebar.revealFiltered.confirm', 'Adjust filters and reveal'),
-            cancelLabel: translate('sidebar.revealFiltered.cancel', 'Keep filters')
-          })
-        } finally {
-          confirmationPending.current = false
-        }
+        const confirmed = await runWithFinally(
+          () =>
+            confirm({
+              initialFocus: 'confirm',
+              title: translate('sidebar.revealFiltered.title', 'Reveal hidden workspace?'),
+              description: translate(
+                'sidebar.revealFiltered.description',
+                'The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.'
+              ),
+              confirmLabel: translate('sidebar.revealFiltered.confirm', 'Adjust & reveal'),
+              cancelLabel: translate('sidebar.revealFiltered.cancel', 'Keep filters')
+            }),
+          () => {
+            confirmationPending.current = false
+          }
+        )
         const latest = latestArgs.current
         // A workspace switch while the dialog is open must not clear filters for a stale target.
         if (
@@ -170,7 +187,7 @@ export function useSidebarRevealRequests(args: {
           return
         }
         if (
-          latest.hasFilters &&
+          (latest.hasFilters || isHiddenByBotFilter(activeWorktree)) &&
           !workspacePassesFilters(
             activeWorktree,
             latest.visibleWorktrees,

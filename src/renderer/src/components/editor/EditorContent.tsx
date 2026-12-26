@@ -1,22 +1,33 @@
-import { useAppStore } from '@/store'
-import type { MarkdownViewMode, OpenFile, PendingEditorReveal } from '@/store/slices/editor'
-import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../shared/git-status-types'
-import { CheckRunDetailsPanel } from './CheckRunDetailsPanel'
-import { NativeChatVisualTab } from '../native-chat/NativeChatVisualTab'
-import { NativeChatVisualUnavailable } from '../native-chat/NativeChatInlineVisual'
+import { GitGraphTab } from './git-graph/git-graph-tab'
+import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
+import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
+import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
+import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
+import { CheckRunDetailsPanel } from './check-details/panel/CheckRunDetailsPanel'
 import { CombinedDiffViewer, MarkdownPreview } from './editor-lazy-views'
-import { EditorConflictReviewSurface } from './EditorConflictReviewSurface'
-import { EditorDiffFileSurface } from './EditorDiffFileSurface'
-import { EditorEditFileSurface } from './EditorEditFileSurface'
-import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
-import { MarkdownPreviewSizeGate } from './MarkdownPreviewSizeGate'
-import type { FileContent } from './editor-panel-content-types'
-import { buildPdfScalePreferenceKey } from './pdf-scale-preference-storage'
-import { translate } from '@/i18n/i18n'
-import { useEditorConflictNavigation } from './useEditorConflictNavigation'
-import { useMarkdownDocuments } from './useMarkdownDocuments'
-import type { MarkdownRenderState } from './markdown-render-mode'
+import { EditorConflictReviewSurface } from './conflict-review/EditorConflictReviewSurface'
+import { getDiffViewerModelKey } from './diff/monaco-view/diff-monaco-model-disposal'
+import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
+import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
+import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
+import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
+import { markdownPreviewContent } from './markdown-preview/markdown-preview-content'
+import {
+  HOST_STARTED,
+  USER_RETRY,
+  type DiffContent,
+  type FileContent,
+  type ReloadContentOptions
+} from './loading/editor-panel-content-types'
+import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
+import { useTranslate } from '@/i18n/use-translate'
+import { useEditorConflictNavigation } from './conflict-review/useEditorConflictNavigation'
+import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
+import type { MarkdownRenderState } from './markdown/render-mode/markdown-render-mode'
+import { appStoreActions } from '@/store/actions'
+
+// Retry is a user act: it may start a stopped WSL distro.
 
 const noopCloseMarkdownTableOfContents = (): void => {}
 
@@ -41,6 +52,7 @@ export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
 export function EditorContent({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   fileContents,
   diffContents,
   editBuffers,
@@ -49,8 +61,10 @@ export function EditorContent({
   resolvedLanguage,
   isMarkdown,
   isMermaid,
+  isSvg = false,
   isCsv,
   isNotebook,
+  customEditor = null,
   mdViewMode,
   inlineMarkdownRenderState,
   isChangesMode,
@@ -69,16 +83,19 @@ export function EditorContent({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   fileContents: Record<string, FileContent>
-  diffContents: Record<string, GitDiffResult>
+  diffContents: Record<string, DiffContent>
   editBuffers: Record<string, string>
   openFiles: OpenFile[]
   worktreeEntries: GitStatusEntry[]
   resolvedLanguage: string
   isMarkdown: boolean
   isMermaid: boolean
+  isSvg?: boolean
   isCsv: boolean
   isNotebook: boolean
+  customEditor?: ActivePluginCustomEditor | null
   mdViewMode: MarkdownViewMode
   inlineMarkdownRenderState: MarkdownRenderState | null
   isChangesMode: boolean
@@ -93,14 +110,14 @@ export function EditorContent({
   handleDirtyStateHint: (dirty: boolean) => void
   handleSave: (content: string) => Promise<boolean>
   handleSaveForFile: (file: OpenFile, content: string) => Promise<boolean>
-  reloadContent: (file: OpenFile) => void
+  reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const editorViewStateKey =
     viewStateScopeId === activeFile.id
-      ? activeFile.filePath
+      ? activeFile.id
       : `${activeFile.filePath}::${viewStateScopeId}`
-  const diffViewStateKey =
-    viewStateScopeId === activeFile.id ? activeFile.id : `${activeFile.id}::${viewStateScopeId}`
+  const diffViewStateKey = getDiffViewerModelKey(activeFile.id, viewStateScopeId)
   const markdownPreviewViewStateKey =
     viewStateScopeId === activeFile.id
       ? `${activeFile.id}:preview`
@@ -108,13 +125,12 @@ export function EditorContent({
   // Why: only the single-pane edit path gets PDF scroll memory — diff and conflict review mount several viewers on one path.
   const pdfViewStateKey =
     viewStateScopeId === activeFile.id
-      ? `${activeFile.filePath}:pdf`
+      ? `${activeFile.id}:pdf`
       : `${activeFile.filePath}::${viewStateScopeId}:pdf`
-  // Why: the same absolute path can exist in different worktrees, paired
-  // runtimes, or SSH targets; durable PDF zoom must not cross those owners.
+  // Scope durable PDF zoom by owner: identical paths can belong to different worktrees or remote hosts.
   const pdfPreferenceKey = buildPdfScalePreferenceKey(activeFile)
   const monacoLanguage = resolvedLanguage === 'notebook' ? 'json' : resolvedLanguage
-  const reloadOpenCheckRunDetailsTab = useAppStore((state) => state.reloadOpenCheckRunDetailsTab)
+  const reloadOpenCheckRunDetailsTab = appStoreActions.reloadOpenCheckRunDetailsTab
   const markdownDocuments = useMarkdownDocuments(activeFile, isMarkdown, mdViewMode, handleSave)
   const getConflictNavigation = useEditorConflictNavigation()
   const activeConflictEntry =
@@ -126,21 +142,42 @@ export function EditorContent({
       activeFile.diffSource === 'combined-branch' ||
       activeFile.diffSource === 'combined-commit')
 
+  if (activeFile.mode === 'git-graph') {
+    return (
+      <GitGraphTab
+        key={activeFile.worktreeId}
+        worktreeId={activeFile.worktreeId}
+        tabId={viewStateScopeId}
+      />
+    )
+  }
+
+  if (activeFile.mode === 'pull-request') {
+    return (
+      <PullRequestTab
+        key={activeFile.worktreeId}
+        worktreeId={activeFile.worktreeId}
+        isVisible={isVisible}
+      />
+    )
+  }
+
   if (activeFile.mode === 'check-details') {
     const checkRunDetails = activeFile.checkRunDetails
     if (!checkRunDetails) {
       return (
         <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-          {translate(
-            'auto.components.editor.EditorContent.6c4f1a8d2e',
-            'Check details are unavailable.'
-          )}
+          {t('auto.components.editor.EditorContent.6c4f1a8d2e', 'Check details are unavailable.')}
         </div>
       )
     }
     const details = checkRunDetails.details
     return (
       <CheckRunDetailsPanel
+        key={JSON.stringify([activeFile.id, viewStateScopeId, checkRunDetails.contextKey])}
+        tabId={activeFile.id}
+        viewStateScopeId={viewStateScopeId}
+        contextKey={checkRunDetails.contextKey}
         check={checkRunDetails.check}
         details={details}
         loading={checkRunDetails.loading}
@@ -148,18 +185,9 @@ export function EditorContent({
         openUrl={details?.detailsUrl ?? details?.url ?? checkRunDetails.check.url}
         worktreeId={activeFile.worktreeId}
         onRefresh={() => {
-          void reloadOpenCheckRunDetailsTab(activeFile.id)
+          void reloadOpenCheckRunDetailsTab(activeFile.id, { wakeWslDistro: true })
         }}
       />
-    )
-  }
-
-  if (activeFile.mode === 'chat-visual') {
-    // Why key: a different visual is a different frame, never a reused one.
-    return activeFile.chatVisual ? (
-      <NativeChatVisualTab key={activeFile.id} visual={activeFile.chatVisual} />
-    ) : (
-      <NativeChatVisualUnavailable />
     )
   }
 
@@ -186,7 +214,9 @@ export function EditorContent({
       <CombinedDiffViewer
         key={viewStateScopeId}
         file={activeFile}
+        isVisible={isVisible}
         viewStateKey={diffViewStateKey}
+        viewStateScopeId={viewStateScopeId}
       />
     )
   }
@@ -196,7 +226,7 @@ export function EditorContent({
     if (!fileContent) {
       return (
         <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-          {translate('auto.components.editor.EditorContent.37a0e81fa6', 'Loading preview...')}
+          {t('auto.components.editor.EditorContent.37a0e81fa6', 'Loading preview...')}
         </div>
       )
     }
@@ -205,22 +235,27 @@ export function EditorContent({
         <EditorFileLoadErrorView
           message={fileContent.loadError}
           code={fileContent.loadErrorCode}
-          onRetry={() => reloadContent(activeFile)}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, USER_RETRY)}
+          onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
         />
       )
     }
     if (fileContent.isBinary) {
       return (
         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.editor.EditorContent.8608ce4cb1',
             'Markdown preview is unavailable for binary files.'
           )}
         </div>
       )
     }
-    const previewSourceFileId = activeFile.markdownPreviewSourceFileId ?? activeFile.filePath
-    const previewContent = editBuffers[previewSourceFileId] ?? fileContent.content
+    const { sourceFileId: previewSourceFileId, content: previewContent } = markdownPreviewContent(
+      activeFile,
+      editBuffers,
+      fileContent.content
+    )
     return (
       <div className="min-h-0 flex-1">
         <MarkdownPreviewSizeGate content={previewContent}>
@@ -230,6 +265,7 @@ export function EditorContent({
             filePath={activeFile.filePath}
             sourceFileId={previewSourceFileId}
             sourceWorktreeId={activeFile.worktreeId}
+            sourceRelativePath={activeFile.relativePath}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={markdownPreviewViewStateKey}
             initialAnchor={activeFile.markdownPreviewAnchor ?? null}
@@ -259,8 +295,10 @@ export function EditorContent({
         monacoLanguage={monacoLanguage}
         isMarkdown={isMarkdown}
         isMermaid={isMermaid}
+        isSvg={isSvg}
         isCsv={isCsv}
         isNotebook={isNotebook}
+        customEditor={customEditor}
         mdViewMode={mdViewMode}
         inlineMarkdownRenderState={inlineMarkdownRenderState}
         isChangesMode={isChangesMode}

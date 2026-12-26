@@ -1,49 +1,68 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { Repo } from '../../../../shared/repo-types'
-import { applyManualRepoOrder } from '../../../../shared/manual-repo-order'
-import { retainValidFilterRepoIds } from '../slices/repo-filter-selection'
-import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/worktree-visibility-owner-settings'
-import { getRepoHostIdentity } from '../slices/repo-host-identity'
-import { getActiveRuntimeTarget } from '../../runtime/runtime-rpc-client'
-import { filterSetupScriptPromptDismissalsToValidRepos } from '@/lib/setup-script-prompt'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
-import { isRemovedRuntimeHostId } from '../slices/stale-runtime-host-rows'
-import { claimHostCatalogFence, isHostCatalogFenceCurrent } from '../host-catalog-fencing'
+import type { AppStoreGet, AppStoreSet } from '../types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
+import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import { retainValidFilterRepoIds } from './repo-filter-selection'
+import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/settings/worktree-visibility-owner-settings'
+import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { filterSetupScriptPromptDismissalsToValidRepos } from '@/runtime/repo-hooks/setup-script-prompt'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
+import {
+  claimHostCatalogFence,
+  isHostCatalogFenceCurrent,
+  isHostCatalogIdentityCurrent,
+  isPublishedRepoCatalogCurrent,
+  withHostCatalogIdentity
+} from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
+import {
+  pendingRuntimeRepoCatalogFetch,
+  startRuntimeRepoCatalogFetch
+} from './repo-catalog-fencing'
 import {
   fetchRepoCatalogForTarget,
   filterSetupsForPrunedRepoRows,
   mergeFetchedRepoCatalog,
-  projectCompatibilityForReconciledRepos,
-  reconcileReadoptedSshWorktreeState,
+  reconcileFetchedCatalogWorktreeState,
   reconcileSupersededSshRepos
 } from './repo-catalog-merge'
-import { getRuntimeTargetHostId } from '../runtime-target-host'
-import { mergeFetchedProjectCompatibilityForHost } from '../projects/project-compatibility-host-merge'
+import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
+import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
+import { prepareCatalogIcons, loadCatalogIcons, type PendingIcons } from './runtime-catalog-icons'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
+import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
+import {
+  withWslMovedRepoIds,
+  withWslMovedSetupScriptDismissals
+} from './wsl-moved-repo-ui-retention'
 
 export function createRuntimeRepoCatalogActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'fetchRuntimeEnvironmentRepos'> {
   return {
-    fetchRuntimeEnvironmentRepos: async (environmentId) => {
+    fetchRuntimeEnvironmentRepos: async (environmentId, discoverWorkspaces) => {
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
+      const settleCatalog = startRuntimeRepoCatalogFetch(get, environmentId)
+      let finalizedHostRepos: Repo[] = []
+      let pendingIcons: PendingIcons | undefined
       try {
         const [catalog, visibilitySnapshot] = await Promise.all([
-          fetchRepoCatalogForTarget(target),
+          fetchRepoCatalogForTarget(
+            target,
+            get().repos,
+            undefined,
+            discoverWorkspaces ? { deferInlineIcons: true } : undefined
+          ),
           readRuntimeWorktreeVisibilitySnapshot(environmentId)
         ])
         const visibilityDefaults = visibilitySnapshot.defaults
-        if (!isHostCatalogFenceCurrent(get, fence)) {
-          return []
-        }
-        let finalizedHostRepos: Repo[] = []
         set((s) => {
           if (!isHostCatalogFenceCurrent(get, fence)) {
             return s
@@ -52,16 +71,13 @@ export function createRuntimeRepoCatalogActions(
           if (isRemovedRuntimeHostId(catalog.hostId, s.removedRuntimeEnvironmentIds)) {
             return s
           }
+          const collectIcons = prepareCatalogIcons(catalog, s)
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
           const finalizedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
           const validRepoIds = new Set(finalizedRepos.map((repo) => repo.id))
           const validRepoHostIdentities = new Set(finalizedRepos.map(getRepoHostIdentity))
-          const projectCompatibility = projectCompatibilityForReconciledRepos(
-            finalizedRepos,
-            catalog.projectHostSetupCompatibility
-          )
-          const mergedProjectCompatibility = mergeFetchedProjectCompatibilityForHost({
+          const mergedProjectCompatibility = mergeFetchedHostProjectCatalog({
             previous: {
               projects: s.projects,
               projectHostSetups: filterSetupsForPrunedRepoRows(
@@ -70,15 +86,25 @@ export function createRuntimeRepoCatalogActions(
                 finalizedRepos
               )
             },
-            fetched: projectCompatibility,
+            fetched: catalog.projectHostSetupCompatibility,
             repos: finalizedRepos,
             hostId: result.hostId
           })
           finalizedHostRepos = finalizedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
+          pendingIcons = collectIcons?.({
+            repos: finalizedHostRepos,
+            projects: mergedProjectCompatibility.projects
+          })
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             repos: finalizedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             ...(visibilityDefaults === undefined
               ? {}
               : {
@@ -88,8 +114,7 @@ export function createRuntimeRepoCatalogActions(
                   }
                 }),
             ...(visibilityDefaults !== undefined && s.settings
-              ? getActiveRuntimeTarget(s.settings).kind === 'environment' &&
-                s.settings.activeRuntimeEnvironmentId === environmentId
+              ? s.settings.activeRuntimeEnvironmentId === environmentId
                 ? visibilityDefaults
                   ? {
                       settings: {
@@ -112,23 +137,66 @@ export function createRuntimeRepoCatalogActions(
                 : {}
               : {}),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
-            ...reconcileReadoptedSshWorktreeState(s, s.pendingSshRepoReadoptions),
+            ...reconcileFetchedCatalogWorktreeState(
+              s,
+              catalog,
+              finalizedRepos,
+              reconciliation.pendingReadoptions
+            ),
             ...mergedProjectCompatibility,
             activeRepoId:
               s.activeRepoId && validRepoIds.has(s.activeRepoId) ? s.activeRepoId : null,
-            filterRepoIds: retainValidFilterRepoIds(s.filterRepoIds, validRepoIds),
-            setupScriptPromptDismissedRepoIds: filterSetupScriptPromptDismissalsToValidRepos(
+            filterRepoIds: retainValidFilterRepoIds(
+              s.filterRepoIds,
+              withWslMovedRepoIds(validRepoIds, s.wslMovedProjects)
+            ),
+            setupScriptPromptDismissedRepoIds: withWslMovedSetupScriptDismissals(
               s.setupScriptPromptDismissedRepoIds,
-              validRepoHostIdentities
+              filterSetupScriptPromptDismissalsToValidRepos(
+                s.setupScriptPromptDismissedRepoIds,
+                validRepoHostIdentities
+              ),
+              s.wslMovedProjects
             )
           }
         })
-        scheduleSafeAutoForkSync(get, finalizedHostRepos)
-        return finalizedHostRepos
+        if (isHostCatalogFenceCurrent(get, fence)) {
+          noteLiveRepoCatalogApplied(get, targetHostId)
+          dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
+          scheduleSafeAutoForkSync(finalizedHostRepos)
+        }
       } catch (err) {
         console.error(`Failed to fetch repos for runtime environment ${environmentId}:`, err)
+      } finally {
+        settleCatalog()
+      }
+      if (!discoverWorkspaces) {
+        return finalizedHostRepos
+      }
+      // Let React publish the new viewport before choosing the first projects.
+      await yieldToEventLoop()
+      // A repo-only read can replace this catalog without refreshing worktrees, groups or folders.
+      await pendingRuntimeRepoCatalogFetch(get, environmentId)
+      const state = get()
+      if (!isHostCatalogIdentityCurrent(state, fence)) {
         return []
       }
+      const repos = isHostCatalogFenceCurrent(get, fence)
+        ? finalizedHostRepos
+        : state.repos.filter((repo) => getRepoExecutionHostId(repo) === targetHostId)
+      try {
+        await discoverWorkspaces(repos)
+      } finally {
+        if (pendingIcons?.size) {
+          void loadCatalogIcons(
+            environmentId,
+            pendingIcons,
+            () => isPublishedRepoCatalogCurrent(get(), fence),
+            set
+          ).catch((error) => console.warn('Failed to load runtime project icons:', error))
+        }
+      }
+      return finalizedHostRepos
     }
   }
 }

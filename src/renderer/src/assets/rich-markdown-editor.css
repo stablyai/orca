@@ -1,5 +1,3 @@
-/* ── Rich Markdown Editor ─────────────────────────────── */
-
 .rich-markdown-editor-shell {
   position: relative;
   display: flex;
@@ -9,6 +7,7 @@
   flex: 1;
   flex-direction: column;
   background: var(--editor-surface);
+  container-type: inline-size;
 }
 
 .rich-markdown-editor-layout {
@@ -23,6 +22,7 @@
 
 .rich-markdown-editor-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-height: 40px;
@@ -34,7 +34,7 @@
 }
 
 /* Why: the TOC header uses the same 40px chrome row; swap its border for an inset shadow so both dividers align. */
-.rich-markdown-editor-layout:has(.markdown-toc-panel) .markdown-toc-header {
+.rich-markdown-editor-layout .markdown-toc-header {
   border-bottom: none;
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--border) 72%, transparent);
 }
@@ -59,6 +59,17 @@
   height: 18px;
   background: color-mix(in srgb, var(--border) 72%, transparent);
   flex-shrink: 0;
+}
+
+/* Why: most split views are too narrow for the full row, so it gets tighter before it wraps. */
+@container (max-width: 576px) {
+  .rich-markdown-editor-toolbar {
+    column-gap: 2px;
+  }
+
+  .rich-markdown-toolbar-button {
+    padding: 0 6px;
+  }
 }
 
 .rich-markdown-toolbar-button:hover,
@@ -242,22 +253,76 @@
   }
 }
 
-.rich-markdown-editor-shell.has-rich-markdown-review-notes .rich-markdown-editor {
-  padding-right: clamp(252px, 28%, 308px);
+/* Why: % in these unregistered properties resolves where each is used (scroller or shell), not here. */
+.rich-markdown-editor-shell {
+  --rich-md-measure: calc(
+    var(--markdown-reading-measure-em) * (14px + var(--editor-font-zoom-level, 0) * 1px)
+  );
+  --rich-md-card-width: clamp(220px, 24%, 250px);
+  /* Why: keep wide panes' 42px text-to-card gap on narrow ones too: 4px + the 24px add button + up to 14px of
+     editor scrollbar, because the button is placed from the shell's width and the card from the scroller's. */
+  --rich-md-rail-reserve: max(clamp(252px, 28%, 308px), var(--rich-md-card-width) + 58px);
+  --rich-md-pad-end: 32px;
+  /* Why: start padding always assumes the rail is reserved, so opening a draft or toggling notes never moves the column. */
+  --rich-md-pad-start: max(
+    32px,
+    min(
+      (100% - var(--rich-md-measure)) / 2,
+      100% - var(--rich-md-measure) - var(--rich-md-rail-reserve)
+    )
+  );
+  --rich-md-inset-end: max(
+    0px,
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start) - var(--rich-md-rail-reserve)
+  );
+}
+
+.rich-markdown-editor-shell.has-rich-markdown-review-notes {
+  --rich-md-pad-end: var(--rich-md-rail-reserve);
+}
+
+/* Why: centre with the editor's own padding so clicks in the side margin still land in ProseMirror. */
+.rich-markdown-editor-shell .rich-markdown-editor {
+  padding-left: var(--rich-md-pad-start);
+  padding-right: max(
+    var(--rich-md-pad-end),
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start)
+  );
+}
+
+/* Why: these are placed from the pane's right edge; shift them so they stay beside the centred column. */
+.rich-markdown-editor-shell .rich-markdown-review-note-layer {
+  right: calc(16px + var(--rich-md-inset-end));
+}
+
+/* Why: sit in the gap just right of the text, never inside the notes rail. */
+.rich-markdown-editor-shell > .rich-markdown-comment-add-btn {
+  left: calc(
+    min(100% - var(--rich-md-pad-end), var(--rich-md-measure) + var(--rich-md-pad-start)) + 4px
+  );
+}
+
+/* Why: a draft takes the saved card's slot in the rail (a draft always reserves it), so it never covers the text. */
+.rich-markdown-editor-shell > .orca-diff-comment-popover {
+  left: auto;
+  right: calc(16px + var(--rich-md-inset-end));
+  width: var(--rich-md-card-width);
 }
 
 .rich-markdown-review-rail-actions {
   position: absolute;
-  top: 12px;
+  /* Why: (40px toolbar row - 26px action buttons) / 2 keeps these centered with the formatting buttons. */
+  top: 7px;
   right: 14px;
   z-index: 45;
   display: inline-flex;
+  width: max-content;
+  max-width: calc(100% - 28px);
   align-items: center;
   gap: 4px;
 }
 
-.rich-markdown-review-rail-toggle,
-.rich-markdown-review-rail-action {
+.rich-markdown-review-rail-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -267,28 +332,18 @@
   background: var(--background);
   color: var(--muted-foreground);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 12%, transparent);
-}
-
-.rich-markdown-review-rail-toggle {
   gap: 5px;
   padding: 0 8px;
   font-size: 11px;
   font-weight: 600;
 }
 
-.rich-markdown-review-rail-action {
-  width: 26px;
-  padding: 0;
-}
-
 .rich-markdown-review-rail-toggle:hover,
-.rich-markdown-review-rail-toggle[aria-expanded='true'],
-.rich-markdown-review-rail-action:hover:not(:disabled) {
+.rich-markdown-review-rail-toggle[aria-expanded='true'] {
   background: var(--accent);
   color: var(--foreground);
 }
 
-.rich-markdown-review-rail-action:disabled,
 .rich-markdown-review-note-action:disabled {
   cursor: default;
   opacity: 0.45;
@@ -299,7 +354,7 @@
   top: 0;
   right: 16px;
   /* Why: the card action pill needs the same minimum rail width as preview mode. */
-  width: clamp(220px, 24%, 250px);
+  width: var(--rich-md-card-width);
   pointer-events: none;
   z-index: 30;
 }
@@ -363,8 +418,7 @@
 }
 
 .rich-markdown-search {
-  /* Why: overlay the editor like Monaco's find widget instead of occupying
-     layout space — otherwise opening cmd+f shifts the document content down. */
+  /* Overlay find controls like Monaco so Cmd/Ctrl+F cannot shift document content. */
   position: absolute;
   top: 8px;
   right: 12px;
@@ -381,8 +435,7 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
 
-/* Why: the expand toggle spans both rows on the left like the source editor's
-   find widget, so it stays vertically centered across the find/replace stack. */
+/* Span both find/replace rows to center the toggle like the source editor. */
 .rich-markdown-search-toggle {
   width: 16px;
   min-width: 16px;
@@ -566,11 +619,13 @@
   margin: 0.75em 0;
 }
 
-/* Why: document markdown files treat source newlines inside a paragraph as
-   soft breaks, so prose must collapse them instead of inheriting Tiptap's
-   editable-root `break-spaces` behavior. */
+/* Collapse markdown soft newlines instead of inheriting Tiptap’s editable-root break-spaces. */
 .rich-markdown-editor-shell .rich-markdown-editor p {
   white-space: normal;
+}
+
+.rich-markdown-editor-shell .rich-markdown-editor p code {
+  white-space: break-spaces;
 }
 
 .rich-markdown-editor .tiptap-mathematics-render {
@@ -606,9 +661,7 @@
   list-style: decimal;
 }
 
-/* Tiptap wraps each list item's content in a <p>, which inherits the global
-   paragraph margin and bloats inter-item spacing. Suppress it so lists render
-   tight, matching the preview surface. */
+/* Suppress global paragraph margins on Tiptap list-item wrappers to match preview spacing. */
 .rich-markdown-editor li > p {
   margin: 0;
 }
@@ -647,8 +700,7 @@
   appearance: none;
   width: 16px;
   height: 16px;
-  /* Why: bumped from 35% to 55% so the unchecked border stays legible in
-     dark mode where low-alpha foreground nearly disappears on --background. */
+  /* Raise unchecked border opacity from 35% to 55% for dark-background contrast. */
   border: 1.5px solid color-mix(in srgb, var(--foreground) 55%, transparent);
   border-radius: 4px;
   background: transparent;
@@ -669,9 +721,7 @@
   top: 1px;
   width: 5px;
   height: 9px;
-  /* Why: --primary flips between dark and light per theme, so a hardcoded
-     white tick is invisible in dark mode (light-on-light). Use the paired
-     token so the tick always contrasts against the filled box. */
+  /* Use primary-foreground: primary flips per theme, making a fixed white tick invisible in dark mode. */
   border: solid var(--primary-foreground);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
@@ -753,7 +803,10 @@
 }
 
 .rich-markdown-editor details.orca-details[data-orca-toggle='heading-1'] > summary,
-.rich-markdown-editor .orca-details[data-type='details'][data-orca-toggle='heading-1'] summary {
+.rich-markdown-editor
+  .orca-details[data-type='details'][data-orca-toggle='heading-1']
+  > div
+  > summary {
   font-size: 1.85em;
   font-weight: 700;
   letter-spacing: 0;
@@ -766,7 +819,10 @@
 
 /* Heading toggle sizes mirror the plain h2–h5 scales (1.4 / 1.15 / 1 / 0.92em). */
 .rich-markdown-editor details.orca-details[data-orca-toggle='heading-2'] > summary,
-.rich-markdown-editor .orca-details[data-type='details'][data-orca-toggle='heading-2'] summary {
+.rich-markdown-editor
+  .orca-details[data-type='details'][data-orca-toggle='heading-2']
+  > div
+  > summary {
   font-size: 1.4em;
   line-height: 1.3;
 }
@@ -776,19 +832,28 @@
 }
 
 .rich-markdown-editor details.orca-details[data-orca-toggle='heading-3'] > summary,
-.rich-markdown-editor .orca-details[data-type='details'][data-orca-toggle='heading-3'] summary {
+.rich-markdown-editor
+  .orca-details[data-type='details'][data-orca-toggle='heading-3']
+  > div
+  > summary {
   font-size: 1.15em;
   line-height: 1.3;
 }
 
 .rich-markdown-editor details.orca-details[data-orca-toggle='heading-4'] > summary,
-.rich-markdown-editor .orca-details[data-type='details'][data-orca-toggle='heading-4'] summary {
+.rich-markdown-editor
+  .orca-details[data-type='details'][data-orca-toggle='heading-4']
+  > div
+  > summary {
   font-size: 1em;
   line-height: 1.3;
 }
 
 .rich-markdown-editor details.orca-details[data-orca-toggle='heading-5'] > summary,
-.rich-markdown-editor .orca-details[data-type='details'][data-orca-toggle='heading-5'] summary {
+.rich-markdown-editor
+  .orca-details[data-type='details'][data-orca-toggle='heading-5']
+  > div
+  > summary {
   font-size: 0.92em;
   color: var(--muted-foreground);
   line-height: 1.3;
@@ -831,20 +896,27 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
-/* Why: Tiptap tables render as <tbody> only with the first <tr> containing
-   <th> cells. Striping odd rows (1, 3, 5) skips the header row — which has
-   no <td> — and starts alternation from the second data row, avoiding a
-   shaded band directly adjacent to the header. */
+/* Tiptap emits tbody with a th-only first row; stripe odd rows to start after the header. */
 .rich-markdown-editor tr:nth-child(odd) td {
   background: color-mix(in srgb, var(--foreground) 1.5%, transparent);
+}
+
+.rich-markdown-editor .selectedCell {
+  position: relative;
+}
+
+.rich-markdown-editor .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  pointer-events: none;
 }
 
 .rich-markdown-table-controls {
   position: absolute;
   inset: 0;
-  /* Why: the slash (30), emoji (31) and doc-link (30) menus share this stacking
-     context, so hover affordances must stay under them — above editor content
-     chrome such as the code-block language selector (1). */
+  /* Keep hover affordances below slash/doc-link (30) and emoji (31), above code language controls (1). */
   z-index: 10;
   pointer-events: none;
 }
@@ -947,7 +1019,7 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
   font-size: 0.88em;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
 }
 
 .rich-markdown-code-block-wrapper {
@@ -973,8 +1045,6 @@
   cursor: pointer;
 }
 
-/* Copy button inside rich-mode code blocks — sits to the left of the
-   language selector, appears on hover. */
 .rich-markdown-code-block-wrapper .code-block-copy-btn {
   position: absolute;
   top: 6px;
@@ -999,19 +1069,61 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.rich-markdown-code-block-wrapper .code-block-copy-label {
+  font-size: 11px;
+  margin-left: 3px;
+  font-family: var(--font-sans, sans-serif);
+}
 
-/* Live mermaid diagram preview rendered below the editable source */
-.mermaid-preview {
+.mermaid-preview,
+.carousel-preview {
   padding: 12px 18px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 .rich-markdown-editor pre {
   padding: 14px 18px;
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
   border-radius: 8px;
   overflow-x: auto;
   line-height: 1.55;
   background: transparent;
+}
+
+@media screen {
+  /* Tiptap sets pre-wrap inline on the editable node. */
+  [data-wrap-code='false'] .rich-markdown-code-block-wrapper pre[data-node-view-content] {
+    white-space: pre !important;
+    container-type: scroll-state;
+
+    & > [data-node-view-content-react] {
+      min-width: max-content;
+
+      /* Leave the first line clear of the language picker and copy action. */
+      @container scroll-state(scrollable: x) {
+        padding-top: var(--code-controls-offset, 14px);
+      }
+    }
+  }
+
+  /* Size table columns from the controls and let long lines scroll within the cell. */
+  [data-wrap-code='false'] :is(td, th) .rich-markdown-code-block-wrapper {
+    --code-controls-offset: 0px;
+
+    & :is(.rich-markdown-code-block-lang, .code-block-copy-btn) {
+      position: static;
+      float: right;
+      max-width: calc(100% - 6px);
+      margin: 6px 6px 0 0;
+    }
+
+    & pre {
+      clear: both;
+      contain: inline-size;
+      contain-intrinsic-inline-size: min(8ch, 12cqi);
+      padding-top: 6px;
+    }
+  }
 }
 
 .rich-markdown-editor pre code {
@@ -1019,125 +1131,12 @@
   background: transparent;
 }
 
-/* Why: CodeBlockLowlight's decoration plugin adds hljs class spans directly
-   inside the <pre> contentDOM — there is no <code> wrapper when using a
-   React NodeView, so selectors must target pre > .hljs-* directly. */
-.rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-string {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-number {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-comment {
-  color: #6e7781;
-  font-style: italic;
-}
-.rich-markdown-code-block-wrapper .hljs-function {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-title {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-type {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-attr {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-variable {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-meta {
-  color: #6e7781;
-}
-.rich-markdown-code-block-wrapper .hljs-tag {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-name {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-params {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-literal {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-operator {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-property {
-  color: #0550ae;
+.rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-light);
 }
 
-.dark .rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-string {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-number {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-comment {
-  color: #8b949e;
-  font-style: italic;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-function {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-title {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-type {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-attr {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-variable {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-meta {
-  color: #8b949e;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-tag {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-name {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-params {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-literal {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-operator {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-property {
-  color: #79c0ff;
+.dark .rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-dark);
 }
 
 .rich-markdown-editor hr {
@@ -1148,24 +1147,15 @@
 
 .rich-markdown-editor a,
 .rich-markdown-editor .ProseMirror a {
-  color: #0969da;
+  color: var(--text-link, #0969da);
+  cursor: pointer;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 2px;
-}
-
-/* Why: plain click places the caret inside the contenteditable region, so the
-   link only activates on Cmd/Ctrl-click. Surface the pointer affordance only
-   while that modifier is held so users can discover it without being misled
-   into expecting a plain click to open. Class is toggled by RichMarkdownEditor
-   in response to keydown/keyup of the platform modifier. */
-.rich-markdown-mod-held .rich-markdown-editor a,
-.rich-markdown-mod-held .rich-markdown-editor .ProseMirror a {
-  cursor: pointer;
+  text-underline-offset: 0.25em;
 }
 
 .dark .rich-markdown-editor a {
-  color: #58a6ff;
+  color: var(--text-link, #58a6ff);
 }
 
 .rich-markdown-editor sup[data-rich-markdown-html-superscript-link] {
@@ -1173,19 +1163,17 @@
 }
 
 .rich-markdown-editor .rich-markdown-html-superscript-link {
-  color: #0969da;
+  color: var(--text-link, #0969da);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 2px;
+  text-underline-offset: 0.25em;
 }
 
 .dark .rich-markdown-editor .rich-markdown-html-superscript-link {
-  color: #58a6ff;
+  color: var(--text-link, #58a6ff);
 }
 
-.rich-markdown-mod-held
-  .rich-markdown-editor
-  .rich-markdown-html-superscript-link[data-actionable] {
+.rich-markdown-editor .rich-markdown-html-superscript-link[data-actionable] {
   cursor: pointer;
 }
 
@@ -1198,8 +1186,6 @@
   outline: 2px solid color-mix(in srgb, var(--ring) 78%, transparent);
   outline-offset: 2px;
 }
-
-/* ── Linear Issue Markdown Editor ────────────────────── */
 
 .linear-issue-markdown-editor {
   position: relative;
@@ -1324,19 +1310,12 @@
   opacity: 1;
 }
 
-.rich-markdown-slash-menu {
-  position: absolute;
-  z-index: 30;
+.rich-markdown-slash-menu[data-slot='popover-content'] {
   display: flex;
-  width: min(300px, calc(100% - 24px));
-  max-height: min(440px, calc(100vh - 120px));
+  width: min(300px, calc(100vw - 16px));
+  max-height: min(440px, var(--radix-popover-content-available-height));
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 6px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
 }
 
 .rich-markdown-slash-search {
@@ -1366,6 +1345,7 @@
 }
 
 .rich-markdown-slash-results {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -1415,41 +1395,13 @@
   color: var(--muted-foreground);
 }
 
-.rich-markdown-emoji-menu {
-  position: absolute;
-  z-index: 31;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 6px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
-}
-
-.rich-markdown-emoji-menu .EmojiPickerReact {
-  --epr-bg-color: var(--popover);
-  --epr-category-label-bg-color: var(--popover);
-  --epr-text-color: var(--popover-foreground);
-  --epr-search-input-bg-color: transparent;
-  --epr-search-input-border-color: var(--border);
-  --epr-hover-bg-color: var(--accent);
-  border: none;
-  font-family: Geist, sans-serif;
-}
-
-.rich-markdown-doc-link-menu {
-  position: absolute;
-  z-index: 30;
+.rich-markdown-doc-link-menu[data-slot='popover-content'] {
+  position: relative;
   display: flex;
-  width: min(360px, calc(100% - 24px));
-  max-height: 320px;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(320px, var(--radix-popover-content-available-height));
   flex-direction: column;
   overflow-y: auto;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.2);
-  backdrop-filter: blur(16px);
 }
 
 .rich-markdown-doc-link-item {
@@ -1495,17 +1447,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Doc Links ───────────────────────────────────────── */
-
 .rich-markdown-editor .rich-markdown-doc-link {
-  color: #0969da;
+  color: var(--text-link, #0969da);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-underline-offset: 2px;
+  text-underline-offset: 0.25em;
 }
 
 .dark .rich-markdown-editor .rich-markdown-doc-link {
-  color: #58a6ff;
+  color: var(--text-link, #58a6ff);
 }
 
 .rich-markdown-editor .rich-markdown-doc-link.rich-markdown-doc-link--missing {
@@ -1523,82 +1473,19 @@
   cursor: default;
 }
 
-/* In-progress [[target]] text while cursor is inside. Matches the committed
-   doc-link styling so the visual doesn't jump when the atom node takes over. */
+/* Match committed doc-link styling while [[target]] is still being typed to avoid a visual jump. */
 .rich-markdown-editor .rich-markdown-doc-link-preview {
-  color: #0969da;
+  color: var(--text-link, #0969da);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-underline-offset: 2px;
+  text-underline-offset: 0.25em;
 }
 
 .dark .rich-markdown-editor .rich-markdown-doc-link-preview {
-  color: #58a6ff;
+  color: var(--text-link, #58a6ff);
 }
 
 .rich-markdown-editor .rich-markdown-doc-link-preview.rich-markdown-doc-link-preview--missing {
   color: var(--muted-foreground);
   text-decoration-style: dashed;
-}
-
-/* ── Link Bubble ──────────────────────────────────────── */
-
-.rich-markdown-link-bubble {
-  position: fixed;
-  z-index: 60;
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(16px);
-}
-
-.rich-markdown-link-url {
-  padding: 2px 6px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, monospace);
-}
-
-.rich-markdown-link-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.rich-markdown-link-button:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.rich-markdown-link-input {
-  font-size: 13px;
-  width: 280px;
-  padding: 4px 8px;
-  border: none;
-  background: transparent;
-  color: var(--foreground);
-  outline: none;
-  font-family: var(--font-mono, monospace);
-}
-
-.rich-markdown-link-input::placeholder {
-  color: var(--muted-foreground);
 }

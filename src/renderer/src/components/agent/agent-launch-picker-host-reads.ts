@@ -1,0 +1,151 @@
+import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import {
+  agentPickerListsCliModels,
+  readAgentPickerCliModelCatalog
+} from './agent-launch-picker-cli-model-catalog'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import {
+  AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
+  AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+} from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import {
+  readModelMenuCatalog,
+  type ModelMenuReadScope
+} from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
+import {
+  forgetHostModelCatalogSnapshots,
+  recordHostModelCatalogSnapshot
+} from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
+import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+export function agentPickerModelCatalogReads(
+  input: Omit<ModelMenuReadScope, 'agent' | 'target' | 'selectedModel'> & {
+    target: RuntimeClientTarget | null
+    cliDiscoveryRuntime?: RuntimeGitContext | null
+    hostCapabilities?: readonly string[] | null
+  }
+) {
+  const { target, cliDiscoveryRuntime } = input
+  const canDiscoverEfforts =
+    input.hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
+  const pendingRelist = new Map<string, number>()
+  let nextRelistToken = 1
+  return {
+    catalog: async (
+      entry: AgentPickerEntry,
+      waitForListing: boolean,
+      signal: AbortSignal,
+      relist = false,
+      selectedModel?: string
+    ) => {
+      if (cliDiscoveryRuntime && agentPickerListsCliModels(entry)) {
+        return readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
+      }
+      if (!target) {
+        return undefined
+      }
+      const supportsRelist =
+        relist &&
+        (await structuredAgentSessionHostSupports(
+          target,
+          AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+        ))
+      let trackedToken: number | undefined
+      if (supportsRelist) {
+        trackedToken = nextRelistToken++
+        pendingRelist.set(entry.agent, trackedToken)
+      } else if (waitForListing) {
+        trackedToken = pendingRelist.get(entry.agent)
+      }
+      let result: AgentSessionModelCatalogResult | undefined
+      try {
+        result =
+          entry.agent === 'antigravity'
+            ? await callStructuredAgentSession<AgentSessionModelCatalogResult>(
+                target,
+                'agentSession.modelCatalog',
+                {
+                  ...(input.worktree ? { worktree: input.worktree } : {}),
+                  agent: entry.agent,
+                  ...(waitForListing ? { waitForListing } : {}),
+                  // The catalog this read answers from, on its host, lists again.
+                  ...(supportsRelist ? { relist: true } : {})
+                }
+              )
+            : await readModelMenuCatalog(
+                {
+                  ...input,
+                  target,
+                  agent: entry.agent,
+                  ...(canDiscoverEfforts &&
+                  selectedModel &&
+                  usesModelSpecificAcpEfforts(entry.agent)
+                    ? { selectedModel }
+                    : {}),
+                  ...(supportsRelist ? { relist: true } : {})
+                },
+                waitForListing,
+                signal
+              )
+      } catch (error) {
+        if (trackedToken !== undefined && pendingRelist.get(entry.agent) === trackedToken) {
+          pendingRelist.delete(entry.agent)
+        }
+        throw error
+      }
+      if (trackedToken !== undefined && pendingRelist.get(entry.agent) === trackedToken) {
+        if (signal.aborted || !result) {
+          // The host relist may finish in the background; drop stale snapshots so chats re-read.
+          pendingRelist.delete(entry.agent)
+          forgetHostModelCatalogSnapshots(target, [entry.agent], { refreshChats: true })
+        } else if (!result.listingInProgress && !result.waitExpired) {
+          pendingRelist.delete(entry.agent)
+          forgetHostModelCatalogSnapshots(target, [entry.agent], { refreshChats: true })
+          if (result.origin !== 'unknown') {
+            recordHostModelCatalogSnapshot(target, entry.agent, input.worktree ?? null, result)
+          }
+        }
+      }
+      return result
+    },
+    canDiscoverEfforts,
+    refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
+      !!target &&
+      !(cliDiscoveryRuntime && agentPickerListsCliModels(entry)) &&
+      entry.agent !== 'antigravity',
+    subscribeInvalidation: target
+      ? (listener: () => void) => subscribeModelMenuInvalidation(target, listener)
+      : undefined
+  }
+}
+
+export async function readAgentPickerLaunchSupport(
+  target: RuntimeClientTarget | null,
+  selector: string | undefined,
+  agent: AgentPickerEntry['agent']
+): Promise<AgentPickerEntry['structured'] | undefined> {
+  if (!selector || !target) {
+    return undefined
+  }
+  const support = await callStructuredAgentSession<
+    StructuredAgentCreateSupportReply & { seedOptions?: unknown }
+  >(target, 'agentSession.createSupport', { worktree: selector, agent })
+  if (!support.supported) {
+    return undefined
+  }
+  const { model, permissionMode, ...options } =
+    parseStructuredLaunchSeedOptions(support.seedOptions) ?? {}
+  return {
+    ...(model ? { model } : {}),
+    options,
+    ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})
+  }
+}

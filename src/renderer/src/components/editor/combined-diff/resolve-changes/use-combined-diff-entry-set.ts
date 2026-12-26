@@ -1,18 +1,21 @@
 import React from 'react'
-import type { OpenFile } from '@/store/slices/editor'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
-import type { DiffSection } from '../../diff-section-types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
 import {
+  appendMissingUncommittedEntries,
   getCombinedBranchEntries,
   getCombinedUncommittedEntries,
   resolveCombinedUncommittedSnapshotEntries,
   shouldAutoReloadCombinedDiffFromGitStatus
 } from './combined-diff-entries'
 import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-signature'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import type { CombinedDiffViewSeed } from '../remember-view/combined-diff-view-seed'
 
-// Why: stable identities so the store selectors don't resubscribe on every empty read.
+// Stable empty arrays prevent selector invalidation on unchanged reads.
 export const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
 export const EMPTY_GIT_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -37,12 +40,17 @@ export function useCombinedDiffEntrySet({
   file,
   gitStatusEntries,
   liveBranchEntries,
-  sectionsRef
+  sectionsRef,
+  viewSeed,
+  viewSeedConsumed
 }: {
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
   liveBranchEntries: GitBranchChangeEntry[]
   sectionsRef: React.RefObject<DiffSection[]>
+  viewSeed: CombinedDiffViewSeed
+  /** Set once restore has built this viewer's sections; from then on drafts come from them. */
+  viewSeedConsumed: boolean
 }): CombinedDiffEntrySet {
   const isBranchMode = file.diffSource === 'combined-branch'
   const isCommitMode = file.diffSource === 'combined-commit'
@@ -53,22 +61,30 @@ export function useCombinedDiffEntrySet({
       : null
   const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
 
-  // Why: prefer the tab-open snapshot so a commit changing gitStatusByWorktree doesn't rebuild sections and lose loaded content.
+  // Tab-open snapshots prevent commits from rebuilding sections and discarding loaded content.
   const snapshotEntries = React.useMemo(
     () => file.uncommittedEntriesSnapshot?.filter((e) => e.conflictStatus !== 'unresolved'),
     [file.uncommittedEntriesSnapshot]
   )
-  const uncommittedEntries = React.useMemo(() => {
-    if (!snapshotEntries) {
-      return getCombinedUncommittedEntries(gitStatusEntries, file.combinedAreaFilter)
-    }
-    // Why: row load-state changes must not rebuild the snapshot list; the ref is consulted only when live Git status changes.
-    return resolveCombinedUncommittedSnapshotEntries(
+  // Consult current load state only when Git status changes; row loads must not rebuild the snapshot list.
+  const uncommittedEntries = React.useMemo(
+    () =>
+      resolveUncommittedEntries(sectionsRef.current, {
+        areaFilter: file.combinedAreaFilter,
+        gitStatusEntries,
+        seedUnsavedEntries:
+          viewSeedConsumed || viewSeed.unsavedEntries.length === 0 ? null : viewSeed.unsavedEntries,
+        snapshotEntries
+      }),
+    [
       snapshotEntries,
       gitStatusEntries,
-      getRetainedResolvedSnapshotEntries(sectionsRef.current)
-    )
-  }, [snapshotEntries, gitStatusEntries, file.combinedAreaFilter, sectionsRef])
+      file.combinedAreaFilter,
+      sectionsRef,
+      viewSeed,
+      viewSeedConsumed
+    ]
+  )
   const branchEntries = React.useMemo<GitBranchChangeEntry[]>(() => {
     return getCombinedBranchEntries(file.branchEntriesSnapshot, liveBranchEntries)
   }, [file.branchEntriesSnapshot, liveBranchEntries])
@@ -163,4 +179,32 @@ export function useCombinedDiffEntrySet({
     treeMode,
     uncommittedEntries
   }
+}
+
+// Why: staging a file must not swap its unsaved edits for the staged diff; a reopened tab
+// resolves its rows before its remembered sections are back, so the seed lists them until then.
+function resolveUncommittedEntries(
+  liveSections: readonly DiffSection[],
+  {
+    areaFilter,
+    gitStatusEntries,
+    seedUnsavedEntries,
+    snapshotEntries
+  }: {
+    areaFilter: OpenFile['combinedAreaFilter']
+    gitStatusEntries: GitStatusEntry[]
+    seedUnsavedEntries: GitStatusEntry[] | null
+    snapshotEntries: GitStatusEntry[] | undefined
+  }
+): GitStatusEntry[] {
+  const unsavedEntries =
+    seedUnsavedEntries ?? getRetainedResolvedSnapshotEntries(liveSections.filter(hasUnsavedEdit))
+  const resolved = snapshotEntries
+    ? resolveCombinedUncommittedSnapshotEntries(
+        snapshotEntries,
+        unsavedEntries.length > 0 ? [...gitStatusEntries, ...unsavedEntries] : gitStatusEntries,
+        getRetainedResolvedSnapshotEntries(liveSections)
+      )
+    : getCombinedUncommittedEntries(gitStatusEntries, areaFilter)
+  return appendMissingUncommittedEntries(resolved, unsavedEntries)
 }

@@ -1,56 +1,40 @@
 import type { PtyRendererDelivery } from '../session'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { Store } from '../../../persistence'
-import type { IPtyProvider } from '../../../providers/types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session-resume'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/terminal-startup-cwd'
-import type { CodexAccountSelectionTarget } from '../../../codex-accounts/runtime-selection'
-import type { CodexSessionResumePreparation } from '../../../codex/codex-session-resume-home'
+import type { Store } from '../../../persistence/loading-store/store'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
-import type { CodexResumeLaunch, PreparedCodexResumeHome } from '../host-env/codex-resume'
-import type { StablePaneOwner } from '../pane/stable-owner'
+} from '../../../pty/host-env/types'
+
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
-import type { ResolvedPtyHost } from '../provider/registry'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
+import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 
-export type PtyRuntimeControllerDeps = {
+export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   runtime?: OrcaRuntimeService
   store?: Store
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>
   getLocalPtyStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
-  prepareCodexResumeHome: (args: {
+  assertWorkspaceAcceptsNewPty: (
+    worktreeId: string | undefined,
+    sessionId?: string,
+    cwd?: string,
+    passiveWslRestore?: boolean,
     connectionId?: string | null
-    launchAgent?: TuiAgent
-    providerSession?: AgentProviderSessionMetadata
-    target: CodexAccountSelectionTarget
-    launchEnv?: NodeJS.ProcessEnv
-  }) => PreparedCodexResumeHome | null
-  resolveCodexResumeLaunch: (
-    command: string | undefined,
-    prepared: PreparedCodexResumeHome
-  ) => Promise<CodexResumeLaunch>
-  noCodexResumeLaunch: (command: string | undefined) => CodexResumeLaunch
-  reconcileSharedRuntimeResumeHome: (
-    resumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }>,
-    resolveCurrent: () => string | null | Promise<string | null>
-  ) => Promise<string>
-  stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(
-    env: T,
-    launch: CodexResumeLaunch
-  ) => T
-  assertFolderWorkspacePtyPathUsable: (worktreeId: string | undefined) => Promise<void> | void
+  ) => Promise<PtyStartAdmission> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,
-    missingDirFallback?: TerminalStartupCwdMissingDirFallback
+    missingDirFallback?: TerminalStartupCwdMissingDirFallback,
+    connectionId?: string | null
   ) => string | undefined
   requestSerializedBuffer: (
     ptyId: string,
@@ -82,9 +66,9 @@ export type PtyRuntimeControllerDeps = {
   }
   trustedTerminalHandleEnv: Set<string>
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>
-  mainWindow?: PtyRendererDelivery
+  resolvePtyHolderWindow?: (ptyId: string) => PtyRendererDelivery | null
+  pendingHeldInputWriteByPty?: Map<string, Promise<void>>
   transitionSpawnHiddenRendererPtyDeliveryState?: (id: string, hidden: boolean) => void
+  invalidateHiddenRendererPtyTail?: (id: string) => void
   syncPtyBackgroundedDelivery?: (id: string, caller: string) => void
 }
-
-export type { StablePaneOwner }

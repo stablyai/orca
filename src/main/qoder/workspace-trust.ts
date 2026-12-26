@@ -1,16 +1,19 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPlainObject, readHooksJson, writeHooksJson } from '../agent-hooks/installer-utils'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { qoderUserConfigDir } from './qoder-config-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
-// Qoder 1.1.64 writes this exact shape after accepting its folder-trust prompt.
-export function withQoderTrustedWorkspace(
+// permissions.trustDirectories shape shared by Qoder 1.1.64 (written on folder-trust accept) and Qwen Code 1.0.
+export function withTrustDirectory(
   config: Record<string, unknown>,
   workspacePath: string
 ): Record<string, unknown> | null {
-  if (config.permissions !== undefined && !isPlainObject(config.permissions)) {
+  if (config.permissions !== undefined && !isPlainRecord(config.permissions)) {
     return null
   }
-  const permissions = isPlainObject(config.permissions) ? config.permissions : {}
+  const permissions = isPlainRecord(config.permissions) ? config.permissions : {}
   if (permissions.trustDirectories !== undefined && !Array.isArray(permissions.trustDirectories)) {
     return null
   }
@@ -26,21 +29,22 @@ export function withQoderTrustedWorkspace(
 
 export function markQoderWorkspaceTrusted(
   workspacePath: string,
+  env: Readonly<Record<string, string | undefined>>,
   home: string,
-  configDirName: '.qoder' | '.qoder-cn' = '.qoder'
+  configDirName: '.qoder' | '.qoder-cn'
 ): void {
   let canonicalPath = workspacePath
   try {
     canonicalPath = realpathSync.native(workspacePath)
   } catch {
-    /* Keep the supplied path when absent. */
+    // Missing paths retain their supplied spelling.
   }
-  const configPath = join(home, configDirName, 'settings.json')
+  const configPath = join(qoderUserConfigDir(env, home, configDirName), 'settings.json')
   const config = readHooksJson(configPath)
   if (!config) {
     return
   }
-  const updated = withQoderTrustedWorkspace(config, canonicalPath)
+  const updated = withTrustDirectory(config, canonicalPath)
   if (updated && updated !== config) {
     writeHooksJson(configPath, updated)
   }

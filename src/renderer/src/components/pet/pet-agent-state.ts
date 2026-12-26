@@ -1,53 +1,29 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
-import { isExplicitAgentStatusFresh } from '@/lib/agent-status'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import {
+  agentAttentionTurnAt,
+  isAgentTurnUnacknowledged
+} from '@/attention/agent-attention-acknowledgement'
+import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
 
-export type PetAnimationName =
-  | 'idle'
-  | 'running'
-  | 'waiting'
-  | 'review'
-  | 'jumping'
-  | 'running-right'
-  | 'running-left'
-
-export type PetDragAnimation = 'running-right' | 'running-left' | null
-
-// Why: direction tracks horizontal travel only; `accepted` (advance the baseline)
-// fires only on a >=4px horizontal move so slow diagonal drags still accumulate.
-export function nextPetDragAnimation(
-  current: PetDragAnimation,
-  deltaX: number
-): { animation: PetDragAnimation; accepted: boolean } {
-  if (deltaX >= 4) {
-    return { animation: 'running-right', accepted: true }
-  }
-  if (deltaX <= -4) {
-    return { animation: 'running-left', accepted: true }
-  }
-  return { animation: current, accepted: false }
-}
-
-export type PetAnimationInput = {
-  entries: AgentStatusEntry[]
-  retainedCount: number
-  dragging: boolean
-  dragAnimation: PetDragAnimation
-  hovering: boolean
+export type PetAgentBaseAnimationInput = {
+  entries: Iterable<AgentStatusEntry>
+  acknowledgedAgentsByPaneKey: Record<string, number>
   now: number
   staleAfterMs: number
 }
 
-function agentStateAnimation(
-  entries: AgentStatusEntry[],
-  retainedCount: number,
-  now: number,
-  staleAfterMs: number
-): PetAnimationName {
+export function selectPetAgentBaseAnimation({
+  entries,
+  acknowledgedAgentsByPaneKey,
+  now,
+  staleAfterMs
+}: PetAgentBaseAnimationInput): PetAgentBaseAnimation {
   let hasWorking = false
   let hasDone = false
 
   for (const entry of entries) {
-    if (!isExplicitAgentStatusFresh(entry, now, staleAfterMs)) {
+    if (!isAgentStatusFresh(entry, now, staleAfterMs)) {
       continue
     }
     if (entry.state === 'blocked' || entry.state === 'waiting') {
@@ -55,7 +31,14 @@ function agentStateAnimation(
     }
     if (entry.state === 'working' && entry.workingMode !== 'monitoring') {
       hasWorking = true
-    } else if (entry.state === 'done') {
+    } else if (
+      entry.state === 'done' &&
+      // Same unread rule as the dashboard and Dock, so a viewed completion stops the review row.
+      isAgentTurnUnacknowledged(
+        acknowledgedAgentsByPaneKey[entry.paneKey] ?? 0,
+        agentAttentionTurnAt(entry)
+      )
+    ) {
       hasDone = true
     }
   }
@@ -63,29 +46,49 @@ function agentStateAnimation(
   if (hasWorking) {
     return 'running'
   }
-  if (hasDone || retainedCount > 0) {
+  if (hasDone) {
     return 'review'
   }
   return 'idle'
 }
 
-export function selectPetAnimationName({
-  entries,
-  retainedCount,
-  dragging,
-  dragAnimation,
-  hovering,
-  now,
-  staleAfterMs
-}: PetAnimationInput): PetAnimationName {
-  const base = agentStateAnimation(entries, retainedCount, now, staleAfterMs)
-  // Why: aligned with Codex. A horizontal drag runs toward the pointer,
-  // grab-and-hold keeps the live agent state, and only a plain hover jumps.
-  if (dragging) {
-    return dragAnimation ?? base
+export type PetBaseAnimationStoreSlice = {
+  agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry>
+  acknowledgedAgentsByPaneKey: Record<string, number>
+  agentStatusEpoch: number
+}
+
+// Narrow scalar selector: avoids array copies and skips re-renders when unrelated panes update.
+export function createPetBaseAnimationSelector(
+  readEpochNow: (epoch: number) => number,
+  staleAfterMs: number
+): (state: PetBaseAnimationStoreSlice) => PetAgentBaseAnimation {
+  let prevStatuses: ReadonlyMap<string, AgentStatusEntry> | null = null
+  let prevAcks: Record<string, number> | null = null
+  let prevEpoch = -1
+  let cached: PetAgentBaseAnimation = 'idle'
+
+  return (state) => {
+    const statusesSame = state.agentStatusByPaneKey === prevStatuses
+    const epochSame = state.agentStatusEpoch === prevEpoch
+    if (statusesSame && epochSame) {
+      if (state.acknowledgedAgentsByPaneKey === prevAcks) {
+        return cached
+      }
+      if (cached === 'waiting' || cached === 'running') {
+        prevAcks = state.acknowledgedAgentsByPaneKey
+        return cached
+      }
+    }
+    prevStatuses = state.agentStatusByPaneKey
+    prevAcks = state.acknowledgedAgentsByPaneKey
+    prevEpoch = state.agentStatusEpoch
+    cached = selectPetAgentBaseAnimation({
+      entries: state.agentStatusByPaneKey.values(),
+      acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
+      now: readEpochNow(state.agentStatusEpoch),
+      staleAfterMs
+    })
+    return cached
   }
-  if (hovering) {
-    return 'jumping'
-  }
-  return base
 }

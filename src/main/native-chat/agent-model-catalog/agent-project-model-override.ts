@@ -1,18 +1,23 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
-  claudeSettingsMayPickModel,
-  codexConfigMayPickModel,
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
+import {
+  copilotSettingsMayPickModel,
+  cursorCliConfigMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
-// A listing's default is the account's, but a chat runs in a workspace whose own
-// config can pick another model. These checks only ask whether such config sets a
-// model or effort key; they never use what it picks, so a hit means "name no default".
+// Project model/effort settings invalidate the account default without resolving a replacement.
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -23,7 +28,6 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** A `.git` file (linked worktree) or a `.git` directory with a HEAD marks a project root. */
 async function isProjectRoot(dir: string): Promise<boolean> {
   const git = join(dir, '.git')
   try {
@@ -34,11 +38,6 @@ async function isProjectRoot(dir: string): Promise<boolean> {
   }
 }
 
-/**
- * The directories a chat started in `cwd` reads project config from: each one
- * from the project root (the nearest ancestor holding `.git`, else `cwd`
- * itself) down to `cwd`.
- */
 async function projectConfigDirectories(cwd: string): Promise<string[]> {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -58,13 +57,10 @@ type ProjectModelFile = {
 }
 
 type ProjectModelLayers = {
-  /** Files, relative to each directory of the chain, that the agent reads a model from. */
   files: readonly ProjectModelFile[]
-  /** Folders of `.md` agent definitions whose frontmatter may pick the model. */
   agentFolders?: readonly { path: string; recursive: boolean }[]
-  /** Folders of extension code, which may pick the model however it likes. */
   codeFolders?: readonly string[]
-  /** The agent reads every ancestor of the workspace, not only up to its project root. */
+  /** Include ancestors above the project root. */
   wholeAncestry?: boolean
 }
 
@@ -73,30 +69,25 @@ const files = (
   mayPickModel: (text: string) => boolean
 ): ProjectModelFile[] => paths.map((path) => ({ path, mayPickModel }))
 
-// The project files each agent's CLI reads a model from.
+// OpenCode 2.x reads every ancestor, including above the nearest .git root.
+const OPENCODE_PROJECT_MODEL_LAYERS: ProjectModelLayers = {
+  wholeAncestry: true,
+  files: files(
+    ['opencode.json', 'opencode.jsonc', '.opencode/opencode.json', '.opencode/opencode.jsonc'],
+    openCodeConfigMayPickModel
+  ),
+  agentFolders: [
+    { path: '.opencode/agent', recursive: true },
+    { path: '.opencode/agents', recursive: true },
+    { path: '.opencode/mode', recursive: false },
+    { path: '.opencode/modes', recursive: false }
+  ]
+}
+
 const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
-  codex: { files: files(['.codex/config.toml'], codexConfigMayPickModel) },
-  claude: {
-    files: files(
-      ['.claude/settings.json', '.claude/settings.local.json'],
-      claudeSettingsMayPickModel
-    )
-  },
-  // OpenCode 2.x discovers `opencode.json(c)` and `.opencode/` in every ancestor of the workspace.
-  opencode: {
-    wholeAncestry: true,
-    files: files(
-      ['opencode.json', 'opencode.jsonc', '.opencode/opencode.json', '.opencode/opencode.jsonc'],
-      openCodeConfigMayPickModel
-    ),
-    agentFolders: [
-      { path: '.opencode/agent', recursive: true },
-      { path: '.opencode/agents', recursive: true },
-      { path: '.opencode/mode', recursive: false },
-      { path: '.opencode/modes', recursive: false }
-    ]
-  },
-  // OMP merges its own `.omp` files and these other agents' project settings into its settings.
+  opencode: OPENCODE_PROJECT_MODEL_LAYERS,
+  opencode2: OPENCODE_PROJECT_MODEL_LAYERS,
+  // OMP also merges other agents' project settings.
   omp: {
     files: [
       ...files(
@@ -115,33 +106,45 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
       ...files(['.codex/config.toml'], (text) => ompSettingsMayPickModel(text, 'toml'))
     ]
   },
-  // Pi reads `.pi/settings.json` in the chat's folder and loads the extensions beside it.
   pi: {
     files: files(['.pi/settings.json'], piSettingsMayPickModel),
     codeFolders: ['.pi/extensions']
+  },
+  // Cursor merges .cursor/cli.json from the project root down to the folder it runs in.
+  cursor: { files: files(['.cursor/cli.json'], cursorCliConfigMayPickModel) },
+  // Copilot layers repo settings over the user's own.
+  copilot: {
+    files: files(
+      ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
+      copilotSettingsMayPickModel
+    )
   }
 }
 
-function isMissing(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
+// Parsing blocks the main process, so larger files are never parsed.
+const MAX_PROJECT_FILE_BYTES = 256 * 1024
 
-/** A missing file is no layer; one that exists but can't be read might pick anything. */
+/** Unreadable or oversized files may override defaults; absent files cannot. */
 async function fileMayPickModel(
   path: string,
   mayPickModel: (text: string) => boolean
 ): Promise<boolean> {
   let text: string
   try {
-    text = await readFile(path, 'utf8')
+    const { handle, stats } = await openLocalRegularFile(path)
+    try {
+      const bytes = await readLocalFileBounded(handle, MAX_PROJECT_FILE_BYTES, stats.size)
+      text = bytes.toString('utf8')
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   return mayPickModel(text)
 }
 
-// More agent files than this are not read one by one; they may pick anything.
+// Bound reads; catalogs over the cap remain conservatively capable of overriding defaults.
 const MAX_AGENT_FILES = 200
 
 async function agentFolderMayPickModel(folder: string, recursive: boolean): Promise<boolean> {
@@ -149,7 +152,7 @@ async function agentFolderMayPickModel(folder: string, recursive: boolean): Prom
   try {
     entries = await readdir(folder, { withFileTypes: true, recursive })
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   const markdown = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
   if (markdown.length > MAX_AGENT_FILES) {
@@ -163,18 +166,16 @@ async function agentFolderMayPickModel(folder: string, recursive: boolean): Prom
   return found.some(Boolean)
 }
 
-/** A folder holding anything but dotfiles (.DS_Store, .gitkeep) is extension code that may pick
- *  the model. */
+/** Non-dotfile extension content can change models arbitrarily. */
 async function codeFolderMayPickModel(folder: string): Promise<boolean> {
   try {
     return (await readdir(folder)).some((name) => !name.startsWith('.'))
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
 }
 
-/** A folder that is the agent's own home is account config, not a layer; any other file or agent
- *  folder setting a model or effort is one. */
+/** Exclude account-home config already covered by CLI resolution. */
 async function directoryMayOverride(
   dir: string,
   layers: ProjectModelLayers,
@@ -195,8 +196,7 @@ async function directoryMayOverride(
   return found.some(Boolean)
 }
 
-/** Every directory from the workspace up to the filesystem root. */
-function ancestry(cwd: string): string[] {
+export function ancestry(cwd: string): string[] {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     chain.push(dir)
@@ -206,22 +206,30 @@ function ancestry(cwd: string): string[] {
   }
 }
 
-/** Whether the agent's CLI may read its model from a project's own config. Grok reads its default
- *  model from user, managed and env config only. */
+// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok'
+  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
 }
 
-/** True when a new chat in `workspacePath` could run a model other than the listed default. */
 export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
   accountHomePath: string | null
 }): Promise<boolean> {
-  if (!agentReadsProjectModelConfig(input.agent)) {
+  // Claude and Codex pickers follow the account wherever the chat runs.
+  if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
   }
-  // An agent whose project layers are not known here may pick another model anywhere.
+  if (input.agent === 'dsh') {
+    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
+    const mayLoadEnv = (dir: string) =>
+      stat(join(resolve(dir), '.env')).then(
+        () => true,
+        (error: unknown) => !isDefinitiveAbsence(error)
+      )
+    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
+  }
+  // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]
   if (!layers) {
     return true

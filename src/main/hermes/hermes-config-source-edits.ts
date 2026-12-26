@@ -1,8 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
-import { Document, isMap, isNode, isSeq, parseDocument } from 'yaml'
+import { Document, isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml'
 import type { Node, YAMLMap, YAMLSeq } from 'yaml'
 
 type SourceEdit = { start: number; end: number; text: string }
+
+export const HERMES_EDITED_LISTS = [
+  ['plugins', ['enabled', 'disabled']],
+  ['terminal', ['client_env_passthrough']]
+] as const
 
 function columnAt(source: string, offset: number): number {
   return offset - source.lastIndexOf('\n', offset - 1) - 1
@@ -15,11 +20,63 @@ function indentFragment(fragment: string, difference: number): string {
   )
 }
 
+// Comments parsed from a CRLF file keep their \r\n; callers add the file's line endings back.
+function crlfToLf(text: string): string {
+  return text.replaceAll('\r\n', '\n')
+}
+
 function requireRange(node: unknown): [number, number, number] {
   if (!isNode(node) || !node.range) {
     throw new Error('Missing Hermes YAML source range')
   }
   return node.range
+}
+
+function requirePair(map: YAMLMap, key: string) {
+  const pair = map.items.find((item) => isNode(item.key) && item.key.toJSON() === key)
+  if (!pair) {
+    throw new Error(`Missing Hermes YAML key: ${key}`)
+  }
+  return pair
+}
+
+/** An empty, `~` or `null` key, e.g. `plugins:` with its only child commented out; Hermes reads it as unset. */
+export function isUnsetHermesValue(node: unknown): boolean {
+  return isScalar(node) && node.value === null && !node.anchor && !node.tag
+}
+
+/** Gives `key`, which has no value, its new one: inline in a flow mapping, else on the lines below the key. */
+function fillUnsetValue(
+  source: string,
+  printed: string,
+  parent: YAMLMap,
+  key: string,
+  value: Node
+): SourceEdit {
+  const pair = requirePair(parent, key)
+  const [start, end] = requireRange(pair.value)
+  if (parent.flow) {
+    // JSON is valid flow YAML; a comment right after the value needs a space before its `#`.
+    const text = `${JSON.stringify(value.toJSON())}${source[end] === '#' ? ' ' : ''}`
+    return { start, end, text: source[start - 1] === ':' ? ` ${text}` : text }
+  }
+  const valueRange = requireRange(value)
+  const column = columnAt(source, requireRange(pair.key)[0]) + 2
+  const fragment = printed.slice(valueRange[0], valueRange[1]).replace(/\n$/, '')
+  // Below the key's own line, so a comment that ends it stays where it is; a spelled-out null goes.
+  const lineEnd = source.indexOf('\n', end)
+  const stop = lineEnd === -1 ? source.length : lineEnd
+  const position = source[stop - 1] === '\r' ? stop - 1 : stop
+  const rest = source.slice(end, position)
+  const spelledOut = end > start
+  // Without a comment after it, the spelled-out null's leading whitespace goes too.
+  const from = spelledOut && !rest.trim() ? source.slice(0, start).trimEnd().length : start
+  const lineTail = spelledOut ? rest.trimStart() : rest
+  return {
+    start: from,
+    end: position,
+    text: `${lineTail}\n${' '.repeat(column)}${indentFragment(fragment, column - columnAt(printed, valueRange[0]))}`
+  }
 }
 
 function insertPair(
@@ -30,10 +87,7 @@ function insertPair(
   key: string,
   enclosing: YAMLMap = parent
 ): SourceEdit {
-  const pair = updated.items.find((item) => isNode(item.key) && item.key.toJSON() === key)
-  if (!pair) {
-    throw new Error(`Missing Hermes YAML key: ${key}`)
-  }
+  const pair = requirePair(updated, key)
   const keyRange = requireRange(pair.key)
   const valueRange = requireRange(pair.value)
   const parentRange = requireRange(parent)
@@ -79,40 +133,67 @@ function insertPair(
 
 export function applyHermesPluginSourceEdits(source: string, document: Document): string {
   const printed = document.toString({ lineWidth: 0 })
-  const original = parseDocument(source, { keepSourceTokens: true })
   const updated = parseDocument(printed)
-  if (!isMap(original.contents)) {
-    return source.includes('\r\n') ? printed.replaceAll('\n', '\r\n') : printed
+  if (!isMap(parseDocument(source).contents)) {
+    return source.includes('\r\n') ? crlfToLf(printed).replaceAll('\n', '\r\n') : printed
   }
   if (!isMap(updated.contents)) {
     throw new Error('Missing updated Hermes mapping')
   }
-  const plugins = original.get('plugins', true)
-  const updatedPlugins = updated.get('plugins', true)
-  if (!isMap(updatedPlugins)) {
-    throw new Error('Missing updated Hermes plugins')
+  // Why: a replaced list's range can run past the root mapping, where another section inserts.
+  let result = source
+  for (const [sectionKey, keys] of HERMES_EDITED_LISTS) {
+    result = applySectionEdits(result, printed, document, updated.contents, sectionKey, keys)
+  }
+  return result
+}
+
+function applySectionEdits(
+  source: string,
+  printed: string,
+  document: Document,
+  updatedRoot: YAMLMap,
+  sectionKey: string,
+  keys: readonly string[]
+): string {
+  const original = parseDocument(source, { keepSourceTokens: true })
+  if (!isMap(original.contents)) {
+    throw new Error('Unexpected Hermes root mapping')
+  }
+  const section = original.get(sectionKey, true)
+  const updatedSection = updatedRoot.get(sectionKey, true)
+  // Edited sections are always mappings; anything else was left untouched.
+  if (!isMap(updatedSection)) {
+    return source
   }
   const edits: SourceEdit[] = []
-  if (plugins === undefined) {
-    edits.push(insertPair(source, printed, original.contents, updated.contents, 'plugins'))
+  if (section === undefined) {
+    edits.push(insertPair(source, printed, original.contents, updatedRoot, sectionKey))
+  } else if (isUnsetHermesValue(section)) {
+    edits.push(fillUnsetValue(source, printed, original.contents, sectionKey, updatedSection))
   } else {
-    if (!isMap(plugins)) {
-      throw new Error('Unexpected Hermes plugins mapping')
+    if (!isMap(section)) {
+      throw new Error(`Unexpected Hermes ${sectionKey} mapping`)
     }
-    for (const key of ['enabled', 'disabled']) {
-      const previous = plugins.get(key, true)
-      const next = updatedPlugins.get(key, true)
+    for (const key of keys) {
+      const previous = section.get(key, true)
+      const next = updatedSection.get(key, true)
       if (!isNode(next)) {
         continue
       }
       if (previous === undefined) {
-        edits.push(insertPair(source, printed, plugins, updatedPlugins, key, original.contents))
-      } else if (isNode(previous) && !isDeepStrictEqual(previous.toJSON(), next.toJSON())) {
-        const edited = document.createNode(document.getIn(['plugins', key], true))
-        if (!isSeq(edited)) {
-          throw new Error('Missing edited Hermes plugin list')
+        edits.push(insertPair(source, printed, section, updatedSection, key, original.contents))
+      } else if (isUnsetHermesValue(previous)) {
+        // A list key the update left unset reads back as the same null.
+        if (isSeq(next)) {
+          edits.push(fillUnsetValue(source, printed, section, key, next))
         }
-        edits.push(replaceNode(source, plugins, previous, edited))
+      } else if (isNode(previous) && !isDeepStrictEqual(previous.toJSON(), next.toJSON())) {
+        const edited = document.createNode(document.getIn([sectionKey, key], true))
+        if (!isSeq(edited)) {
+          throw new Error(`Missing edited Hermes ${sectionKey} list`)
+        }
+        edits.push(replaceNode(source, section, previous, edited))
       }
     }
   }
@@ -140,7 +221,7 @@ function replaceNode(source: string, parent: YAMLMap, previous: Node, next: YAML
   isolated.contents = sequence
   // The original leading comment remains outside the replaced source range.
   isolated.contents.commentBefore = undefined
-  let fragment = isolated.toString({ lineWidth: 0 })
+  let fragment = crlfToLf(isolated.toString({ lineWidth: 0 }))
   if (!source.slice(before[0], end).endsWith('\n') && !next.comment) {
     fragment = fragment.replace(/\n$/, '')
   }

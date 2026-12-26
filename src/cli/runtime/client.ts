@@ -1,106 +1,135 @@
+import { reenterPackagedElectron } from './app-launch/packaged-cli-interpreter'
 import { randomUUID } from 'node:crypto'
-import type { CliStatusResult, RuntimeStatus } from '../../shared/runtime-types'
-import { runtimeHostConnectionState } from '../../shared/runtime-host-connection-state'
-import type { RuntimeOrchestrationEnvelope } from '../../shared/runtime-rpc-envelope'
+import type {
+  CliStatusResult,
+  RuntimeStatus
+} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
   isOrchestrationMutation,
   isTerminalPromptMutation,
   orchestrationMigrationData
-} from '../../shared/orchestration-rpc-contract'
-import type { PairingOffer } from '../../shared/pairing'
-import { launchOrcaApp } from './launch'
-import { getDefaultUserDataPath, readMetadata } from './metadata'
-import { getCliStatus, projectRemoteAppStatus } from './status'
-import { sendRequest } from './transport'
-import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcSuccess } from './types'
+} from '../../shared/orchestration/orchestration-rpc-contract'
+import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { getDefaultUserDataPath } from './profile/metadata'
+import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
+import type { OfflineRuntimeAdmission } from './status/status'
+import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
+import { RuntimeRestartWait } from './connection/runtime-restart-wait'
+import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
+import { attachMutationRecovery } from './connection/client-error-recovery'
+import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
+import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
   attachLegacyTerminalPromptRecovery,
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
-} from './terminal-prompt-mutation-recovery'
-import { markEnvironmentUsed } from './environments'
-import { createRuntimeSourceFence, type RuntimeSourceFence } from './runtime-source-fence'
-import { resolveRemotePairing } from './runtime-remote-pairing'
+} from './connection/terminal-prompt-mutation-recovery'
 import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
-} from '../../shared/protocol-version'
-import { RemoteRuntimeCompatGate } from './remote-runtime-compat-gate'
-import { createOrchestrationCompatibilityEnvelope } from './orchestration-compatibility-envelope'
-import { getTimeoutMsParam, isWaitingCheck } from './runtime-request-timeout'
+  createRuntimeSourceFence,
+  type RuntimeSourceFence
+} from './connection/runtime-source-fence'
+import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
+import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
+import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import {
-  isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartClientTimeoutMs,
-  resolveWorkerStartReadinessTimeoutMs
-} from '../../shared/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../shared/timer-delay'
+  resolveLocalReplyTimeoutMs,
+  resolveRemoteReplyTimeoutMs,
+  resolveRuntimeMethodTimeoutMs
+} from './connection/runtime-request-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
-} from './orchestration-recovery-command'
-
-const LONG_POLL_CLIENT_GRACE_MS = 10_000
-
-const loadWebSocketTransport = async () => await import('./websocket-transport.js')
+} from '../orchestration/recovery/orchestration-recovery-command'
+import {
+  loadOpenLocalOrca,
+  loadRemoteRuntimeCompatGate,
+  loadResolveRemoteConnection,
+  loadWebSocketTransport
+} from './client-lazy-loaders'
+import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-wsl-route-id'
 
 export class RuntimeClient {
-  private readonly userDataPath: string
-  private readonly requestTimeoutMs: number
-  private readonly remotePairing: PairingOffer | null
-  private readonly environmentSelector: string | null
-  private readonly cliExecutable: string
+  readonly userDataPath: string
+  private remote: Promise<PairedRuntimeConnection | null> | undefined
+  private readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
+  private readonly remoteSelected: boolean
+  private readonly relayed: RelayedWslRoute | null
+  readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
-  private readonly remoteCompat: RemoteRuntimeCompatGate
-  private orchestrationContractCheck: Promise<void> | null = null
-  private readonly orchestrationCompatibility = createOrchestrationCompatibilityEnvelope(
-    process.env
-  )
+  private remoteCompat: Promise<RemoteRuntimeCompatGate> | null = null
+  private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
+  // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
+  private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
   private readonly runtimeSourceFence: RuntimeSourceFence
+  private readonly restartWait: RuntimeRestartWait
 
-  // Why: browser commands trigger first-time session init (agent-browser connect +
-  // CDP proxy setup) which can take 15-30s. 60s accommodates cold start without
-  // being so large that genuine hangs go unnoticed.
+  // Browser session cold starts can take 15–30 seconds; allow time for initialization.
   constructor(
     userDataPath = getDefaultUserDataPath(),
-    requestTimeoutMs = 60_000,
+    private readonly requestTimeoutMs = 60_000,
     remotePairingCode = process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING ?? null,
     environmentSelector = process.env.ORCA_ENVIRONMENT ?? null,
-    cliExecutable = resolveOrchestrationCliExecutable(),
-    originalArgs?: readonly string[]
+    private readonly cliExecutable = resolveOrchestrationCliExecutable(),
+    originalArgs?: readonly string[],
+    /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
+    private readonly mayAskWslReconnect = false
   ) {
     this.userDataPath = userDataPath
-    this.requestTimeoutMs = requestTimeoutMs
     this.environmentSelector = environmentSelector
-    this.cliExecutable = cliExecutable
     this.originalArgs = originalArgs ? [...originalArgs] : undefined
-    this.remotePairing = resolveRemotePairing(userDataPath, remotePairingCode, environmentSelector)
-    this.remoteCompat = new RemoteRuntimeCompatGate(userDataPath, environmentSelector)
+    this.remoteSelected = Boolean(remotePairingCode || environmentSelector)
+    // A relayed WSL host is dialed through its paired machine; environmentSelector keeps its own id.
+    this.relayed = relayedWslRouteFor(environmentSelector)
+    const pairedSelector = this.relayed?.pairedEnvironmentId ?? environmentSelector
+    this.resolveRemote = async () =>
+      (await loadResolveRemoteConnection())(userDataPath, remotePairingCode, pairedSelector)
     this.runtimeSourceFence = createRuntimeSourceFence(process.env, userDataPath, requestTimeoutMs)
+    this.restartWait = new RuntimeRestartWait(userDataPath)
+  }
+
+  private getRemoteCompat(): Promise<RemoteRuntimeCompatGate> {
+    if (!this.remoteCompat) {
+      const loading = loadRemoteRuntimeCompatGate()
+        .then(
+          (CompatGate) =>
+            new CompatGate(
+              this.userDataPath,
+              this.relayed?.pairedEnvironmentId ?? this.environmentSelector,
+              this.relayed,
+              this.mayAskWslReconnect
+            )
+        )
+        .catch((error: unknown) => {
+          if (this.remoteCompat === loading) {
+            this.remoteCompat = null
+          }
+          throw error
+        })
+      this.remoteCompat = loading
+    }
+    return this.remoteCompat
   }
 
   get isRemote(): boolean {
-    return this.remotePairing !== null
+    return this.remoteSelected
   }
 
   async call<TResult>(
     method: string,
     params?: unknown,
-    options?: {
-      timeoutMs?: number
-      legacyTerminalPrompt?: true
-      terminalPromptPreflight?: { runtimeId: string | null }
-    } & RuntimeOrchestrationEnvelope
+    options?: RuntimeCallOptions
   ): Promise<RuntimeRpcSuccess<TResult>> {
-    const effectiveTimeoutMs = options?.timeoutMs ?? this.resolveMethodTimeoutMs(method, params)
+    const effectiveTimeoutMs =
+      options?.timeoutMs ?? resolveRuntimeMethodTimeoutMs(method, params, this.requestTimeoutMs)
     const orchestrationMutation = isOrchestrationMutation(method, params)
     const terminalPromptMutation = isTerminalPromptMutation(method, params)
     const legacyTerminalPrompt = options?.legacyTerminalPrompt === true && terminalPromptMutation
     const durableMutation = !legacyTerminalPrompt && isDurableMutation(method, params)
-    if (orchestrationMutation) {
-      await this.ensureOrchestrationContractCompatible(effectiveTimeoutMs)
-    }
     const orchestrationRequestId = durableMutation
       ? (options?.orchestrationRequestId ?? randomUUID())
       : undefined
@@ -124,32 +153,45 @@ export class RuntimeClient {
       }
       return attachDurableMutationRecovery(error, orchestrationRequestId, originalCommand, method)
     }
-    const compatibilityEnvelope = method.startsWith('orchestration.')
-      ? {
-          ...this.orchestrationCompatibility,
-          compatibilityInvocationId:
-            orchestrationRequestId ?? this.orchestrationCompatibility.compatibilityInvocationId
-        }
-      : {}
-    const envelope = {
-      orchestrationCapability: options?.orchestrationCapability,
-      orchestrationContractVersion: method.startsWith('orchestration.')
-        ? ORCHESTRATION_CONTRACT_VERSION
-        : undefined,
-      orchestrationRequestId,
-      ...compatibilityEnvelope
+    if (orchestrationMutation) {
+      try {
+        await this.ensureOrchestrationContractCompatible(effectiveTimeoutMs)
+      } catch (error) {
+        // A caller-chosen request id is the only rerun handle, so keep it when the probe fails first.
+        throw options?.orchestrationRequestId
+          ? attachMutationRecovery(error, orchestrationRequestId, originalCommand, true)
+          : error
+      }
     }
-    if (this.remotePairing) {
-      const transport = await loadWebSocketTransport()
+    const compatibilityEnvelope = this.requestEvidence.envelopeFor(method, {
+      remote: this.remoteSelected,
+      mutation: orchestrationMutation,
+      requestId: orchestrationRequestId
+    })
+    const envelope = buildRuntimeRequestEnvelope(
+      method,
+      options,
+      orchestrationRequestId,
+      compatibilityEnvelope
+    )
+    if (this.remoteSelected) {
+      const [transport, remoteCompat] = await Promise.all([
+        loadWebSocketTransport(),
+        this.getRemoteCompat()
+      ])
       let response
       try {
-        response = await this.remoteCompat.send<TResult>({
+        response = await remoteCompat.send<TResult>({
           transport,
-          pairing: this.remotePairing,
+          connection: (await (this.remote ??= this.resolveRemote()))!,
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
-          envelope
+          responseTimeoutMs: resolveRemoteReplyTimeoutMs(method, effectiveTimeoutMs, options),
+          signal: options?.signal,
+          envelope,
+          requestSelection: options?.requestSelection,
+          statusProbe: options?.statusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
@@ -157,69 +199,36 @@ export class RuntimeClient {
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
-      if (this.environmentSelector) {
-        markEnvironmentUsed(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
-      }
       return response
     }
-    const metadata = readMetadata(this.userDataPath)
-    // Why outside recover(): a refusal here happens before anything is sent, so there is nothing to retry.
-    const expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
-    let response
-    try {
-      response = await sendRequest<TResult>(
-        metadata,
-        method,
-        params,
-        effectiveTimeoutMs,
-        envelope,
-        expectedRuntimeSource
-      )
-    } catch (error) {
-      throw recover(error, metadata.runtimeId ?? null)
-    }
+    const { metadata, response } = await sendLocalRuntimeRequest<TResult>({
+      userDataPath: this.userDataPath,
+      fence: this.runtimeSourceFence,
+      restartWait: this.restartWait,
+      method,
+      params,
+      timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
+      envelope,
+      requestSelection: options?.requestSelection,
+      pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
+      recover
+    })
     if (response.ok === false) {
       throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
     }
     return response
   }
 
-  // Why: centralises the per-method timeout policy. Long-poll inner waiter
-  // budgets live in `params.timeoutMs`; widen the client-side socket timeout
-  // to `timeoutMs + grace` so it doesn't fire before the server has a chance
-  // to resolve. Without this, a 5 min wait would still die at the 60 s default.
-  // See design doc §3.1.
-  private resolveMethodTimeoutMs(method: string, params?: unknown): number {
-    if (method === 'orchestration.workerStart') {
-      const requestedValue = getTimeoutMsParam(params)
-      const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
-      if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
-        )
-      }
-      const readiness = resolveWorkerStartReadinessTimeoutMs(requested)
-      return Math.max(resolveWorkerStartClientTimeoutMs(readiness), this.requestTimeoutMs)
-    }
-    if (
-      (method === 'orchestration.check' && isWaitingCheck(params)) ||
-      method === 'terminal.wait'
-    ) {
-      const inner = Number(getTimeoutMsParam(params))
-      if (Number.isFinite(inner) && inner > 0) {
-        return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
-      }
-    }
-    return this.requestTimeoutMs
-  }
-
-  async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
-    if (this.remotePairing) {
-      const response = await this.call<RuntimeStatus>('status.get')
-      this.remoteCompat.noteVerifiedStatus(response.result)
+  /** `probe`: `orca status`/`orca open` only read a relayed WSL host's status, never waking it;
+   *  every other command's status read is a person's and wakes an idle host. */
+  async getCliStatus(options?: { probe?: true }): Promise<RuntimeRpcSuccess<CliStatusResult>> {
+    if (this.remoteSelected) {
+      const response = await this.call<RuntimeStatus>(
+        'status.get',
+        undefined,
+        options?.probe ? { statusProbe: true } : undefined
+      )
+      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
       return {
         id: response.id,
@@ -255,73 +264,55 @@ export class RuntimeClient {
     return getCliStatus(this.userDataPath)
   }
 
-  private async ensureOrchestrationContractCompatible(timeoutMs: number): Promise<void> {
-    if (!this.orchestrationContractCheck) {
-      this.orchestrationContractCheck = this.checkOrchestrationContractCompatibility(
-        timeoutMs
-      ).catch((error: unknown) => {
-        // Why: a failed probe must not be cached, or a retry after a brief outage never reaches the app.
-        this.orchestrationContractCheck = null
-        throw error
-      })
+  async getOfflineRuntimeAdmission(): Promise<OfflineRuntimeAdmission> {
+    if (this.remoteSelected) {
+      const status = await this.getCliStatus()
+      return {
+        reachable: status.result.runtime.reachable,
+        legacyPidRunning: status.result.app.running,
+        pid: status.result.app.pid ?? null
+      }
     }
-    await this.orchestrationContractCheck
+    return getOfflineRuntimeAdmission(this.userDataPath)
   }
 
-  private async checkOrchestrationContractCompatibility(timeoutMs: number): Promise<void> {
-    const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
-    if (this.remotePairing) {
-      this.remoteCompat.noteVerifiedStatus(response.result)
+  async ensureOrchestrationContractCompatible(ms = 15_000): Promise<OrchestrationContractProbe> {
+    if (!this.orchestrationContractCheck) {
+      this.orchestrationContractCheck = this.checkOrchestrationContract(ms).catch((err) => {
+        // Failed probes must be retried after transient outages.
+        this.orchestrationContractCheck = null
+        throw err
+      })
     }
-    if (!response.result.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+    return this.orchestrationContractCheck
+  }
+
+  private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
+    const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
+    if (this.remoteSelected) {
+      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
+    }
+    const capabilities = response.result.capabilities ?? []
+    if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
         'orchestration_migration_required',
         'The connected Orca runtime does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
+    return { capabilities, runtimeId: response._meta?.runtimeId }
   }
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {
-    const initial = await this.getCliStatus()
-    if (this.remotePairing) {
-      return initial
+    if (this.remoteSelected) {
+      return this.getCliStatus({ probe: true })
     }
-
-    // Why: a blocked runtime can't open a window, so spawning the app would
-    // only hit the single-instance lock and exit — bail before launching.
-    if (initial.result.app.desktopWindowStatus === 'blocked') {
-      throwDesktopActivationBlocked()
-    }
-    launchOrcaApp()
-    if (initial.result.app.desktopWindowStatus === 'available') {
-      return initial
-    }
-
-    const startedAt = Date.now()
-    while (Date.now() - startedAt < timeoutMs) {
-      const status = await this.getCliStatus()
-      if (status.result.app.desktopWindowStatus === 'blocked') {
-        throwDesktopActivationBlocked()
-      }
-      if (status.result.app.desktopWindowStatus === 'available') {
-        return status
-      }
-      await delay(250)
-    }
-
-    throw new RuntimeClientError(
-      'runtime_open_timeout',
-      'Timed out waiting for an Orca desktop window. The runtime may still be running headlessly.'
+    reenterPackagedElectron()
+    return (await loadOpenLocalOrca())(
+      // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
+      () => getCliStatus(this.userDataPath, 1_000),
+      (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
+      timeoutMs
     )
   }
 }
-
-function throwDesktopActivationBlocked(): never {
-  throw new RuntimeClientError(
-    'desktop_activation_blocked',
-    'Orca is running headlessly, but it cannot open a desktop window safely because the persistent terminal provider is unavailable. Quit Orca normally and start the app again; do not use open -n.'
-  )
-}
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

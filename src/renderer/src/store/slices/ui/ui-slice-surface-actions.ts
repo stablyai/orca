@@ -1,16 +1,20 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import type { UISlice } from './ui-slice-contract'
+import { revokeCustomPetBlobUrl } from './pet-blob-cache'
+import { DEFAULT_PET_ID } from './pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pet-types'
+} from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
-import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
+  let activePortScanRefreshes = 0
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
@@ -81,12 +85,15 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         }
       }),
     // Preserve root identity so no-op writes do not notify every store subscriber.
-    setWorkspacePortScanRefreshing: (refreshing) =>
+    setWorkspacePortScanRefreshing: (refreshing) => {
+      activePortScanRefreshes = Math.max(0, activePortScanRefreshes + (refreshing ? 1 : -1))
+      const anyRefreshing = activePortScanRefreshes > 0
       set((state) =>
-        state.workspacePortScanRefreshing === refreshing
+        state.workspacePortScanRefreshing === anyRefreshing
           ? state
-          : { workspacePortScanRefreshing: refreshing }
-      ),
+          : { workspacePortScanRefreshing: anyRefreshing }
+      )
+    },
 
     // Why: default true so enabling experimentalPet shows the pet immediately (persisted; "Hide pet" flips it false).
     petVisible: true,
@@ -110,6 +117,12 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
       })
       window.api.ui.set({ petSize: clamped }).catch(console.error)
       set({ petSize: clamped })
+    },
+
+    petOutsideWindow: false,
+    setPetOutsideWindow: (outside) => {
+      window.api.ui.set({ petOutsideWindow: outside }).catch(console.error)
+      set({ petOutsideWindow: outside })
     },
 
     customPets: [],
@@ -149,19 +162,21 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
 
     pendingRevealWorktree: null,
     pendingRevealSidebarRow: null,
-    // Why skipped rather than queued: the worktree list is unmounted in the activity view, and a
-    // reveal that switched bodies would kick the user out on every incidental activation.
+    // Activity view unmounts workspaces; incidental activation must not switch bodies or queue a surprise reveal.
     revealWorktreeInSidebar: (worktreeId, options) =>
       set((state) =>
         state.sidebarBody === 'agents'
           ? state
           : {
+              pendingRevealSidebarRow: null,
               pendingRevealWorktree: {
                 worktreeId,
+                ...(options?.rowKey ? { rowKey: options.rowKey } : {}),
                 ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
-                ...(options?.beginRename ? { beginRename: true } : {})
+                ...(options?.beginRename ? { beginRename: true } : {}),
+                ...(options?.keepFolds ? { keepFolds: true } : {})
               }
             }
       ),
@@ -170,6 +185,7 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         state.sidebarBody === 'agents'
           ? state
           : {
+              pendingRevealWorktree: null,
               pendingRevealSidebarRow: {
                 rowKey,
                 behavior: options?.behavior ?? 'smooth',
@@ -177,8 +193,18 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
               }
             }
       ),
-    clearPendingRevealWorktreeId: () => set({ pendingRevealWorktree: null }),
-    clearPendingRevealSidebarRow: () => set({ pendingRevealSidebarRow: null }),
+    clearPendingRevealWorktreeId: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealWorktree !== expected
+          ? state
+          : { pendingRevealWorktree: null }
+      ),
+    clearPendingRevealSidebarRow: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealSidebarRow !== expected
+          ? state
+          : { pendingRevealSidebarRow: null }
+      ),
     scrollToDiffCommentId: null,
     setScrollToDiffCommentId: (id) => set({ scrollToDiffCommentId: id }),
     floatingWorkspacePath: null,
@@ -188,12 +214,18 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
           ? state
           : { floatingWorkspacePath: path || null }
       ),
-    // Why restored: leaving the panel closed forces the user to reopen and re-maximize it,
-    // and that size jump reflows a live TUI's buffer (see floating-terminal-panel-view-state).
-    floatingWorkspacePanelOpen: readPersistedFloatingTerminalPanelViewState()?.open === true,
+    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay.
+    floatingWorkspacePanelOpen:
+      currentWindowKey() === MAIN_WINDOW_KEY &&
+      readPersistedFloatingTerminalPanelViewState()?.open === true,
     setFloatingWorkspacePanelOpen: (open) =>
       set((state) =>
         state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
-      )
+      ),
+    floatingWorkspaceEnabledForWindow: false,
+    openFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

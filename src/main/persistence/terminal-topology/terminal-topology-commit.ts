@@ -1,63 +1,220 @@
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { hasClosedTerminalTabRecord } from '../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
-} from '../../../shared/terminal-leaf-move'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
+} from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  CommandOf,
+  LayoutApplyOutcome,
+  LayoutCommand,
+  LayoutRefusalCode
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
+import {
+  admitPaneToSession,
+  withdrawPaneFromSession,
+  type PaneLayoutChange,
+  type TerminalPaneAdmission,
+  type TerminalPaneAdmissionOutcome
+} from './pane-admission/terminal-pane-admission'
 import { startSpan } from '../../observability/tracer'
+import {
+  currentWindowWriteAttribution,
+  windowWriteTraceAttributes
+} from '../../observability/window-write-attribution'
 import {
   terminalSurfaceCloseMutation,
   type TerminalSurfaceCloseCommit
-} from '../../runtime/terminal-surface-close'
-import type { DurableProfileStateMutation } from '../loading-store/store-runtime-state'
-import { planTerminalLeafMove, rekeyMovedLeafProfileRecords } from './terminal-leaf-move'
-import { assignWorkspaceSessionPartition } from './terminal-topology-membership'
+} from '../../runtime/terminal/surface/terminal-surface-close'
+import type {
+  BatchableDurableProfileStateMutation,
+  DurableProfileStateMutation,
+  StoreRuntimeState
+} from '../loading-store/store-runtime-state'
+import type { HeldLayouts } from '../loading-store/workspace-sessions/held-layouts'
+import type { SessionHostPartitionOperations } from '../loading-store/workspace-sessions/session-host-partitions'
+import { planTerminalLeafMove, writeMovedLeafProfileRecords } from './pane-moves/terminal-leaf-move'
+import { writeRestorable } from './command-application/restorable-write'
+import { assignWorkspaceSessionPartition } from './pane-ownership/terminal-topology-membership'
+import {
+  commitLayoutCommand,
+  commitLayoutCommandsAcrossPartitions,
+  commitWindowPaneDetach,
+  keepFrozen,
+  type LayoutCommandRun
+} from './command-application/layout-command-commit'
+import {
+  fencedIfLayoutOwner,
+  layoutCommandFence,
+  partitionsFence
+} from './pane-ownership/closed-pane-binding-fence'
 
-// The commit boundary for terminal layout (tabs, panes, pane-to-PTY bindings). Wraps the close and
-// the pane move; the close transform still lives in runtime/ and other writers move here later.
-
-/** Bindings are not listed: `persistPtyBinding` already records `persistence.pty-binding`. */
-type TerminalTopologyCommitKind = 'close_leaf' | 'close_tab' | 'move_leaf'
+/** Binding writes already have their own persistence.pty-binding span. */
+type TerminalTopologyCommitKind =
+  | 'close_leaf'
+  | 'close_tab'
+  | 'move_leaf'
+  | 'admit_pane'
+  | 'withdraw_pane'
+  | 'apply_layout'
 
 export function closeLeafOrTab(
   commit: TerminalSurfaceCloseCommit
 ): () => DurableProfileStateMutation<Error | undefined> {
   return traced(
     commit.target.kind === 'pane' ? 'close_leaf' : 'close_tab',
-    terminalSurfaceCloseMutation(commit),
-    // Refusals are fixed reason codes, never ids.
+    // Fence late spawns against resurrecting closed panes.
+    fencedIfLayoutOwner(
+      () => ({ sessions: commit, fences: true }),
+      terminalSurfaceCloseMutation(commit)
+    ),
+    // Refusals must contain fixed codes, never IDs.
     (refusal) => refusal?.message
   )
 }
 
-/** Moves a leaf, its binding and its pane-keyed records into a new tab in one durable mutation. */
 export function moveLeaf(
   request: TerminalLeafMoveRequest,
-  context: TerminalTopologyCommitContext
-): () => DurableProfileStateMutation<TerminalLeafMoveResult> {
+  context: TerminalTopologyCommitContext,
+  admit?: () => boolean
+): () => BatchableDurableProfileStateMutation<TerminalLeafMoveResult> {
   return traced(
     'move_leaf',
-    () => commitLeafMove(request, context),
+    (): BatchableDurableProfileStateMutation<TerminalLeafMoveResult> =>
+      admit && !admit()
+        ? { value: { status: 'refused', reason: 'pty_mismatch' }, persist: false }
+        : commitLeafMove(request, context),
     (result) => (result.status === 'refused' ? result.reason : undefined)
   )
 }
 
-/**
- * One `persistence.terminal-topology` span per commit, from admission to the in-memory write.
- * Attributes stay low-cardinality: no pane key, PTY id or path; `refusalOf` returns a fixed code.
- */
-function traced<T>(
+/** Persist pane, tab-bar and group membership before starting the terminal. */
+export function admitPane(
+  hostId: WorkspaceSessionPartitionId,
+  admission: TerminalPaneAdmission,
+  context: TerminalTopologyCommitContext
+): () => BatchableDurableProfileStateMutation<TerminalPaneAdmissionOutcome> {
+  return traced(
+    'admit_pane',
+    // Explicit recreation under the same ID lifts the old pane fence.
+    fencedIfLayoutOwner(
+      () => partitionsFence([hostId], context.getSession, false),
+      () => {
+        // A legacy reattach can land outside the partition that recorded the tab's close.
+        if (
+          admission.type === 'createTerminalTab' &&
+          context
+            .hostIds()
+            .some((id) =>
+              hasClosedTerminalTabRecord(
+                context.getSession(id).closedTerminalTabTombstonesByTabId,
+                admission.tabId,
+                admission.workspace
+              )
+            )
+        ) {
+          return { value: 'tab_closed', persist: false, writtenHostIds: [] }
+        }
+        return commitPaneChange(
+          hostId,
+          admitPaneToSession(hostId, context.getSession(hostId), admission),
+          context
+        )
+      }
+    ),
+    (outcome) => (outcome === 'admitted' || outcome === 'exists' ? undefined : outcome)
+  )
+}
+
+/** Remove failed-start admissions so failed creates leave no empty tabs. */
+export function withdrawPane(
+  hostId: WorkspaceSessionPartitionId,
+  pane: CommandOf<'closePane'>,
+  context: TerminalTopologyCommitContext
+): () => BatchableDurableProfileStateMutation<LayoutRefusalCode | null> {
+  return traced(
+    'withdraw_pane',
+    // Fence late spawns against resurrecting withdrawn panes.
+    fencedIfLayoutOwner(
+      () => partitionsFence([hostId], context.getSession, true),
+      () =>
+        commitPaneChange(
+          hostId,
+          withdrawPaneFromSession(hostId, context.getSession(hostId), pane),
+          context
+        )
+    ),
+    (code) => code ?? undefined
+  )
+}
+
+/** Apply to all holders, routed first; its result is the reply and its refusal prevents all writes. */
+export function applyLayout(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  command: LayoutCommand,
+  context: TerminalTopologyCommitContext,
+  run: LayoutCommandRun = {}
+): () => BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
+  return traced(
+    'apply_layout',
+    fencedIfLayoutOwner(
+      () => layoutCommandFence(command.type, hostIds, context.getSession),
+      () =>
+        command.type === 'movePaneToNewTab' && command.windowDetach
+          ? commitWindowPaneDetach(
+              hostIds,
+              { ...command, windowDetach: command.windowDetach },
+              context,
+              run
+            )
+          : commitLayoutCommand(hostIds, command, context, run)
+    ),
+    (outcome) => (outcome.ok ? undefined : outcome.code)
+  )
+}
+
+export function applyEditorFileRenamesInPartitions(
+  batches: readonly {
+    hostId: WorkspaceSessionPartitionId
+    command: CommandOf<'renameEditorFiles'>
+  }[],
+  context: TerminalTopologyCommitContext
+): () => BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
+  return traced(
+    'apply_layout',
+    () => commitLayoutCommandsAcrossPartitions(batches, context),
+    (outcome) => (outcome.ok ? undefined : outcome.code)
+  )
+}
+
+/** Trace admission through mutation with fixed refusal codes; exclude pane/PTY IDs and paths. */
+export function traced<T>(
+  kind: TerminalTopologyCommitKind,
+  mutate: () => BatchableDurableProfileStateMutation<T>,
+  refusalOf: (value: T) => string | undefined
+): () => BatchableDurableProfileStateMutation<T>
+export function traced<T>(
+  kind: TerminalTopologyCommitKind,
+  mutate: () => DurableProfileStateMutation<T>,
+  refusalOf: (value: T) => string | undefined
+): () => DurableProfileStateMutation<T>
+export function traced<T>(
   kind: TerminalTopologyCommitKind,
   mutate: () => DurableProfileStateMutation<T>,
   refusalOf: (value: T) => string | undefined
 ): () => DurableProfileStateMutation<T> {
   return () => {
     const span = startSpan('persistence.terminal-topology', {
-      attributes: { kind: 'persistence', 'topology.kind': kind }
+      attributes: {
+        kind: 'persistence',
+        'topology.kind': kind,
+        ...windowWriteTraceAttributes(currentWindowWriteAttribution())
+      }
     })
     let result: DurableProfileStateMutation<T>
-    // Why only mutate(): `threw` must mean the write failed, never that tracing did.
+    // Trace failures must not be classified as mutation failures.
     try {
       result = mutate()
     } catch (error) {
@@ -82,68 +239,80 @@ type TopologyState = Pick<
   'workspaceSession' | 'workspaceSessionsByHostId' | 'ui' | 'sshRemotePtyLeases'
 >
 
-type TerminalTopologyCommitContext = {
+export type TerminalTopologyCommitContext = {
   state: TopologyState
-  hostIds: () => ExecutionHostId[]
-  getSession: (hostId: ExecutionHostId) => WorkspaceSessionState
+  hostIds: () => WorkspaceSessionPartitionId[]
+  getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState
   markDirty: (
     domain: 'workspaceSession' | 'workspaceSessionsByHostId' | 'ui' | 'sshRemotePtyLeases'
   ) => void
+  /** Omitted when commits do not change in-memory editor views. */
+  heldLayouts?: HeldLayouts
 }
 
-/** Writes `next`, returning a restore that puts the prior value back unless a later write replaced it. */
-function writeRestorable<V>(read: () => V, write: (value: V) => void, next: V): () => void {
-  const prior = read()
-  write(next)
-  return () => {
-    if (read() === next) {
-      write(prior)
-    }
+export function topologyCommitContext({
+  runtime,
+  sessions
+}: {
+  runtime: Pick<StoreRuntimeState, 'state' | 'changes'> &
+    Partial<Pick<StoreRuntimeState, 'heldLayouts'>>
+  sessions: Pick<
+    SessionHostPartitionOperations,
+    'getAllWorkspaceSessionPartitionIds' | 'getWorkspaceSession'
+  >
+}): TerminalTopologyCommitContext {
+  return {
+    state: runtime.state,
+    hostIds: () => sessions.getAllWorkspaceSessionPartitionIds(),
+    getSession: (hostId) => sessions.getWorkspaceSession(hostId),
+    markDirty: (domain) => runtime.changes.markDomains(domain),
+    heldLayouts: runtime.heldLayouts
   }
 }
 
 function commitLeafMove(
   request: TerminalLeafMoveRequest,
   context: TerminalTopologyCommitContext
-): DurableProfileStateMutation<TerminalLeafMoveResult> {
+): BatchableDurableProfileStateMutation<TerminalLeafMoveResult> {
   const { state } = context
   const planned = planTerminalLeafMove(
     context.hostIds().map((hostId) => ({ hostId, session: context.getSession(hostId) })),
     request
   )
   if (planned.sessions.length === 0) {
-    return { value: planned.result, persist: false }
+    return { value: planned.result, persist: false, writtenHostIds: [] }
   }
   const restores = planned.sessions.map(({ hostId, session }) =>
     writeRestorable(
       () => context.getSession(hostId),
       (value) => context.markDirty(assignWorkspaceSessionPartition(state, hostId, value)),
-      session
+      keepFrozen(hostId, session, context)
     )
   )
-  const rekeyed = rekeyMovedLeafProfileRecords(state, request)
-  if (rekeyed.ui) {
-    restores.push(
-      writeRestorable(
-        () => state.ui,
-        (ui) => (state.ui = ui),
-        rekeyed.ui
-      )
-    )
-    context.markDirty('ui')
-  }
-  if (rekeyed.sshRemotePtyLeases) {
-    restores.push(
-      writeRestorable(
-        () => state.sshRemotePtyLeases,
-        (leases) => (state.sshRemotePtyLeases = leases),
-        rekeyed.sshRemotePtyLeases
-      )
-    )
-    context.markDirty('sshRemotePtyLeases')
-  }
+  restores.push(...writeMovedLeafProfileRecords(request, context))
   return {
     value: planned.result,
     rollback: () => restores.forEach((restore) => restore())
+  }
+}
+
+function commitPaneChange<T>(
+  hostId: WorkspaceSessionPartitionId,
+  change: PaneLayoutChange<T>,
+  context: TerminalTopologyCommitContext
+): BatchableDurableProfileStateMutation<T> {
+  if (!change.session) {
+    return { value: change.value, persist: false, writtenHostIds: [] }
+  }
+  const restore = writeRestorable(
+    () => context.getSession(hostId),
+    (value) => context.markDirty(assignWorkspaceSessionPartition(context.state, hostId, value)),
+    keepFrozen(hostId, change.session, context)
+  )
+  return {
+    value: change.value,
+    rollback: restore,
+    writtenHostIds: [hostId],
+    ...(change.workspaces ? { writtenWorkspaces: new Map([[hostId, change.workspaces]]) } : {})
   }
 }

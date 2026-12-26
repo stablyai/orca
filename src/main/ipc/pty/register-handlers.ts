@@ -1,19 +1,20 @@
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
+
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { Store } from '../../persistence'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import { LocalPtyProvider } from '../../providers/local-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/terminal-startup-cwd'
-import {
-  getHiddenRendererPtyDeliveryDebug,
-  resetRendererScopedHiddenPtyDeliveryState
-} from '../pty-hidden-delivery-gate'
-import { localProvider, type ResolvedPtyHost } from './provider/registry'
+import type { Store } from '../../persistence/loading-store/store'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
+import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
+import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
-import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
+import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
+import { clearPtyIpcChannels } from './ipc/clear-pty-ipc-channels'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'
 import { installPtyClaudeOldTerminalIpcHandler } from './ipc/claude-old-terminal'
+import { installPtyClaudeDiffPanelNoticeIpcHandler } from './ipc/claude-diff-panel-notice'
+import { installPtyNewerDaemonHoldIpcHandlers } from './ipc/newer-daemon-hold'
 import {
   installPtyKillIpcHandler,
   stopReplacedPanePty,
@@ -22,61 +23,78 @@ import {
 import { installPtyWriteIpcHandlers } from './ipc/write'
 import { installPtySpawnIpcHandler } from './ipc/spawn'
 import { installPtyLeafMoveIpcHandler } from './ipc/leaf-move'
+import { invalidateHiddenRendererPtyTail } from './delivery/hidden-transition'
 import { installPtyRuntimeController } from './runtime/controller'
 import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
-  assertFolderWorkspacePtyPathUsable as assertFolderWorkspacePtyPathUsableImpl,
-  localStartupCwdDirectoryExists,
+  assertWorkspaceAcceptsNewPty as assertWorkspaceAcceptsNewPtyImpl,
   resolvePtySpawnStartupCwd as resolvePtySpawnStartupCwdImpl
-} from './host-env/spawn-cwd'
+} from '../../pty/host-env/spawn-cwd'
 import {
   setInvalidatePendingPtyDrainPolicy,
-  setInvalidatePendingPtyDrainPriority,
-  invalidatePendingPtyDrainPolicy
+  setInvalidatePendingPtyDrainPriority
 } from './delivery/visibility-state'
+import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
+import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
+import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
 import {
-  setRebindProviderListeners,
-  setDidFinishLoadHandler,
-  setRendererGateResetState
-} from './provider/listener-lifecycle'
+  disposeActivePtyWindowHolders,
+  isPtyRendererWindowLive
+} from './delivery/pty-window-holder'
 import {
-  resetRendererDeliveryAccountingForLifecycleReset,
-  setResetRendererDeliveryAccountingForLifecycleReset,
-  clearRendererDispatcherReadyWatchdog
-} from './delivery/debug'
-import {
-  registerRendererLifecycleResetHandlers,
-  clearRendererGateResetHandlers,
-  clearDidFinishLoadHandler
-} from './delivery/lifecycle-reset'
-import { createPtyIpcSession, type PtyIpcSessionOptions, type PtyRendererDelivery } from './session'
+  createPtyIpcSession,
+  type PtyIpcSession,
+  type PtyIpcSessionOptions,
+  type PtyRendererDelivery
+} from './session'
+import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
-import { installSessionSshOutputIntake } from './delivery/ssh-intake'
-import { installPtySerializeBufferIpc } from './ipc/serialize-buffer'
+import { installPtySerializeBufferIpc, settleSerializeRequest } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from './pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
-} from './host-env/codex-resume'
-import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/linux-terminal-orca-cli-shim'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+} from '../../pty/host-env/codex-resume'
+import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
+import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
-export function registerPtyHandlers(
-  mainWindow?: PtyRendererDelivery,
-  runtime?: OrcaRuntimeService,
-  getSelectedCodexHomePath?: GetSelectedCodexHomePath,
-  getSettings?: () => GlobalSettings,
-  prepareClaudeAuth?: PrepareClaudeAuth,
-  store?: Store,
+export type InstallPtyIpcArgs = {
+  runtime?: OrcaRuntimeService
+  getSelectedCodexHomePath?: GetSelectedCodexHomePath
+  getSettings?: () => GlobalSettings
+  prepareClaudeAuth?: PrepareClaudeAuth
+  store?: Store
   options?: PtyIpcSessionOptions
-): void {
+}
+
+let installedPtySession: PtyIpcSession | null = null
+
+/** Process-lifetime PTY IPC installation; re-entrant calls preserve holders and other windows. */
+export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
+  if (installedPtySession) {
+    if (args.options) {
+      installedPtySession.options = {
+        ...installedPtySession.options,
+        ...(args.options.isRecoveryReloadInFlight
+          ? { isRecoveryReloadInFlight: args.options.isRecoveryReloadInFlight }
+          : {}),
+        ...(args.options.systemPrefersDark
+          ? { systemPrefersDark: args.options.systemPrefersDark }
+          : {})
+      }
+    }
+    return installedPtySession
+  }
+
+  const { runtime, getSelectedCodexHomePath, getSettings, prepareClaudeAuth, store, options } = args
+
   if (process.platform === 'linux') {
     const appEnvironment = getAppEnvironment()
     if (appEnvironment.isPackaged()) {
@@ -84,156 +102,73 @@ export function registerPtyHandlers(
     }
   }
   const ipcMain = getPtyIpc()
-  // Why first: the outgoing session owns the producer pauses, so its real reset must run
-  // before the bridge is neutralized or a PTY paused during re-registration stays paused.
-  resetRendererDeliveryAccountingForLifecycleReset()
-  // Why: a re-registration means a new window owns delivery — cancel the prior closure's watchdog and neutralize its bridged reset so mark-hidden below can't arm a timer against the dead closure.
-  clearRendererDispatcherReadyWatchdog()
-  setResetRendererDeliveryAccountingForLifecycleReset(() => {})
-  setInvalidatePendingPtyDrainPriority(() => {})
-  setInvalidatePendingPtyDrainPolicy(() => {})
-  // Why: neutralize rebind at the same moment as drain so a daemon replace in this window cannot attach the old accept/exit closures.
-  setRebindProviderListeners(() => {})
-  registerRendererLifecycleResetHandlers(mainWindow?.webContents)
+  const startupPromises = createLocalPtyStartupPromises(options)
+  const { getLocalPtyProviderStartupPromise } = startupPromises
 
-  // Why only `local`: the daemon swap re-owns this machine's PTYs; no other host waits on it.
-  const getLocalPtyStartupPromise = (
-    hostId: ResolvedPtyHost = LOCAL_EXECUTION_HOST_ID
-  ): Promise<void> | undefined => {
-    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return undefined
-    }
-    // Why: during cold start the daemon provider swap overlaps first paint, so local spawns must wait; SSH/headless don't use the desktop daemon.
-    return options?.awaitLocalPtyStartup?.()
-  }
-
-  const getLocalPtyProviderStartupPromise = (
-    hostId: ResolvedPtyHost = LOCAL_EXECUTION_HOST_ID
-  ): Promise<void> | undefined => {
-    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return undefined
-    }
-    return options?.awaitLocalPtyProviderStartup?.() ?? options?.awaitLocalPtyStartup?.()
-  }
-
-  // Remove prior handlers so re-registration (e.g. macOS re-activate creating a new window) doesn't double-register.
-  ipcMain.removeHandler('pty:spawn')
-  ipcMain.removeHandler('pty:moveLeafToNewTab')
-  ipcMain.removeHandler('pty:kill')
-  ipcMain.removeHandler('pty:listSessions')
-  ipcMain.removeHandler('pty:hasPty')
-  ipcMain.removeHandler('pty:hasChildProcesses')
-  ipcMain.removeHandler('pty:getForegroundProcess')
-  ipcMain.removeHandler('pty:inspectProcess')
-  ipcMain.removeHandler('pty:confirmForegroundProcess')
-  ipcMain.removeHandler('pty:isCodexOnSharedServer')
-  ipcMain.removeHandler('pty:disableCodexSharedServerAutoStart')
-  ipcMain.removeHandler('pty:stopCodexSharedServer')
-  ipcMain.removeHandler('pty:openedBeforeClaudeAccounts')
-  ipcMain.removeHandler('pty:getCwd')
-  ipcMain.removeHandler('pty:getSize')
-  ipcMain.removeHandler('pty:getAuthoritativeBufferSnapshotCapabilities')
-  ipcMain.removeHandler('pty:declarePendingPaneSerializer')
-  ipcMain.removeHandler('pty:settlePaneSerializer')
-  ipcMain.removeHandler('pty:clearPendingPaneSerializer')
-  ipcMain.removeHandler('pty:reportRendererSerializerReady')
-  ipcMain.removeHandler('pty:getMainBufferSnapshot')
-  ipcMain.removeHandler('pty:sideEffectSnapshot')
-  ipcMain.removeHandler('pty:getRendererDeliveryDebugSnapshot')
-  ipcMain.removeHandler('pty:resetRendererDeliveryDebug')
-  ipcMain.removeHandler('pty:reportRendererDeliveryState')
-  ipcMain.removeHandler('pty:writeAccepted')
-  ipcMain.removeAllListeners('pty:write')
-  ipcMain.removeAllListeners('pty:ackColdRestore')
-  ipcMain.removeAllListeners('pty:ackData')
-  ipcMain.removeAllListeners('pty:deliveryResyncResponse')
-  ipcMain.removeAllListeners('pty:serializeBuffer:response')
+  clearPtyIpcChannels(ipcMain)
 
   const session = createPtyIpcSession({
-    mainWindow,
     runtime,
     store,
     getSettings,
     options
   })
   wirePtyIpcSession(session)
+  bindTerminalPaneStatusLifecycle(runtime, store)
   configureLocalPtyProvider({
     runtime,
     getSettings,
     getSelectedCodexHomePath,
-    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv
+    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id)
   })
-  installSessionSshOutputIntake(session)
   bindProviderListeners(session)
   setRebindProviderListeners(() => bindProviderListeners(session))
   installPtySerializeBufferIpc(session)
 
-  // Why: reload/crash orphans delivery-interest holds and hidden marks; reset so surviving PTYs aren't stuck force-fed or gated — each pane's first sync re-marks.
-  clearRendererGateResetHandlers()
-  const resetRendererPtyDeliveryGateState = (): void => {
-    const gateDebug = getHiddenRendererPtyDeliveryDebug()
-    resetRendererScopedHiddenPtyDeliveryState()
-    if (gateDebug.hiddenDeliveryGatedPtyCount > 0 || gateDebug.deliveryInterestPtyCount > 0) {
-      invalidatePendingPtyDrainPolicy()
-    }
-    // Why: the daemon pacer must not keep throttling ptys whose hidden marks died with the renderer; the fresh renderer's sync re-marks the still-hidden ones.
-    session.resyncBackgroundedDeliveriesAfterGateReset()
-  }
-  if (mainWindow) {
-    setRendererGateResetState({
-      contents: mainWindow.webContents,
-      load: resetRendererPtyDeliveryGateState,
-      gone: resetRendererPtyDeliveryGateState
-    })
-    mainWindow.webContents.on('did-finish-load', resetRendererPtyDeliveryGateState)
-    mainWindow.webContents.on('render-process-gone', resetRendererPtyDeliveryGateState)
-  }
-
-  // Why: only LocalPtyProvider PTYs (main-process) can be orphaned on reload; daemon sessions survive by design and cleanup would kill them.
-  clearDidFinishLoadHandler()
-  if (mainWindow && localProvider instanceof LocalPtyProvider) {
-    const lp = localProvider
-    const finishLoadHandler = () => {
-      // Why: always advance to keep the generation monotonic, but skip the sweep on crash/freeze-recovery reload — it would kill live local PTYs before session restore (#5787).
-      const generation = lp.advanceGeneration()
-      if (options?.isRecoveryReloadInFlight?.(mainWindow.webContents.id)) {
-        return
-      }
-      // Why: the retained provider onExit callback is the only physical-exit proof; it clears ownership after the OS reaps it.
-      lp.killOrphanedPtys(generation - 1)
-    }
-    setDidFinishLoadHandler(finishLoadHandler, mainWindow.webContents)
-    mainWindow.webContents.on('did-finish-load', finishLoadHandler)
-  }
-
-  const assertFolderWorkspacePtyPathUsable = (
-    worktreeId: string | undefined
-  ): Promise<void> | void => assertFolderWorkspacePtyPathUsableImpl(store, worktreeId)
+  const assertWorkspaceAcceptsNewPty = (
+    worktreeId: string | undefined,
+    sessionId?: string,
+    cwd?: string,
+    passiveWslRestore?: boolean,
+    connectionId?: string | null
+  ): ReturnType<typeof assertWorkspaceAcceptsNewPtyImpl> =>
+    assertWorkspaceAcceptsNewPtyImpl(
+      store,
+      worktreeId,
+      sessionId,
+      cwd,
+      passiveWslRestore,
+      connectionId
+    )
   const resolvePtySpawnStartupCwd = (
     worktreeId: string | undefined,
     cwd: string | undefined,
-    missingDirFallback?: TerminalStartupCwdMissingDirFallback
-  ): string | undefined => resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback)
+    missingDirFallback?: TerminalStartupCwdMissingDirFallback,
+    connectionId?: string | null
+  ) => resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
   const prepareCodexResumeHomeBound = (
-    args: Parameters<typeof prepareCodexResumeHome>[1]
+    resumeArgs: Parameters<typeof prepareCodexResumeHome>[1]
   ): ReturnType<typeof prepareCodexResumeHome> =>
-    prepareCodexResumeHome(options?.prepareCodexSessionResume, args)
-  const adoptStablePaneBound = (args: Parameters<typeof adoptStablePane>[2]) =>
-    adoptStablePane(runtime, store, args)
+    prepareCodexResumeHome(options?.prepareCodexSessionResume, resumeArgs)
+  const adoptStablePaneBound = (adoptArgs: Parameters<typeof adoptStablePane>[2]) =>
+    adoptStablePane(runtime, store, {
+      ...adoptArgs,
+      onAdopted: (result) => sendAdoptedPtySpawnedToRenderer(session, result)
+    })
 
-  // Why: route through getProviderForPty() so CLI commands work for remote PTYs too; localProvider would silently fail for them.
+  // Resolve by PTY owner so CLI operations also reach remote providers.
   installPtyRuntimeController({
     runtime,
     store,
     adoptStablePane: adoptStablePaneBound,
-    getLocalPtyStartupPromise,
-    getLocalPtyProviderStartupPromise,
+    ...startupPromises,
     prepareCodexResumeHome: prepareCodexResumeHomeBound,
     resolveCodexResumeLaunch,
     noCodexResumeLaunch,
     reconcileSharedRuntimeResumeHome,
     stripSequencedStartupResumeArgv,
-    assertFolderWorkspacePtyPathUsable,
+    assertWorkspaceAcceptsNewPty,
     resolvePtySpawnStartupCwd,
     requestSerializedBuffer: session.requestSerializedBuffer,
     shutdownProviderAndDetectExit: session.shutdownProviderAndDetectExit,
@@ -248,9 +183,11 @@ export function registerPtyHandlers(
     options,
     trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
     retiredRejectedPtyIds: session.retiredRejectedPtyIds,
-    mainWindow,
+    resolvePtyHolderWindow: (ptyId) => session.ptyWindowHolders.resolveLiveWindow(ptyId),
+    pendingHeldInputWriteByPty: session.pendingHeldInputWriteByPty,
     transitionSpawnHiddenRendererPtyDeliveryState:
       session.transitionSpawnHiddenRendererPtyDeliveryState,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id),
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
   })
 
@@ -258,6 +195,7 @@ export function registerPtyHandlers(
   const killDeps: PtyKillIpcDeps = {
     store,
     runtime,
+    ptyWindowHolders: session.ptyWindowHolders,
     getLocalPtyProviderStartupPromise,
     shutdownProviderAndDetectExit: session.shutdownProviderAndDetectExit,
     rememberSyntheticKillExit: session.rememberSyntheticKillExit,
@@ -267,15 +205,15 @@ export function registerPtyHandlers(
   installPtySpawnIpcHandler({
     runtime,
     store,
+    ptyWindowHolders: session.ptyWindowHolders,
     getSettings,
     getSelectedCodexHomePath,
     prepareClaudeAuth,
     options,
-    getLocalPtyStartupPromise,
+    ...startupPromises,
     adoptStablePane: adoptStablePaneBound,
-    assertFolderWorkspacePtyPathUsable,
+    assertWorkspaceAcceptsNewPty,
     resolvePtySpawnStartupCwd,
-    localStartupCwdDirectoryExists,
     prepareCodexResumeHome: prepareCodexResumeHomeBound,
     noCodexResumeLaunch,
     resolveCodexResumeLaunch,
@@ -286,12 +224,98 @@ export function registerPtyHandlers(
     trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
     sendPtySpawnedToRenderer: session.sendPtySpawnedToRenderer,
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery,
-    stopReplacedPty: (id) => stopReplacedPanePty(killDeps, id)
+    stopReplacedPty: (id, options) => stopReplacedPanePty(killDeps, id, options)
   })
-  installPtyWriteIpcHandlers({ mainWindow, runtime })
+  installPtyWriteIpcHandlers({
+    ptyWindowHolders: session.ptyWindowHolders,
+    pendingHeldInputWriteByPty: session.pendingHeldInputWriteByPty,
+    runtime
+  })
   installPtyResizeVisibilityIpc(session)
-  installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise })
+  installPtyInspectIpcHandlers({
+    getLocalPtyProviderStartupPromise,
+    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+  })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
+  installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
+  installPtyNewerDaemonHoldIpcHandlers()
   installPtyKillIpcHandler(killDeps)
+
+  installedPtySession = session
+  return session
+}
+
+/** Binds a (re)created main window as the default PTY holder without touching other windows. */
+export function attachMainPtyWindow(
+  mainWindow: PtyRendererDelivery,
+  options?: Pick<PtyIpcSessionOptions, 'isRecoveryReloadInFlight'>
+): void {
+  const session = installedPtySession
+  if (!session) {
+    throw new Error('PTY IPC must be installed before attaching the main window')
+  }
+  const isRecovery = options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
+  session.setDefaultWindow(mainWindow)
+
+  // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
+  clearDidFinishLoadHandler()
+  const lp = inProcessProvider()
+  if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
+    const mainWebContents = mainWindow.webContents
+    const canSweep = (id: string) =>
+      (session.ptyWindowHolders.resolveLiveWindow(id) ?? mainWindow) === mainWindow
+    const finishLoadHandler = () => {
+      if (inProcessProvider() === lp) {
+        // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
+        const generation = lp.advanceGeneration()
+        if (!isRecovery?.(mainWebContents.id)) {
+          lp.killOrphanedPtys(generation - 1, canSweep)
+        }
+      }
+    }
+    setDidFinishLoadHandler(finishLoadHandler, mainWebContents)
+    mainWebContents.on('did-finish-load', finishLoadHandler)
+  }
+}
+
+/** Detaches the main window slot on close; ignores late close of an already-replaced window. */
+export function detachMainPtyWindow(expectedWindow?: PtyRendererDelivery): void {
+  const session = installedPtySession
+  if (
+    !session ||
+    (expectedWindow && session.ptyWindowHolders.getDefaultSlot()?.window !== expectedWindow)
+  ) {
+    return
+  }
+  clearDidFinishLoadHandler()
+  session.setDefaultWindow(null)
+}
+
+/** Tears down the process-lifetime PTY IPC session (used by test harnesses). */
+export function disposePtyIpc(): void {
+  clearDidFinishLoadHandler()
+  const session = installedPtySession
+  installedPtySession = null
+  if (!session) {
+    return
+  }
+  if (session.flushTimer) {
+    clearTimeout(session.flushTimer)
+    session.flushTimer = null
+  }
+  session.syntheticKillExitPtyIds.forEach(({ cleanupTimer }) => clearTimeout(cleanupTimer))
+  session.syntheticKillExitPtyIds.clear()
+  session.retiredRejectedPtyIds.forEach((cleanupTimer) => clearTimeout(cleanupTimer))
+  session.retiredRejectedPtyIds.clear()
+  session.producerFlowControl.releaseAll()
+  session.pendingHeldInputWriteByPty.clear()
+  for (const requestId of session.pendingSerializeRequests.keys()) {
+    settleSerializeRequest(session, requestId, null)
+  }
+  session.clearPendingPtyData()
+  setRebindProviderListeners(null)
+  setInvalidatePendingPtyDrainPriority(() => {})
+  setInvalidatePendingPtyDrainPolicy(() => {})
+  disposeActivePtyWindowHolders()
 }

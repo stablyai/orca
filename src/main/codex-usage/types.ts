@@ -1,10 +1,10 @@
 import type { CodexUsageRawUsage } from './codex-usage-token-delta'
 
-/** Tokens from requests whose prompt exceeded LONG_CONTEXT_THRESHOLD_TOKENS — a subset of the
- *  matching totals beside them. Kept as counts so a pricing edit reprices history without a rescan. */
+/** Store long-context subsets as counts so pricing changes can reprice history without rescanning. */
 export type CodexLongContextTokens = {
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 
@@ -17,26 +17,23 @@ export type CodexUsageProcessedFile = {
   ctimeMs?: number
 }
 
-/** Everything needed to resume parsing a grown rollout where the last scan
- *  stopped, plus the evidence that the already-parsed prefix is still intact. */
 export type CodexUsageParseResumeState = {
-  /** Offset just past the last line that ended in a newline. Never the raw file
-   *  size: a rollout can be observed mid-write with a partial trailing line. */
+  /** Offset after the last newline; partial trailing rows must be read again. */
   parsedBytes: number
-  /** Digest of the bytes just before `parsedBytes`. A rewrite or rotation that
-   *  leaves the file at the same length still changes this, unless it left the
-   *  tail of the prefix byte-identical — which is what `headDigest` covers. */
+  /** Digest before parsedBytes; headDigest also detects rewrites that preserve this boundary. */
   boundaryDigest: string
-  /** Digest of the bytes at the start of the parsed prefix. Catches a rewrite
-   *  that replaced the leading records and kept the length and the tail. */
+  /** Detects leading-record rewrites that preserve the boundary window. */
   headDigest: string
-  /** `dev:ino`, or null where the platform does not report an inode. Not a
-   *  rotation check: ext4 and overlayfs reuse the inode of a recreated path. */
+  /** dev:ino or null; inode reuse means this alone cannot detect rotation. */
   physicalFileId: string | null
   sessionId: string
+  /** Absent in older caches, like null: the thread's root is unknown. */
+  rootSessionId?: string | null
   sessionCwd: string | null
   currentCwd: string | null
   currentModel: string | null
+  currentTurnId?: string | null
+  currentServiceTier?: string | null
   previousTotals: CodexUsageRawUsage | null
 }
 
@@ -48,6 +45,7 @@ export type CodexUsageLocationBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -61,6 +59,7 @@ export type CodexUsageModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -75,6 +74,7 @@ export type CodexUsageLocationModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -83,6 +83,8 @@ export type CodexUsageLocationModelBreakdown = {
 
 export type CodexUsageSession = {
   sessionId: string
+  /** The thread that started this one's tree, itself for a top-level thread; absent or null when unknown. */
+  rootSessionId?: string | null
   firstTimestamp: string
   lastTimestamp: string
   primaryModel: string | null
@@ -94,6 +96,7 @@ export type CodexUsageSession = {
   eventCount: number
   totalInputTokens: number
   totalCachedInputTokens: number
+  cacheWriteTokens: number
   totalOutputTokens: number
   totalReasoningOutputTokens: number
   totalTokens: number
@@ -113,6 +116,7 @@ export type CodexUsageDailyAggregate = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -122,16 +126,11 @@ export type CodexUsageDailyAggregate = {
 export type CodexUsagePersistedFile = CodexUsageProcessedFile & {
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
-  /** Event keys this file counted. Resumed/forked rollouts copy earlier
-   *  token_count records into new files; ownership keeps each record counted
-   *  by exactly one cached file across incremental scans. */
+  /** Persisted ownership prevents forked copies from counting the same usage record twice. */
   ownedEventKeys: string[]
-  /** True when this file saw events already claimed by another file. When that
-   *  owner disappears, only deferred files need reparse to reclaim — not the
-   *  entire rollout corpus. */
+  /** Reparse these deferred claims if another file releases their ownership. */
   hasDeferredClaims: boolean
-  /** Null when this file must be reparsed from byte 0 next scan. Absent on
-   *  caches written before incremental resume shipped. */
+  /** Absent in older caches; null disables parsing from a saved checkpoint. */
   parseResumeState?: CodexUsageParseResumeState | null
 }
 
@@ -151,16 +150,16 @@ export type CodexUsagePersistedState = {
 
 export type CodexUsageParsedEvent = {
   sessionId: string
+  rootSessionId: string | null
   timestamp: string
-  /** Raw-record identity (timestamp + token tuples) used to dedupe the same
-   *  token_count record copied across fork/resume rollout files. Session id is
-   *  omitted because forks rewrite session_meta while copying the record. */
+  /** Timestamp and usage tuples, excluding session IDs that forks rewrite. */
   eventKey: string
   model: string | null
   cwd: string | null
   hasInferredPricing: boolean
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number

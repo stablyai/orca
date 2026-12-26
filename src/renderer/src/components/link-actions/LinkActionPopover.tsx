@@ -1,19 +1,22 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { Check, Copy, ExternalLink, Globe, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useClipboardTextCopyFeedback } from '@/hooks/use-clipboard-text-copy-feedback'
-import { translate } from '@/i18n/i18n'
-import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
-import { useAppStore } from '@/store'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { useTranslate } from '@/i18n/use-translate'
+import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
+import { appStoreActions } from '@/store/actions'
 
 type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   request: TRequest | null
   onClose: (dismissed?: TRequest) => void
+  onPointerDownOutside?: (event: Event) => void
+  onOpenSettings?: (() => void) | null
 }
 
 function ActionRow({
@@ -28,7 +31,7 @@ function ActionRow({
   const isMac = navigator.userAgent.includes('Mac')
   const keys =
     shortcut === 'alternate'
-      ? [isMac ? '⇧' : 'Shift', isMac ? '⌘' : 'Ctrl', 'Click']
+      ? ['⇧', isMac ? '⌘' : 'Ctrl', 'Click']
       : shortcut === 'primary'
         ? [isMac ? '⌘' : 'Ctrl', 'Click']
         : null
@@ -51,16 +54,64 @@ function ActionRow({
   )
 }
 
-/** Shared by the terminal and native chat: pick where a clicked link opens. */
 export function LinkActionPopover<TRequest extends LinkActionRequest>({
   request,
-  onClose
+  onClose,
+  onPointerDownOutside,
+  onOpenSettings
 }: LinkActionPopoverProps<TRequest>): React.JSX.Element {
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const copyableDestination = request?.kind === 'url' ? request.destination : ''
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyableDestination)
-  const copyInFlightRef = useRef(false)
+  const t = useTranslate()
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const isFilePath = request?.kind === 'file'
+  const canCopyDestination = isFilePath || request?.kind === 'url'
+  const copyableDestination = canCopyDestination
+    ? (request?.copyValue ?? request?.destination ?? '')
+    : ''
+  const copiedMessage = isFilePath
+    ? t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copiedFilePath',
+        'Copied file path'
+      )
+    : t('auto.components.terminal.pane.TerminalLinkActionPopover.copiedLink', 'Copied link')
+  const copyFailedMessage = isFilePath
+    ? t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copyFilePathFailed',
+        'Failed to copy file path'
+      )
+    : t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copyLinkFailed',
+        'Failed to copy link'
+      )
+
+  const {
+    copyText,
+    status: copyStatus,
+    feedbackId
+  } = useClipboardTextCopyFeedback(copyableDestination, {
+    writeText: async (text) => {
+      const isCurrent = beginAsyncClipboardCopy()
+      const value = (await request?.pendingCopyValue) ?? text
+      return isCurrent() && copyClipboardText({ text: value, failureMessage: copyFailedMessage })
+    }
+  })
+  const contentRef = useRef<HTMLDivElement>(null)
+  const dismissOnOutsidePointerDown = useEffectEvent((event: PointerEvent): void => {
+    if (!request || (event.target instanceof Node && contentRef.current?.contains(event.target))) {
+      return
+    }
+    onPointerDownOutside?.(event)
+    onClose(request)
+  })
+  useEffect(() => {
+    if (!request) {
+      return
+    }
+    // Why: Radix defers outside dismissal to the click and skips it when the click's
+    // propagation is stopped, which hover cards and sidebar cards both do.
+    document.addEventListener('pointerdown', dismissOnOutsidePointerDown, true)
+    return () => document.removeEventListener('pointerdown', dismissOnOutsidePointerDown, true)
+  }, [request])
   const virtualRef = useMemo(
     () => ({
       current: {
@@ -76,43 +127,30 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
     void action.run()
   }
 
-  const settingsLabel = translate(
+  const settingsLabel = t(
     'auto.components.terminal.pane.TerminalLinkActionPopover.terminalLinkSettings',
     'Terminal link settings'
   )
   const copyLabel =
     copyStatus === 'copied'
-      ? translate('auto.components.terminal.pane.TerminalLinkActionPopover.copied', 'Copied')
-      : translate('auto.components.terminal.pane.TerminalLinkActionPopover.copyLink', 'Copy link')
+      ? t('auto.components.terminal.pane.TerminalLinkActionPopover.copied', 'Copied')
+      : isFilePath
+        ? t(
+            'auto.components.terminal.pane.TerminalLinkActionPopover.copyFilePath',
+            'Copy file path'
+          )
+        : t('auto.components.terminal.pane.TerminalLinkActionPopover.copyLink', 'Copy link')
 
   const copyDestination = async (): Promise<void> => {
-    if (copyInFlightRef.current) {
-      return
-    }
-    copyInFlightRef.current = true
-    try {
-      if (await copyText()) {
-        toast.success(
-          translate(
-            'auto.components.terminal.pane.TerminalLinkActionPopover.copiedLink',
-            'Copied link'
-          )
-        )
-        return
-      }
-      toast.error(
-        translate(
-          'auto.components.terminal.pane.TerminalLinkActionPopover.copyLinkFailed',
-          'Failed to copy link'
-        )
-      )
-    } finally {
-      copyInFlightRef.current = false
+    const origin = contentRef.current
+    if ((await copyText()) && (!origin?.isConnected || origin !== contentRef.current)) {
+      toast.success(copiedMessage)
     }
   }
 
   const openTerminalLinkSettings = (): void => {
     onClose()
+    onOpenSettings?.()
     openSettingsTarget({
       pane: 'browser',
       repoId: null,
@@ -129,6 +167,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
       <PopoverAnchor virtualRef={virtualRef} />
       {request ? (
         <PopoverContent
+          ref={contentRef}
           align="start"
           side="top"
           sideOffset={6}
@@ -148,7 +187,10 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
             >
               {request.destination}
             </span>
-            {request.kind === 'url' ? (
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' && <span key={feedbackId}>{copiedMessage}</span>}
+            </span>
+            {canCopyDestination ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -166,22 +208,24 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
                 </TooltipContent>
               </Tooltip>
             ) : null}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  aria-label={settingsLabel}
-                  className="text-muted-foreground"
-                  size="icon-xs"
-                  variant="ghost"
-                  onClick={openTerminalLinkSettings}
-                >
-                  <Settings />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {settingsLabel}
-              </TooltipContent>
-            </Tooltip>
+            {onOpenSettings !== null ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-label={settingsLabel}
+                    className="text-muted-foreground"
+                    size="icon-xs"
+                    variant="ghost"
+                    onClick={openTerminalLinkSettings}
+                  >
+                    <Settings />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {settingsLabel}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
           </div>
           <ActionRow
             action={request.primary}

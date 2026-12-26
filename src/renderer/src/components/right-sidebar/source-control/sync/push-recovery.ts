@@ -4,7 +4,9 @@ import {
   isPushHookFailure,
   sanitizePushFailureDetails,
   summarizePushFailure
-} from '../../../../../../shared/source-control-push-failure'
+} from '../../../../../../shared/source-control/recovery/source-control-push-failure'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { SourceControlActionError } from './action-error'
 
 export type SourceControlPushRecovery = {
@@ -23,13 +25,16 @@ function isPushRecoveryOperation(error: SourceControlActionError): boolean {
   return error.kind === 'push' || error.kind === 'force_push' || error.kind === 'publish'
 }
 
-export function getSourceControlRecoveryFailureKindLabel(summary: string): string | null {
+export function getSourceControlRecoveryFailureKindLabel(
+  summary: string,
+  t: Translate = translate
+): string | null {
   if (/\blint\b/i.test(summary)) {
-    return 'Lint'
+    return t('auto.components.right.sidebar.SourceControl.pushRecovery.kindLint', 'Lint')
   }
 
   if (/\bhook\b|\bpre-commit\b|\bpre-push\b/i.test(summary)) {
-    return 'Hook'
+    return t('auto.components.right.sidebar.SourceControl.pushRecovery.kindHook', 'Hook')
   }
 
   return null

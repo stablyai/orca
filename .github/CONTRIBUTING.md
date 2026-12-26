@@ -2,140 +2,93 @@
 
 Thanks for contributing to Orca.
 
-## Before You Start
+> [!IMPORTANT]
+> **Outside contributors: every PR must link an issue, or it will not be reviewed.** Find or [open an issue](https://github.com/stablyai/orca/issues/new/choose) first, then put `Fixes #123` in the PR description. `Refs #123` does not count. Maintainers are exempt.
 
-- Keep changes scoped to a clear user-facing improvement, bug fix, or refactor.
-- Orca targets macOS, Linux, and Windows. Every change must stay compatible with all three platforms unless the code is explicitly guarded by a runtime platform check.
-- For keyboard shortcuts, use runtime platform checks in renderer code and `CmdOrCtrl` in Electron menu accelerators.
-- For shortcut labels, show `⌘` and `⇧` on macOS, and `Ctrl+` and `Shift+` on Linux and Windows.
-- For file paths, use Node or Electron path utilities such as `path.join`.
-- Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
-- Orca supports many CLI agents, integrations, and git providers. Keep generic behavior provider-neutral; guard integration-specific logic behind explicit checks.
-- Keep changes well-engineered and performant: follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
-- For UI work, follow [`docs/STYLEGUIDE.md`](../docs/STYLEGUIDE.md), use the tokens and shadcn primitives it specifies, and verify polished behavior across platforms, light/dark mode, and SSH latency.
+Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](https://github.com/stablyai/orca/blob/main/.github/SECURITY.md).
 
 ## Local Setup
 
-Install Node 24, pnpm, and the Bun version in [`config/.bun-version`](../config/.bun-version).
-`pnpm test` runs Vitest on Bun, with Node workers for runtime contracts such as SQLite,
-native PTYs, socket liveness, and V8 memory behavior. `pnpm test:node` runs the same suites
-entirely on Node. Builds and dependency installation still use Node and pnpm.
+Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
 
 ```bash
 pnpm install
+pnpm -C mobile install --frozen-lockfile   # mobile/ has its own lockfile; build and lint need it
 pnpm dev
 ```
 
-Ordinary installs include native optional dependencies for the current OS and CPU only.
-Before a cross-architecture build (including `pnpm build:mac`, which produces both x64 and
-arm64 artifacts by default), run `pnpm install:release` to add the other CPU's variants.
+`pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
+
+See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
 
 ## Branch Naming
 
-Use a clear, descriptive branch name that reflects the change.
+Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl-backspace-delete-word`, `feat/shift-enter-newline`, or `chore/update-contributor-guide`. Avoid vague names like `test`, `misc`, or `changes`.
 
-Good examples:
+## Code Guidelines
 
-- `fix/ctrl-backspace-delete-word`
-- `feat/shift-enter-newline`
-- `chore/update-contributor-guide`
+New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md): the processes, what each owns, and where new code goes.
 
-Avoid vague names like `test`, `misc`, or `changes`.
+- Keep changes scoped to a clear user-facing improvement, bug fix, or refactor.
+- Orca targets macOS, Linux, and Windows. Guard platform-specific code with runtime checks, use `CmdOrCtrl` in Electron menu accelerators, show `⌘`/`⇧` labels on macOS and `Ctrl+`/`Shift+` elsewhere, and build paths with `path.join`. See [cross-platform support](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/cross-platform-support.md).
+- Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
+- Keep generic behavior provider-neutral across CLI agents, integrations, and git providers; guard integration-specific logic behind explicit checks.
+- Follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
+- Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. A check fails when a change adds relative ones; it prints the command that rewrites them. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
+- For UI work, follow [`docs/STYLEGUIDE.md`](https://github.com/stablyai/orca/blob/main/docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
 
-## Before Opening a PR
+### Type Declarations: Prefer `.ts` Over `.d.ts`
 
-Run the same checks that CI runs:
+Put project-owned types in `.ts` files. `.d.ts` is reserved for ambient shims (e.g., `env.d.ts`). `skipLibCheck: true` applies to our own `.d.ts` files too, so an unresolved type reference there silently becomes `any`. CI enforces this for `src/preload/` and `src/shared/`.
+
+## Checks Before Opening a PR
+
+Run this once, right before pushing:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm check:changed
 ```
 
-Add high-quality tests for behavior changes and bug fixes. Prefer tests that would actually catch a regression, not shallow coverage that only exercises the happy path.
+It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
 
-If your change affects UI or interaction behavior, verify it on the platforms it could impact.
+Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
 
-## Type Declarations: Prefer `.ts` Over `.d.ts`
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
 
-Project-owned type declarations belong in `.ts` files. `.d.ts` is reserved for ambient shims (e.g., `env.d.ts`, `vite/client.d.ts`). TypeScript's `skipLibCheck: true` setting applies globally, including to our own `.d.ts` files, which means any unresolved type reference in a `.d.ts` silently becomes `any` at its call sites. Write your types in `.ts` files so the compiler actually checks them.
+While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
-CI enforces this for `src/preload/` and `src/shared/`.
+Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
+
+Each worktree keeps its own incremental results in `.cache/typecheck/bun/` across pulls. A successful local project check shares an updated snapshot in the clone’s Git directory under `orca-cache/bun-typecheck-v1/`. A worktree missing that project’s cache can start from a compatible snapshot less than seven days old, even if the primary checkout is idle. Bun rechecks affected files. An ARM Linux job refreshes the separate PR cache from `main` hourly and on toolchain or dependency changes.
+
+Only share caches between trusted worktrees. The checksum detects corruption, but anyone with write access to the clone can replace the snapshot. Set `ORCA_TYPECHECK_SHARED_CACHE=0` to disable both reading and publishing. For a cold check, also remove the worktree’s `.cache/typecheck/bun/` before running `pnpm tc`.
+
+CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
+
+Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
+
+### Targeting Local Tests
+
+Use `pnpm test`, not raw `vitest`: only it keeps the transform cache that makes repeat runs fast.
+
+```bash
+pnpm test src/shared/automations/scheduling/automation-cron-input-validation.test.ts --maxWorkers=2
+pnpm test:changed src/main/runtime --maxWorkers=2   # staged, unstaged, and untracked changes
+pnpm test --changed=origin/main --maxWorkers=2      # also commits since the merge base
+```
+
+Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
 
 ## Pull Requests
 
-Each pull request should follow [`.github/pull_request_template.md`](./pull_request_template.md). In particular:
+Fill in every section of [`.github/pull_request_template.md`](https://github.com/stablyai/orca/blob/main/.github/pull_request_template.md): an ELI5, what changed and why, a linked issue (`Fixes #123`, [required for outside contributors](#contributing-to-orca)), a before and after (screenshots or videos) for any UI or behavior change (only if there is truly no visual or interaction change, write exactly `N/A` and briefly say why), how you tested it, the risk, its performance impact (one line such as `None, because …` is fine when nothing gets slower or heavier), and under Review a short summary from your AI coding agent covering cross-platform, SSH/remote, agent and integration compatibility, performance, UI quality, and security. Keep each PR small and focused on one topic.
 
-- if you are an outside contributor, link the issue your PR addresses
-- open with an ELI5 of the change (plain language paragraph; the PR title is the one-liner)
-- explain what changed and why, and stay focused on a single topic when possible
-- for any UI or interaction change, attach **before and after** screenshots (or short videos); if there is no visual or interaction change, write `N/A` and briefly explain why
-- include high-quality tests when behavior changes or bug fixes warrant them
-- include a brief code review summary from your AI coding agent that explicitly checks cross-platform compatibility, SSH/remote/local compatibility, supported agent and integration compatibility, performance risk, UI quality when applicable, and basic security risk
-- mention any platform-specific, remote/SSH-specific, agent-specific, integration-specific, or git-provider-specific behavior and testing notes
-- **Include your X (Twitter) handle** in the PR template Author section — we shout out contributors when we merge features on [@orca_build](https://x.com/orca_build).
+Version bumps, tags, and releases are maintainer-managed. Do not include release version changes unless a maintainer asks. Maintainers cut releases with the [Cut Release](https://github.com/stablyai/orca/actions/workflows/release-cut.yml) workflow.
 
-## Release Process
+### Community PRs
 
-Version bumps, tags, and releases are maintainer-managed. Do not include release version changes in a normal contribution unless a maintainer asks for them.
+We genuinely appreciate every contribution and will always credit you (with co-authorship where appropriate and a link back to your PR)—even when we don't merge your PR directly. To keep AI-assisted shipping fast, maintainers often take your idea or fix and adapt or re-implement it in a fresh PR rather than going back and forth on the original PR first.
 
-### Cutting a release (maintainers)
+## Getting Help
 
-All releases are cut from the **Cut Release** GitHub Actions workflow. There is no local `pnpm release:*` script — running releases locally is too easy to get wrong (dirty tree, wrong branch, stale main).
-
-**To cut a release:**
-
-1. Open [Actions → Cut Release](../../actions/workflows/release-cut.yml).
-2. Click **Run workflow** and pick:
-   - **kind**: one of `rc`, `patch`, `minor`, `major`.
-   - **ref**: the branch, tag, or SHA to build from. Defaults to `main`.
-3. Run it.
-
-The workflow resolves the next version from GitHub Releases, bumps `package.json`, tags, pushes, and runs the multi-platform build + publish inline.
-
-**How the next version is chosen:**
-
-All stable kinds (`patch`, `minor`, `major`) are computed off the latest _stable_ release, ignoring any RCs in between.
-
-- `kind=rc` + last tag was stable (e.g. `v1.3.14`) → `v1.3.15-rc.0`.
-- `kind=rc` + active RC series (e.g. `v1.3.15-rc.2`) → `v1.3.15-rc.3`.
-- `kind=patch` + latest stable `v1.3.14` → `v1.3.15` (regardless of any intermediate RCs).
-- `kind=minor` + latest stable `v1.3.14` → `v1.4.0`.
-- `kind=major` + latest stable `v1.3.14` → `v2.0.0`.
-
-**Safety guarantees:**
-
-- Stable releases are refused if the new version isn't strictly greater than the latest published stable. This is the only rule `electron-updater` actually needs — it compares semver within the `latest` channel, so a regressing stable is the one thing that breaks auto-update for fresh installs.
-- Complete RC draft releases created by the release workflow are published before cutting a new tag only when the draft tag was built from the current release ref. Stale drafts are skipped so fixes cut a fresh RC instead of exposing old artifacts.
-- If the latest RC tag exists but is still draft-only or missing its GitHub Release, the workflow resumes that tag only when it was built from the current release ref. Otherwise the next RC number is cut.
-- RC numbering also considers release commits on `main`, so deleting a stale tag does not let a later cut reuse the same RC number.
-- Off-main releases (when `ref` is not the tip of `main`) only push the tag. `main` is never mutated from a non-main ref, so you can safely release an older commit without polluting history.
-- When `ref` is the tip of `main`, the version-bump commit is fast-forwarded onto `main` so local `package.json` stays in sync with what's shipped.
-
-**Common scenarios:**
-
-- **Normal release:** `kind=patch`, `ref=main`.
-- **"A bad commit just landed on main, release the commit before it":** `kind=patch`, `ref=<good-sha>`. `main` is left alone; the tag points at the good SHA. Fix forward on `main` afterward.
-- **One-off RC for a feature branch:** `kind=rc`, `ref=<branch-or-sha>`. Produces an RC tag that does not touch `main`.
-- **Minor or major bump:** `kind=minor` or `kind=major`.
-
-The scheduled 2x/day RC cron in [`release-rc.yml`](../../actions/workflows/release-rc.yml) is independent and continues to run automatically from `main`.
-
-## Release Channels
-
-The public Homebrew cask tracks stable desktop releases:
-
-```bash
-brew install --cask stablyai/orca/orca
-```
-
-Release candidates use a separate cask token:
-
-```bash
-brew install --cask stablyai/orca/orca@rc
-```
-
-The two casks conflict because both install `Orca.app`. Switch channels with a
-normal `brew uninstall --cask` followed by the install for the other channel.
-Do not use `--zap` unless you intentionally want to remove local Orca state.
+Ask questions on [Discord](https://discord.gg/fzjDKHxv8Q), or open an [issue](https://github.com/stablyai/orca/issues/new/choose) for bugs and feature requests.

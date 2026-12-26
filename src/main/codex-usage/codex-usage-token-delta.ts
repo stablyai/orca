@@ -1,8 +1,10 @@
-import { ensureNumber } from '../usage/usage-record-coercion'
+import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 
 export type CodexUsageRawUsage = {
   inputTokens: number
   cachedInputTokens: number
+  /** Part of the uncached input. */
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -22,6 +24,7 @@ export function normalizeRawUsage(value: unknown): CodexUsageRawUsage | null {
   const cachedInputTokens = ensureNumber(
     record.cached_input_tokens ?? record.cache_read_input_tokens
   )
+  const cacheWriteTokens = ensureNumber(record.cache_write_input_tokens)
   const outputTokens = ensureNumber(record.output_tokens)
   const reasoningOutputTokens = ensureNumber(record.reasoning_output_tokens)
   const totalTokens = ensureNumber(record.total_tokens)
@@ -29,11 +32,10 @@ export function normalizeRawUsage(value: unknown): CodexUsageRawUsage | null {
   return {
     inputTokens,
     cachedInputTokens,
+    cacheWriteTokens,
     outputTokens,
     reasoningOutputTokens,
-    // Why: legacy Codex logs can omit total_tokens. Reasoning is already billed
-    // inside output, so synthesizing input+output matches Codex pricing instead
-    // of double-counting reasoning as another billable bucket.
+    // Legacy logs may omit totals; reasoning is already included in output.
     totalTokens: totalTokens > 0 ? totalTokens : inputTokens + outputTokens
   }
 }
@@ -45,6 +47,7 @@ function subtractRawUsage(
   return {
     inputTokens: Math.max(current.inputTokens - (previous?.inputTokens ?? 0), 0),
     cachedInputTokens: Math.max(current.cachedInputTokens - (previous?.cachedInputTokens ?? 0), 0),
+    cacheWriteTokens: Math.max(current.cacheWriteTokens - (previous?.cacheWriteTokens ?? 0), 0),
     outputTokens: Math.max(current.outputTokens - (previous?.outputTokens ?? 0), 0),
     reasoningOutputTokens: Math.max(
       current.reasoningOutputTokens - (previous?.reasoningOutputTokens ?? 0),
@@ -58,6 +61,7 @@ function addRawUsage(left: CodexUsageRawUsage, right: CodexUsageRawUsage): Codex
   return {
     inputTokens: left.inputTokens + right.inputTokens,
     cachedInputTokens: left.cachedInputTokens + right.cachedInputTokens,
+    cacheWriteTokens: left.cacheWriteTokens + right.cacheWriteTokens,
     outputTokens: left.outputTokens + right.outputTokens,
     reasoningOutputTokens: left.reasoningOutputTokens + right.reasoningOutputTokens,
     totalTokens: left.totalTokens + right.totalTokens
@@ -117,8 +121,7 @@ export function resolveCodexUsageDelta(
     ) {
       return null
     }
-    // Why: Codex totals are mutable snapshots after compaction/resume. The
-    // last_token_usage payload is the billable increment; totals are the baseline.
+    // Compaction/resume can rewrite totals; last_token_usage is the billable increment.
     return { kind: 'event', delta: lastUsage, nextTotals: totalUsage }
   }
 
@@ -156,14 +159,11 @@ export function resolveCodexUsageDelta(
 }
 
 export function buildCodexUsageEventKey(
-  timestamp: string,
+  recordIdentity: string,
   totalUsage: CodexUsageRawUsage | null,
   lastUsage: CodexUsageRawUsage | null
 ): string {
-  // Why: fork/resume copies token_count records byte-for-byte into a new
-  // rollout file, but session_meta.id is often rewritten to the new session.
-  // Key only on the raw record fields (timestamp + usage tuples) so the copy
-  // matches the original regardless of surrounding parse context / session id.
+  // Forks rewrite session IDs but retain usage records; exclude session identity from deduplication.
   const tupleOf = (usage: CodexUsageRawUsage | null): string =>
     usage
       ? [
@@ -174,5 +174,5 @@ export function buildCodexUsageEventKey(
           usage.totalTokens
         ].join(',')
       : ''
-  return [timestamp, tupleOf(totalUsage), tupleOf(lastUsage)].join('|')
+  return [recordIdentity, tupleOf(totalUsage), tupleOf(lastUsage)].join('|')
 }

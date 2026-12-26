@@ -1,36 +1,55 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
+import type { AcpModelCommandReply } from './acp-model-command-dialect'
+import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
+import { readOmpContextReport } from './omp-context-report'
+import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
-// OMP sends a tool's result as `rawOutput: {content: [{type: 'text', text}], details}`, with a
-// command's non-zero exit at `details.exitCode`, and repeats the text as content behind a
-// `$ <command>` echo. The shared reader takes content text first, so that echo became the output.
-// A zero exit is left out; completed foreground results carry wall time, while service and
-// background launch results do not establish a process exit.
-const textBlockSchema = z.looseObject({ type: z.literal('text'), text: z.string() })
-const promptErrorDataSchema = z.looseObject({ details: z.string() })
-// OMP's prompt check: no usable model (nothing signed in), or the selected model's provider has no key.
-const SIGNED_OUT_DETAIL_PREFIXES = ['No model selected.\n\nUse /login', 'No API key found for ']
-const toolResultSchema = z.looseObject({
-  content: z.array(z.unknown()),
-  details: z
-    .looseObject({
-      exitCode: z.number().int().safe().optional(),
-      wallTimeMs: z.number().nonnegative().optional(),
-      timedOut: z.unknown().optional(),
-      signal: z.unknown().optional(),
-      async: z.unknown().optional(),
-      service: z.unknown().optional()
-    })
-    .optional()
-})
-const asyncInputSchema = z.looseObject({ async: z.literal(true) })
+// Read raw result text instead of the repeated command echo in content.
+// Only timed foreground completion implies exit zero; service/background launches prove no exit.
+const textBlockSchema = lazyZodSchema(() =>
+  z.looseObject({ type: z.literal('text'), text: z.string() })
+)
+const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ details: z.string() }))
+const busyDataSchema = lazyZodSchema(() => z.looseObject({ reason: z.literal('session_busy') }))
+// "No model selected" is not one: a launch selector OMP never resolved says it too (modelNotSelected).
+const SIGNED_OUT_DETAIL_PREFIXES = ['No API key found for ']
+const CANCEL_CLEANUP_TIMED_OUT = 'ACP cancel cleanup timed out'
+const toolResultSchema = lazyZodSchema(() =>
+  z.looseObject({
+    content: z.array(z.unknown()),
+    details: z
+      .looseObject({
+        exitCode: z.number().int().safe().optional(),
+        wallTimeMs: z.number().nonnegative().optional(),
+        timedOut: z.unknown().optional(),
+        signal: z.unknown().optional(),
+        async: z.unknown().optional(),
+        service: z.unknown().optional()
+      })
+      .optional()
+  })
+)
+
+const writeInputSchema = lazyZodSchema(() =>
+  z.looseObject({ rawInput: z.looseObject({ path: z.string().min(1) }) })
+)
+// OMP also writes to URLs (incl. local:/x), SQLite rows (db:table:key) and archive members (zip:path).
+function isPlainFilePath(update: ToolCallUpdate): boolean {
+  const path = writeInputSchema.safeParse(update).data?.rawInput.path
+  return path !== undefined && /^(?:[a-z]:)?[^:]+$/i.test(path)
+}
 
 function contentText(block: ToolCallContent | undefined): string | undefined {
   return block?.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
 }
 
-/** OMP appends these notice lines to a command's output; the row shows exit and timing itself. */
+// Exit and timing notices already have dedicated row presentation.
 function commandOutput(text: string, exitCode: number | undefined, timed: boolean): string {
   let output = text
   const exitNotice = `\n\nCommand exited with code ${exitCode}`
@@ -62,7 +81,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   if (texts.includes(echo)) {
     return update
   }
-  // The result's own text moves to `stdout`; content keeps anything else it carried.
+  // Retain non-output content while moving the raw result text to stdout.
   const content = (update.content ?? []).slice(1).filter((block) => {
     const text = contentText(block)
     return text === undefined || !texts.includes(text)
@@ -84,7 +103,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     (details?.signal === undefined || details.signal === null) &&
     details?.async === undefined &&
     details?.service === undefined &&
-    !asyncInputSchema.safeParse(update.rawInput).success
+    !ompAsyncInputSchema.safeParse(update.rawInput).success
       ? 0
       : undefined)
   return {
@@ -94,9 +113,8 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
-// OMP ends a `/compact` it could not do as a normal turn whose reply says `Compaction failed`;
-// "Nothing to compact" and "Already compacted" are its no-ops (its RPC errors say the same).
-const COMPACTION_FAILED = /\bcompaction failed\b/i
+// OMP reports compaction failure, no-ops and refused arguments in a normally completed turn's reply.
+const COMPACTION_FAILED = /\bcompaction failed\b|\bdoes not take focus instructions\b/i
 const COMPACTION_NOOP = /\b(?:nothing to compact|already compacted)\b/i
 
 function compactionReply(text: string): AcpCompactionReply | undefined {
@@ -109,15 +127,88 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
     : { outcome: 'failed', detail: reply }
 }
 
+// `/compact` (builtin-lifecycle.ts) replies "Compaction complete. Tokens: <before> -> <after> (saved <n>)."
+const COMPACTED_TOKENS = /^Compaction complete\. Tokens: (\d+) -> (\d+) /
+
+function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | undefined {
+  const tokens = COMPACTED_TOKENS.exec(reply.trim())
+  return tokens ? { tokensBefore: Number(tokens[1]), tokensAfter: Number(tokens[2]) } : undefined
+}
+
+// `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
+const MODEL_SET = /^Model set to (\S+)\.$/
+const UNKNOWN_MODEL = /^Unknown model: /
+
+function modelCommandReply(text: string): AcpModelCommandReply {
+  const reply = text.trim()
+  const applied = MODEL_SET.exec(reply)?.[1]
+  if (applied) {
+    return { applied }
+  }
+  if (/\bNo API key\b/.test(reply)) {
+    return { refused: 'notSignedIn', detail: reply }
+  }
+  // A failure after the switch still says "Failed to set model"; the value stays unapplied.
+  // OMP reads models.yml only at session/new, so "Unknown model" may name a model added since.
+  return {
+    refused: 'modelUnavailable',
+    detail: reply,
+    ...(UNKNOWN_MODEL.test(reply) ? { unlisted: true as const } : {})
+  }
+}
+
+function errorDetails(error: AcpAgentError): string | undefined {
+  return error.code === -32603
+    ? promptErrorDataSchema.safeParse(error.data).data?.details
+    : undefined
+}
+
+/** Pi's prompt failure when the model has no key; Auggie, built on Pi too, fails a signed-out prompt so. */
+export function reportsNoApiKey(error: AcpAgentError): boolean {
+  const details = errorDetails(error)
+  return (
+    details !== undefined && SIGNED_OUT_DETAIL_PREFIXES.some((prefix) => details.startsWith(prefix))
+  )
+}
+
 export const OMP_ACP_DIALECT: AcpDialect = {
+  sessionSteering: ACP_EXTENSION_SESSION_STEERING,
+  // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
+  clampsUnlistedEffort: true,
+  // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
+  clientCapabilities: { elicitation: { form: {} } },
+  planEndsReply: true,
   normalizeToolUpdate,
+  // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
+  // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
+  toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
+  toolIdleWork: ompToolIdleWork,
+  toolBackgroundState: ompToolBackgroundState,
+  promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
-  authenticationRequired: (error) => {
-    const details = promptErrorDataSchema.safeParse(error.data).data?.details
+  compactionReplyTokens,
+  contextReport: { name: 'context', read: readOmpContextReport },
+  // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
+  skillDescription: ({ name, description }) =>
+    name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
+  modelCommand: {
+    // #setModelById (acp-agent.ts) takes listed provider/id values only.
+    refusedByOption: (error) => errorDetails(error)?.startsWith('Unknown ACP model: ') === true,
+    // A launch selector OMP deferred and never resolved leaves the session without a model.
+    noModel: (error) => errorDetails(error)?.startsWith('No model selected.') === true,
+    // Checked against published packages: 18.1.8's `/model` matches ids, 18.1.9's resolves roles.
+    resolvesSelectorsFrom: '18.1.9',
+    text: (value) => `/model ${value}`,
+    reply: modelCommandReply
+  },
+  notification: ompFailureNotification,
+  promptFailure: ompPromptFailure,
+  authenticationRequired: reportsNoApiKey,
+  // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
+  sessionLost: (error, sessionId) => {
+    const details = errorDetails(error)
     return (
-      error.code === -32603 &&
-      details !== undefined &&
-      SIGNED_OUT_DETAIL_PREFIXES.some((prefix) => details.startsWith(prefix))
+      details === CANCEL_CLEANUP_TIMED_OUT || details === `Unsupported ACP session: ${sessionId}`
     )
   }
 }

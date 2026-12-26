@@ -1,0 +1,67 @@
+name: Warm common Vitest transforms
+
+on:
+  push:
+    branches: [main]
+    # The platform warmer covers lockfiles, toolchains and native workspaces.
+    paths:
+      - '.github/workflows/ci-cache-warmup-unit-transforms.yml'
+      - '.github/actions/prepare-unit-transforms/**'
+      - '.npmrc'
+      - '**/tsconfig*.json'
+      - '**/package.json'
+      - '!package.json'
+      - '!src/packages/process-host/**'
+      - '!src/packages/xterm/**'
+      - '!native/windows-notifications/**'
+      - '!native/windows-power/**'
+      - '!native/windows-registry/**'
+      - '!native/windows-security/**'
+      - 'config/vitest.config.ts'
+      - 'config/dark-build-switches.cjs'
+      - 'config/build-plugins/*react-compiler*'
+      - 'config/scripts/vitest*'
+      - 'config/scripts/ci/sharding/*.mjs'
+      - 'config/scripts/ci/unit-cache/**'
+      - 'config/scripts/ci/unit-selection/**'
+      - 'config/scripts/desktop-build/output-contracts/**'
+      - 'config/scripts/node-server/qualification/**'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs'
+      - 'config/scripts/static-analysis/module-requests/**'
+      - 'config/scripts/test-runtime/**'
+      - 'config/scripts/tool-invocation/pinned-bun-executable.mjs'
+      - 'config/scripts/workspace/source-exports/**'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/ci-cache-warmup-unit-transforms.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-unit-transforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Warm unit transforms
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      # The action verifies the restored contents and only publishes from main.
+      - uses: ./.github/actions/prepare-unit-transforms
+        with:
+          seed: 'true'

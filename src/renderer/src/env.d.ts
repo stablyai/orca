@@ -2,86 +2,21 @@
 
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { OnboardingFeatureSetupDeps } from '@/components/onboarding/onboarding-feature-setup'
-import type { languages } from 'monaco-editor'
-import type { MonacoE2EProbe } from './components/editor/monaco-e2e-probe'
-import type { TerminalWorktreeParkingDebugVerdict } from './components/terminal-pane/terminal-parking-e2e-overrides'
-import type { TerminalPtyPreSpawnE2EBarrier } from './components/terminal-pane/terminal-pty-pre-spawn-e2e-barrier'
-
-declare module 'monaco-editor/esm/vs/basic-languages/python/python.js' {
-  export const conf: languages.LanguageConfiguration
-  export const language: languages.IMonarchLanguage
-}
-
-declare module 'monaco-editor/esm/vs/basic-languages/markdown/markdown.js' {
-  export const conf: languages.LanguageConfiguration
-  export const language: languages.IMonarchLanguage
-}
-
-// Monaco ships these contributions without public type declarations. We only
-// touch the paste-override surface, so declare the minimal shape we use.
-declare module 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard.js' {
-  type PasteImplementation = () => boolean | Promise<unknown>
-  export const PasteAction:
-    | {
-        addImplementation: (
-          priority: number,
-          name: string,
-          implementation: PasteImplementation
-        ) => { dispose: () => void }
-      }
-    | undefined
-}
-
-declare module 'monaco-editor/esm/vs/editor/browser/controller/editContext/clipboardUtils.js' {
-  export const InMemoryClipboardMetadataManager: {
-    INSTANCE: {
-      get: (pastedText: string) => {
-        isFromEmptySelection?: boolean
-        multicursorText?: string[] | null
-        mode?: string | null
-      } | null
-    }
-  }
-}
-
-// The same class the public `monaco.Uri` re-exports, reachable without loading the editor bundle.
-declare module 'monaco-editor/esm/vs/base/common/uri.js' {
-  export class URI {
-    static file(path: string): URI
-    static parse(value: string): URI
-    readonly scheme: string
-    readonly fsPath: string
-    toString(skipEncoding?: boolean): string
-  }
-}
-
-declare module 'monaco-editor/esm/vs/base/common/async.js' {
-  export class Delayer<T = unknown> {
-    constructor(defaultDelay: number)
-    trigger(task: () => T | Promise<T>, delay?: number): Promise<T | undefined>
-    cancel(): void
-    dispose(): void
-  }
-}
-
-declare module 'monaco-editor/esm/vs/base/common/lifecycle.js' {
-  type Disposable = {
-    dispose(): void
-  }
-
-  export class DisposableStore {
-    add<T extends Disposable>(disposable: T): T
-    clear(): void
-    dispose(): void
-  }
-}
+import type { MonacoE2EProbe } from './components/editor/monaco/monaco-e2e-probe'
+import type { TerminalWorktreeParkingDebugVerdict } from './components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
+import type { TerminalPtyPreSpawnE2EBarrier } from './components/terminal-pane/pty-transport/ipc/terminal-pty-pre-spawn-e2e-barrier'
 
 declare global {
+  /** Full commit the build was made from, stamped by the renderer build. */
+  const ORCA_BUILD_COMMIT: string
   var MonacoEnvironment:
     | {
         getWorker(workerId: string, label: string): Worker
       }
     | undefined
+  /** Set by a Monaco locale pack; Monaco reads it on every string lookup. */
+  var _VSCODE_NLS_MESSAGES: (string | null)[] | undefined
+  var _VSCODE_NLS_LANGUAGE: string | undefined
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
   interface Window {
     __paneManagers?: Map<string, PaneManager>
@@ -97,6 +32,12 @@ declare global {
     __monacoEditorE2E?: MonacoE2EProbe
     __e2ePtyAppliedSizeReadDelayMs?: number
     __terminalPtyPreSpawnE2EBarrier?: TerminalPtyPreSpawnE2EBarrier
+    /** E2E builds only: whether a paired server's layout frames, not the mirror, draw the workspace. */
+    __isFrameDrawnServerWorkspaceE2E?: (environmentId: string, worktreeId: string) => boolean
+    /** E2E/test builds only: layout cache oracle errors recorded in this window. */
+    __orcaLayoutCacheOracleErrors?: string[]
+    /** Chromium Local Font Access; not yet in TypeScript's DOM lib. */
+    queryLocalFonts?: () => Promise<{ family: string }[]>
   }
 }
 

@@ -1,48 +1,55 @@
-import { z } from 'zod'
-import { getActiveMultiplexer } from '../ssh/ssh-target-registry'
-import { detectWslCommandsOnPath } from '../ipc/preflight-wsl-agent-detection'
-import { detectCommandsInInstallDirs } from '../ipc/local-agent-install-dir-detection'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight-runtime-target'
-import { isCommandOnPath } from '../ipc/preflight-command-exec'
+import { hasCachedPersistedWindowsPath } from '../pty/environment/windows-environment-path'
+import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
+import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
+import { detectCommandsInInstallDirs } from '../../shared/agent-launch/installation/local-agent-install-dir-detection'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
+import { findCommandsOnLocalPath } from '../command-path/command-path-resolver'
+import { buildLocalPreflightEnv } from './preflight-local-env'
+import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
+import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
+import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 
 export async function detectAgentCommandsOnHost(
   commands: readonly string[],
-  options: { connectionId?: string | null; context?: PreflightRuntimeContext } = {}
+  options: {
+    connectionId?: string | null
+    context?: PreflightRuntimeContext
+    useCachedPathOnly?: boolean
+  } = {}
 ): Promise<Set<string>> {
   if (options.connectionId) {
-    const mux = getActiveMultiplexer(options.connectionId)
-    if (!mux || mux.isDisposed()) {
-      throw new Error('Agent command resolution requires the execution host connection.')
-    }
-    const result = z.object({ agents: z.array(z.string()) }).parse(
-      await mux.request('preflight.detectAgents', {
-        commands: commands.map((cmd) => ({ id: cmd, cmd }))
-      })
-    )
-    return new Set(result.agents.filter((cmd) => commands.includes(cmd)))
+    throw new SshHostNotServedError(options.connectionId)
   }
   const context = options.context
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
     return detectWslCommandsOnPath(wslTarget, commands)
   }
-  const pathChecks = await Promise.all(
-    commands.map(async (cmd) => ({
-      cmd,
-      installedOnPath: await isCommandOnPath(cmd)
-    }))
+  // Passive scans reuse even expired snapshots, but a registry change invalidates the snapshot.
+  const envOptions =
+    options.useCachedPathOnly && hasCachedPersistedWindowsPath()
+      ? { useCachedWindowsPathOnly: true }
+      : undefined
+  // Bounded directory scans avoid repeated probes for missing commands (#34636).
+  const onPathCommands = await findCommandsOnLocalPath(commands, {
+    env: withWindowsDiscoveryPath(await buildLocalPreflightEnv(undefined, envOptions))
+  })
+  // A path was already checked directly; the install-dir fallback would count any absolute path as found.
+  const missedCommands = commands.filter(
+    (cmd) => !onPathCommands.has(cmd) && !hasPathSeparatorToken(cmd)
   )
-  const missedCommands = pathChecks.filter((check) => !check.installedOnPath).map(({ cmd }) => cmd)
-  // Why: PATH may still be unhydrated on a cold GUI launch; bulk resolution
-  // computes user install dirs once instead of blocking once per missed CLI.
-  const installDirCommands = detectCommandsInInstallDirs(missedCommands)
+  // Resolve cold-GUI install dirs once; use the same WSL-filtered PATH while retaining process PATH elsewhere.
+  const guestMounts = readGuestWindowsDriveMounts()
+  // The batch includes the fallback's PATH normalization and Windows executable names.
+  const installDirCommands = await detectCommandsInInstallDirs(
+    missedCommands,
+    guestMounts.length > 0
+      ? (await buildLocalPreflightEnv(guestMounts, envOptions))?.PATH
+      : undefined,
+    { skipPathSearch: true, useCachedCodexAppDirs: options.useCachedPathOnly }
+  )
   const foundCommands = new Set(
-    pathChecks
-      .filter(({ cmd, installedOnPath }) => installedOnPath || installDirCommands.has(cmd))
-      .map(({ cmd }) => cmd)
+    commands.filter((cmd) => onPathCommands.has(cmd) || installDirCommands.has(cmd))
   )
   return foundCommands
 }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useMobilePairingDevicePolling } from '../settings/mobile-pairing-device-polling'
-import type { PairedDevice, StepIndex } from './MobileHero'
+import { useMobilePairingDevicePolling } from './pairing/mobile-pairing-device-polling'
+import type { PairedMobileDevice } from './paired-mobile-devices'
+import { toastPhoneNotRemoved, toastPhoneRemoved, useConfirmPhoneRemoval } from './phone-removal'
+import type { StepIndex } from './MobileHero'
 import {
   shouldShowPairedAfterDeviceRefresh,
   type MobilePageStage as FlowStage
@@ -12,7 +13,6 @@ import {
   replacePairedMobileDevices,
   usePairedMobileDevices
 } from './paired-mobile-devices'
-import { translate } from '@/i18n/i18n'
 
 export function useMobilePagePairedDevices({
   stepIdx,
@@ -21,7 +21,7 @@ export function useMobilePagePairedDevices({
   stepIdx: StepIndex
   setStepIdx: Dispatch<SetStateAction<StepIndex>>
 }): {
-  devices: readonly PairedDevice[]
+  devices: readonly PairedMobileDevice[]
   stage: FlowStage | null
   revokingDeviceIds: readonly string[]
   enterFlow: () => void
@@ -30,10 +30,10 @@ export function useMobilePagePairedDevices({
   revokeDevice: (deviceId: string) => Promise<void>
   showPairedDevices: (deviceCount: number) => void
 } {
-  // Why: stage starts unresolved so we don't flash the intro before we know
-  // whether any devices are already paired.
+  // Wait for paired-device status before choosing a stage to avoid flashing the intro for returning users.
   const [stage, setStage] = useState<FlowStage | null>(null)
   const [revokingDeviceIds, setRevokingDeviceIds] = useState<string[]>([])
+  const revokingDeviceIdsRef = useRef(new Set<string>())
   const [deviceCountAtPairStart, setDeviceCountAtPairStart] = useState<number | null>(null)
   const mountedRef = useMountedRef()
   const stageRef = useRef<FlowStage | null>(null)
@@ -62,8 +62,7 @@ export function useMobilePagePairedDevices({
 
   const showPairedDevices = useCallback(
     (deviceCount: number): void => {
-      // Why: paired-view polling uses this baseline; setting it with the
-      // transition avoids the render-plus-Effect gap where polling stops.
+      // Set the polling baseline with the transition so a render/effect gap cannot stop polling.
       setPairingDeviceBaseline(deviceCount)
       showStage('paired')
     },
@@ -75,33 +74,30 @@ export function useMobilePagePairedDevices({
       opts: {
         force?: boolean
       } = {}
-    ): Promise<readonly PairedDevice[]> => {
+    ): Promise<readonly PairedMobileDevice[]> => {
       try {
-        const nextDevices = await refreshDevices(opts)
-        if (mountedRef.current) {
-          if (
-            shouldShowPairedAfterDeviceRefresh({
-              stage: stageRef.current,
-              deviceCountAtPairStart: deviceCountAtPairStartRef.current,
-              nextDeviceCount: nextDevices.length
-            })
-          ) {
-            showPairedDevices(nextDevices.length)
-          }
-        }
-        return nextDevices
+        return await refreshDevices(opts)
       } catch (err) {
-        // Log so a transient IPC failure (which routes the user to 'intro') is
-        // observable; keep returning [] so callers' behavior is unchanged.
         console.error('mobile.listDevices failed', err)
         return []
       }
     },
-    [mountedRef, refreshDevices, showPairedDevices]
+    [refreshDevices]
   )
 
-  // Why: pick the initial stage based on whether any devices are already
-  // paired so returning users don't see the marketing intro every time.
+  // Any cache update (poll or main's devices-changed push) can complete a pairing started on this page.
+  useEffect(() => {
+    if (
+      shouldShowPairedAfterDeviceRefresh({
+        stage: stageRef.current,
+        deviceCountAtPairStart: deviceCountAtPairStartRef.current,
+        nextDeviceCount: devices.length
+      })
+    ) {
+      showPairedDevices(devices.length)
+    }
+  }, [devices.length, showPairedDevices])
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -120,35 +116,26 @@ export function useMobilePagePairedDevices({
     }
   }, [loadDevices, showPairedDevices, showStage])
 
+  const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
-      // Dedupe rapid double-clicks: if a revoke for this id is already in
-      // flight, bail before issuing a second IPC call.
-      let alreadyRevoking = false
-      setRevokingDeviceIds((prev) => {
-        if (prev.includes(deviceId)) {
-          alreadyRevoking = true
-          return prev
-        }
-        return [...prev, deviceId]
-      })
-      if (alreadyRevoking) {
+      // Ref, not a state updater: React may defer the updater past this check.
+      if (revokingDeviceIdsRef.current.has(deviceId)) {
         return
       }
+      if (!(await confirmRemoval(getPairedMobileDevicesSnapshot(), deviceId))) {
+        return
+      }
+      revokingDeviceIdsRef.current.add(deviceId)
+      setRevokingDeviceIds((prev) => [...prev, deviceId])
       try {
-        const { revoked } = await window.api.mobile.revokeDevice({ deviceId })
-        // Why: the backend can resolve revoked=false without removing anything;
-        // treat it as a failure BEFORE refreshing or routing, so a revoke that
-        // didn't happen can't flash a success toast or drop the user to intro.
+        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
+        // revoked=false is failure; do not refresh, announce success or route away.
         if (!revoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
         }
-        // Why: revoke already succeeded server-side, so a failed post-revoke
-        // reload must not flash "Failed to revoke". Optimistically drop the
-        // revoked device from the last-known list (not loadDevices' bogus [] from
-        // a failed reload), keeping success + intro-routing correct. Mirrors
-        // MobilePane's revoke fallback.
-        let remaining: readonly PairedDevice[]
+        // Once revoked, reload failure must still report success; remove from last-known devices rather than treating failed loading as an empty list.
+        let remaining: readonly PairedMobileDevice[]
         try {
           remaining = await refreshDevices({ force: true })
         } catch (err) {
@@ -157,33 +144,30 @@ export function useMobilePagePairedDevices({
           replacePairedMobileDevices(remaining)
         }
         if (mountedRef.current) {
-          toast.success(translate('auto.components.mobile.MobilePage.255372e6e8', 'Device revoked'))
+          toastPhoneRemoved(signOut)
         }
         if (remaining.length === 0 && mountedRef.current) {
           showStage('intro')
         }
       } catch {
         if (mountedRef.current) {
-          toast.error(
-            translate('auto.components.mobile.MobilePage.4e1eb5d55c', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       } finally {
+        revokingDeviceIdsRef.current.delete(deviceId)
         if (mountedRef.current) {
           setRevokingDeviceIds((prev) => prev.filter((id) => id !== deviceId))
         }
       }
     },
-    [mountedRef, refreshDevices, showStage]
+    [confirmRemoval, mountedRef, refreshDevices, showStage]
   )
 
   const polledLoadDevices = useCallback(async () => {
     await loadDevices()
   }, [loadDevices])
 
-  // Why: poll for new pairings on Step 2 (waiting for the first pair) and
-  // also on the paired view (so additional phones that finish pairing while
-  // the user is reading the list show up without a manual refresh).
+  // Watch for completed pairings both while waiting for a QR scan and on the paired-device summary.
   useMobilePairingDevicePolling({
     deviceCountAtQr:
       (stage === 'flow' && stepIdx === 1) || stage === 'paired' ? deviceCountAtPairStart : null,
@@ -207,8 +191,7 @@ export function useMobilePagePairedDevices({
     if (stepIdx === 1) {
       setStepIdx(0)
     } else if (devices.length > 0) {
-      // Why: "Pair another device" can start from the paired summary; Back on
-      // step 0 should return there rather than the intro while devices exist.
+      // Back from pairing another device returns to the existing paired summary.
       showPairedDevices(devices.length)
     } else {
       showStage('intro')

@@ -1,73 +1,131 @@
-import { execFileSync, type SpawnOptions } from 'node:child_process'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
-import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import {
   resolveGitFetchHeadCommand,
   runWithGitFetchHeadLock
-} from '../../../shared/git-fetch-head-lock'
-import {
-  isWslLinkedWorktreeGitRoutingCandidate,
-  prepareWslLinkedWorktreeGitRouting
-} from '../wsl-linked-worktree-git-routing'
-import { resolveCommand, type ResolvedCommand } from './wsl-command-resolution'
-import { annotateWslHostFailure } from './wsl-host-failure'
-import type { GitAdmissionTier, GitExecOptions } from './git-exec-options'
-import { execFileCapture, execFileCaptureToTermination } from './exec-file-capture'
+} from '../../../shared/git/fetch/git-fetch-head-lock'
+import { retryGitFetchRefRace } from '../../../shared/git/fetch/git-fetch-ref-race'
+import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
+import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
+import { annotateWslHostFailure, isTransientWslFailure } from './host-routing/wsl-host-failure'
+import type { GitExecOptions } from './git-exec-options'
+import { execFileCapture, execFileCaptureToTermination } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
   directWslGitExitCode,
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand
-} from './git-command-resolution'
-import { prepareWindowsHostGitEnvironment } from './windows-host-git-environment'
-import { buildNetworkSshPolicyEnv } from './git-ssh-policy-env'
-import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from './git-process-env'
-import { acquireGitAdmission } from './git-subprocess-admission'
-import { GitCommandTimeoutError, gitCommandTimeoutMs } from './git-command-timeout'
-import { classifyGitCommand } from '../../../shared/git-command-classification'
-import { createAbortError } from './abort-error'
+  resolveGitCommandAsync
+} from './host-routing/git-command-resolution'
+import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
+import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
+import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
+import {
+  GitCommandTimeoutError,
+  gitCommandTimeoutMs
+} from '../../../shared/git/commands/git-command-timeout'
+import {
+  classifyGitCommand,
+  findGitSubcommandIndex
+} from '../../../shared/git/commands/git-command-classification'
+import { createAbortError } from './process-capture/abort-error'
+import {
+  readCapturedGitString,
+  withCapturedErrorStdout
+} from './process-capture/captured-git-output'
+import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
+import { trackGitWorktreeMutation } from './git-worktree-mutation-state'
+import { trackGitRefMutation } from './git-ref-mutation-state'
+import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { gitRunsIn } from './host-routing/git-runs-in'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
-/**
- * Async git command execution. Drop-in replacement for
- * `execFileAsync('git', args, { cwd, encoding, ... })`.
- */
 async function gitExecFileAsyncUnlocked(
   args: string[],
-  options: GitExecOptions
+  options: GitExecOptions,
+  terminationState: { current: Promise<void> | null }
 ): Promise<{ stdout: string; stderr: string }> {
-  // Why: span the user-visible `git <subcommand>` form, not the resolved binary, so dashboards group by intent.
+  // Trace caller intent rather than the resolved binary so WSL and native commands group together.
   return withGitSpan(
-    { args, ...(options.cwd !== undefined ? { cwd: options.cwd } : {}) },
+    { args, cwd: options.cwd, admissionTier: options.admissionTier },
     async (span) => {
-      if (isWslLinkedWorktreeGitRoutingCandidate(options.cwd, options.wslDistro)) {
-        await prepareWslLinkedWorktreeGitRouting(options.cwd, options.wslDistro, {
-          signal: options.signal
-        })
+      if (options.onStderr && options.terminationBarrier) {
+        throw new Error('onStderr is not supported with terminationBarrier.')
+      }
+      if (options.allowTruncatedOutput && !options.terminationBarrier) {
+        throw new Error('allowTruncatedOutput requires terminationBarrier.')
+      }
+      const checkoutRoutingReady = pendingWslDriveCheckoutGitRouting(args, options)
+      if (checkoutRoutingReady) {
+        await checkoutRoutingReady
       }
       const readEnvironmentReady = pendingWslDirectGitReadEnvironment(args, options)
       if (readEnvironmentReady) {
         await readEnvironmentReady
       }
-      let resolved = resolveGitCommand(args, options, false, options.captureWslLoginShellOutput)
+      const commandClass = classifyGitCommand(args)
+      const readOnly = commandClass === 'read'
+      const disableOptionalLocks = options.optionalLocksDisabled ?? readOnly
+      // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
+      // WSL command resolution forwards GIT_OPTIONAL_LOCKS from options.env into the guest command.
+      let effectiveOptions =
+        disableOptionalLocks && (options.wslDistro || isWslUncPath(options.cwd))
+          ? { ...options, env: gitOptionalLocksDisabledEnv(options.env) }
+          : options
+      const hostPathBeforeEnvReady =
+        process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
+      let resolved = await resolveGitCommandAsync(args, effectiveOptions, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
-        options.env,
+        effectiveOptions.env,
         options.signal
       )
-      const env = environmentReady ? await environmentReady : options.env
-      const effectiveOptions = env === options.env ? options : { ...options, env }
-      resolved = resolveGitCommand(
-        args,
-        effectiveOptions,
-        false,
-        effectiveOptions.captureWslLoginShellOutput
-      )
-      const policy =
-        effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
-          ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
-          : { env: nonInteractiveGitEnv(effectiveOptions.env), mode: 'default' as const }
+      if (environmentReady) {
+        const env = await environmentReady
+        const envChanged = env !== effectiveOptions.env
+        const hostPathChanged =
+          process.platform === 'win32' &&
+          (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+        if (envChanged) {
+          effectiveOptions = { ...effectiveOptions, env }
+        }
+        if (envChanged || hostPathChanged) {
+          resolved = await resolveGitCommandAsync(args, effectiveOptions, false, true)
+        }
+      }
+      const isNetworkCommand =
+        effectiveOptions.useConfiguredSshCommandForNetwork || commandClass === 'network'
+      const policy: {
+        env?: NodeJS.ProcessEnv
+        gitEnvRecipe?: GitEnvRecipe
+        mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
+      } = isNetworkCommand
+        ? await buildNetworkSshPolicyEnv(effectiveOptions, args).then((networkPolicy) =>
+            disableOptionalLocks
+              ? { ...networkPolicy, env: gitOptionalLocksDisabledEnv(networkPolicy.env) }
+              : networkPolicy
+          )
+        : effectiveOptions.env === undefined
+          ? {
+              gitEnvRecipe: {
+                nonInteractive: true,
+                ...(disableOptionalLocks ? { optionalLocksDisabled: true } : {})
+              },
+              mode: 'default'
+            }
+          : {
+              env: disableOptionalLocks
+                ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(effectiveOptions.env))
+                : nonInteractiveGitEnv(effectiveOptions.env),
+              mode: 'default'
+            }
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -75,44 +133,79 @@ async function gitExecFileAsyncUnlocked(
             cwd: options.cwd,
             wslDistro: options.wslDistro,
             tier: options.admissionTier,
+            admissionClass: options.admissionClass,
             signal: options.admissionSignal ?? options.signal
           })
       span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
+      // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
+      span?.setAttribute('git.runs_in', gitRunsIn(resolved))
       const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
-      const terminationState: { current: Promise<void> | null } = { current: null }
+      // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
+      const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
+      // Set once a child's worker is lost: its permit is back in the pool, so nothing may replay on it.
+      let workerLost = false
       const capture = (
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
+        throwIfWslStopTripped()
+        options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {
           reportTerminated = resolve
         })
+        options.observeChildTermination?.(terminationState.current, !readOnly)
+        let reportTreeVerified: (() => void) | undefined
+        if (options.observeTreeTermination) {
+          const tree = Promise.withResolvers<void>()
+          reportTreeVerified = tree.resolve
+          options.observeTreeTermination(tree.promise)
+        }
         const captureOptions = {
           cwd: command.cwd,
+          ownedPosixGroup: process.platform !== 'win32' && !command.wsl,
           encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
           stdin: options.stdin,
-          env: policy.env,
+          ...(policy.env !== undefined ? { env: policy.env } : {}),
+          ...(policy.gitEnvRecipe ? { gitEnvRecipe: policy.gitEnvRecipe } : {}),
           signal: options.signal,
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
+          spawnOnWorkerThread: options.spawnOnWorkerThread,
+          ...(options.canStart && { canStart: options.canStart }),
+          ...(options.canDispatch && { canDispatch: options.canDispatch }),
           onChildTerminated: reportTerminated,
-          ...(timeoutMs === undefined
-            ? {}
-            : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })
+          onWorkerLost: () => {
+            workerLost = true
+            if (!holdsNoFence) {
+              grant.release()
+            }
+          },
+          workerLossEndsLifetime: holdsNoFence,
+          boundOutputAfterExit: holdsNoFence,
+          ...(options.onStderr && { onStderr: options.onStderr }),
+          ...(timeoutMs !== undefined &&
+            !options.noTimeout && {
+              createTimeoutError: () => new GitCommandTimeoutError(timeoutMs)
+            })
         }
         const captured = options.terminationBarrier
           ? execFileCaptureToTermination(
               command.binary,
               command.args,
-              captureOptions,
+              {
+                ...captureOptions,
+                timeout: options.noTimeout ? null : timeoutMs,
+                allowTruncatedOutput: options.allowTruncatedOutput,
+                onTreeTerminationVerified: reportTreeVerified
+              },
               command.termination
             )
           : execFileCapture(command.binary, command.args, captureOptions)
-        // Why: a dead WSL distro fails with an empty stderr, so the span would carry no cause at all.
+        // Add a cause when a dead WSL distro returns empty stderr.
         return captured.catch((error: unknown) => {
-          throw annotateWslHostFailure(error, command)
+          throw withCapturedErrorStdout(annotateWslHostFailure(error, command), command)
         })
       }
       const runCapturedCommand = async (): Promise<{ stdout: string; stderr: string }> => {
@@ -122,17 +215,17 @@ async function gitExecFileAsyncUnlocked(
         } catch (error) {
           if (
             directWslGitExitCode(error, resolved) !== null &&
+            // A WSL service failure says nothing about the direct git environment.
+            !isTransientWslFailure(error) &&
             !isQuietGitControlFlowExit(error) &&
             !options.signal?.aborted
           ) {
             await terminationState.current
             const wasMissing = invalidateMissingDirectWslGit(error, resolved)
-            const fallback = resolveGitCommand(
-              args,
-              effectiveOptions,
-              true,
-              effectiveOptions.captureWslLoginShellOutput
-            )
+            if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
+              throw createAbortError()
+            }
+            const fallback = await resolveGitCommandAsync(args, effectiveOptions, true, true)
             result = await capture(fallback)
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
@@ -155,182 +248,66 @@ async function gitExecFileAsyncUnlocked(
       }
       try {
         options.admissionSignal?.throwIfAborted()
-        if (options.canStart?.() === false) {
+        if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
           throw createAbortError()
         }
         return await runCapturedCommand()
-      } finally {
-        const termination = terminationState.current
-        if (termination) {
-          void termination.then(grant.release)
-        } else {
-          grant.release()
+      } catch (error) {
+        if (workerLost) {
+          throw error
         }
+        return await retryGitFetchRefRace(
+          args,
+          error,
+          runCapturedCommand,
+          () => terminationState.current,
+          options.signal,
+          // A replay after a lost worker would run on a permit already returned.
+          () => !workerLost && options.canStart?.() !== false
+        )
+      } finally {
+        releaseGitAdmissionAfter(terminationState.current, grant)
       }
     }
   )
 }
 
-export function gitExecFileAsync(
-  args: string[],
-  options: GitExecOptions
-): Promise<{ stdout: string; stderr: string }> {
-  const command = resolveGitFetchHeadCommand(args, options.cwd)
-  return command.needsLock
-    ? runWithGitFetchHeadLock(
-        command.cwd,
-        options.signal,
-        () => gitExecFileAsyncUnlocked(args, options),
-        command.gitDir
-      )
-    : gitExecFileAsyncUnlocked(args, options)
-}
-
-/**
- * Async git command execution that returns a Buffer.
- * Used for reading binary blobs (git show).
- */
-export async function gitExecFileAsyncBuffer(
-  args: string[],
-  options: {
-    cwd: string
-    maxBuffer?: number
-    timeout?: number
-    timeoutMsForTest?: number
-    env?: NodeJS.ProcessEnv
-    wslDistro?: string
-    preferWslDirectGit?: boolean
-    admissionTier?: GitAdmissionTier
-    signal?: AbortSignal
+export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
+  const options = routeLocalGitOptions(callerOptions)
+  try {
+    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro.
+    assertWslBridgePathOnline(options.cwd)
+  } catch (error) {
+    return Promise.reject(error)
   }
-): Promise<{ stdout: Buffer }> {
-  return withGitSpan({ args, cwd: options.cwd }, async (span) => {
-    if (isWslLinkedWorktreeGitRoutingCandidate(options.cwd, options.wslDistro)) {
-      await prepareWslLinkedWorktreeGitRouting(options.cwd, options.wslDistro, {
-        signal: options.signal
-      })
-    }
-    const readEnvironmentReady = pendingWslDirectGitReadEnvironment(args, options)
-    if (readEnvironmentReady) {
-      await readEnvironmentReady
-    }
-    // `git show` is a read, so this normally runs with no shell at all. The fence
-    // still matters for the login-shell fallback: these are raw blob bytes going
-    // straight to the diff/blob viewer, where a banner becomes file content.
-    let resolved = resolveGitCommand(args, options, false, true)
-    const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
-    if (environmentReady) {
-      await environmentReady
-    }
-    resolved = resolveGitCommand(args, options, false, true)
-    const grant = await acquireGitAdmission({
-      args,
-      cwd: options.cwd,
-      wslDistro: options.wslDistro,
-      tier: options.admissionTier,
-      signal: options.signal
-    })
-    span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
-    const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
-    let termination: Promise<void> | null = null
-    try {
-      let reportTerminated: () => void = () => {}
-      termination = new Promise<void>((resolve) => {
-        reportTerminated = resolve
-      })
-      const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
-        cwd: resolved.cwd,
-        encoding: 'buffer',
-        signal: options.signal,
-        maxBuffer: options.maxBuffer,
-        timeout: timeoutMs,
-        env: untranslatedGitOutputEnv(options.env),
-        admissionTier: options.admissionTier,
-        onChildTerminated: reportTerminated,
-        ...(timeoutMs === undefined
-          ? {}
-          : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })
-      })
-      if (!Buffer.isBuffer(stdout)) {
-        throw new Error('Git buffer capture returned text instead of bytes')
-      }
-      return { stdout: readCapturedGitBuffer(stdout, resolved) }
-    } finally {
-      if (termination) {
-        void termination.then(grant.release)
-      } else {
-        grant.release()
-      }
+  const releaseMutation = trackGitWorktreeMutation(args, options)
+  const releaseRefMutation = trackGitRefMutation(args, options.stdin)
+  const terminationState: { current: Promise<void> | null } = { current: null }
+  const command = resolveGitFetchHeadCommand(args, options.cwd)
+  // Missing folders start no child and must not record a git.exec span.
+  const result = runAdmittedWslGit(options, () =>
+    runUnlessGitCwdKnownMissing(options, () =>
+      command.needsLock
+        ? runWithGitFetchHeadLock(
+            command.cwd,
+            options.admissionSignal ?? options.signal,
+            () => gitExecFileAsyncUnlocked(args, options, terminationState),
+            command.gitDir,
+            process.platform === 'win32' ? () => terminationState.current : undefined
+          )
+        : gitExecFileAsyncUnlocked(args, options, terminationState)
+    )
+  )
+  return result.finally(() => {
+    // A timed-out caller can settle before its child exits.
+    if (terminationState.current) {
+      void terminationState.current.then(releaseMutation)
+      void terminationState.current.then(releaseRefMutation)
+    } else {
+      releaseMutation()
+      releaseRefMutation()
     }
   })
 }
 
-/**
- * Slice a fenced payload out of raw bytes.
- *
- * Why bytes: blob content may be binary, so decoding to a string to find the
- * fence would corrupt it. Returns the buffer untouched when the command was not
- * fenced or the fence is absent.
- */
-function readCapturedGitBuffer(stdout: Buffer, resolved: ResolvedCommand): Buffer {
-  const captured = resolved.captured
-  if (!captured) {
-    return stdout
-  }
-  const beginIndex = stdout.lastIndexOf(captured.beginMarker, undefined, 'utf8')
-  if (beginIndex === -1) {
-    return stdout
-  }
-  const payloadStart = beginIndex + Buffer.byteLength(captured.beginMarker, 'utf8')
-  const endIndex = stdout.indexOf(captured.endMarker, payloadStart, 'utf8')
-  return endIndex === -1 ? stdout.subarray(payloadStart) : stdout.subarray(payloadStart, endIndex)
-}
-
-function readCapturedGitString(stdout: string, resolved: ResolvedCommand): string {
-  const captured = resolved.captured
-  if (!captured) {
-    return stdout
-  }
-  const beginIndex = stdout.lastIndexOf(captured.beginMarker)
-  if (beginIndex === -1) {
-    return stdout
-  }
-  const payloadStart = beginIndex + captured.beginMarker.length
-  const endIndex = stdout.indexOf(captured.endMarker, payloadStart)
-  return endIndex === -1 ? stdout.slice(payloadStart) : stdout.slice(payloadStart, endIndex)
-}
-
-// Why: sync git blocks the main thread; a dead network drive can hang git for minutes without a timeout (issue #7225's 127s freeze).
-const GIT_EXEC_SYNC_TIMEOUT_MS = 15_000
-
-/**
- * Sync git command execution. Drop-in replacement for
- * `execFileSync('git', args, { cwd, encoding, ... })`.
- *
- * Returns trimmed stdout as a string.
- */
-export function gitExecFileSync(
-  args: string[],
-  options: {
-    cwd: string
-    encoding?: BufferEncoding
-    stdio?: SpawnOptions['stdio']
-    timeout?: number
-  }
-): string {
-  const resolved = resolveCommand('git', args, options.cwd)
-  const spawnStartedAt = performance.now()
-  try {
-    return execFileSync(resolved.binary, resolved.args, {
-      cwd: resolved.cwd,
-      encoding: options.encoding ?? 'utf-8',
-      env: untranslatedGitOutputEnv(),
-      stdio: options.stdio ?? ['pipe', 'pipe', 'pipe'],
-      timeout: options.timeout ?? GIT_EXEC_SYNC_TIMEOUT_MS,
-      windowsHide: true
-    }) as string
-  } finally {
-    // Sync exec blocks the main thread for its whole duration — the cost issue #7576 flags.
-    recordSubprocessSpawn(resolved.binary, resolved.args, performance.now() - spawnStartedAt)
-  }
-}
+export { gitExecFileAsyncBuffer } from './git-exec-file-buffer'

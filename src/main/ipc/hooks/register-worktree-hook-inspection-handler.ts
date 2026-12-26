@@ -1,43 +1,40 @@
-import { getStoredRepoSshConnectionId } from '../../repo-execution-host'
-import { ipcMain } from 'electron'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { inspectSetupScriptImportCandidates } from '../../../shared/setup-script-imports'
-import { joinWorktreeRelativePath } from '../../runtime/runtime-relative-paths'
-import { getSshFilesystemProvider } from '../../providers/ssh-filesystem-dispatch'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  getRepoDialableSshTargetId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { inspectSetupScriptImportCandidates } from '../../../shared/workspace-setup/setup-script-imports'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readFile, stat } from 'node:fs/promises'
-import { isENOENT } from '../filesystem-path-containment'
-import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 
-export function registerWorktreeHookInspectionHandler(context: WorktreeIpcContext): void {
+export function registerWorktreeHookInspectionHandler(
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'hooks:inspectSetupScriptImports',
     async (_event, args: { repoId: string; hostId?: ExecutionHostId }) => {
       const repo = resolveRepoForExecutionHost(store, args.repoId, args.hostId)
-      if (!repo || isFolderRepo(repo)) {
+      // SSH ownership must never fall through to local filesystem inspection.
+      if (!repo || isFolderRepo(repo) || getRepoDialableSshTargetId(repo)) {
+        return []
+      }
+      // A background sidebar inspection: opening `\\wsl.localhost` paths would boot a stopped distro.
+      if (await blockedWslDistroForPath(repo.path)) {
         return []
       }
 
       return inspectSetupScriptImportCandidates(
         async (relativePath) => {
-          const filePath = joinWorktreeRelativePath(repo.path, relativePath)
-          const connectionId = getStoredRepoSshConnectionId(repo)
-          if (connectionId) {
-            const fsProvider = getSshFilesystemProvider(connectionId)
-            if (!fsProvider) {
-              return null
-            }
-            try {
-              const result = await fsProvider.readFile(filePath)
-              return result.isBinary ? null : result.content
-            } catch {
-              return null
-            }
-          }
-
+          const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
           try {
             return await readFile(filePath, 'utf-8')
           } catch (error) {
@@ -49,21 +46,7 @@ export function registerWorktreeHookInspectionHandler(context: WorktreeIpcContex
         },
         {
           fileExists: async (relativePath) => {
-            const filePath = joinWorktreeRelativePath(repo.path, relativePath)
-            const connectionId = getStoredRepoSshConnectionId(repo)
-            if (connectionId) {
-              const fsProvider = getSshFilesystemProvider(connectionId)
-              if (!fsProvider) {
-                return false
-              }
-              try {
-                const fileStat = await fsProvider.stat(filePath)
-                return fileStat.type !== 'directory'
-              } catch {
-                return false
-              }
-            }
-
+            const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
             try {
               const fileStat = await stat(filePath)
               return !fileStat.isDirectory()

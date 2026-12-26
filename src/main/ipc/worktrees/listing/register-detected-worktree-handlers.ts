@@ -1,36 +1,48 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   DirectSshDetectedWorktreeRequest,
   ProviderRequestId
-} from '../../../../shared/detected-worktree-provider-contract'
+} from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import {
   parseExecutionHostId,
-  getRepoExecutionHostId,
-  getSshTargetIdForExecutionHost
-} from '../../../../shared/execution-host'
+  getRepoDialableSshTargetId
+} from '../../../../shared/execution-host/execution-host'
 import {
   registerSshProviderRequestAbort,
   getSshProviderAuthority,
   isCurrentSshProviderAuthority
-} from '../../../ssh/ssh-provider-authority'
-import { getSshGitProvider } from '../../../providers/ssh-git-dispatch'
+} from '../../../ssh/connection/authority/ssh-provider-authority'
 import type { DetectedWorktreeRequestArgs } from '../ipc-context-schemas'
 import {
   hasValidDirectSshAuthority,
   listDetectedWorktreesForCapturedRepo
 } from './detected-provider-listing'
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
-import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  isCapturedRepoCurrent
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
+import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
+import { notifyWatchedWorktreeCatalogChanged } from '../../../workspaces/catalog/watched-worktree-catalog-notification'
+import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
+import { scanWorktreesStartingWslDistro } from './wsl-distro-starting-scan'
 
 export const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
 
-export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): void {
+export function registerDetectedWorktreeHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store, detectedWorktreeCancellations } = context
+  setWslStoppedWorktreeRescanNotifier((repoId) =>
+    notifyWatchedWorktreeCatalogChanged(context.mainWindow, repoId)
+  )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:listDetected',
     async (
       event,
@@ -105,22 +117,20 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
           worktrees: []
         }
       }
-      const connectionId = getSshTargetIdForExecutionHost(getRepoExecutionHostId(repo))
-      const provider = connectionId ? getSshGitProvider(connectionId) : undefined
+      const connectionId = getRepoDialableSshTargetId(repo)
       const authority = connectionId ? { ...getSshProviderAuthority(connectionId) } : undefined
       const result = await listDetectedWorktreesForCapturedRepo(
         store,
         repo,
         () =>
           isCapturedRepoCurrent(store, repo) &&
-          (!connectionId ||
-            (getSshGitProvider(connectionId) === provider &&
-              authority !== undefined &&
-              isCurrentSshProviderAuthority(authority))),
-        provider
+          (!connectionId || (authority !== undefined && isCurrentSshProviderAuthority(authority)))
       )
+
+      dropWorkspacesTheListingInvalidates(store, result)
+
       return result && !('providerAbortStatus' in result)
-        ? result
+        ? withAbsenceReasons(store, repo, result)
         : {
             repoId: repo.id,
             authoritative: false,
@@ -130,7 +140,16 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
+    'worktrees:scanStartingWslDistro',
+    async (_event, args: { repoId: string }): Promise<void> => {
+      if (typeof args?.repoId === 'string') {
+        await scanWorktreesStartingWslDistro(store, args.repoId)
+      }
+    }
+  )
+
+  ipc.handle(
     'worktrees:cancelListDetected',
     (event, args: { providerRequestId: ProviderRequestId }): void => {
       detectedWorktreeCancellations.cancel(event, args.providerRequestId)

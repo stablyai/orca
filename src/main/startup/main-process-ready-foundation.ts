@@ -1,56 +1,62 @@
 import { app, session } from 'electron'
-import { electronApp, is } from '@electron-toolkit/utils'
-import { applyBackgroundActivationPolicy } from '../window/foreground-activation-policy'
+import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
+import * as activation from '../window/activation/foreground-activation-policy'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
+import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import { browserCertificateTrustController } from '../browser/browser-manager'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import { getCanonicalUserDataPath } from '../persistence'
-import { createProfileStateStoreForStartup } from '../persistence/profile-state/profile-state-startup-authority'
-import { initializeBrowserClientHostId } from '../browser/browser-client-host-id'
+import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../shared/errors/error-message'
+import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
+import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
+import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
-import { initSshHostKeyStoreFile } from '../ssh/ssh-host-key-store'
-import { initOrcadHeldFenceTokenFile } from '../ssh/orcad-held-fence-tokens'
-import { neutralizeLegacyTerminalShimDir } from '../pty/legacy-terminal-shim-dir'
-import { createWindowsShellPathHydration } from './windows-shell-path-hydration'
-import {
-  configureWindowsHostGitEnvironmentReadiness,
-  setDefaultWslDistroOverride
-} from '../git/runner'
-import { wslHookRelayManager } from '../agent-hooks/wsl-hook-relay-manager'
-import { applyAppIcon } from '../app-icon'
-import {
-  shouldSuppressDevEducation,
-  suppressDevEducationForStore
-} from './dev-education-suppression'
-import {
-  applyBrowserSessionProxies,
-  setBrowserNetworkProxySettingsResolver
-} from '../browser/browser-session-proxy'
-import { installDocPreviewProtocolHandler } from '../browser/doc-preview-protocol'
-import { installMediaPreviewProtocolHandler } from '../media/media-preview-protocol'
-import { registerDocPreviewGrantHandlers } from '../ipc/doc-preview-grant-ipc'
-import { initializeBrowserSessionsForApp } from '../browser/browser-session-startup'
-import { browserSessionRegistry } from '../browser/browser-session-registry'
-import { logStartupMilestone } from './startup-diagnostics'
-import { writeHttp1CompatibilityMarker } from './http1-compatibility-marker'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
+import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
+import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
+import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
+import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runner/host-routing/windows-host-git-environment'
+import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/wsl-command-resolution'
+import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import { applyAppIcon } from '../window/desktop-integration/app-icon'
+import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
+import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
+import { startDesktopBrowserHub } from './browser-hub-startup'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
+import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
-import { syncMacMenuBarIcon } from './main-window-actions'
-import { updateGpuAccelerationAboutPanel } from './gpu-lifecycle'
-import { reconcileManagedWslCliRegistrations } from '../cli/wsl-cli-registration-reconciliation'
-import { createWslCliReconciliationStartupBarrier } from './wsl-cli-reconciliation-startup-barrier'
-import { agentHookServer } from '../agent-hooks/server'
-import { isAgentStatusHooksEnabled } from '../agent-hooks/managed-agent-hook-controls'
-import { reportProfileStateWriteFailure } from './profile-state-write-failure'
-import { reportProfileStateSaveDelay } from './profile-state-save-delay'
+import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import { followNativeSettingChanges } from './native-setting-subscriptions'
+import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
+import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { updateHookTransport } from '../agent-hooks/installation/agent-hook-host-settings'
+import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
+import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
+import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
+import { startWslMoveStartupIfNeeded } from './wsl-move-startup-probe'
+import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
-  // Why: a headless automated run must not claim a macOS Dock tile or the menu bar.
-  applyBackgroundActivationPolicy({ warn: console.warn })
+  configureMacMenuDeadKeyGuard()
+  // Background automation and a windowless serve must not claim the macOS Dock/menu bar.
+  activation.applyBackgroundActivationPolicy({
+    serveWithoutDesktopWindow: state.isServeMode,
+    warn: console.warn
+  })
   installElectronProxyRequestGuard(session.defaultSession)
   app.on('login', (event, webContents, details, authInfo, callback) => {
     handleElectronProxyLogin(
@@ -61,15 +67,22 @@ export async function initializeReadyFoundation(): Promise<void> {
       callback,
       session.defaultSession
     )
+    getLoadedBrowserHub()?.handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
   })
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
-  installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
-  // Why: install certificate decisions before any webview or headless window issues its first TLS request.
+  const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
+  // Install certificate decisions before any webview/headless window can issue TLS.
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) => {
-      browserCertificateTrustController.handleCertificateError({
+      const hub = getLoadedBrowserHub()
+      // No browser guest exists before the hub loads; reject like its unmanaged-guest path.
+      if (!hub) {
+        callback(false)
+        return
+      }
+      hub.browserCertificateTrustController.handleCertificateError({
         event,
         webContents,
         url,
@@ -84,51 +97,88 @@ export async function initializeReadyFoundation(): Promise<void> {
   if (!identity) {
     throw new Error('Development identity is unavailable')
   }
-  electronApp.setAppUserModelId(identity.appUserModelId)
-  // Why: names the app menu/About panel. Dev already applied this pre-ready (see the
-  // safeStorage note above); this call stays unconditional so packaged builds keep their
-  // existing post-ready rename, which lands after the Keychain name is already resolved.
+  if (process.platform === 'win32') {
+    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
+  }
+  scheduleWindowsToastActivatorRegistration()
+  // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
   app.setName(identity.appName)
+  // Older builds put an unread count on the dock icon; clear any that is still showing.
+  if (process.platform === 'darwin') {
+    app.dock?.setBadge('')
+  }
   updateGpuAccelerationAboutPanel()
-  // Why: managed WSL launchers live outside the Windows app bundle, so keep their launcher/bridge contract synced across app updates.
-  state.managedWslCliReconciliationStatus = 'pending'
-  state.managedWslCliReconciliationReady = reconcileManagedWslCliRegistrations({
-    isPackaged: app.isPackaged,
-    userDataPath: canonicalUserDataPath,
-    appVersion: app.getVersion()
-  })
-    .then((results) => {
-      for (const result of results) {
-        if (result.outcome === 'failed') {
+  if (state.isServeMode) {
+    // Profile loading can decrypt and hang; fence unreachable keychains first.
+    const { withholdUnreachableKeychainForServe } = await import('../host/serve-keychain-guard')
+    await withholdUnreachableKeychainForServe({
+      usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
+    })
+  }
+  // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
+  if (process.platform === 'win32' && app.isPackaged) {
+    state.managedWslCliReconciliationStatus = 'pending'
+    state.managedWslCliReconciliationReady =
+      import('../cli/wsl/wsl-cli-registration-reconciliation')
+        .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
+          const results = await reconcileManagedWslCliRegistrations({
+            isPackaged: app.isPackaged,
+            userDataPath: canonicalUserDataPath,
+            appVersion: app.getVersion()
+          })
+          logWslCliReconciliationResults(results)
+          state.managedWslCliReconciliationStatus = 'settled'
+        })
+        .catch((error) => {
+          state.managedWslCliReconciliationStatus = 'failed'
           console.warn(
-            `[wsl-cli] ${result.distro} managed registration reconciliation failed: ${result.error}`
+            '[wsl-cli] Managed registration reconciliation discovery failed:',
+            errorMessage(error)
           )
-        } else if (result.outcome === 'repaired') {
-          console.log(`[wsl-cli] Repaired managed registration in ${result.distro}.`)
-        }
-      }
-      state.managedWslCliReconciliationStatus = 'settled'
-    })
-    .catch((error) => {
-      state.managedWslCliReconciliationStatus = 'failed'
-      console.warn(
-        '[wsl-cli] Managed registration reconciliation discovery failed:',
-        error instanceof Error ? error.message : String(error)
-      )
-    })
-  state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
-    state.managedWslCliReconciliationReady
-  )
+        })
+    const { createWslCliReconciliationStartupBarrier } =
+      await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
+    state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
+      state.managedWslCliReconciliationReady
+    )
+  } else {
+    state.managedWslCliReconciliationStatus = 'settled'
+    state.managedWslCliReconciliationReady = Promise.resolve()
+    state.managedWslCliStartupBarrierReady = Promise.resolve()
+  }
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  // Why this early: the first window stamps the hosting id into its renderer's argv, so the durable
-  // read has to have happened by then or the renderer and the browser-host lease disagree.
+  await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
+  // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
+  // Recover journaled conversions before the profile opens, on every platform.
+  const userDataPath = getAppEnvironment().getPath('userData')
+  if (wslHostsGateOpen() && mayHaveWslDriveUncConversions(userDataPath, profile.profile.id)) {
+    const { runPendingWslDriveUncConversions } =
+      await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
+    await runPendingWslDriveUncConversions({
+      userDataPath,
+      profileUserDataPath: getProfileUserDataPath(),
+      profileId: profile.profile.id
+    })
+  }
+  // Why before the store loads: its pane normalization tells a moved project's retained rows from
+  // a rival host's, and no handler or runtime may give a moving project a new terminal.
+  // Saved drive answers first: the fence and the move prune read them and never a drive.
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, {
+    serveMode: state.isServeMode,
+    phoneHoldsMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath)
+  })
+  await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
+    userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,
     profileId: profile.profile.id,
     runtime: 'desktop',
+    onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
+    initializeHomeWorkspace: !state.isServeMode,
     storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
     onPersistenceFailure: reportProfileStateWriteFailure,
     onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
@@ -141,16 +191,28 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   const store = profileState.store
   state.store = store
-  // Why: create pending readiness before the guard can observe the default session.
-  // Why parked on state instead of awaited here: Dock/Launchpad launches don't inherit shell
-  // proxy env vars, so the persisted proxy must land before any app-owned network fetcher runs —
-  // but the guard below already holds every default-session request until this settles, so
-  // awaiting it inline only delayed window creation. Runtime launch awaits it before the first
-  // fetcher (the desktop relay / headless serve).
-  state.initialProxyApplicationReady = applyElectronProxySettings(store.getSettings()).then(
+  const nativeSettings = createStoreNativeSettingsProjection(store)
+  state.nativeSettings = nativeSettings
+  // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
+  await classifyProjectDrives(store)
+  hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
+  // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
+  if (store.getSshTargets().length > 0) {
+    void import('../ssh/authentication/ssh2-module-load').then(({ preloadSsh2 }) => preloadSsh2())
+  }
+  setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
+  // Main-process-ready waits on interrupted moves being reset or finished, bounded.
+  // Skip importing the move startup graph when no cutover journal, spool, or retained mark exists.
+  state.wslMoveStartupRewriteReady = wslHostsServing()
+    ? startWslMoveStartupIfNeeded(userDataPath, store)
+    : Promise.resolve()
+  // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
+  state.initialProxyApplicationReady = applyElectronProxySettings(
+    nativeSettings.getSettings()
+  ).then(
     (result) => {
       if (result.source === 'invalid-settings') {
-        // Why (STA-3442): a silent DIRECT fallback made a dead configured proxy undiagnosable.
+        // STA-3442: log invalid configured proxies so DIRECT fallback is diagnosable.
         console.warn('[proxy] persisted proxy settings are invalid; using direct networking')
       }
     },
@@ -159,125 +221,104 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   )
   installElectronProxyRequestGuard(session.defaultSession)
-  // Why armed here and not at install time: the report remembers what it last said, and
-  // that state lives beside the profile data file, which does not exist until now.
-  // Why scheduled and not called: the report probes the OS keyring, which blocks on Linux
-  // and must not gate the first window (STA-5765).
+  void state.initialProxyApplicationReady.then(async () => {
+    if (app.isPackaged) {
+      const { scheduleBunAotPolicyLiveUpdates } =
+        await import('../bun-runtime/bun-aot-runtime-early-safety')
+      scheduleBunAotPolicyLiveUpdates({
+        store,
+        appVersion: app.getVersion(),
+        isPackaged: true,
+        onWillQuit: (cleanup) => app.once('will-quit', cleanup)
+      })
+    }
+    if (!state.isServeMode && process.platform === 'win32') {
+      const { startWslHostsPolicyLiveUpdates } =
+        await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
+      startWslHostsPolicyLiveUpdates()
+    }
+  })
+  // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
   scheduleSecretProtectionGapReport({
     dataFile: profile.dataFile,
     force: process.env.ORCA_ALWAYS_REPORT_SECRET_PROTECTION === '1',
     deferUntilFirstWindow: !state.isServeMode,
-    skipInDevelopment: is.dev
+    skipInDevelopment: !app.isPackaged
   })
-  // Why here: the host key store is a sidecar of the same profile, and every SSH connect consults
-  // it. Left unbound it reports nothing trusted, which is safe but silently discards our own
-  // accept records on every launch.
+  // Bind the profile host-key sidecar before connects or accepted trust records silently vanish each launch.
   initSshHostKeyStoreFile(profile.dataFile)
   initOrcadHeldFenceTokenFile(profile.dataFile)
-  // Why: must precede PTY handler registration and run in headless serve too, which returns before openMainWindow.
+  // Neutralize legacy shims before PTY handlers, including headless serve which never opens a main window.
   neutralizeLegacyTerminalShimDir(app.getPath('userData'))
-  const windowsShellPathHydration = createWindowsShellPathHydration()
-  state.windowsShellPathHydration = windowsShellPathHydration
-  configureWindowsHostGitEnvironmentReadiness(
-    process.platform === 'win32' ? windowsShellPathHydration.whenReady : null
-  )
-  if (process.platform === 'win32') {
-    const settings = store.getSettings()
+  const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {
+    const hydration = state.windowsShellPathHydration
+    if (!hydration) {
+      return
+    }
+    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
     if (app.isPackaged) {
-      void windowsShellPathHydration.hydrate(
-        settings.terminalWindowsShell,
-        settings.terminalWindowsPowerShellImplementation
-      )
+      void hydration.hydrate(shell, ps)
     } else {
-      windowsShellPathHydration.configure(
-        settings.terminalWindowsShell,
-        settings.terminalWindowsPowerShellImplementation
-      )
+      hydration.configure(shell, ps)
     }
   }
-  wslHookRelayManager.setManagedHookSettingsResolver(() => state.store?.getSettings() ?? null)
+  if (process.platform === 'win32') {
+    const { createWindowsShellPathHydration } =
+      await import('../shell-environment/windows-shell-path-hydration')
+    const windowsShellPathHydration = createWindowsShellPathHydration()
+    state.windowsShellPathHydration = windowsShellPathHydration
+    configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)
+    applyWindowsShellPath(store.getSettings())
+  } else {
+    state.windowsShellPathHydration = null
+    configureWindowsHostGitEnvironmentReadiness(null)
+  }
+  LazyWslHookRelay.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   logStartupMilestone('store-loaded')
-  // Why: pre-`ready` startup reads this flag from a marker so it never has to parse orca-data.json.
+  // Refresh the tiny pre-ready marker so next launch avoids reparsing settings.
   writeHttp1CompatibilityMarker(
     canonicalUserDataPath,
-    store.getSettings().electronHttp1CompatibilityMode === true,
+    nativeSettings.getSettings().electronHttp1CompatibilityMode === true,
     profile.profile.id
   )
-  // Why: apply initial fallback WSL distro from store settings for global git/CLI calls.
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
+  followNativeSettingChanges(nativeSettings, {
+    canonicalUserDataPath,
+    profileId: profile.profile.id,
+    hangWatchdog
+  })
   store.onSettingsChanged((updates, settings) => {
-    if ('electronHttp1CompatibilityMode' in updates) {
-      writeHttp1CompatibilityMarker(
-        canonicalUserDataPath,
-        settings.electronHttp1CompatibilityMode === true,
-        profile.profile.id
-      )
-    }
     if ('terminalWindowsWslDistro' in updates) {
-      // Why: synchronize fallback WSL distro updates to runner.
       setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)
     }
     if (
       ('terminalWindowsShell' in updates || 'terminalWindowsPowerShellImplementation' in updates) &&
       process.platform === 'win32'
     ) {
-      if (app.isPackaged) {
-        void windowsShellPathHydration.hydrate(
-          settings.terminalWindowsShell,
-          settings.terminalWindowsPowerShellImplementation
-        )
-      } else {
-        windowsShellPathHydration.configure(
-          settings.terminalWindowsShell,
-          settings.terminalWindowsPowerShellImplementation
-        )
-      }
+      applyWindowsShellPath(settings)
     }
-    if ('showMenuBarIcon' in updates) {
-      // Why: Store is the mutation authority for all settings writes, so every macOS toggle updates the native item live.
-      syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
-    }
-    if ('agentStatusHooksEnabled' in updates) {
-      agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
-      // Why both directions: the ensure gate only blocks NEW relays, so off must stop the running
-      // guest process and timers, and on must restart them — otherwise open WSL panes report no
-      // status until their next spawn.
-      if (isAgentStatusHooksEnabled(settings)) {
-        wslHookRelayManager.resumeStoppedRelays()
-      } else {
-        wslHookRelayManager.disposeAll({ permanent: false })
-      }
-    }
+    updateHookTransport(agentHookServer, LazyWslHookRelay, updates, settings)
   })
-  applyAppIcon(store.getSettings().appIcon)
-  if (shouldSuppressDevEducation({ isDev: is.dev })) {
-    suppressDevEducationForStore(store)
-  }
-  // Why: the partition installer reads the proxy through this resolver, so register it before sessions materialize.
-  setBrowserNetworkProxySettingsResolver(() => state.store!.getSettings())
-  // Why: the preview session is protocol-scoped, so the handler must exist before any preview webview attaches.
-  installMediaPreviewProtocolHandler()
-  installDocPreviewProtocolHandler()
-  registerDocPreviewGrantHandlers()
-  // Why: browser sessions serve desktop webviews and runtime profile commands, so init at app startup rather than via a renderer IPC path.
-  initializeBrowserSessionsForApp({
+  applyAppIcon(nativeSettings.getSettings().appIcon)
+  await prepareFirstRunEducationState(store, {
+    isDev: !app.isPackaged,
+    isServeMode: state.isServeMode
+  })
+  // Install the proxy resolver before partitions materialize.
+  setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
+  installPreviewProtocolHandlers()
+  registerLazyDocPreviewGrantHandlers()
+  // Session setup needs the extension support decision before loading profiles.
+  await initializeBrowserExtensionSupportIfEnabled({
+    enabled:
+      nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+      !isTeamBrowserExtensionsBlocked(),
+    savedBrowserTabs: store
+  })
+  await startDesktopBrowserHub({
     orcaProfileId: profile.profile.id,
     profileDirectory: profile.profileDirectory,
-    // Why: local direct-SSH partitions are scoped to targets, and the orphan
-    // sweep must see the live target list or it would clear their cookie jars.
-    listLocalSshTargetIds: () => {
-      const currentStore = state.store
-      if (!currentStore) {
-        // Why: an empty list would read as "every SSH jar is an orphan"; throwing skips the sweep.
-        throw new Error('ssh target store unavailable at partition sweep')
-      }
-      return currentStore.getSshTargets().map((target) => target.id)
-    }
+    nativeSettings,
+    store
   })
-  try {
-    // Why: awaited here so the first guest navigation cannot race the installer's fire-and-forget write.
-    await applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), store.getSettings())
-  } catch {
-    console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
-  }
 }

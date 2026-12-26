@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS,
   TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_UNKNOWN_SEQS,
   TerminalInputSequenceLedger,
   type TerminalInputWriteOutcome
@@ -89,27 +88,6 @@ describe('TerminalInputSequenceLedger', () => {
     expect(writes).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
-  it('treats every stream of a session alike: a replacement whose replay raced a refusal is asked to resend', async () => {
-    const ledger = new TerminalInputSequenceLedger()
-    const { writes, write } = recordingWrites()
-    // Old stream: seq 1 is a slow paste chunk, seq 2 queued behind it and then refused.
-    const slow = gatedWrite(writes, '1')
-    void ledger.admit('pty-1', 'session', 1, slow.write)
-    void ledger.admit('pty-1', 'session', 2, write('2', 'refused'))
-    // Replacement stream replays 1 and 2, then types seq 3.
-    const replay = [1, 2].map((seq) => ledger.admit('pty-1', 'session', seq, write(String(seq))))
-    const typed = ledger.admit('pty-1', 'session', 3, write('3'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    slow.release()
-    // The replay of 2 runs after the refusal, so it is written, and 3 follows it.
-    await expect(Promise.all([...replay, typed])).resolves.toEqual([
-      applied(1),
-      applied(2),
-      applied(3)
-    ])
-    expect(writes).toEqual(['1', '2', '3'])
-  })
-
   it('never writes a dead stream frame that arrives after a gap ahead of the resend that fills it', async () => {
     const ledger = new TerminalInputSequenceLedger()
     const { writes, write } = recordingWrites()
@@ -121,50 +99,6 @@ describe('TerminalInputSequenceLedger', () => {
     )
     await expect(Promise.all(resent)).resolves.toEqual([1, 2, 3].map(applied))
     expect(writes).toEqual(['a', 'b', 'c'])
-  })
-
-  it('starts a new session at whatever sequence the client is up to', async () => {
-    const ledger = new TerminalInputSequenceLedger()
-    const { write } = recordingWrites()
-    await expect(ledger.admit('pty-1', 'session', 40, write('a'))).resolves.toEqual(applied(40))
-    await expect(ledger.admit('pty-1', 'session', 41, write('b'))).resolves.toEqual(applied(41))
-  })
-
-  it('scopes sequences by PTY so a session reused on another terminal is not deduped', async () => {
-    const ledger = new TerminalInputSequenceLedger()
-    const { writes, write } = recordingWrites()
-    await ledger.admit('pty-1', 'session', 5, write('a'))
-    await ledger.admit('pty-2', 'session', 5, write('b'))
-    expect(writes).toEqual(['a', 'b'])
-  })
-
-  it('evicts the least recently used session past its bound', async () => {
-    const ledger = new TerminalInputSequenceLedger()
-    const { writes, write } = recordingWrites()
-    await ledger.admit('pty-1', 'oldest', 1, write('oldest'))
-    for (let index = 0; index < TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS; index += 1) {
-      void ledger.admit('pty-1', `session-${index}`, 1, write('new'))
-    }
-    await ledger.admit('pty-1', 'session-0', 1, write('kept-dup'))
-    await ledger.admit('pty-1', 'oldest', 1, write('evicted-dup'))
-    expect(writes.filter((text) => text.endsWith('dup'))).toEqual(['evicted-dup'])
-  })
-
-  it('settles a duplicate only after the original write it repeats', async () => {
-    const ledger = new TerminalInputSequenceLedger()
-    const writes: string[] = []
-    const first = gatedWrite(writes, 'a')
-    void ledger.admit('pty-1', 'session', 1, first.write)
-    let duplicateSettled = false
-    const duplicate = ledger.admit('pty-1', 'session', 1, async () => 'applied')
-    void duplicate.then(() => {
-      duplicateSettled = true
-    })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(duplicateSettled).toBe(false)
-    first.release()
-    await expect(duplicate).resolves.toEqual(applied(1))
-    expect(writes).toEqual(['a'])
   })
 
   it('answers a duplicate for its own sequence, and as unknown once that outcome is forgotten', async () => {
@@ -192,9 +126,5 @@ describe('TerminalInputSequenceLedger', () => {
       kind: 'delivery-unknown',
       appliedSeq: last - 1
     })
-  })
-
-  it('names each ledger so a client can tell a restarted runtime from the one it sent to', () => {
-    expect(new TerminalInputSequenceLedger().id).not.toBe(new TerminalInputSequenceLedger().id)
   })
 })

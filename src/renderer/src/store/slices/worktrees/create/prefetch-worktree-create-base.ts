@@ -1,15 +1,18 @@
-import type { WorktreeSlice } from '../../worktree-helpers'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { callRuntimeRpc, getActiveRuntimeTarget } from '../../../../runtime/runtime-rpc-client'
-import { settingsForRepoOwner } from '../listing/worktree-owner-settings'
+import type { WorktreeSlice } from '../worktree-slice-contract'
+import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createPrefetchWorktreeCreateBase(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['prefetchWorktreeCreateBase'] {
   return async (repoId, baseBranch) => {
     try {
-      const target = getActiveRuntimeTarget(settingsForRepoOwner(get(), repoId))
+      const target = runtimeTargetForRepoOwner(get(), repoId)
+      if (!target) {
+        return
+      }
       if (target.kind === 'local') {
         await window.api.worktrees.prefetchCreateBase({
           repoId,

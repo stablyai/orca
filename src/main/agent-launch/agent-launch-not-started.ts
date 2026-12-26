@@ -1,20 +1,10 @@
 /**
- * A launch whose terminal failed before its spawn was requested: nothing was created, so the
- * launch can settle as failed with its real cause instead of an unknown outcome.
- *
- * The original error is remembered rather than wrapped, so the caller still receives the host's own
- * code and message. After the request leaves this process a failure proves nothing — an SSH or
- * daemon spawn whose reply was lost may still have started — so only this earlier point counts.
- *
- * The verdict belongs to the launch, not to the error object: a failed pane spawn rejects the same
- * error into the spawner (after its request left) and into a concurrent create waiting on that pane
- * (before its own request left), so a mark on the error itself would clear both.
+ * Only pre-dispatch failure proves no spawn occurred; rethrow the original error.
+ * Track per launch because concurrent creates may reject with the same error object.
  */
 export type TerminalSpawnDispatch = {
   onPtySpawnDispatched: () => void
-  /** Rethrows the create's failure, remembering it when the spawn request had not yet left. */
   rethrow: (error: unknown) => never
-  /** True only for the error this launch's create threw before its spawn request left. */
   failedBeforeDispatch: (error: unknown) => boolean
 }
 
@@ -33,5 +23,29 @@ export function trackTerminalSpawnDispatch(): TerminalSpawnDispatch {
     },
     failedBeforeDispatch: (error) =>
       !dispatched && notStarted !== undefined && notStarted.error === error
+  }
+}
+
+/** Per launch: a worktree create that failed with no checkout or branch left, so no agent ran either. */
+export type WorktreeCreateRefusal = {
+  onEffectLeft: () => void
+  rethrow: (error: unknown) => never
+  refused: (error: unknown) => boolean
+}
+
+export function trackWorktreeCreateRefusal(): WorktreeCreateRefusal {
+  let effectLeft = false
+  let refusal: { error: unknown } | undefined
+  return {
+    onEffectLeft: () => {
+      effectLeft = true
+    },
+    rethrow: (error) => {
+      if (!effectLeft) {
+        refusal = { error }
+      }
+      throw error
+    },
+    refused: (error) => refusal !== undefined && refusal.error === error
   }
 }

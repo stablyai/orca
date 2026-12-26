@@ -1,116 +1,267 @@
-import { randomUUID } from 'node:crypto'
-import { extname } from 'node:path'
-import { protocol, type WebContents } from 'electron'
-import type { Store } from '../persistence'
-import type { LocalFileAccess } from '../../shared/local-file-access'
-import { MEDIA_FILE_MIME_TYPES, MEDIA_PREVIEW_SCHEME } from '../../shared/media-file-extensions'
-import { resolveLocalFileRequestPath } from '../ipc/local-file-access-resolution'
-import { openLocalRegularFile } from '../ipc/filesystem/local-regular-file-read'
-import { requireSshFilesystemProvider } from '../providers/ssh-filesystem-dispatch'
-import { readSshFileExplorerChunk } from '../runtime/ssh-file-explorer-chunk-read'
-import { abortWhenRendererGone } from '../ipc/renderer-lifetime-abort'
+import type { Store } from '../persistence/loading-store/store'
+import {
+  filePreviewForPath,
+  isDocumentPreview,
+  streamsPreviewByRange,
+  type FilePreview
+} from '../../shared/file-preview/file-preview-kind'
+import {
+  assertLocalPreviewRasterHeader,
+  assertPreviewableRasterHeader,
+  assertRemotePreviewRasterHeader,
+  incrementalPrefixReader
+} from './preview-raster-header-check'
+import {
+  DOCUMENT_SIGNATURE_PROBE_BYTES,
+  prefixFitsDocumentPreview
+} from './preview-document-signature'
+import { openLocalPreviewGrantFile } from './local-preview-grant-file'
+import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import { remoteFilePath } from '../../shared/file-access/remote-file-locator'
+import { resolveLocalFileRequestPath } from '../filesystem/access/local-file-access-resolution'
+import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
+import {
+  abortWhenRendererGone,
+  RENDERER_GONE_MESSAGE
+} from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { createMediaRangeResponse } from './media-range-response'
+import {
+  REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
+  RemotePreviewPairingChangedError,
+  assertRemoteChunkReadsSupported,
+  readRemotePreviewChunk,
+  readRemotePreviewRange,
+  statRemotePreviewFile,
+  type RemotePreviewFileSnapshot
+} from './remote-file-preview-reader'
+import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import {
+  clearMintedPreviewRevision,
+  grants,
+  mintPreviewUrl,
+  remotePreviewReader,
+  remotePreviewVersion,
+  revokeGrant,
+  type LocalPreviewTarget,
+  type PreviewGrant,
+  type PreviewSender,
+  type PreviewUrl
+} from './preview-grant-registry'
 
-type MediaTarget = { filePath: string; connectionId?: string; access?: LocalFileAccess }
-type MediaGrant = { target: MediaTarget; store: Store; mimeType: string }
-const grants = new Map<string, MediaGrant>()
-const senders = new Map<number, Map<string, string>>()
-
-export const MEDIA_PREVIEW_CUSTOM_SCHEME: Electron.CustomScheme = {
-  scheme: MEDIA_PREVIEW_SCHEME,
-  privileges: { standard: true, secure: true, stream: true }
+function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
+  if (sender.isDestroyed?.()) {
+    throw new Error(RENDERER_GONE_MESSAGE)
+  }
 }
 
-export function readMediaPreview(
-  event: { sender: Pick<WebContents, 'id' | 'once' | 'removeListener'> },
-  target: MediaTarget,
-  store: Store
-): { content: string; isBinary: boolean; mimeType: string; mediaUrl: string } | null {
-  const mimeType = MEDIA_FILE_MIME_TYPES[extname(target.filePath).toLowerCase()]
-  if (!mimeType) {
+/**
+ * A local file as an `orca-media://` URL its viewer reads by range: audio and video always,
+ * images and PDFs only for a viewer that asks (`documents`); other callers keep base64.
+ */
+export async function readLocalFilePreview(
+  event: { sender: PreviewSender },
+  target: LocalPreviewTarget,
+  store: Store,
+  options: { documents: boolean }
+): Promise<PreviewUrl | null> {
+  const named = filePreviewForPath(target.filePath)
+  if (!named) {
     return null
   }
-  let owned = senders.get(event.sender.id)
-  if (!owned) {
-    owned = new Map()
-    senders.set(event.sender.id, owned)
-    const lifetime = abortWhenRendererGone(event.sender)
-    const entries = owned
-    lifetime.signal.addEventListener(
-      'abort',
-      () => {
-        for (const token of entries.values()) {
-          grants.delete(token)
-        }
-        senders.delete(event.sender.id)
-        lifetime.dispose()
-      },
-      { once: true }
+  assertPreviewSenderAlive(event.sender)
+  if (streamsPreviewByRange(named)) {
+    return mintPreviewUrl(event.sender, target, store, named)
+  }
+  if (!options.documents || target.connectionId) {
+    return null
+  }
+  const lifetime = abortWhenRendererGone(event.sender)
+  let preview: FilePreview
+  let snapshot: RemotePreviewFileSnapshot
+  try {
+    const filePath = await resolveLocalFileRequestPath(target.filePath, target.access, store)
+    // Classify the target, not the link: `shot.png -> drawing.svg` is an SVG, and base64 says so.
+    const resolved = filePreviewForPath(filePath)
+    if (!resolved || !isDocumentPreview(resolved)) {
+      return null
+    }
+    preview = resolved
+    const { handle, stats } = await openLocalRegularFile(filePath)
+    try {
+      await assertLocalPreviewRasterHeader(preview, handle, stats.size)
+    } finally {
+      await handle.close()
+    }
+    snapshot = { size: stats.size, mtime: stats.mtimeMs, ctime: stats.ctimeMs }
+    // A renderer gone mid-mint would leave a grant no teardown ever drops.
+    lifetime.signal.throwIfAborted()
+  } finally {
+    lifetime.dispose()
+  }
+  return mintPreviewUrl(event.sender, target, store, preview, snapshot)
+}
+
+/** A paired runtime's file as an `orca-media://` URL, streamed by range over its stat/readChunk methods. */
+export async function grantRemoteFilePreview(
+  event: { sender: PreviewSender },
+  address: RemoteFilePreviewAddress,
+  store: Store
+): Promise<PreviewUrl | null> {
+  const preview = filePreviewForPath(remoteFilePath(address))
+  if (!preview) {
+    return null
+  }
+  assertPreviewSenderAlive(event.sender)
+  // Why: proving the file and range reads here makes a missing file or an old host fail in the tab, not as a silent player error.
+  // An unpinned grant would follow a re-pair to another host; pin the pairing it was minted on.
+  const lifetime = abortWhenRendererGone(event.sender)
+  let pinned: RemoteFilePreviewAddress
+  let snapshot: RemotePreviewFileSnapshot
+  try {
+    pinned = {
+      ...address,
+      expectedEnvironmentPairingRevision:
+        address.expectedEnvironmentPairingRevision ??
+        (await readRegisteredPairingRevision(address.environmentId))
+    }
+    lifetime.signal.throwIfAborted()
+    snapshot = await statRemotePreviewFile(pinned, lifetime.signal)
+    if (snapshot.size > 0) {
+      await assertRemoteChunkReadsSupported(pinned, lifetime.signal)
+    }
+  } catch (error) {
+    lifetime.dispose()
+    // An older host still previews images and PDFs whole through files.readPreview.
+    if (
+      isDocumentPreview(preview) &&
+      error instanceof Error &&
+      error.message === REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE
+    ) {
+      return null
+    }
+    throw error
+  }
+  try {
+    const readPrefix = incrementalPrefixReader((offset, length) =>
+      readRemotePreviewRange(pinned, offset, length, snapshot.size, lifetime.signal)
     )
+    // files.stat names no link target, but the host's readPreview classifies it; defer on a mislabel.
+    if (
+      isDocumentPreview(preview) &&
+      !prefixFitsDocumentPreview(preview, await readPrefix(DOCUMENT_SIGNATURE_PROBE_BYTES))
+    ) {
+      return null
+    }
+    await assertPreviewableRasterHeader(preview, readPrefix, snapshot.size)
+    // A renderer gone mid-mint would leave a grant no teardown ever drops.
+    lifetime.signal.throwIfAborted()
+  } finally {
+    lifetime.dispose()
   }
-  const key = JSON.stringify(target)
-  let token = owned.get(key)
-  if (!token) {
-    token = randomUUID()
-    owned.set(key, token)
-    grants.set(token, { target, store, mimeType })
+  return mintPreviewUrl(event.sender, { remote: pinned }, store, preview, snapshot)
+}
+
+async function handleRemotePreviewRequest(
+  request: Request,
+  token: string,
+  grant: PreviewGrant,
+  expectedRevision: string | undefined
+): Promise<Response> {
+  // Electron's request.signal may never abort; close() also cancels the in-flight chunk.
+  const controller = new AbortController()
+  const forwardAbort = (): void => controller.abort()
+  if (request.signal.aborted) {
+    forwardAbort()
+  } else {
+    request.signal.addEventListener('abort', forwardAbort, { once: true })
   }
-  return {
-    content: '',
-    isBinary: true,
-    mimeType,
-    mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${randomUUID()}`
+  try {
+    // Re-stat (at most once a second) like a local file re-opens per request, so a growing recording keeps playing.
+    const version = await remotePreviewVersion(grant)
+    const { size } = version.snapshot
+    const read = remotePreviewReader(grant, version)
+    // The file can change after mint; check the bytes this response serves.
+    await read((remote) =>
+      assertRemotePreviewRasterHeader(grant.preview, remote, size, controller.signal)
+    )
+    return await createMediaRangeResponse(request, grant.mimeType, {
+      size,
+      read: (offset, length) =>
+        read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)).catch(
+          (error) => {
+            if (!controller.signal.aborted) {
+              clearMintedPreviewRevision(grant, expectedRevision)
+            }
+            throw error
+          }
+        ),
+      close: async () => {
+        request.signal.removeEventListener('abort', forwardAbort)
+        controller.abort()
+      }
+    })
+  } catch (error) {
+    request.signal.removeEventListener('abort', forwardAbort)
+    if (!controller.signal.aborted) {
+      clearMintedPreviewRevision(grant, expectedRevision)
+    }
+    if (error instanceof RemotePreviewPairingChangedError) {
+      revokeGrant(token)
+      return new Response(null, { status: 410 })
+    }
+    // A lost server is not "file missing".
+    return new Response(null, { status: 502 })
   }
 }
 
 export async function handleMediaPreviewRequest(request: Request): Promise<Response> {
   const url = new URL(request.url)
-  const grant = url.hostname === 'file' ? grants.get(url.pathname.slice(1)) : undefined
+  const token = url.hostname === 'file' ? url.pathname.slice(1) : ''
+  const grant = grants.get(token)
   if (!grant) {
     return new Response(null, { status: 404 })
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405 })
   }
+  const expectedRevision = url.searchParams.get('revision') ?? grant.minted?.revision
+  const { target, store, mimeType } = grant
+  if ('remote' in target) {
+    return handleRemotePreviewRequest(request, token, grant, expectedRevision)
+  }
   try {
-    const { target, store, mimeType } = grant
+    // This process cannot serve SSH filesystems.
     if (target.connectionId) {
-      const provider = requireSshFilesystemProvider(target.connectionId)
-      const stats = await provider.stat(target.filePath)
-      if (stats.type !== 'file') {
-        throw new Error('Not a regular file')
-      }
-      return await createMediaRangeResponse(request, mimeType, {
-        size: stats.size,
-        read: async (offset, length) => {
-          const chunk = await readSshFileExplorerChunk(
-            provider,
-            target.filePath,
-            stats.size,
-            offset,
-            length
-          )
-          return Buffer.from(chunk.contentBase64, 'base64')
-        },
-        close: async () => {}
-      })
+      return new Response(null, { status: 404 })
     }
-    const filePath = await resolveLocalFileRequestPath(target.filePath, target.access, store)
-    const { handle, stats } = await openLocalRegularFile(filePath)
+    const { handle, stats } = await openLocalPreviewGrantFile(grant, target, store)
+    try {
+      // The file can change after mint; check the handle this response serves.
+      await assertLocalPreviewRasterHeader(grant.preview, handle, stats.size)
+    } catch (error) {
+      await handle.close()
+      throw error
+    }
     return await createMediaRangeResponse(request, mimeType, {
       size: stats.size,
       read: async (offset, length) => {
-        const buffer = Buffer.alloc(length)
-        const { bytesRead } = await handle.read(buffer, 0, length, offset)
-        return buffer.subarray(0, bytesRead)
+        try {
+          const buffer = Buffer.alloc(length)
+          const { bytesRead } = await handle.read(buffer, 0, length, offset)
+          return buffer.subarray(0, bytesRead)
+        } catch (error) {
+          if (!request.signal.aborted) {
+            clearMintedPreviewRevision(grant, expectedRevision)
+          }
+          throw error
+        }
       },
       close: () => handle.close()
     })
   } catch {
+    if (!request.signal.aborted) {
+      clearMintedPreviewRevision(grant, expectedRevision)
+    }
     return new Response(null, { status: 404 })
   }
-}
-
-export function installMediaPreviewProtocolHandler(): void {
-  protocol.handle(MEDIA_PREVIEW_SCHEME, handleMediaPreviewRequest)
 }

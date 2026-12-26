@@ -1,69 +1,52 @@
-import { useAppStore } from '../store'
-import { useClosedEditorTabCleanup } from '../components/editor/useClosedEditorTabCleanup'
-import { useIpcEvents } from '../hooks/useIpcEvents'
-import { useAutomationDispatchEvents } from '../hooks/useAutomationDispatchEvents'
-import { useAutoAckViewedAgent } from '../hooks/useAutoAckViewedAgent'
-import { useEditorExternalWatch } from '../hooks/useEditorExternalWatch'
-import { useAppMenuPaste } from '../hooks/useAppMenuPaste'
-import { useAppMenuSelectionActions } from '../hooks/useAppMenuSelectionActions'
-import { useLargeTextControlPaste } from '../hooks/useLargeTextControlPaste'
+import { useEffect } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
+import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-lost-send-return'
+import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
+import { useIpcEvents } from '@/app-shell/ipc-events/useIpcEvents'
+import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
+import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
+import { useMouseHistoryButtons } from '@/app-shell/app-commands/mouse-history-buttons'
+import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
   usePrimarySelectionPaste
-} from '../hooks/usePrimarySelectionPaste'
-import { useRadixBodyPointerEventsRecovery } from '../hooks/useRadixBodyPointerEventsRecovery'
-import { useGitStatusPolling } from '../components/right-sidebar/useGitStatusPolling'
-import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/osc52-clipboard-default-on-notice'
-import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync'
-import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync'
-import { useHostStructuredAgentsSync } from '../runtime/host-structured-agents-sync'
-import { useHostModelCatalogSnapshotsSync } from '../runtime/host-model-catalog-snapshots-sync'
-import { useRemoteRuntimeRecoveryTriggers } from '../runtime/use-remote-runtime-recovery-triggers'
-import { useTerminalViewerColorPublication } from './use-terminal-viewer-color-publication'
-import { useBrowserIdentityMigrationNotice } from '../components/browser-pane/browser-user-agent-migration-notice'
-import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/codex-terminal-server-isolation-notice'
-import { useCodexSharedSettingsNotice } from '../components/terminal-pane/codex-shared-settings-notice'
-import { useVisibleReviewRefreshReporting } from './use-visible-review-refresh-reporting'
-import { useVisibleHostedReviewRefresh } from './use-visible-hosted-review-refresh'
-import { useProfileStateSaveDelayNotice } from './use-profile-state-save-delay-notice'
+} from '../hooks/clipboard/primary-selection/usePrimarySelectionPaste'
+import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRecovery'
+import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
+import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
+import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { useCodexThreadNamesRefresh } from '../components/native-chat/session/status/codex-thread-names-refresh'
+import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
+import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
+import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
+import { useBotHomeTabPlacement } from '../components/bots/home-chat/bot-home-tab-placement'
+import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
-/**
- * App-level subscriptions that must outlive any individual surface. Each one is here because
- * the component that consumes its result unmounts (right sidebar, explorer, terminal) or is
- * absent entirely on the landing path.
- */
+/** Keep subscriptions above surfaces that unmount or never appear on Landing. */
 export function useAppShellServices(): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const primarySelectionMiddleClickPaste = useAppStore((s) =>
-    resolvePrimarySelectionMiddleClickPaste(s.settings?.primarySelectionMiddleClickPaste)
+  const primarySelectionMiddleClickPaste = useAppStoreKey('settings', (settings) =>
+    resolvePrimarySelectionMiddleClickPaste(settings?.primarySelectionMiddleClickPaste)
   )
 
+  useEffect(() => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+  }, [])
   useClosedEditorTabCleanup()
   useRadixBodyPointerEventsRecovery()
-  useWebSessionTabsSync()
   useLocalStructuredSessionTabsSync()
+  useTeammateViewLifetime()
+  useBotHomeTabPlacement()
   useHostStructuredAgentsSync()
+  useCodexThreadNamesRefresh()
   useHostModelCatalogSnapshotsSync()
-  // Subscribe to IPC push events
   useIpcEvents()
-  useProfileStateSaveDelayNotice()
+  useUnsavedEditorHostReport()
   useRemoteRuntimeRecoveryTriggers()
-  useVisibleReviewRefreshReporting()
-  useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
   useTerminalViewerColorPublication()
-  useAutomationDispatchEvents()
-  // Why: git polling lives at App level (RightSidebar unmounts when closed, stranding stale Rebasing/Merging badges); gate on workspaceSessionReady so it doesn't compete with first paint.
-  useGitStatusPolling({ enabled: workspaceSessionReady })
-  // Why: wire file-change watching at App level so the editor keeps hearing FS changes when Explorer unmounts (right-sidebar switches to Source Control/Checks).
-  useEditorExternalWatch()
-  useAutoAckViewedAgent()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
-  useOsc52ClipboardDefaultOnNotice(persistedUIReady)
-  useBrowserIdentityMigrationNotice()
-  useCodexTerminalServerIsolationNotice()
-  useCodexSharedSettingsNotice()
 }

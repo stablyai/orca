@@ -1,90 +1,200 @@
+import type { RendererStatusPublication } from '../../shared/agent-status/renderer-status-publication'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
-  RuntimeBrowserDriverState,
   RuntimeRendererSyncWindowGraph,
   RuntimeStatus,
-  RuntimeSyncWindowGraphResult,
-  RuntimeTerminalDriverState
-} from '../../shared/runtime-types'
-import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
-import type { ClientHostedBrowserRowsEvent } from '../../shared/client-hosted-browser-rows'
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal-fit-restore-deadline'
-import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './desktop-renderer-runtime-capabilities'
+  RuntimeSyncWindowGraphResult
+} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
+import {
+  DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+  desktopRuntimeCaller
+} from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
-import { ALL_RPC_METHODS } from '../runtime/rpc/methods'
-import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
-
-function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), TERMINAL_FIT_RESTORE_DEADLINE_MS)
-    timer.unref?.()
-  })
-  return Promise.race([pending, deadline]).finally(() => clearTimeout(timer))
-}
+import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  DEFAULT_LAZY_RPC_METHOD_GROUPS,
+  EAGER_RPC_METHODS
+} from '../runtime/rpc/methods/eager-rpc-method-registry'
+import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
+import { windowOfSender } from '../window/app-window-registry'
+import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
+import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
+import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
+import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
-  const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
+  warmBundledMobileWebBundle()
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+  const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
+  const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, handler)
+  }
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
   ipcMain.removeHandler('runtime:call')
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
 
+  // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
+  replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
+  })
+  // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
+  replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(async () => {
+      await runtime.suspendWorkspaceVm(args.workspaceId)
+      return null
+    })
+  })
+
   ipcMain.handle(
     'runtime:syncWindowGraph',
-    (event, graph: RuntimeRendererSyncWindowGraph): RuntimeSyncWindowGraphResult => {
+    async (event, graph: RuntimeRendererSyncWindowGraph): Promise<RuntimeSyncWindowGraphResult> => {
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window) {
         throw new Error('Runtime graph sync must originate from a BrowserWindow')
       }
       if (event.senderFrame !== event.sender.mainFrame) {
-        // Why: a disposed main frame can leave an invoke queued after its
-        // replacement starts. It must not settle the replacement generation.
+        // Queued calls from a disposed frame must not settle the replacement document's generation.
         throw new Error('Runtime graph sync must originate from the current main frame')
       }
       if (typeof graph.rendererGeneration !== 'string' || graph.rendererGeneration.length === 0) {
         throw new Error('Runtime graph sync requires a renderer generation')
       }
-      return runtime.syncWindowGraph(window.id, graph)
+      const registered = windowOfSender(event.sender)
+      if (registered && registered.trust !== 'full') {
+        throw new Error('Runtime graph sync requires a full app window')
+      }
+      const frame = event.senderFrame
+      const result = await runtime.syncWindowGraph(window.id, graph)
+      if (window.isDestroyed() || frame !== event.sender.mainFrame) {
+        throw new Error('Runtime graph sender changed during publication')
+      }
+      // Only the authoritative window's accepted graph may publish its project catalog.
+      if (
+        window.id === result.authoritativeWindowId &&
+        graph.projectSectionCatalog &&
+        publishMobileProjectSections(graph.projectSectionCatalog, window.id)
+      ) {
+        // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
+        runtime.notifyReposChangedForRemoteClients()
+      }
+      return senderDeltaEncoder.encodeReply(
+        window.id,
+        graph.rendererGeneration,
+        graph.agentSenderBase,
+        result,
+        () => {
+          const windowId = window.id
+          if (!trackedSenderWindowIds.has(windowId)) {
+            trackedSenderWindowIds.add(windowId)
+            window.once('closed', () => {
+              trackedSenderWindowIds.delete(windowId)
+              senderDeltaEncoder.deleteWindow(windowId)
+            })
+          }
+        }
+      )
     }
   )
 
+  ipcMain.removeHandler('runtime:syncAgentStatus')
+  ipcMain.handle('runtime:syncAgentStatus', (event, batch: RendererStatusPublication) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window || event.senderFrame !== event.sender.mainFrame) {
+      return { accepted: false, reason: 'superseded' }
+    }
+    const registered = windowOfSender(event.sender)
+    if (registered && registered.trust !== 'full') {
+      return { accepted: false, reason: 'superseded' }
+    }
+    return runtime.rendererStatusBatches.apply(window.id, batch)
+  })
+
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
-    // Why: same capped wait as `status.get`, so the renderer caption sees the friendly name unless
-    // the lookup is still running; it refetches status and picks the name up on the next read.
-    await runtime.machineNameReady()
+    warmBundledMobileWebBundle()
+    // Match status.get's capped name wait; later reads pick up a lookup that is still running.
+    await Promise.all([
+      runtime.machineNameReady(),
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
+    ])
+    await ensureBundledMobileWebBundleCheckedAsync()
     return runtime.getStatus()
   })
+
+  // Registry build walks every method; do it once, not per IPC call.
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: EAGER_RPC_METHODS,
+    lazyGroups: DEFAULT_LAZY_RPC_METHOD_GROUPS
+  })
+  // The window's views of teammates' workspaces are answered by the same dispatcher.
+  setTeammateViewHost({ runtime, dispatcher })
 
   ipcMain.handle(
     'runtime:call',
     async (
       event,
-      args: { method: string; params?: unknown }
+      args: {
+        method: string
+        params?: unknown
+        orchestration?: { contractVersion: number; requestId: string }
+      }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher's RpcSuccess/RpcFailure union is the same envelope RuntimeRpcResponse describes; only the `result` generic differs, and this call site declares it as unknown.
-      return (await new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS }).dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          method: args.method,
-          params: args.params
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-        }
-      )) as RuntimeRpcResponse<unknown>
+      const senderWindow = windowOfSender(event.sender)
+      const attribution = senderWindow
+        ? {
+            windowKey: senderWindow.windowKey,
+            windowKind: senderWindow.kind,
+            webContentsId: senderWindow.webContentsId
+          }
+        : undefined
+      return runWithWindowWriteAttribution(attribution, () =>
+        dispatcher.dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            // The renderer ships with this main process, so it always speaks the current contract.
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+            method: args.method,
+            params: args.params,
+            ...(args.orchestration
+              ? {
+                  orchestrationContractVersion: args.orchestration.contractVersion,
+                  orchestrationRequestId: args.orchestration.requestId
+                }
+              : {})
+          },
+          {
+            clientId: 'desktop-renderer',
+            ...desktopRuntimeCaller(args.method),
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            windowKey: senderWindow?.windowKey,
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+          }
+        )
+      )
     }
   )
 
@@ -104,10 +214,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       const controller = new AbortController()
       senderSubscriptions.set(args.subscriptionId, controller)
       const channel = `runtime:subscription:${args.subscriptionId}`
-      // The controller outlives the dispatch: most streaming handlers return once set up and
-      // keep streaming until their signal aborts, so `runtime:unsubscribe` or sender retirement
-      // is what ends it, never the handler settling.
-      void new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS }).dispatchStreaming(
+      // Streaming outlives dispatch setup; unsubscribe or sender retirement owns cancellation.
+      void dispatcher.dispatchStreamingObjects(
         {
           id: args.subscriptionId,
           authToken: 'desktop-ipc',
@@ -116,7 +224,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         },
         (response) => {
           if (!controller.signal.aborted && !event.sender.isDestroyed()) {
-            event.sender.send(channel, JSON.parse(response) as RuntimeRpcResponse<unknown>)
+            event.sender.send(channel, response)
           }
         },
         {
@@ -125,6 +233,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           caller: DESKTOP_RPC_CALLER,
           clientKind: 'runtime',
           connectionId,
+          windowKey: windowOfSender(event.sender)?.windowKey,
           clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
         }
       )
@@ -138,105 +247,30 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     senderSubscriptions?.delete(args.subscriptionId)
   })
 
-  ipcMain.removeHandler('runtime:getTerminalFitOverrides')
-  ipcMain.handle(
-    'runtime:getTerminalFitOverrides',
-    (): {
-      ptyId: string
-      mode: 'mobile-fit' | 'remote-desktop-fit'
-      cols: number
-      rows: number
-    }[] => {
-      const overrides = runtime.getAllTerminalFitOverrides()
-      return Array.from(overrides.entries()).map(([ptyId, override]) => ({
-        ptyId,
-        ...override
-      }))
-    }
+  replaceHandler('runtime:getTerminalFitOverrides', () =>
+    terminalFitHandlers.getTerminalFitOverrides()
   )
 
-  ipcMain.removeHandler('runtime:getTerminalDrivers')
-  ipcMain.handle(
-    'runtime:getTerminalDrivers',
-    (): { ptyId: string; driver: RuntimeTerminalDriverState }[] => {
-      const drivers = runtime.getAllTerminalDrivers()
-      return Array.from(drivers.entries()).map(([ptyId, driver]) => ({ ptyId, driver }))
-    }
+  replaceHandler('runtime:getTerminalDrivers', () => terminalFitHandlers.getTerminalDrivers())
+
+  replaceHandler('runtime:getBrowserDrivers', () =>
+    Array.from(runtime.getAllBrowserDrivers().entries()).map(([browserPageId, driver]) => ({
+      browserPageId,
+      driver
+    }))
   )
 
-  ipcMain.removeHandler('runtime:getBrowserDrivers')
-  ipcMain.handle(
-    'runtime:getBrowserDrivers',
-    (): { browserPageId: string; driver: RuntimeBrowserDriverState }[] => {
-      const drivers = runtime.getAllBrowserDrivers()
-      return Array.from(drivers.entries()).map(([browserPageId, driver]) => ({
-        browserPageId,
-        driver
-      }))
-    }
+  replaceHandler('runtime:getBrowserRemoteViewerPages', () => runtime.getBrowserRemoteViewerPages())
+
+  // In-memory renderer rows need a main-owned source for reload restoration.
+  replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
+
+  // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
+  replaceHandler('runtime:restoreTerminalFit', (_event, args: { ptyId: string }) =>
+    terminalFitHandlers.restoreTerminalFit(args)
   )
 
-  ipcMain.removeHandler('runtime:getBrowserRemoteViewerPages')
-  ipcMain.handle('runtime:getBrowserRemoteViewerPages', (): string[] =>
-    runtime.getBrowserRemoteViewerPages()
-  )
-
-  // Why: the renderer holds these rows in memory only, so a reload has nothing to restore from.
-  ipcMain.removeHandler('runtime:getClientHostedBrowserRows')
-  ipcMain.handle('runtime:getClientHostedBrowserRows', (): ClientHostedBrowserRowsEvent[] =>
-    runtime.listClientHostedBrowserRows()
-  )
-
-  // Why: the desktop "Restore" button sets the display mode to 'desktop' and
-  // applies it, which restores the PTY to its original dimensions and emits
-  // a 'resized' event to any active mobile subscriber. This uses the same
-  // code path as the mobile toggle button (terminal.setDisplayMode RPC).
-  ipcMain.removeHandler('runtime:restoreTerminalFit')
-  ipcMain.handle('runtime:restoreTerminalFit', async (_event, args: { ptyId: string }) => {
-    // Why: this IPC powers the desktop "Take back" button. Beyond restoring
-    // PTY dims (the original semantic), it now also reclaims the input
-    // floor for the desktop via the driver state machine. The lock banner
-    // unmounts and desktop input/resize are unblocked until the next
-    // mobile interaction takes the floor again. See
-    // docs/mobile-presence-lock.md.
-    //
-    // Why async: reclaimTerminalForDesktop awaits applyMobileDisplayMode's
-    // PTY-resize chain. Returning the unresolved Promise to ipcMain made
-    // Electron try to structured-clone a Promise — "An object could not
-    // be cloned" error — and the renderer's restoreTerminalFit() rejected
-    // with no useful info.
-    // Why: keep one underlying reclaim per PTY even after callers time out;
-    // layout serialization means a retry cannot bypass the wedged operation.
-    let pending = pendingTerminalFitRestores.get(args.ptyId)
-    if (!pending) {
-      try {
-        let tracked!: Promise<boolean>
-        const clearTrackedRestore = (): void => {
-          if (pendingTerminalFitRestores.get(args.ptyId) === tracked) {
-            pendingTerminalFitRestores.delete(args.ptyId)
-          }
-        }
-        tracked = runtime.reclaimTerminalForDesktop(args.ptyId).then(
-          (restored) => {
-            clearTrackedRestore()
-            return restored
-          },
-          () => {
-            clearTrackedRestore()
-            return false
-          }
-        )
-        pending = tracked
-        pendingTerminalFitRestores.set(args.ptyId, pending)
-      } catch {
-        return { restored: false }
-      }
-    }
-    return { restored: await boundTerminalFitRestore(pending) }
-  })
-
-  ipcMain.removeHandler('runtime:reclaimBrowserForDesktop')
-  ipcMain.handle(
+  replaceHandler(
     'runtime:reclaimBrowserForDesktop',
     (_event, args: { browserPageId: string }): { reclaimed: boolean } => {
       try {

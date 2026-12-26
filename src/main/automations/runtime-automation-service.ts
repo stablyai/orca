@@ -1,129 +1,297 @@
-/**
- * The AutomationService a runtime host executes schedules with. Shared by Electron startup and
- * orcad so both hosts dispatch through the same headless path.
- */
-import type { ClaudeUsageStore } from '../claude-usage/store'
-import type { CodexUsageStore } from '../codex-usage/store'
-import type { Store } from '../persistence'
+import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import { readAutomationRunReceipt } from './launch/automation-run-receipt'
+import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
+import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { AutomationService } from './service'
-import type { AutomationRun } from '../../shared/automations-types'
-import { createHeadlessRunTerminalRetention } from './headless-run-terminal-retention'
+import { AutomationService } from './automation-service'
+import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
 import {
   getTuiAgentDetectCommands,
   isTuiAgent,
   TUI_AGENT_CONFIG
-} from '../../shared/tui-agent-config'
-import { launchHeadlessAutomationAgent } from './headless-automation-agent-launch'
-import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
+} from '../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
+  createRuntimeAutomationRunTerminalObserver
+} from './observation/runtime-terminal-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
+import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
+import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
+import { automationSystemSettled } from './dispatch/automation-wake-settle'
+import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
+import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
+import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
+import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
 
 const MAX_REMEMBERED_LAUNCHES = 256
+
+type ChatLaunchDeps = {
+  launchAutomationChatAgent: typeof launchAutomationChatAgent
+  automationRunSetupSkip: typeof automationRunSetupSkip
+}
+
+type TerminalLaunchDeps = {
+  launchAutomationTerminalAgent: typeof launchAutomationTerminalAgent
+  automationRunSetupSkip: typeof automationRunSetupSkip
+}
 
 export function createRuntimeAutomationService(input: {
   store: Store
   runtime: OrcaRuntimeService
-  claudeUsage?: ClaudeUsageStore
-  codexUsage?: CodexUsageStore
-  /** A server process: it executes remote_host_service-owned schedules and dispatches headlessly. */
-  headless: boolean
+  claudeUsage?: AutomationUsageClient
+  codexUsage?: AutomationUsageClient
+  /** Only server processes execute remote_host_service schedules. */
+  allowRemoteHostScheduling: boolean
+  isHostQuitting?: () => boolean
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
-  // The handle each headless launch returned, so its watcher never depends on a pane-key lookup.
+  // Launch handles remain usable before pane-key lookup resolves.
   const launchedHandles = new Map<string, string>()
-  const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
-    getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
-    agentCommandsForRun: (run) =>
-      automationAgentCommands(
-        store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-      )
-  })
+  let chatLaunchDeps: ChatLaunchDeps | null = null
+  let terminalLaunchDeps: TerminalLaunchDeps | null = null
+  const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
+    if (chatLaunchDeps) {
+      return chatLaunchDeps
+    }
+    const [{ launchAutomationChatAgent: launch }, { automationRunSetupSkip: setupSkip }] =
+      await Promise.all([
+        import('./launch/automation-chat-agent-launch'),
+        import('./launch/automation-run-setup-skip')
+      ])
+    chatLaunchDeps = { launchAutomationChatAgent: launch, automationRunSetupSkip: setupSkip }
+    return chatLaunchDeps
+  }
+  const loadTerminalLaunchDeps = async (): Promise<TerminalLaunchDeps> => {
+    if (terminalLaunchDeps) {
+      return terminalLaunchDeps
+    }
+    const [{ launchAutomationTerminalAgent: launch }, { automationRunSetupSkip: setupSkip }] =
+      await Promise.all([
+        import('./launch/automation-terminal-launch'),
+        import('./launch/automation-run-setup-skip')
+      ])
+    terminalLaunchDeps = {
+      launchAutomationTerminalAgent: launch,
+      automationRunSetupSkip: setupSkip
+    }
+    return terminalLaunchDeps
+  }
+  /** The agent started: the run keeps it even if the step limit ends during the setup lookup. */
+  const finishLaunch = async (
+    deps: Pick<ChatLaunchDeps, 'automationRunSetupSkip'>,
+    request: Parameters<AutomationLauncher>[0],
+    { terminalHandle, ...launched }: AutomationLaunch & { terminalHandle: string | null }
+  ): Promise<AutomationLaunch> => {
+    if (launched.terminalPaneKey && terminalHandle) {
+      launchedHandles.set(launched.terminalPaneKey, terminalHandle)
+      if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
+        launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+      }
+    }
+    request.gate.accept(launched)
+    return {
+      ...launched,
+      ...(await deps.automationRunSetupSkip(
+        runtime,
+        request.automation,
+        request.target.repo,
+        launched.workspaceId
+      ))
+    }
+  }
+  const chatDispatcher: AutomationLauncher = Object.assign(
+    async (request: Parameters<AutomationLauncher>[0]) => {
+      const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
+      const opened = await deps.launchAutomationChatAgent(runtime, {
+        ...request,
+        runs: store.listAutomationRuns(request.automation.id)
+      })
+      return finishLaunch(deps, request, opened)
+    },
+    {
+      prepare: async () => {
+        await loadChatLaunchDeps()
+      }
+    }
+  )
+  const launchTerminal: AutomationLauncher = Object.assign(
+    async (request: Parameters<AutomationLauncher>[0]) => {
+      const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
+      const opened = await deps.launchAutomationTerminalAgent(runtime, {
+        ...request,
+        runs: store.listAutomationRuns(request.automation.id)
+      })
+      // Let the watcher retry wait timeouts until completion or its observation deadline.
+      return finishLaunch(deps, request, opened)
+    },
+    {
+      prepare: async () => {
+        await loadTerminalLaunchDeps()
+      }
+    }
+  )
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    runtime,
+    {
+      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAcceptedReply: (paneKey, leadTurnKey) =>
+        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+      awaitLimitSwitch: (paneKey, turnEndedAt) =>
+        runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+      agentCommandsForRun: (run) =>
+        automationAgentCommands(
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        )
+    },
+    createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
+  )
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
     terminalObserver: {
       ...observer,
-      // This host's own launch handle first: it names the run's terminal without a lookup.
-      resolveRunTerminal: (run) =>
-        (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-        observer.resolveRunTerminal(run)
-    },
-    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
-    allowRemoteHostScheduling: input.headless,
-    headlessDispatcher: input.headless
-      ? async (request) => {
-          const { terminalHandle, ...launch } = await launchHeadlessAutomationAgent(
-            runtime,
-            request
-          )
-          if (launch.terminalPaneKey) {
-            launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-            if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-              launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+      resolveRunTerminal: (run) => {
+        if (run.sessionKind === 'chat') {
+          return `automation:${run.id}`
+        }
+        if (run.status === 'dispatching') {
+          const records = runtime.openedAgentSessionRecordStore()
+          const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
+          // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
+          // its owner told, by observeCompletion, not stranded silently.
+          if (
+            (records && readAutomationRunReceipt(records, run)) ||
+            automation?.surface === 'chat' ||
+            automation?.bot
+          ) {
+            return `automation:${run.id}`
+          }
+          if (!records) {
+            void runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+              console.warn('[automations] could not read accepted Chat operation:', error)
+            })
+          }
+          // An unconfirmed terminal prompt is never resumed after restart; the run strands.
+          return null
+        }
+        return (
+          (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
+          observer.resolveRunTerminal(run)
+        )
+      },
+      observeCompletion: async (handle, options) => {
+        let run = options.run
+        if (run && handle.startsWith('automation:')) {
+          if (!run.chatSessionId) {
+            const records = await runtime.openAgentSessionRecordStore()
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const bot = automation?.bot
+            // A run that sends its own prompt has no launch receipt: its prompt's chat is its receipt.
+            const receipt =
+              readAutomationRunReceipt(records, run) ??
+              (bot
+                ? await (
+                    await import('./observation/self-sent-run-restart-recovery')
+                  ).selfSentRunReceipt(runtime, run)
+                : null)
+            const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
+            if (!receipt) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
+              return {
+                status: 'dispatch_failed',
+                ...automationRunFailure('agentUnconfirmedAfterRestart', { agent })
+              }
+            }
+            const target =
+              receipt.kind === 'terminal'
+                ? (await import('./launch/automation-agent-run-result')).publishedLaunchTarget(
+                    runtime,
+                    receipt.launch
+                  )
+                : {
+                    workspaceId: receipt.workspaceId,
+                    sessionKind: 'chat' as const,
+                    chatSessionId: receipt.sessionId,
+                    terminalPaneKey: null,
+                    terminalSessionId: null,
+                    terminalPtyId: null
+                  }
+            // The code travels with the English so readers can translate both the run and the result.
+            const failure = receipt.accepted
+              ? { error: null }
+              : automationRunFailure('agentCouldNotConfirmPromptOpenRun', { agent })
+            run = await service.markDispatchResult({
+              ...target,
+              runId: run.id,
+              status: receipt.accepted ? 'dispatched' : 'dispatch_failed',
+              ...failure
+            })
+            if (!receipt.accepted) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
+              return { status: 'dispatch_failed', ...failure }
+            }
+            if (receipt.kind === 'terminal') {
+              handle = receipt.launch.outcome.handle
             }
           }
-          // No completion: the run's watcher observes it, retrying wait timeouts until it settles.
-          return launch
+          if (run.sessionKind === 'chat') {
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const { observeRuntimeAutomationChatRun } =
+              await import('./launch/automation-chat-session-reuse')
+            return await observeRuntimeAutomationChatRun(runtime, run, automation, options.signal)
+          }
         }
-      : undefined
+        const observation = await observer.observeCompletion(handle, { ...options, run })
+        if (options.run && observation.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR) {
+          const markDispatchResult = service.markDispatchResult.bind(service)
+          const blockedRun = options.run
+          void import('./terminal-retention/hook-review-blocked-run-terminals')
+            .then(({ closeEarlierHookReviewRunTerminals }) =>
+              closeEarlierHookReviewRunTerminals({ store, runtime, markDispatchResult }, blockedRun)
+            )
+            .catch((error: unknown) => {
+              console.warn('[automations] hook-review tab cleanup failed:', error)
+            })
+        }
+        return observation
+      }
+    },
+    isHostQuitting: input.isHostQuitting,
+    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    allowRemoteHostScheduling: input.allowRemoteHostScheduling,
+    ...botAutomationServiceOptions(runtime),
+    chatDispatcher,
+    terminalLauncher: {
+      launch: launchTerminal,
+      available: () => runtime.canOpenRunTerminals()
+    },
+    runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
+  service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
-  if (input.headless) {
-    bindHeadlessRunTerminalRetention(service, store, runtime)
+  bindBotAutomations(service, store, runtime)
+  if (input.onTelemetryTick) {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
+      void Promise.resolve()
+        .then(input.onTelemetryTick)
+        .catch(() => {})
+    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
   }
   return service
-}
-
-/** A headless host has no renderer to close finished run terminals; its service does it. */
-function bindHeadlessRunTerminalRetention(
-  service: AutomationService,
-  store: Store,
-  runtime: OrcaRuntimeService
-): void {
-  const retention = createHeadlessRunTerminalRetention({
-    listRuns: () => store.listAutomationRuns(),
-    terminalClientUse: (run) =>
-      run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown',
-    runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
-    shellAloneAtPrompt: (run) =>
-      run.terminalPtyId
-        ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
-        : Promise.resolve(false),
-    closeRunTerminal: async (run) => {
-      // Only the run's own process: a restarted pane holds a new PTY a user may be working in.
-      const handle = runOwnHandle(runtime, run)
-      if (!handle) {
-        return false
-      }
-      // The run's pane only: a pane a user split into the same tab is theirs.
-      await runtime.closeTerminal(handle)
-      return true
-    },
-    forgetRunTerminal: async (run) => {
-      // A run still dispatched had its agent exit without a result, proven by its idle shell.
-      const unfinished = run.status === 'dispatched'
-      await service.markDispatchResult({
-        runId: run.id,
-        status: unfinished ? 'dispatch_failed' : run.status,
-        error: unfinished
-          ? (run.error ?? 'The agent exited without reporting completion.')
-          : run.error,
-        terminalSessionId: null,
-        terminalPaneKey: null,
-        terminalPtyId: null
-      })
-    }
-  })
-  service.releaseFinishedRunTerminals = () => retention.drain()
-  const start = service.start.bind(service)
-  const stop = service.stop.bind(service)
-  service.start = () => {
-    start()
-    retention.start()
-  }
-  service.stop = () => {
-    retention.stop()
-    stop()
-  }
 }
 
 function automationAgentCommands(agentId: string | undefined): string[] {
@@ -132,16 +300,4 @@ function automationAgentCommands(agentId: string | undefined): string[] {
   }
   const config = TUI_AGENT_CONFIG[agentId]
   return [...getTuiAgentDetectCommands(config), config.launchCmd]
-}
-
-/** The run's pane handle while that pane still holds the run's own PTY; null otherwise. */
-function runOwnHandle(runtime: OrcaRuntimeService, run: AutomationRun): string | null {
-  const handle = run.terminalPaneKey
-    ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
-    : null
-  return handle &&
-    run.terminalPtyId &&
-    runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId
-    ? handle
-    : null
 }

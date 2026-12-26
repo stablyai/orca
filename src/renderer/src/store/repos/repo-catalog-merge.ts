@@ -1,47 +1,73 @@
+import { isProjectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { setPendingLaunchReadoptions } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { continueReadoptedLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { AppState } from '../types'
-import type { SshRepoReadoption } from '../../../../shared/ssh-types'
-import type { ProjectHostSetup } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import type { ProjectHostSetupProjection } from '../../../../shared/project-host-setup-projection'
-import { reconcileReadoptedSshRepoRows } from '../slices/superseded-ssh-repo-rows'
-import type { SshRepoReconciliation } from '../slices/superseded-ssh-repo-rows'
-import { reconcileReadoptedSshWorktreesByRepo } from '../slices/readopted-ssh-worktree-rows'
-import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
-import type { getActiveRuntimeTarget } from '../../runtime/runtime-rpc-client'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
-import type { RepoSlice } from './repo-state'
-import { adoptFromEndpoint } from '../adopt-from-endpoint'
-import { getRuntimeTargetHostId } from '../runtime-target-host'
-import { fetchProjectHostSetupCompatibility } from '../projects/project-host-routing'
-import { mergeFetchedReposForHost } from './repo-catalog-identity'
+import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
 import {
-  mergeProjectHostSetupCompatibility,
-  projectCompatibilityFromRepos
-} from '../projects/project-compatibility-core'
+  projectHostSetupProjectionFromRepos,
+  type ProjectHostSetupProjection
+} from '../../../../shared/project/host-setup/project-host-setup-projection'
+import {
+  reconcileReadoptedSshRepoRows,
+  type SshRepoReconciliation
+} from './superseded-ssh-repo-rows'
 
-export type FetchedRepoCatalog = {
+import { withoutSshReposOnServer } from './converted-ssh-host-rows'
+import { reconcileReadoptedSshWorktreesByRepo } from './readopted-ssh-worktree-rows'
+import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
+import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
+import {
+  CATALOG_READ_TIMEOUTS,
+  fetchProjectHostSetupCompatibility
+} from '../projects/project-host-routing'
+import { mergeFetchedReposForHost } from './repo-catalog-identity'
+import { dropWorktreeRowsOfDroppedRepos } from './dropped-repo-worktree-rows'
+import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-removals'
+
+export type FetchedRepoCatalog = DeferredCatalogIcons & {
   repos: readonly Repo[]
-  projectHostSetupCompatibility: ProjectHostSetupProjection
+  projectHostSetupCompatibility: ProjectHostSetupProjection & DeferredCatalogIcons
   hostId: ReturnType<typeof getRuntimeTargetHostId>
+  /** This store's repo rows when the request went out; a registration added since is not its to drop. */
+  reposAtRequest: readonly Repo[]
+  sourceWrites?: ReturnType<AppState['githubSourceCollections']['catalogSnapshot']>
+  sourceOwner?: AppState['githubSourceCollections']
 }
 
 export async function fetchRepoCatalogForTarget(
-  target: ReturnType<typeof getActiveRuntimeTarget>
+  target: RuntimeClientTarget,
+  reposAtRequest: readonly Repo[],
+  sourceOwner?: AppState['githubSourceCollections'],
+  params?: { deferInlineIcons: true }
 ): Promise<FetchedRepoCatalog> {
-  const fetchedRepos =
+  const sourceWrites = sourceOwner?.catalogSnapshot()
+  const repoList =
     target.kind === 'local'
-      ? await window.api.repos.list()
-      : (
-          await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
-            timeoutMs: 15_000,
-            reuseRecentCompatibilityFailure: true
-          })
-        ).repos
-  const repos = fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
+      ? { repos: await window.api.repos.list(), deferredIcons: undefined }
+      : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
+          ...CATALOG_READ_TIMEOUTS,
+          reuseRecentCompatibilityFailure: true
+        })
+  const [listing, projects] = await Promise.all([
+    repoList,
+    fetchProjectHostSetupCompatibility(target, params)
+  ])
+  const repos = listing.repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
   return {
     repos,
-    projectHostSetupCompatibility: await fetchProjectHostSetupCompatibility(target, repos),
-    hostId: getRuntimeTargetHostId(target)
+    deferredIcons: listing.deferredIcons,
+    projectHostSetupCompatibility: projects ?? projectHostSetupProjectionFromRepos(repos),
+    hostId: getRuntimeTargetHostId(target),
+    reposAtRequest,
+    sourceOwner,
+    sourceWrites
   }
 }
 
@@ -53,7 +79,15 @@ export function mergeFetchedRepoCatalog(
   projectHostSetupCompatibility: ProjectHostSetupProjection
   hostId: ReturnType<typeof getRuntimeTargetHostId>
 } {
-  const repos = mergeFetchedReposForHost(currentRepos, catalog.repos, catalog.hostId)
+  const repos = mergeFetchedReposForHost(
+    currentRepos,
+    withoutPendingRuntimeRepoRemovals(
+      catalog.repos.map((repo) => catalog.sourceOwner?.adopt(repo, catalog.sourceWrites) ?? repo),
+      catalog.hostId
+    ),
+    catalog.hostId,
+    catalog.reposAtRequest
+  )
   return {
     repos,
     projectHostSetupCompatibility: catalog.projectHostSetupCompatibility,
@@ -63,9 +97,12 @@ export function mergeFetchedRepoCatalog(
 
 export function reconcileSupersededSshRepos(
   repos: readonly Repo[],
-  state: Pick<AppState, 'pendingSshRepoReadoptions'>
+  state: Pick<AppState, 'pendingSshRepoReadoptions' | 'serverByUnmovedSshHost'>
 ): SshRepoReconciliation {
-  return reconcileReadoptedSshRepoRows(repos, state.pendingSshRepoReadoptions)
+  return reconcileReadoptedSshRepoRows(
+    withoutSshReposOnServer(repos, state),
+    state.pendingSshRepoReadoptions
+  )
 }
 
 export function filterSetupsForPrunedRepoRows(
@@ -81,8 +118,7 @@ export function filterSetupsForPrunedRepoRows(
       .filter((repo) => !survivingOwners.has(`${getRepoExecutionHostId(repo)}:${repo.id}`))
       .map((repo) => `${getRepoExecutionHostId(repo)}:${repo.id}`)
   )
-  // Why: this result feeds the compat merge as `previous`, so an unconditional copy would discard
-  // the identity that merge is about to try to preserve.
+  // Compat merge receives this as previous; unconditional copying defeats the identity it tries to retain.
   if (prunedOwners.size === 0) {
     return setups
   }
@@ -94,8 +130,11 @@ export function filterSetupsForPrunedRepoRows(
 
 export function reconcileReadoptedSshWorktreeState(
   state: Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch'>,
-  readoptions: readonly SshRepoReadoption[]
+  readoptions: readonly SshRepoReadoption[],
+  remainingReadoptions: readonly SshRepoReadoption[] = readoptions
 ): Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch'> {
+  continueReadoptedLaunchDrafts(readoptions)
+  setPendingLaunchReadoptions(remainingReadoptions)
   const worktreesByRepo = reconcileReadoptedSshWorktreesByRepo(state.worktreesByRepo, readoptions)
   const detectedRows = Object.fromEntries(
     Object.entries(state.detectedWorktreesByRepo).map(([repoId, result]) => [
@@ -120,11 +159,38 @@ export function reconcileReadoptedSshWorktreeState(
   }
 }
 
-export function projectCompatibilityForReconciledRepos(
-  repos: readonly Repo[],
-  fetched: ProjectHostSetupProjection
-): Pick<RepoSlice, 'projects' | 'projectHostSetups'> {
-  return mergeProjectHostSetupCompatibility(projectCompatibilityFromRepos(repos), fetched)
+/** The worktree rows a fetched catalog leaves: re-adopted SSH rows moved, dropped repos' rows gone. */
+export function reconcileFetchedCatalogWorktreeState(
+  state: Pick<
+    AppState,
+    | 'repos'
+    | 'pendingSshRepoReadoptions'
+    | 'worktreesByRepo'
+    | 'detectedWorktreesByRepo'
+    | 'sortEpoch'
+    | 'contestedPrimaryHostBySessionKey'
+  >,
+  catalog: Pick<FetchedRepoCatalog, 'reposAtRequest'>,
+  nextRepos: readonly Repo[],
+  remainingReadoptions: readonly SshRepoReadoption[]
+): Pick<
+  AppState,
+  'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch' | 'contestedPrimaryHostBySessionKey'
+> {
+  const readopted = reconcileReadoptedSshWorktreeState(
+    state,
+    state.pendingSshRepoReadoptions,
+    remainingReadoptions
+  )
+  // Why: a catalog requested before an add may omit it; that add's rows are not this answer's to drop.
+  const requested = new Set(catalog.reposAtRequest.map(getRepoHostIdentity))
+  const previous = state.repos.filter((repo) => requested.has(getRepoHostIdentity(repo)))
+  const { contestedPrimaryHostBySessionKey } = state
+  return dropWorktreeRowsOfDroppedRepos(
+    { ...readopted, contestedPrimaryHostBySessionKey },
+    previous,
+    nextRepos
+  )
 }
 
 export function filterTrustedOrcaHooksToValidRepos(
@@ -133,7 +199,7 @@ export function filterTrustedOrcaHooksToValidRepos(
 ): AppState['trustedOrcaHooks'] {
   const next: AppState['trustedOrcaHooks'] = {}
   for (const [repoId, entry] of Object.entries(trust)) {
-    if (validRepoIds.has(repoId)) {
+    if (validRepoIds.has(repoId) || isProjectGroupHookTrustKey(repoId)) {
       next[repoId] = entry
     }
   }

@@ -1,4 +1,4 @@
-import { PUSH_DEFAULTS } from '@orca-cloud/push-contract'
+import { PUSH_DEFAULTS } from '@orca-cloud/push-contract/push-limits'
 import { z } from 'zod'
 
 export const PUSH_DATABASE_POOL_MAX = 10
@@ -54,7 +54,9 @@ export type PushConfig = {
 
 function canonicalOrigin(value: string, name: string): string {
   const url = new URL(value)
-  if (url.origin !== value || url.pathname !== '/') throw new Error(`${name} must be an origin`)
+  if (url.origin !== value || url.pathname !== '/') {
+    throw new Error(`${name} must be an origin`)
+  }
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
     throw new Error(`${name} must use HTTPS outside loopback development`)
@@ -71,12 +73,16 @@ function readApnsCredentials(parsed: z.infer<typeof EnvSchema>): ApnsCredentials
     parsed.ORCA_PUSH_APPLE_TEAM_ID
   ]
   const present = parts.filter((value) => value !== undefined).length
-  if (present === 0) return undefined
+  if (present === 0) {
+    return undefined
+  }
   if (present !== parts.length) {
     throw new Error('APNs key, key id, and team id must be configured together')
   }
   const keyPem = parsed.ORCA_PUSH_APNS_KEY!
-  if (!keyPem.includes('-----BEGIN')) throw new Error('ORCA_PUSH_APNS_KEY must be PEM text')
+  if (!keyPem.includes('-----BEGIN')) {
+    throw new Error('ORCA_PUSH_APNS_KEY must be PEM text')
+  }
   return {
     keyPem,
     keyId: parsed.ORCA_PUSH_APNS_KEY_ID!,

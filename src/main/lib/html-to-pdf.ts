@@ -12,10 +12,7 @@ export class ExportTimeoutError extends Error {
 
 const EXPORT_TIMEOUT_MS = 60_000
 
-// Why: injected into the hidden export window so printToPDF does not fire while
-// <img> elements are still fetching. printToPDF renders whatever is painted at
-// the moment it runs; without this gate, remote images and Mermaid SVGs loaded
-// via <img> can be missing from the output.
+// Printing captures the current paint; wait for remote images and image-backed diagrams to load.
 const WAIT_FOR_IMAGES_SCRIPT = `
 new Promise((resolve) => {
   const imgs = Array.from(document.images || [])
@@ -30,15 +27,76 @@ new Promise((resolve) => {
 })
 `
 
-export async function htmlToPdf(html: string): Promise<Buffer> {
+const A4_WIDTH_IN = 8.27
+const A4_HEIGHT_IN = 11.69
+const PAGE_MARGIN_IN = 0.75
+const PDF_MAX_PAGE_HEIGHT_IN = 200
+
+// Shrinking a diagram taller than A4 makes its labels unreadable and splitting it cuts through nodes, so its page grows instead.
+const SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT = `
+(() => {
+  const diagrams = Array.from(document.querySelectorAll('.mermaid-block > svg.pele'))
+  if (diagrams.length === 0) return
+  const isHeading = (el) =>
+    /^H[1-6]$/.test(el.tagName) ||
+    (el.tagName === 'DIV' && el.childElementCount === 1 && isHeading(el.firstElementChild))
+  const withHeadings = (svg) => {
+    let block = svg.parentElement
+    while (block.parentElement.tagName === 'DIV' && block.parentElement.childElementCount === 1) {
+      block = block.parentElement
+    }
+    const group = [block]
+    while (group[0].previousElementSibling && isHeading(group[0].previousElementSibling)) {
+      group.unshift(group[0].previousElementSibling)
+    }
+    return group
+  }
+  const heightOf = (group) =>
+    group.at(-1).getBoundingClientRect().bottom - group[0].getBoundingClientRect().top
+  document.body.style.width = '${A4_WIDTH_IN - 2 * PAGE_MARGIN_IN}in'
+  const pages = diagrams
+    .map(withHeadings)
+    .filter((group) => heightOf(group) > ${(A4_HEIGHT_IN - 2 * PAGE_MARGIN_IN) * 96})
+    // Past the PDF page limit the diagram still splits, which would leave its heading alone on a huge page.
+    .map((group) => heightOf(group) > ${(PDF_MAX_PAGE_HEIGHT_IN - 2 * PAGE_MARGIN_IN) * 96} ? group.slice(-1) : group)
+    .map((group) => {
+      const page = document.createElement('div')
+      page.style.display = 'flow-root'
+      group[0].before(page)
+      page.append(...group)
+      // The forced break keeps the top margin of ancestors this page starts, which its height does not include.
+      for (let start = page; !start.previousElementSibling && start !== document.body; ) {
+        start = start.parentElement
+        start.style.marginTop = '0'
+      }
+      return page
+    })
+  const heights = pages.map((page) => page.getBoundingClientRect().height)
+  document.body.style.width = ''
+  const style = document.createElement('style')
+  style.textContent = heights
+    .map((height, index) => {
+      const pageHeight = Math.min((Math.ceil(height) + 1) / 96 + ${2 * PAGE_MARGIN_IN}, ${PDF_MAX_PAGE_HEIGHT_IN})
+      return '@page tall-diagram-' + index + ' { size: ${A4_WIDTH_IN}in ' + pageHeight + 'in }'
+    })
+    .join(' ')
+  document.head.append(style)
+  pages.forEach((page, index) => page.style.setProperty('page', 'tall-diagram-' + index))
+})()
+`
+
+export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buffer> {
+  signal?.throwIfAborted()
   const tempDir = app.getPath('temp')
   const tempPath = path.join(tempDir, `orca-export-${randomUUID()}.html`)
 
-  // Why: 'wx' is an exclusive create, so the shared temp dir cannot pre-seat this
-  // path as a symlink and have the export write through it. EEXIST is the one
-  // failure where the path is not ours, so it must not be unlinked below.
+  // Exclusive creation prevents writing through pre-seated symlinks; EEXIST paths belong to someone else.
   try {
-    await writeFile(tempPath, html, { encoding: 'utf-8', flag: 'wx' })
+    await writeFile(tempPath, html, {
+      encoding: 'utf-8',
+      flag: 'wx',
+      ...(signal ? { signal } : {})
+    })
   } catch (error) {
     if (isAlreadyExists(error)) {
       throw error
@@ -48,55 +106,82 @@ export async function htmlToPdf(html: string): Promise<Buffer> {
   }
 
   try {
+    signal?.throwIfAborted()
     const win = new BrowserWindow({
       show: false,
+      paintWhenInitiallyHidden: false,
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
-        // Why: image-wait needs to run a short script inside the export page, and
-        // the exported renderer DOM may already embed scripts/SVGs (e.g. Mermaid)
-        // that need JS to paint correctly. The window stays sandboxed and
-        // isolated so this is safe.
+        // Image readiness probes and exported scripts/SVGs need JavaScript within the sandboxed, isolated renderer.
         javascript: true
       }
     })
 
     let timer: NodeJS.Timeout | undefined
+    let removeAbortListener: (() => void) | undefined
+    let removeLoadListeners: (() => void) | undefined
 
     try {
-      // Why: the timeout has to cover loading too. An export document whose script
-      // never yields fires neither did-finish-load nor did-fail-load, so a
-      // render-only timeout would leave this window and its temp file forever.
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        if (!signal) {
+          return
+        }
+        const abort = (): void => reject(signal.reason)
+        signal.addEventListener('abort', abort, { once: true })
+        removeAbortListener = () => signal.removeEventListener('abort', abort)
+        if (signal.aborted) {
+          abort()
+        }
+      })
+      // Bound loading too: a non-yielding document script never fires load completion or failure.
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(new ExportTimeoutError()), EXPORT_TIMEOUT_MS)
       })
 
       const loadAndPrint = (async (): Promise<Buffer> => {
+        signal?.throwIfAborted()
         const loadPromise = new Promise<void>((resolve, reject) => {
-          win.webContents.once('did-finish-load', () => resolve())
-          win.webContents.once('did-fail-load', (_event, errorCode, errorDescription) => {
+          const finish = (): void => resolve()
+          const fail = (
+            _event: Electron.Event,
+            errorCode: number,
+            errorDescription: string
+          ): void => {
             reject(new Error(`Failed to load export document: ${errorDescription} (${errorCode})`))
-          })
+          }
+          win.webContents.once('did-finish-load', finish)
+          win.webContents.once('did-fail-load', fail)
+          removeLoadListeners = () => {
+            win.webContents.removeListener('did-finish-load', finish)
+            win.webContents.removeListener('did-fail-load', fail)
+          }
         })
 
-        await win.loadFile(tempPath)
-        await loadPromise
-        await win.webContents.executeJavaScript(WAIT_FOR_IMAGES_SCRIPT, true)
+        await Promise.all([win.loadFile(tempPath), loadPromise])
+        signal?.throwIfAborted()
+        await win.webContents.mainFrame.executeJavaScript(WAIT_FOR_IMAGES_SCRIPT, true)
+        signal?.throwIfAborted()
+        await win.webContents.mainFrame.executeJavaScript(SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT, true)
+        signal?.throwIfAborted()
         return win.webContents.printToPDF({
           printBackground: true,
           pageSize: 'A4',
+          preferCSSPageSize: true,
           margins: {
-            top: 0.75,
-            bottom: 0.75,
-            left: 0.75,
-            right: 0.75
+            top: PAGE_MARGIN_IN,
+            bottom: PAGE_MARGIN_IN,
+            left: PAGE_MARGIN_IN,
+            right: PAGE_MARGIN_IN
           }
         })
       })()
 
-      return await Promise.race([loadAndPrint, timeoutPromise])
+      return await Promise.race([loadAndPrint, timeoutPromise, abortPromise])
     } finally {
+      removeAbortListener?.()
+      removeLoadListeners?.()
       if (timer) {
         clearTimeout(timer)
       }
@@ -113,13 +198,11 @@ function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EEXIST'
 }
 
-// unlink never follows a symlink, so this removes the entry this export created
-// and never the target of one swapped in underneath it.
+// unlink removes the entry without following a symlink swapped in by another process.
 async function removeOwnTempDocument(tempPath: string): Promise<void> {
   try {
     await unlink(tempPath)
   } catch {
-    // Why: best-effort cleanup — losing the temp file should not surface
-    // as a user-facing export failure.
+    // Best-effort temp cleanup must not turn successful export into failure.
   }
 }

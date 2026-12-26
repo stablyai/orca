@@ -1,90 +1,47 @@
-import {
-  spawn as nodeSpawn,
-  spawnSync as nodeSpawnSync,
-  type ChildProcess
-} from 'node:child_process'
-import { resolveSpawn } from './spawn-resolution'
+import { launchOrSpawnProcess, terminateChild } from './spawn-process'
+import { createPosixGroupTermination, PROCESS_EXIT_GRACE_MS } from './posix-group-termination'
 import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
-
-import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
+import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
 
-import type {
-  PipedChildProcess,
-  PipedProcessSpec,
-  ProcessSpec,
-  ProcessResult
-} from './process-spec'
+import type { ProcessSpec, ProcessResult } from './process-spec'
 import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
-/**
- * Grace between the timeout kill and giving up on the child's exit.
- *
- * Why give up at all: `close` only fires once the child is actually gone, and a
- * child that ignores the kill never emits it -- so the promise would outlive
- * its own deadline forever. Callers that cache an in-flight probe (the pwsh
- * availability cache, the process-table reader) would then hand every later
- * caller the same dead promise.
- */
-const PROCESS_EXIT_GRACE_MS = 2_000
-/**
- * Last resort for a barrier caller once tree termination could not be verified.
- *
- * Why bounded: waiting for the root's exit is what stops an unverified caller
- * mutating shared state under a live child, but a tree that neither dies nor
- * reports would otherwise leave the promise pending for the app's lifetime.
- */
+// An unverifiable, silent tree must not leave barrier callers pending forever.
 const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
 
-/**
- * Start a child process. Use for long-lived or streaming children.
- *
- * The caller owns the returned streams, including their `error` events — an
- * unhandled one is an uncaught exception that takes the main process down.
- * `runProcess` handles that for you; here it cannot, because a blanket handler
- * would also defeat callers that track and remove their own listeners.
- */
-export function spawnProcess(spec: PipedProcessSpec): PipedChildProcess
-export function spawnProcess(spec: ProcessSpec): ChildProcess
-export function spawnProcess(spec: ProcessSpec): ChildProcess {
-  const resolved = resolveSpawn(spec, process.platform)
-  // Diagnostics only: uv_spawn runs synchronously on the calling thread, so this
-  // brackets the main-thread block for every child started through the wrapper.
-  const spawnStartedAt = hasSpawnObserver() ? performance.now() : null
-  const child = nodeSpawn(resolved.file, [...resolved.args], resolved.options)
-  if (spawnStartedAt !== null) {
-    notifySpawnObserver(resolved.file, resolved.args, performance.now() - spawnStartedAt)
-  }
-  return child
-}
-
-/**
- * Run a child process to completion and capture its output.
- *
- * Never rejects on a non-zero exit — the exit code is data. Rejects only when
- * the process could not be started at all.
- * Tail capture keeps final diagnostics without changing termination policy.
- */
+/** Nonzero exits resolve; spawn errors reject. Tail capture preserves final diagnostics. */
 export function runProcess(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head'
 ): Promise<ProcessResult> {
   if (spec.signal?.aborted) {
     spec.onChildTerminated?.()
+    spec.onTreeTerminationVerified?.()
     return Promise.resolve({ code: null, signal: null, stdout: '', stderr: '', timedOut: false })
   }
+  const waitForPosixGroup = spec.terminationBarrier === 'wait-for-posix-group'
   const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
 
   return new Promise<ProcessResult>((resolve, reject) => {
     const terminationReporter = createChildTerminationReporter(spec.onChildTerminated)
-    let child: ChildProcess
+    const treeTerminationReporter = createChildTerminationReporter(
+      spec.onTreeTerminationVerified,
+      terminationReporter.report
+    )
+    let started: ReturnType<typeof launchOrSpawnProcess>
     try {
-      child = spawnProcess(spec)
+      started = launchOrSpawnProcess(spec, outputCapture)
     } catch (error) {
-      terminationReporter.report()
-      reject(error)
-      return
+      treeTerminationReporter.report()
+      return reject(error)
     }
+    if (started.pending) {
+      return resolve(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      )
+    }
+    const { child, launched } = started
 
     const stdout = createOutputSink(maxOutputBytes, outputCapture)
     const stderr = createOutputSink(maxOutputBytes, outputCapture)
@@ -98,6 +55,18 @@ export function runProcess(
     let deferredClose: { code: number | null; signal: NodeJS.Signals | null } | null = null
     let deferredError: Error | null = null
     let rootExitedBeforeBarrier = false
+    const onGroupTerminated = (): void => {
+      treeTerminationReporter.report()
+      if (barrierStopping) {
+        markBarrierTerminationVerified()
+      }
+    }
+    launched?.ownedGroup?.onTerminated(onGroupTerminated)
+    const nativeGroupTermination =
+      launched?.ownedGroup ??
+      ((spec.terminationBarrier === true || waitForPosixGroup) && process.platform !== 'win32'
+        ? createPosixGroupTermination(child, onGroupTerminated, waitForPosixGroup)
+        : undefined)
 
     const settle = (act: () => void): void => {
       if (settled) {
@@ -113,12 +82,14 @@ export function runProcess(
 
     child.stdout?.on('data', (chunk: Buffer | string) => {
       stdout.write(chunk)
+      spec.onStdout?.(chunk)
       if (spec.killOnOutputLimit && stdout.truncated()) {
         stopAndSettle()
       }
     })
     child.stderr?.on('data', (chunk: Buffer | string) => {
       stderr.write(chunk)
+      spec.onStderr?.(chunk)
       if (spec.killOnOutputLimit && stderr.truncated()) {
         stopAndSettle()
       }
@@ -126,12 +97,7 @@ export function runProcess(
         spec.terminationBarrier.observeStderr?.(chunk)
       }
     })
-    // Why listeners that do nothing: an unhandled `error` on a stream is an
-    // uncaught exception, and that takes the whole main process down. A child
-    // that exits without reading makes the queued stdin write fail with EPIPE,
-    // and a broken pipe can surface on the read side too. The child's own
-    // `error` listener does not cover its streams. Losing output is not worth a
-    // crash, and the exit code still reaches the caller.
+    // Stream errors (including stdin EPIPE) are otherwise uncaught; the exit still reaches callers.
     for (const stream of [child.stdin, child.stdout, child.stderr]) {
       stream?.on('error', () => {})
     }
@@ -156,61 +122,80 @@ export function runProcess(
           signal,
           stdout: spec.captureStdoutAsBytes ? '' : stdout.text(),
           ...(spec.captureStdoutAsBytes ? { stdoutBytes: stdout.buffer() } : {}),
-          stderr: stderr.text(),
+          stderr: spec.captureStderrAsBytes ? '' : stderr.text(),
+          ...(spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {}),
           timedOut,
-          outputTruncated: stdout.truncated() || stderr.truncated()
+          outputTruncated: stdout.truncated() || stderr.truncated(),
+          stdoutTruncated: stdout.truncated(),
+          stderrTruncated: stderr.truncated()
         })
       )
 
     const settleBarrierOutcome = (): void => {
       const rootExit = deferredClose ?? deferredExit
       if (deferredError) {
-        settle(() => reject(deferredError))
-        return
+        return settle(() => reject(deferredError))
       }
       resolveFromClose(rootExit?.code ?? null, rootExit?.signal ?? null)
     }
 
+    const markBarrierTerminationVerified = (): void => {
+      barrierAttemptComplete = true
+      barrierTerminationVerified = true
+      treeTerminationReporter.report()
+      resolveBarrierIfSafe()
+    }
+    // Let taskkill finish reading the tree before killing the root, or descendants may be orphaned.
+    const killRootUnlessTreeKillInFlight = (): void => {
+      if (!inFlightWindowsTreeKill(child)) {
+        terminateChild(child, 'SIGKILL')
+      }
+    }
+
     const resolveBarrierIfSafe = (): void => {
       const rootExit = deferredClose ?? deferredExit
-      if (barrierTerminationVerified || (rootExitedBeforeBarrier && rootExit)) {
-        settleBarrierOutcome()
-        return
+      if (
+        barrierTerminationVerified ||
+        (!nativeGroupTermination && rootExitedBeforeBarrier && rootExit)
+      ) {
+        return settleBarrierOutcome()
       }
       if (!barrierAttemptComplete) {
         return
       }
-      // Why a second deadline: the tree survived every attempt and the root has
-      // gone silent, so nothing else will ever settle this promise.
+      // Nothing else can settle a silent tree after all termination attempts fail.
       barrierDeadlineTimer ??= setTimeout(settleBarrierOutcome, BARRIER_UNVERIFIED_EXIT_GRACE_MS)
       barrierDeadlineTimer.unref?.()
     }
 
-    /**
-     * Stop the child, then settle.
-     *
-     * Without a barrier, settle whether or not the child complies. With one, wait
-     * for verified tree termination or a root exit first — a descendant can keep
-     * `close` pending after the root exits, but failed verification must not let
-     * callers mutate shared state — then settle on the deadline regardless.
-     */
+    // Barrier callers wait for termination evidence, bounded by a final deadline.
     const stopAndSettle = (): void => {
+      if (nativeGroupTermination) {
+        if (barrierStopping) {
+          return
+        }
+        barrierStopping = true
+        void nativeGroupTermination.stop().then((verified) => {
+          barrierAttemptComplete = true
+          barrierTerminationVerified = verified
+          resolveBarrierIfSafe()
+        })
+        return
+      }
       if (spec.terminationBarrier) {
         barrierStopping = true
         initialBarrierTermination ??= signalBarrierTree()
         if (process.platform === 'win32') {
-          void initialBarrierTermination.then((terminated) => {
-            if (!terminated) {
-              return
-            }
-            barrierAttemptComplete = true
-            barrierTerminationVerified = true
-            terminationReporter.report()
-            resolveBarrierIfSafe()
-          })
+          // The tracked taskkill outlives the caller's wait; a late success still verifies.
+          void inFlightWindowsTreeKill(child)?.then(
+            (verdict) => verdict === 'exited' && markBarrierTerminationVerified()
+          )
+          void initialBarrierTermination.then(
+            (terminated) => terminated && markBarrierTerminationVerified()
+          )
         }
       } else {
-        terminate(child)
+        terminateChild(child)
       }
       graceTimer ??= setTimeout(() => {
         if (spec.terminationBarrier) {
@@ -221,11 +206,10 @@ export function runProcess(
                 ([initialTerminated, forceTerminated]) => {
                   barrierAttemptComplete = true
                   barrierTerminationVerified = initialTerminated || forceTerminated
-                  terminationReporter.reportIf(barrierTerminationVerified)
+                  treeTerminationReporter.reportIf(barrierTerminationVerified)
                   if (!barrierTerminationVerified) {
-                    // The barrier never confirmed the tree died, so the root
-                    // would otherwise outlive the abort or timeout.
-                    terminate(child, 'SIGKILL')
+                    // Unverified termination must not leave the root running beyond abort/timeout.
+                    killRootUnlessTreeKillInFlight()
                   }
                   resolveBarrierIfSafe()
                 }
@@ -234,11 +218,11 @@ export function runProcess(
             }
             void initialTermination.then((terminated) => {
               if (!terminated) {
-                terminate(child, 'SIGKILL')
+                killRootUnlessTreeKillInFlight()
               }
               barrierAttemptComplete = true
               barrierTerminationVerified = terminated
-              terminationReporter.reportIf(barrierTerminationVerified)
+              treeTerminationReporter.reportIf(barrierTerminationVerified)
               resolveBarrierIfSafe()
             })
             return
@@ -247,19 +231,47 @@ export function runProcess(
             ([_initialTerminated, forceTerminated]) => {
               barrierAttemptComplete = true
               barrierTerminationVerified = forceTerminated
-              terminationReporter.reportIf(barrierTerminationVerified)
+              treeTerminationReporter.reportIf(barrierTerminationVerified)
               if (!barrierTerminationVerified) {
-                terminate(child, 'SIGKILL')
+                terminateChild(child, 'SIGKILL')
               }
               resolveBarrierIfSafe()
             }
           )
           return
         }
-        terminate(child, 'SIGKILL')
+        terminateChild(child, 'SIGKILL')
         resolveFromClose(null, null)
       }, PROCESS_EXIT_GRACE_MS)
       graceTimer.unref?.()
+    }
+
+    // A launched child's pid arrives later; stopping before it would kill only a root, or nothing, and claim the tree ended.
+    let awaitingPid = launched !== null && child.pid === undefined
+    let stopDeferred = false
+    const requestStop = (): void => {
+      if (!awaitingPid) {
+        stopAndSettle()
+        return
+      }
+      if (stopDeferred) {
+        return
+      }
+      stopDeferred = true
+      launched?.withdrawPendingLaunch()
+      // A stalled launcher must not hold the caller; termination is still reported only by the child.
+      graceTimer ??= setTimeout(() => resolveFromClose(null, null), PROCESS_EXIT_GRACE_MS)
+      graceTimer.unref?.()
+    }
+    if (awaitingPid) {
+      child.once('spawn', () => {
+        awaitingPid = false
+        if (stopDeferred) {
+          clearTimeout(graceTimer)
+          graceTimer = undefined
+          stopAndSettle()
+        }
+      })
     }
 
     const timer =
@@ -267,23 +279,18 @@ export function runProcess(
         ? undefined
         : setTimeout(() => {
             timedOut = true
-            stopAndSettle()
+            requestStop()
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
     timer?.unref?.()
 
-    // Why the same escalation: an aborted caller has stopped waiting, so an
-    // unkillable child must not keep the promise alive on their behalf either.
-    const onAbort = (): void => stopAndSettle()
+    const onAbort = (): void => requestStop()
     spec.signal?.addEventListener('abort', onAbort, { once: true })
-    // Why check after subscribing: a signal that was already aborted never
-    // fires the event, so the child would otherwise run to its full timeout on
-    // behalf of a caller who had already given up.
     if (spec.signal?.aborted) {
       onAbort()
     }
 
     child.once('error', (error) => {
-      terminationReporter.reportIf(!child.pid)
+      treeTerminationReporter.reportIf(!child.pid)
       if (barrierStopping) {
         deferredError = error
         resolveBarrierIfSafe()
@@ -301,70 +308,23 @@ export function runProcess(
       }
     })
     child.once('close', (code, signal) => {
-      terminationReporter.report()
+      deferredClose = { code, signal }
+      if (nativeGroupTermination) {
+        nativeGroupTermination.close()
+      } else {
+        ;(barrierStopping ? terminationReporter : treeTerminationReporter).report()
+      }
       if (!barrierStopping) {
         rootExitedBeforeBarrier = true
+        return resolveFromClose(code, signal)
       }
-      if (barrierStopping) {
-        deferredClose = { code, signal }
-        resolveBarrierIfSafe()
-        return
-      }
-      resolveFromClose(code, signal)
+      resolveBarrierIfSafe()
     })
 
-    // Why close rather than leave open: a child that reads stdin (a hook
-    // draining its payload, a CLI probing for a TTY) otherwise blocks until the
-    // timeout instead of seeing EOF immediately.
+    // Send EOF so stdin readers do not wait until timeout.
     child.stdin?.end(spec.input)
   })
 }
 
-/** Best-effort root termination, or whole-tree termination for barrier callers. */
-function terminate(child: ChildProcess, signal?: NodeJS.Signals): void {
-  try {
-    child.kill(signal)
-  } catch {
-    /* already gone */
-  }
-}
-
-/**
- * Synchronous variant, for the call sites that genuinely cannot await — CLI
- * entry points and teardown paths that run while the event loop is stopping.
- *
- * Prefer `runProcess`. This exists so those callers still get the Windows
- * invariants (hidden console, correct `.cmd` argv) instead of reaching for
- * `execFileSync` and re-deciding them.
- */
-export function runProcessSync(spec: ProcessSpec): ProcessResult {
-  const resolved = resolveSpawn(spec, process.platform)
-  const result = nodeSpawnSync(resolved.file, [...resolved.args], {
-    ...resolved.options,
-    input: spec.input,
-    timeout: spec.timeoutMs === null ? undefined : (spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS),
-    maxBuffer: spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
-    encoding: 'buffer'
-  })
-  const timedOut = result.error
-    ? 'code' in result.error && result.error.code === 'ETIMEDOUT'
-    : false
-  if (result.error && !timedOut) {
-    throw result.error
-  }
-  return {
-    code: result.status,
-    signal: result.signal,
-    stdout: spec.captureStdoutAsBytes ? '' : (result.stdout?.toString('utf8') ?? ''),
-    ...(spec.captureStdoutAsBytes ? { stdoutBytes: result.stdout ?? Buffer.alloc(0) } : {}),
-    stderr: result.stderr?.toString('utf8') ?? '',
-    // Why always false: spawnSync reports an overrun as an ENOBUFS error, and
-    // the guard above rethrows it, so no truncated result reaches this point.
-    outputTruncated: false,
-    // Why ETIMEDOUT and not the signal: a timeout kills with SIGTERM, but so
-    // does anything else that terminates the child, and only a timeout also
-    // sets this error. Reading the signal alone reports a deliberately
-    // stopped process as having timed out, which callers retry.
-    timedOut
-  }
-}
+export { runProcessSync } from './run-process-sync'
+export { setDefaultProcessLauncher, spawnProcess } from './spawn-process'

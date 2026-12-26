@@ -1,11 +1,21 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { realpath, readdir, stat } from 'node:fs/promises'
-import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../codex/codex-home-paths'
-import { getCodexAccountHomeSessionDirectories } from '../codex/codex-account-home-discovery'
-import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/codex-session-bridge'
-import { normalizeFsPath } from '../usage/usage-path-comparison'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
+import {
+  getOrcaManagedCodexHomePath,
+  getSystemCodexHomePath
+} from '../codex/configuration/homes/codex-home-paths'
+import {
+  getCodexAccountHomeRolloutRoots,
+  ownedCodexRolloutRoots
+} from '../codex/history/rollouts/codex-account-home-discovery'
+import { rolloutTwinPath } from '../codex/history/rollouts/codex-rollout-compressed-twin'
+import { isCodexSessionRolloutFileName } from '../codex/history/rollouts/codex-session-file-listing'
+import { HISTORY_DIRECTORIES } from '../codex/history/shared-store/codex-account-history-fastpath'
+import { listGuestCodexAccountHomes } from '../codex-accounts/managed-homes/guest-codex-account-homes'
+import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/history/bridges/codex-session-bridge'
+import { normalizeFsPath } from '../usage/worktree-attribution/usage-path-comparison'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const YIELD_EVERY_DISCOVERY_ENTRIES = 100
 
@@ -44,7 +54,7 @@ async function walkJsonlFiles(
       appendDiscoveredFiles(files, await walkJsonlFiles(fullPath, progress))
       continue
     }
-    if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+    if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
       files.push(fullPath)
     }
   }
@@ -53,28 +63,23 @@ async function walkJsonlFiles(
 }
 
 function appendDiscoveredFiles(target: string[], source: readonly string[]): void {
-  // Why: large session directories can exceed V8's argument limit if child
-  // file arrays are spread into push().
+  // Spreading large directory listings into push() can exceed V8's argument limit.
   for (const filePath of source) {
     target.push(filePath)
   }
 }
 
-export function getCodexSessionsDirectory(): string {
-  // Why: Orca-launched Codex processes receive an Orca-owned CODEX_HOME, so
-  // callers that need the primary runtime path should not consult ambient
-  // shell CODEX_HOME.
-  return join(getOrcaManagedCodexHomePath(), 'sessions')
-}
-
 export function getCodexSessionDirectories(): string[] {
-  // Why: sessions now live in three lanes — the shared runtime mirror, the real
-  // ~/.codex, and per-account self-contained homes; missing any lane silently
-  // undercounts usage for multi-account users.
+  // Include runtime, system and account homes to avoid undercounting multi-account usage.
+  // Archiving moves a rollout to archived_sessions, so both roots count toward usage.
+  // The primary runtime uses an Orca-owned home regardless of ambient CODEX_HOME.
   return [
-    getCodexSessionsDirectory(),
-    join(getSystemCodexHomePath(), 'sessions'),
-    ...getCodexAccountHomeSessionDirectories()
+    ...[getOrcaManagedCodexHomePath(), getSystemCodexHomePath()].flatMap((home) =>
+      [...HISTORY_DIRECTORIES].map((name) => join(home, name))
+    ),
+    ...getCodexAccountHomeRolloutRoots(),
+    // Homes a paired desktop's chosen Codex accounts run in on this host.
+    ...listGuestCodexAccountHomes().flatMap(ownedCodexRolloutRoots)
   ].filter((dirPath, index, allDirPaths) => allDirPaths.indexOf(dirPath) === index)
 }
 
@@ -115,9 +120,14 @@ async function dedupeCodexSessionFileAliases(
     }
   }
 
+  const uniquePaths = new Set(files)
   const seenAliases = new Set<string>()
   const uniqueFiles: string[] = []
-  for (const [index, filePath] of [...new Set(files)].sort().entries()) {
+  for (const [index, filePath] of [...uniquePaths].sort().entries()) {
+    // Prefer a plain .jsonl over its compressed .jsonl.zst sibling in the same directory.
+    if (filePath.endsWith('.jsonl.zst') && uniquePaths.has(rolloutTwinPath(filePath))) {
+      continue
+    }
     const aliasKey = await getCodexSessionFileAliasKey(filePath)
     if (excludedAliases.has(aliasKey)) {
       continue

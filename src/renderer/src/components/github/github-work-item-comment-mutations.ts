@@ -1,11 +1,18 @@
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/github-work-item-details-cache-events'
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import { GITHUB_ACCOUNT_EXPECTATION_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
+import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '@/web/runtime/client/web-runtime-request-registry'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost
-} from '@/lib/github-source-runtime-context'
-import type { TaskSourceContext } from '../../../../shared/task-source-context'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
+} from '@/lib/work-items/github/github-source-runtime-context'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 
 export function addIssueCommentForRepo(args: {
   repoId?: string
@@ -18,7 +25,7 @@ export function addIssueCommentForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addIssueComment>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.addIssueComment>>>(
+    return callRuntimeRpc<RpcResultByMethod['github.addIssueComment']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addIssueComment',
       {
@@ -70,7 +77,7 @@ export function addPRReviewCommentForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addPRReviewComment>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.addPRReviewComment>>>(
+    return callRuntimeRpc<RpcResultByMethod['github.addPRReviewComment']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addPRReviewComment',
       {
@@ -128,7 +135,7 @@ export function addPRReviewCommentReplyForRepo(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.addPRReviewCommentReply>>> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (runtimeHost) {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.addPRReviewCommentReply>>>(
+    return callRuntimeRpc<RpcResultByMethod['github.addPRReviewCommentReply']>(
       { kind: 'environment', environmentId: runtimeHost.environmentId },
       'github.addPRReviewCommentReply',
       {
@@ -204,21 +211,41 @@ export function setPRFileViewedForRepo(args: {
   pullRequestId: string
   path: string
   viewed: boolean
+  expectedGhAccount?: GhAccountBinding | null
+  target?: RuntimeClientTarget
 }): Promise<boolean> {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
-  if (runtimeHost) {
-    return callRuntimeRpc<boolean>(
-      { kind: 'environment', environmentId: runtimeHost.environmentId },
-      'github.setPRFileViewed',
-      {
-        repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
-        prRepo: args.prRepo ?? null,
-        pullRequestId: args.pullRequestId,
-        path: args.path,
-        viewed: args.viewed
-      },
-      { timeoutMs: 30_000 }
-    ).then((ok) => {
+  const target = runtimeHost
+    ? { kind: 'environment' as const, environmentId: runtimeHost.environmentId }
+    : (args.target ?? { kind: 'local' as const })
+  if (target.kind === 'environment') {
+    const generation = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+    const expectedGhAccount = args.expectedGhAccount
+    const params = {
+      repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
+      prRepo: args.prRepo ?? null,
+      pullRequestId: args.pullRequestId,
+      path: args.path,
+      viewed: args.viewed
+    }
+    return callRuntimeRpc(target, 'github.setPRFileViewed', params, {
+      timeoutMs: 30_000,
+      ...(expectedGhAccount !== undefined
+        ? {
+            paramsForStatus: (status: RuntimeStatus | null) => ({
+              ...params,
+              ...(status?.capabilities?.includes(GITHUB_ACCOUNT_EXPECTATION_RUNTIME_CAPABILITY)
+                ? { expectedGhAccount }
+                : {})
+            }),
+            beforeSend: () => {
+              if (getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== generation) {
+                throw new Error(RUNTIME_CONNECTION_CHANGED_MESSAGE)
+              }
+            }
+          }
+        : {})
+    }).then((ok) => {
       if (ok) {
         notifyWorkItemDetailsMutation(
           {
@@ -242,6 +269,7 @@ export function setPRFileViewedForRepo(args: {
     prRepo: args.prRepo ?? null,
     pullRequestId: args.pullRequestId,
     path: args.path,
-    viewed: args.viewed
+    viewed: args.viewed,
+    ...(args.expectedGhAccount !== undefined ? { expectedGhAccount: args.expectedGhAccount } : {})
   })
 }

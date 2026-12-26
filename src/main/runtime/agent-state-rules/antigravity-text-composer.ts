@@ -1,17 +1,58 @@
-import { isTerminalWaitWhitespace } from '../terminal-wait-tail-window'
+import {
+  isAntigravityComposerRule,
+  isAntigravityIdleComposerBody
+} from '../../../shared/terminal/input/antigravity-composer'
+import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
+import { isTerminalWaitWhitespace } from '../terminal/wait/terminal-wait-tail-window'
 
-/**
- * The composer is a bare `>` on the captured 3.7 Flash screens, but agy 1.2.7 paints the active
- * edit mode into that same line (`> Accept-edits mode: file edits auto-approved (shift+tab to
- * cycle)`), so a bare-caret-only rule never establishes readiness on a default 3.8 Flash launch.
- *
- * Why this stays narrow: every menu dialog also prefixes its highlighted row with `> ` —
- * `> Yes, I trust this folder` (trust), `> Gemini 3.8 Flash` (model picker). Matching any
- * `> <text>` would make all of them read as ready, which is the bug the bare-caret rule was
- * guarding against. Only a caret alone, or a caret followed by `<name> mode:`, counts.
- */
-function isComposerLine(value: string): boolean {
-  return value === '>' || /^>\s+[a-z][a-z-]*\s+mode:\s/i.test(value)
+const MAX_WRAPPED_MODE_HINT_ROWS = 5
+
+function hasValidComposerTailBoundary(
+  lines: readonly { value: string }[],
+  index: number,
+  span: number
+): boolean {
+  const after = lines[index + span]?.value
+  if (after === undefined) {
+    return true
+  }
+  if (index > 0 && isAntigravityComposerRule(lines[index - 1].value)) {
+    return isAntigravityComposerRule(after)
+  }
+  if (span === 1 && lines[index].value === '>') {
+    return true
+  }
+  return after === '' || isAntigravityComposerRule(after) || after.includes('for shortcuts')
+}
+
+/** Row count (1..5) of an idle Antigravity composer starting at `index`, or 0. */
+function idleComposerSpanAt(lines: readonly { value: string }[], index: number): number {
+  const first = lines[index].value
+  if (first === '>') {
+    return hasValidComposerTailBoundary(lines, index, 1) ? 1 : 0
+  }
+  if (!first.startsWith('> ')) {
+    return 0
+  }
+  const candidate = [first]
+  if (isAntigravityIdleComposerBody(candidate)) {
+    return hasValidComposerTailBoundary(lines, index, 1) ? 1 : 0
+  }
+  for (
+    let offset = 1;
+    offset < MAX_WRAPPED_MODE_HINT_ROWS && index + offset < lines.length;
+    offset += 1
+  ) {
+    const next = lines[index + offset].value
+    if (!next || next.startsWith('>') || isAntigravityComposerRule(next)) {
+      break
+    }
+    candidate.push(next)
+    if (isAntigravityIdleComposerBody(candidate)) {
+      return hasValidComposerTailBoundary(lines, index, candidate.length) ? candidate.length : 0
+    }
+  }
+  return 0
 }
 
 function isModelRow(line: string): boolean {
@@ -19,6 +60,7 @@ function isModelRow(line: string): boolean {
   if (
     !trimmed ||
     trimmed === '>' ||
+    isAntigravityComposerRule(trimmed) ||
     trimmed.includes('antigravity cli') ||
     /^resume with -c|^agy --conversation=/i.test(trimmed)
   ) {
@@ -37,22 +79,15 @@ function isModelRow(line: string): boolean {
   return true
 }
 
-/**
- * The named text anchor `antigravity-text-composer`: the idle composer in the folded text tail.
- * Why code, not rows: Antigravity paints its chrome with cursor addressing, so model/account rows
- * are not stable line anchors, and telling them apart takes this whole-tail scan.
- */
+/** Cursor-addressed chrome makes row anchors unstable, requiring a whole-tail composer scan. */
 export function findAntigravityComposerIndex(normalized: string): number | null {
   const contentStart = normalized.lastIndexOf('antigravity cli')
   if (contentStart === -1) {
     return null
   }
 
+  const lines: { value: string; start: number }[] = []
   let offset = 0
-  let composerStart: number | null = null
-  let workspaceBeforeComposer = false
-  let workspaceAfterComposer = false
-  let modelAfterComposer = false
   while (offset <= normalized.length) {
     const lineStart = offset
     const newlineIndex = normalized.indexOf('\n', lineStart)
@@ -65,35 +100,46 @@ export function findAntigravityComposerIndex(normalized: string): number | null 
     while (trimmedEnd > trimmedStart && isTerminalWaitWhitespace(normalized, trimmedEnd - 1)) {
       trimmedEnd -= 1
     }
-    const lineValue = normalized.slice(trimmedStart, trimmedEnd)
-    if (trimmedStart >= contentStart && isComposerLine(lineValue)) {
-      composerStart = trimmedStart
-      modelAfterComposer = false
-    } else if (trimmedStart >= contentStart) {
-      const value = lineValue
-      const isWorkspace =
-        value.startsWith('~/') || value.startsWith('/') || /^[a-z]:\\/i.test(value)
-      if (composerStart === null) {
-        workspaceBeforeComposer ||= isWorkspace
-      } else {
-        workspaceAfterComposer ||= isWorkspace
-        modelAfterComposer ||= isModelRow(value)
-      }
+    if (trimmedStart >= contentStart) {
+      lines.push({ value: normalized.slice(trimmedStart, trimmedEnd), start: trimmedStart })
     }
     offset = lineEnd + 1
     if (newlineIndex === -1) {
       break
     }
   }
+
+  let composerStart: number | null = null
+  let workspaceBeforeComposer = false
+  let workspaceAfterComposer = false
+  let modelAfterComposer = false
+  for (let index = 0; index < lines.length; index += 1) {
+    const span = idleComposerSpanAt(lines, index)
+    if (span > 0) {
+      composerStart = lines[index].start
+      modelAfterComposer = false
+      index += span - 1
+      continue
+    }
+    const value = lines[index].value
+    const isWorkspace = value.startsWith('~/') || value.startsWith('/') || /^[a-z]:\\/i.test(value)
+    if (composerStart === null) {
+      workspaceBeforeComposer ||= isWorkspace
+    } else {
+      workspaceAfterComposer ||= isWorkspace
+      modelAfterComposer ||= isModelRow(value)
+    }
+  }
   if (composerStart === null) {
     return null
   }
-  // A trailing caret also appears on trust, sign-in, model, and onboarding menus. Those panes
-  // must remain blocked until the menu is gone; only the latest AGY screen can establish readiness.
+  // Menus and startup splashes also retain a caret; only the latest screen can prove readiness.
+  const latestScreen = normalized.slice(contentStart)
   if (
-    /do you trust|sign in|select a model|collect usage|choose a theme|press enter to continue/.test(
-      normalized.slice(contentStart)
-    )
+    /do you trust|sign in|signing in|not signed in|select a model|collect usage|choose a theme|press enter to continue/.test(
+      latestScreen
+    ) ||
+    findAntigravityAnnouncementBannerIndex(latestScreen) !== null
   ) {
     return null
   }

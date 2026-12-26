@@ -1,13 +1,14 @@
-import { claudeProfileHistoryDirs } from '../claude-accounts/claude-profile-installed-router'
+import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readdir } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
+import { access, constants, readdir, realpath } from 'node:fs/promises'
+import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 const CLAUDE_TRANSCRIPTS_DIR = join(homedir(), '.claude', 'transcripts')
 
-async function walkJsonlFiles(dirPath: string): Promise<string[]> {
+async function walkJsonlFiles(dirPath: string, links?: string[]): Promise<string[]> {
   const entries = await readdir(dirPath, { withFileTypes: true }).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return []
@@ -24,6 +25,8 @@ async function walkJsonlFiles(dirPath: string): Promise<string[]> {
     }
     if (entry.isFile() && entry.name.endsWith('.jsonl')) {
       files.push(fullPath)
+    } else if (entry.isSymbolicLink()) {
+      links?.push(fullPath)
     }
   }
 
@@ -31,11 +34,52 @@ async function walkJsonlFiles(dirPath: string): Promise<string[]> {
 }
 
 function appendDiscoveredFiles(target: string[], source: readonly string[]): void {
-  // Why: long-lived transcript directories can exceed V8's argument limit if
-  // child file arrays are spread into push().
+  // Spreading large transcript directories into push() can exceed V8's argument limit.
   for (const filePath of source) {
     target.push(filePath)
   }
+}
+
+async function isReadable(path: string): Promise<boolean> {
+  return access(path, constants.R_OK).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Transcripts in linked project folders, except folders the scan already reads under a root. */
+async function listLinkedProjectFiles(
+  roots: readonly string[],
+  links: readonly string[]
+): Promise<string[]> {
+  if (links.length === 0) {
+    return []
+  }
+  const realPathOf = (path: string): Promise<string | null> => realpath(path).catch(() => null)
+  const realRoots = (await Promise.all(roots.map(realPathOf))).filter((root) => root !== null)
+  const seen = new Set<string>()
+  const files: string[] = []
+  for (const link of links) {
+    const target = await realPathOf(link)
+    if (
+      !target ||
+      seen.has(target) ||
+      realRoots.some(
+        (root) => isDescendantOrEqualExact(target, root) || isDescendantOrEqualExact(root, target)
+      )
+    ) {
+      continue
+    }
+    seen.add(target)
+    // Unreadable folders or files behind a link must not fail the whole scan.
+    const linked = await walkJsonlFiles(link).catch(() => [])
+    const readable = await Promise.all(linked.map(isReadable))
+    appendDiscoveredFiles(
+      files,
+      linked.filter((_, index) => readable[index])
+    )
+  }
+  return files
 }
 
 /** Resolved by the host process: a scan worker has no account router of its own. */
@@ -46,7 +90,9 @@ export function claudeProfileTranscriptDirs(): string[] {
 export async function listClaudeTranscriptFiles(
   profileDirs = claudeProfileTranscriptDirs()
 ): Promise<string[]> {
-  const roots = [CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...profileDirs]
-  const files = await Promise.all(roots.map((root) => walkJsonlFiles(root)))
+  const roots = [...new Set([CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...profileDirs])]
+  const links: string[][] = roots.map(() => [])
+  const files = await Promise.all(roots.map((root, index) => walkJsonlFiles(root, links[index])))
+  files.push(await listLinkedProjectFiles(roots, links.flat().sort()))
   return [...new Set(files.flat())].sort()
 }

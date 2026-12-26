@@ -1,31 +1,32 @@
-import { chmodSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { durableWriteTempPath, removeStaleDurableWriteTempFiles } from '../durable-file-write'
+import {
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
+} from '../../shared/file-write/windows-retry-file-operations'
+import {
+  durableWriteTempPath,
+  removeStaleDurableWriteTempFiles
+} from '../filesystem/durable-file-write'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
 export type AtomicSnapshotWriterOptions = {
-  /** Creation mode for the published file, e.g. 0o600 for state other users must not read. */
   fileMode?: number
-  /** Mode for the parent directory, re-applied best-effort off Windows on every write. */
+  /** Reapplied best-effort on POSIX; Windows permissions use ACLs. */
   directoryMode?: number
-  /** Skip the write when the serialized bytes equal the last committed snapshot. */
   skipUnchanged?: boolean
 }
 
-/**
- * Whole-file snapshot writer: async temp-plus-rename off the event loop, with a synchronous twin for
- * quit paths. One async write runs at a time and requests made meanwhile coalesce into the next one.
- */
+/** Coalesce async temp/rename writes; quit paths can synchronously supersede pending generations. */
 export class AtomicSnapshotWriter {
   private writeGeneration = 0
   private lastCommittedGeneration = 0
   private lastCommittedContent: string | null = null
-  private writeRequested = false
   private closed = false
   private pendingWrite: Promise<void> | null = null
-  private pendingSerialize: (() => string) | null = null
+  private queued: { serialize: () => string; generation: number } | null = null
   private readonly staleTempCleanup: Promise<void>
   private inFlightAsyncTmpFile: string | null = null
 
@@ -42,28 +43,19 @@ export class AtomicSnapshotWriter {
     if (this.closed) {
       return Promise.resolve()
     }
-    this.writeRequested = true
-    this.pendingSerialize = serialize
-    if (this.pendingWrite) {
-      return this.pendingWrite
-    }
-    const run = this.drainWrites()
-    const tracked = run.finally(() => {
-      if (this.pendingWrite === tracked) {
-        this.pendingWrite = null
-      }
-    })
-    this.pendingWrite = tracked
-    return tracked
+    this.queued = { serialize, generation: ++this.writeGeneration }
+    // drainWrites awaits before clearing pendingWrite, so this assignment wins.
+    this.pendingWrite ??= this.drainWrites()
+    return this.pendingWrite
   }
 
   writeSync(serialize: () => string): void {
+    const generation = ++this.writeGeneration
     const file = this.resolveFile()
     this.prepareDirectorySync(dirname(file))
     if (this.inFlightAsyncTmpFile) {
       try {
         unlinkSync(this.inFlightAsyncTmpFile)
-        this.inFlightAsyncTmpFile = null
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
           void this.write(serialize).catch((writeError) => {
@@ -71,11 +63,14 @@ export class AtomicSnapshotWriter {
           })
           throw error
         }
+        // The rename may have finished before its callback updated lastCommittedContent.
+        this.lastCommittedContent = null
       }
+      this.inFlightAsyncTmpFile = null
     }
-    const { tmpFile, json, generation } = this.preparePayload(file, serialize)
+    const { tmpFile, json } = this.preparePayload(file, serialize)
     if (this.isUnchanged(json)) {
-      // Why: disk already holds these newest bytes; an older async write must not rename over them.
+      // Fence older async renames even when the newest bytes are already on disk.
       this.lastCommittedGeneration = Math.max(this.lastCommittedGeneration, generation)
       return
     }
@@ -84,13 +79,11 @@ export class AtomicSnapshotWriter {
       mode: this.options.fileMode
     })
     try {
-      renameSync(tmpFile, file)
+      renameFileWithWindowsRetry(tmpFile, file)
     } catch (error) {
       try {
         unlinkSync(tmpFile)
-      } catch {
-        // tmp already gone
-      }
+      } catch {}
       throw error
     }
     this.lastCommittedGeneration = Math.max(this.lastCommittedGeneration, generation)
@@ -101,16 +94,14 @@ export class AtomicSnapshotWriter {
     return this.pendingWrite ?? Promise.resolve()
   }
 
-  /** Records bytes already on disk (e.g. just loaded) so an identical first write is skipped. */
   primeCommittedContent(content: string | null): void {
     this.lastCommittedContent = content
   }
 
-  /** Drops queued requests and stops in-flight async writes from publishing. Sync writes still work. */
+  /** Prevent async publication and drop queued work; synchronous quit writes remain allowed. */
   close(): void {
     this.closed = true
-    this.writeRequested = false
-    this.pendingSerialize = null
+    this.queued = null
   }
 
   private isUnchanged(json: string): boolean {
@@ -123,13 +114,10 @@ export class AtomicSnapshotWriter {
   ): {
     tmpFile: string
     json: string
-    generation: number
   } {
-    const generation = ++this.writeGeneration
     return {
       tmpFile: durableWriteTempPath(finalPath),
-      json: serialize(),
-      generation
+      json: serialize()
     }
   }
 
@@ -138,9 +126,7 @@ export class AtomicSnapshotWriter {
     if (this.options.directoryMode !== undefined && process.platform !== 'win32') {
       try {
         chmodSync(dir, this.options.directoryMode)
-      } catch {
-        // best-effort
-      }
+      } catch {}
     }
   }
 
@@ -155,32 +141,37 @@ export class AtomicSnapshotWriter {
   }
 
   private async drainWrites(): Promise<void> {
-    await this.staleTempCleanup
-    let firstError: unknown = null
-    while (this.writeRequested && !this.closed) {
-      this.writeRequested = false
-      const serialize = this.pendingSerialize!
-      try {
-        await this.writeToDiskAsync(serialize)
-      } catch (error) {
-        firstError ??= error
-        if (!this.writeRequested) {
-          throw error
+    try {
+      await this.staleTempCleanup
+      let firstError: unknown = null
+      while (this.queued && !this.closed) {
+        const { serialize, generation } = this.queued
+        this.queued = null
+        try {
+          await this.writeToDiskAsync(serialize, generation)
+        } catch (error) {
+          firstError ??= error
+          if (!this.queued) {
+            throw error
+          }
         }
       }
-    }
-    if (firstError) {
-      throw firstError
+      if (firstError) {
+        throw firstError
+      }
+    } finally {
+      // Clear synchronously with the empty-queue observation so later callers start a fresh drain.
+      this.pendingWrite = null
     }
   }
 
-  private async writeToDiskAsync(serialize: () => string): Promise<void> {
+  private async writeToDiskAsync(serialize: () => string, generation: number): Promise<void> {
     const file = this.resolveFile()
     await this.prepareDirectory(dirname(file))
-    if (this.closed) {
+    if (this.closed || this.lastCommittedGeneration >= generation) {
       return
     }
-    const { tmpFile, json, generation } = this.preparePayload(file, serialize)
+    const { tmpFile, json } = this.preparePayload(file, serialize)
     if (this.isUnchanged(json)) {
       return
     }
@@ -190,15 +181,18 @@ export class AtomicSnapshotWriter {
         encoding: 'utf-8',
         mode: this.options.fileMode
       })
-      if (this.closed || this.lastCommittedGeneration >= generation) {
-        return
-      }
       this.inFlightAsyncTmpFile = tmpFile
       try {
-        await rename(tmpFile, file)
-        renamed = true
-        this.lastCommittedGeneration = Math.max(this.lastCommittedGeneration, generation)
-        this.lastCommittedContent = json
+        // Rechecked before every Windows retry: a backoff can span a quit writeSync or close().
+        renamed = await renameFileWithWindowsRetryAsync(
+          tmpFile,
+          file,
+          () => !this.closed && this.lastCommittedGeneration < generation
+        )
+        if (renamed && generation > this.lastCommittedGeneration) {
+          this.lastCommittedGeneration = generation
+          this.lastCommittedContent = json
+        }
       } catch (err) {
         if (
           (err as NodeJS.ErrnoException).code !== 'ENOENT' ||

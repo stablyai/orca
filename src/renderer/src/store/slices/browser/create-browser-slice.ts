@@ -1,25 +1,52 @@
+import { createBrowserAnnotationActions } from './annotations/browser-annotation-actions'
+import { createBrowserPageViewportActions } from './pages/browser-page-viewport-actions'
+import { createBrowserRemotePageHandleActions } from './hosts/browser-remote-page-handle-actions'
+import { createBrowserProfileSwitchActions } from './profiles/browser-profile-switch-actions'
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
-import type { BrowserSlice } from './browser-slice-contract'
-import { createBrowserHostActions } from './browser-host-actions'
-import { createBrowserTabActions } from './browser-tab-actions'
-import { createBrowserCloseActions } from './browser-close-actions'
-import { createBrowserTabFocusActions } from './browser-tab-focus-actions'
-import { createBrowserPageCreateActions } from './browser-page-create-actions'
-import { createBrowserPageConversionActions } from './browser-page-conversion-actions'
-import { createBrowserPageFocusActions } from './browser-page-focus-actions'
-import { createBrowserPageStateActions } from './browser-page-state-actions'
-import { createBrowserPageMetadataActions } from './browser-page-metadata-actions'
-import { createBrowserHydrationActions } from './browser-hydration-actions'
-import { createBrowserProfileListActions } from './browser-profile-list-actions'
-import { createBrowserProfileImportActions } from './browser-profile-import-actions'
-import { createBrowserCookieImportActions } from './browser-cookie-import-actions'
-import { createBrowserHistoryActions } from './browser-history-actions'
+import type { AppState, AppStoreGet } from '../../types'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import type { BrowserPageCookieImportRoute, BrowserSlice } from './browser-slice-contract'
+import { createBrowserHostActions } from './hosts/browser-host-actions'
+import { createBrowserTabActions } from './tabs/browser-tab-actions'
+import { createBrowserCloseActions } from './cleanup/browser-close-actions'
+import { createBrowserTabFocusActions } from './tabs/browser-tab-focus-actions'
+import { createBrowserPageCreateActions } from './pages/browser-page-create-actions'
+import { createBrowserPageConversionActions } from './pages/browser-page-conversion-actions'
+import { createBrowserPageFocusActions } from './pages/browser-page-focus-actions'
+import { createBrowserPageStateActions } from './pages/browser-page-state-actions'
+import { createBrowserAudioActions } from './audio/browser-audio-actions'
+import { createBrowserHydrationActions } from './hydration/browser-hydration-actions'
+import { createBrowserManagedProfileActions } from './profiles/browser-managed-profile-actions'
+import { createBrowserHistoryActions } from './history/browser-history-actions'
+import {
+  getBrowserSettingsHostId,
+  retainCookieImportExecutionHost
+} from './hosts/browser-host-state'
+import { pageCookieImportHostId } from './profiles/browser-page-cookie-import-route'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+
+// Cookie imports never reject; a chunk that fails to load reports like a failed import.
+function cookieImportLoadFailure(
+  get: AppStoreGet,
+  error: unknown,
+  pageRoute?: BrowserPageCookieImportRoute | null
+) {
+  const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(get())
+  return retainCookieImportExecutionHost(
+    { ok: false, reason: errorMessage(error) },
+    hostId,
+    selectExecutionHostDisplayLabel(get(), hostId),
+    'client'
+  )
+}
 
 export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = (set, get) => ({
   browserTabsByWorktree: {},
   browserPagesByWorkspace: {},
   browserCertificateFailuresByPageId: {},
+  browserAudiblePageIds: {},
+  browserAudioMutedTabIds: {},
   browserAnnotationsByPageId: {},
   browserAnnotationMarkerIdsByPageId: {},
   remoteBrowserPageHandlesByPageId: {},
@@ -32,12 +59,12 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   pendingAddressBarFocusByPageId: {},
   browserSessionProfiles: [],
   browserSessionProfilesByHostId: {},
+  managedBrowserProfileStatusById: {},
   browserSessionHostIdOverride: null,
   browserSessionImportState: null,
   browserUrlHistory: [],
   workspaceDocHistory: [],
-  defaultBrowserSessionProfileId: null,
-  defaultBrowserSessionProfileIdByHostId: {},
+  browserHistoryPageId: null,
   detectedBrowsers: [],
   detectedBrowsersLoaded: false,
   detectedBrowsersHost: null,
@@ -49,10 +76,36 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   ...createBrowserPageConversionActions(set, get),
   ...createBrowserPageFocusActions(set, get),
   ...createBrowserPageStateActions(set, get),
-  ...createBrowserPageMetadataActions(set, get),
+  ...createBrowserAudioActions(set, get),
+  ...createBrowserRemotePageHandleActions(set),
+  ...createBrowserPageViewportActions(set),
+  ...createBrowserAnnotationActions(set),
   ...createBrowserHydrationActions(set, get),
-  ...createBrowserProfileListActions(set, get),
-  ...createBrowserProfileImportActions(set, get),
-  ...createBrowserCookieImportActions(set, get),
+  ...createBrowserProfileSwitchActions(set, get),
+  ...createBrowserManagedProfileActions(set, get),
+  ...deferAsyncActions(
+    () => import('./browser-async-actions').then((m) => m.createBrowserAsyncActions(set, get)),
+    [
+      'fetchBrowserSessionProfiles',
+      'createBrowserSessionProfile',
+      'deleteBrowserSessionProfile',
+      'importCookiesFromBrowser',
+      'importCookiesToProfile',
+      'fetchDetectedBrowsers',
+      'clearBrowserProfileCookies'
+    ],
+    {
+      fetchBrowserSessionProfiles: () => undefined,
+      createBrowserSessionProfile: () => null,
+      deleteBrowserSessionProfile: () => false,
+      importCookiesFromBrowser: (error, _profileId, _family, _profile, pageRoute) =>
+        cookieImportLoadFailure(get, error, pageRoute),
+      importCookiesToProfile: (error, _profileId, pageRoute) =>
+        cookieImportLoadFailure(get, error, pageRoute),
+      fetchDetectedBrowsers: () => undefined,
+      clearBrowserProfileCookies: () => false
+    }
+  ),
+  clearBrowserSessionImportState: () => set({ browserSessionImportState: null }),
   ...createBrowserHistoryActions(set, get)
 })

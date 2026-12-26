@@ -3,23 +3,25 @@ import { randomUUID } from 'node:crypto'
 type RegistryEntry<T> = {
   value: T
   expiresAt: number
-  ttlTimer: ReturnType<typeof setTimeout>
+  ttlTimer: ReturnType<typeof setTimeout> | undefined
+  /** Doing I/O: it neither expires nor leaves until that I/O settles. */
+  working: boolean
+  /** Aborted mid-I/O: gone to callers, but it keeps its slot until the I/O settles. */
+  retired: boolean
+  replacement?: { resume: () => void; cancel: (reason: Error) => void }
 }
 
 export type ChunkedUploadRegistryOptions<T> = {
   maxConcurrent: number
-  /** Idle lifetime: every touch restarts it. */
+  /** Idle expiry, restarted whenever an entry's I/O settles. */
   ttlMs: number
   tooManyMessage: string
   notFoundMessage: string
-  /** Runs when an upload expires unfinished; never for an explicit delete. */
+  /** Expiry only, not explicit deletion. */
   onExpire?: (value: T) => void
 }
 
-/**
- * In-flight chunked uploads held between start and commit: bounded in number, each forgotten after
- * an idle TTL so a client that disappears mid-upload cannot pin the slot.
- */
+/** Bound uploads and expire idle slots so disappeared clients cannot reserve them forever. */
 export class ChunkedUploadRegistry<T> {
   private readonly entries = new Map<string, RegistryEntry<T>>()
 
@@ -29,47 +31,113 @@ export class ChunkedUploadRegistry<T> {
     return this.entries.size
   }
 
-  /** `build` receives the new id, for state that is named after it. */
-  create(build: (uploadId: string) => T): string {
+  /** Staging starts I/O immediately. The first idle period begins when it settles. */
+  createWorking(build: (uploadId: string) => T): { uploadId: string; upload: T } {
     this.pruneExpired()
     if (this.entries.size >= this.options.maxConcurrent) {
       throw new Error(this.options.tooManyMessage)
     }
     const uploadId = randomUUID()
+    const upload = build(uploadId)
     this.entries.set(uploadId, {
-      value: build(uploadId),
-      expiresAt: Date.now() + this.options.ttlMs,
-      ttlTimer: this.scheduleExpiry(uploadId)
+      value: upload,
+      expiresAt: Number.POSITIVE_INFINITY,
+      ttlTimer: undefined,
+      working: true,
+      retired: false
     })
-    return uploadId
+    return { uploadId, upload }
   }
 
   require(uploadId: string): T {
-    this.pruneExpired()
-    const entry = this.entries.get(uploadId)
-    if (!entry) {
+    const value = this.peek(uploadId)
+    if (value === undefined) {
       throw new Error(this.options.notFoundMessage)
     }
-    return entry.value
+    return value
   }
 
   peek(uploadId: string): T | undefined {
     this.pruneExpired()
-    return this.entries.get(uploadId)?.value
+    const entry = this.entries.get(uploadId)
+    return entry && !entry.retired ? entry.value : undefined
   }
 
+  /** Includes a retired entry with live I/O, so nothing removes what it may still write. */
   has(uploadId: string): boolean {
     return this.entries.has(uploadId)
   }
 
-  touch(uploadId: string): void {
+  /** A reconnect can replace an interrupted upload, even one already aborted mid-write. */
+  retireMatching(matches: (upload: T) => boolean): Promise<void> | undefined {
+    for (const [id, entry] of this.entries) {
+      if (!matches(entry.value)) {
+        continue
+      }
+      if (!entry.working) {
+        this.expire(id)
+        return undefined
+      }
+      // The reconnect itself may have lost its connection. Only the last caller needs a slot.
+      entry.replacement?.cancel(new Error(this.options.notFoundMessage))
+      entry.retired = true
+      return new Promise<void>((resume, cancel) => {
+        entry.replacement = { resume, cancel }
+      })
+    }
+    return undefined
+  }
+
+  isWorking(uploadId: string): boolean {
+    return this.entries.get(uploadId)?.working === true
+  }
+
+  /** Pauses idle expiry while this entry does I/O; `settle` resumes or ends it. */
+  begin(uploadId: string): void {
     const entry = this.entries.get(uploadId)
     if (!entry) {
       return
     }
     clearTimeout(entry.ttlTimer)
+    entry.ttlTimer = undefined
+    entry.expiresAt = Number.POSITIVE_INFINITY
+    entry.working = true
+  }
+
+  /**
+   * After the I/O `begin` paused for has settled: `idle` restarts a full idle period, `done` ends
+   * the entry. Returns true when it was retired meanwhile; it is gone now, for the caller to undo.
+   */
+  settle(uploadId: string, next: 'idle' | 'done'): boolean {
+    const entry = this.entries.get(uploadId)
+    if (!entry) {
+      return false
+    }
+    entry.working = false
+    if (entry.retired || next === 'done') {
+      this.delete(uploadId)
+      return entry.retired
+    }
     entry.expiresAt = Date.now() + this.options.ttlMs
     entry.ttlTimer = this.scheduleExpiry(uploadId)
+    return false
+  }
+
+  /**
+   * Ends an entry for its caller. Returns true when it is gone now, for the caller to undo; an entry
+   * mid-I/O instead stays retired until `settle`, so its slot and protection outlast that I/O.
+   */
+  retire(uploadId: string): boolean {
+    const entry = this.entries.get(uploadId)
+    if (!entry || entry.retired) {
+      return false
+    }
+    if (entry.working) {
+      entry.retired = true
+      return false
+    }
+    this.delete(uploadId)
+    return true
   }
 
   delete(uploadId: string): T | undefined {
@@ -79,6 +147,7 @@ export class ChunkedUploadRegistry<T> {
     }
     clearTimeout(entry.ttlTimer)
     this.entries.delete(uploadId)
+    entry.replacement?.resume()
     return entry.value
   }
 
@@ -112,7 +181,6 @@ export class ChunkedUploadRegistry<T> {
   }
 }
 
-/** The next chunk must start where the last one ended and stay within the declared size. */
 export function nextChunkedUploadLength(
   upload: { expectedLength: number; receivedLength: number },
   offset: number,

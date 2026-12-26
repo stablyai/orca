@@ -1,26 +1,37 @@
-import { invalidateReviewLookupsAfterPRMutation } from '../../pr-mutation-review-invalidation'
-import type { PRConflictSummary } from '../../../../shared/github/pull-request-types'
-import { getPRConflictSummary } from '../../conflict-summary'
-import { ghExecFileAsync, acquire, release, type LocalGitExecOptions } from '../../gh-utils'
-import { resolveGitHubRepoExecution, type GitHubApiRepository } from '../../github-api-repository'
-import { mergeGitHubPRStack } from '../../github-pr-stack'
+import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refresh/pr-mutation-review-invalidation'
+import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { getPRConflictSummary } from '../../pull-requests/conflicts/conflict-summary'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { acquire, release } from '../../execution/github-operation-slots'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { mergeGitHubPRStack } from '../../pull-requests/stacks/github-pr-stack-async-merge'
 import { githubPRStackExecutionScope, type GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import type { PullRequestLookupData } from './../lookup/pull-request-lookup-data'
 import { getRestPRByNumber, getPRByNumber } from './../lookup/pr-number-lookup'
 import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-cache'
-/**
- * Merge a PR by number using gh CLI.
- * method: 'merge' | 'squash' | 'rebase' (default: 'squash')
- */
+import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
+
+export const PR_HEAD_MOVED_MERGE_ERROR =
+  'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
+
+// The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
+const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
+
+/** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved. */
 export async function mergePR(
   repoPath: string,
   prNumber: number,
   method: 'merge' | 'squash' | 'rebase' = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -28,7 +39,7 @@ export async function mergePR(
     localGitOptions
   )
   if (!ownerRepo) {
-    return { ok: false, error: 'Could not resolve GitHub owner/repo for this repository' }
+    return codeHostFailure('github.repoUnresolved')
   }
   await acquire()
   let concurrencySlotHeld = true
@@ -39,17 +50,15 @@ export async function mergePR(
         requireUsableStackMetadata: true
       })
     } catch (err) {
-      const diagnostic =
-        err instanceof SyntaxError
-          ? 'invalid JSON response'
-          : err instanceof Error
-            ? err.message
-            : String(err)
+      const diagnostic = err instanceof SyntaxError ? 'invalid JSON response' : errorMessage(err)
       console.warn(
         `mergePR stack metadata probe failed for ${ownerRepo.owner}/${ownerRepo.repo}#${String(prNumber)}:`,
         diagnostic
       )
       return { ok: false, error: STACK_METADATA_UNAVAILABLE_ERROR }
+    }
+    if (expectedHeadSha && restData.headRefOid && restData.headRefOid !== expectedHeadSha) {
+      return { ok: false, error: PR_HEAD_MOVED_MERGE_ERROR }
     }
     if (restData.stack) {
       const mergeMetadata = await detectRepositoryMergeMetadata(
@@ -68,9 +77,6 @@ export async function mergePR(
         headSha: restData.headRefOid,
         ghOptions
       })
-      if (result.ok) {
-        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
-      }
       return result
     }
     const mergeBlocker = await getPRMergeBlocker(
@@ -85,22 +91,44 @@ export async function mergePR(
       return { ok: false, error: mergeBlocker }
     }
 
-    // Don't use --delete-branch: it deletes the local branch, which fails while the worktree is checked out on it.
+    // Deleting the local branch fails while its worktree still has it checked out.
     const args = ['pr', 'merge', String(prNumber), `--${method}`]
     if (ownerRepo) {
       args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
     }
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
+    if (expectedHeadSha) {
+      args.push('--match-head-commit', expectedHeadSha)
+    }
+    await ghExecFileAsync(args, ghOptions).catch((err: unknown) => {
+      if (
+        !expectedHeadSha ||
+        !REST_MERGEABLE_STATES.has(restData.mergeStateStatus ?? '') ||
+        !/unknown flag:\s*--match-head-commit(?!\S)/.test(extractExecError(err).stderr)
+      ) {
+        throw err
+      }
+      // gh before 2.13 has no --match-head-commit; the merge endpoint's `sha` keeps the same fence.
+      return ghExecFileAsync(
+        [
+          'api',
+          '-X',
+          'PUT',
+          `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${prNumber}/merge`,
+          '-f',
+          `merge_method=${method}`,
+          '-f',
+          `sha=${expectedHeadSha}`
+        ],
+        ghOptions
+      )
     })
-    invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
     return { ok: true }
   } catch (err) {
     const message =
       err instanceof Error ? err.message : typeof err === 'string' ? err : 'Unknown error'
     return { ok: false, error: message }
   } finally {
+    invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
     if (concurrencySlotHeld) {
       release()
     }
@@ -138,7 +166,7 @@ export async function getPRMergeBlocker(
     if (pr.mergeQueueRequired === true) {
       return 'This pull request must be merged through GitHub merge queue. Use Merge when ready instead.'
     }
-    // Why: conflict summaries shell out to local git; skip for SSH repos until that helper routes through the SSH provider.
+    // Conflict derivation uses local Git and cannot inspect SSH-backed repositories.
     if (
       connectionId ||
       pr.mergeable !== 'CONFLICTING' ||
@@ -154,11 +182,12 @@ export async function getPRMergeBlocker(
       pr.baseRefName,
       pr.baseRefOid,
       pr.headRefOid,
-      localGitOptions
+      localGitOptions,
+      ownerRepo
     )
     return formatMergeConflictBlocker(pr.baseRefName, summary)
   } catch {
-    // Why: conflict preflight should improve stale UI diagnostics, not block merge on a transient lookup failure.
+    // Advisory conflict diagnostics must not block merging on transient failures.
     return null
   }
 }

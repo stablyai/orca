@@ -1,6 +1,7 @@
 name: Pi owner runtime verification
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'src/main/pi/**'
       - '!src/main/pi/**/*.test.ts'
@@ -15,6 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   runtime:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +29,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            config
+            native
+            src/main/agent-hooks/installation/scripts
+            src/main/pi
+            src/packages
+            src/shared
+            tests/tools
       - uses: ./.github/actions/install-node-dependencies
       - name: Install pinned extension loader
         run: npm install --prefix .cache/pi-owner --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@0.83.0

@@ -1,29 +1,53 @@
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { collapseGroupLayout } from '../../../../../shared/workspace-layout/tab-group-layout-tree'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import {
-  findGroupForTab,
-  findTabAndWorktree,
-  pickNextActiveTab,
-  sanitizeRecentTabIds
-} from '../tab-group-state'
-import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-order'
+  landsOnEmptiedWorktree,
+  emptiedWorktreeLandingPatch,
+  landOnEmptiedWorktree
+} from './tabs-empty-workspace'
+import { retireNativeChatTab } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
+import { releaseRemovedChatTabsLater } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
+import { closedChatRecording } from './recently-closed-chat-tabs'
+import type { TabsSlice } from './tabs-slice-contract'
+import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
+import { pickNextActiveTab, sanitizeRecentTabIds } from './tab-selection-history'
+import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { buildActiveSurfacePatch } from './tabs-surface'
-import { beginStructuredAgentSessionTabClose } from '@/runtime/structured-agent-session-tab-retirement'
+import { beginStructuredAgentSessionTabClose } from '@/runtime/native-chat/tab-retirement/structured-agent-session-tab-retirement'
 import {
   hasStructuredAgentSessionLaunchCancellationTombstone,
   shouldRetainStructuredAgentSessionLaunchTab
-} from '@/lib/structured-agent-session-launch-registry'
-import { structuredAgentSessionTabId } from '../../../../../shared/structured-agent-session-projection'
-import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-focus-intent'
-import { ownsGlobalSelection } from '../../global-selection-owner'
+} from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
+import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   structuredAgentSessionFocusOwner,
   structuredAgentSessionTargetForTab
-} from '@/runtime/structured-agent-session-owner'
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
+import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
+import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
+import { isWslMovedFolderChat } from '../../repos/wsl-moved-folder-chats'
+import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
 
 export function createTabsCloseActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'closeUnifiedTab'> {
   return {
     closeUnifiedTab: (tabId, opts) => {
@@ -33,6 +57,14 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
+      clearPendingFrameDrawnFollow(worktreeId)
+      const retireEditor = opts?.editorRetirementHandled
+        ? () => {}
+        : editorTabRetirement(set, get, state, tab, {
+            discardUnsavedDraft: opts?.discardUnsavedDraft
+          })
+      forgetDesktopCreatedServerTab(tab.id)
+      forgetDesktopCreatedServerTab(tab.entityId)
       const group = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)
       // Why: a tab whose group record vanished must still close; its order is the worktree's tabs.
       const groupOrder =
@@ -50,11 +82,28 @@ export function createTabsCloseActions(
       const dedupedGroupOrder = dedupeTabOrder(groupOrder)
       const remainingOrder = dedupeTabOrder(dedupedGroupOrder.filter((id) => id !== tabId))
       const wasLastTab = remainingOrder.length === 0
-      if (tab.contentType === 'agent-session') {
+      const retainedChatView =
+        tab.contentType === 'agent-session' &&
+        opts?.preserveAgentSession &&
+        anotherChatTabInWorktree(
+          state,
+          tab,
+          worktreeId,
+          (other) => other.executionHostId === tab.executionHostId
+        )
+      const recordClosedChat = closedChatRecording(
+        get,
+        tab,
+        opts?.recordClose === 'user' && !retainedChatView
+      )
+      if (tab.contentType === 'agent-session' && !retainedChatView) {
         const provisional =
           shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId) ||
           hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, tab.entityId)
         const target = structuredAgentSessionTargetForTab(state, tab)
+        if (!tab.executionHostId || !target) {
+          retireStructuredAgentSessionReadOwner(tab.entityId, null, tab.executionHostId ?? '')
+        }
         if (target) {
           if (provisional) {
             clearWebSessionFocusIntentIfMatches(
@@ -67,21 +116,33 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
-            provisional
+            tabId: tab.id,
+            provisional,
+            layoutOwner: state,
+            // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.
+            ...(target.kind === 'local' &&
+            !isWslMovedFolderChat(state.wslMovedProjects, worktreeId, tab) &&
+            tab.agentSessionAgent &&
+            isTuiAgent(tab.agentSessionAgent)
+              ? { reopen: reopenChatTab(worktreeId, tab.entityId, tab.agentSessionAgent) }
+              : {})
           })
         } else {
           // Closing still removes the tab; no host can be named to stop its chat on.
           console.warn('[structured-agent-session] close found no owning host', tab.entityId)
         }
-        get().clearNativeChatLaunchDraft(structuredAgentSessionTabId(tab.entityId))
         // The unsent draft stays: it belongs to the conversation, which can be reopened from history.
       }
-      // Why: on closing the active tab, walk the MRU stack to the previously-active tab; pickNextActiveTab falls back to the neighbor.
       const nextActiveTabId =
         group?.activeTabId === tabId
           ? wasLastTab
             ? null
-            : pickNextActiveTab(dedupedGroupOrder, group.recentTabIds, tabId)
+            : pickNextActiveTab(
+                dedupedGroupOrder,
+                group.recentTabIds,
+                tabId,
+                state.unifiedTabsByWorktree[worktreeId]
+              )
           : (group?.activeTabId ?? null)
       const nextRecentTabIds = sanitizeRecentTabIds(
         (group?.recentTabIds ?? []).filter((id) => id !== tabId),
@@ -89,115 +150,167 @@ export function createTabsCloseActions(
       )
       const terminalEntityId = tab.contentType === 'terminal' ? tab.entityId : null
 
-      set((current) => {
-        const nextTabs = (current.unifiedTabsByWorktree[worktreeId] ?? []).filter(
-          (item) => item.id !== tabId
-        )
-        // Why: close-to-right/others bypass terminals.closeTab, so clear the entityId-keyed unread flag here or a stale dot leaks.
-        let nextUnreadTerminalTabs = current.unreadTerminalTabs
-        if (terminalEntityId && current.unreadTerminalTabs[terminalEntityId]) {
-          nextUnreadTerminalTabs = { ...current.unreadTerminalTabs }
-          delete nextUnreadTerminalTabs[terminalEntityId]
-        }
-        let nextGroups = (current.groupsByWorktree[worktreeId] ?? []).map((candidate) =>
-          candidate.id === group?.id
-            ? {
-                ...candidate,
-                activeTabId: nextActiveTabId,
-                tabOrder: remainingOrder,
-                recentTabIds: nextRecentTabIds
+      const closeHere = (): void =>
+        settleAttentionRemovedBy(set, get, () =>
+          set((current) => {
+            let closed: Tab | undefined
+            const nextTabs = (current.unifiedTabsByWorktree[worktreeId] ?? []).filter((item) => {
+              if (item.id !== tabId) {
+                return true
               }
-            : candidate
+              closed = item
+              return false
+            })
+            // Bulk closes bypass terminals.closeTab, so clear entity-keyed unread markers here too.
+            const nextUnreadTerminalTabs = terminalEntityId
+              ? omitRecordKeys(current.unreadTerminalTabs, [terminalEntityId])
+              : current.unreadTerminalTabs
+            // Why: a structured chat tab owns its markers directly; nothing else retires them.
+            const structuredAttention =
+              tab.contentType === 'agent-session'
+                ? removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
+                : null
+            let nextGroups = (current.groupsByWorktree[worktreeId] ?? []).map((candidate) =>
+              candidate.id === group?.id
+                ? {
+                    ...candidate,
+                    activeTabId: nextActiveTabId,
+                    tabOrder: remainingOrder,
+                    recentTabIds: nextRecentTabIds
+                  }
+                : candidate
+            )
+            let nextLayoutByWorktree = current.layoutByWorktree
+            let nextActiveGroupIdByWorktree = current.activeGroupIdByWorktree
+            const currentLayout = current.layoutByWorktree[worktreeId]
+            if (group && wasLastTab && currentLayout && nextGroups.length > 1) {
+              nextGroups = nextGroups.filter((candidate) => candidate.id !== group.id)
+              const collapsed = collapseWorktreeGroupLayout(
+                currentLayout,
+                current.activeGroupIdByWorktree[worktreeId],
+                group.id,
+                nextGroups[0]?.id ?? null
+              )
+              nextLayoutByWorktree = replaceRecordEntries(current.layoutByWorktree, [
+                [worktreeId, collapsed.layout]
+              ])
+              nextActiveGroupIdByWorktree = replaceRecordEntries(current.activeGroupIdByWorktree, [
+                [worktreeId, collapsed.activeGroupId]
+              ])
+            }
+            const nextUnifiedTabsByWorktree = replaceTabBuckets(current.unifiedTabsByWorktree, [
+              [worktreeId, nextTabs]
+            ])
+            if (closed?.contentType === 'agent-session') {
+              retireNativeChatTab(closed, nextUnifiedTabsByWorktree, current)
+              releaseRemovedChatTabsLater([closed])
+            }
+            const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
+              [worktreeId, nextGroups]
+            ])
+            // Unwinding a failed create added no tab; preserve the original selection instead of landing on welcome.
+            const shouldDeactivateWorktree =
+              !opts?.preserveWorktreeSelection &&
+              landsOnEmptiedWorktree(current, worktreeId, nextTabs.length)
+            return {
+              unifiedTabsByWorktree: nextUnifiedTabsByWorktree,
+              groupsByWorktree: nextGroupsByWorktree,
+              layoutByWorktree: nextLayoutByWorktree,
+              activeGroupIdByWorktree: nextActiveGroupIdByWorktree,
+              // Avoid no-op unread allocations that wake full-state selectors.
+              ...(nextUnreadTerminalTabs !== current.unreadTerminalTabs
+                ? { unreadTerminalTabs: nextUnreadTerminalTabs }
+                : {}),
+              ...structuredAttention,
+              // Why: closing the last tab can leave the worktree selected but render-empty, so write the landing-state fallback directly.
+              ...(shouldDeactivateWorktree ? emptiedWorktreeLandingPatch(current, worktreeId) : {}),
+              ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
+                ? buildActiveSurfacePatch(
+                    createDraftOverlay(current, {
+                      unifiedTabsByWorktree: nextUnifiedTabsByWorktree,
+                      groupsByWorktree: nextGroupsByWorktree,
+                      layoutByWorktree: nextLayoutByWorktree,
+                      activeGroupIdByWorktree: nextActiveGroupIdByWorktree
+                    }),
+                    worktreeId,
+                    nextActiveGroupIdByWorktree[worktreeId] ?? null
+                  )
+                : {})
+            }
+          })
         )
-        let nextLayoutByWorktree = current.layoutByWorktree
-        let nextActiveGroupIdByWorktree = current.activeGroupIdByWorktree
-        if (group && wasLastTab && current.layoutByWorktree[worktreeId] && nextGroups.length > 1) {
-          nextGroups = nextGroups.filter((candidate) => candidate.id !== group.id)
-          const collapsedState = collapseGroupLayout(
-            current.layoutByWorktree,
-            current.activeGroupIdByWorktree,
-            worktreeId,
-            group.id,
-            nextGroups[0]?.id ?? null
-          )
-          nextLayoutByWorktree = collapsedState.layoutByWorktree
-          nextActiveGroupIdByWorktree = collapsedState.activeGroupIdByWorktree
-        }
-        // Why: the landing fallback answers "the user emptied this worktree". An unwound create
-        // never added a tab, so it must leave the selection exactly as the click found it.
-        const shouldDeactivateWorktree =
-          !opts?.preserveWorktreeSelection &&
-          current.activeWorktreeId === worktreeId &&
-          nextTabs.length === 0 &&
-          (current.tabsByWorktree[worktreeId] ?? []).length === 0 &&
-          (current.browserTabsByWorktree[worktreeId] ?? []).length === 0 &&
-          !current.openFiles.some((file) => file.worktreeId === worktreeId)
-        return {
-          unifiedTabsByWorktree: { ...current.unifiedTabsByWorktree, [worktreeId]: nextTabs },
-          groupsByWorktree: {
-            ...current.groupsByWorktree,
-            [worktreeId]: nextGroups
-          },
-          layoutByWorktree: nextLayoutByWorktree,
-          activeGroupIdByWorktree: nextActiveGroupIdByWorktree,
-          // Why: skip writing unreadTerminalTabs when the reference is unchanged, avoiding a no-op alloc that re-runs full-state selectors.
-          ...(nextUnreadTerminalTabs !== current.unreadTerminalTabs
-            ? { unreadTerminalTabs: nextUnreadTerminalTabs }
+      // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
+      if (
+        closeContentTabThroughLayoutOwner(get, tab, {
+          nextActiveTabId,
+          ...(isEditorTabContentType(tab.contentType)
+            ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }
             : {}),
-          // Why: closing the last tab can leave the worktree selected but render-empty, so write the landing-state fallback directly.
-          ...(shouldDeactivateWorktree
+          closeHere: () => {
+            closeHere()
+            retireEditor()
+            recordClosedChat()
+          },
+          // An editor close lands through closeFile, which owns its content.
+          ...(isEditorTabContentType(tab.contentType) || opts?.preserveWorktreeSelection
+            ? {}
+            : { landIfEmptied: () => landOnEmptiedWorktree(set, get, worktreeId) }),
+          // A chat tab owns its markers; nothing else retires them.
+          ...(tab.contentType === 'agent-session'
             ? {
-                activeWorktreeId: null,
-                activeWorkspaceKey: null,
-                activeWorkspaceExecutionHostId: null,
-                activeTabId: null,
-                activeBrowserTabId: null,
-                activeFileId: null,
-                activeTabType: 'terminal' as const,
-                activeTabIdByWorktree: {
-                  ...current.activeTabIdByWorktree,
-                  [worktreeId]: null
-                },
-                activeBrowserTabIdByWorktree: {
-                  ...current.activeBrowserTabIdByWorktree,
-                  [worktreeId]: null
-                },
-                activeFileIdByWorktree: {
-                  ...current.activeFileIdByWorktree,
-                  [worktreeId]: null
-                },
-                activeTabTypeByWorktree: {
-                  ...current.activeTabTypeByWorktree,
-                  [worktreeId]: 'terminal'
+                closed: () => {
+                  recordClosedChat()
+                  settleAttentionRemovedBy(
+                    set,
+                    get,
+                    // The tab is gone by now, so its chat's pane address is named here.
+                    () =>
+                      set((current) =>
+                        removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
+                      ),
+                    { before: state }
+                  )
                 }
               }
             : {}),
-          ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
-            ? buildActiveSurfacePatch(
-                {
-                  ...current,
-                  unifiedTabsByWorktree: {
-                    ...current.unifiedTabsByWorktree,
-                    [worktreeId]: nextTabs
-                  },
-                  groupsByWorktree: {
-                    ...current.groupsByWorktree,
-                    [worktreeId]: nextGroups
-                  },
-                  layoutByWorktree: nextLayoutByWorktree,
-                  activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-                },
-                worktreeId,
-                nextActiveGroupIdByWorktree[worktreeId] ?? null
-              )
-            : {})
+          ...(isEditorTabContentType(tab.contentType) ? { closed: retireEditor } : {})
+        })
+      ) {
+        if (opts?.recordInteraction !== false) {
+          get().recordFeatureInteraction?.('terminal-tabs')
         }
-      })
-
+        return { closedTabId: tabId, wasLastTab, worktreeId }
+      }
+      closeHere()
+      retireEditor()
+      recordClosedChat()
       if (opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }
       return { closedTabId: tabId, wasLastTab, worktreeId }
     }
   }
+}
+
+/** Main opens the chat where it opens any chat this host lists: a host-kept chat comes back. */
+function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): () => void {
+  return () =>
+    void import('@/lib/agent-session/launch/structured-agent-session-launch-surface').then(
+      ({ openStructuredAgentSessionProvisionalTab }) =>
+        openStructuredAgentSessionProvisionalTab({
+          worktreeId,
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          sessionId,
+          agent,
+          activate: false
+        })
+    )
+}
+
+function editorTabReopenRecord(
+  state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
+  tab: Pick<Tab, 'entityId'>
+): 'user' | 'cleanup' {
+  const file = state.openFiles.find((entry) => entry.id === tab.entityId)
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }

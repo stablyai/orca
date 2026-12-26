@@ -1,11 +1,15 @@
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { wslGatedReaddir, wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import {
+  wslGatedReaddir,
+  wslGatedStat
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import {
   resolveOpenCodeDataDirectory,
   resolveOpenCodeDatabasePath
-} from '../opencode/opencode-data-directory'
+} from '../opencode/accounts/opencode-data-directory'
 import type { OpenCodeUsageProcessedDatabase } from './types'
 
 type OpenCodeDatabaseOverride = {
@@ -24,14 +28,11 @@ function getOpenCodeDatabaseOverride(environment: NodeJS.ProcessEnv): OpenCodeDa
   }
 }
 
-// Why gated: the AI Vault's primary OpenCode source delegates here from inside
-// its discovery fan-out, so a UNC data dir or a UNC OPENCODE_DB on a stalled
-// distro would otherwise hang the whole scan on a raw syscall (STA-4049).
+// Gate UNC access so stalled WSL paths cannot hang the AI Vault discovery fan-out.
 export async function listOpenCodeDatabases(
-  /** Lets a caller report the refusal; an empty list otherwise reads as
-   *  "OpenCode not used" rather than "we could not look". */
+  /** Distinguish refused access from an unused provider. */
   onRefusal?: (path: string, error: WslTranscriptFsError) => void,
-  /** Every other stat/readdir failure, including ENOENT; also read as an empty list. */
+  /** Includes ENOENT; discovery otherwise returns an empty list. */
   onFsError?: (path: string, error: unknown) => void,
   signal?: AbortSignal,
   environment: NodeJS.ProcessEnv = process.env
@@ -89,9 +90,7 @@ function reportFailure(
 }
 
 export function compareOpenCodeClaimPriority(left: string, right: string): number {
-  // Why: the canonical opencode.db is the live database; it must claim
-  // duplicated sessions ahead of stale sibling copies. Remaining ties use
-  // path order so ownership is deterministic across rescans.
+  // Prefer the live canonical database over stale copies; path order breaks remaining ties.
   const leftRank = basename(left).toLowerCase() === 'opencode.db' ? 0 : 1
   const rightRank = basename(right).toLowerCase() === 'opencode.db' ? 0 : 1
   if (leftRank !== rightRank) {
@@ -100,13 +99,26 @@ export function compareOpenCodeClaimPriority(left: string, right: string): numbe
   return left < right ? -1 : left > right ? 1 : 0
 }
 
+// OpenCode writes in WAL mode, so new turns can change only the -wal until a checkpoint. An empty
+// -wal holds no frames (our read-only open leaves one behind), so it counts as absent.
 export async function getProcessedDatabaseInfo(
   dbPath: string
 ): Promise<OpenCodeUsageProcessedDatabase> {
-  const dbStat = await stat(dbPath)
+  const [dbStat, walStat] = await Promise.all([
+    stat(dbPath),
+    stat(`${dbPath}-wal`).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+  ])
+  const wal = walStat && walStat.size > 0 ? walStat : null
   return {
     path: dbPath,
     mtimeMs: dbStat.mtimeMs,
-    size: dbStat.size
+    size: dbStat.size,
+    walMtimeMs: wal?.mtimeMs ?? null,
+    walSize: wal?.size ?? null
   }
 }

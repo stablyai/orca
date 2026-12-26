@@ -1,85 +1,66 @@
-import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { WORKER_THREAD_ENTRY_NAMES } from './worker-thread-entry-names'
+import { isBuiltin } from 'node:module'
 import type { Plugin, Rollup } from 'vite'
+import {
+  auditBuiltCliOutMainEntries,
+  auditBuiltOutMainEntries,
+  type BuiltChunkCache,
+  ELECTRON_REQUIRE_RE,
+  isDaemonHostEntry,
+  isDaemonOnlyChunkFile,
+  isHostBootstrapModule,
+  MAIN_ONLY_CHUNK_RE,
+  SHARED_DAEMON_CHUNK_NAMES
+} from './built-main-entry-isolation'
+import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { collectChunkClosure } from './main-chunk-isolation-guard'
+import {
+  DEFAULT_SMOKE_TIMINGS,
+  smokeLoadCliEntriesPreserveEnv,
+  smokeLoadDaemonEntry,
+  type SmokeTimings
+} from './plain-node-entry-smoke-guard'
+
+export type { SmokeTimings }
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type NormalizedOutputOptions = Rollup.NormalizedOutputOptions
 type OutputBundle = Rollup.OutputBundle
 type OutputChunk = Rollup.OutputChunk
 
-// Why: v1.4.129-rc.1 shipped a dead terminal daemon because a shared main
-// chunk gained `require("electron")` (an import edge added in #7642), and the
-// daemon is forked as a plain-Node process where electron cannot be required.
-// Nothing in CI executes the built daemon-entry under plain Node, so the leak
-// stayed invisible until an adopted old daemon died. This guard fails the
-// build when any chunk reachable from a plain-Node fork entry requires
-// electron, and smoke-loads daemon-entry under plain Node to prove its module
-// graph still resolves.
-
-// The CLI loads these paths after electron-vite replaces out/main.
-export const CLI_MAIN_ENTRY_NAMES = [
-  'agent-hooks/managed-agent-hook-controls',
-  'gitlab/project-ref-parser',
-  'orca-profiles/profile-index-store',
-  'claude-accounts/keychain',
-  ...[
-    'access',
-    'active-location',
-    'storage-classification',
-    'offline-settings',
-    'backup-path',
-    'database-recovery',
-    'domain-reader',
-    'recovery-command'
-  ].map((module) => `persistence/profile-state/profile-state-${module}`),
-  'persistence/profile-state/legacy-json/profile-state-export-path',
-  'persistence/profile-state/legacy-json/profile-state-recovery',
-  'startup/http1-compatibility-marker'
-] as const
+// A shared-chunk Electron import killed plain-Node daemons in v1.4.129-rc.1 (#7642).
+// Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry and CLI entries.
 
 // Plain-Node processes and CLI modules cannot load Electron's API.
-const PLAIN_NODE_ENTRY_NAMES = [
+const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
+  'backend-entry',
+  'browser-extension-native-host-supervisor-entry',
   'daemon-entry',
+  'daemon-relay-entry',
   'parcel-watcher-process-entry',
+  // Utility process on desktop, forked child in orcad.
+  'stt-worker',
+  'utility-worker-host-entry',
   'session-scanner-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'orcad/orcad-local-serve-selection-entry',
+  // ELECTRON_RUN_AS_NODE plugin worker host; it now bundles sucrase for TypeScript workers.
+  'plugin-host-entry',
   ...CLI_MAIN_ENTRY_NAMES
-] as const
+]
 
-// Entries executed as worker threads of the main process. Electron's module is
-// not registered on worker threads, so require("electron") throws
-// "Cannot find module 'electron'" there too (verified on Electron 43) and kills
-// the worker at startup. These carry hand-written "must stay electron-free"
-// comments, which is convention, not enforcement — and the port-scan worker in
-// particular sits one import away from a client module that deliberately does
-// require electron.
-const WORKER_THREAD_ENTRY_NAMES = [
-  'stt-worker',
-  'warp-theme-parser-worker',
-  'foreign-sqlite-reader-entry',
-  'main-thread-hang-watchdog-entry',
-  'port-scan-command-worker-entry',
-  'usage-scan-worker-entry',
-  'claude-profile-setup-worker-entry',
-  'profile-state-backup-worker-entry',
-  'profile-state-writer-worker-entry'
-] as const
-
-export const GUARDED_ENTRY_NAMES = [
+export const GUARDED_ENTRY_NAMES: readonly string[] = [
   ...PLAIN_NODE_ENTRY_NAMES,
   ...WORKER_THREAD_ENTRY_NAMES
-] as const
+]
 
-type EntryRuntime = 'plain-Node process' | 'worker thread'
+const workerEntries = new Set<string>(WORKER_THREAD_ENTRY_NAMES)
+const cliEntries = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 
-// Subpaths (electron/main) are as unloadable as the bare module under plain Node.
-const ELECTRON_REQUIRE_RE = /require\(\s*["'`]electron(?:\/[^"'`]+)?["'`]\s*\)/
+const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
 
-// Why: writeBundle skips any name missing from the bundle, so a renamed or
-// removed rollup input would silently drop that entry from the guard and let the
-// regression back in. Pin the lists to the input keys at build start instead.
+// Pin guarded names to Rollup inputs in both directions so neither renames nor new worker entries silently escape the guard.
 function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input']): void {
   if (typeof input === 'string' || Array.isArray(input)) {
     return
@@ -94,41 +75,52 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
         `the current entry names — a stale name silently stops guarding that entry.`
     )
   }
-}
-
-function collectReachableChunks(
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>
-): OutputChunk[] {
-  const seen = new Set<string>()
-  const reachable: OutputChunk[] = []
-  const stack = [entry.fileName]
-  while (stack.length > 0) {
-    const fileName = stack.pop() as string
-    if (seen.has(fileName)) {
-      continue
-    }
-    seen.add(fileName)
-    const chunk = byFileName.get(fileName)
-    if (!chunk) {
-      continue
-    }
-    reachable.push(chunk)
-    for (const imported of [...chunk.imports, ...chunk.dynamicImports]) {
-      stack.push(imported)
-    }
+  const guardedSet = new Set<string>(GUARDED_ENTRY_NAMES)
+  const unguarded = [...inputNames].filter(
+    (name) => !ELECTRON_MAIN_ENTRY_NAMES.has(name) && !guardedSet.has(name)
+  )
+  if (unguarded.length > 0) {
+    throw new Error(
+      `[plain-node-entry-guard] rollup ${unguarded.length === 1 ? 'input' : 'inputs'} ` +
+        `${unguarded.map((name) => `"${name}"`).join(', ')} ` +
+        `${unguarded.length === 1 ? 'is' : 'are'} not registered in ` +
+        `PLAIN_NODE_ENTRY_NAMES or WORKER_THREAD_ENTRY_NAMES. Every non-index main-build entry ` +
+        `must be guarded so it stays isolated from Electron and main-startup/main-lazy chunks.`
+    )
   }
-  return reachable
 }
 
-function assertNoElectronRequire(
+function assertEntryIsolation(
   entryName: string,
   entry: OutputChunk,
   byFileName: Map<string, OutputChunk>,
   electronFreeChunkCode: Map<OutputChunk, string>,
-  runtime: EntryRuntime = 'plain-Node process'
+  hostModules: ReadonlyMap<string, string>
 ): void {
-  for (const chunk of collectReachableChunks(entry, byFileName)) {
+  const runtime = workerEntries.has(entryName) ? 'worker thread' : 'plain-Node process'
+  for (const chunk of collectChunkClosure(entry, byFileName, true)) {
+    const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
+    const hostModule = hostModules.get(normalizedFileName)
+    if (hostModule && !isDaemonHostEntry(entryName)) {
+      throw new Error(
+        `[plain-node-entry-guard] "${entryName}" reaches host bootstrap module "${hostModule}" in "${normalizedFileName}".`
+      )
+    }
+    if (cliEntries.has(entryName)) {
+      const privateDaemonChunk =
+        chunk.name.startsWith('node-daemon') && !SHARED_DAEMON_CHUNK_NAMES.has(chunk.name)
+      if (privateDaemonChunk || isDaemonOnlyChunkFile(normalizedFileName)) {
+        throw new Error(
+          `[plain-node-entry-guard] CLI entry "${entryName}" reaches daemon-only chunk "${normalizedFileName}".`
+        )
+      }
+    }
+    if (MAIN_ONLY_CHUNK_RE.test(normalizedFileName)) {
+      throw new Error(
+        `[plain-node-entry-guard] "${entryName}" reaches Electron-main chunk "${normalizedFileName}". ` +
+          `"${entryName}" runs as a ${runtime} and must stay isolated from main-startup/main-lazy chunks.`
+      )
+    }
     const code = chunk.code
     if (electronFreeChunkCode.get(chunk) === code) {
       continue
@@ -145,119 +137,44 @@ function assertNoElectronRequire(
   }
 }
 
-// Owned by the argv parser in src/main/daemon/daemon-entry.ts — keep in sync.
-const DAEMON_USAGE_PREFIX = 'Usage: daemon-entry'
+// Relocated Windows daemon copies only these packages; other bare requires cause silent fallback to an unrelocated daemon that updates kill.
+const DAEMON_HOST_MIRRORED_PACKAGES = [
+  '@orca/process-host',
+  'node-pty',
+  '@vscode/windows-process-tree'
+]
+const BARE_REQUIRE_RE = /require\(\s*["'`]([^"'`./][^"'`]*)["'`]\s*\)/g
 
-export type SmokeTimings = {
-  timeoutMs: number
-  // daemon-entry traps SIGTERM and awaits a native shutdown, so the deadline
-  // needs an uncatchable follow-up to stay a deadline.
-  killGraceMs: number
+function packageOfSpecifier(specifier: string): string {
+  const parts = specifier.split('/')
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
 }
 
-const DEFAULT_SMOKE_TIMINGS: SmokeTimings = { timeoutMs: 15_000, killGraceMs: 2_000 }
-
-// Bound the wait for stderr to flush after exit; a grandchild inheriting stdio
-// can hold the pipes open long after the child is gone.
-const SMOKE_STDERR_DRAIN_MS = 250
-
-type SmokeResult = {
-  status: number | null
-  signal: NodeJS.Signals | null
-  stderr: string
-  error?: Error
-  timedOut: boolean
-}
-
-// Why not spawnSync({ timeout }): its timeout only sends killSignal and then
-// keeps blocking until the child exits, so a child that traps SIGTERM hangs the
-// build forever. Escalate to SIGKILL instead.
-function runDaemonEntry(entryPath: string, timings: SmokeTimings): Promise<SmokeResult> {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [entryPath], { stdio: ['ignore', 'ignore', 'pipe'] })
-    let stderr = ''
-    let timedOut = false
-    let settled = false
-    let forceKillTimer: NodeJS.Timeout | undefined
-    let drainTimer: NodeJS.Timeout | undefined
-
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk
-    })
-
-    const deadlineTimer = setTimeout(() => {
-      timedOut = true
-      child.kill('SIGTERM')
-      forceKillTimer = setTimeout(() => child.kill('SIGKILL'), timings.killGraceMs)
-    }, timings.timeoutMs)
-
-    const finish = (status: number | null, signal: NodeJS.Signals | null, error?: Error): void => {
-      if (settled) {
-        return
+function assertDaemonExternalsAreMirrored(
+  entry: OutputChunk,
+  byFileName: Map<string, OutputChunk>
+): void {
+  for (const chunk of collectChunkClosure(entry, byFileName, true)) {
+    for (const match of chunk.code.matchAll(BARE_REQUIRE_RE)) {
+      const specifier = match[1]!
+      if (specifier.startsWith('node:') || isBuiltin(specifier)) {
+        continue
       }
-      settled = true
-      clearTimeout(deadlineTimer)
-      clearTimeout(forceKillTimer)
-      clearTimeout(drainTimer)
-      resolve({ status, signal, stderr, error, timedOut })
+      if (!DAEMON_HOST_MIRRORED_PACKAGES.includes(packageOfSpecifier(specifier))) {
+        throw new Error(
+          `[plain-node-entry-guard] "daemon-entry" reaches chunk "${chunk.fileName}" that ` +
+            `requires "${specifier}", which the relocated Windows daemon-host does not mirror ` +
+            `(daemon-host-manifest.ts). Keep it out of the daemon graph, or mirror it there.`
+        )
+      }
     }
-
-    child.on('error', (error: Error) => finish(null, null, error))
-    // 'close' gives the full stderr; 'exit' is the fallback so a held-open pipe
-    // cannot outlast the process itself.
-    child.on('close', (status, signal) => finish(status, signal))
-    child.on('exit', (status, signal) => {
-      drainTimer = setTimeout(() => finish(status, signal), SMOKE_STDERR_DRAIN_MS)
-    })
-  })
-}
-
-// Why: proves the whole daemon-entry graph resolves under plain Node (no
-// unresolved requires). require("electron") does not throw in a dev tree with
-// node_modules present, so the static scan above — not this smoke — is the
-// electron regression guard; this only catches gross load failures.
-async function smokeLoadDaemonEntry(outputDir: string, timings: SmokeTimings): Promise<void> {
-  const entryPath = join(outputDir, 'daemon-entry.js')
-  const result = await runDaemonEntry(entryPath, timings)
-  if (result.error) {
-    throw new Error(
-      `[plain-node-entry-guard] could not smoke-load daemon-entry.js under plain Node: ` +
-        `${result.error.message}`
-    )
-  }
-  // Almost always means the daemon stopped rejecting an empty argv and started
-  // listening instead.
-  if (result.timedOut) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js did not exit within ${timings.timeoutMs}ms on an ` +
-        `empty argv under plain Node, so the smoke killed it.`
-    )
-  }
-  if (result.signal) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js was killed by ${result.signal} under plain Node.`
-    )
-  }
-  const stderr = result.stderr
-  if (/Cannot find module|MODULE_NOT_FOUND/.test(stderr)) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js failed to load under plain Node:\n${stderr}`
-    )
-  }
-  if (result.status === 0 || !stderr.includes(DAEMON_USAGE_PREFIX)) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js did not reject an empty argv under plain Node ` +
-        `(expected a non-zero exit and the "${DAEMON_USAGE_PREFIX}" error, got exit ` +
-        `${result.status}). stderr:\n${stderr}`
-    )
   }
 }
 
 export function createPlainNodeEntryGuardPlugin(
   smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS
 ): Plugin {
-  let daemonOutputDir: string | undefined
+  const outputs: { outputDir: string; entries: string[]; hostChunks: Set<string> }[] = []
 
   return {
     name: 'orca-plain-node-entry-guard',
@@ -265,8 +182,7 @@ export function createPlainNodeEntryGuardPlugin(
       assertEntryNamesAreRollupInputs(options.input)
     },
     writeBundle(options: NormalizedOutputOptions, bundle: OutputBundle) {
-      // Why: skip in `electron-vite dev` watch mode — the smoke would respawn on
-      // every rebuild, and the guard only needs to gate produced builds.
+      // Skip dev-watch smoke or every rebuild respawns daemon-entry; gate produced builds only.
       if (this.meta.watchMode) {
         return
       }
@@ -275,48 +191,65 @@ export function createPlainNodeEntryGuardPlugin(
       )
       const byFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
       const entryByName = new Map<string, OutputChunk>()
+      const hostModules = new Map<string, string>()
       for (const chunk of chunks) {
+        const hostModule = chunk.moduleIds.find(isHostBootstrapModule)
+        if (hostModule) {
+          hostModules.set(chunk.fileName.replaceAll('\\', '/'), hostModule)
+        }
         if (chunk.isEntry && chunk.name) {
           entryByName.set(chunk.name, chunk)
         }
       }
 
       const electronFreeChunkCode = new Map<OutputChunk, string>()
-      for (const entryName of PLAIN_NODE_ENTRY_NAMES) {
-        const entry = entryByName.get(entryName)
-        if (entry) {
-          assertNoElectronRequire(
-            entryName,
-            entry,
-            byFileName,
-            electronFreeChunkCode,
-            'plain-Node process'
-          )
-        }
+      const entries = GUARDED_ENTRY_NAMES.filter((name) => entryByName.has(name))
+      for (const name of entries) {
+        assertEntryIsolation(
+          name,
+          entryByName.get(name)!,
+          byFileName,
+          electronFreeChunkCode,
+          hostModules
+        )
       }
 
-      for (const entryName of WORKER_THREAD_ENTRY_NAMES) {
-        const entry = entryByName.get(entryName)
-        if (entry) {
-          assertNoElectronRequire(
-            entryName,
-            entry,
-            byFileName,
-            electronFreeChunkCode,
-            'worker thread'
-          )
-        }
+      const daemonEntry = entryByName.get('daemon-entry')
+      if (daemonEntry) {
+        assertDaemonExternalsAreMirrored(daemonEntry, byFileName)
       }
 
-      if (entryByName.has('daemon-entry') && options.dir) {
-        daemonOutputDir = options.dir
+      if (options.dir) {
+        outputs.push({
+          outputDir: options.dir,
+          entries,
+          hostChunks: new Set(hostModules.keys())
+        })
       }
     },
     async closeBundle() {
-      if (daemonOutputDir) {
-        const outputDir = daemonOutputDir
-        daemonOutputDir = undefined
-        await smokeLoadDaemonEntry(outputDir, smokeTimings)
+      // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
+      if (process.env.NODE_ENV_ELECTRON_VITE === 'development') {
+        outputs.length = 0
+        return
+      }
+      for (const { outputDir, entries, hostChunks } of outputs.splice(0)) {
+        const cliNames = entries.filter((name) => cliEntries.has(name))
+        // Rollup's import lists omit deferred CommonJS edges like require(require.resolve(...)).
+        const chunks: BuiltChunkCache = new Map()
+        const violations = [
+          ...auditBuiltOutMainEntries(outputDir, entries, chunks, hostChunks),
+          ...auditBuiltCliOutMainEntries(outputDir, cliNames, chunks)
+        ]
+        if (violations.length) {
+          throw new Error(`[plain-node-entry-guard] ${violations.join('\n')}`)
+        }
+        if (entries.includes('daemon-entry')) {
+          await smokeLoadDaemonEntry(outputDir, smokeTimings)
+        }
+        if (cliNames.length) {
+          await smokeLoadCliEntriesPreserveEnv(outputDir, cliNames, smokeTimings)
+        }
       }
     }
   }
