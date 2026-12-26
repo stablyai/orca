@@ -134,13 +134,25 @@ function startupListsConfirm(state: AppState, worktreeId: string): boolean {
   if (state.startupWorktreeRefreshCompleted) {
     return true
   }
-  // A host that hangs holds that up; a gone project or a finished scan needs no other host.
+  // A host that hangs holds that up; a gone project or a finished scan needs no other scan.
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   return (
     state.startupLocalProjectsRead &&
     parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
-    (!state.repos.some(({ id }) => id === repoId) ||
-      selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true)
+    (state.repos.some(({ id }) => id === repoId)
+      ? selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true
+      : pairedServersListedProjects(state))
+  )
+}
+
+/** A text kept without its server can be of a project that only a server lists. */
+function pairedServersListedProjects(state: AppState): boolean {
+  return (
+    state.runtimeEnvironmentCatalogHydrated &&
+    state.runtimeEnvironments.every(({ id }) => {
+      const projects = state.repoCatalogByHost[toRuntimeExecutionHostId(id)]
+      return projects !== undefined && isHostCatalogIdentityCurrent(state, projects)
+    })
   )
 }
 
