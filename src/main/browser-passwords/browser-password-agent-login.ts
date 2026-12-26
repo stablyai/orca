@@ -11,16 +11,16 @@ import { randomUUID } from 'node:crypto'
 import {
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
   type BrowserPasswordEntrySummary
-} from '../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import type {
   BrowserPasswordAgentFillRequest,
   BrowserPasswordAgentLoginResult,
   BrowserPasswordAgentLoginsResult
-} from '../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import { BrowserError } from '../browser/browser-error'
 import { newSealedAuditUseId, recordBeforeUse } from '../agent-secrets/sealed-audit-log'
-import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
-import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
+import type { BrowserPasswordAgentAuditCaller } from '#shared/browser/passwords/browser-password-agent-access'
+import type { RpcCallerIdentity } from '../agent-secrets/agent-secret-caller'
 import {
   BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL,
   approveBrowserPasswordAgentUse,

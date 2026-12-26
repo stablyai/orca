@@ -8,15 +8,15 @@ vi.mock('./browser-password-agent-guests', () => ({
   requestBrowserPasswordAgentReply: vi.fn()
 }))
 
-import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '../../shared/browser/passwords/browser-passwords-types'
+import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '#shared/browser/passwords/browser-passwords-types'
 import type {
   BrowserPasswordAgentFillOutcome,
   BrowserPasswordAgentFillRequest
-} from '../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import type {
   BrowserPasswordAgentAccess,
   BrowserPasswordAgentAuditRecord
-} from '../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 import {
   BROWSER_PASSWORD_AGENT_BUSY_CODE,
