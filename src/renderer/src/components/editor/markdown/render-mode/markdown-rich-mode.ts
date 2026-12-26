@@ -17,7 +17,7 @@ import {
   FULL_ROUND_TRIP_MAX_CODE_UNITS
 } from './markdown-rich-size-limit'
 import { translate } from '@/i18n/i18n'
-import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
 
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
@@ -155,7 +155,7 @@ export function getMarkdownRichModeUnsupportedReason(
 function getLargeMarkdownRoundTripOutput(body: string, htmlPattern: RegExp): string | null {
   try {
     const codec = createRichMarkdownEditorCodec()
-    const encoded = encodeRawMarkdownHtmlForRichEditor(body, codec, {
+    const encoded = encodeLoadedMarkdownForRichEditor(body, codec, {
       htmlSuperscriptLinks: true
     })
     // Remaining HTML needs DOM parsing; keep large editable toggles on the bounded fallback.

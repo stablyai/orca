@@ -1,4 +1,4 @@
-import type { MarkdownToken } from '@tiptap/core'
+import { decodeHtmlEntities, type MarkdownToken } from '@tiptap/core'
 import {
   getMarkdownFenceRanges,
   isInsideMarkdownFenceRange,
@@ -277,6 +277,11 @@ function stripEditableNestedDetails(
       return result + tagSource.slice(index)
     }
 
+    // An indented section can belong to a list item, which cannot hold a toggle.
+    if (maskedBody !== null && nestedStart > 0 && bodyHtml[nestedStart - 1] !== '\n') {
+      return null
+    }
+
     if (nestingLevel >= MAX_DETAILS_NESTING_LEVELS) {
       return null
     }
@@ -336,6 +341,8 @@ function hasOnlyEditableTags(
     // A toggle would rewrite these, and the changed HTML would lock the whole file to code mode.
     return (
       !HTML_TAG.test(bodyHtml) &&
+      // The title is decoded before it is parsed, so an escaped tag outside code would be dropped.
+      !HTML_TAG.test(decodeHtmlEntities(summaryTags)) &&
       !`${summaryTags}${bodyHtml}`.includes('<!--') &&
       block.inner.includes('<summary>') &&
       block.inner.includes('</summary>') &&

@@ -131,6 +131,17 @@ export function encodeRawMarkdownHtmlForRichEditor(
   return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
 }
 
+/** Encode a whole document that is being loaded into the codec's editor. */
+export function encodeLoadedMarkdownForRichEditor(
+  content: string,
+  codec: RichMarkdownEditorCodec,
+  options: RawMarkdownHtmlEncodeOptions = {}
+): string {
+  // Past this size, a document with any editable toggle opens only in code mode, so add none.
+  codec.allowTagsInDetailsCode = content.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
+  return encodeRawMarkdownHtmlForRichEditor(content, codec, options)
+}
+
 /** Encode without reference inlining, recording where each envelope ends in both strings. */
 export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   content: string,
@@ -173,8 +184,6 @@ function encodeMarkdownSource(
   envelopeEnds?: RawMarkdownHtmlEnvelopeEnd[]
 ): string {
   const matchDetails = createDetailsMatcher(source)
-  // Past this size, a document with any editable toggle opens only in code mode, so add none.
-  const allowTagsInCode = source.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
   const atomScan = createRawMarkdownAtomScan(source, options)
   const { transport } = codec
   let index = 0
@@ -300,7 +309,7 @@ function encodeMarkdownSource(
 
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
-      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, allowTagsInCode)) {
+      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, codec.allowTagsInDetailsCode)) {
         // Editable details/summary nodes must bypass raw passthrough or reopen as inert HTML.
         result += detailsHtml.raw
         index += detailsHtml.raw.length

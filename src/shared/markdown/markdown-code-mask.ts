@@ -19,7 +19,7 @@ type CodeFence = {
 // Quote and list markers, indentation, an optional checkbox, then the fence.
 const FENCE_OPENING =
   /^((?:[ \t]*(?:>|[*+-][ \t]|\d{1,9}[.)][ \t]))*)([ \t]*)(?:\[[ xX]\][ \t]+)?(`{3,}|~{3,})/
-const FENCE_CLOSING = /^[ \t]*(`{3,}|~{3,})[`~ \t]*$/
+const FENCE_CLOSING = /^[ \t]*(`{3,}(?!`)|~{3,}(?!~))[`~ \t]*$/
 
 function measureIndent(text: string): number {
   let column = 0
