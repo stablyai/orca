@@ -94,15 +94,16 @@ async function userFiles(
       return [join(homeDir, '.gemini', 'settings.json')]
     case 'copilot':
       return [join(envDir(context, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
-    case 'pi': {
-      const piDir = envDir(context, 'PI_CODING_AGENT_DIR')
+    case 'pi':
       return [
         join(
-          piDir ? expandLeadingHomePath(piDir, homeDir) : join(homeDir, '.pi', 'agent'),
+          expandLeadingHomePath(
+            envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'),
+            homeDir
+          ),
           'mcp.json'
         )
       ]
-    }
     case 'grok':
       return [join(envDir(context, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
     case 'cursor':
