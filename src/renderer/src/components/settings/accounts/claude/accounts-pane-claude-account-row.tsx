@@ -15,6 +15,7 @@ import { accountResetAction } from '../account-reset-action'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import { AccountUsageDiagnosticDetails } from '../account-usage-diagnostic-details'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
@@ -60,9 +61,11 @@ export function renderClaudeAccountRow(
     setRenameTarget((current) =>
       current?.provider === 'claude' && current.id === account.id ? null : current
     )
-  const reading = account.needsSignIn
-    ? null
-    : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const observedReading = getObservedAccountUsage(claudeAccountUsage, {
+    accountId: account.id,
+    ...accountRuntimeView
+  })
+  const reading = account.needsSignIn ? null : observedReading
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   const resetAction = accountResetAction({
     reset: usageActions?.claudeReset,
@@ -160,7 +163,10 @@ export function renderClaudeAccountRow(
               )}
             </div>
           ) : needsSignIn ? (
-            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+            <>
+              <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+              <AccountUsageDiagnosticDetails limits={observedReading} />
+            </>
           ) : (
             <AccountUsageDetails limits={reading} />
           )}

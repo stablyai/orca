@@ -1,4 +1,4 @@
-import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
+import { terminalAccountSwitchReasonText } from '../../../providers/accounts/codex-switch-diagnostics'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   usageLimitFromBlockers,
@@ -265,7 +265,8 @@ export function terminalSwitchReasonOutcome(
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  const reasonText =
+    reason && terminalAccountSwitchReasonText(reason, label, result.codexCandidateExclusions)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

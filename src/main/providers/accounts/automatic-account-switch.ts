@@ -27,6 +27,7 @@ import {
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
+import { withCodexSwitchDiagnostics } from './codex-switch-diagnostics'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -189,8 +190,9 @@ export async function switchAccountAfterLimit(
     paused = readPausedAccountIds(settings, provider)
   }
   const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  const reportFailure = withCodexSwitchDiagnostics(settings, deps.lane, reasonResult)
   if (otherReason) {
-    return reasonResult(otherReason)
+    return reportFailure(otherReason)
   }
   // A module-level Error retains the backend bundle's startup stack and bytecode.
   const superseded = new Error('Automatic account switch superseded')
@@ -235,7 +237,7 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      return reasonResult(next.reason)
+      return reportFailure(next.reason, next.skipped ?? [])
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
