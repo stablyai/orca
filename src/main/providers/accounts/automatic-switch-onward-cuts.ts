@@ -1,3 +1,4 @@
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -266,9 +267,10 @@ export function createManagedRollbackRecorder(
   current: () => boolean,
   superseded: Error,
   renewed: readonly string[] | undefined,
-  resolveCooldown: () => Record<'explicit' | 'guessed', Record<string, number>> & {
-    resetAt: number
-  } = () => ({ explicit: {}, guessed: {}, resetAt: Infinity }),
+  resolveCooldown: () => codec.CooldownUpdates & { resetAt: number } = () => ({
+    ...codec.emptyCooldownUpdates(),
+    resetAt: Infinity
+  }),
   handledIds: readonly string[] = [],
   onward = false
 ) {

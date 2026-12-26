@@ -1,4 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -36,7 +37,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
 })
 
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
-import { consumeCodexRateLimitResetCredit } from './codex-fetcher'
+import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import {
   chatgptAuth,
   createCodexTestHomeTracker,
@@ -111,4 +112,18 @@ describe('Codex reset credit redemption via app-server first', () => {
       consumeCodexRateLimitResetCredit({ codexHomePath: home, idempotencyKey: 'key-crash' })
     ).resolves.toBe('reset')
   })
+})
+
+it('never sends a login unattended when its config names another endpoint', async () => {
+  httpFetch.mockReset().mockResolvedValue(new Response('{}', { status: 500 }))
+  spawn.mockReset()
+  const read = async (config: string) => {
+    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+    writeFileSync(join(home, 'config.toml'), config)
+    await fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: 'plain' })
+    return httpFetch.mock.calls.length
+  }
+  expect(await read('chatgpt_base_url = "https://gateway.example.test/api"')).toBe(0)
+  expect(await read('')).toBe(1)
+  expect(spawn).not.toHaveBeenCalled()
 })

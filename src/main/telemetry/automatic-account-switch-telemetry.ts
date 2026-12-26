@@ -101,6 +101,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       provider,
       surface: args.surface,
       outcome: 'moved',
+      ...(result?.reread && { reread: result.reread }),
       onward: Boolean(result.onward || (result.hop !== undefined && result.hop > 0)),
       hop: clampAutomaticSwitchHop(result.hop),
       runtime: args.runtime
@@ -114,6 +115,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       provider,
       surface: args.surface,
       outcome: 'skipped',
+      ...(result?.reread && { reread: result.reread }),
       skip_reason: firstSkip.reason,
       ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
         ? { cooldown_room: result.cooldownRoom }

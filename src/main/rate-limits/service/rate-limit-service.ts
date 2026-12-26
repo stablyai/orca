@@ -19,6 +19,7 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
+import { isWithinRefetchLimit } from './failure-backoff'
 import type * as config from './service-types'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
@@ -252,6 +253,23 @@ export class RateLimitService {
 
   setInactiveCodexAccountsResolver(resolver: () => config.InactiveCodexAccountInfo[]): void {
     this.parts.inactiveCodex.setAccountsResolver(resolver)
+  }
+
+  private readonly switchReadAt = { claude: 0, codex: 0 }
+
+  readOtherAccounts(provider: 'claude' | 'codex') {
+    if (isWithinRefetchLimit(this.switchReadAt[provider])) {
+      return undefined
+    }
+    this.switchReadAt[provider] = Date.now()
+    const pass =
+      provider === 'claude'
+        ? this.fetchInactiveClaudeAccountsOnOpen()
+        : this.parts.inactiveCodex.fetch(false, true)
+    // The last account can be read much later than the first, even on a cancelled pass.
+    return pass.finally(() => {
+      this.switchReadAt[provider] = Date.now()
+    })
   }
 
   fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {

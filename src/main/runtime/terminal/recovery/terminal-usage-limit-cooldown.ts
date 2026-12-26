@@ -34,15 +34,18 @@ export function offHostLimitRecorder(
     const agy = provider === 'antigravity'
     const fb = agy ? `a.${group === 'gemini' || group === '3p' ? group : 'all'}` : 'all'
     const raw = codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
-    const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
+    if (agy) {
+      raw.explicit = { ...raw.guessed, ...raw.explicit }
+      raw.guessed = {}
+    }
     if (!agy && hasRecoveredAfter) {
-      for (const [k, u] of Object.entries(gu)) {
+      for (const [k, u] of Object.entries(raw.guessed)) {
         if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
-          delete gu[k]
+          delete raw.guessed[k]
         }
       }
     }
-    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, ex, gu, now)
+    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, raw, now)
     if (patch) {
       store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
     }
