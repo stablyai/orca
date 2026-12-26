@@ -9735,6 +9735,7 @@
           "a122332371": "wrk_… (dejar en blanco para búsqueda automática)",
           "dbdb0b0bd8": "Override de Workspace ID",
           "d70a5287a4": "Override opcional de Workspace ID si falla la búsqueda automática.",
+          "d5267cce63": "). La cookie de autenticación antigua por sí sola no es suficiente. La autenticación de OpenCode Go está basada en la web y se comparte entre las terminales de Windows y WSL.",
           "67e3c33670": "Cookie de sesión de OpenCode Go",
           "ea631977b5": "Configura los ajustes del proveedor OpenCode Go.",
           "4ac10b4d08": "OpenCode Go",
