@@ -33,7 +33,7 @@ import {
   updateBotTool,
   type BotToolsFolder,
   type BotToolsHome
-} from '../../../bots/bot-tools-host'
+} from '../../../bots/tools/bot-tools-host'
 import { forgetBotTools, removeBotTool } from '../../../bots/tools/bot-tools-removal'
 import {
   botToolSignInStatus,
@@ -46,7 +46,7 @@ import {
   joinHostListHealthCheck
 } from '../../../mcp-servers/mcp-host-list-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
-import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
+import { readBotToolDetails, resolveBotToolInput } from '../../../bots/tools/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { lazyAgentAccountLaunchContext } from '../../agent-session/launch/structured-agent-account-launch-env'
 import { structuredAgentHostLaunchSources } from '../../agent-session/launch/structured-agent-launch-support'

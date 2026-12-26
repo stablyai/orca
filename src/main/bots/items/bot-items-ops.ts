@@ -1,9 +1,8 @@
 // The items store's calls the bots DB worker answers, and their async shape on the main side. Each
 // call is one request, and each write is one transaction in the worker.
-import type { AnswerChats } from '../bot-items-reads'
 import type { BotItemsStore } from './bot-items-store'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
 
 export const BOT_ITEMS_OPS = [
@@ -76,7 +75,11 @@ export type BotItemsRemote = {
     ? (...args: A) => Promise<R>
     : never
 } & {
-  get(uid: string, answerForBot: string): Promise<AnswerChats | null>
+  // One-argument adapters lack the projection. Callers must distinguish absent from null.
+  get(
+    uid: string,
+    answerForBot: string
+  ): Promise<{ chatId: string; sibling?: string | null } | null>
 }
 
 export type BotNeedsYouCountOptions = {

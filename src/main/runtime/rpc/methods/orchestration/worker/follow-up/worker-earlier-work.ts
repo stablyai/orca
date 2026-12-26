@@ -40,7 +40,7 @@ export function parseStartOptions(raw: string): {
 
 /** The earlier task and report, for a fresh agent that cannot reopen the conversation. */
 export function earlierWork(db: OrchestrationDb, latest: DispatchContextRow): string {
-  const task = db.getTask(latest.task_id)
+  const task = db.tasks.getTask(latest.task_id)
   const lines = ['Earlier work on this worker (its conversation could not be reopened):']
   if (task) {
     lines.push(`Earlier task: ${ellipsizeCodeUnits(task.spec, EARLIER_WORK_CLIP)}`)

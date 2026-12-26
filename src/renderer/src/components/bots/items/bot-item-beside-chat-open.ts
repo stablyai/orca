@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
-import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
@@ -25,9 +25,9 @@ import { structuredAgentSessionTabId } from '../../../../../shared/agent-session
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import type { BotItemChatOpenTargetResult } from '../../../../../shared/rpc-contract/bots-items-params'
-import { openBotChatTab } from '../bot-session-open'
+import { openBotChatTab } from '../chats/bot-session-open'
 
 function shownChatTab(home: string): Tab | null {
   const state = useAppStore.getState()

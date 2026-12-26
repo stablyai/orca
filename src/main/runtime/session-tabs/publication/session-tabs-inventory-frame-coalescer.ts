@@ -55,7 +55,7 @@ export type RuntimeSessionTabsFrameCollectorHost = {
   readonly readRendererGeneration: () => string | null
   readonly readStore: () => {
     getBots?: () => unknown
-    hasWorkspaceSessionHost?: (hostId?: string | null) => boolean
+    parts?: { sessions?: { hasWorkspaceSessionHost?: (hostId?: string | null) => boolean } }
     getWorkspaceSession?: (hostId?: string | null) => unknown
   } | null
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
@@ -115,7 +115,9 @@ function captureSliceContext(
     rendererGeneration: host.readRendererGeneration(),
     hostTerminalTheme: host.frameCacheInputs.readHostMobileTerminalTheme(),
     bots: store?.getBots?.(),
-    teammateHomesSession: store?.hasWorkspaceSessionHost?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    teammateHomesSession: store?.parts?.sessions?.hasWorkspaceSessionHost?.(
+      TEAMMATE_HOMES_SESSION_PARTITION
+    )
       ? store.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
       : null,
     ownedWorkspaces: startedMainTerminalSurfaces(host.runtime)?.ownedWorkspaces() ?? null,

@@ -1,6 +1,6 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import { botHome } from '../../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
+import { botHome } from '../../../../shared/bots/chats/bot-home-of'
 import {
   BotItemChatOpenTarget,
   type BotItemChatOpenTargetResult
@@ -16,7 +16,7 @@ import { resolveItem } from './bots-items-write-support'
 async function botItemAnswerSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  chats: { chatId: string; sibling: string | null }
+  chats: { chatId: string; sibling?: string | null }
 ): Promise<string | undefined> {
   if (isBotGroupMemberSession(chats.chatId)) {
     return undefined
@@ -47,7 +47,7 @@ export const CHAT_OPEN_TARGET = defineMethod({
     if (params.answerForBot) {
       const chats = await store.get(params.item, params.answerForBot)
       const bot = runtime.bots.list().find((entry) => entry.id === params.answerForBot)
-      return bot && chats
+      return bot && chats?.sibling !== undefined
         ? { answerSessionId: await botItemAnswerSession(runtime, bot, chats) }
         : {}
     }

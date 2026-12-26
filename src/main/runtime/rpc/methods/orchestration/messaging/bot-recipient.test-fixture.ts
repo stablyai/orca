@@ -1,6 +1,6 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
-import type { BotHomeOf } from '../../../../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,7 +10,7 @@ import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   BOT_ITEMS_OPS,
@@ -235,14 +235,14 @@ export function serveLiveChats(): void {
 
 /** WORKER dispatched on a Run that Ranger's thread coordinates. */
 export function dispatchWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
   })
-  const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
-  return db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
     creator: { kind: 'system' },

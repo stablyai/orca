@@ -155,3 +155,29 @@ export function markBotChatTreeRecordChanges(
     }
   }
 }
+
+/** Dispatches were deleted, and these workers' rows: the bots to tell, each kept base among them
+ *  marked to rebuild. Those are the bots they were part of, a bot whose chat was one's worker, and
+ *  any never-read bot, which may have placed one. */
+export function markBotChatTreeDispatchesRemoved(
+  entries: ReadonlyMap<string, BotChatTreeEntry>,
+  bots: readonly Bot[],
+  dispatchIds: ReadonlySet<string>,
+  workerSessionIds: ReadonlySet<string>
+): Set<string> {
+  const touched = new Set<string>()
+  for (const { id } of bots) {
+    const entry = entries.get(id)
+    if (
+      !entry ||
+      entry.build.placement.losesTo(dispatchIds, workerSessionIds) ||
+      [...workerSessionIds].some((sessionId) => entry.build.chats.has(sessionId))
+    ) {
+      touched.add(id)
+      if (entry) {
+        entry.full = true
+      }
+    }
+  }
+  return touched
+}
