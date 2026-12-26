@@ -32,6 +32,11 @@ const UTF8_CODE_PAGE_ENTRY =
   'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
+// call doubles a quoted ^ and drops one level of %%. It doubles before it expands %, so a ^ read from
+// this variable stays single; replacing the x with the text after the ^ keeps a for body from reading %f there.
+const CARET_VARIABLE = '_orca_caret'
+const CARET_ENTRY = `set "${CARET_VARIABLE}=^x"\r\n`
+
 // Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
 export function buildWindowsRunnerScript(
   script: string,
@@ -43,14 +48,16 @@ export function buildWindowsRunnerScript(
   if (isShebangLine(script.split('\n', 1)[0] ?? '')) {
     return header + WINDOWS_RUNNER_SHEBANG_REFUSAL
   }
+  const body = (text: string): string => windowsScriptBody(text, failFast)
+  const runnerBody = steps
+    ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK)
+    : body(script)
+  const entry = runnerBody.includes(`%%${CARET_VARIABLE}:`) ? header + CARET_ENTRY : header
   // A top-level exit /b propagates a failure from inside a ( ) block to cmd /c.
   const start = NON_ASCII_PATTERN.test(script)
-    ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
-    : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
-  const body = (text: string): string => windowsScriptBody(text, failFast)
-  return (
-    start + (steps ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK) : body(script))
-  )
+    ? `${entry}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
+    : `${entry}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
+  return start + runnerBody
 }
 
 function windowsScriptBody(script: string, failFast: boolean): string {
@@ -58,6 +65,7 @@ function windowsScriptBody(script: string, failFast: boolean): string {
   let state: CmdParseState = {
     blockDepth: 0,
     inForSet: false,
+    inForBody: false,
     scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
   }
   let continuedCommand = ''
@@ -93,7 +101,12 @@ function windowsScriptBody(script: string, failFast: boolean): string {
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
+type CmdParseState = {
+  blockDepth: number
+  inForSet: boolean
+  inForBody: boolean
+  scopedExit: boolean
+}
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
@@ -136,7 +149,7 @@ function callEachCommand(
   isComment: boolean
   opensBlock: boolean
 } {
-  let { blockDepth, inForSet } = state
+  let { blockDepth, inForSet, inForBody } = state
   let text = ''
   let copied = 0
   let index = 0
@@ -203,6 +216,7 @@ function callEachCommand(
         break
       }
       inForSet = true
+      inForBody = true
       index = setStart + 1
       continue
     }
@@ -221,15 +235,56 @@ function callEachCommand(
         text += 'exit /b'
         copied = wordEnd
       }
+      const end = commandEnd(line, index, blockDepth)
+      // cmd re-parses a piped command in a child shell, where these escapes would not survive.
+      if (line[end] !== '|' || line[end + 1] === '|') {
+        text += escapeForCall(line.slice(copied, end), inForBody)
+        copied = end
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
+    state: {
+      blockDepth,
+      inForSet,
+      inForBody: inForBody && (blockDepth > 0 || inForSet),
+      scopedExit: state.scopedExit
+    },
     isComment,
     opensBlock
   }
+}
+
+// Index of the ), & or | that ends the command, or line.length.
+function commandEnd(line: string, from: number, blockDepth: number): number {
+  const terminators = blockDepth > 0 ? ')&|' : '&|'
+  let end = scanUntil(line, from, terminators)
+  while (line[end] === '&' && commandSeparatorEnd(line, end) === -1) {
+    end = scanUntil(line, end + 1, terminators)
+  }
+  return end
+}
+
+// Makes a command's arguments reach it through call as a batch file would pass them without call.
+function escapeForCall(command: string, inForBody: boolean): string {
+  // In a for body %%f is the loop variable, so %% stays as written there.
+  const percent = inForBody ? '%%' : '%%%%'
+  return command.replace(/\^[^%]?|"[^"]*"?|%%|%[^%]+%/g, (part) => {
+    if (part === '%%') {
+      return percent
+    }
+    if (part[0] !== '"') {
+      return part
+    }
+    return part.replace(/%%|%[^%]+%|\^([a-z0-9]*)/gi, (inner, afterCaret: string | undefined) => {
+      if (inner === '%%') {
+        return percent
+      }
+      return inner[0] === '^' ? `%%${CARET_VARIABLE}:x=${afterCaret}%%` : inner
+    })
+  })
 }
 
 // A ^ continuation escapes the first character; cmd still reads the keyword after it.

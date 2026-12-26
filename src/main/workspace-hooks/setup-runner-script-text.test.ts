@@ -16,7 +16,7 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script)
+  const runner = buildWindowsRunnerScript(script).replace('set "_orca_caret=^x"\r\n', '')
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
@@ -222,7 +222,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a ^ inside quotes',
       'echo "q ^\necho after',
-      ['call echo "q ^', CHECK, 'call echo after', CHECK]
+      ['call echo "q %%_orca_caret:x=%%', CHECK, 'call echo after', CHECK]
     ],
     [
       'a for set over several lines',
@@ -368,6 +368,13 @@ describe('buildWindowsRunnerScript', () => {
     ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
+    [
+      'npm i "a@^4.1" 100%% && for %%f in (b) do findstr "^K=" %%f',
+      [
+        'call npm i "a@%%_orca_caret:x=4%%.1" 100%%%% && for %%f in (b) do call findstr "%%_orca_caret:x=K%%=" %%f',
+        CHECK
+      ]
+    ],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
