@@ -16,7 +16,8 @@ import {
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
 import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
-import { closeGitHubInstall } from './bot-github-install-record'
+import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
+import type { Bot } from '../../../shared/bot-types'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
 import { makeBot } from '../components/automations/automations-page-fixtures'
 
@@ -362,7 +363,14 @@ it.each([
   }
 )
 
-it.each(['stays open', 'retries', 'closes'] as const)(
+it.each([
+  'stays open',
+  'retries',
+  'closes',
+  'minimizes',
+  'loses its host for a while',
+  'loses GitHub'
+] as const)(
   'keeps an Add org browser choice made before GitHub is read (setup %s)',
   async (setup) => {
     const cold = { id: 'cold', hostId: `runtime:cold ${setup}` } as const
@@ -389,15 +397,30 @@ it.each(['stays open', 'retries', 'closes'] as const)(
         installations: [{ installationId: '1', accountLogin: 'octocat' }]
       }
     }
-    // As the setup dialog follows it.
-    renderHook(() => useRunPendingGitHubAccess(useBotGitHubRead(cold.hostId)))
     let reading = refreshBotGitHub(cold.hostId)
     const connected = makeBot({ github: {} })
     Object.assign(connected, cold)
+    // As the setup surface follows it, with the bot as currently listed.
+    const initialProps: { listed: Bot | undefined } = { listed: connected }
+    const surface = renderHook(
+      ({ listed }: typeof initialProps) =>
+        useRunPendingGitHubAccess(listed, useBotGitHubRead(cold.hostId)),
+      { initialProps, reactStrictMode: true }
+    )
     const { result } = renderHook(() => useConnectorSetup(connected))
     act(() => result.current.start('github', { workspace: 'acme-labs', destination: 'paired' }))
     if (setup === 'closes') {
       act(() => closeGitHubInstall())
+    }
+    if (setup === 'minimizes') {
+      act(() => minimizeGitHubInstall())
+    }
+    if (setup === 'loses its host for a while') {
+      surface.rerender({ listed: undefined })
+      surface.rerender({ listed: connected })
+    }
+    if (setup === 'loses GitHub') {
+      surface.rerender({ listed: { ...connected, github: null } })
     }
     if (setup === 'retries') {
       first.resolve({ ok: false, error: 'fixture' })
@@ -410,7 +433,7 @@ it.each(['stays open', 'retries', 'closes'] as const)(
     await vi.advanceTimersByTimeAsync(100)
 
     const starts = rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start')
-    if (setup === 'closes') {
+    if (setup !== 'stays open' && setup !== 'retries') {
       expect(starts).toEqual([])
       expect(openPairedPage).not.toHaveBeenCalled()
     } else {

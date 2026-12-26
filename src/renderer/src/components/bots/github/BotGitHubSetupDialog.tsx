@@ -15,7 +15,6 @@ import {
   markGitHubTurnedOn,
   minimizeGitHubInstall
 } from '@/lib/bot-github-install-record'
-import { useRunPendingGitHubAccess } from '@/lib/bot-github-pending-access'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
@@ -72,7 +71,6 @@ function BotGitHubSetupFlow({
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
-  useRunPendingGitHubAccess(view)
   // The sign-in this setup starts was for turning the bot on: once it links where Orca is installed,
   // the bot turns on with no second click. A link from any other surface or setup doesn't count.
   const signIn = useResumeAfterConnect(bot.hostId, 'github', {
