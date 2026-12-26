@@ -29,7 +29,10 @@ export async function prepareBoundClaudeLaunch(
     throw claudeAccountBindingUnavailable()
   }
   await router.prepareAccount(binding.accountId, 'launch').catch(() => {
-    throw claudeProfileSetupFailed()
+    // Removed while it was set up: say so, since trying again cannot help.
+    throw router.savedAccount(binding.accountId)
+      ? claudeProfileSetupFailed()
+      : claudeAccountBindingUnavailable()
   })
   const home = await claudeBoundHomeAsync(router, binding)
   applyClaudeLaunchPreparation(env, {

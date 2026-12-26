@@ -8,6 +8,7 @@ vi.mock('../../claude/agent-view/agent-view-service', () => ({
 vi.mock('../../claude/cli-capabilities/claude-hook-event-versions', () => ({
   probeRecentClaudeCliVersion: async () => null
 }))
+import { claudeBoundPointerPath } from '../profiles/claude-profile-paths'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountSelection } from './claude-account-selection'
 
@@ -70,6 +71,28 @@ it('a launch waiting on the removal is refused instead of recreating the folder'
   await selection.remove('a1')
   expect(await Promise.all(launches)).toEqual(['refused'])
   expect(existsSync(home)).toBe(false)
+})
+
+it('a setup that starts only after the removal ended never recreates the folder', async () => {
+  const { router, selection, release, home } = setUp()
+  release()
+  await router.prepareAccount('a1')
+  await selection.remove('a1')
+  await expect(router.prepareAccount('a1', 'strict')).rejects.toThrow()
+  expect(existsSync(home)).toBe(false)
+  // An account not saved yet still sets up: that is how a sign-in starts.
+  await expect(router.prepareAccount('new-sign-in')).resolves.toBeTruthy()
+})
+
+it('a pointer that cannot be refused stops the removal with the account intact', async () => {
+  const { router, selection, release, home } = setUp()
+  release()
+  await router.prepareAccount('a1')
+  const pointer = claudeBoundPointerPath(join(dataRoot, 'claude-profiles'), 'a1')
+  mkdirSync(pointer, { recursive: true })
+  await expect(selection.remove('a1')).rejects.toThrow()
+  expect(existsSync(home)).toBe(true)
+  expect(router.savedAccount('a1')).toBeDefined()
 })
 
 it('a launch whose setup finished as the removal began is refused', async () => {
