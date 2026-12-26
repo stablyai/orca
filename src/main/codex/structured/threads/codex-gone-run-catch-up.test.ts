@@ -66,13 +66,6 @@ beforeEach(() => {
   temp = mkdtempSync(join(tmpdir(), 'orca-codex-gone-'))
   home = join(temp, 'provider')
   mkdirSync(home)
-  vi.stubEnv('CODEX_SQLITE_HOME', '')
-  vi.spyOn(homes, 'resolveOrcaManagedCodexHomePath').mockReturnValue(join(temp, 'managed'))
-  vi.spyOn(homes, 'getSystemCodexHomePath').mockReturnValue(join(temp, 'system'))
-  vi.spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker').mockImplementation(
-    (codexHomePath, sqliteHomeEnv, threadId) =>
-      readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
-  )
 })
 afterEach(async () => {
   vi.useRealTimers()
@@ -103,6 +96,13 @@ const makeLink = (codexRolloutSuffix?: string) =>
   codexProviderHandleLink({ ...linkInput, codexRolloutSuffix })
 
 async function runningRoot(suffix?: string) {
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
+  vi.spyOn(homes, 'resolveOrcaManagedCodexHomePath').mockReturnValue(join(temp, 'managed'))
+  vi.spyOn(homes, 'getSystemCodexHomePath').mockReturnValue(join(temp, 'system'))
+  vi.spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker').mockImplementation(
+    (codexHomePath, sqliteHomeEnv, threadId) =>
+      readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
+  )
   const journalDatabase = await openTestAgentSessionDatabase(join(temp, 'journal'))
   const { logger } = recordingStructuredAgentSessionLogger()
   const view = agentSessionConversationView({
@@ -370,4 +370,24 @@ it.each(['ENAMETOOLONG', 'EINVAL'])('settles a permanent invalid path error (%s)
   writeRollout(hint)
   vi.mocked(files.open).mockRejectedValueOnce(Object.assign(new Error('invalid path'), { code }))
   await expect(catchUpCodexGoneRun(input)).resolves.toBeUndefined()
+})
+
+it('recovers a usage-limit end at the rollout tail boundary', async () => {
+  vi.doUnmock('node:fs/promises')
+  vi.resetModules()
+  const { readCodexGoneRunRolloutTail } = await import('./codex-gone-run-rollout')
+  const complete = `${end('root')}\n`
+  const paddingBytes = 262144 - Buffer.byteLength(complete) - Buffer.byteLength('{"padding":""}\n')
+  const padding = `{"padding":"${'x'.repeat(paddingBytes)}"}\n`
+  const { signal } = new AbortController()
+
+  writeRollout(hint, `{}\n${complete}${padding}`)
+  const tail = await readCodexGoneRunRolloutTail(home, hint, signal)
+  expect(findMatchedUsageLimitEnd(tail ?? '', 'root')).toEqual({
+    at: failedAt,
+    message: 'Quota hit'
+  })
+
+  writeRollout(hint, `{}\n ${complete}${padding}`)
+  await expect(readCodexGoneRunRolloutTail(home, hint, signal)).resolves.toBe(padding)
 })

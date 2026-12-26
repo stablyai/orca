@@ -151,20 +151,21 @@ export async function readCodexGoneRunRolloutTail(
       if (!info.isFile()) {
         throw new UnsupportedCodexGoneRunPath()
       }
-      const length = Math.min(info.size, MAX_TAIL_BYTES)
-      const offset = info.size - length
+      const offset = Math.max(0, info.size - MAX_TAIL_BYTES)
+      // Include the preceding byte so an aligned first record has its delimiter.
+      const start = Math.max(0, offset - 1)
+      const length = info.size - start
       const buffer = Buffer.allocUnsafe(length)
       throwIfSignalAborted(signal)
-      const { bytesRead } = await handle.read(buffer, 0, length, offset)
+      const { bytesRead } = await handle.read(buffer, 0, length, start)
       if (bytesRead !== length) {
         throw new Error('Codex rollout changed during recovery')
       }
-      const raw = buffer.toString('utf8')
       if (offset === 0) {
-        return raw
+        return buffer.toString('utf8')
       }
-      const firstNewline = raw.indexOf('\n')
-      return firstNewline === -1 ? '' : raw.slice(firstNewline + 1)
+      const firstNewline = buffer.indexOf(0x0a)
+      return firstNewline === -1 ? '' : buffer.toString('utf8', firstNewline + 1)
     } finally {
       await handle.close()
     }

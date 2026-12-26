@@ -264,7 +264,8 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
   try {
     await recovery.recoverNow(roots)
     expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 40, 40])
-    expect(tails.bytes).toBe(10 * bytesPerTail)
+    // Each payload read includes one preceding byte to detect a record boundary.
+    expect(tails.bytes).toBe(2_621_450)
     expect(tails.paths.toSorted()).toEqual(
       roots.map((_, i) => join(system, 'sessions', suffix(5_001 + i)))
     )
@@ -288,7 +289,7 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
     expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 44, 44])
     expect(scanner).not.toHaveBeenCalled()
     expect(tails.paths).toHaveLength(10)
-    expect(tails.bytes).toBe(10 * bytesPerTail)
+    expect(tails.bytes).toBe(2_621_450)
     expect(await journalSqlReads(journalDatabase.readers, miss).usageLimitCut()).toBeNull()
   } finally {
     recovery.dispose()
