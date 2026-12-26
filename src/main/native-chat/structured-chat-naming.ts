@@ -20,7 +20,10 @@ import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-sess
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 import type { StructuredAgentSessionConversationNaming } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
-import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import {
+  keepsAutomaticGeneration,
+  runsOnChatModel
+} from './conversation-naming/structured-chat-automatic-generation'
 import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
@@ -29,6 +32,8 @@ type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
   const attempted = new Map<string, string | null>()
+  /** Chat-model runs that failed or were called off: the agent's own title may replace the stand-in. */
+  const endedUnnamed = new Set<string>()
   const now = deps.now ?? Date.now
   const hostStartedAt = now()
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
@@ -64,20 +69,34 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (!applicable(request)) {
         return
       }
+      const { sessionId } = request.record
+      const onChatModel = runsOnChatModel(deps.getSettings(), request.record)
+      endedUnnamed.delete(sessionId)
       const name = await generateName(
         request.record,
         firstPrompt,
         request.record.conversationName ?? '',
         request.automatic ? GENERATION_RETRY_DELAYS_MS : [],
-        () => applicable(request)
+        // Turning off the setting that asked for this run stops one that hasn't started.
+        () =>
+          applicable(request) &&
+          (!request.automatic || keepsAutomaticGeneration(deps.getSettings(), request.record))
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
-        await setName(store, request.record, name)
+        const named = await setName(store, request.record, name)
+        if (named && onChatModel) {
+          providerNamer.keepGeneratedName(named)
+        }
+      } else if (onChatModel) {
+        endedUnnamed.add(sessionId)
       }
     },
     settled: (record) => {
       const current = deps.getStore()?.getRecord(record.sessionId)
+      if (endedUnnamed.delete(record.sessionId) && current?.conversationName !== undefined) {
+        return providerNamer.adoptOwnTitle(current).then(() => null)
+      }
       if (
         !current ||
         current.conversationName !== undefined ||
@@ -102,7 +121,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     deps,
     forget,
     refresh,
-    work.hasExplicitRequest
+    work.hasExplicitRequest,
+    work.isNaming
   )
   async function generateName(
     record: AgentSessionRecord,
@@ -156,6 +176,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       providerNamer.clearAutomaticFallback(record.sessionId)
       refresh(named.location.workspaceId, named.sessionId)
     }
+    return named
   }
   const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
     const current = store.getRecord(record.sessionId)

@@ -121,6 +121,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | HostTerminalThemeSettingKey
   | 'botsEnabled'
   | 'antigravityChatNaming'
+  | 'nativeChatNameUsesChatModel'
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
@@ -128,7 +129,11 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   Partial<
     Pick<
       RuntimeClientSettings,
-      HostTerminalThemeSettingKey | 'botsEnabled' | 'antigravityChatNaming' | 'chatNaming'
+      | HostTerminalThemeSettingKey
+      | 'botsEnabled'
+      | 'antigravityChatNaming'
+      | 'nativeChatNameUsesChatModel'
+      | 'chatNaming'
     >
   >
 
@@ -152,6 +157,7 @@ export function projectRuntimeClientSettingsUpdateReply(
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
     antigravityChatNaming,
+    nativeChatNameUsesChatModel,
     chatNaming,
     terminalThemeDark,
     terminalThemeLight,
@@ -162,6 +168,7 @@ export function projectRuntimeClientSettingsUpdateReply(
     ...rest,
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
     ...(updates.antigravityChatNaming !== undefined ? { antigravityChatNaming } : {}),
+    ...(updates.nativeChatNameUsesChatModel !== undefined ? { nativeChatNameUsesChatModel } : {}),
     ...(updates.chatNaming !== undefined && chatNaming !== undefined ? { chatNaming } : {}),
     ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
       ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }

@@ -168,6 +168,7 @@ const HOST_OWNED_SETTINGS = {
   nativeChatAutoName: hostSwitch(true),
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
+  nativeChatNameUsesChatModel: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
@@ -257,7 +258,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
+  'orchestrationCoordinatorApprovalsEnabled',
+  // Overrides the naming model that only a desktop app may set (chatNaming).
+  'nativeChatNameUsesChatModel'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

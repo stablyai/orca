@@ -144,6 +144,10 @@ export function createStructuredChatNamingWork(deps: {
             job.settling !== undefined
         )
         .map(([id]) => id),
+    isNaming: (sessionId: string) => {
+      const job = jobs.get(sessionId)
+      return Boolean(job && (job.preparing || job.desired || job.executing))
+    },
     hasExplicitRequest: (sessionId: string) => {
       const job = jobs.get(sessionId)
       return Boolean(
