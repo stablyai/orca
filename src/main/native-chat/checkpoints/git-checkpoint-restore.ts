@@ -88,6 +88,7 @@ async function restoreGitCheckpointWithContext(
       ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
     let restoredBlobOids: (string | undefined)[] = []
+    const { capturedAtMs } = options
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
@@ -279,7 +280,7 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
-      olderFiles: { capturedAtMs: options.capturedAtMs, restoredBlobOids, kept: new Set() }
+      olderFiles: { capturedAtMs, restoredBlobOids, topTarget, cwdPrefix, kept: new Set() }
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(

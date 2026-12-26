@@ -172,29 +172,31 @@ describe('RewindCheckpointService', () => {
 
   it('keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one', async () => {
     isolateProcessGitConfig()
-    const repo = await createRepo()
-    await mkdir(path.join(repo, 'uploads'))
-    await writeFile(path.join(repo, 'uploads', 'photo.txt'), 'photo\n', 'utf8')
-    await mkdir(path.join(repo, 'docs'))
-    await writeFile(path.join(repo, 'docs', 'guide.txt'), 'guide\n', 'utf8')
-    await writeFile(path.join(repo, '.gitignore'), 'uploads/\n', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'ignore uploads'])
+    // Below the repository root, which is where Git reads the paths it is asked to hash from.
+    const workspace = path.join(await createRepo(), 'app')
+    await mkdir(path.join(workspace, 'uploads'), { recursive: true })
+    await writeFile(path.join(workspace, 'uploads', 'photo.txt'), 'photo\n', 'utf8')
+    await writeFile(path.join(workspace, 'uploads', '.gitattributes'), '*.bin binary\n', 'utf8')
+    await mkdir(path.join(workspace, 'docs'))
+    await writeFile(path.join(workspace, 'docs', 'guide.txt'), 'guide\n', 'utf8')
+    await writeFile(path.join(workspace, '.gitignore'), 'uploads/\n', 'utf8')
+    await git(workspace, ['add', '.'])
+    await git(workspace, ['commit', '-m', 'ignore uploads'])
     const { storage } = createSqliteStorage()
     const service = new RewindCheckpointService(storage, silentLogger)
     await service.captureTurnBaseline({
       sessionId: 'sess-1',
       itemId: 'orca:send:m1',
-      cwd: repo,
+      cwd: workspace,
       wslDistro: null
     })
 
-    await rename(path.join(repo, 'uploads'), path.join(repo, 'storage'))
-    await writeFile(path.join(repo, '.gitignore'), 'storage/\n', 'utf8')
-    await rename(path.join(repo, 'docs'), path.join(repo, 'manual'))
+    await rename(path.join(workspace, 'uploads'), path.join(workspace, 'storage'))
+    await writeFile(path.join(workspace, '.gitignore'), 'storage/\n', 'utf8')
+    await rename(path.join(workspace, 'docs'), path.join(workspace, 'manual'))
     // An unpacked archive or a package manager's clone is new but carries an old date.
-    await writeFile(path.join(repo, 'storage', 'unpacked.txt'), 'new\n', 'utf8')
-    await utimes(path.join(repo, 'storage', 'unpacked.txt'), new Date(0), new Date(0))
+    await writeFile(path.join(workspace, 'storage', 'unpacked.txt'), 'new\n', 'utf8')
+    await utimes(path.join(workspace, 'storage', 'unpacked.txt'), new Date(0), new Date(0))
 
     const restored = await service.restoreForRewind({
       sessionId: 'sess-1',
@@ -203,9 +205,12 @@ describe('RewindCheckpointService', () => {
       isWorkspaceBusy: notBusy
     })
     expect(restored.ok).toBe(true)
-    expect(await readdir(path.join(repo, 'storage')).catch(() => [])).toEqual(['photo.txt'])
-    expect(await readFile(path.join(repo, 'docs', 'guide.txt'), 'utf8')).toBe('guide\n')
-    expect(await fileExists(path.join(repo, 'manual'))).toBe(false)
+    expect((await readdir(path.join(workspace, 'storage')).catch(() => [])).sort()).toEqual([
+      '.gitattributes',
+      'photo.txt'
+    ])
+    expect(await readFile(path.join(workspace, 'docs', 'guide.txt'), 'utf8')).toBe('guide\n')
+    expect(await fileExists(path.join(workspace, 'manual'))).toBe(false)
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {

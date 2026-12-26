@@ -14,8 +14,17 @@ export type OlderFilesCheck = {
   capturedAtMs?: number
   /** Blobs the restore writes back: a file with one of them sits in a renamed tracked folder. */
   restoredBlobOids: readonly (string | undefined)[]
+  /** The repository root: `hash-object --stdin-paths` reads paths from it, not from the folder Git runs in. */
+  topTarget: CheckpointGitTarget
+  /** The cleaned folder's path from that root: `''` or `sub/`. */
+  cwdPrefix: string
   /** Files already found to be kept, so later clean passes do not hash them again. */
   kept: Set<string>
+}
+
+/** `hash-object --stdin-paths` unquotes a line that starts with `"` and drops a CR at its end. */
+function quoteStdinPath(path: string): string {
+  return /^"|\r$/.test(path) ? `"${path.replace(/[\\"]/g, '\\$&').replaceAll('\r', '\\r')}"` : path
 }
 
 /** List the untracked `files` untouched since before the checkpoint that it does not hold, e.g. those in an ignored folder the agent renamed. */
@@ -64,7 +73,7 @@ export async function listFilesOlderThanCheckpoint(
   if (older.length > 0 && restored.size > 0 && hashable) {
     // Hash the way capture stored files, so a file in a renamed tracked folder matches its blob.
     const hashed = await runCheckpointGit(
-      input.target,
+      check.topTarget,
       [
         ...input.longPaths,
         ...disableLfsFilterConfigArgs(input.lfsFilters),
@@ -75,7 +84,11 @@ export async function listFilesOlderThanCheckpoint(
         'hash-object',
         '--stdin-paths'
       ],
-      { env: input.env, stdin: `${older.join('\n')}\n`, maxBuffer: HASH_MAX_BUFFER }
+      {
+        env: input.env,
+        stdin: `${older.map((file) => quoteStdinPath(`${check.cwdPrefix}${file}`)).join('\n')}\n`,
+        maxBuffer: HASH_MAX_BUFFER
+      }
     ).catch(() => undefined)
     const oids = hashed?.stdout.split(/\r?\n/).filter((line) => line.length > 0) ?? []
     // Without a hash for each file, keep them all: a leftover copy is better than a lost file.

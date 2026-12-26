@@ -219,6 +219,8 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   for (const file of fileCandidates) {
     if (fileAttrs.has(file)) {
       attrPaths.push(file)
+    }
+    if (fileAttrs.has(file) && !olderFiles.has(file)) {
       targets.push(file)
     } else if (lfsFiles.has(file) || protectedLfs?.has(file)) {
       protectedLfs?.add(file)
@@ -262,9 +264,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       }
     }
     for (const file of await listFilesOlderThanCheckpoint(input, dirFiles)) {
-      if (!dirAttrs.has(file)) {
-        allProtectedInDirs.add(file)
-      }
+      allProtectedInDirs.add(file)
     }
     if (allProtectedInDirs.size === 0) {
       for (const dir of dirCandidates) {
