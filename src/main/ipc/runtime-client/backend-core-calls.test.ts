@@ -23,7 +23,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
-import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-calls'
+import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-ipc-registration'
 import { createBackendDesktopCapabilities } from '../../backend-desktop/backend-desktop-capabilities'
 import type { IpcHandleListener } from '../lazy-ipc-group'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -36,15 +36,24 @@ import { PATH_ACCESS_DENIED_MESSAGE } from '../filesystem/access/filesystem-auth
 import { createBackendDesktopCoreCalls } from './backend-core-calls'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
-const mocks = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  wins: new Map<number, { id: number; webContents: unknown }>(),
-  ipc: null as unknown as EventEmitter & {
-    handle: (ch: string, fn: (...args: unknown[]) => unknown) => void
-    removeHandler: (ch: string) => void
-  },
-  userDataDir: ''
-}))
+const mocks = vi.hoisted(
+  (): {
+    handlers: Map<string, (...args: unknown[]) => unknown>
+    wins: Map<number, { id: number; webContents: unknown }>
+    ipc:
+      | (EventEmitter & {
+          handle: (ch: string, fn: (...args: unknown[]) => unknown) => void
+          removeHandler: (ch: string) => void
+        })
+      | null
+    userDataDir: string
+  } => ({
+    handlers: new Map(),
+    wins: new Map(),
+    ipc: null,
+    userDataDir: ''
+  })
+)
 
 vi.mock('electron', async () => {
   const { EventEmitter: EE } = await import('node:events')
@@ -345,9 +354,15 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       const winA = registerWindow(101, 'A')
       const winB = registerWindow(102, 'B')
       const aborted = (wc: typeof winA) =>
-        wc.sent
-          .filter(([ch]) => ch === 'ownership:releaseAborted')
-          .map(([, p]) => (p as { transferId: string }).transferId)
+        wc.sent.flatMap(([ch, p]) =>
+          ch === 'ownership:releaseAborted' &&
+          typeof p === 'object' &&
+          p !== null &&
+          'transferId' in p &&
+          typeof p.transferId === 'string'
+            ? [p.transferId]
+            : []
+        )
 
       const req = (windowKey: string, transferId: string) =>
         pair.backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
@@ -368,7 +383,7 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       })
 
       // Window A finishes its release reply; window B is still waiting when the backend dies.
-      mocks.ipc.emit('ownership:released', { sender: winA }, { transferId: 'tx-a', heldInput: {} })
+      mocks.ipc?.emit('ownership:released', { sender: winA }, { transferId: 'tx-a', heldInput: {} })
       await releaseA
 
       pair.backendRpc.close()
@@ -379,7 +394,7 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       expect(aborted(winA)).toEqual(['tx-a'])
 
       // A late release reply from B carrying held input must settle as rejected.
-      mocks.ipc.emit(
+      mocks.ipc?.emit(
         'ownership:released',
         { sender: winB },
         {
