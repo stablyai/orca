@@ -1,22 +1,24 @@
 import { useCallback, useRef } from 'react'
 import { shallow as zustandShallow } from 'zustand/vanilla/shallow'
 
-const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
-
+// `for...in` with Object.hasOwn stays on V8's fast path; propertyIsEnumerable does not.
 function shallowPlainObjects(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   let countA = 0
   for (const key in a) {
-    if (!propertyIsEnumerable.call(a, key)) {
+    if (!Object.hasOwn(a, key)) {
       continue
     }
     countA += 1
-    if (!propertyIsEnumerable.call(b, key) || !Object.is(a[key], b[key])) {
+    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) {
       return false
     }
   }
   let countB = 0
   for (const key in b) {
-    if (propertyIsEnumerable.call(b, key)) {
+    if (Object.hasOwn(b, key)) {
+      if (!Object.hasOwn(a, key)) {
+        return false
+      }
       countB += 1
     }
   }
