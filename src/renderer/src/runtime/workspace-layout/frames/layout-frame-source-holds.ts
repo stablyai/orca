@@ -2,6 +2,8 @@
 
 import {
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -33,11 +35,7 @@ export function layoutFrameSourceHolds(
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
     arrivingFiles: source.arrivingFiles,
-    isSplitAcrossWindows: (key) => {
-      const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
-      const { splitByWorkspace } = getWindowOwnershipSnapshot()
-      return Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
-    },
+    isShownInAnotherWindow: (key) => isShownInAnotherWindow(key, environmentId),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {
@@ -46,4 +44,15 @@ export function layoutFrameSourceHolds(
       return fields
     }
   }
+}
+
+/** Another window shows the workspace, or some of its tabs. */
+export function isShownInAnotherWindow(key: string, environmentId?: string): boolean {
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const { splitByWorkspace } = getWindowOwnershipSnapshot()
+  return (
+    // Until it knows the owners, a second window counts every workspace as not its own.
+    (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
+    Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
+  )
 }

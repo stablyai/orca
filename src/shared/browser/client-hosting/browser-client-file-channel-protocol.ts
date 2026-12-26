@@ -107,6 +107,7 @@ export const BrowserClientFileChannelBeginParams = lazyZodSchema(() =>
     filename: z.string().min(1).max(255),
     /** The address of the page that started the download, as the desktop's browser has it. */
     documentUrl: z.string().max(8192),
+    canCheckConfirmation: z.literal(true).optional(),
     /** An agent's path-free `download` on this page asked for it; only the host sends those. */
     agentDownload: z.literal(true).optional()
   })
@@ -118,7 +119,6 @@ export type BrowserClientFileChannelBeginParams = z.infer<
 
 export const BrowserClientFileChannelAbortParams = lazyZodSchema(() =>
   FileChannelPageAuthority.extend({
-    transferId: Identity,
-    cancelHandoff: z.literal(true).optional()
+    transferId: Identity
   })
 )

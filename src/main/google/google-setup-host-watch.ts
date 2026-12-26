@@ -2,7 +2,7 @@
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
 import { googleSetupAwaitsKey, type GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'

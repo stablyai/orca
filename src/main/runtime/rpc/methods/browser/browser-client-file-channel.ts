@@ -13,11 +13,11 @@ import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/run
 import {
   abortClaimedClientDownload,
   beginClientDownload,
+  CLIENT_DOWNLOAD_LIMIT,
   clientDownloadPreparation,
   confirmsBufferedClaim,
   writeClaimedClientDownload
 } from '../../../browser/downloads/client-download-claims'
-import { CLIENT_DOWNLOAD_LIMIT } from '../../../browser/downloads/client-download-handoff'
 import { isClientPageUploadReadGranted } from '../../../browser/client-pages/client-page-upload-reads'
 import { recordClientDownloadCommit } from '../../../browser/downloads/client-download-provenance'
 import { defineMethod, type RpcContext } from '../../core'
@@ -149,6 +149,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         filename: params.filename,
         documentUrl: params.documentUrl,
         confirmationOwner: confirmationOwner(params, context),
+        canCheckConfirmation: params.canCheckConfirmation,
         agentDownload: params.agentDownload === true
       }
       const prepare = clientDownloadPreparation(start)
@@ -261,14 +262,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         ticket.canceled = true
         return { released: true }
       }
-      if (
-        abortClaimedClientDownload(
-          params.browserPageId,
-          params.transferId,
-          undefined,
-          params.cancelHandoff === true
-        )
-      ) {
+      if (abortClaimedClientDownload(params.browserPageId, params.transferId)) {
         return { released: true }
       }
       const released = await getBrowserClientDownloadTransferStore(context.runtime).abort({

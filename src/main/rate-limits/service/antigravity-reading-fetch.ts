@@ -14,8 +14,8 @@ import type {
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
-import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
-import { antigravityCredentialSlotOf } from '../../antigravity/native-credential-slot'
+import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 

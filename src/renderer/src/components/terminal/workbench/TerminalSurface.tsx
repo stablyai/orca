@@ -6,6 +6,8 @@ import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
+import { WslMoveStayedWorkspaceNotice } from '../../wsl-move/WslMoveStayedWorkspaceNotice'
+import { WslBridgeOfflineStripSlot } from '../../wsl-move/WslBridgeOfflineStripSlot'
 import { AllTabsElsewhereSurface } from './AllTabsElsewhereNotice'
 import type { TerminalController } from './use-terminal-controller'
 
@@ -53,6 +55,8 @@ export function TerminalSurface({
         </Suspense>
       ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <WslMoveStayedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <WslBridgeOfflineStripSlot worktreeId={renderedActiveWorktreeId} />
       <AllTabsElsewhereSurface
         worktreeId={renderedActiveWorktreeId}
         hasLayout={Boolean(controller.effectiveActiveLayout)}

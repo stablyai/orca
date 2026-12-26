@@ -176,13 +176,15 @@ export class BrowserPageDownloads {
     if (!download.browserTabId) {
       return
     }
-    this.host.rendererForPage(download.browserTabId)?.send('browser:download-progress', {
-      browserPageId: download.browserTabId,
-      downloadId: download.downloadId,
-      receivedBytes: download.receivedBytes,
-      totalBytes: download.totalBytes,
-      state: download.transientState
-    } satisfies BrowserDownloadProgressEvent)
+    this.host
+      .rendererForPage(download.browserTabId, download.deferredRendererId)
+      ?.send('browser:download-progress', {
+        browserPageId: download.browserTabId,
+        downloadId: download.downloadId,
+        receivedBytes: download.receivedBytes,
+        totalBytes: download.totalBytes,
+        state: download.transientState
+      } satisfies BrowserDownloadProgressEvent)
   }
 
   private sendFinished(browserTabId: string | null, payload: BrowserDownloadFinishedEvent): void {

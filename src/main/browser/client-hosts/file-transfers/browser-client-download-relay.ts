@@ -150,6 +150,7 @@ export class BrowserClientDownloadRelay {
       .request(BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD, {
         ...fileChannelAuthority(page),
         transferId,
+        canCheckConfirmation: true,
         filename: sliceAtCodeUnitLimit(input.filename || 'download', 255),
         documentUrl: (input.documentUrl ?? '').slice(0, 8192),
         ...(input.agentDownload ? { agentDownload: true } : {})
@@ -195,8 +196,8 @@ export class BrowserClientDownloadRelay {
         stagingPath,
         () => assertNotCanceled(transfer),
         (chunk) => {
-          transfer.confirming = chunk.final
-          if (chunk.final && transfer.confirmsSave) {
+          transfer.confirming = chunk.final && transfer.confirmsSave
+          if (transfer.confirming) {
             void this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
           }
           return this.write(authority, { transferId, filename, ...chunk })
@@ -289,8 +290,7 @@ export class BrowserClientDownloadRelay {
     await this.options.transport
       .request(BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD, {
         ...fileChannelAuthority(page),
-        transferId: transfer.transferId,
-        cancelHandoff: true
+        transferId: transfer.transferId
       })
       .catch(() => undefined)
   }

@@ -79,6 +79,20 @@ describe('Mobile Markdown host file link path normalization', () => {
     ).toBeNull()
   })
 
+  it('reads a root-relative link from the repository root without leaving it', () => {
+    const fromRoot = (pathText: string) =>
+      buildMobileMarkdownHostPathRequest(worktreeParams, {
+        ...splitFilePathLineSuffix(pathText),
+        rootRelative: true
+      })
+    expect(fromRoot('/docs/setup.md:3')).toEqual({
+      requestPath: 'docs/setup.md',
+      line: 3,
+      column: null
+    })
+    expect(fromRoot('/docs/../../outside.md')).toBeNull()
+  })
+
   it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
     const attachmentParams = {
       source: 'chatAttachment' as const,
