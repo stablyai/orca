@@ -171,6 +171,7 @@ export function RealComposer() {
         onChooseMentionFile={noop}
         onRemoveImageAttachment={noop}
         onAttach={noop}
+        onScreenshot={noop}
         onDictationToggle={noop}
         onDictationHoldStart={noop}
         onDictationHoldEnd={noop}

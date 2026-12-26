@@ -67,6 +67,14 @@ export type NativeChatReadSessionOptions = {
   beforeOffset?: number
 }
 
+export type NativeChatScreenshotCaptureResult =
+  | { status: 'captured'; png: Uint8Array }
+  | { status: 'cancelled' }
+  | { status: 'permission-denied' }
+  | { status: 'failed'; detail: string }
+  | { status: 'busy' }
+  | { status: 'unsupported' }
+
 export type NativeChatApi = {
   /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
    *  a paused video's frame, and the PNG's size.
@@ -77,6 +85,8 @@ export type NativeChatApi = {
     width: number
     height: number
   }) => Promise<{ png: Uint8Array; width: number; height: number }>
+  /** Capture a macOS screen region for the existing image-paste intake; desktop only. */
+  captureInteractiveScreenshot?: () => Promise<NativeChatScreenshotCaptureResult>
   /** Desktop-only appearance snapshot for ordinary chat-created HTML file guests. */
   publishVisualGuestTheme?: (theme: NativeChatVisualTheme) => void
   /** Reads the latest limit turns; the hook-reported transcriptPath takes precedence over ID globbing. */
