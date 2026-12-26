@@ -1073,7 +1073,7 @@
       "fileChangedOnDisk": "디스크에서 {{file}} 파일이 변경되었습니다.",
       "pictureCurrent": "현재 사진",
       "agent": "에이전트",
-      "agentModelDescription": "봇 채팅과 자동화에 적용됩니다. 기존 홈 채팅은 다음 메시지부터 갱신됩니다.",
+      "agentModelDescription": "봇 채팅과 자동화에 적용됩니다. 기존 홈 채팅과 그룹은 다음 메시지부터 갱신됩니다.",
       "permissions": "권한",
       "permissionsDescription": "새 채팅과 기존 홈 채팅에 적용됩니다.",
       "active": "활성",
@@ -35579,7 +35579,7 @@
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
-      "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
+      "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 그룹도 함께 전환됩니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
     },
     "followUpsChangeNotice": {
       "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
