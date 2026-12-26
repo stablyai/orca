@@ -9,8 +9,11 @@ import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 /** The account a Claude pane runs on: null is System default, undefined is unknown. */
 export function claudeTerminalPaneAccount(
   rt: AutomaticTerminalRuntime,
-  pane: AutomaticSwitchTerminalPane,
-  readHostFolders: () => ClaudeHostFolders
+  pane: Pick<AutomaticSwitchTerminalPane, 'paneKey' | 'session'> & {
+    pty: Pick<AutomaticSwitchTerminalPane['pty'], 'ptyId' | 'incarnationId'>
+  },
+  readHostFolders: () => ClaudeHostFolders,
+  fromFolder?: () => string | undefined
 ): string | null | undefined {
   const persisted = rt.persistedPaneAccounts?.match('claude', pane)
   if (persisted?.matched) {
@@ -21,7 +24,9 @@ export function claudeTerminalPaneAccount(
   }
   const restarted = !persisted?.sameTerminal && rt.restartedClaudePanes.get(pane.pty.ptyId)
   if (restarted) {
-    return restarted.accountId
+    return !fromFolder || restarted.session.id === pane.session?.id
+      ? restarted.accountId
+      : undefined
   }
   if (!claudeTranscriptConfigDir(pane.session?.transcriptPath)) {
     return undefined
@@ -33,6 +38,9 @@ export function claudeTerminalPaneAccount(
     (persisted?.sameTerminal && !rows.some((row) => row.providerSession?.id === pane.session?.id))
   ) {
     return undefined
+  }
+  if (fromFolder) {
+    return fromFolder()
   }
   const folder = resolveClaudePaneFolder(
     pane.session?.transcriptPath,

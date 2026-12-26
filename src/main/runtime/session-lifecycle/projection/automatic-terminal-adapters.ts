@@ -150,6 +150,8 @@ export function createClaudeAutomaticTerminalAdapter(
         return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
+    resumePaneAccount: (pane, fromFolder) =>
+      claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders'), fromFolder),
     paneAccount: (pane) => claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders')),
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)

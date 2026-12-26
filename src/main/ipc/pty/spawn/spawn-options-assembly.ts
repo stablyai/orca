@@ -1,3 +1,4 @@
+import { pinClaudeResume } from './claude-kept-resume'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -150,11 +151,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
-      ...process.env,
-      ...projectEnv,
-      ...env
-    }),
+    command: input.claudeAuth?.validateResume
+      ? resumeCommand
+      : await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
+          ...process.env,
+          ...projectEnv,
+          ...env
+        }),
     env,
     shell,
     connectionId
@@ -275,8 +278,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       }
     }
   }
-  const applyTeamRules = (options: PtySpawnOptions): void =>
+  const applyTeamRules = (options: PtySpawnOptions): void => {
     applyFullAccessRuleToSpawn(input, options, shell)
+    pinClaudeResume(options, input.claudeAuth)
+  }
   applyTeamRules(spawnOptions)
   if (spawnOptions.env !== env) {
     // Project variables gave the options their own copy; the launch keeps this one.

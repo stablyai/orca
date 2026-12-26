@@ -67,7 +67,7 @@ export function structuredAgentAccountRoute(
     return facts.attempt ? { kind: 'unavailable' } : { kind: 'keep-child' }
   }
   const { selectedId, hostPick, availability, attempt } = facts
-  const kept = hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep
+  const kept = keepsClaudeOwner(selectedId, hostPick)
   if (!attempt && record.provider === 'claude' && !kept) {
     return { kind: 'existing' }
   }
@@ -89,4 +89,11 @@ export function structuredAgentAccountRoute(
 
 export function manualAccountMovesEnabled(_provider: string): boolean {
   return false
+}
+
+export function keepsClaudeOwner(
+  selectedId: string | null,
+  pick: AccountFacts['hostPick']
+): boolean {
+  return pick?.id === selectedId && pick.by === 'person' && !!pick.keep
 }
