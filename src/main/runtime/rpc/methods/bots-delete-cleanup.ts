@@ -129,6 +129,17 @@ export async function cleanupDeletedBotOrchestration(
   })
 }
 
+// Deletion has committed. A failed cleanup must not skip the rest or turn it into a failed delete.
+async function cleanUpAfterDelete(label: string, run: () => unknown): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (error) {
+    console.warn(`[bots] could not clear deleted bot ${label}`, error)
+    return false
+  }
+}
+
 /** Handles `bots.delete`: refuses unsaved drafts, deletes the bot, releases links, and prunes state. */
 export async function deleteBotHandler(
   params: BotDeleteParams,
@@ -142,30 +153,16 @@ export async function deleteBotHandler(
     await forgetDeletedBotTools(runtime, bot)
   }
   const deleted = await runtime.bots.delete(params)
-  const cleanup = googleSetupRuns()
-    .forget(params.botId)
-    .then(
-      () => true,
-      (error: unknown) => {
-        console.warn('[bots] could not clear deleted bot Google setup', error)
-        return false
-      }
-    )
+  const cleanup = cleanUpAfterDelete('Google setup', () => googleSetupRuns().forget(params.botId))
   if (bot) {
-    releaseDeletedBotLinks(runtime, bot)
-    await composioBotsOf(runtime)
-      .forget(bot.id)
-      .catch((error: unknown) => {
-        console.warn('[bots] could not clear deleted bot Composio connections', error)
-      })
+    await cleanUpAfterDelete('workspace links', () => releaseDeletedBotLinks(runtime, bot))
+    await cleanUpAfterDelete('Composio connections', () => composioBotsOf(runtime).forget(bot.id))
   }
-  await dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  await cleanUpAfterDelete('unread requests', () =>
+    dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  )
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  await composioSetupHomes()
-    .forget(params.botId)
-    .catch((error: unknown) => {
-      console.warn('[bots] could not clear deleted bot Composio setup home', error)
-    })
+  await cleanUpAfterDelete('Composio setup home', () => composioSetupHomes().forget(params.botId))
   const cleared = await cleanup
   return cleared ? deleted : { ...deleted, googleSetupCleanupUnconfirmed: true }
 }
