@@ -1,3 +1,8 @@
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import {
+  resolveWorktreeFilterHostId,
+  resolveWorktreeFilterRepoKey
+} from '@/components/cmd-j/palette-filter-options'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useAppStore } from '@/store/index'
@@ -46,6 +51,7 @@ export function useWorktreeJumpPaletteProjectTargets({
   hasQuery,
   deferredQuery,
   filterPredicate,
+  filterModel,
   matchesProjectSettingsRepoId,
   groupHostIdByGroupId,
   defaultHostId
@@ -71,17 +77,18 @@ export function useWorktreeJumpPaletteProjectTargets({
       ]),
     [floatingWorkspaceShortcutsActive, pluginCommands, pluginNewFiles]
   )
-  const renderableProjectRepoIds = useMemo(() => {
+  const renderableProjectRepoKeys = useMemo(() => {
     const ids = new Set<string>()
     for (const worktree of workspaces) {
       if (!worktree.isArchived) {
-        ids.add(worktree.repoId)
+        const hostId = resolveWorktreeFilterHostId(worktree, filterModel)
+        ids.add(resolveWorktreeFilterRepoKey(worktree, hostId, filterModel.hostIdsByRepoId))
       }
     }
     for (const repo of repos) {
       // A VM create's project is not a target until the create adopts its checkout.
       if ((worktreesByRepo[repo.id]?.length ?? 0) === 0 && !pendingVmRepoIds.has(repo.id)) {
-        ids.add(repo.id)
+        ids.add(getRepoHostIdentity(repo))
       }
     }
     for (const { repo } of buildImportedWorktreesCardCandidates({
@@ -90,14 +97,18 @@ export function useWorktreeJumpPaletteProjectTargets({
       detectedWorktreesByRepo,
       visibilityDefaultsByHost: worktreeVisibilityDefaultsByHost
     }).values()) {
-      ids.add(repo.id)
+      ids.add(getRepoHostIdentity(repo))
     }
     for (const creation of Object.values(pendingWorktreeCreations)) {
-      ids.add(creation.request.repoId)
+      const { repoId } = creation.request
+      const hostId = creation.request.executionHostId ?? defaultHostId
+      ids.add(resolveWorktreeFilterRepoKey({ repoId }, hostId, filterModel.hostIdsByRepoId))
     }
     return ids
   }, [
     workspaces,
+    filterModel,
+    defaultHostId,
     detectedWorktreesByRepo,
     pendingWorktreeCreations,
     repos,
@@ -113,9 +124,9 @@ export function useWorktreeJumpPaletteProjectTargets({
         projects,
         projectHostSetups,
         groupingSettings,
-        renderableRepoIds: renderableProjectRepoIds
+        renderableRepoKeys: renderableProjectRepoKeys
       }),
-    [projectGroups, projectHostSetups, groupingSettings, projects, renderableProjectRepoIds, repos]
+    [projectGroups, projectHostSetups, groupingSettings, projects, renderableProjectRepoKeys, repos]
   )
   const projectTargetItems = useMemo<ProjectTargetPaletteItem[]>(
     () =>
@@ -127,14 +138,14 @@ export function useWorktreeJumpPaletteProjectTargets({
             projects,
             projectHostSetups,
             groupingSettings,
-            renderableRepoIds: renderableProjectRepoIds
+            renderableRepoKeys: renderableProjectRepoKeys
           })
             .filter((result) => {
               if (!filterPredicate) {
                 return true
               }
               return result.kind === 'project'
-                ? filterPredicate.matchesProjectRowKey(result.rowKey)
+                ? filterPredicate.matchesProjectRowKey(result.projectKey)
                 : filterPredicate.matchesGroupHostId(
                     groupHostIdByGroupId.get(result.id.slice('project-group:'.length)) ??
                       defaultHostId
@@ -152,7 +163,7 @@ export function useWorktreeJumpPaletteProjectTargets({
       projectHostSetups,
       groupingSettings,
       projects,
-      renderableProjectRepoIds,
+      renderableProjectRepoKeys,
       repos
     ]
   )

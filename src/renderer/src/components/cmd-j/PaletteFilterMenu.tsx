@@ -119,12 +119,12 @@ export default function PaletteFilterMenu({
         // "Projects" is the user-facing term for repository-granular choices; see filter.emptySubtitle.
         heading: t('worktreeJumpPalette.filter.projects', 'Projects'),
         options: model.repositories,
-        selected: filter.repoIds
+        selected: filter.repoKeys
       })
     }
     return entries
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [filter.hostIds, filter.repoIds, model.hosts, model.repositories, languageRevision, t])
+  }, [filter.hostIds, filter.repoKeys, model.hosts, model.repositories, languageRevision, t])
 
   const activeGroup =
     activeField == null ? null : (groups.find((group) => group.field === activeField) ?? null)

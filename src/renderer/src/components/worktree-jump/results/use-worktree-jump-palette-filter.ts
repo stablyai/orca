@@ -117,11 +117,11 @@ export function useWorktreeJumpPaletteFilter({
       buildPaletteSettingsFilterPredicate(
         {
           hostIds: settingsHostIdsKey ? settingsHostIdsKey.split('\n') : [],
-          repoIds: filter.repoIds
+          repoKeys: filter.repoKeys
         },
         settingsFilterIndex
       ),
-    [filter.repoIds, settingsFilterIndex, settingsHostIdsKey]
+    [filter.repoKeys, settingsFilterIndex, settingsHostIdsKey]
   )
   const groupHostIdByGroupId = useMemo(
     () =>

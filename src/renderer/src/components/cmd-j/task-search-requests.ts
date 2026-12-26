@@ -1,3 +1,4 @@
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { useAppStore } from '@/store'
 import {
   linearSearchIssuesForTarget,
@@ -64,7 +65,7 @@ export function createCmdJTaskSearchRequests(args: {
   const requests: CmdJTaskSearchRequest[] = []
   const eligibleRepos = args.repos.filter(
     (repo) =>
-      (!filter.repoIds.length || filter.repoIds.includes(repo.id)) &&
+      (!filter.repoKeys.length || filter.repoKeys.includes(getRepoHostIdentity(repo))) &&
       (!filter.hostIds.length || filter.hostIds.includes(getRepoExecutionHostId(repo)))
   )
   for (const repo of getTaskEligibleRepos(eligibleRepos)) {
@@ -172,7 +173,7 @@ export function createCmdJTaskSearchRequests(args: {
   }
   const hostIds = filter.hostIds.length
     ? filter.hostIds
-    : filter.repoIds.length
+    : filter.repoKeys.length
       ? [...new Set(eligibleRepos.map(getRepoExecutionHostId))]
       : [args.accountBackedTaskSourceHostId]
   const accountRequestIds = new Set<string>()
@@ -183,7 +184,7 @@ export function createCmdJTaskSearchRequests(args: {
     }
     const initialRepo =
       eligibleRepos.find((repo) => getRepoExecutionHostId(repo) === requestedHostId) ?? null
-    if (filter.repoIds.length && !initialRepo) {
+    if (filter.repoKeys.length && !initialRepo) {
       continue
     }
     for (const provider of ['linear', 'jira'] as const) {

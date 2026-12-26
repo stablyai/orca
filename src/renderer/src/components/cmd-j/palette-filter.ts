@@ -1,7 +1,9 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
 import {
   resolveWorktreeFilterHostId,
+  resolveWorktreeFilterRepoKey,
+  type PaletteFilterWorktree,
   type PaletteFilterModel,
   type PaletteSettingsFilterIndex
 } from './palette-filter-options'
@@ -11,17 +13,17 @@ export type PaletteFilterField = 'host' | 'repository'
 /** Sorted arrays keep identity and serialized memo dependencies stable across renders. */
 export type PaletteFilterState = {
   hostIds: readonly string[]
-  repoIds: readonly string[]
+  repoKeys: readonly string[]
 }
 
-export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
+export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoKeys: [] }
 
 export function isPaletteFilterActive(filter: PaletteFilterState): boolean {
-  return filter.hostIds.length > 0 || filter.repoIds.length > 0
+  return filter.hostIds.length > 0 || filter.repoKeys.length > 0
 }
 
 export function getPaletteFilterSelectionCount(filter: PaletteFilterState): number {
-  return filter.hostIds.length + filter.repoIds.length
+  return filter.hostIds.length + filter.repoKeys.length
 }
 
 function toggleValue(values: readonly string[], id: string): readonly string[] {
@@ -38,7 +40,7 @@ export function togglePaletteFilterValue(
 ): PaletteFilterState {
   return field === 'host'
     ? { ...filter, hostIds: toggleValue(filter.hostIds, id) }
-    : { ...filter, repoIds: toggleValue(filter.repoIds, id) }
+    : { ...filter, repoKeys: toggleValue(filter.repoKeys, id) }
 }
 
 function addValues(values: readonly string[], ids: readonly string[]): readonly string[] {
@@ -62,22 +64,22 @@ export function addPaletteFilterValues(
   field: PaletteFilterField,
   ids: readonly string[]
 ): PaletteFilterState {
-  const values = field === 'host' ? filter.hostIds : filter.repoIds
+  const values = field === 'host' ? filter.hostIds : filter.repoKeys
   const nextValues = addValues(values, ids)
   if (nextValues === values) {
     return filter
   }
-  return field === 'host' ? { ...filter, hostIds: nextValues } : { ...filter, repoIds: nextValues }
+  return field === 'host' ? { ...filter, hostIds: nextValues } : { ...filter, repoKeys: nextValues }
 }
 
 export function clearPaletteFilterField(
   filter: PaletteFilterState,
   field: PaletteFilterField
 ): PaletteFilterState {
-  if ((field === 'host' ? filter.hostIds : filter.repoIds).length === 0) {
+  if ((field === 'host' ? filter.hostIds : filter.repoKeys).length === 0) {
     return filter
   }
-  return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, repoIds: [] }
+  return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, repoKeys: [] }
 }
 
 function sortedUnique(values: Iterable<string>): string[] {
@@ -85,7 +87,7 @@ function sortedUnique(values: Iterable<string>): string[] {
 }
 
 export type PaletteFilterPredicate = {
-  matchesWorktree: (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => boolean
+  matchesWorktree: (worktree: PaletteFilterWorktree) => boolean
   /** Keyed on the row, not a repo: one project row can span repos on several hosts. */
   matchesProjectRowKey: (rowKey: string) => boolean
   /** Project-group rows carry their own host stamp and belong to no single repo. */
@@ -103,29 +105,13 @@ export function expandPaletteFilterHostIds(
 }
 
 /** `selectedHostIds` must already include merged-host aliases. */
-function buildRepoIdMatcher(
+function buildRepoKeyMatcher(
   selectedHostIds: ReadonlySet<string> | null,
-  selectedRepoIds: ReadonlySet<string> | null,
-  { hostIdsByRepoId, defaultHostId }: Pick<PaletteFilterModel, 'hostIdsByRepoId' | 'defaultHostId'>
-): (repoId: string) => boolean {
-  return (repoId) => {
-    if (selectedRepoIds && !selectedRepoIds.has(repoId)) {
-      return false
-    }
-    if (!selectedHostIds) {
-      return true
-    }
-    const repoHostIds = hostIdsByRepoId.get(repoId)
-    if (!repoHostIds) {
-      return selectedHostIds.has(defaultHostId)
-    }
-    for (const hostId of repoHostIds) {
-      if (selectedHostIds.has(hostId)) {
-        return true
-      }
-    }
-    return false
-  }
+  selectedRepoKeys: ReadonlySet<string> | null
+): (repoKey: string) => boolean {
+  return (repoKey) =>
+    (!selectedRepoKeys || selectedRepoKeys.has(repoKey)) &&
+    (!selectedHostIds || selectedHostIds.has(repoKey.split('\0', 1)[0]))
 }
 
 /** Return null for inactive filtering so callers can skip per-row predicate calls. */
@@ -142,29 +128,27 @@ export function buildPaletteFilterPredicate(
     filter.hostIds.length > 0
       ? new Set(expandPaletteFilterHostIds(filter.hostIds, model.equivalentHostIdsById))
       : null
-  const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
-  const matchesRepoId = buildRepoIdMatcher(selectedHostIds, selectedRepoIds, model)
+  const selectedRepoKeys = filter.repoKeys.length > 0 ? new Set(filter.repoKeys) : null
+  const matchesRepoKey = buildRepoKeyMatcher(selectedHostIds, selectedRepoKeys)
 
   return {
     matchesProjectRowKey: (rowKey) => {
-      const rowRepoIds = model.repoIdsByProjectKey.get(rowKey) ?? []
-      return rowRepoIds.some(matchesRepoId)
+      const rowRepoKeys = model.repoKeysByProjectKey.get(rowKey) ?? []
+      return rowRepoKeys.some(matchesRepoKey)
     },
     matchesWorktree: (worktree) => {
-      if (selectedRepoIds && !selectedRepoIds.has(worktree.repoId)) {
-        return false
-      }
-      if (!selectedHostIds) {
-        return true
-      }
-      // A worktree’s host stamp overrides its repo; runtime-owned workspaces can live elsewhere.
-      return selectedHostIds.has(
-        resolveWorktreeFilterHostId(worktree, model.repoById, model.defaultHostId)
+      const hostId = resolveWorktreeFilterHostId(worktree, model)
+      return (
+        (!selectedHostIds || selectedHostIds.has(hostId)) &&
+        (!selectedRepoKeys ||
+          selectedRepoKeys.has(
+            resolveWorktreeFilterRepoKey(worktree, hostId, model.hostIdsByRepoId)
+          ))
       )
     },
     // Group headers belong to no repository; only host-only filters may retain them.
     matchesGroupHostId: (hostId) =>
-      selectedRepoIds === null && (!selectedHostIds || selectedHostIds.has(hostId))
+      selectedRepoKeys === null && (!selectedHostIds || selectedHostIds.has(hostId))
   }
 }
 
@@ -177,15 +161,20 @@ export function buildPaletteSettingsFilterPredicate(
   if (!isPaletteFilterActive(filter)) {
     return null
   }
-  const matchesRepoId = buildRepoIdMatcher(
+  const matchesRepoKey = buildRepoKeyMatcher(
     filter.hostIds.length > 0 ? new Set(filter.hostIds) : null,
-    filter.repoIds.length > 0 ? new Set(filter.repoIds) : null,
-    index
+    filter.repoKeys.length > 0 ? new Set(filter.repoKeys) : null
   )
-  return (representativeRepoId) =>
-    (index.projectRepoIdsByRepoId.get(representativeRepoId) ?? [representativeRepoId]).some(
-      matchesRepoId
+  return (representativeRepoId) => {
+    const projectRepoKeys = index.projectRepoKeysByRepoId.get(representativeRepoId)
+    if (projectRepoKeys) {
+      return projectRepoKeys.some(matchesRepoKey)
+    }
+    const hosts = index.hostIdsByRepoId.get(representativeRepoId) ?? [index.defaultHostId]
+    return [...hosts].some((host) =>
+      matchesRepoKey(getRepoHostIdentityForParts(representativeRepoId, host))
     )
+  }
 }
 
 /** Project Settings rows follow the chip like their project's setups; global Settings stay searchable. */
