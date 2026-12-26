@@ -44,12 +44,13 @@ export function reading(
   }
 }
 
+type RigOptions = NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>
+
 export async function relaunchedChat(
   reset: number | null = RESET,
-  rigOptions: Omit<
-    NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>,
-    'now' | 'sessionId'
-  > = {}
+  rigOptions: Pick<RigOptions, 'probeOwner'> & {
+    hostDeps?: Required<Pick<NonNullable<RigOptions['hostDeps']>, 'resolveSwitchAccountHome'>>
+  } = {}
 ) {
   let clock = NOW
   let enabled = true
