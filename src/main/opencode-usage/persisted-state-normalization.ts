@@ -34,6 +34,7 @@ export function normalizePersistedState(
     // whether every event in a subtotal was priced. Never reuse its source aggregates.
     return {
       ...state,
+      scanState: { ...state.scanState, lastScanCompletedAt: null },
       processedDatabases: [],
       sessions: state.sessions.map(normalizeSessionCost),
       dailyAggregates: state.dailyAggregates.map((row) => ({

@@ -62,6 +62,7 @@ export function ModelPricingDialog({
   const entriesRef = useRef(entries)
   const [form, setForm] = useState<ModelPricingFormState>(EMPTY_MODEL_PRICING_FORM)
   const [editingKey, setEditingKey] = useState<string | null>(null)
+  const originalRateRef = useRef<CustomModelPricingEntry | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const modelInputRef = useRef<HTMLInputElement>(null)
@@ -87,6 +88,7 @@ export function ModelPricingDialog({
             )
           : null
       if (existing) {
+        originalRateRef.current = existing
         setEditingKey(customModelPricingEntryKey(existing))
         setForm(pricingFormFromEntry(existing))
       } else {
@@ -145,18 +147,20 @@ export function ModelPricingDialog({
     setError(null)
   }
 
+  const reportConflict = (): void =>
+    setError(
+      t(
+        'stats.modelPricing.errorChanged',
+        'Pricing changed in another window. Review the latest rates before saving.'
+      )
+    )
+
   const persist = async (
     nextEntries: CustomModelPricingEntry[],
     onSuccess: () => void
   ): Promise<void> => {
     await persistCustomModelPricing(entries, nextEntries, updateSettingsOrThrow, {
-      onConflict: () =>
-        setError(
-          t(
-            'stats.modelPricing.errorChanged',
-            'Pricing changed in another window. Review the latest rates before saving.'
-          )
-        ),
+      onConflict: reportConflict,
       onStart: () => {
         setSaving(true)
         setError(null)
@@ -175,6 +179,14 @@ export function ModelPricingDialog({
 
   const handleSave = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
+    // A live settings refresh can change the list while this form still edits an older rate.
+    if (editingKey !== null) {
+      const current = entries.find((entry) => customModelPricingEntryKey(entry) === editingKey)
+      if (JSON.stringify(current) !== JSON.stringify(originalRateRef.current)) {
+        reportConflict()
+        return
+      }
+    }
     const validation = validateModelPricingForm(form, entries, editingKey, t)
     if (!validation.ok) {
       setError(validation.error)
@@ -344,6 +356,7 @@ export function ModelPricingDialog({
                             }
                           )}
                           onClick={() => {
+                            originalRateRef.current = entry
                             setEditingKey(key)
                             setForm(pricingFormFromEntry(entry))
                             setError(null)
