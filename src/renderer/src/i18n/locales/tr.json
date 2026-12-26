@@ -24339,6 +24339,7 @@
         "startFailed": "{{distro}} başlatılamadı. Ayarlar → Uzak Orca sunucuları bölümünden dağıtımı kontrol edin.",
         "unverifiable": "Orca, {{distro}} öğesinin çalışıp çalışmadığını denetleyemedi",
         "startToSend": "Göndermek için {{distro}} dağıtımını başlatın.",
+        "startToLoad": "Yüklemek için {{distro}} dağıtımını başlat",
         "startDistro": "{{distro}} dağıtımını başlat"
       },
       "interruptedContinue": {
