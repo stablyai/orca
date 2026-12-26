@@ -1,0 +1,206 @@
+import { afterEach, expect, it } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import {
+  LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_REMOTE_CLIENT_CAPABILITY
+} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { publishWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import {
+  build,
+  testContext
+} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
+import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { OrcaRuntimeService } from '../orca-runtime'
+import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
+import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
+
+const ENV = 'wsl:Ubuntu'
+const HOST = toRuntimeExecutionHostId(ENV)
+const WS = 'repo-1::/home/me/app'
+const REMOTE_WS = composeWorktreeHostIdentity(HOST, WS)
+
+const status = (pureClient: boolean): RuntimeHostStatusSnapshot => ({
+  environmentId: ENV,
+  pairingRevision: 1,
+  sequence: 1,
+  checkedAt: 1,
+  verification: 'verified',
+  transport: 'ready',
+  status: {
+    runtimeId: 'server',
+    rendererGraphEpoch: 0,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    capabilities: pureClient
+      ? [LAYOUT_INTENTS_RUNTIME_CAPABILITY, LAYOUT_REMOTE_CLIENT_CAPABILITY]
+      : [LAYOUT_INTENTS_RUNTIME_CAPABILITY]
+  }
+})
+
+let dispose = (): void => {}
+afterEach(() => dispose())
+
+/** A server's workspace with three tabs, two of them in a second window. */
+async function twoWindowsOnOneServerWorkspace() {
+  const runtime = new OrcaRuntimeService(null)
+  const live = new Set([MAIN_WINDOW_KEY])
+  runtime.windowOwnership.setPorts({
+    windows: {
+      ...createNoopWindowOwnershipPorts().windows,
+      isLive: (key) => live.has(key),
+      isReady: (key) => live.has(key),
+      openWindow: ({ windowKey }) => Boolean(live.add(windowKey)),
+      waitUntilReady: async (key) => live.has(key),
+      listRegisteredWindowKeys: () => [...live]
+    }
+  })
+
+  const context = testContext()
+  const create = { type: 'createTerminalTab', workspace: WS } as const
+  const built = build(context, [create, create, create])
+  let model = built.model
+  const serverTabs = built.results.map((result) => result.tabId!)
+  const published = () => publishWorkspaceLayout(model.workspaces[WS]!, LOCAL_EXECUTION_HOST_ID)
+  let seq = 1
+  let upstream: RemoteLayoutUpstreamCallbacks | undefined
+  let onStatus: (snapshot: RuntimeHostStatusSnapshot) => void = () => {}
+  const sent: LayoutCommand[] = []
+  const respond = (result: object): void =>
+    upstream?.onResponse({ id: 'sub', ok: true, result, _meta: { runtimeId: 'server' } })
+  dispose = runtime.remoteServerLayouts.attachTransport({
+    getInitialStatuses: () => [status(true)],
+    getStatus: () => status(true),
+    onStatusChanged: (listener) => {
+      onStatus = listener
+      return () => {}
+    },
+    subscribeLayout: async (_environmentId, callbacks) => {
+      upstream = callbacks
+      respond({
+        type: 'snapshot',
+        epoch: 'e',
+        seq,
+        workspaces: [{ key: WS, layout: published() }]
+      })
+      return { close: () => {} }
+    },
+    applyLayout: async (_environmentId, command) => {
+      sent.push(command)
+      const applied = applyLayoutCommand(model, command, context)
+      if (!applied.ok) {
+        return applied
+      }
+      model = applied.model
+      seq += 1
+      const workspaces = [{ key: WS, change: 'layout', layout: published() }]
+      respond({ type: 'records', epoch: 'e', seq, workspaces })
+      return { ok: true, result: applied.result, frameSeq: seq }
+    }
+  })
+  await Promise.resolve()
+
+  const [mainTab, tabA, tabB] = serverTabs.map(toWebTerminalSurfaceTabId)
+  const { groups } = runtime.windowOwnership
+  const item = { kind: 'tab', hostId: HOST, workspaceKey: WS } as const
+  const cause = { cause: 'user' } as const
+  const opened = await groups.claimTab({ ...item, tabId: tabA! }, 'new-window', cause)
+  if (!opened.ok) {
+    throw new Error(opened.code)
+  }
+  const { windowKey } = opened
+  await groups.claimTab({ ...item, tabId: tabB! }, { windowKey }, cause)
+  const groupOf = (tabId: string) =>
+    model.workspaces[WS]!.groups.find((group) => group.tabOrder.includes(tabId))!.id
+  sent.length = 0
+  return {
+    windowKey,
+    sent,
+    tabs: { main: mainTab!, a: tabA!, b: tabB! },
+    serverTabs: { main: serverTabs[0]!, a: serverTabs[1]!, b: serverTabs[2]! },
+    mainGroup: groupOf(serverTabs[0]!),
+    group: groupOf(serverTabs[1]!),
+    ownerOfGroup: (groupId: string) => groups.ownerOfGroup(REMOTE_WS, groupId),
+    loseLayoutSupport: () => onStatus(status(false)),
+    send: (from: string | undefined, command: Parameters<typeof runtime.applyLayoutCommand>[0]) =>
+      runtime.splitWorkspaces.applyClient(command, from, undefined)
+  }
+}
+
+it('splits and moves tabs of a server workspace from the window that draws them', async () => {
+  const { windowKey, sent, tabs, serverTabs, group, mainGroup, ownerOfGroup, send } =
+    await twoWindowsOnOneServerWorkspace()
+
+  const split = await send(windowKey, {
+    type: 'splitGroup',
+    workspace: REMOTE_WS,
+    tabId: tabs.b,
+    besideGroupId: group,
+    direction: 'right'
+  })
+  expect(split).toMatchObject({ ok: true })
+  expect(sent.at(-1)).toMatchObject({ type: 'splitGroup', workspace: WS, tabId: serverTabs.b })
+  expect(split.ok && ownerOfGroup(split.result.groupId!)).toBe(windowKey)
+
+  const moved = await send(windowKey, {
+    type: 'moveTab',
+    workspace: REMOTE_WS,
+    tabId: tabs.b,
+    toGroupId: group,
+    index: 0
+  })
+  expect(moved).toMatchObject({ ok: true })
+  expect(sent.at(-1)).toMatchObject({ type: 'moveTab', workspace: WS, tabId: serverTabs.b })
+
+  const inMain = await send(MAIN_WINDOW_KEY, {
+    type: 'createEmptyGroup',
+    workspace: REMOTE_WS,
+    groupId: 'main-new',
+    split: { besideGroupId: mainGroup, direction: 'right' }
+  })
+  expect(inMain).toMatchObject({ ok: true })
+  expect(ownerOfGroup('main-new')).toBe(MAIN_WINDOW_KEY)
+})
+
+it("never changes another window's groups, nor a server's layout for a caller without a window", async () => {
+  const { windowKey, sent, tabs, group, mainGroup, loseLayoutSupport, send } =
+    await twoWindowsOnOneServerWorkspace()
+  const splitBeside = (besideGroupId: string) =>
+    ({
+      type: 'splitGroup',
+      workspace: REMOTE_WS,
+      tabId: tabs.a,
+      besideGroupId,
+      direction: 'right'
+    }) as const
+  const moveTo = (tabId: string, toGroupId: string) =>
+    ({ type: 'moveTab', workspace: REMOTE_WS, tabId, toGroupId, index: 0 }) as const
+
+  const hidden = { ok: false, code: 'group_not_found' }
+  expect(await send('other-window', splitBeside(group))).toEqual({
+    ok: false,
+    code: 'window_not_owned'
+  })
+  expect(await send(windowKey, splitBeside(mainGroup))).toEqual(hidden)
+  expect(await send(windowKey, moveTo(tabs.a, mainGroup))).toEqual(hidden)
+  expect(await send(windowKey, moveTo(tabs.main, mainGroup))).toEqual(hidden)
+  expect(await send(MAIN_WINDOW_KEY, moveTo(tabs.b, group))).toEqual(hidden)
+
+  const refused = { ok: false, code: 'host_not_owned' }
+  expect(await send(undefined, splitBeside(group))).toEqual(refused)
+  loseLayoutSupport()
+  expect(await send(MAIN_WINDOW_KEY, moveTo(tabs.main, mainGroup))).toEqual({
+    ok: false,
+    code: 'workspace_not_found'
+  })
+  expect(sent).toEqual([])
+})

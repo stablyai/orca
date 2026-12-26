@@ -17,7 +17,7 @@ import {
   hashPackageInputs,
   PACKAGES
 } from '../../../../config/scripts/workspace-package-build/build-workspace-packages.mjs'
-import { applyPatch, buildBundles } from './build-bundles.mjs'
+import { buildBundles } from './build-bundles.mjs'
 import { restoreSharedOutput, saveSharedOutput } from './shared-output-cache.mjs'
 import { writeTypedSource } from './typed-source.mjs'
 import { BUNDLE_FILES, OUTPUT_DIRECTORIES } from './xterm-bundles.mjs'
@@ -77,7 +77,6 @@ async function buildInto(outputRoot, stagingRoot) {
   const stages = await buildBundles({
     sourceRoot: PACKAGE_DIR,
     stagingRoot,
-    usePatches: true,
     version
   })
   const copy = (source, file) => {
@@ -90,8 +89,6 @@ async function buildInto(outputRoot, stagingRoot) {
     copy(join(stage, file), file)
   }
   copy(join(PACKAGE_DIR, 'typings/xterm-headless.d.ts'), 'headless/typings/xterm-headless.d.ts')
-  // After bundling, so the Bun-only code never reaches lib-headless/.
-  await applyPatch(stages.headless, join(PACKAGE_DIR, 'variants/bun-aot.patch'))
   writeTypedSource(stages.headless, join(outputRoot, 'headless/source'), {
     packageName: '@xterm/headless',
     implementation: 'src/headless/public/Terminal.ts',

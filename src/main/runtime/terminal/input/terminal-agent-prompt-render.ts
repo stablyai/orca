@@ -136,7 +136,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   )
 
   private readonly renderGateHost: AgentPromptRenderGateHost = {
-    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
     catchUpScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
     readComposerTypedText: (ptyId) => this.readCaughtUpComposerTypedText(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
