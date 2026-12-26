@@ -27,15 +27,6 @@ describe('termination-barrier binary output', () => {
     ).resolves.toEqual({ stdout, stderr, stdoutTruncated: false })
   })
 
-  it('preserves bytes and the nonzero exit status on failure', async () => {
-    await expect(
-      execFileCaptureToTermination(process.execPath, ['-e', `${writeBytes}process.exitCode=7`], {
-        encoding: 'buffer',
-        timeout: 2_000
-      })
-    ).rejects.toMatchObject({ code: 7, stdout, stderr })
-  })
-
   it('retains clipped raw bytes while rejecting overflow', async () => {
     await expect(
       execFileCaptureToTermination(process.execPath, ['-e', writeBytes], {

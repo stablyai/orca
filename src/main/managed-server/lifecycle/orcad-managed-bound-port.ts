@@ -40,8 +40,6 @@ import {
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 
-export { parseEndpointPort, parseOrcadRuntimeMetadataEndpoint }
-
 export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment
   target: SshTarget

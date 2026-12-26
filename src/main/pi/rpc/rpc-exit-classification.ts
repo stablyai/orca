@@ -1,10 +1,10 @@
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
   providerDiagnosticOf,
   type SubmissionRejectionFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionRootExitObservedError
@@ -21,6 +21,18 @@ import {
   providerOutcomeLost,
   withLostProviderOutcome
 } from '../../provider-process/provider-process-exit-status'
+
+export function mayBeWindowsSessionEnd(exit?: ProviderProcessExit): boolean {
+  return (
+    process.platform === 'win32' &&
+    exit?.code === 0x40010004 &&
+    exit.signal === null &&
+    !exit.processless &&
+    !exit.outcomeLost &&
+    !exit.ownerLost &&
+    !exit.relayStop
+  )
+}
 
 export async function closePiRpcSession(
   session: PiRpcSession | undefined,

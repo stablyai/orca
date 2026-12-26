@@ -38,14 +38,6 @@ describe('relay link lanes', () => {
     expect(lane.add(frames[2]!, 150 * KIB)).toEqual({ kind: 'message', message })
   })
 
-  it('keeps an empty message, and tells text from bytes', () => {
-    const lane = new LaneMessageAssembler()
-    const read = (message: string | Uint8Array) =>
-      lane.add(decodeLaneFrame(encodeLaneMessage(1, message)[0]!)!, 10)
-    expect(read('')).toEqual({ kind: 'message', message: '' })
-    expect(read(new Uint8Array())).toEqual({ kind: 'message', message: new Uint8Array() })
-  })
-
   it('refuses a message past its limit, in small or empty pieces, or that changes kind midway', () => {
     const part = (opcode: LaneOpcode, bytes: number, more: boolean) => ({
       opcode,

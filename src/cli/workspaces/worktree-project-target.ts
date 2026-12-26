@@ -1,9 +1,10 @@
 import {
   normalizeExecutionHostId,
   type ParsedExecutionHost
-} from '../../shared/execution-host/execution-host'
-import type { ProjectHostSetup } from '../../shared/project/project-types'
+} from '#shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -109,18 +110,15 @@ export async function resolveProjectCreateTarget(
     }
     throw error
   }
-  const ready = result.result.setups.filter((candidate) => candidate.setupState === 'ready')
+  const { setups } = result.result
   // Match against every setup so an exact id with no ready setup never falls through to a name.
-  const candidates =
-    projectId === undefined || projectHostSetupId
-      ? []
-      : (await findProjectSetups(client, result.result.setups, projectId)).filter(
-          (candidate) => candidate.setupState === 'ready'
-        )
+  const candidates = (
+    projectId === undefined ? setups : await findProjectSetups(client, setups, projectId)
+  ).filter((candidate) => candidate.setupState === 'ready')
   // Setup ids are scoped to a host, so --host must disambiguate them too.
   const setup = projectHostSetupId
     ? selectSetupOnHost(
-        ready.filter((candidate) => candidate.id === projectHostSetupId),
+        candidates.filter((candidate) => candidate.id === projectHostSetupId),
         host,
         `--project-host-setup ${projectHostSetupId}`
       )
@@ -133,12 +131,14 @@ export async function resolveProjectCreateTarget(
       )
     }
     if (candidates.length === 0) {
+      const serverFlag = followUpServerFlag(flags)
+      const serverSuffix = serverFlag ? ` ${serverFlag}` : ''
       throw new RuntimeClientError(
         'invalid_argument',
         `No ready setup found for --project ${projectId} on any host.`,
         {
           nextSteps: [
-            'Run `orca project list` for project ids and names, and `orca project setups` for where each is set up.'
+            `Run \`orca project list${serverSuffix}\` for project ids and names, and \`orca project setups${serverSuffix}\` for where each is set up.`
           ]
         }
       )

@@ -10,9 +10,9 @@ import {
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { botGroupRoomTimeline } from '../../../src/shared/bots/bot-group-room-order'
-import type { BotGroupTurn } from '../../../src/shared/bots/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
@@ -20,21 +20,23 @@ import {
   type BotGroupTranscript,
   type BotGroupTranscriptAction,
   type ReadRoom
-} from '../../../src/shared/bots/bot-group-transcript'
+} from '../../../src/shared/bots/groups/bot-group-transcript'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import { relayedGroupRoster } from './relayed-group-roster'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import type { PhoneBot } from './host-bots-operations'
-import { startHostBotRefresh } from './host-bot-refresh'
+import type { PhoneBot } from './core/host-bots-operations'
+import { startHostBotRefresh } from './core/host-bot-refresh'
 import {
   botChangeBotIds,
   botChangeConcerns,
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/bot-change-scope'
+} from '../../../src/shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.
@@ -61,14 +63,6 @@ function namedMembers(
   }
   const named = botChangeBotIds(changed, kinds)
   return named === null ? null : named.filter((id) => memberIds.includes(id))
-}
-
-function sameCounts(
-  left: Readonly<Record<string, number>>,
-  right: Readonly<Record<string, number>>
-): boolean {
-  const keys = Object.keys(left)
-  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key])
 }
 
 function bumpEach(
@@ -127,7 +121,6 @@ export function useMobileBotGroupTranscript(
     [threadId]
   )
   const [bots, setBots] = useState<PhoneBot[]>([])
-  const [needsYou, setNeedsYou] = useState<Readonly<Record<string, number>>>({})
   const [itemReads, setItemReads] = useState<BotGroupItemReads>({
     rooms: 0,
     all: 0,
@@ -146,9 +139,15 @@ export function useMobileBotGroupTranscript(
     let closed = false
     const readRoom: ReadRoom = async (query) =>
       groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
+    const relay = relayed ? relayedGroupRoster(client, hostKey, roomData(), setBots) : undefined
     earlier.current = earlierBotGroupPage(
       readRoom,
-      apply,
+      (action) => {
+        if (action.kind === 'earlier') {
+          relay?.earlier(roomData(), action.page)
+        }
+        apply(action)
+      },
       (error) => setError(String(error)),
       () => !closed
     )
@@ -156,7 +155,6 @@ export function useMobileBotGroupTranscript(
     let pendingRoster = false
     let pendingRead = false
     let rosterLoaded = false
-    let loadedBotIds: ReadonlySet<string> = new Set()
     let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
@@ -166,8 +164,16 @@ export function useMobileBotGroupTranscript(
       }
       reading = true
       const fetchRoster = includeRoster || !rosterLoaded
+      if (fetchRoster) {
+        relay?.cancel()
+        // A failed required read still retries on the next refresh.
+        rosterLoaded = false
+      } else {
+        relay?.check()
+      }
+      const previous = roomData()
       void Promise.all([
-        readBotGroupTranscript(readRoom, roomData(), undefined, () => !closed),
+        readBotGroupTranscript(readRoom, previous, undefined, () => !closed),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
         .then(([page, botsRead]) => {
@@ -182,15 +188,9 @@ export function useMobileBotGroupTranscript(
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
-            loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
             setBots(botsRead.bots)
-            setNeedsYou((last) => (sameCounts(last, botsRead.needsYou) ? last : botsRead.needsYou))
-          } else if (
-            relayed &&
-            !fetchRoster &&
-            page.group.members.some((member) => !loadedBotIds.has(member.botId))
-          ) {
-            // Re-fetch the server roster when a new member appears; failed reads retry on the next poll tick.
+          }
+          if (relay?.needsRefresh(page, changed, previous, botsRead, roomData())) {
             pendingRead = true
             pendingRoster = true
           }
@@ -228,21 +228,15 @@ export function useMobileBotGroupTranscript(
                 : last.asks
           }))
         }
-        // An items notice carries the host's new Needs you counts, which the bot list read would bring.
-        const counts = changed?.needsYou?.counts
-        if (counts) {
-          setNeedsYou((last) => (sameCounts(last, counts) ? last : counts))
-        }
         // A groups change naming other rooms leaves this one as it is.
-        const room =
-          botChangeConcerns(changed, { kinds: ['bot'] }) ||
-          (botChangeConcerns(changed, { kinds: ['groups'] }) &&
-            botGroupRoomConcerned(changed, groupId))
-        if (!room) {
-          return
+        const roster = botChangeConcerns(changed, { kinds: ['bot'] })
+        if (roster || (rooms && botGroupRoomConcerned(changed, groupId))) {
+          // A failed picture read is only retried by a bot list read.
+          runRead(roster || hasWaitingBotAvatar(hostKey))
         }
+        return
       }
-      runRead(!relayed)
+      runRead(false)
     }
     refreshRef.current = () => {
       if (relayed) {
@@ -265,6 +259,7 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
+      relay?.cancel()
       earlier.current = null
       refreshRef.current = () => {}
       stop()
@@ -317,7 +312,6 @@ export function useMobileBotGroupTranscript(
     group: room.data?.group,
     apply,
     bots,
-    needsYou,
     itemReads,
     itemMemberIds,
     loadEarlier,

@@ -8,7 +8,8 @@ import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut,
-  type SwitchReset
+  type SwitchReset,
+  type UsageLimitHoldCut
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -117,7 +118,7 @@ export function accountSwitchRoom(
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: UsageLimitHoldCut,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)

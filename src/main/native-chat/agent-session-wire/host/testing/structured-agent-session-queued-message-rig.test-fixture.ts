@@ -69,10 +69,11 @@ export async function createQueuedMessageTestRig(
     options,
     () => host
   )
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
+      checkpointFolder: (_location, folder) => folder,
       logger: createStructuredAgentSessionLogger(),
       store,
       adapter: provider.adapter,
@@ -149,7 +150,9 @@ export async function createQueuedMessageTestRig(
   }
 
   function stop(clientOperationId = hostTestOperationId(), caller = QUEUED_RIG_CALLER) {
-    return host.cancel(caller, { envelope: envelope({}, 'agentSession.cancel', clientOperationId) })
+    return host.mutations.cancel(caller, {
+      envelope: envelope({}, 'agentSession.cancel', clientOperationId)
+    })
   }
 
   function sendNow(
@@ -157,7 +160,7 @@ export async function createQueuedMessageTestRig(
     clientOperationId = hostTestOperationId(),
     sessionId = SESSION
   ) {
-    return host.queuedMessageSend(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
       envelope: envelope(
         { messageId },
         'agentSession.queuedMessageSend',
@@ -169,10 +172,8 @@ export async function createQueuedMessageTestRig(
   }
 
   function deleteQueued(messageId: string, clientOperationId = hostTestOperationId()) {
-    return host.queuedMessageDelete(QUEUED_RIG_CALLER, {
-      envelope: envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId),
-      messageId
-    })
+    const sent = envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId)
+    return host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, { envelope: sent, messageId })
   }
 
   /** The open session's journal, which a case seeds rows into as the provider would. */
@@ -228,7 +229,7 @@ export async function createQueuedMessageTestRig(
   }
 
   async function settleAccepted(id: string, itemId: string): Promise<void> {
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       providerIdentity: {
@@ -242,7 +243,7 @@ export async function createQueuedMessageTestRig(
 
   async function settleRejected(id: string, providerText: string): Promise<void> {
     const detail = { text: providerText, audience: 'person' as const }
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       state: 'rejected',
@@ -257,18 +258,17 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  /** A crash loses process-local lease authority as well as cached conversation state. */
+  /** A crash also closes the database, so the dead host's unfinished work can't write under the next. */
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
+    await closeTestJournalHostDatabase(root)
+    journalDatabase = await openTestAgentSessionDatabase(root)
     store = await openTestAgentSessionRecordStore(root, options)
     crashRestartHostProcess()
   }
 
-  async function quitRestartHostProcess(): Promise<void> {
-    await host.flushAllStreamedEvents()
-    crashRestartHostProcess()
-  }
+  const quitRestartHostProcess = (): Promise<void> =>
+    host.flushAllStreamedEvents().then(crashRestartHostProcess)
 
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
     const page = await host.history({ sessionId, direction: 'tail' })
@@ -279,7 +279,7 @@ export async function createQueuedMessageTestRig(
   }
 
   function resume(clientOperationId = hostTestOperationId()) {
-    return host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
       envelope: envelope({}, 'agentSession.queuedMessagesResume', clientOperationId)
     })
   }

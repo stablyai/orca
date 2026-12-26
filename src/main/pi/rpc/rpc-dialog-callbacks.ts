@@ -1,6 +1,5 @@
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { HOST_COPY } from '../../../shared/host-copy/host-copy'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -63,16 +62,14 @@ export class PiRpcDialogCallbacks {
     return this.childWork[1]?.liveIds() ?? []
   }
 
-  /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
-  close(): void {
+  close(observedAt: number): void {
     this.cancelAll('agentEnded')
-    this.backgroundWork.end()
     let hadLive = false
     for (const roster of this.childWork) {
       hadLive = roster.clear() || hadLive
     }
     if (hadLive) {
-      this.onChildWork([{ type: 'session-ended', observedAt: Date.now() }])
+      this.onChildWork([{ type: 'session-ended', observedAt }])
     }
   }
 

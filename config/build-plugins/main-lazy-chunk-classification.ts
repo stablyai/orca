@@ -1,5 +1,6 @@
 import {
   DESKTOP_BROWSER_MODULE_PATHS,
+  RENDERER_RECOVERY_ROOT_SUFFIXES,
   WSL_STARTUP_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 
@@ -13,6 +14,8 @@ const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // Above agents, which also uses it: saving a GitHub description must not load every agent module.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}text-diff`, pattern: /\/node_modules\/diff\// },
   // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-queries`, pattern: REPLY_SCAN },
   // Keep both roots together so terminal.list never loads misc through the second import.
@@ -53,6 +56,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
   },
   {
+    // About 1 MB of tables, loaded only by Traditional Chinese dictation.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-chinese`,
+    pattern: /\/node_modules\/opencc-js\//
+  },
+  {
     // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
     pattern:
@@ -91,6 +99,9 @@ export function normalizeModulePath(id: string): string {
 
 export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
+  if (RENDERER_RECOVERY_ROOT_SUFFIXES.some((suffix) => normalized.endsWith(suffix))) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`
+  }
   if (DESKTOP_BROWSER_MODULE_PATHS.some((path) => normalized.includes(path))) {
     return `${PACKED_LAZY_CHUNK_PREFIX}browser`
   }

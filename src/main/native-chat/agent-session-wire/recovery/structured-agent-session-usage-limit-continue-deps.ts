@@ -1,8 +1,15 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { UsageLimitContinueSendCut } from './structured-agent-session-usage-limit-send'
+import type {
+  MigratedUsageLimitCutRead,
+  SwitchReset
+} from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitAttributionBinding } from './structured-agent-session-usage-limit-relaunch'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
-import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
@@ -10,9 +17,16 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     id: string,
     options?: { signal?: AbortSignal }
   ) => Promise<MigratedUsageLimitCutRead>
+  /** A move targets the currently selected account. Unchanged keeps ordinary delivery without a destination. */
+  moveTarget?: (request: {
+    record: AgentSessionRecord
+    provider: 'claude' | 'codex'
+    cut: UsageLimitContinueSendCut & SwitchReset
+    binding: UsageLimitAttributionBinding
+  }) => { kind: 'unchanged' } | { kind: 'wait' } | { kind: 'move'; target: TargetAccount }
   host: Pick<
     HostDeps,
-    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession'
+    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
   > & {
     store: Pick<
       AgentSessionRecordStore,
@@ -41,5 +55,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   agentBusy?: (id: string) => boolean
   /** True when the session already owns a live provider child (so continuing spawns no new process). */
   hasLiveAgent?: (id: string) => boolean
+  /** True while the chat's WSL distro is stopped or its state unknown: Orca never starts one by itself. */
+  distroAsleep?: (id: string) => Promise<boolean>
   now: () => number
 }

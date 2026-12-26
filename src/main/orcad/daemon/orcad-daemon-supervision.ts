@@ -5,7 +5,7 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
-import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-launched-child-spawn'
+import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-startup-timeout'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -35,7 +35,13 @@ export async function startOrcadDaemon(
     await initDaemonPtyProvider(undefined, policy).catch((error: unknown) => {
       // Retry a cold-start miss once: managed activation refuses daemonless candidates.
       console.warn(`[orcad] The terminal daemon did not start (${errorMessage(error)}); retrying`)
-      return initDaemonPtyProvider(undefined, policy)
+      return initDaemonPtyProvider(undefined, {
+        ...policy,
+        onOnlyOlderDaemonsAdopted: supervised
+          ? undefined
+          : (cause) =>
+              console.error(`[orcad] The terminal daemon did not start: ${errorMessage(cause)}`)
+      })
     })
   } catch (error) {
     const reason = errorMessage(error)

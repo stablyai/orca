@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
+  resolveDaemonJitRuntimePath,
   resolveDesktopBunAotRuntimePath,
   resolveStagedHelperBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
@@ -63,8 +64,26 @@ async function resolveBundledSourceSha256(
   return sha256
 }
 
+/** Makes the heap collect sooner; the daemon entry removes it before any terminal starts. */
+export const MAC_BUN_DAEMON_MEMORY_ENV = { BUN_OPTIONS: '--smol' } as const
+
+/** The daemon-only runtime holds only `daemon-entry`, so the provider relay never uses it. */
+export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
+  // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
+  if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {
+    return null
+  }
+  return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+    ? resolveDaemonJitRuntimePath()
+    : null
+}
+
 /** The provider relay shares this launcher; off macOS only the terminal daemon has its own switch. */
 export function resolveDaemonBunAotRuntimePath(forkEntryPath: string): string | null {
+  const jitRuntime = resolveTerminalDaemonJitRuntimePath(forkEntryPath)
+  if (jitRuntime) {
+    return jitRuntime
+  }
   if (process.platform === 'darwin') {
     return resolveStagedHelperBunAotRuntimePath('macos-daemon')
   }

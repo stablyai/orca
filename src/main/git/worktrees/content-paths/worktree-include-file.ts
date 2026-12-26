@@ -4,7 +4,11 @@ import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-pa
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { findWorktreeIncludePatternPaths } from './worktree-include-patterns'
+import {
+  listWorktreeIncludePatternCandidates,
+  withoutLinkedWorktrees
+} from './worktree-include-patterns'
+import { getSafeRelativePath } from './worktree-symlink-detection'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
 export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
@@ -35,7 +39,14 @@ export function parseWorktreeIncludeFile(content: string): {
       patterns.push(line.replace(/^(!?)\.\//, '$1/'))
       continue
     }
-    const normalized = line.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    // One leading slash means the repo root, as in .gitignore; a second one stays and is rejected as unsafe.
+    const normalized = line
+      .replace(/\\/g, '/')
+      .replace(/^\//, '')
+      .split('/')
+      .filter((segment) => segment !== '.')
+      .join('/')
+      .replace(/\/+$/, '')
     if (normalized) {
       literals.add(normalized)
     }
@@ -120,14 +131,27 @@ async function resolvePatterns(
     return []
   }
   try {
-    const matches = await findWorktreeIncludePatternPaths(repoPath, patterns, literalPaths, options)
-    const copyable = matches
-      // The copier trims names, which would point it at a different file.
-      .filter((path) => isSafeIncludePath(path) && path === path.trim())
+    const matches = await listWorktreeIncludePatternCandidates(
+      repoPath,
+      patterns,
+      literalPaths,
+      options
+    )
+    const candidates = matches
+      // The copier normalizes names, which would point it at a different file.
+      .filter((path) => {
+        const safePath = getSafeRelativePath(path, { preserveEdgeSpaces: true })
+        return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
+      })
       .sort()
+    const copyable = await withoutLinkedWorktrees(
+      repoPath,
+      candidates,
+      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES + 1
+    )
     if (copyable.length > WORKTREE_INCLUDE_MAX_PATTERN_MATCHES) {
       console.warn(
-        `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match ${copyable.length} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
+        `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match more than ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
       )
     }
     return copyable.slice(0, WORKTREE_INCLUDE_MAX_PATTERN_MATCHES)

@@ -18,13 +18,13 @@ import { Pressable, Text, View, type HostInstance, type TextInputInstance } from
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
-import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItemReplyMarkState } from '../../../../src/shared/bots/bot-item-reply-target'
+import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemWaitingLine } from '../../../../src/shared/bots/items/bot-item-question-answers'
+import type { BotItemReplyMarkState } from '../../../../src/shared/bots/items/bot-item-reply-target'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { SkillRefLimitError } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { sentBotItemCommentSkills } from '../../../../src/shared/bots/bot-item-comment-skills'
-import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/bot-item-held-answers'
+import { sentBotItemCommentSkills } from '../../../../src/shared/bots/items/bot-item-comment-skills'
+import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/items/bot-item-held-answers'
 import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SKILL_DISCOVER_COMPACT_CAPABILITY,
@@ -64,7 +64,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotItemCommentBox.styles'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
-import { useBotDraftImages } from '../use-bot-draft-images'
+import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDraftKey,
   botItemCommentDrafts as drafts,

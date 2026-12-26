@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from './ipynb-parse'
+import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 
 export type NotebookSource = string | ParsedIpynb
@@ -53,9 +53,13 @@ export function updateIpynbCellSources(
   const notebook = readNotebook(content)
   const edits: CellEdits = []
   for (const update of updates) {
+    // Why: nbformat treats cell.metadata.editable as allowed unless explicitly false.
+    if (notebook.cells[update.index]?.editable === false) {
+      continue
+    }
     edits[rawCellIndex(notebook, update.index)] = { source: splitIpynbSource(update.source) }
   }
-  return editIpynbJson(notebook, edits)
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
 export function updateIpynbCellKind(
@@ -64,6 +68,10 @@ export function updateIpynbCellKind(
   kind: IpynbCellKind
 ): string {
   const notebook = readNotebook(content)
+  // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
+  if (notebook.cells[index]?.editable === false) {
+    return notebook.sourceText
+  }
   const changes =
     kind === 'code'
       ? { cell_type: kind }
@@ -99,6 +107,10 @@ export function deleteIpynbCell(content: NotebookSource, index: number): string 
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[index]
   if (at === undefined) {
+    return notebook.sourceText
+  }
+  // Why: a protected sole cell must stay untouched instead of triggering the empty-notebook fallback.
+  if (notebook.cells[index]?.deletable === false) {
     return notebook.sourceText
   }
   return editIpynbJson(notebook, [], (cells, format) => {
@@ -183,13 +195,16 @@ export function clearIpynbOutputs(content: NotebookSource): string {
   return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
-/** Gives every supported cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
+/** Gives every supported cell its own nbformat 4.5 id, as Jupyter does; a repeated id keeps its first cell. */
 export function withIpynbCellIds(content: NotebookSource): string {
   const notebook = readNotebook(content)
+  const seen = new Set<string>()
   const edits: CellEdits = []
   for (const [i, cell] of notebook.cells.entries()) {
-    if (cell.id === null) {
+    if (cell.id === null || seen.has(cell.id)) {
       edits[notebook.visibleIndices[i]] = { id: createBrowserUuid() }
+    } else {
+      seen.add(cell.id)
     }
   }
   return edits.length
