@@ -217,3 +217,42 @@ it('holds a Stop relayed from a remote host the same way', () => {
     lastAssistantMessage: REPLY
   })
 })
+
+it('marks a background shell as watched only while this server polls for its end', async () => {
+  const watched = () => row().mainAgent?.shellEndWatched
+  const shell = { background_tasks: [{ id: 'task-1', type: 'shell', status: 'running' }] }
+  const session = { session_id: 'session-1' }
+  await stop({ ...session, ...shell })
+  expect(row()).toMatchObject({ state: 'working', workingMode: 'monitoring' })
+  expect(watched()).toBeUndefined()
+
+  const transcript = { ...session, transcript_path: join(userDataPath, 'session-1.jsonl') }
+  await stop({ ...transcript, ...shell })
+  expect(watched()).toBe(true)
+  const { receivedAt } = row()
+  server.setStatusHooksEnabled(false)
+  expect(row()).toMatchObject({ state: 'working', workingMode: 'monitoring', receivedAt })
+  expect(watched()).toBeUndefined()
+})
+
+it('does not take a relayed claim that a background shell is watched', () => {
+  server.ingestRemote(
+    {
+      paneKey: PANE,
+      tabId: 'tab-1',
+      worktreeId: 'wt-1',
+      source: 'claude',
+      hookEventName: 'Stop',
+      payload: {
+        state: 'working',
+        workingMode: 'monitoring',
+        prompt: 'remote work',
+        agentType: 'claude',
+        mainAgent: { state: 'done', shellEndWatched: true, stateStartedAt: Date.now() }
+      }
+    },
+    'wsl-1'
+  )
+  expect(row()).toMatchObject({ connectionId: 'wsl-1', mainAgent: { state: 'done' } })
+  expect(row().mainAgent?.shellEndWatched).toBeUndefined()
+})

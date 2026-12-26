@@ -17,14 +17,21 @@ function entry(overrides: Partial<AgentStatusEntry>): AgentStatusEntry {
   }
 }
 
+const monitoring = entry({
+  agentType: 'claude',
+  workingMode: 'monitoring',
+  mainAgent: { state: 'done', shellEndWatched: true, stateStartedAt: now - 3 * hour }
+})
+
 it('shows a turn held by a watched background shell as working, however long it is quiet', () => {
-  const monitoring = entry({
-    agentType: 'claude',
-    workingMode: 'monitoring',
-    mainAgent: { state: 'done', shellEndWatched: true, stateStartedAt: now - 3 * hour }
-  })
   expect(resolveAgentRowState(monitoring, now, true)).toBe('working')
   expect(agentRowStateDecaysAfter(monitoring)).toBeUndefined()
+})
+
+it('still decays that turn when its paired server went quiet', () => {
+  const mirrored = { ...monitoring, mirroredEvidenceReceivedAt: now - hour }
+  expect(resolveAgentRowState(mirrored, now, true)).toBe('unverifiable')
+  expect(agentRowStateDecaysAfter(mirrored)).toBe(now - hour / 2)
 })
 
 it('still decays a quiet foreground turn to unverifiable', () => {

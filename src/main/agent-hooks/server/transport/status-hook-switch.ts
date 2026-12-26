@@ -17,7 +17,7 @@ export class StatusHookSwitch {
       run: Pick<HookServerRun, 'isOpen' | 'statusHooksEnabled' | 'supersede' | 'switchStatusHooks'>
       localHooks: Pick<LocalHookAdmission, 'updateFilter'>
       owner: Pick<StatusHookOwner, 'load'>
-      helperKills: Pick<ClaudeHelperKills, 'activate'>
+      helperKills: Pick<ClaudeHelperKills, 'activate' | 'restateShellEndWatches'>
       openCodeSessionBinding: Pick<OpenCodeSessionBindingLoop, 'start' | 'stop'>
       continuations: Pick<ClaudePaneContinuations, 'cancelAll'>
       claudeAgentViews: Pick<ClaudeAgentViewBridge, 'release'>
@@ -50,6 +50,7 @@ export class StatusHookSwitch {
       this.parts.pendingReads.cancelAllTranscriptWork()
     }
     this.parts.run.switchStatusHooks(enabled)
+    this.parts.helperKills.restateShellEndWatches()
     if (enabled && this.parts.run.isOpen) {
       void this.parts.owner.load().catch((error: unknown) => {
         console.error('[agent-hooks] status initialization failed', error)

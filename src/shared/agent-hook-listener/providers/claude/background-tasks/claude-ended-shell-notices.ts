@@ -1,8 +1,6 @@
 import type { HookListenerState } from '../../../listener-state'
-import {
-  claudeIdlePaneAwaitsShellEnd,
-  updateClaudeRunningNonAgentTask
-} from '../lifecycle/claude-roster-state'
+import { mainAgentIdleSince } from '../../../main-agent-turn-state'
+import { updateClaudeRunningNonAgentTask } from '../lifecycle/claude-roster-state'
 import {
   forgetStoppedClaudeShellTask,
   oweClaudeShellTaskNotifications
@@ -23,6 +21,14 @@ export function recordClaudeEndedTask(
   if (ended.size > CLAUDE_ENDED_TASK_LIMIT) {
     ended.delete(ended.keys().next().value!)
   }
+}
+
+/** An idle main agent's shells hold the pane, and no hook is certain to report their end. */
+export function claudeIdlePaneAwaitsShellEnd(state: HookListenerState, paneKey: string): boolean {
+  return (
+    mainAgentIdleSince(state.claudeLeadStateByPaneKey.get(paneKey)) !== undefined &&
+    state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)?.some(({ id }) => id) === true
+  )
 }
 
 /** Retire only shells named by their own terminal notice; every other running task keeps its hold. */

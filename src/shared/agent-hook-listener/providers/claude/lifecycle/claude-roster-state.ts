@@ -16,7 +16,7 @@ import type { ClaudeSubagentRoster } from './claude-subagent-roster'
 import type { ClaudeRunningNonAgentTask } from '../background-tasks/claude-background-task-inventory'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
-import { mainAgentIdleSince, type ClaudeLeadTurnState } from '../../../main-agent-turn-state'
+import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import { readString } from '../../../tool-input-preview'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
@@ -112,14 +112,6 @@ export function updateClaudeRunningNonAgentTask(
   }
 }
 
-/** An idle main agent's shells hold the pane, and no hook is certain to report their end. */
-export function claudeIdlePaneAwaitsShellEnd(state: HookListenerState, paneKey: string): boolean {
-  return (
-    mainAgentIdleSince(state.claudeLeadStateByPaneKey.get(paneKey)) !== undefined &&
-    state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)?.some(({ id }) => id) === true
-  )
-}
-
 export function readClaudeLeadModel(hookPayload: Record<string, unknown>): string | undefined {
   return normalizeOptionalField(hookPayload.model, AGENT_MODEL_MAX_LENGTH)
 }
@@ -162,8 +154,6 @@ export function setClaudeMainAgentTurnState(
 
 /** Publish only observed lead facts, restoring child-displaced state; absent records fall back to aggregate state. */
 export function claudeMainAgentStatusForPayload(
-  state: HookListenerState,
-  paneKey: string,
   record: ClaudeLeadTurnState
 ): AgentMainAgentStatus | undefined {
   const own = record.waitingAgentId !== undefined ? record.stateBeforeWait : record
@@ -176,7 +166,6 @@ export function claudeMainAgentStatusForPayload(
     ...(own.state === 'done' && own.outcome === 'failure' && own.failure
       ? { failure: own.failure }
       : {}),
-    ...(claudeIdlePaneAwaitsShellEnd(state, paneKey) ? { shellEndWatched: true as const } : {}),
     stateStartedAt: own.stateStartedAt
   }
 }
@@ -202,7 +191,7 @@ export function markClaudeLeadTurnDone(
 } {
   const record = setClaudeMainAgentTurnState(state, paneKey, { state: 'done', outcome })
   const resolved = resolveClaudePaneStatus(state, paneKey, record)
-  const mainAgent = claudeMainAgentStatusForPayload(state, paneKey, record)
+  const mainAgent = claudeMainAgentStatusForPayload(record)
   return {
     state: resolved.stateName,
     claudeTaskWakeupPending: resolved.claudeTaskWakeupPending,
@@ -320,7 +309,7 @@ export function clearClaudeAnsweredQuestionWait(
         })
       : { state: 'working' as const }
   const restored = setClaudeMainAgentTurnState(state, paneKey, { ...stash })
-  const publishedMainAgent = claudeMainAgentStatusForPayload(state, paneKey, restored)
+  const publishedMainAgent = claudeMainAgentStatusForPayload(restored)
   clearClaudeToolCard(state, paneKey)
   const resolved = resolveClaudePaneStatus(state, paneKey, restored)
   return {

@@ -8,7 +8,10 @@ import {
   claudeRosterHasRuntimeWorkingSubagent,
   stopClaudeSubagent
 } from '../lifecycle/claude-subagent-roster'
-import { retireEndedClaudeShells } from '../background-tasks/claude-ended-shell-notices'
+import {
+  claudeIdlePaneAwaitsShellEnd,
+  retireEndedClaudeShells
+} from '../background-tasks/claude-ended-shell-notices'
 import { stopOwingClaudeAgentTaskNotification } from '../background-tasks/claude-owed-task-notifications'
 import type { HookListenerState } from '../../../listener-state'
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
@@ -17,10 +20,7 @@ import {
   buildClaudeCachedLeadStatusPayload,
   normalizeClaudeSubagentLifecycleEvent
 } from '../lifecycle/claude-lifecycle-events'
-import {
-  claudeIdlePaneAwaitsShellEnd,
-  clearClaudePendingWaitForAgent
-} from '../lifecycle/claude-roster-state'
+import { clearClaudePendingWaitForAgent } from '../lifecycle/claude-roster-state'
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
 import {
   createClaudeTranscriptCursor,
@@ -52,6 +52,20 @@ type Host = {
   listening: () => boolean
 }
 
+/** The session a row's transcript is polled for; undefined when this host cannot poll it. */
+function observedSession(row: HookRow): { id: string; path: string } | undefined {
+  const { id, transcriptPath: path } = row.providerSession ?? {}
+  return row.payload.agentType === 'claude' &&
+    row.connectionId === null &&
+    !row.providerSessionOnly &&
+    !row.structuredHost &&
+    id &&
+    path &&
+    isLocalClaudeTranscriptPath(path)
+    ? { id, path }
+    : undefined
+}
+
 /** Cursor/evidence lifetime belongs to the execution host; status remains in its existing store. */
 export class ClaudeHelperKillPoller {
   private readonly observations = new Map<string, Observation>()
@@ -70,17 +84,8 @@ export class ClaudeHelperKillPoller {
   }
 
   schedule(row: HookRow, receivedAt = Date.now()): void {
-    if (
-      row.payload.agentType !== 'claude' ||
-      row.connectionId !== null ||
-      row.providerSessionOnly ||
-      row.structuredHost
-    ) {
-      return
-    }
-    const path = row.providerSession?.transcriptPath
-    const sessionId = row.providerSession?.id
-    if (!path || !sessionId || !isLocalClaudeTranscriptPath(path)) {
+    const session = observedSession(row)
+    if (!session) {
       return
     }
     let entry = this.observations.get(row.paneKey)
@@ -88,10 +93,10 @@ export class ClaudeHelperKillPoller {
       this.clear(row.paneKey)
       entry = {
         paneKey: row.paneKey,
-        sessionId,
+        sessionId: session.id,
         launchToken: row.launchToken,
         ...createClaudeHelperEvidence(Math.min(receivedAt, Date.now())),
-        parent: createClaudeTranscriptCursor(path),
+        parent: createClaudeTranscriptCursor(session.path),
         children: new Map()
       }
       this.observations.set(row.paneKey, entry)
@@ -99,6 +104,24 @@ export class ClaudeHelperKillPoller {
     this.arm(entry)
     const { state, host } = this
     readMissingClaudeSubagentLabel({ state, entry, host, row: () => this.current(entry) }, row)
+  }
+
+  /** Whether this poller reads the end of the shell the row's idle lead waits on. `starting`: the row is about to start its observation. */
+  watchesShellEnd(row: HookRow, starting: boolean): boolean {
+    const entry = this.observations.get(row.paneKey)
+    return (
+      claudeIdlePaneAwaitsShellEnd(this.state, row.paneKey) &&
+      this.host.listening() &&
+      observedSession(row) !== undefined &&
+      (starting || (entry !== undefined && this.owns(entry, row)))
+    )
+  }
+
+  resume(paneKey: string): void {
+    const entry = this.observations.get(paneKey)
+    if (entry) {
+      this.arm(entry)
+    }
   }
 
   activate(): void {

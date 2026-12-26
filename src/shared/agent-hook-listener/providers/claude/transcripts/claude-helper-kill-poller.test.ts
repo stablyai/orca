@@ -110,21 +110,25 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
   poller.clearAll()
 })
 
-it('marks only a shell whose end it can read as watched, and settles the row when that shell is killed', async () => {
+it('watches only a shell whose end it can read, and settles the row when that shell is killed', async () => {
   const { transcriptPath, published, poller, send, current } = createHarness()
+  const watched = (overrides: Partial<AgentHookEventPayload> = {}) =>
+    poller.watchesShellEnd({ ...current()!, ...overrides }, true)
   send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
   send('2026-12-07T10:19:06.000Z', {
     hook_event_name: 'Stop',
     background_tasks: [{ type: 'shell', status: 'running', command: 'pnpm dev' }]
   })
   expect(current()?.payload).toMatchObject({ state: 'working', workingMode: 'monitoring' })
-  expect(current()?.payload.mainAgent?.shellEndWatched).toBeUndefined()
+  expect(watched()).toBe(false)
 
   send('2026-12-07T10:19:07.000Z', {
     hook_event_name: 'Stop',
     background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'pnpm dev' }]
   })
-  expect(current()?.payload.mainAgent?.shellEndWatched).toBe(true)
+  expect(watched()).toBe(true)
+  expect(watched({ providerSession: { key: 'session_id', id: SESSION } })).toBe(false)
+  expect(watched({ connectionId: 'ssh-1' })).toBe(false)
 
   appendFileSync(
     transcriptPath,
@@ -140,6 +144,5 @@ it('marks only a shell whose end it can read as watched, and settles the row whe
   await poller.poll('pane')
   expect(published).toHaveLength(1)
   expect(published[0].payload.state).toBe('done')
-  expect(published[0].payload.mainAgent?.shellEndWatched).toBeUndefined()
   poller.clearAll()
 })

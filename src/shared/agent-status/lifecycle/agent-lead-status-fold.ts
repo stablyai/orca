@@ -73,17 +73,19 @@ export function isLeadDoneUnderMonitoring(row: {
   )
 }
 
-/** Silence is expected, not staleness: Claude sends no hook while it waits, and its host watches for that shell's end. */
+/** Silence is expected, not staleness: Claude sends no hook while it waits, and its host watches for that shell's end. A mirrored row still ages, since its host can go away. */
 export function isClaudeLeadAwaitingWatchedShell(row: {
   state?: AgentStatusState
   agentType?: AgentType | null
   workingMode?: AgentWorkingMode
   mainAgent?: Pick<AgentMainAgentStatus, 'state' | 'shellEndWatched'>
   restoredUnconfirmed?: boolean
+  mirroredEvidenceReceivedAt?: number
 }): boolean {
   return (
     row.agentType === 'claude' &&
     row.restoredUnconfirmed !== true &&
+    row.mirroredEvidenceReceivedAt === undefined &&
     row.mainAgent?.shellEndWatched === true &&
     isLeadDoneUnderMonitoring(row)
   )
