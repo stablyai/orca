@@ -47,7 +47,7 @@ export function isDesktopHookRepoTrusted(
   scriptKind?: OrcaHookTrustKind,
   hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm' || scriptKind === 'setup'
+  return context === 'vm' || scriptKind === 'setup' || scriptKind === 'issueCommand'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId, { scriptKind })
     : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
         sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null

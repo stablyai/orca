@@ -253,6 +253,8 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
     const state = stateWith('git', setupOnly, { setupTrustPolicy: 'per-version' })
 
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'issueCommand')).toBe(false)
+    const switchedBack = stateWith('git', setupOnly, { setupTrustPolicy: 'always' })
+    expect(isDesktopHookRepoTrusted(switchedBack, 'r1', 'workspace', 'issueCommand')).toBe(false)
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'archive')).toBe(false)
 
     const openedModals: Record<string, unknown>[] = []

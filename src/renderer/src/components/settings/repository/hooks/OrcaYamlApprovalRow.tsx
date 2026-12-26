@@ -18,6 +18,7 @@ type OrcaYamlApprovalRowProps = {
   hostId: ExecutionHostId
   hasSharedScript?: boolean
   hasSharedSetup: boolean
+  hasSharedArchive?: boolean
   currentSetupContentHash?: string | null
   setupTrustPolicy?: SetupTrustPolicy
   showSetupTrustPolicyToggle?: boolean
@@ -67,6 +68,7 @@ export function OrcaYamlApprovalRow({
   hostId,
   hasSharedScript = true,
   hasSharedSetup,
+  hasSharedArchive = false,
   currentSetupContentHash = null,
   setupTrustPolicy = 'always',
   showSetupTrustPolicyToggle = false,
@@ -91,6 +93,7 @@ export function OrcaYamlApprovalRow({
     approvalKind,
     isApproved,
     hasPartialApproval,
+    repoWideApproved,
     refreshDesktopResidue
   } = useOrcaYamlApprovalState(repoId, hostId, {
     setupTrustPolicy,
@@ -120,6 +123,7 @@ export function OrcaYamlApprovalRow({
     'Trust only the exact setup script version you approved, and prompt again when a branch changes it.'
   )
 
+  const needsArchive = hasSharedArchive && !repoWideApproved && isApproved
   const handleApprove = (): void => {
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -127,7 +131,7 @@ export function OrcaYamlApprovalRow({
     setPending(true)
     void requestSettingsOrcaYamlApproval(
       repoId,
-      hasSharedSetup ? 'setup' : 'archive',
+      hasSharedSetup && !needsArchive ? 'setup' : 'archive',
       hostId,
       controller.signal,
       () => {
@@ -256,7 +260,7 @@ export function OrcaYamlApprovalRow({
               {t('common.retry', 'Retry')}
             </Button>
           )}
-          {!pairedTrustError && !isApproved && hasSharedScript && (
+          {!pairedTrustError && (!isApproved || needsArchive) && hasSharedScript && (
             <Button
               type="button"
               variant="outline"

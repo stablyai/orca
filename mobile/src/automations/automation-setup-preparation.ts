@@ -134,7 +134,11 @@ export async function prepareAutomationSetup(args: {
     }
     return { ...draft, setupDecision: 'run', setupTrustHash: EMPTY_ORCA_HOOK_CONTENT_HASH }
   }
-  if (isOrcaHookTrusted(trust, repos, setup.repoId, 'setup', setupTrust.contentHash)) {
+  // A project grant may be revoked. Pin a version to an automation only with explicit consent.
+  if (
+    !usesVersionedOrcaHookTrust(repos, setup.repoId, 'setup') &&
+    isOrcaHookTrusted(trust, repos, setup.repoId, 'setup', setupTrust.contentHash)
+  ) {
     return {
       ...draft,
       setupDecision: 'run',

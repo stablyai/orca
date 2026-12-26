@@ -74,7 +74,7 @@ export function useAutomationSetupConsent(
           repoId: consent.prompt.repoId,
           contentHash: consent.prompt.contentHash,
           alwaysTrust: alwaysTrust && !consent.prompt.versionOnly,
-          saveVersion: consent.prompt.versionOnly
+          saveVersion: false
         })
       }
       if (pending.current === consent) {

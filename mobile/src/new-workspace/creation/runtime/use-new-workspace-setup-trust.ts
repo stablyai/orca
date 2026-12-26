@@ -87,7 +87,7 @@ export function useNewWorkspaceSetupTrust(args: {
         repoId: prompt.repoId,
         contentHash: prompt.contentHash,
         alwaysTrust: alwaysTrust && !prompt.versionOnly,
-        saveVersion: prompt.versionOnly
+        saveVersion: alwaysTrust && prompt.versionOnly
       })
       args.setTrustedOrcaHooks(nextTrust)
       setPending(null)
@@ -103,7 +103,7 @@ export function useNewWorkspaceSetupTrust(args: {
       args.transitionDrawer('form')
       await args.create({
         setupOverride: 'run',
-        setupApproval: approvedCreateSetup(args.repos, prompt, alwaysTrust),
+        setupApproval: approvedCreateSetup(args.repos, prompt, alwaysTrust && !prompt.versionOnly),
         selection: prompt.selection
       })
     } catch (error) {
