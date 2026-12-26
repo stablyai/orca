@@ -72,7 +72,8 @@ const CHAT_STOP_TIMEOUT_MS = 120_000
 const ANSWERED_ENVIRONMENT_FAILURES = new Set([
   'terminal_worktree_sleep_still_live',
   'terminal_worktree_sleep_invalid_response',
-  'terminal_worktree_sleep_unverified'
+  'terminal_worktree_sleep_unverified',
+  'terminal_liveness_unavailable'
 ])
 
 function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
@@ -85,9 +86,6 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
   if (host.kind === 'self') {
     return errorMessage(error) === 'terminal_liveness_unavailable'
-  }
-  if (error instanceof Error && 'recoveryBlocked' in error && error.recoveryBlocked === true) {
-    return false
   }
   return !blocksHostGoneRecovery(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
@@ -250,7 +248,16 @@ export async function sleepWorkspace(
           : null
       if (!(hostGone && terminalLostContactFailure)) {
         failure = terminalFailure
-        unverifiable = terminalLostContactFailure
+        // An answered but unverified stop still needs a fresh owner observation.
+        // Seeing a live legacy PTY blocks VM recovery, not the queue hold.
+        unverifiable =
+          terminalLostContactFailure ||
+          (target.terminalHost.kind === 'environment' &&
+            error instanceof Error &&
+            !('code' in error) &&
+            (terminalFailure === 'terminal_worktree_sleep_legacy_unverified' ||
+              terminalFailure === 'terminal_worktree_sleep_unverified' ||
+              terminalFailure === 'terminal_liveness_unavailable'))
       }
     }
     if (teardownStops('sleep', 'structured-chat')) {

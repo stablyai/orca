@@ -1,3 +1,4 @@
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
@@ -29,6 +30,15 @@ export type WorkspaceSleepPlatform = {
  *  the wake waited or ran (a later `sshUserDisconnects`). */
 export type VmWakeRequest = { sshHeld: boolean; sshUserDisconnects: number }
 
+export class EnvironmentRefusal extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
 /** The paired server's answer, as a call that throws its refusal with the code kept. */
 export function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId: string) {
   const call: RemoteWorkspaceCall = async (method, params, timeoutMs) => {
@@ -41,8 +51,15 @@ export function environmentCall(platform: WorkspaceSleepPlatform | null, environ
     if (response.ok) {
       return response.result
     }
-    // The code survives, so an older server's method_not_found takes the legacy sleep.
-    throw Object.assign(new Error(response.error.message), { code: response.error.code })
+    const { code, message } = response.error
+    // Local failures use the method as id instead of a wire request id. In particular,
+    // WSL can report an offline or revoked pairing without contacting the host.
+    if (response.id === method || response.id === 'runtime.manualDisconnect') {
+      throw new RemoteRuntimeClientError(code, message)
+    }
+    // A refusal (even runtime_unavailable during an update) is an answer, not a transport
+    // failure. Keep its code for older servers' method_not_found and argument fallbacks.
+    throw new EnvironmentRefusal(code, message)
   }
   return call
 }

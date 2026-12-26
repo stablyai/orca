@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { RuntimeRpcCallQueueOverloadError } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { WorkspaceSleepTarget } from '#shared/workspace/lifecycle/workspace-sleep'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeRpcCallQueueOverloadError } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -223,7 +225,10 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     terminalError: Error | null
     chatError?: Error | null
     localTerminalError?: Error | null
-    legacy?: 'live' | 'silent' | 'timeout' | 'overloaded'
+    environmentId?: string
+    unverifiedTerminal?: boolean
+    refusedMethod?: 'terminal.sleep' | 'agentSession.sleepWorkspace'
+    legacy?: 'liveThenLost' | 'live' | 'silent' | 'timeout' | 'overloaded'
     suspendError?: Error
     skipSuspend?: boolean
     listed?: () => void
@@ -235,16 +240,49 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const events: string[] = []
     const notices: { phase: string; slept?: boolean }[] = []
     let suspended = false
+    const environmentId = opts.environmentId ?? 'env-1'
     const envTarget: WorkspaceSleepTarget = {
       worktreeId: ENV,
-      terminalHost: { kind: 'environment', environmentId: 'env-1' },
-      chatHosts: [{ kind: 'environment', environmentId: 'env-1' }]
+      terminalHost: { kind: 'environment', environmentId },
+      chatHosts: [{ kind: 'environment', environmentId }]
     }
     const platform: WorkspaceSleepPlatform = {
       callEnvironment: async (_environmentId, method) => {
         events.push(`rpc:${method}`)
+        if (method === opts.refusedMethod) {
+          return {
+            id: 'rpc',
+            ok: false,
+            error: { code: 'runtime_unavailable', message: 'updating' }
+          }
+        }
         if (opts.legacy && method === 'terminal.sleep') {
-          throw Object.assign(new Error('older host'), { code: 'method_not_found' })
+          return {
+            id: 'rpc',
+            ok: false,
+            error: { code: 'method_not_found', message: 'older host' }
+          }
+        }
+        if (
+          opts.legacy === 'liveThenLost' &&
+          events.filter((e) => e === 'rpc:terminal.stop').length > 1 &&
+          method.startsWith('terminal.')
+        ) {
+          throw new Error('disconnect')
+        }
+        if (opts.unverifiedTerminal && method === 'terminal.sleep') {
+          return {
+            id: 'rpc',
+            ok: true,
+            result: {
+              stopped: 0,
+              stoppedPtyIds: [],
+              livePtyIds: ['live'],
+              postStopVerified: false,
+              postStopFailure: 'terminal_liveness_unavailable'
+            },
+            _meta: { runtimeId: 'env-1' }
+          }
         }
         if (opts.legacy && method === 'terminal.list') {
           opts.listed?.()
@@ -299,7 +337,13 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const runtime: WorkspaceSleepRuntime = {
       workspaceLifecycle: lifecycle,
       workspaceSleepPlatform: platform,
-      listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+      listRepos: () => [
+        {
+          id: 'repo-env',
+          connectionId: null,
+          executionHostId: toRuntimeExecutionHostId(environmentId)
+        }
+      ],
       showManagedWorktree: async (selector) => ({ id: selector.slice(3), repoId: 'repo-env' }),
       listTerminals: async () => {
         if (opts.terminalError) {
@@ -327,7 +371,14 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
       ensureRestoredPaneStarted: async () => null,
       wakeWindowHibernatedAgents: () => {}
     }
-    return { sleeps: new WorkspaceSleepCoordinator(runtime), lifecycle, envTarget, events, notices }
+    return {
+      sleeps: new WorkspaceSleepCoordinator(runtime),
+      lifecycle,
+      envTarget,
+      events,
+      notices,
+      platform
+    }
   }
 
   it('keeps default sleep fail-closed on lost contact, then suspends VM and clears queue pause with hostGone', async () => {
@@ -401,6 +452,108 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
       }
     }
   })
+
+  it('holds ordinary sleep after contact drops while stopping a discovered legacy PTY', async () => {
+    const environmentId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: 'env-1',
+      hostEnvironmentId: 'wsl'
+    })
+    const key = workspaceLifecycleKey(toRuntimeExecutionHostId(environmentId), ENV)
+    const firstList = deferred()
+    const { sleeps, lifecycle, envTarget, events, platform } = await envSleepCoordinator({
+      terminalError: null,
+      environmentId,
+      legacy: 'liveThenLost',
+      listed: firstList.resolve
+    })
+    await import('./workspace-sleep-execution')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pending = sleeps.sleep({ targets: [envTarget] })
+      await firstList.promise
+      await vi.advanceTimersByTimeAsync(16000)
+      expect((await pending)[0]?.failure).toBe('terminal_worktree_sleep_legacy_unverified')
+      expect(events.slice(0, 4)).toEqual([
+        'rpc:terminal.sleep',
+        'rpc:terminal.stop',
+        'rpc:terminal.list',
+        'rpc:terminal.stop'
+      ])
+      expect(lifecycle.pausedKeys()).toEqual([key])
+
+      const observe = vi
+        .spyOn(platform, 'callEnvironment')
+        .mockRejectedValueOnce(new RemoteRuntimeClientError('runtime_timeout', 'timed out'))
+        .mockResolvedValueOnce({
+          id: 'terminal.list',
+          ok: false,
+          error: { code: 'remote_runtime_unavailable', message: 'relay offline' }
+        })
+        .mockResolvedValueOnce({
+          id: 'terminal.list',
+          ok: false,
+          error: {
+            code: 'unauthorized',
+            message: 'pairing revoked',
+            data: { relayedPairingRefused: true }
+          }
+        })
+        .mockResolvedValueOnce({
+          id: 'rpc',
+          ok: false,
+          error: { code: 'runtime_unavailable', message: 'updating' }
+        })
+      const wake = sleeps.wake(ENV)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(observe).toHaveBeenCalledWith(
+        environmentId,
+        'terminal.list',
+        expect.anything(),
+        expect.any(Number)
+      )
+      // Neither a transport timeout nor locally synthesized relay errors count as a reply.
+      for (const failure of ['timeout', 'offline', 'pairing revoked']) {
+        expect(events, failure).not.toContain(`wake:${ENV}`)
+        expect(lifecycle.pausedKeys()).toEqual([key])
+        await vi.advanceTimersByTimeAsync(5000)
+      }
+      await wake
+      expect(events).toContain(`wake:${ENV}`)
+      expect(lifecycle.pausedKeys()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not waive a paired server reporting unavailable post-stop liveness', async () => {
+    const { sleeps, lifecycle, envTarget, events, notices } = await envSleepCoordinator({
+      terminalError: null,
+      unverifiedTerminal: true
+    })
+    const [outcome] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(outcome?.failure).toBe('terminal_liveness_unavailable')
+    expect(events).not.toContain(`suspend:${ENV}`)
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+    expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
+  })
+
+  it.each(['terminal.sleep', 'agentSession.sleepWorkspace'] as const)(
+    'does not waive a runtime_unavailable refusal for %s',
+    async (refusedMethod) => {
+      const { sleeps, envTarget, events, notices } = await envSleepCoordinator({
+        terminalError: null,
+        refusedMethod
+      })
+      const [outcome] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+      if (refusedMethod === 'terminal.sleep') {
+        expect(outcome?.failure).toBe('updating')
+      } else {
+        expect(outcome?.chatFailed).toBe(true)
+      }
+      expect(events).not.toContain(`suspend:${ENV}`)
+      expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+    }
+  )
 
   it('keeps a skipped suspend and a reopened workspace from claiming recovery', async () => {
     const { sleeps, envTarget, notices } = await envSleepCoordinator({

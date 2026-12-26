@@ -1,5 +1,6 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { EnvironmentRefusal } from './workspace-sleep-platform'
 
 const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
   'remote_runtime_unavailable',
@@ -14,6 +15,12 @@ const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
 // A retryable error can be a local queue or request limit. Only transport codes
 // can use the same lost-contact recovery as an uncoded disconnect.
 export function blocksHostGoneRecovery(error: unknown): boolean {
+  if (
+    error instanceof EnvironmentRefusal ||
+    (error instanceof Error && 'recoveryBlocked' in error && error.recoveryBlocked === true)
+  ) {
+    return true
+  }
   if (!((error instanceof Error || isPlainRecord(error)) && 'code' in error)) {
     return false
   }

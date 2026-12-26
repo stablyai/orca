@@ -22,7 +22,11 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
-import { environmentCall, type WorkspaceSleepPlatform } from './workspace-sleep-platform'
+import {
+  environmentCall,
+  EnvironmentRefusal,
+  type WorkspaceSleepPlatform
+} from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
@@ -326,7 +330,7 @@ export class WorkspaceSleepCoordinator {
               try {
                 await call('terminal.list', { worktree: selector, limit: 1 }, 15_000)
               } catch (error) {
-                if (!(error instanceof Error && 'code' in error)) {
+                if (!(error instanceof EnvironmentRefusal)) {
                   throw error
                 }
               }
