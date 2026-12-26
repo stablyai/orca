@@ -50,19 +50,20 @@ type PhoneAccountRecord = z.infer<typeof PhoneAccountRecord>
 
 const EMPTY: PhoneAccountRecord = { session: null, attempt: null, ended: [] }
 
-async function read(): Promise<PhoneAccountRecord> {
+/** Null when something was stored and is gone, which says nothing about a sign-out. */
+async function read(): Promise<PhoneAccountRecord | null> {
   if ((await AsyncStorage.getItem(IN_USE_KEY)) === null) {
     return EMPTY
   }
   const raw = await readPairingKeychainItem(KEYCHAIN_KEY)
   if (raw === null) {
-    return EMPTY
+    return null
   }
   try {
     return PhoneAccountRecord.parse(JSON.parse(raw))
   } catch {
     // A parse error quotes what it read; keep it out of any log.
-    return EMPTY
+    return null
   }
 }
 
@@ -83,10 +84,16 @@ export class PhoneAccountStore {
   private reading: Promise<boolean> | null = null
   private writes: Promise<void> = Promise.resolve()
   private stored: PhoneAccountRecord | null = null
+  private lost = false
 
   /** Empty until `load` has answered true. */
   get current(): PhoneAccountRecord {
     return this.record ?? EMPTY
+  }
+
+  signInKey(): string | null | undefined {
+    const none = this.record && !this.lost ? null : undefined
+    return this.current.session?.phoneKey.publicKeyB64 ?? none
   }
 
   /** False while the keychain can't be read, which says nothing about being signed in; ask again later. */
@@ -97,8 +104,9 @@ export class PhoneAccountStore {
     this.reading ??= read()
       .then(
         (record) => {
-          this.record = record
-          this.stored = record
+          this.lost = record === null
+          this.record = record ?? EMPTY
+          this.stored = this.record
           return true
         },
         () => false
@@ -113,6 +121,7 @@ export class PhoneAccountStore {
   change(change: Partial<PhoneAccountRecord>): Promise<void> {
     const next = { ...this.current, ...change }
     this.record = next
+    this.lost = false
     const written = this.writes.then(async () => {
       await write(next)
       this.stored = next

@@ -4,7 +4,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import {
   assertLocalWorktreeRemovalServed,
   assertWorktreeRemovalOnline
-} from './local-worktree-removal-admission'
+} from '../../../workspaces/removal/local-worktree-removal-admission'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -45,13 +45,13 @@ import {
 } from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
-import { probeForcedWslCheckout } from './registered-worktree-removal-reads'
+import { probeForcedWslCheckout } from '../../../workspaces/removal/registered-worktree-removal-reads'
 import { captureArchiveHookCheckoutGuard } from './archive-hook-checkout-guard'
 import {
   assertPreflightUnlocked,
   verifyStaleRemoval,
   runRegisteredArchiveHook
-} from './registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'

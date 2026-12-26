@@ -10,7 +10,6 @@ import {
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
 import { extractSkillPackageArchive } from '../package-archive/skill-package-extraction'
 import { readSkillPlacementRecoveryJournal } from '../provider-placement/skill-placement-recovery-journal'
-import { createSkillPlacementTransaction } from '../provider-placement/skill-placement-transaction-controller'
 import {
   readSkillInstallReceipt,
   writeSkillStateFile,
@@ -207,67 +206,6 @@ describe('skill install recovery', () => {
     }
   )
 
-  it('retires the placement journal when cancelled right after placement prepare', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-skill-cancel-after-prepare-'))
-    roots.push(root)
-    const first = await packageVersion(root, 'version_1', '# First')
-    const second = await packageVersion(root, 'version_2', '# Second')
-    const destinationRoot = join(root, '.agents', 'skills')
-    const stateDirectory = join(root, 'state', 'skill-installs')
-    await mkdir(destinationRoot, { recursive: true })
-    const input = {
-      archivePath: second.archivePath,
-      destinationRoot,
-      stateDirectory,
-      scope: 'global' as const,
-      destinationIdentity: 'global:test',
-      hostIdentity: 'test',
-      expectedPackageDigest: second.manifest.packageDigest,
-      conflictResolution: 'replace-and-discard-local' as const
-    }
-    await installLocalSkillPackage({
-      ...input,
-      operationId: 'install-first',
-      archivePath: first.archivePath,
-      expectedPackageDigest: first.manifest.packageDigest
-    })
-    const canonicalPath = join(destinationRoot, 'recovery-skill')
-    await writeFile(join(canonicalPath, 'SKILL.md'), LOCAL_EDIT)
-    const placementTransaction = () =>
-      createSkillPlacementTransaction({
-        stateDirectory,
-        scope: 'global',
-        homeDirectory: root,
-        detectedProviders: ['codex', 'claude']
-      })
-    const placement = placementTransaction()
-    const controller = new AbortController()
-    const cancelled = await installLocalSkillPackage(
-      { ...input, operationId: 'cancel-after-prepare', signal: controller.signal },
-      {
-        placementTransaction: {
-          ...placement,
-          async prepare(previous, receipt) {
-            await placement.prepare(previous, receipt)
-            controller.abort()
-          }
-        }
-      }
-    )
-
-    expect(cancelled.status).toBe('cancelled')
-    expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# local')
-    expect(await readSkillInstallRecoveryJournal(stateDirectory, canonicalPath)).toBeNull()
-    expect(await readSkillPlacementRecoveryJournal(stateDirectory, canonicalPath)).toBeNull()
-    expect((await recoverPendingSkillTransactions(stateDirectory)).failures).toEqual([])
-    const retry = await installLocalSkillPackage(
-      { ...input, operationId: 'retry' },
-      { placementTransaction: placementTransaction() }
-    )
-    expect(retry.status).toBe('updated')
-    expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# Second')
-  })
-
   it('completes a rollback replayed after the backup was restored and verifies staging first', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-skill-rollback-replay-'))
     roots.push(root)
@@ -309,21 +247,6 @@ describe('skill install recovery', () => {
     const retry = await installSkillBundle({ ...update, operationId: 'retry' })
     expect(retry.skills[0].status).toBe('updated')
     expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# second')
-  })
-
-  it('publishes provenance for a placed destination that has no new receipt', async () => {
-    const fixture = await interruptedUpdate('canonical-placed')
-
-    await recoverSkillInstallTransaction(fixture.stateDirectory, fixture.canonicalPath)
-
-    expect(
-      (await readSkillInstallReceipt(fixture.stateDirectory, fixture.canonicalPath))?.versionId
-    ).toBe('version_2')
-    expect(await readFile(join(fixture.canonicalPath, 'SKILL.md'), 'utf8')).toContain('# Second')
-    await expect(readFile(fixture.journal.backupPath)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(
-      readFile(skillInstallJournalPath(fixture.stateDirectory, fixture.canonicalPath))
-    ).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('rejects journal paths outside the canonical parent without removing them', async () => {

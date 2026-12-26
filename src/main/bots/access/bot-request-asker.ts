@@ -14,11 +14,11 @@ import {
   distinctAskers,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
-import { personSendsOf } from '../bot-typed-in-orca'
+} from '../../../shared/bots/access/bot-acts-for'
+import { personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
-import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../bot-turn-messages'
-import { readTurnWindow } from '../bot-turn-window'
+import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
+import { readTurnWindow } from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {

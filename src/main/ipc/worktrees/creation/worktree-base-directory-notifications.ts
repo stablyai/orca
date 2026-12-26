@@ -32,7 +32,7 @@ import {
   notifyWatchedWorktreeHeadsPatched
 } from '../listing/watched-worktree-catalog-notification'
 import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation-echo'
+import { holdsWatchedWorktreeStructure } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq

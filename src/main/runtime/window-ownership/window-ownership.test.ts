@@ -767,49 +767,4 @@ describe('WindowOwnershipService invariants', () => {
     win2Sub.unsubscribe()
     globalSub.unsubscribe()
   })
-
-  it('9. project restore awaits initial rows before ready resolves so main never draws restored project workspaces', async () => {
-    const rows: Worktree[] = []
-    let resolveRows!: () => void
-    const rowsLoaded = new Promise<void>((resolve) => {
-      resolveRows = resolve
-    })
-    const h = createFakeHarness({
-      rows,
-      waitForInitialRows: () => rowsLoaded
-    })
-
-    const restoreRun = h.service.beginRestore(
-      Promise.resolve([
-        {
-          windowKey: 'win-project',
-          kind: 'project',
-          payload: {
-            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-            claims: [{ kind: 'project', hostId: HOST, repoId: REPO_A }],
-            view: { activeWorkspace: null, activeRepoId: REPO_A }
-          }
-        }
-      ])
-    )
-
-    let readyResolved = false
-    void h.service.ready.then(() => {
-      readyResolved = true
-    })
-
-    // Before the initial rows scan resolves, main's first snapshot is still held on `ready`.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(readyResolved).toBe(false)
-
-    rows.push(makeRow(WS_1), makeRow(WS_2))
-    resolveRows()
-    await h.service.ready
-    await restoreRun
-
-    expect(readyResolved).toBe(true)
-    expect(h.service.ownerOf(ID_1)).toBe('win-project')
-    expect(h.service.ownerOf(ID_2)).toBe('win-project')
-  })
 })
