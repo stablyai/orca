@@ -118,6 +118,13 @@ function renameTerminalSessions(
   if (!existsSync(dir)) {
     return
   }
+  const folderOf = (worktreeId: string): string | undefined =>
+    parseWslUncPath(splitWorktreeId(worktreeId)?.worktreePath ?? '')?.linuxPath
+  // Its id names no folder, so it isn't among `ids`.
+  const workspaceFolder = (key: string): string | undefined =>
+    movedFolders?.moved.find(
+      ({ folderWorkspaceId: id }) => id !== undefined && folderWorkspaceKey(id) === key
+    )?.from
   let renamed = false
   for (const name of readdirSync(dir)) {
     const sessionId = safeDecode(name)
@@ -126,26 +133,18 @@ function renameTerminalSessions(
       continue
     }
     const oldOwner = sessionId.slice(0, at)
-    const folderWorkspace = movedFolders?.moved.find(
-      ({ folderWorkspaceId }) =>
-        folderWorkspaceId && folderWorkspaceKey(folderWorkspaceId) === oldOwner
-    )
-    if (movedFolders && folderWorkspace) {
-      noteMovedFolders(join(dir, name), folderWorkspace.from, movedFolders)
-      continue
-    }
     const owner = ids.get(oldOwner)
-    if (!owner) {
+    const target = owner && join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
+    // Already there: a resumed run, or a session the woken pane started since.
+    if (target && existsSync(target)) {
       continue
     }
-    const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
-    // Already there: a resumed run, or a session the woken pane started since.
-    if (!existsSync(target)) {
-      if (movedFolders) {
-        // Before the rename: a session under its new id is not looked at again.
-        const share = parseWslUncPath(splitWorktreeId(oldOwner)?.worktreePath ?? '')
-        noteMovedFolders(join(dir, name), share?.linuxPath, movedFolders)
-      }
+    const oldFolder = movedFolders && (owner ? folderOf(oldOwner) : workspaceFolder(oldOwner))
+    if (movedFolders && oldFolder) {
+      // Before the rename: a session under its new id is not looked at again.
+      noteMovedFolders(join(dir, name), oldFolder, movedFolders)
+    }
+    if (target) {
       renameSync(join(dir, name), target)
       renamed = true
     }
@@ -156,9 +155,9 @@ function renameTerminalSessions(
 }
 
 /** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
-function noteMovedFolders(dir: string, own: string | undefined, folders: MovedFolders): void {
+function noteMovedFolders(dir: string, oldFolder: string, folders: MovedFolders): void {
   const meta = readTerminalHistoryMetaFromDir(dir)
-  const moved = folders.moved.filter(({ from }) => own === from || own?.startsWith(`${from}/`))
+  const moved = folders.moved.filter(({ from }) => `${oldFolder}/`.startsWith(`${from}/`))
   if (!meta || moved.length === 0) {
     return
   }
