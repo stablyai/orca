@@ -75,7 +75,7 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
+    const remoteLaunch = await resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
     if (!remoteLaunch.ok) {
       return remoteLaunch
     }
