@@ -32,9 +32,14 @@ const LAUNCH_SCREEN = readFileSync(
 const STATUS_ROW = ' ◈ account:zai/GLM-5.3-Flash ─ ◉ yolo ─ ⚡ max ─ ctx 99% left'
 const WAIT_MS = 20_000
 
-function zcodeFrame(transcript: string, composer = '', topBorder = '─'.repeat(200)): string {
+function zcodeFrame(
+  transcript: string,
+  composer = '',
+  topBorder = '─'.repeat(200),
+  statusRow = STATUS_ROW
+): string {
   const rule = '─'.repeat(200)
-  return `\x1b[?2026h\x1b[2J\x1b[H${transcript}\r\n${topBorder}\r\n${composer}\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
+  return `\x1b[?2026h\x1b[2J\x1b[H${transcript}\r\n${topBorder}\r\n${composer}\r\n${rule}\r\n${statusRow}\x1b[?2026l`
 }
 
 function turnFrame(turnStatus: string): string {
@@ -63,7 +68,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
       getAgentStatusSnapshotForPane: (paneKey) => hookRows.filter((r) => r.paneKey === paneKey)
     })
     await runtime.listTerminals()
-    const pty = runtime['ptysById'].get(PTY_ID)
+    const pty = runtime.parts.records.ptysById.get(PTY_ID)
     if (!pty) {
       throw new Error('the harness pane has no runtime record')
     }
@@ -161,14 +166,33 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
   })
 
-  // Dialogs hide the status row; the transcript search view keeps it but eats a leading n/N.
-  it('never settles while the transcript search view is open above the composer', async () => {
-    const runtime = await launchZCode()
-    runtime.onPtyData(
-      PTY_ID,
-      zcodeFrame('── Search 1/1: PING · n/N next/prev · Esc close ──\r\n\r\n> PING'),
-      Date.now()
-    )
-    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
-  })
+  // At 80 columns the search header loses its `Esc close`; the status row keeps its counter.
+  it.each([
+    [
+      'search',
+      '── Search 1/1: reply with exactly: PING and nothing else · n/N next/prev · Es...',
+      'find 1/1'
+    ],
+    [
+      'cursor',
+      '── Transcript 2/2 retained · Alt+Up/Down navigate · Ctrl+O expand · Esc close ──',
+      'msg 2/2'
+    ]
+  ])(
+    'never settles while the transcript %s view is open above the composer',
+    async (_view, header, counter) => {
+      const runtime = await launchZCode()
+      runtime.onPtyData(
+        PTY_ID,
+        zcodeFrame(
+          `${header}\r\n\r\n› PING`,
+          '',
+          '─'.repeat(80),
+          ` ◈ GLM-5.3-Flash ─ ◉ yolo ─ ⚡ max ─ ctx 99% ─ ${counter}`
+        ),
+        Date.now()
+      )
+      await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
+    }
+  )
 })
