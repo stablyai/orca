@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { CloudChatThread, CloudChatThreadStore } from './cloud-chat-thread-store'
 import { CLOUD_CHAT_BUSY_ERROR_NAME } from './cloud-chat-busy-error'
 import { CloudChatTurnError, type CloudChatTurn, type StartCloudChatTurn } from './cloud-chat-turn'
@@ -85,7 +86,7 @@ export class CloudChatAcpServer {
         ...reply,
         error: {
           code,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
           ...(data === undefined ? {} : { data })
         }
       })

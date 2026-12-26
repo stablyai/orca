@@ -4,12 +4,13 @@ import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-ch
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import type { AcpStructuredLaunch } from '../../acp/launch/acp-structured-launch-resolution'
-import { ensureNodePtySpawnHelperExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
+import { ensureNodePtySpawnHelperExecutableAsync } from '../../pty/rust-pty-host/node-pty-fallback'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../../worker-threads/worker-thread-entry-path'
 import { cloudChatBridgeArgs } from '../bridge/cloud-chat-bridge-args'
-
-const BRIDGE_ENTRY_FILE = 'cloud-chat-bridge-entry.js'
 
 /** The bridge runs under Orca's own Node. On Windows an ended Codex leaves its cloud turn running,
  *  so Stop could not stop it. */
@@ -19,6 +20,14 @@ export function hostRunsCloudChats(platform: NodeJS.Platform = process.platform)
 
 export function supportsCloudChatLocation(location: AgentSessionExecutionLocation): boolean {
   return hostRunsCloudChats() && isNativeLocalLocation(location)
+}
+
+/** Plain Node cannot read inside `app.asar`, so a packaged app keeps the bridge beside it. */
+function bridgeEntryPath(): string {
+  return resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    'cloud-chat-bridge-entry.js'
+  ).replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
 }
 
 /** Starts Orca's bridge in place of the vendor's CLI, which has no chat server for its cloud. */
@@ -32,7 +41,7 @@ export function withCloudChatBridge(
     const { command, prefixArgs } = resolved.launch
     if (agent === 'claude-cloud') {
       // The bridge starts Claude's cloud sessions in a terminal of its own.
-      ensureNodePtySpawnHelperExecutable()
+      await ensureNodePtySpawnHelperExecutableAsync()
     }
     return {
       ...resolved,
@@ -44,7 +53,7 @@ export function withCloudChatBridge(
         args: [
           'ELECTRON_RUN_AS_NODE=1',
           process.execPath,
-          getForkedChildEntryPath(BRIDGE_ENTRY_FILE),
+          bridgeEntryPath(),
           ...cloudChatBridgeArgs.write({
             agent,
             stateDirectory: join(stateDirectory, 'cloud-chats'),
