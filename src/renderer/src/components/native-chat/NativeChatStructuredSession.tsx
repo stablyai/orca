@@ -122,7 +122,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionId: props.sessionId,
     queue: submits.queuedMessages
   })
-  const transcript = useSessionWithoutKeptFailures(session, controller.journalItems, kept)
+  const transcript = useSessionWithoutKeptFailures(session, controller, kept)
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
     submits.queuedMessages.cards.some((card) => card.state === 'returned') ||

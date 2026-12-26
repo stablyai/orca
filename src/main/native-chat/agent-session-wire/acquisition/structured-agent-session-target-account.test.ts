@@ -7,7 +7,12 @@ import { attachStartupAttemptFields } from './structured-agent-session-attach-co
 import { bindTarget } from '../host/structured-agent-session-account-move-transition'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
-import { sendKeptMessages } from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
+import {
+  KEPT_CHAT_METHODS,
+  sendKeptMessages
+} from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
+import * as gate from '../../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-gate'
+import { AgentSessionAcquisitionRefusal } from '../providers/structured-agent-session-adapter-errors'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -402,6 +407,55 @@ it('lets the shown messages follow in order, once, and stops at one that changed
       { messageId: fourth, state: 'returned' }
     ])
     expect(rig.store.requireWritableRecord(SESSION).launchedAccount?.accountId).toBe('b')
+  } finally {
+    await dispose()
+  }
+})
+
+it('leaves a follower to the press that sent the first message', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second'])
+  try {
+    const [first, second] = ids
+    const fingerprint = async (messageId: string) =>
+      (await rig.journal().queuedMessages.get(messageId))!.fingerprint
+    const shown = [
+      { messageId: first!, fingerprint: await fingerprint(first!) },
+      { messageId: second!, fingerprint: await fingerprint(second!) }
+    ]
+    const winner = press(rig, ids, shown.slice(0, 1))
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+    await rig.settleAccepted(await rig.handoffId(first!), 'first')
+    await winner
+    await press(rig, ids, shown)
+    expect(await rig.drafts()).toEqual([{ messageId: second, state: 'returned' }])
+  } finally {
+    await dispose()
+  }
+})
+
+it('blames a failed login on the account it was tried on, not on one picked since', async () => {
+  const { rig, accounts, ids, dispose } = await chatOnRemovedAccount(['first'])
+  try {
+    vi.spyOn(gate, 'requireInstalledStructuredHost').mockResolvedValue(rig.host)
+    const runtime = { requireStore: () => ({ getSettings: () => accounts.settings }) }
+    const line = () =>
+      KEPT_CHAT_METHODS[0].handler(
+        { sessionId: SESSION } as never,
+        {
+          caller: { kind: 'desktop' },
+          runtime
+        } as never
+      )
+    rig.failNextStart(new AgentSessionAcquisitionRefusal('signed out', 'notSignedIn'))
+    await press(rig, ids)
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    )
+    expect(await line()).toMatchObject({ state: 'signed_out', accountId: 'b' })
+    const c = { ...accounts.savedAccount('b')!, id: 'c', email: 'c@example.test' }
+    accounts.settings.claudeManagedAccounts = [c]
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = pick('c', true)
+    expect(await line()).toMatchObject({ state: 'removed', accountId: 'c' })
   } finally {
     await dispose()
   }

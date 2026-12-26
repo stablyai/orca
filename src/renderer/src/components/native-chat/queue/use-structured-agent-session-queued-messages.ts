@@ -40,17 +40,12 @@ import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
-type OptionalQueueControls =
-  | 'shown'
-  | 'reorder'
-  | 'steerInterrupts'
-  | 'mailSteerInterrupts'
-  | 'sendAll'
+type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
-  OptionalQueueControls | 'held' | 'pause'
+  OptionalQueueControls | 'held' | 'shown' | 'pause'
 > &
-  Partial<Pick<QueueController, OptionalQueueControls | 'held'>> & {
+  Partial<Pick<QueueController, OptionalQueueControls | 'held' | 'shown'>> & {
     pause: { reason: string } | null
   }
 

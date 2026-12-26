@@ -26,14 +26,12 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
+import { settleRestartSelection } from './structured-agent-session-input-readiness'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import {
-  refuse,
-  type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
   mutateStructuredAgentSession,
@@ -106,8 +104,8 @@ export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string },
-  /** Binds this send to an account in the same step that checks it, or refuses. */
-  bindAccount?: (row: QueuedMessageRow) => Promise<AgentSessionWireRefusal | undefined>
+  /** Binds this send to an account in the same step that checks it, or says why not. */
+  bindAccount?: (row: QueuedMessageRow) => Promise<string | undefined>
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -153,10 +151,6 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
-      const unbound = await bindAccount?.(row)
-      if (unbound) {
-        return { ok: false, refusal: unbound }
-      }
       // A returned card's Retry follows the staged switch, as its dispatch below does.
       const staged = row.state === 'returned' && record?.stagedTargetSelection
       const sent = staged ? { ...row, targetSelection: staged } : row
@@ -192,6 +186,10 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
+      const unbound = await bindAccount?.(row)
+      if (unbound) {
+        return invalid(unbound)
+      }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
@@ -210,6 +208,7 @@ export async function sendQueuedStructuredAgentMessage(
           () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
       } catch (error) {
+        settleRestartSelection(context.sessions.get(ctx.sessionId), operationId)
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

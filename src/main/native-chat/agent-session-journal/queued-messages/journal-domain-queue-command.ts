@@ -239,6 +239,7 @@ export function applyJournalDomainQueueCommand(
       const deliveryMode = operation.keepQueued ? prior?.card.deliveryMode : 'steer'
       if (
         prior?.card.state === 'waiting' &&
+        operation.returnedAs === undefined &&
         !prior.card.body.command &&
         (prior.card.deliveryMode !== deliveryMode || prior.card.holdReason !== null)
       ) {

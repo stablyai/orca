@@ -3,11 +3,15 @@ import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { watchProviderAccounts } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { waitsForChatAccount } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem as Item,
+  AgentJournalSubmission
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -22,21 +26,22 @@ const NONE: ReadonlySet<string> = new Set()
 
 /** Whether chats on this host can keep an account: everything below rests while they cannot. */
 function useKeepsAccounts(target: RuntimeClientTarget, agent: string): boolean {
-  const claude = agent === 'claude'
-  const local = useAppStoreKeyWhen(
-    claude && target.kind === 'local',
+  const local = target.kind === 'local'
+  // A Keep saved by another version switches nothing on: the host has to offer it.
+  const offered =
+    agent === 'claude' &&
+    (local
+      ? readLocalRuntimeCapabilities()
+      : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.capabilities
+    )?.includes(KEPT_CLAUDE_CREATE) === true
+  const kept = useAppStoreKeyWhen(
+    offered && local,
     'settings',
     (settings) => settings?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep === true,
     false
   )
-  const paired = useRuntimeHostStatusViewSelector(
-    claude && target.kind === 'environment' ? target.environmentId : null,
-    (entry) => lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(KEPT_CLAUDE_CREATE) === true
-  )
-  return claude && (target.kind === 'local' ? local : paired)
+  return offered && (kept || !local)
 }
-
-const accountsKey = (...facts: unknown[]): string => JSON.stringify(facts)
 
 /** Changes with the chat host's Claude accounts, so a sign-in anywhere is seen. */
 function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): string {
@@ -44,11 +49,11 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
     watching && target.kind === 'local',
     'settings',
     (s) =>
-      accountsKey(
+      JSON.stringify([
         s?.claudeManagedAccounts,
         s?.activeClaudeManagedAccountIdsByRuntime,
         s?.managedAccountDisplayNames
-      ),
+      ]),
     ''
   )
   const [remote, setRemote] = useState('')
@@ -58,7 +63,7 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
     }
     const watcher = watchProviderAccounts(target, {
       onSnapshot: ({ claude }) =>
-        setRemote(accountsKey(claude.accounts, claude.activeAccountIdsByRuntime)),
+        setRemote(JSON.stringify([claude.accounts, claude.activeAccountIdsByRuntime])),
       onError: () => {}
     })
     return () => watcher.close()
@@ -66,7 +71,7 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
   return target.kind === 'local' ? local : remote
 }
 
-type Answer = { sessionId: string; messageId: string; account: KeptChatAccount | null | undefined }
+type Answer = { messageId: string; account: KeptChatAccount | null | undefined }
 
 /** `account` is undefined where the host could not answer, and null once the chat can run again. */
 function useKeptAccountAnswer(
@@ -84,17 +89,17 @@ function useKeptAccountAnswer(
     let cancelled = false
     const settle = (account: Answer['account']): void => {
       if (!cancelled) {
-        setAnswer({ sessionId, messageId, account })
+        setAnswer({ messageId, account })
       }
     }
-    void callRuntimeRpc(target, 'accounts.keptChat', { sessionId, messageId }).then(settle, () =>
+    void callRuntimeRpc(target, 'accounts.keptChat', { sessionId }).then(settle, () =>
       settle(undefined)
     )
     return () => {
       cancelled = true
     }
   }, [target, sessionId, messageId, accounts, attempt])
-  return messageId !== undefined && answer?.sessionId === sessionId ? answer : null
+  return answer?.messageId === messageId ? answer : null
 }
 
 export type KeptChat = {
@@ -131,7 +136,9 @@ export function useKeptChatAccount(input: {
   const [first] = waiting
   const [attempt, setAttempt] = useState(0)
   const answer = useKeptAccountAnswer(target, sessionId, first, attempt)
-  const [pressed, setPressed] = useState<Omit<Answer, 'messageId'> | null>(null)
+  const [pressed, setPressed] = useState<{ sessionId: string; account: KeptChatAccount } | null>(
+    null
+  )
   const sending = pressed?.sessionId === sessionId ? pressed.account : null
   const account = first === undefined ? null : (sending ?? answer?.account ?? null)
   const send = (): void => {
@@ -166,23 +173,30 @@ export function useKeptChatAccount(input: {
   }
 }
 
+type Journal = { journalItems: readonly Item[]; submissions: readonly AgentJournalSubmission[] }
+
 /** The transcript without the failures the message box spoke for. */
 export function useSessionWithoutKeptFailures(
   session: NativeChatLiveSession,
-  items: readonly AgentJournalRenderItem[],
+  { journalItems, submissions }: Journal,
   { account, covered, sendable }: KeptChat
 ): NativeChatLiveSession {
-  const rows = rowsBesideStreamedText(items)
+  const rows = rowsBesideStreamedText(journalItems)
   const replaced = useMemo(
     () =>
       // Only once the host answered: until then, and without an answer, the rows say it.
       covered.size === 0 || !(account || sendable)
         ? []
-        : rows.flatMap(({ body, itemId }) => {
-            const waits = body.kind === 'status' && waitsForChatAccount(body.failure)
-            return waits === 'kept' || (waits && account) ? [itemId] : []
+        : rows.flatMap(({ body, itemId, sequence }) => {
+            // The row a failed start leaves follows the send it was for, which names its card.
+            const sent =
+              body.kind === 'status' &&
+              waitsForChatAccount(body.failure) &&
+              submissions.findLast(({ submittedSequence: at }) => at !== undefined && at < sequence)
+            const card = sent && (sent.keptAsQueuedMessageId ?? sent.queuedMessageId)
+            return card && covered.has(card) ? [itemId] : []
           }),
-    [covered, rows, account, sendable]
+    [covered, rows, submissions, account, sendable]
   )
   // Their messages leave the box once sent; what was already told there does not come back here.
   const [told, setTold] = useState(NONE)
