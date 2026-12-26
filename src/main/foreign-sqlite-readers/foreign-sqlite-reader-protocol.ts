@@ -154,6 +154,7 @@ type CodexStateDbBackfillRequest = {
 type CodexStateDbIndexedThreadsRequest = {
   id: number
   kind: 'codexStateDbIndexedThreads'
+  includeMetadata?: boolean
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadIds: readonly string[]

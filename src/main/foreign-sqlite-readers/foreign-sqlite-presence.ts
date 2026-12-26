@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs'
 import { lstat, readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
@@ -8,7 +8,7 @@ import { readCodexConfiguredSqliteHome } from '../codex/configuration/toml/confi
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 // Keep UNC (including WSL 9P) behind the worker's deadline and distro admission.
-function isShare(path: string): boolean {
+export function isSqliteSharePath(path: string): boolean {
   return /^[\\/]{2}/.test(path)
 }
 
@@ -26,11 +26,11 @@ async function sqliteCompanionsAbsent(path: string): Promise<boolean> {
 }
 
 export async function sqliteDatabaseAbsent(path: string): Promise<boolean> {
-  return !isShare(path) && (await absent(path)) && sqliteCompanionsAbsent(path)
+  return !isSqliteSharePath(path) && (await absent(path)) && sqliteCompanionsAbsent(path)
 }
 
 async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null) {
-  if (isShare(home)) {
+  if (isSqliteSharePath(home)) {
     return null
   }
   let stamp: string | null = 'missing'
@@ -52,7 +52,7 @@ async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null
     }
   }
   const directory = configured || sqliteHomeEnv?.trim() || home
-  return isShare(directory) ? null : { directory, stamp }
+  return isSqliteSharePath(directory) ? null : { directory, stamp }
 }
 
 export async function codexGoalsAbsent(
@@ -69,11 +69,13 @@ const lastLocalIndex = new Map<string, { config: string; path: string }>()
 export async function codexStateAbsent({
   codexHomePath,
   sqliteHomeEnv,
-  countSessions
+  countSessions,
+  forHistory
 }: {
   codexHomePath: string
   sqliteHomeEnv: string | null
   countSessions?: boolean
+  forHistory?: boolean
 }): Promise<boolean> {
   const hint = lastLocalIndex.get(codexHomePath)
   if (hint && !sqliteHomeEnv?.trim()) {
@@ -90,7 +92,7 @@ export async function codexStateAbsent({
     lastLocalIndex.delete(codexHomePath)
   }
   const resolved = await codexDatabaseDirectory(codexHomePath, sqliteHomeEnv)
-  if (!resolved) {
+  if (!resolved || (forHistory && !isAbsolute(resolved.directory))) {
     return false
   }
   const { directory, stamp: config } = resolved
@@ -156,7 +158,7 @@ async function statStamp(path: string): Promise<StatStamp> {
 }
 
 async function readSqliteTripletStamp(dbPath: string): Promise<SqliteTripletStamp> {
-  if (isShare(dbPath)) {
+  if (isSqliteSharePath(dbPath)) {
     return { missing: false, token: null, settled: false }
   }
   const settledBeforeMs = Date.now() - STAMP_SETTLE_MS

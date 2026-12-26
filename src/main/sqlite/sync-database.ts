@@ -21,6 +21,7 @@ type SqlitePath = ConstructorParameters<typeof DatabaseSync>[0]
 type SyncDatabaseOptions = {
   readonly?: boolean
   foreignReadOnly?: boolean
+  allowWalIndexBootstrap?: boolean
   readBigInts?: boolean
   fileMustExist?: boolean
   timeout?: number
@@ -95,7 +96,13 @@ class SyncDatabase {
     // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
     // creates it, so this connection stays truly read-only (TEMP tables still work). existsSync:
     // that writable open would create a file unlinked since the read-only open.
-    if ('bun' in process.versions && readOnly && this.isWalIndexMissing() && existsSync(path)) {
+    if (
+      'bun' in process.versions &&
+      readOnly &&
+      options.allowWalIndexBootstrap !== false &&
+      this.isWalIndexMissing() &&
+      existsSync(path)
+    ) {
       let bootstrap: DatabaseSync | undefined
       try {
         bootstrap = openDb(false)

@@ -1,5 +1,11 @@
+import {
+  isCodexThreadMetadata,
+  codexThreadMetadataProjection,
+  type CodexThreadMetadata
+} from './codex-thread-metadata'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { historySqliteHome, localHistoryPath } from './codex-history-sqlite-home'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -12,7 +18,7 @@ const STATE_DB_FILE_PATTERN = /^state_(\d+)\.sqlite$/
 const INDEXED_THREADS_QUERY_CHUNK_SIZE = 500
 
 export type CodexStateDbIndexedThreadsResult =
-  | { kind: 'ok'; indexedIds: string[] }
+  | { kind: 'ok'; indexedIds: string[]; metadata?: CodexThreadMetadata[] }
   | { kind: 'backfill-incomplete'; status: string }
   | { kind: 'missing' }
   | { kind: 'unreadable'; error: string }
@@ -174,9 +180,16 @@ export function codexStateDbBackfillPendingStateFromStatus(
 export function readCodexStateDbIndexedThreads(
   codexHomePath: string,
   sqliteHomeEnv: string | null,
-  threadIds: readonly string[]
+  threadIds: readonly string[],
+  includeMetadata = false
 ): CodexStateDbIndexedThreadsResult {
-  const stateDbPaths = findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
+  const sqliteHome = includeMetadata
+    ? historySqliteHome(codexHomePath, sqliteHomeEnv)
+    : resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
+  if (!sqliteHome) {
+    return { kind: 'missing' }
+  }
+  const stateDbPaths = findCodexStateDbPaths(sqliteHome)
   if (stateDbPaths.length === 0) {
     return { kind: 'missing' }
   }
@@ -188,9 +201,17 @@ export function readCodexStateDbIndexedThreads(
     }
   }
   const stateDbPath = stateDbPaths[0].path
+  if (includeMetadata && !localHistoryPath(stateDbPath)) {
+    return { kind: 'missing' }
+  }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(stateDbPath, {
+      foreignReadOnly: true,
+      allowWalIndexBootstrap: !includeMetadata,
+      fileMustExist: true,
+      timeout: 250
+    })
     const backfillTable = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()
@@ -205,24 +226,36 @@ export function readCodexStateDbIndexedThreads(
     if (threadIds.length === 0) {
       return { kind: 'ok', indexedIds: [] }
     }
-    const threadsTable = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'threads'")
-      .get()
-    if (!threadsTable) {
+    const threadsTable = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'threads'"
+    const columns = db
+      .prepare(
+        includeMetadata
+          ? `SELECT name FROM pragma_table_info('threads') WHERE EXISTS (${threadsTable})`
+          : threadsTable
+      )
+      .all()
+    if (columns.length === 0) {
       return { kind: 'ok', indexedIds: [] }
     }
     const indexedIds: string[] = []
+    const projection = includeMetadata ? codexThreadMetadataProjection(columns) : null
+    const metadata: CodexThreadMetadata[] = []
     for (let offset = 0; offset < threadIds.length; offset += INDEXED_THREADS_QUERY_CHUNK_SIZE) {
       const chunk = threadIds.slice(offset, offset + INDEXED_THREADS_QUERY_CHUNK_SIZE)
       const placeholders = chunk.map(() => '?').join(',')
-      const rows = db.prepare(`SELECT id FROM threads WHERE id IN (${placeholders})`).all(...chunk)
+      const rows = db
+        .prepare(`SELECT ${projection ?? 'id'} FROM threads WHERE id IN (${placeholders})`)
+        .all(...chunk)
       for (const row of rows) {
         if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
           indexedIds.push(row.id.toLowerCase())
+          if (projection && isCodexThreadMetadata(row)) {
+            metadata.push(row)
+          }
         }
       }
     }
-    return { kind: 'ok', indexedIds }
+    return { kind: 'ok', indexedIds, ...(projection ? { metadata } : {}) }
   } catch (error) {
     return {
       kind: 'unreadable',

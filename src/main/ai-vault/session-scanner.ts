@@ -1,3 +1,4 @@
+import { createCodexThreadLookup } from './scanners/codex/session-scanner-codex-thread-metadata'
 import type {
   AiVaultListResult,
   AiVaultScanIssue,
@@ -95,6 +96,8 @@ async function scanAiVaultSessionStores(
           const executionHostId = options.executionHostId ?? LOCAL_EXECUTION_HOST_ID
           const issues: AiVaultScanIssue[] = []
           const parseStats = createSessionParseStats()
+          const lookupThread = createCodexThreadLookup(platform, options.signal)
+          const parsing = { platform, executionHostId, issues, parseStats, lookupThread }
           throwIfAiVaultScanCancelled(options.signal)
           const workload = aiVaultScanWorkload(options.signal)
           const parseUnlimited = async (
@@ -109,10 +112,7 @@ async function scanAiVaultSessionStores(
             return parseSessionCandidates({
               candidates,
               limit,
-              platform,
-              executionHostId,
-              issues,
-              parseStats,
+              ...parsing,
               signal: options.signal,
               antigravityWorkspaceResolver,
               keepUnlisted: true,
@@ -182,10 +182,7 @@ async function scanAiVaultSessionStores(
                       options,
                       limit,
                       alreadyParsedFilePaths,
-                      platform,
-                      executionHostId,
-                      issues,
-                      parseStats,
+                      ...parsing,
                       antigravityWorkspaceResolver,
                       onSessionFound: emitSession
                     })
@@ -235,10 +232,7 @@ async function scanAiVaultSessionStores(
                 const parsedSessions = await parseSessionCandidates({
                   candidates: parseCandidates,
                   limit,
-                  platform,
-                  executionHostId,
-                  issues,
-                  parseStats,
+                  ...parsing,
                   signal: options.signal,
                   antigravityWorkspaceResolver,
                   settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed),
@@ -255,10 +249,7 @@ async function scanAiVaultSessionStores(
                 options,
                 limit,
                 alreadyParsedFilePaths,
-                platform,
-                executionHostId,
-                issues,
-                parseStats,
+                ...parsing,
                 antigravityWorkspaceResolver,
                 onSessionFound: emitSession
               })

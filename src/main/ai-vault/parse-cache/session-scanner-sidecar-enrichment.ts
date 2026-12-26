@@ -3,6 +3,7 @@ import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-va
 import { generatedSessionTitle } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import {
   readCursorChatMeta,
+  readCursorDesktopProjectCwd,
   wasCursorChatMetaRefused
 } from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
@@ -179,4 +180,15 @@ function enrichDevinSessionFromDb(
       foldSession.model === null && row.model !== null ? { ...merged, model: row.model } : merged,
     refused: false
   }
+}
+
+export async function enrichCursorProjectCwd(
+  session: AiVaultSession,
+  platform: NodeJS.Platform,
+  signal?: AbortSignal
+): Promise<AiVaultSession> {
+  const cwd = await readCursorDesktopProjectCwd(session.filePath, signal)
+  return cwd
+    ? mergeCursorChatMeta(session, { cwd, title: null, createdAt: null, updatedAt: null }, platform)
+    : session
 }
