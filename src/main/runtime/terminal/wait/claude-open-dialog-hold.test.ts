@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isClaudeDialogHoldingPane, showsClaudeQuestion } from './claude-open-dialog-hold'
+import {
+  isClaudeDialogHoldingPane,
+  showsClaudeDialog,
+  showsClaudeQuestion
+} from './claude-open-dialog-hold'
 
 const NOW = 1_800_000_000_000
 // Captured from Claude Code 2.1.341: every option carries a description row.
@@ -51,5 +55,24 @@ describe('isClaudeDialogHoldingPane', () => {
   it('reads a question box only when its keyboard footer is the last painted line', () => {
     expect(showsClaudeQuestion(DIALOG)).toBe(true)
     expect(showsClaudeQuestion([...DIALOG, ...COMPOSER])).toBe(false)
+  })
+
+  it('holds when a narrow pane wraps the footer across two rows (#83376)', () => {
+    // Captured from Claude Code 2.1.358 at 53 columns, cursor in the free-text row: the footer
+    // breaks mid-phrase, so no single row matches the footer regex.
+    const WRAPPED = [
+      '  Ask · Color',
+      '  Which color do you prefer?',
+      '  ❯ 1. Red',
+      '       A warm, bold color often tied to energy and passion.',
+      '    2. Blue',
+      '       A cool, calm color often tied to trust and stability.',
+      '  ❯ 3. Type something else',
+      '  enter to submit · ctrl+g to edit in Vim · esc to',
+      '  cancel'
+    ]
+    expect(showsClaudeDialog(WRAPPED)).toBe(true)
+    expect(hold(1, WRAPPED)).toBe(true)
+    expect(hold(1, COMPOSER)).toBe(false)
   })
 })
