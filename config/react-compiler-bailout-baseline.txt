@@ -45,7 +45,6 @@
 1 src/renderer/src/components/bots/linear/BotLinearSetupFlow.tsx
 1 src/renderer/src/components/bots/webhooks/WebhookRotateDialog.tsx
 1 src/renderer/src/components/bots/webhooks/WebhookSecretDialog.tsx
-1 src/renderer/src/components/bots/webhooks/use-webhook-actions.ts
 1 src/renderer/src/components/bots/webhooks/use-webhook-key.ts
 1 src/renderer/src/components/bots/workspaces/use-bot-workspace-order.ts
 2 src/renderer/src/components/browser-pane/annotate/MarkupOverlay.tsx
