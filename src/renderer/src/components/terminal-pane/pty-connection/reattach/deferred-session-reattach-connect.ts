@@ -95,7 +95,7 @@ function connectDeferredSessionReattach(
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
-  let missing: 'command' | 'expired' | undefined
+  let missing: string | undefined
   let paneNotLive = false
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
@@ -109,7 +109,7 @@ function connectDeferredSessionReattach(
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
       if (needsResumeCommand(message) || isSshSessionGoneError(message)) {
-        missing = needsResumeCommand(message) ? 'command' : 'expired'
+        missing = message
         return
       }
       if (message.includes(PANE_NOT_LIVE_ERROR)) {
@@ -256,9 +256,12 @@ function connectDeferredSessionReattach(
         if (!isCurrentReattach()) {
           return NOT_REOPENED
         }
+        if (needsResumeCommand(missing)) {
+          return reopenWithCommand(session, deferredReattachSessionId, missing)
+        }
         session.clearExitedPanePtyLayoutBinding(deferredReattachSessionId)
         session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
-        return missing === 'command' ? reopenWithCommand(session) : startFreshInstead()
+        return startFreshInstead()
       }
       const accepted = await session.handleReattachResult(
         result,
@@ -284,7 +287,7 @@ function connectDeferredSessionReattach(
         return NOT_REOPENED
       }
       if (needsResumeCommand(message)) {
-        return reopenWithCommand(session)
+        return reopenWithCommand(session, deferredReattachSessionId, message)
       }
       if (isPaneOwnerRefusal(message)) {
         outputCallbacks.callbacks.onError(message)

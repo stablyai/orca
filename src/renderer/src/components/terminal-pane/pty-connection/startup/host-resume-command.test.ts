@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { connectFresh } from './host-resume-command'
+import { connectFresh, retryResumeSource } from './host-resume-command'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 it.each(['required', 'remounted', 'cancelled', 'accepted', 'unknown'] as const)(
@@ -48,3 +48,26 @@ it.each(['required', 'remounted', 'cancelled', 'accepted', 'unknown'] as const)(
     )
   }
 )
+
+it('keeps a refused restore available when the window has no saved command', () => {
+  const errors: string[] = []
+  const attempts: string[] = []
+  const source = retryResumeSource(
+    {
+      paneStartup: null,
+      buildColdRestoreAgentResumeStartup: () => null,
+      reportError: (message) => {
+        errors.push(message)
+      },
+      settlePaneAttachAttempt: (result) => {
+        attempts.push(result)
+      }
+    },
+    'terminal_resume_command_required'
+  )
+  expect({ source, errors, attempts }).toEqual({
+    source: null,
+    errors: ['terminal_resume_command_required'],
+    attempts: ['failed']
+  })
+})

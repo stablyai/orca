@@ -58,3 +58,29 @@ export function connectFresh(session: Pane, options: Parameters<PtyTransport['co
       })
     })
 }
+
+export function retryResumeSource(
+  session: Pick<
+    ConnectPanePtySession,
+    'paneStartup' | 'buildColdRestoreAgentResumeStartup' | 'reportError' | 'settlePaneAttachAttempt'
+  >,
+  message: string
+) {
+  const pane = session.paneStartup
+  if (
+    pane?.delivery === 'terminal-paste' &&
+    pane.launchAgent === 'claude' &&
+    pane.resumeProviderSession &&
+    pane.command &&
+    !pane.resumeSource?.cancelled
+  ) {
+    return 'paste' as const
+  }
+  const startup = session.buildColdRestoreAgentResumeStartup()
+  if (startup?.agent === 'claude' && startup.command && !startup.resumeSource?.cancelled) {
+    return startup
+  }
+  session.reportError(message)
+  session.settlePaneAttachAttempt('failed')
+  return null
+}
