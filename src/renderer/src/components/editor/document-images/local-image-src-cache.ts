@@ -307,7 +307,8 @@ function handleWorktreeFileChange({
   if (payload.watchStillDown) {
     return
   }
-  if (payload.resync || payload.events.some((event) => event.kind === 'overflow')) {
+  // A bare overflow names no file, and a Windows host sends one for every change: rereading on it would poll.
+  if (payload.resync) {
     invalidateLocalImagesAt(createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
     return
   }
