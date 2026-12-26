@@ -242,8 +242,8 @@ export class RateLimitService {
     this.parts.inactiveClaude.setAccountsResolver(resolver)
   }
 
-  fetchInactiveClaudeAccountsOnOpen(...args: Args<Parts['inactiveClaude'], 'fetch'>) {
-    return this.parts.inactiveClaude.fetch(...args)
+  fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
+    return this.parts.inactiveClaude.fetch(nativeChatPreview, force)
   }
 
   evictInactiveClaudeCache(accountId: string): void {
@@ -254,8 +254,8 @@ export class RateLimitService {
     this.parts.inactiveCodex.setAccountsResolver(resolver)
   }
 
-  fetchInactiveCodexAccountsOnOpen(...args: Args<Parts['inactiveCodex'], 'fetch'>) {
-    return this.parts.inactiveCodex.fetch(...args)
+  fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
+    return this.parts.inactiveCodex.fetch(force)
   }
 
   evictInactiveCodexCache(accountId: string): void {

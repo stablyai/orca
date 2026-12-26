@@ -21,7 +21,7 @@ export class InactiveCodexUsage {
   private accountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   private generation = 0
   private lastFetchAt = 0
-  private inFlight: { only?: string; generation: number; done: Promise<void> } | null = null
+  private inFlight: { generation: number; done: Promise<void> } | null = null
 
   constructor(
     private readonly deps: {
@@ -44,7 +44,7 @@ export class InactiveCodexUsage {
     this.prune()
   }
 
-  async fetch(force = false, only?: string): Promise<void> {
+  async fetch(force = false): Promise<void> {
     const { gate, isStopped, cycles, push } = this.deps
     if (!gate.isEnabled('codex')) {
       return
@@ -55,23 +55,22 @@ export class InactiveCodexUsage {
     this.prune()
     const active = this.inFlight
     if (active) {
-      if (only || (!force && !active.only)) {
+      if (!force) {
         return
       }
       const requestedGeneration = this.generation
-      if (!active.only && active.generation === requestedGeneration) {
+      if (active.generation === requestedGeneration) {
         return active.done
       }
       // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
       await active.done
       if (!isStopped() && requestedGeneration === this.generation) {
-        return this.fetch(force)
+        return this.fetch(true)
       }
       return
     }
     const accounts = (this.accountsResolver?.() ?? []).filter(
-      (account) =>
-        (!only || account.id === only) && !isRetryAfterActive(this.cache.get(account.id) ?? null)
+      (account) => !isRetryAfterActive(this.cache.get(account.id) ?? null)
     )
     if (accounts.length === 0) {
       return
@@ -82,7 +81,7 @@ export class InactiveCodexUsage {
     const signal = gate.fetchSignal('codex', controller.signal)
     const isCancelled = (): boolean => signal.aborted || fetchGeneration !== this.generation
     const done = Promise.withResolvers<void>()
-    this.inFlight = { only, generation: fetchGeneration, done: done.promise }
+    this.inFlight = { generation: fetchGeneration, done: done.promise }
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -124,7 +123,7 @@ export class InactiveCodexUsage {
       done.resolve()
       cycles.finish(controller)
     }
-    if (!only && !isCancelled()) {
+    if (!isCancelled()) {
       this.lastFetchAt = Date.now()
     }
   }
@@ -157,9 +156,7 @@ export class InactiveCodexUsage {
     return fetchCodexRateLimits({
       codexHomePath: home.managedHomePath,
       readingAccount: account.readingAccount,
-      ...(this.inFlight?.only
-        ? { backendUsageOnly: 'idle', withoutRefreshRetry: true }
-        : { backendUsageOnly }),
+      ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
       networkProxySettings: this.deps.networkProxySettings(),
       signal
     })

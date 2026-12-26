@@ -28,23 +28,19 @@ async function start(p: 'claude' | 'codex', current = 'b', reset = NOW) {
     const reading = makeReading(p, source, { updatedAt: at, weekly: [used, NOW + HOUR] })
     cache.set(id, { ...reading, fableWeekly: { ...reading.weekly!, usedPercent: fable } })
   }
-  const read = vi.fn(async (id?: string) => {
-    if (id) {
-      put(id, 8, Date.now())
-      changed()
-    }
+  const read = vi.fn(async () => {
+    throw new Error('offline')
   })
-  vi.spyOn(usage, 'fetchInactiveClaudeAccountsOnOpen').mockImplementation(async (_, __, id) =>
-    read(id)
-  )
-  vi.spyOn(usage, 'fetchInactiveCodexAccountsOnOpen').mockImplementation(async (_, id) => read(id))
+  vi.spyOn(usage, 'fetchInactiveClaudeAccountsOnOpen').mockImplementation(read)
+  vi.spyOn(usage, 'fetchInactiveCodexAccountsOnOpen').mockImplementation(read)
+  const select = vi.fn(t.select)
   const bind = () => {
     stop?.()
     stop = createAccountRecoveryDeps(t.settings, () => usage, t.updateSettings, {
       rateLimitsSource: { usageRateLimits: () => usage, onRateLimits: new Set() },
       selection: (provider) =>
         provider === p
-          ? { accountMutationIdle: () => !busy, selectHostAccountIfIdle: t.select }
+          ? { accountMutationIdle: () => !busy, selectHostAccountIfIdle: select }
           : undefined
     }).subscribeFallbackCooldownUsageRecovery()
   }
@@ -57,6 +53,8 @@ async function start(p: 'claude' | 'codex', current = 'b', reset = NOW) {
     changed,
     bind,
     read,
+    select,
+    cache,
     setBusy: (value: boolean) => {
       busy = value
     }
@@ -64,17 +62,18 @@ async function start(p: 'claude' | 'codex', current = 'b', reset = NOW) {
 }
 
 it.each(['claude', 'codex'] as const)(
-  'reads just the reset login on %s, then holds after a real refusal across restart',
+  'returns offline at a known %s reset, then a first refusal holds across restart',
   async (p) => {
     const { t, read, bind, changed, put } = await start(p, 'b', NOW + 1000)
     const fence = t.record('session-kept').lease.runtimeFence
     bind()
-    await vi.advanceTimersByTimeAsync(1001)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(t.active()).toBe('b')
+    await vi.advanceTimersByTimeAsync(2)
     vi.useRealTimers()
     vi.spyOn(Date, 'now').mockReturnValue(NOW + 1100)
     await eventually(() => expect(t.active()).toBe('a'))
-    expect(t.settings().accountReturnChecks?.[p]?.a?.returned).toBeGreaterThanOrEqual(NOW + 1000)
-    expect(read.mock.calls).toEqual([['a']])
+    expect(read).not.toHaveBeenCalled()
     expect(t.record('session-kept').lease.runtimeFence).toBe(fence)
     await t.stop(HOST_TEST_SESSION, NOW + HOUR, NOW + 1200)
     t.setClock(NOW + 1500)
@@ -88,7 +87,7 @@ it.each(['claude', 'codex'] as const)(
     bind()
     changed()
     expect(t.moves).toEqual(['b', 'a', 'b'])
-    expect(read).toHaveBeenCalledTimes(1)
+    expect(read).not.toHaveBeenCalled()
   }
 )
 
@@ -113,14 +112,78 @@ it('checks every window and attribution, then takes the first usable higher logi
   expect(t.moves).toEqual(['c', 'b'])
 })
 
-it('catches up once after a closed reset, even across further restarts', async () => {
-  const { t, bind, read, changed } = await start('codex')
-  read.mockResolvedValue(undefined)
+it('uses a passed reset once on reopening after the access token expired, never a guessed date', async () => {
+  const { t, bind, read, cache, changed, select } = await start('claude', 'b', NOW + HOUR)
+  const r = makeReading('claude', 'a', { updatedAt: NOW })
+  cache.set('a', {
+    ...r,
+    status: 'error',
+    usageMetadata: { ...r.usageMetadata, failureKind: 'delegated-refresh-required' }
+  })
+  vi.useRealTimers()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW + 8 * HOUR)
   bind()
+  await eventually(() => expect(t.active()).toBe('a'))
+  await t.select('b', () => {})
+  clock.mockReturnValue(NOW + 16 * HOUR)
+  bind()
+  const guessed = { claude: { a: NOW + 14 * HOUR } }
+  t.updateSettings({ accountCooldowns: guessed, accountFallbackCooldowns: guessed })
   changed()
+  expect(select).toHaveBeenCalledTimes(1)
+  expect(read).not.toHaveBeenCalled()
+})
+it('waits for the last spent window, including the Fable week', async () => {
+  const { t, bind, put, select } = await start('claude', 'b', NOW + 1000)
+  put('a', 5, NOW, 'a', 100)
   bind()
-  expect(read.mock.calls).toEqual([['a']])
-  expect(t.active()).toBe('b')
+  await vi.advanceTimersByTimeAsync(HOUR - 1)
+  expect(select).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2)
+  vi.useRealTimers()
+  vi.spyOn(Date, 'now').mockReturnValue(NOW + HOUR + 2)
+  await eventually(() => expect(t.active()).toBe('a'))
+})
+it.each([false, true])(
+  'takes an early manual reset once, including a refused sign-in (%s)',
+  async (refused) => {
+    const { t, bind, select, put, cache, changed } = await start('claude', 'c', NOW + 48 * HOUR)
+    t.updateSettings({ accountCooldowns: { claude: { 'v1:m:a:c.7d': NOW + 48 * HOUR } } })
+    if (refused) {
+      select.mockRejectedValueOnce(new Error('needs sign-in'))
+    }
+    bind()
+    expect(select).not.toHaveBeenCalled()
+    put('a', 0)
+    const r = cache.get('a')!
+    cache.set('a', { ...r, weekly: { ...r.weekly!, resetsAt: NOW + 168 * HOUR } })
+    if (refused) {
+      put('b', 5)
+    }
+    vi.useRealTimers()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW + 1000)
+    changed()
+    await eventually(() => expect(t.active()).toBe(refused ? 'b' : 'a'))
+    if (!refused) {
+      await t.select('b', () => {})
+    }
+    stop?.()
+    await t.restart()
+    bind()
+    changed()
+    clock.mockReturnValue(NOW + 50 * HOUR)
+    changed()
+    expect(select.mock.calls.map(([id]) => id)).toEqual(refused ? ['a', 'b'] : ['a'])
+  }
+)
+it('an undated full Fable window still blocks last night’s reset', async () => {
+  const { bind, put, cache, select } = await start('claude', 'b', NOW + HOUR)
+  put('a', 5, NOW, 'a', 100)
+  const r = cache.get('a')!
+  cache.set('a', { ...r, fableWeekly: { ...r.fableWeekly!, resetsAt: null } })
+  vi.setSystemTime(NOW + 8 * HOUR)
+  bind()
+  expect(select).not.toHaveBeenCalled()
 })
 it('keeps a hand pick of the same account before reset', async () => {
   const { t, bind, read } = await start('claude', 'b', NOW + 1000)

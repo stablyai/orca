@@ -3,7 +3,6 @@ import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/cla
 
 export type Def = PromiseWithResolvers<void>
 export type ActivePass = {
-  only?: string
   promise: Promise<void>
   generation: number
   nativeChatPreview: boolean

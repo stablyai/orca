@@ -50,11 +50,10 @@ export class InactiveClaudeUsage {
     this.generation += 1
   }
 
-  async fetch(nativeChatPreview = false, force = false, only?: string): Promise<void> {
+  async fetch(nativeChatPreview = false, force = false): Promise<void> {
     const { claude, gate, cycles, history, push } = this.deps
     await runInactiveClaudeAccountsCoordinator(
       {
-        only,
         coord: this.deps.coord,
         isEnabled: (preview) =>
           claude.isOAuthEnabled() &&

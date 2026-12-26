@@ -38,8 +38,9 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
+  // An early return consumes the original reset too.
   accountReturnChecks?: Partial<
-    Record<'claude' | 'codex', Record<string, { read?: number; returned?: number }>>
+    Record<'claude' | 'codex', Record<string, { returned: number; reset: number }>>
   >
   accountCooldowns?: AccountCooldowns
   // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.

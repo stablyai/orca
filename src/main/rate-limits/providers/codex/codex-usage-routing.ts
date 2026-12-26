@@ -73,7 +73,7 @@ export async function readUnselectedSystemDefaultCodexUsage(
     canRunLockedAttempt?: () => Promise<boolean>
   ) => Promise<ProviderRateLimits | null>
 ): Promise<ProviderRateLimits> {
-  const rpcFirst = options.backendUsageOnly !== 'idle' && (await codexUsageConfigNeedsRpc(options))
+  const rpcFirst = await codexUsageConfigNeedsRpc(options)
   if (options.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
