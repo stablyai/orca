@@ -124,7 +124,12 @@ export function sameSessionSearchRoots(
 }
 
 function comparableRootFields(roots: SessionSearchScanRoots): string[] {
-  const { wslOpenCodeReaders, folderWorkspacePathsById: _folderPaths, ...pathRoots } = roots
+  const {
+    wslOpenCodeReaders,
+    folderWorkspacePathsById: _folderPaths,
+    taskFolderRootsByWorkspaceId: _taskFolderRoots,
+    ...pathRoots
+  } = roots
   return Object.entries(pathRoots)
     .filter(([, value]) => value !== undefined)
     .map(

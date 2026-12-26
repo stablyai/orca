@@ -54,6 +54,7 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
 - `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
 - `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+- `xterm_fast_path` is on Node terminal daemon rows only: whether xterm's fast path was on when the app started or found that daemon. An `adopted` daemon from another version may be too old to have it. Compare `true` with `false` within one version. A rollout percentage picks the same installs each time, so also compare them with their own earlier rows.
 
 **Response during heavy output**
 
