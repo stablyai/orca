@@ -60,6 +60,11 @@ function isRegularFile(file) {
   return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
 }
 
+function fileStamp(file) {
+  const info = lstatSync(file, { throwIfNoEntry: false })
+  return info ? `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` : null
+}
+
 /** Paths whose working-tree content the index does not vouch for. */
 function listUnindexedFiles(root) {
   return gitFields(root, [
@@ -75,6 +80,8 @@ function listUnindexedFiles(root) {
 
 /** The files ast-grep's own walk reaches, each with a content key, or null where only a scan can tell. */
 function listScannedFiles(root) {
+  // Before the index is read: a checkout finishing in between must not pair the old blob with a clean status.
+  const unindexed = listUnindexedFiles(root)
   const isWalked = (file) => PARSED_FILE.test(file) && !HIDDEN_PATH.test(file)
   const ignored = new Set(
     gitFields(root, [
@@ -103,7 +110,7 @@ function listScannedFiles(root) {
       files.set(file, key)
     }
   }
-  for (const file of listUnindexedFiles(root)) {
+  for (const file of unindexed) {
     if (isWalked(file) && !ignored.has(file)) {
       files.set(file, null)
     }
@@ -154,16 +161,20 @@ export function scanTreeCached(root) {
   })
   const files = listScannedFiles(root)
   const missing = [...files].filter(([, key]) => !key || !cache.get(key)).map(([file]) => file)
+  const cacheable = missing.filter((file) => files.get(file))
+  const stamps = new Map(cacheable.map((file) => [file, fileStamp(path.join(root, file))]))
   const found = new Map(missing.map((file) => [file, []]))
   for (const { file, ruleId, severity } of scanFiles(root, missing)) {
     found.get(file.split('\\').join('/'))?.push([ruleId, severity])
   }
-  const cacheable = missing.filter((file) => files.get(file))
   if (cacheable.length > 0) {
     // An edit or checkout during the scan means a file was not read at the content its key names.
     const scanned = listScannedFiles(root)
     for (const file of cacheable) {
-      if (scanned.get(file) === files.get(file)) {
+      if (
+        scanned.get(file) === files.get(file) &&
+        fileStamp(path.join(root, file)) === stamps.get(file)
+      ) {
         cache.set(files.get(file), found.get(file))
       }
     }
