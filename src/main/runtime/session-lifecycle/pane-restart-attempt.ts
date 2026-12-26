@@ -285,6 +285,10 @@ export class PaneRestartAttempt {
     )
   }
 
+  shouldReopen(restorable: boolean): boolean {
+    return restorable && this.stopped && !this.dispatched && !isHostStoppingOrShuttingDown()
+  }
+
   finishWorker(): void {
     this.worker?.finish(this.stopped, this.replacement, this.session.sameAccount)
   }

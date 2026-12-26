@@ -22,6 +22,7 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationMutation }) =>
       stopWorkerAndHelpers(runtime, params.dispatch, orchestrationMutation)

@@ -19,7 +19,10 @@ export type AutomaticPaneMoveDeps = {
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
   /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
-  restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  restartRefusalBeforeStop: (
+    pty: RuntimePtyWorktreeRecord,
+    discardUnsentText?: boolean
+  ) => string | null
   /** Whether the prompt holds unsent text once its screen has caught up; null, which still moves, when unreadable. */
   readUnsentText?: (ptyId: string) => Promise<boolean | null>
   onHeldForUnsentText?: (
@@ -37,12 +40,14 @@ export type AutomaticPaneMoveResult =
 
 type MoveOptions = {
   selected?: boolean
+  discardUnsentText?: boolean
   worker?: PaneRestartWorker
   target?: string | null
   deadline?: number
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  beforeFollowup?: (ptyId: string) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -145,7 +150,8 @@ export class AutomaticPaneMover {
         }
         return { moved: false, reason }
       }
-      let refusal = this.deps.restartRefusalBeforeStop(pane.pty)
+      const discard = options?.discardUnsentText
+      let refusal = this.deps.restartRefusalBeforeStop(pane.pty, discard)
       if (refusal !== null) {
         return refuse(refusal)
       }
@@ -190,9 +196,10 @@ export class AutomaticPaneMover {
                 throw new Error('startup_followup_expired')
               }
             },
-            ...(terminal.continueBeforePaste && {
-              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
-            })
+            followupBeforePaste: async (ptyId) => {
+              options?.beforeFollowup?.(ptyId)
+              return terminal.continueBeforePaste?.(pane, ptyId)
+            }
           })
         },
         async () => {
@@ -207,14 +214,14 @@ export class AutomaticPaneMover {
           if (!result.ok || !result.value) {
             return false
           }
-          if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
+          if (!discard && (await this.deps.readUnsentText?.(pane.pty.ptyId))) {
             refusal = UNSENT_INPUT
             return false
           }
           return true
         },
         (current) => {
-          refusal = this.deps.restartRefusalBeforeStop(current)
+          refusal = this.deps.restartRefusalBeforeStop(current, discard)
           return refusal === null && canMoveNow()
         }
       )
