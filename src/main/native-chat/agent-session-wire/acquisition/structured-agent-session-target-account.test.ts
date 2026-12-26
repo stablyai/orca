@@ -7,10 +7,7 @@ import { attachStartupAttemptFields } from './structured-agent-session-attach-co
 import { bindTarget } from '../host/structured-agent-session-account-move-transition'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
-import {
-  moveKeptChat,
-  releaseKeptMessages
-} from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
+import { sendKeptMessages } from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -23,7 +20,8 @@ import { QUEUED_RIG_CALLER } from '../host/testing/structured-agent-session-queu
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD,
-  hostTestAttachParams
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
@@ -281,6 +279,7 @@ async function chatOnRemovedAccount(texts: readonly string[]) {
     hostPick: { id: 'b', by: 'person', keep: true }
   }
   accounts.removeAccount('a')
+  await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
   const ids: string[] = []
   for (const text of texts) {
     rig.failNextStart(claudeProfileMissing())
@@ -300,55 +299,109 @@ async function chatOnRemovedAccount(texts: readonly string[]) {
   return { ...fixture, ids }
 }
 
-it("sends a removed account's message once on the new account after a crash and two presses", async () => {
-  const { rig, ids, dispose } = await chatOnRemovedAccount(['first'])
+/** One press, as the window sends it: the shown messages with the fingerprints it showed. */
+async function press(
+  rig: Awaited<ReturnType<typeof setup>>['rig'],
+  ids: readonly string[],
+  shown?: { messageId: string; fingerprint: string }[],
+  spent = false
+) {
+  const queue = rig.journal().queuedMessages
+  const messages =
+    shown ??
+    (await Promise.all(
+      ids.map(async (messageId) => ({
+        messageId,
+        fingerprint: (await queue.get(messageId))!.fingerprint
+      }))
+    ))
+  return sendKeptMessages(rig.host, {
+    sessionId: SESSION,
+    accountId: 'b',
+    messages,
+    caller: QUEUED_RIG_CALLER,
+    operationId: hostTestOperationId(),
+    workerActive: () => false,
+    spentUntil: () => (spent ? null : undefined)
+  })
+}
+
+const pick = (id: string, keep: boolean) => ({
+  host: id,
+  wsl: {},
+  hostPick: { id, by: 'person' as const, ...(keep ? { keep: true as const } : {}) }
+})
+
+it('refuses the message when another account is picked between the press and its start', async () => {
+  const { rig, accounts, ids, dispose } = await chatOnRemovedAccount(['first'])
   try {
-    const [first] = ids
-    await expect(moveKeptChat(rig.host, SESSION, 'b', () => true)).rejects.toThrow()
-    await moveKeptChat(rig.host, SESSION, 'b', () => false)
-    await rig.crashRestartHostFromDisk()
-    await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-    expect(rig.store.requireWritableRecord(SESSION).pendingAccountMove).toMatchObject({
-      accountId: 'b'
+    accounts.settings.claudeManagedAccounts.push({
+      ...accounts.savedAccount('b')!,
+      id: 'c',
+      email: 'c@example.test'
     })
-    await moveKeptChat(rig.host, SESSION, 'b', () => false)
+    const release = rig.holdNextStart()
     const starts = rig.starts.mock.calls.length
-    await Promise.all([rig.sendNow(first!), rig.sendNow(first!)])
-    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
-    expect(rig.starts).toHaveBeenCalledTimes(starts + 1)
-    expect(rig.store.requireWritableRecord(SESSION).launchedAccount).toMatchObject({
-      accountId: 'b'
-    })
-    expect(
-      (await rig.journal().reads.input({ kind: 'linked-to', messageId: first! })).submissions
-    ).toHaveLength(1)
+    const sent = press(rig, ids)
+    await eventually(() => expect(rig.starts).toHaveBeenCalledTimes(starts + 1))
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = pick('c', false)
+    release()
+    await sent
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    )
+    expect(rig.dispatch).not.toHaveBeenCalled()
+    expect(rig.store.requireWritableRecord(SESSION).launchedAccount?.accountId).toBe('a')
   } finally {
     await dispose()
   }
 })
 
-it('lets only messages held for the removed account follow the first one', async () => {
-  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second', 'third'])
+it('sends nothing and leaves the chat alone when its text changed or the account is full', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first'])
   try {
-    const [first, second, third] = ids
+    const starts = rig.starts.mock.calls.length
+    await expect(
+      press(rig, ids, [{ messageId: ids[0]!, fingerprint: 'what-the-person-saw' }])
+    ).rejects.toThrow()
+    await expect(press(rig, ids, undefined, true)).rejects.toThrow('out of usage')
+    expect(rig.starts).toHaveBeenCalledTimes(starts)
+    expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    expect(rig.store.requireWritableRecord(SESSION).pendingAccountMove).toBeUndefined()
+  } finally {
+    await dispose()
+  }
+})
+
+it('lets the shown messages follow in order, once, and stops at one that changed', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second', 'third', 'fourth'])
+  try {
+    const [first, second, third, fourth] = ids
+    expect((await rig.drafts()).map(({ messageId }) => messageId)).toEqual(ids)
     const queue = rig.journal().queuedMessages
-    const { fingerprint } = (await queue.get(third!))!
-    await queue.editLeases.acquire(
-      { callerKey: 'client-1', editId: 'edit' },
-      { messageId: third!, fingerprint }
+    const shown = await Promise.all(
+      ids.map(async (messageId) => ({
+        messageId,
+        fingerprint: (await queue.get(messageId))!.fingerprint
+      }))
     )
-    await moveKeptChat(rig.host, SESSION, 'b', () => false)
-    await rig.sendNow(first!)
+    const sent = Promise.all([press(rig, ids, shown), press(rig, ids, shown)])
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
-    expect(await rig.drafts()).toEqual([
-      { messageId: second, state: 'returned' },
-      { messageId: third, state: 'returned' }
-    ])
-    const released = releaseKeptMessages(rig.host, SESSION, 'b', first!)
+    const body = (await queue.get(third!))!.body
+    await queue.update({
+      messageId: third!,
+      text: 'edited meanwhile',
+      expectedBodyFingerprint: shown[2]!.fingerprint
+    })
+    expect((await queue.get(third!))!.body).not.toEqual(body)
     await rig.settleAccepted(await rig.handoffId(first!), 'first')
-    await released
+    await sent
     await eventually(async () => expect(await rig.handoff(second!)).toBeDefined())
-    expect(await rig.drafts()).toEqual([{ messageId: third, state: 'returned' }])
+    expect(await rig.drafts()).toEqual([
+      { messageId: third, state: 'returned' },
+      { messageId: fourth, state: 'returned' }
+    ])
+    expect(rig.store.requireWritableRecord(SESSION).launchedAccount?.accountId).toBe('b')
   } finally {
     await dispose()
   }

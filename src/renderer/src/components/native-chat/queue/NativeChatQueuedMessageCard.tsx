@@ -95,8 +95,7 @@ export function NativeChatQueuedMessageCard({
   chatWorktreeId,
   agentName,
   statedFailures,
-  plain = false,
-  sendable = true,
+  kept,
   showsSteerShortcut,
   agentWorking,
   steerInterrupts = false,
@@ -117,10 +116,8 @@ export function NativeChatQueuedMessageCard({
   chatWorktreeId: string | null
   agentName?: string
   statedFailures?: readonly AgentSessionFailureFact[]
-  /** The line above the message box says why it was not sent. */
-  plain?: boolean
-  /** Nothing can be sent yet, so the row offers no Send. */
-  sendable?: boolean
+  /** The line above the message box says why this was not sent; `stuck` until it can be. */
+  kept?: 'stuck' | 'ready'
   /** Only the head card answers Cmd/Ctrl+Shift+Enter; only it may show the chord. */
   showsSteerShortcut: boolean
   /** The agent is working: a steerable card's action reads Steer, otherwise Send. */
@@ -148,7 +145,7 @@ export function NativeChatQueuedMessageCard({
   drag?: QueuedMessageDragPresentation
 }): React.JSX.Element {
   const t = useTranslate()
-  const caption = plain
+  const caption = kept
     ? null
     : queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
   const words =
@@ -167,7 +164,7 @@ export function NativeChatQueuedMessageCard({
   const replyQuote = nativeChatReplyQuoteOf(cardText)
   const line = replyQuote ? replyQuote.rest.trim() : cardText
   const returned = card.state === 'returned'
-  const attention = !plain && queuedMessageCardNeedsAttention(card)
+  const attention = !kept && queuedMessageCardNeedsAttention(card)
   const failed = attention && caption !== null
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
@@ -236,7 +233,7 @@ export function NativeChatQueuedMessageCard({
         className={cn(
           'flex gap-1',
           // As tall as with its Send, so the row does not move when that returns.
-          !sendable && 'min-h-6',
+          kept === 'stuck' && 'min-h-6',
           expanded ? 'items-start' : 'items-center'
         )}
       >
@@ -340,7 +337,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
-          {sendable && queuedMessageCardOffersSend(card, agentWorking) ? (
+          {kept !== 'stuck' && queuedMessageCardOffersSend(card, agentWorking) ? (
             <QueuedMessageSendButton
               sendNow={sendNow}
               failure={retries ? caption : null}

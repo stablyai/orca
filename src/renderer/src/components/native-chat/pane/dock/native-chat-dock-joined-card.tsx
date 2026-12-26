@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
@@ -8,27 +8,9 @@ export type NativeChatDockJoinTarget = 'composer' | 'prompt' | 'standalone'
 
 type JoinedCard = { target: NativeChatDockJoinTarget; card: ReactNode }
 
-const NativeChatDockJoinedCardContext = createContext<JoinedCard | null>(null)
+export const NativeChatDockJoinedCardContext = createContext<JoinedCard | null>(null)
 
 export const NativeChatDockJoinedCardProvider = NativeChatDockJoinedCardContext.Provider
-
-/** Draws `card` in the joined place instead of the dock's own; null leaves that one. */
-export function NativeChatDockJoinedCardOverride({
-  card,
-  children
-}: {
-  card: ReactNode
-  children: ReactNode
-}): React.JSX.Element {
-  const joined = useContext(NativeChatDockJoinedCardContext)
-  const value = useMemo(
-    () => (joined && card !== null ? { target: joined.target, card } : joined),
-    [joined, card]
-  )
-  return (
-    <NativeChatDockJoinedCardProvider value={value}>{children}</NativeChatDockJoinedCardProvider>
-  )
-}
 
 /** The card to draw flush on top of this box, or null. The box squares its top corners while it shows. */
 export function useNativeChatDockJoinedCard(target: NativeChatDockJoinTarget): ReactNode {

@@ -15,10 +15,7 @@ import {
   useQueueLimitLabel,
   useUsageLimitHoldsQueue
 } from './use-usage-limit-holds-queue'
-import {
-  isKeptAccountFailure,
-  type AgentSessionFailureFact
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
   headSendableQueuedMessageCard,
@@ -45,8 +42,8 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
-  /** Messages waiting for the chat's own account: `stuck` until it, or another one, can run. */
-  kept?: KeptChat['messages']
+  /** The messages the line above the message box speaks for, and whether they can be sent. */
+  kept?: Pick<KeptChat, 'covered' | 'sendable'>
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -72,8 +69,9 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
-  const stuck = kept === 'stuck'
-  const held = !stuck && Boolean(pause || limit)
+  const covers = (card: QueuedMessageCard): boolean => kept?.covered.has(card.messageId) === true
+  const notSent = kept?.sendable === false && cards.length > 0 && cards.every(covers)
+  const held = !notSent && Boolean(pause || limit)
   const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
@@ -128,16 +126,14 @@ export function NativeChatQueuedMessageList({
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads && !limitHeld && !stuck
+    controller.queueCapable && !controller.mailLeads && !limitHeld
       ? headSendableQueuedMessageCard(cards, controller.isWorking, controller.steerInterrupts)
       : null
-  const keptPlain = (card: QueuedMessageCard): boolean =>
-    stuck || (kept === 'ready' && isKeptAccountFailure(card.returnedRejection))
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
     : (cards
-        .filter((card) => queuedMessageCardNeedsAttention(card) && !keptPlain(card))
+        .filter((card) => queuedMessageCardNeedsAttention(card) && !covers(card))
         .map((card) =>
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
@@ -243,8 +239,8 @@ export function NativeChatQueuedMessageList({
             foldRef={foldRef}
             count={cards.length}
             attentionCaption={attentionCaption}
-            pause={limit || stuck ? null : pause}
-            notSent={stuck}
+            pause={limit || notSent ? null : pause}
+            notSent={notSent}
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
@@ -256,7 +252,7 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && !stuck && !usageLimitHoldsCard(limitHeld, cards[0])
+              sendAll && !notSent && !usageLimitHoldsCard(limitHeld, cards[0])
                 ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
                 : undefined
             }
@@ -301,8 +297,7 @@ export function NativeChatQueuedMessageList({
                       chatWorktreeId={chatWorktreeId}
                       agentName={agentName}
                       statedFailures={statedFailures}
-                      plain={keptPlain(card)}
-                      sendable={!stuck}
+                      kept={covers(card) ? (kept?.sendable ? 'ready' : 'stuck') : undefined}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}

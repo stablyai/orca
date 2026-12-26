@@ -30,7 +30,10 @@ import { structuredQueueHold, usageLimitRefusal } from './structured-agent-sessi
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  refuse,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
   mutateStructuredAgentSession,
@@ -102,7 +105,9 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string },
+  /** Binds this send to an account in the same step that checks it, or refuses. */
+  bindAccount?: (row: QueuedMessageRow) => Promise<AgentSessionWireRefusal | undefined>
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -148,12 +153,18 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
+      const unbound = await bindAccount?.(row)
+      if (unbound) {
+        return { ok: false, refusal: unbound }
+      }
       // A returned card's Retry follows the staged switch, as its dispatch below does.
       const staged = row.state === 'returned' && record?.stagedTargetSelection
       const sent = staged ? { ...row, targetSelection: staged } : row
-      const limited = queuedCardLeavesProvider(context, record, sent)
-        ? null
-        : await usageLimitRefusal(context, ctx, record)
+      // The chat's own limit says nothing about another account.
+      const limited =
+        bindAccount || queuedCardLeavesProvider(context, record, sent)
+          ? null
+          : await usageLimitRefusal(context, ctx, record)
       if (limited) {
         return limited
       }

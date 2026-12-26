@@ -85,14 +85,28 @@ export function keptStartFailure(
     return
   }
   const chat = claudeChatAccount(record)
-  if (!fence && result.accountFenced && error instanceof errors.AgentSessionPreSpawnError) {
+  // Only a start bound to the selected account gets past a removed one; its own sign-out stays as it is.
+  const removed = chat?.reason === 'removed'
+  if (
+    !removed &&
+    !fence &&
+    result.accountFenced &&
+    error instanceof errors.AgentSessionPreSpawnError
+  ) {
     result.retry = true
   }
   const reason = result.failure?.kind ?? result.refusal.details?.reason
   if (!chat || chat.accountId === null || chat.selected) {
     return
   }
-  if (reason === 'claudeAccountFolderMissing' || reason === 'notSignedIn') {
+  if (removed && reason === 'notSignedIn') {
+    return
+  }
+  if (
+    reason === 'claudeAccountFolderMissing' ||
+    reason === 'notSignedIn' ||
+    (removed && result.accountFenced)
+  ) {
     const problem = reason === 'notSignedIn' ? 'signed_out' : (chat.reason ?? 'cannot_check')
     // Older clients offer the selected account for every notSignedIn row.
     result.failure = agentSessionFailureFact('launchPreparationFailed', {

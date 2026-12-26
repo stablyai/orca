@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -8,72 +8,73 @@ import type { KeptChatAccount } from '../../../../../shared/rpc-contract/account
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NativeChatDockJoinedCardFrame,
-  NativeChatDockJoinedCardOverride
+  NativeChatDockJoinedCardContext
 } from '../pane/dock/native-chat-dock-joined-card'
 import { useStructuredAgentSessionHostPlace } from '../pane/ownership/use-structured-agent-session-host-label'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
+import { NativeChatUsageLimitActionsProvider } from '../usage/NativeChatUsageLimitActions'
 import type { KeptChat } from './use-kept-chat-account'
 
 const ACCOUNT = '{account}'
+const HOST = '{host}'
 
-/** One line in which only the account gives way: the words around it stay whole. */
-function AccountText({ text, account }: { text: string; account: string }): React.JSX.Element {
-  const [before, after] = text.split(ACCOUNT)
-  return (
-    <>
-      <span className="shrink-0 whitespace-pre">{before}</span>
-      <bdi className="min-w-[8ch] truncate" title={account}>
-        {account}
+/** One line in which the names give way first, then the words around them. */
+function NamedText({ text, names }: { text: string; names: Record<string, string> }) {
+  return text.split(/(\{account\}|\{host\})/).map((part) =>
+    part in names ? (
+      <bdi key={part} className="min-w-[8ch] shrink-[999] truncate" title={names[part]}>
+        {names[part]}
       </bdi>
-      <span className="shrink-0 whitespace-pre">{after}</span>
-    </>
+    ) : (
+      <span key={part} className="min-w-0 truncate whitespace-pre">
+        {part}
+      </span>
+    )
   )
 }
 
-/** Above the message box while the chat's own account is gone or signed out. */
+/** The chat's dock, with this line above its message box while the chat's own account is gone or
+ *  signed out; it takes the place of the usage-limit card. */
 export function NativeChatKeptAccountDock({
   kept,
-  target,
-  children
-}: {
-  kept: KeptChat
-  target: RuntimeClientTarget
-  children: React.ReactNode
-}): React.JSX.Element {
-  const { account, sending, send } = kept
-  const card = useMemo(
-    () =>
-      account ? (
-        <NativeChatDockJoinedCardFrame>
-          <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
-            <AlertCircle aria-hidden className="size-3.5 shrink-0 text-status-warning-foreground" />
-            {account.state === 'removed' ? (
-              <RemovedAccount account={account} sending={sending} onSend={send} />
-            ) : (
-              <SignedOutAccount account={account} target={target} />
-            )}
-          </div>
-        </NativeChatDockJoinedCardFrame>
-      ) : null,
-    [account, sending, send, target]
+  children,
+  ...dock
+}: Parameters<typeof NativeChatUsageLimitActionsProvider>[0] & { kept: KeptChat }) {
+  const { account } = kept
+  const card = account ? (
+    <NativeChatDockJoinedCardFrame>
+      <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
+        <AlertCircle aria-hidden className="size-3.5 shrink-0 text-status-warning-foreground" />
+        {account.state === 'removed' ? (
+          <Removed {...kept} account={account} />
+        ) : (
+          <SignedOut account={account} target={dock.pane.target} />
+        )}
+      </div>
+    </NativeChatDockJoinedCardFrame>
+  ) : null
+  return (
+    <NativeChatUsageLimitActionsProvider {...dock}>
+      <JoinedCard card={card}>{children}</JoinedCard>
+    </NativeChatUsageLimitActionsProvider>
   )
-  return <NativeChatDockJoinedCardOverride card={card}>{children}</NativeChatDockJoinedCardOverride>
 }
 
-function RemovedAccount({
-  account,
-  sending,
-  onSend
-}: {
-  account: KeptChatAccount
-  sending: boolean
-  onSend: () => void
-}): React.JSX.Element {
+function JoinedCard({ card, children }: { card: React.ReactNode; children: React.ReactNode }) {
+  const joined = useContext(NativeChatDockJoinedCardContext)
+  const value = useMemo(
+    () => (joined && card ? { target: joined.target, card } : joined),
+    [joined, card]
+  )
+  return <NativeChatDockJoinedCardContext value={value}>{children}</NativeChatDockJoinedCardContext>
+}
+
+function Removed({ account, sending, send }: KeptChat & { account: KeptChatAccount }) {
   const t = useTranslate()
   const name = account.label ?? t('accounts.claude.systemDefault', 'System default')
   return (
     <>
-      <p className="flex-[1_0_auto] select-text py-px leading-5 whitespace-nowrap text-foreground">
+      <p className="min-w-0 grow shrink-[0.01] truncate select-text py-px leading-5 whitespace-nowrap text-foreground">
         {t('components.native-chat.keptAccount.removed', 'Account removed')}
       </p>
       <Button
@@ -82,15 +83,15 @@ function RemovedAccount({
         variant="outline-strong"
         className="min-w-0 shrink"
         disabled={sending}
-        onClick={onSend}
+        onClick={send}
       >
         {sending ? <LoadingSpinner className="size-3" /> : null}
         <span className="flex min-w-0">
-          <AccountText
+          <NamedText
             text={t('components.native-chat.keptAccount.sendWith', 'Send with {{account}}', {
               account: ACCOUNT
             })}
-            account={name}
+            names={{ [ACCOUNT]: name }}
           />
         </span>
       </Button>
@@ -98,13 +99,7 @@ function RemovedAccount({
   )
 }
 
-function SignedOutAccount({
-  account,
-  target
-}: {
-  account: KeptChatAccount
-  target: RuntimeClientTarget
-}): React.JSX.Element {
+function SignedOut({ account, target }: { account: KeptChatAccount; target: RuntimeClientTarget }) {
   const t = useTranslate()
   const local = target.kind === 'local'
   const host = useStructuredAgentSessionHostPlace(target)
@@ -115,12 +110,12 @@ function SignedOutAccount({
       })
     : t('components.native-chat.keptAccount.signInOnHost', 'Sign in to {{account}} on {{host}}.', {
         account: ACCOUNT,
-        host
+        host: HOST
       })
   return (
     <>
       <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">
-        <AccountText text={text} account={account.label ?? ''} />
+        <NamedText text={text} names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }} />
       </p>
       {signIn ? (
         <Tooltip>

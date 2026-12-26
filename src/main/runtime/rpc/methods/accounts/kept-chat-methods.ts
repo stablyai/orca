@@ -1,91 +1,141 @@
+import { randomUUID } from 'node:crypto'
 import {
   KeptChatParams,
   UseAccountParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
 import { getManagedAccountDisplayName } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { readAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import {
-  claudeChatAccount,
-  type ClaudeChatAccount
-} from '../../../../claude/structured/launch/claude-chat-account'
+  readAgentSessionFailureFact,
+  waitsForChatAccount
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  refuseUnclassified,
+  type AgentSessionWireRefusal
+} from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { claudeChatAccount } from '../../../../claude/structured/launch/claude-chat-account'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
-import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-sql-store'
-import { moving } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { QueuedMessageRow } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import {
-  commitAccountMove,
-  pendingAccountMove,
-  provenAccountId
-} from '../../../agent-session/records/agent-session-account-move'
-import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
-import { defineMethod, notShared } from '../../core'
+  bindTarget,
+  moving
+} from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { StructuredAgentSessionCaller } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import {
+  requireInstalledStructuredHost,
+  structuredSendCallerFor
+} from '../structured-sessions/creation/structured-agent-session-gate'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import { defineMethod, notShared, type RpcContext } from '../../core'
 
-/** A start can report a sign-out the account has no saved mark for yet; a later sign-in ends it. */
-async function failedSignedOut(
-  journal: SqlAgentSessionJournal,
-  chat: ClaudeChatAccount,
-  moved: boolean
-): Promise<boolean> {
-  const signedInAt = chat.router.savedAccount(chat.accountId ?? '')?.lastAuthenticatedAt ?? 0
-  for (const { card } of await journal.queuedMessages.returned()) {
-    const failure = readAgentSessionFailureFact(card.returnedRejection)
-    // Before the move's first start, a kept failure is still about the account the chat left.
-    const own =
-      failure?.kind === 'notSignedIn' ||
-      (failure?.keptAccount === 'signed_out' && !(moved && chat.selected))
-    const sent = own && (await journal.reads.submission(card.consumedAs ?? card.messageId))
-    if (sent && sent.submittedAt > signedInAt) {
-      return true
-    }
-  }
-  return false
-}
-
-/** Moves only this chat; its waiting message is then sent by the ordinary Send. */
-export function moveKeptChat(
-  host: StructuredAgentSessionHost,
-  sessionId: string,
-  accountId: string | null,
+export type KeptSend = {
+  sessionId: string
+  /** The account the button named; null is the system default. */
+  accountId: string | null
+  messages: readonly { messageId: string; fingerprint: string }[]
+  caller: StructuredAgentSessionCaller
+  operationId: string
   workerActive: (sessionId: string) => boolean
-): Promise<void> {
-  return host.serialize(sessionId, async () => {
-    const { store, hasOpenDispatch } = host.deps
-    const record = store.requireWritableRecord(sessionId)
-    const chat = claudeChatAccount(record)
-    if (chat?.accountId === accountId && chat.reason !== 'removed') {
-      return
-    }
-    const session = host.moveSession(sessionId)
-    await commitAccountMove(store, record, { accountId }, () => {
-      if (workerActive(sessionId) || hasOpenDispatch?.(record)) {
-        throw agentSessionRefusalError('agent_session_operation_invalid', {
-          reason: 'workerTaskOpen'
-        })
-      }
-      if (
-        chat?.reason !== 'removed' ||
-        !chat.current() ||
-        chat.router.hostSelection().hostPick?.id !== accountId ||
-        (accountId !== null && !chat.router.savedAccount(accountId)) ||
-        session?.child ||
-        moving.has(session?.journal ?? record)
-      ) {
-        throw new Error('This chat or the selected account changed. Try again.')
-      }
-    })
-  })
+  /** Undefined while the account has usage left. */
+  spentUntil?: (accountId: string | null, model: string | undefined) => number | null | undefined
 }
 
-/** Once the first message runs on the new account, the others held for the old one wait their turn. */
-export async function releaseKeptMessages(
+function requirePerson(ctx: RpcContext): void {
+  if (!isPersonRpcCaller(ctx)) {
+    throw new Error('Only a person can choose the account of a chat.')
+  }
+}
+
+const refused = (why: string) => refuseUnclassified('agent_session_operation_invalid', why)
+const CHANGED = 'This chat or the selected account changed. Try again.'
+
+/** Ready to run on the selected account, or why not. Read in the chat's lane, right before the send. */
+async function bindSelectedAccount(
   host: StructuredAgentSessionHost,
-  sessionId: string,
-  accountId: string | null,
-  sent: string
+  input: KeptSend,
+  row: QueuedMessageRow
+): Promise<AgentSessionWireRefusal | undefined> {
+  const { sessionId, accountId } = input
+  const record = host.deps.store.getRecord(sessionId)
+  const session = host.moveSession(sessionId)
+  const chat = record && claudeChatAccount(record)
+  if (!record || !session || chat?.reason !== 'removed') {
+    return refused(CHANGED)
+  }
+  const { router } = chat
+  const account = accountId === null ? null : router.savedAccount(accountId)
+  const current = () =>
+    chat.current() &&
+    router.hostSelection().hostPick?.id === accountId &&
+    (accountId === null || !!router.savedAccount(accountId))
+  const prior = session.restartSelection
+  if (
+    !current() ||
+    row.state !== 'returned' ||
+    !waitsForChatAccount(row.returnedRejection) ||
+    (record.stagedTargetSelection ?? row.targetSelection ?? { agent: 'claude' }).agent !==
+      'claude' ||
+    session.child ||
+    host.reads.agentStarting(sessionId) ||
+    moving.has(session.journal) ||
+    (prior &&
+      (await session.journal.reads.submission(prior.messageId))?.dispatchState === 'pending')
+  ) {
+    return refused(CHANGED)
+  }
+  if (input.workerActive(sessionId) || host.deps.hasOpenDispatch?.(record)) {
+    return refused(AGENT_SESSION_WRITE_NOTICE_COPY.workerTaskOpen)
+  }
+  const name = account?.email ?? 'System default'
+  if (account?.signedOutAt !== undefined) {
+    return refused(`${name} is signed out.`)
+  }
+  if (input.spentUntil?.(accountId, record.options?.model) !== undefined) {
+    return refused(`${name} is out of usage.`)
+  }
+  // The start itself moves the chat: a refused or failed one leaves it, and the message, as they were.
+  session.restartSelection = {
+    messageId: input.operationId,
+    ...bindTarget(session, { accountId, current })
+  }
+  return undefined
+}
+
+/** Sends the first shown message on the selected account; once it runs, the others follow in order. */
+export async function sendKeptMessages(
+  host: StructuredAgentSessionHost,
+  input: KeptSend
 ): Promise<void> {
-  const settled = await host.waitForSendSettlement(sessionId, sent, {
+  const { sessionId, accountId } = input
+  const [first, ...followers] = input.messages
+  const fields = { messageId: first!.messageId, expectedBodyFingerprint: first!.fingerprint }
+  const sent = await host.queued.queuedMessageSend(
+    input.caller,
+    {
+      envelope: {
+        sessionId,
+        clientOperationId: input.operationId,
+        expectedRuntimeFence: host.deps.store.getConversation(sessionId)?.currentFence ?? null,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: 'agentSession.queuedMessageSend',
+          sessionId,
+          fields
+        })
+      },
+      ...fields
+    },
+    (row) => bindSelectedAccount(host, input, row)
+  )
+  if (!sent.ok) {
+    throw new Error(sent.refusal.message)
+  }
+  const settled = await host.waitForSendSettlement(sessionId, sent.value.clientMessageId, {
     until: 'dispatched',
     budgetMs: STRUCTURED_AGENT_SESSION_START_WAIT_MS,
     signal: host.moveSignal()
@@ -97,12 +147,22 @@ export async function releaseKeptMessages(
   await host.serialize(sessionId, async () => {
     const queue = host.moveSession(sessionId)?.journal.queuedMessages
     const record = host.deps.store.getRecord(sessionId)
-    if (!queue || !record || provenAccountId(record) !== accountId) {
+    const chat = record && claudeChatAccount(record)
+    if (
+      !queue ||
+      !record ||
+      !(chat?.selected && chat.accountId === accountId) ||
+      input.workerActive(sessionId) ||
+      host.deps.hasOpenDispatch?.(record)
+    ) {
       return
     }
-    for (const { card, editHeld } of await queue.returned()) {
-      if (!editHeld) {
-        await queue.steerWhenReady(card.messageId, true)
+    for (const { messageId, fingerprint } of followers) {
+      if (
+        (await queue.editHeld(messageId)) ||
+        !(await queue.releaseReturned(messageId, fingerprint))
+      ) {
+        return
       }
     }
   })
@@ -113,7 +173,8 @@ export const KEPT_CHAT_METHODS = [
     name: 'accounts.keptChat',
     ...notShared('accounts-admin'),
     params: KeptChatParams,
-    handler: async ({ sessionId }, ctx): Promise<KeptChatAccount | null> => {
+    handler: async ({ sessionId, messageId }, ctx): Promise<KeptChatAccount | null> => {
+      requirePerson(ctx)
       const host = await requireInstalledStructuredHost(ctx, sessionId, true)
       const record = host.deps.store.getRecord(sessionId)
       const chat = record && claudeChatAccount(record)
@@ -121,37 +182,55 @@ export const KEPT_CHAT_METHODS = [
       if (!chat || chat.accountId === null || !journal) {
         return null
       }
-      const label = (id: string) =>
-        getManagedAccountDisplayName(
-          ctx.runtime.requireStore().getSettings().managedAccountDisplayNames,
-          'claude',
-          id
-        ) ?? chat.router.savedAccount(id)?.email
-      if (chat.reason === 'removed') {
-        const id = chat.router.hostSelection().hostPick?.id ?? null
-        return { state: 'removed', accountId: id, label: id === null ? undefined : label(id) }
+      const removed = chat.reason === 'removed'
+      // For a removed account, what matters is the selected one, which its message would run on.
+      const accountId = removed
+        ? (chat.router.hostSelection().hostPick?.id ?? null)
+        : chat.accountId
+      const account = accountId === null ? undefined : chat.router.savedAccount(accountId)
+      // A start can report a sign-out the account has no saved mark for yet; a later sign-in ends it.
+      const card = await journal.queuedMessages.get(messageId)
+      const failure =
+        card?.state === 'returned' && readAgentSessionFailureFact(card.returnedRejection)
+      const sent =
+        failure &&
+        (failure.kind === 'notSignedIn' || (!removed && failure.keptAccount === 'signed_out')) &&
+        (await journal.reads.submission(card.consumedAs ?? messageId))
+      const signedOut =
+        account?.signedOutAt !== undefined ||
+        // One from before the chat's last start is about the account it ran on then.
+        (account &&
+          sent &&
+          sent.submittedAt > account.lastAuthenticatedAt &&
+          sent.fence >= (record.launchedAccount?.fence ?? 0))
+      if (!signedOut && !removed) {
+        return null
       }
-      const { accountId } = chat
-      return chat.reason === 'signed_out' ||
-        (await failedSignedOut(journal, chat, !!pendingAccountMove(record)))
-        ? { state: 'signed_out', accountId, label: label(accountId) }
-        : null
+      const names = ctx.runtime.requireStore().getSettings().managedAccountDisplayNames
+      const name = accountId && getManagedAccountDisplayName(names, 'claude', accountId)
+      return {
+        state: signedOut ? 'signed_out' : 'removed',
+        accountId,
+        label: name || account?.email
+      }
     }
   }),
   defineMethod({
     name: 'accounts.useAccount',
     ...notShared('accounts-admin'),
     params: UseAccountParams,
-    handler: async ({ sessionId, accountId, sent }, ctx) => {
-      const host = await requireInstalledStructuredHost(ctx, sessionId)
-      await (sent
-        ? releaseKeptMessages(host, sessionId, accountId, sent)
-        : moveKeptChat(
-            host,
-            sessionId,
-            accountId,
-            host.deps.hasActiveWorkerDispatch ?? (() => !!ctx.runtime.parts.orchestration.openedDb)
-          ))
+    handler: async (params, ctx) => {
+      requirePerson(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const spent = ctx.runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.targetHold
+      await sendKeptMessages(host, {
+        ...params,
+        caller: structuredSendCallerFor(ctx),
+        operationId: createStructuredAgentSessionOperationId(randomUUID),
+        workerActive:
+          host.deps.hasActiveWorkerDispatch ?? (() => !!ctx.runtime.parts.orchestration.openedDb),
+        spentUntil: spent && ((id, model) => spent(id, model, Date.now()))
+      })
       return {}
     }
   })

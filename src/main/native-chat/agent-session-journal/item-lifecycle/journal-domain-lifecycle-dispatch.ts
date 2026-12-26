@@ -10,8 +10,7 @@ import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-d
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
-import { isKeptAccountFailure } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { readJournalDomainReturnedCards } from '../queued-messages/journal-domain-queue-reads'
+import { waitsForChatAccount } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 
 /** A failed start returns the person's text and room posts; dispatch owns its rejection. */
@@ -75,7 +74,7 @@ export function applyJournalDomainLifecycleDispatches(
         const card = {
           messageId: dispatch.clientMessageId,
           body,
-          position: afterKeptMessages(db, target, dispatch.rejection, savedAt) ?? position++,
+          position: afterKeptMessages(db, target, dispatch.rejection) ?? position++,
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: 'returned' as const,
           holdReason: null,
@@ -147,13 +146,16 @@ export function applyJournalDomainLifecycleDispatches(
 function afterKeptMessages(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  rejection: unknown,
-  now: number
+  rejection: unknown
 ): number | undefined {
-  const last = isKeptAccountFailure(rejection)
-    ? readJournalDomainReturnedCards(db, target, now).findLast(({ card }) =>
-        isKeptAccountFailure(card.returnedRejection)
-      )
-    : undefined
-  return last && last.card.position + 2 ** -10
+  // The newest is the last one ahead of the queue, so the order index finds it first.
+  const last =
+    waitsForChatAccount(rejection) === 'kept' &&
+    db
+      .prepare(`SELECT position FROM journal_queue_cards INDEXED BY journal_queue_order
+        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='returned' AND position<1
+          AND json_extract(payload_json,'$.returnedRejection.keptAccount') IN ('removed','signed_out')
+        ORDER BY position DESC,message_id DESC LIMIT 1`)
+      .get(target.sessionId, target.epoch)
+  return last ? Number(last.position) + 2 ** -10 : undefined
 }
