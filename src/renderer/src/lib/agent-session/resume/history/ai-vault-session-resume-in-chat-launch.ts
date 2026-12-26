@@ -11,6 +11,7 @@ import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/
 import { isLegacySharedCodexHome } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { prepareAiVaultSessionForResume } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   beginStructuredAgentSessionProvisionalLaunch,
   structuredLaunchOwner
@@ -30,7 +31,6 @@ import {
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
-import { activateAiVaultResumeWorkspace } from './ai-vault-resume-workspace-activation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -47,6 +47,16 @@ export type AiVaultChatReplacement = {
   current?: () => boolean
   /** Called once; null means no launch began. Return true to suppress the already-handled failure toast. */
   onSettled: (settlement: StructuredAgentLaunchSettlement | null) => boolean
+}
+
+export function activateAiVaultResumeWorkspace(
+  workspaceId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return (
+    activateAndRevealWorkspace(workspaceId, executionHostId ? { executionHostId } : undefined) !==
+    false
+  )
 }
 
 /** Adopt through the eligibility verdict; silent terminal fallback would hide actionable refusals. */

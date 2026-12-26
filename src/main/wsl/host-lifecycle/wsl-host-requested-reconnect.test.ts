@@ -255,15 +255,15 @@ it('drops an attempt that hangs once the user connects, and never connects for i
   expect(connect).toHaveBeenCalledTimes(2)
 })
 
-it("wakes a host Orca stopped idle for the user's own workspace switch, never a restored one", async () => {
+it('wakes a host Orca stopped idle for a workspace switch, never for one Orca opened itself', async () => {
   const { connect, created, distro, environmentId } = await crashedHost()
   noteWslHostIdleStop(environmentId)
   withWslHostIdleStop(distro, null, { state: 'idle', terminals: 'unverifiable' })
-  await created.focusHost(environmentId)
+  await created.focusHost(environmentId, true)
   await vi.advanceTimersByTimeAsync(1_000)
   expect(connect).not.toHaveBeenCalled()
 
-  await created.focusHost(environmentId, true)
+  await created.focusHost(environmentId)
   await vi.advanceTimersByTimeAsync(1_000)
   expect(connect).toHaveBeenCalledOnce()
 })

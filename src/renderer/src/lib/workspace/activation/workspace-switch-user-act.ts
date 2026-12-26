@@ -1,5 +1,3 @@
-import { isInUserInputTask } from './user-input-task'
-
 /**
  * The user's own switches to a workspace (opening it, picking one of its tabs) in this window. Only
  * these may wake or start a stopped WSL distro; launch restore, a reload, remounts and Orca's own
@@ -15,15 +13,12 @@ type WorkspaceSwitchRecord = {
 
 const switchesByWorkspace = new Map<string, WorkspaceSwitchRecord>()
 
-/** 'automatic': Orca picked the workspace itself, even if a click led to it (a deletion's successor). */
-export type WorkspaceNavigationIntent = 'user-open' | 'automatic'
-
-/** Notes an activation its caller marked as the user's own open, or one made right in the user's click. */
+/** Notes an activation only when its caller marked it the user's own open ('user-open'). */
 export function noteUserWorkspaceOpen(
   workspaceKey: string,
-  navigationIntent: WorkspaceNavigationIntent | undefined
+  navigationIntent: 'user-open' | undefined
 ): void {
-  if (navigationIntent === 'user-open' || (!navigationIntent && isInUserInputTask())) {
+  if (navigationIntent === 'user-open') {
     noteUserWorkspaceSwitch(workspaceKey)
   }
 }

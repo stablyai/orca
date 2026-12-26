@@ -12,7 +12,6 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { getWorkspaceAttachmentOriginKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-origins'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 const EMPTY_TABS: Tab[] = []
 
@@ -37,7 +36,6 @@ function focusOrigin(workspace: Worktree, tab: Tab, paneKey: string | undefined)
   if (!state.setActiveWorktree(workspace.id, workspace.hostId)) {
     return
   }
-  noteUserWorkspaceSwitch(workspace.id)
   state.activateTab(tab.id, { worktreeId: workspace.id })
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (

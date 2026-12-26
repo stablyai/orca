@@ -21,7 +21,6 @@ import {
 } from '../snapshot/build-dashboard-snapshot'
 import { createDashboardSnapshotReuse } from '../snapshot/dashboard-snapshot-reuse'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 // Throttle cross-worktree snapshot rebuilds to 4Hz during agent-status bursts.
 const PUBLISH_THROTTLE_MS = 250
@@ -114,10 +113,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       return
     }
     return window.api.dashboard.onRevealAgent((args) => {
-      if (revealDashboardAgent(args)) {
-        // The user's click was in the pop-out window.
-        noteUserWorkspaceSwitch(args.worktreeId)
-      }
+      revealDashboardAgent(args)
     })
   }, [enabled])
 

@@ -3,6 +3,10 @@ import type { StructuredSessionOpenAdapterDeps } from './open-existing-structure
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
+import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
+import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
+import { selectWorkspaceShown } from '../../workspace/creation/worktree-creation-surface'
+import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -30,8 +34,7 @@ import {
   openLocatedBotGroupMemberRoom,
   type LocatedBotGroupMember
 } from './open-bot-group-member-room'
-import { openingPairedHostId } from './structured-session-open-host'
-import { revealOpenedChatWorkspace } from './opened-chat-workspace-reveal'
+import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -71,8 +74,6 @@ export async function activateAiVaultStructuredSession(
     retry: () => Promise<unknown>
     current?: () => boolean
     onSuperseded?: () => void
-    /** Orca follows a chat no click asked for: opening it may not start a stopped WSL distro. */
-    automatic?: boolean
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -102,8 +103,7 @@ export async function activateAiVaultStructuredSession(
       options?.deps?.current?.() !== false &&
       focusOpenSessionInTwinRow(
         session.structuredSession.workspaceId,
-        session.structuredSession.sessionId,
-        options?.automatic
+        session.structuredSession.sessionId
       )
     ) {
       return true
@@ -122,13 +122,7 @@ export async function activateAiVaultStructuredSession(
     }
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      {
-        target: owner,
-        deps: options?.deps,
-        feedback: options?.feedback,
-        retry,
-        automatic: options?.automatic
-      },
+      { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
       current
     )
     if (result.kind === 'superseded') {
@@ -149,7 +143,6 @@ type DesktopStructuredSessionOpenOptions = {
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
   retry?: 'open' | (() => Promise<unknown>)
-  automatic?: boolean
 }
 
 export async function openDesktopStructuredSession(
@@ -199,8 +192,7 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (!redirect) {
         presentDesktopStructuredSession(answer, source, base, pairedHostId, {
           owner,
-          retry: retryOpen,
-          automatic: options.automatic
+          retry: retryOpen
         })
       }
     }
@@ -239,10 +231,30 @@ function presentDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   deps: StructuredSessionOpenFeedback,
   pairedHostId: ExecutionHostId | null,
-  opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown>; automatic?: boolean }
+  opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
-    revealOpenedChatWorkspace(result.target.worktreeId, pairedHostId, opening.automatic)
+    const workspace = result.target.worktreeId
+    const state = useAppStore.getState()
+    // A same-id twin on another host can be selected while the chat lives on this one.
+    const otherHostSelected = selectsOtherHost(
+      state.activeWorkspaceExecutionHostId,
+      pairedHostId,
+      workspace
+    )
+    const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
+    if (
+      (!selectWorkspaceShown(state, workspace) || otherHostSelected) &&
+      // A moved WSL workspace is this machine's; it never stands in for a paired host's copy.
+      (onPairedHost || !activateWslMovedWorkspace(workspace))
+    ) {
+      // A local open names its host only to move off a paired twin, as every other local open does.
+      if (pairedHostId && (onPairedHost || otherHostSelected)) {
+        activateAndRevealWorktree(workspace, { executionHostId: pairedHostId })
+      } else {
+        activateAndRevealWorktree(workspace)
+      }
+    }
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
     if (result.failure.reason === 'workspace-missing') {

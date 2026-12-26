@@ -1,4 +1,3 @@
-import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { toast } from 'sonner'
@@ -118,7 +117,6 @@ export function createAutomationRunWorkspaceAction({
       return
     }
     const reveal = (workspaceId = run.workspaceId!) => {
-      noteUserWorkspaceSwitch(workspaceId)
       const options = {
         executionHostId: runWorktree.hostId,
         runtimeEnvironmentId: ownerEnvironmentId,

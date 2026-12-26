@@ -300,15 +300,14 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     }
     wsl.setVisibleWork(visibleWork.report(windowId, ids))
   })
-  // A workspace on this host became active: connects a running distro. Only the user's own pick wakes
-  // a host Orca stopped idle; a caller that doesn't say is not one.
+  // A workspace on this host became active: connects a running distro, never boots it.
   handle(
     'wslHosts:focusHost',
-    async (_event, request: { environmentId: string | null; byUser?: boolean }) => {
+    async (_event, request: { environmentId: string | null; automatic?: boolean }) => {
       // null: the user is on a workspace that isn't on a WSL host.
       await wsl.focusHost(
         typeof request?.environmentId === 'string' ? request.environmentId : null,
-        request?.byUser === true
+        request?.automatic === true
       )
     }
   )

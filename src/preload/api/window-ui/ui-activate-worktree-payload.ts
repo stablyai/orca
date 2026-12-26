@@ -20,6 +20,4 @@ export type UiActivateWorktreePayload = {
   providesInitialSurface?: boolean
   /** It just moved here: scroll to it, but open no folded heading. */
   keepFolds?: boolean
-  /** The user asked for this workspace: only then may opening it start a stopped WSL distro. */
-  openedByUser?: true
 }

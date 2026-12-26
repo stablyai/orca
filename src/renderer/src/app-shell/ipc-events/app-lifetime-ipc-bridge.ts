@@ -8,7 +8,6 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
-import { installUserInputTaskTracking } from '@/lib/workspace/activation/user-input-task'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
 import { installWindowOwnershipSelectionSync } from '@/app-shell/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/app-shell/window-ownership/window-ownership-moved-toast'
@@ -214,7 +213,6 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerBotDeepLinkIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
-  unsubs.push(installUserInputTaskTracking())
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
   installBotOpenRoutingListener(unsubs)

@@ -195,7 +195,7 @@ async function openResolvedPort(
   const executionHostId = getRuntimeTargetHostId(args.runtimeTarget)
   // The browser itself supplies the initial surface, so activation must not spawn a shell.
   const activation = { executionHostId, providesInitialSurface: true, fromOwnerRouting }
-  if (!activateAndRevealWorkspace(worktreeId, { ...activation, navigationIntent: 'user-open' })) {
+  if (!activateAndRevealWorkspace(worktreeId, activation)) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   if (args.runtimeTarget.kind === 'environment') {

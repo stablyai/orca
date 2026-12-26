@@ -96,7 +96,6 @@ export async function openNotificationClickRoute(
   // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
   await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
     focus: true,
-    openedByUser: true,
     ...(repoId !== null ? { repoId } : {}),
     ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
     afterSelect: (win) => {

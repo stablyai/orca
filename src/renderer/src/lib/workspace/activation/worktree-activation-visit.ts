@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import type { ActiveWorktreeStateTransition } from '@/store/slices/worktrees/session/worktree-selection-contract'
 import { stampWorktreeVisit } from '@/store/slices/worktrees/session/worktree-visit-recency'
 import { appendWorkspaceVisit } from '@/store/slices/ui/workspace-navigation-history'
-import { noteUserWorkspaceOpen, type WorkspaceNavigationIntent } from './workspace-switch-user-act'
+import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 
 type PreviousActive = { worktreeId: string | null; hostId: ExecutionHostId | null }
 type VisitState = Pick<
@@ -50,7 +50,7 @@ export function markVisited(
   previous: PreviousActive,
   nextHostId?: ExecutionHostId | null,
   /** 'user-open': the user's own open, which may start a stopped WSL distro. */
-  navigationIntent?: WorkspaceNavigationIntent
+  navigationIntent?: 'user-open'
 ): void {
   noteUserWorkspaceOpen(workspaceId, navigationIntent)
   for (const stamp of visitStampsFor(workspaceId, previous, nextHostId)) {

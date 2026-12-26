@@ -41,7 +41,6 @@ export type SelectWorkspaceOptions = {
   startup?: WorktreeStartupLaunch
   defaultTabs?: CreateWorktreeResult['defaultTabs']
   providesInitialSurface?: boolean
-  openedByUser?: true
   /** Replace the default `ui:activateWorktree` send when the caller carries a richer target (e.g. dashboard reveal). */
   deliver?: (window: BrowserWindow) => void
   /** Optional follow-up sent to the same resolved owner window right after `ui:activateWorktree`. */
@@ -209,8 +208,7 @@ export async function selectWorkspace(
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),
-        ...(options.providesInitialSurface ? { providesInitialSurface: true } : {}),
-        ...(options.openedByUser ? { openedByUser: true } : {})
+        ...(options.providesInitialSurface ? { providesInitialSurface: true } : {})
       })
     } else if (!options.afterSelect) {
       return false

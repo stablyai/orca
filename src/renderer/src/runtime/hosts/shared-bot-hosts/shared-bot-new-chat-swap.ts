@@ -25,10 +25,8 @@ export async function swapSharedBotNewChat(
   )
   const { activateAiVaultStructuredSession } =
     await import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-  const session = { structuredSession: { workspaceId, sessionId } }
-  const opened = await activateAiVaultStructuredSession(session, {
-    retry: () => activateAiVaultStructuredSession(session),
-    automatic: true
+  const opened = await activateAiVaultStructuredSession({
+    structuredSession: { workspaceId, sessionId }
   })
   if (opened) {
     useAppStore.getState().closeUnifiedTab(tab.id)

@@ -1,3 +1,4 @@
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -89,7 +90,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
 
-  const reconcile = (): void => {
+  const reconcileSelection = (): void => {
     if (syncing) {
       return
     }
@@ -164,7 +165,6 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         if (homeKnown) {
           activateAndRevealWorkspace(claim.homeWorkspaceKey, {
             executionHostId: claim.hostId,
-            navigationIntent: 'automatic',
             revealInSidebar: false,
             // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
             providesInitialSurface: true
@@ -198,7 +198,6 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           ) {
             activateAndRevealWorkspace(rootClaim.workspaceKey, {
               executionHostId: rootClaim.hostId,
-              navigationIntent: 'automatic',
               revealInSidebar: false,
               fromOwnerRouting: true
             })
@@ -211,7 +210,6 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       if (successor) {
         activateAndRevealWorkspace(successor.id, {
           ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
-          navigationIntent: 'automatic',
           revealInSidebar: false
         })
       } else if (activeId !== null) {
@@ -221,6 +219,8 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       syncing = false
     }
   }
+
+  const reconcile = (): void => runAsAutomaticWorkspaceOpen(reconcileSelection)
 
   const unsubSnapshot = subscribeWindowOwnershipSnapshot(reconcile)
   const unsubStore = useAppStore.subscribe((next, prev) => {

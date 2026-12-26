@@ -237,8 +237,6 @@ export function installDesktopWindowOwnershipIpc(deps: {
       // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
-        // Every caller answers a click in another window.
-        openedByUser: true,
         ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {})

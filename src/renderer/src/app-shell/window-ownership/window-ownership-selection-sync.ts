@@ -1,3 +1,4 @@
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -95,7 +96,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
   let syncing = false
-  const reconcileSelection = (): void => {
+  const alignSelection = (): void => {
     if (syncing) {
       return
     }
@@ -119,7 +120,6 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         ) {
           activateAndRevealWorkspace(claim.workspaceKey, {
             executionHostId: claim.hostId,
-            navigationIntent: 'automatic',
             revealInSidebar: false,
             fromOwnerRouting: true,
             providesInitialSurface: true
@@ -141,7 +141,6 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         if (successor) {
           activateAndRevealWorkspace(successor.id, {
             ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
-            navigationIntent: 'automatic',
             revealInSidebar: false
           })
         } else {
@@ -152,6 +151,8 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       syncing = false
     }
   }
+
+  const reconcileSelection = (): void => runAsAutomaticWorkspaceOpen(alignSelection)
 
   const unsubscribeSnapshot = subscribeWindowOwnershipSnapshot(reconcileSelection)
   const unsubscribeStore = useAppStore.subscribe((next, prev) => {

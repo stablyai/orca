@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { launchAiVaultSessionInNewTab } from './launch-ai-vault-session'
-import { activateAiVaultResumeWorkspace } from './ai-vault-resume-workspace-activation'
+import { activateAiVaultResumeWorkspace } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { notifyAiVaultSessionQueued } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 

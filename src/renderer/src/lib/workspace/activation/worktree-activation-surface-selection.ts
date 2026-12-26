@@ -6,7 +6,6 @@ import type {
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { WorkspaceNavigationIntent } from './workspace-switch-user-act'
 import type { IssueCommandLaunch } from '@/lib/workspace/activation/initial-surface/worktree-setup-issue-command-queue'
 
 export type WorktreeActivationSurfaceSelection = {
@@ -14,8 +13,8 @@ export type WorktreeActivationSurfaceSelection = {
   agent?: TuiAgent | null
   /** A navigation caller is about to open its own editor, diff, or other non-terminal surface. */
   providesInitialSurface?: boolean
-  /** 'user-open' only where the user deliberately opened this existing workspace; otherwise the shell seed stays. */
-  navigationIntent?: WorkspaceNavigationIntent
+  /** Set only where the user deliberately opened this existing workspace; absent keeps the shell seed. */
+  navigationIntent?: 'user-open'
 }
 
 export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
