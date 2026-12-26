@@ -213,7 +213,10 @@ export function anchorMd(
   }
   const href = el.getAttribute('href') ?? ''
   const original = href.includes('(') && el.getAttribute(OPEN_PATH_ATTRIBUTE) === href
-  const target = `${linkAddress(encodeLiteralEntities(href), original)}${titleMarkdown(el)}`
+  // Markdown readers decode named references such as &copy; in link destinations.
+  // Protect the literal ampersand without rewriting ordinary query separators.
+  const escapedHref = href.replace(/&(?=[a-z][a-z0-9]*;|#(?:x[0-9a-f]+|\d+);)/gi, '&amp;')
+  const target = `${linkAddress(escapedHref, original)}${titleMarkdown(el)}`
   let mode = 0
   let runs: BacktickRuns | null = null
   let text = label(0, null)

@@ -3,6 +3,15 @@ import { expect, it } from 'vitest'
 import { openEditorSurface as surface } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
 
+it('preserves a literal named reference in a link destination when nearby text changes', () => {
+  const link = '[name](https://example.test/?x=1&amp;copy;)'
+  const { editor, scope } = surface(link + ' Original')
+  editor.firstElementChild!.lastChild!.textContent = ' Edited'
+  const saved = currentMarkdown(scope)
+  expect(saved).toBe(link + ' Edited')
+  expect(currentMarkdown(surface(saved).scope)).toBe(saved)
+})
+
 it.each([
   ['a paragraph', 'Write &amp;lt; to get a less-than sign', 'Write &lt; to get a less-than sign'],
   ['bold text', '**&amp;amp;**', '&amp;'],
