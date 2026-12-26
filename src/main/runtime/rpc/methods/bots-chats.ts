@@ -10,6 +10,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { botChatForOpen } from './bots-chat-reach'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
+import { focusOpensBotGroupRoom } from './bots-chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
@@ -86,14 +87,19 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+    const opensRoom = focus && (await focusOpensBotGroupRoom(runtime, chat.sessionId))
+    if (!opensRoom) {
+      await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+    }
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
-        chat.sessionId
+        chat.sessionId,
+        { userInitiated: true, ...(opensRoom ? { roomMemberSessionId: chat.sessionId } : {}) }
       )
     }
-    return { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title, focused: focus }
+    const opened = { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title }
+    return { ...opened, focused: focus, ...(opensRoom ? { opensRoom } : {}) }
   }
 })
 

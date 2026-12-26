@@ -22,7 +22,7 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-size-seed'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
+import { releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -72,7 +72,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
   const args = ctx.args
   ctx.preAdoptedStablePane = args.adoptedStablePane ?? null
   ctx.paneSpawnOperation = args.paneSpawnOperation
-  // From here this start owns the dead binding: its catch retires it on any failure.
+  // From here this start owns the dead binding: its catch retires it once anything may have run.
   const keptByCaller = takeReplacedPaneOwner(args.paneSpawnOperation)
   ctx.replacedPaneOwner ??= keptByCaller ?? null
   const replacementKey = adapter.replace ? resolveEarlyPaneSpawnReservationKey(args) : null
@@ -125,6 +125,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       retirePreparation(adapter)
       adapter.releaseHiddenMark?.()
       ctx.resumeAdmission = null
+      ctx.providerReached = undefined
       ctx.startAdmission = undefined
       ctx.preparedProvisionalExecutionContext = false
       ctx.deferredStartupPromise = undefined
@@ -296,7 +297,10 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     cancelRegistration(ctx)
     restoreProvisionalPtySize(ctx)
     if (ctx.replacedPaneOwner) {
-      await releaseStoppedPaneBinding(ctx.deps.store, ctx.replacedPaneOwner)
+      await releaseBindingOfFailedStart(ctx.deps.store, ctx.replacedPaneOwner, {
+        providerReached: ctx.providerReached === true,
+        error
+      })
     }
     // Every failure settles the exact reservation so later starts can acquire it.
     rejectPaneSpawnReservation(ctx.paneSpawnReservationKey, ctx.paneSpawnReservation, error)

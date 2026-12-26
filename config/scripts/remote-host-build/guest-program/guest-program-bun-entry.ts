@@ -1,6 +1,7 @@
 import { writeSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import process from 'node:process'
+import { isMainThread } from 'node:worker_threads'
 import {
   POSIX_PROVIDER_SUPERVISOR_SCRIPT,
   PROVIDER_SUPERVISOR_ENTRY
@@ -12,6 +13,7 @@ import {
   guestHelpersIdentity,
   type GuestHelperName
 } from '../../../../src/shared/runtime/guest-program'
+import { collectGuestReaderByGrowth } from '../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-collection'
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from '../../desktop-build/orca-runtime-core-dump'
 
@@ -23,7 +25,11 @@ const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
   'codex-config-sync': () =>
     import('../../../../src/main/codex/configuration/settings/codex-config-sync-wsl-entry'),
   'opencode-text-task': () =>
-    import('../../../../src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry')
+    import('../../../../src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry'),
+  'opencode-reader-check': () =>
+    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-check'),
+  'opencode-sqlite-reader': () =>
+    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry')
 }
 
 excludeReservedMemoryFromCoreDumps()
@@ -36,6 +42,12 @@ function superviseProvider(): void {
 }
 
 async function runHelper(): Promise<void> {
+  // The database reader is the only helper that starts this program as a worker.
+  if (!isMainThread) {
+    collectGuestReaderByGrowth()
+    await HELPERS['opencode-sqlite-reader']()
+    return
+  }
   const requested = process.argv[2]
   if (requested === '--identity') {
     process.stdout.write(`${guestHelpersIdentity(__ORCA_GUEST_HELPERS_VERSION__)}\n`)
