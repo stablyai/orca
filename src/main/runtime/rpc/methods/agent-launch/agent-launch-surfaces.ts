@@ -170,10 +170,11 @@ export function agentLaunchSurfaceFactory(
       options,
       viewMode,
       accountEnv,
+      listedEfforts,
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, listedEfforts)
       const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
