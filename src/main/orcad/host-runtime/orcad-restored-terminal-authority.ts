@@ -22,5 +22,5 @@ export async function restoreOrcadTerminalAuthority(
 
   readiness.open('unshownPlacement')
   runtime.agentTransitions.seedRestoredRows()
-  void runtime.sidebarFacts?.reconcileSortStampTiers(localProvider())
+  void runtime.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(localProvider())
 }

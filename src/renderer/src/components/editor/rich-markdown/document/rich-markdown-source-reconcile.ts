@@ -82,7 +82,12 @@ export function reconcileSerializedMarkdown({
     return restoreEol(editedLf, eol)
   }
   let reopenedEdit: string | null | undefined
+  const tried = new Set<string>()
   const provedSource = (sourceLf: string): string | null => {
+    if (tried.has(sourceLf)) {
+      return null
+    }
+    tried.add(sourceLf)
     const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
     // Reject placements that open unlike the canonical edit, which may itself reopen changed.
     const reparsed = roundTrip(reconciledLf)
@@ -97,9 +102,11 @@ export function reconcileSerializedMarkdown({
     }
     return reconciledLf
   }
-  const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
+  // An edited item's own marker can fail the proof (a trailing space, say) where its list's passes.
   const provedLf =
-    provedSource(matchedLf) ?? (matchedLf === mergedLf ? null : provedSource(mergedLf))
+    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs)) ??
+    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs, false)) ??
+    provedSource(mergedLf)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 

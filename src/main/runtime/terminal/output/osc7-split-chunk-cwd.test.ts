@@ -21,8 +21,8 @@ it.each([
   for (let split = 1; split < output.length; split += 1) {
     const ptyId = `pty-${split}`
     runtime.registerPty(ptyId, 'repo::/wt', null)
-    runtime.onPtyData(ptyId, output.slice(0, split), 1)
-    runtime.onPtyData(ptyId, output.slice(split), 2)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(0, split), 1)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(split), 2)
     if (runtime.trackedCwd(ptyId) !== '/Users/me/proj') {
       missed.push(`runtime cwd @${split}`)
     }
