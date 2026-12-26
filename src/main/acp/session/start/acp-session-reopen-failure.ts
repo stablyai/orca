@@ -61,7 +61,13 @@ export async function reopenAcpSession<Opened>(input: {
   warn: Parameters<typeof acpReopenTakeover>[2]['warn']
   reopenIn: (cwd: string) => Promise<Opened>
   catchUpOnRestoreFailure?: boolean
-}): Promise<{ reopened: Opened } | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>> }> {
+}): Promise<
+  | { reopened: Opened }
+  | {
+      takeover: Awaited<ReturnType<typeof acpReopenTakeover>>
+      refusedModel?: { model: string; error: AcpAgentError }
+    }
+> {
   const { resume, dialect, cwd, connection, assertStarting, signal, reopenIn } = input
   const retry = { signal, assertCurrent: assertStarting }
   // A failed listing says nothing about whether the session can reopen.
@@ -96,15 +102,33 @@ export async function reopenAcpSession<Opened>(input: {
     if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
       throw new AgentSessionStartFailure(error, 'never')
     }
+    const refusedModel =
+      error instanceof AcpAgentError ? dialect.reopenRefusedModel?.(error) : undefined
     return {
       takeover: await acpReopenTakeover(error, resume, {
         over: connection.closed || connection.exited || input.abandoned(),
         now: input.now(),
         warn: input.warn,
         ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
-      })
+      }),
+      ...(refusedModel && error instanceof AcpAgentError
+        ? { refusedModel: { model: refusedModel, error } }
+        : {})
     }
   }
+}
+
+/** The saved model is gone, rather than its provider signed out, when the replacement session
+ *  lists other models from that provider (listed models carry usable credentials) but not it. */
+export function acpRefusedModelIsGone(model: string, listedModelIds: readonly string[]): boolean {
+  const provider = model.split('/')[0]
+  return (
+    Boolean(provider) &&
+    listedModelIds.some((id) => id.startsWith(`${provider}/`)) &&
+    !listedModelIds.some(
+      (id) => model === id || model.startsWith(`${id}:`) || id.startsWith(`${model}:`)
+    )
+  )
 }
 
 export async function acpReopenTakeover(
