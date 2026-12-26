@@ -94,14 +94,15 @@ it('never checkpoints away a pending reclaim, so a quit mid-scan loses no usage'
   expect(await history.scan('wt')).toEqual([['wt', 175]])
 })
 
-it('counts usage with non-string IDs while still merging duplicates by UUID or message ID', async () => {
+it('counts usage with non-string IDs, cwd and model while still merging duplicates by UUID or message ID', async () => {
   const file = join(directory, 'demo.jsonl')
   const row = (id: unknown, input: number, fields: { requestId?: unknown; uuid?: unknown } = {}) =>
     `${JSON.stringify({
       type: 'assistant',
       sessionId: 'demo',
       timestamp: '2026-10-09T12:00:00.000Z',
-      message: { id, usage: { input_tokens: input } },
+      cwd: 42,
+      message: { id, model: 42, usage: { input_tokens: input } },
       ...fields
     })}\n`
   await writeFile(
