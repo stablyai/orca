@@ -25,8 +25,9 @@ import { PushHostSessionStore } from './host-session-store.js'
 import type { PushDatabase } from './push-database.js'
 import { PushDispatcher } from './push-dispatcher.js'
 import { PushObservability } from './push-observability.js'
-import { reserveRequestConnection } from './push-background-database.js'
+import { sharePushConnections } from './push-connection-shares.js'
 import { createPushReadiness } from './push-readiness.js'
+import { respondBusy, respondToRequestFailure } from './push-request-failure.js'
 import { PushRequestDrain } from './push-request-drain.js'
 
 export type PushServerOptions = {
@@ -58,17 +59,26 @@ export function createPushServer(
 ) {
   const now = options.now ?? Date.now
   const observability = new PushObservability()
-  const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
-  const sessions = new PushHostSessionStore(database, now)
-  const devices = new PushDeviceRegistryStore(database, now)
-  const deliveryStore = new DurablePushStore(
+  const { requests, completions, housekeeping } = sharePushConnections(
     database,
-    now,
-    reserveRequestConnection(database, config.databasePoolMax)
+    config.databasePoolMax
   )
+  const challenges = new PushHostChallengeStore(
+    requests.fresh,
+    config.publicUrl,
+    now,
+    housekeeping
+  )
+  const sessions = new PushHostSessionStore(requests.fresh, now, {
+    // Verifying the proof has already consumed the challenge.
+    replacement: requests.committed,
+    housekeeping
+  })
+  const devices = new PushDeviceRegistryStore(requests.fresh, now)
+  const deliveryStore = new DurablePushStore(requests.fresh, now, completions, housekeeping)
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const dispatcher = new PushDispatcher({
-    devices,
+    devices: new PushDeviceRegistryStore(completions, now),
     ...(config.apns && apnsTransport
       ? {
           apns: new ApnsClient({
@@ -94,6 +104,7 @@ export function createPushServer(
     now,
     onRetry: () => observability.record('delivery_retry')
   })
+  // Outside the request queue: a full queue does not make the database unreachable.
   const ready = createPushReadiness(database, { now })
   const unauthenticatedIps = new ClientIpRateLimiter({ now })
   const limitUnauthenticatedIp = clientIpRateLimit(unauthenticatedIps, {
@@ -119,17 +130,7 @@ export function createPushServer(
   const app = new Hono<{ Variables: PushVariables }>()
   const requestDrain = new PushRequestDrain()
   app.use('*', requestDrain.middleware)
-  // Default Hono logging exposes pg row detail; log only error names.
-  app.onError((error, context) => {
-    observability.record('request_error')
-    console.warn(
-      JSON.stringify({
-        event: 'orca_push_request_failed',
-        error: error instanceof Error ? error.name : 'unknown'
-      })
-    )
-    return context.json({ error: 'internal' }, 500)
-  })
+  app.onError((error, context) => respondToRequestFailure(error, context, observability))
 
   app.get('/health', (context) =>
     context.json({ ok: true, pushProtocol: 1, deliveryProtocol: 2, mode: config.mode })
@@ -158,8 +159,7 @@ export function createPushServer(
       ip
     )
     if (!session) {
-      context.header('Retry-After', '1')
-      return context.json({ error: 'busy' }, 503)
+      return respondBusy(context, observability)
     }
     if (!session.ok) {
       return context.json(
@@ -252,6 +252,8 @@ export function createPushServer(
     const hostFingerprint = context.get('hostFingerprint')
     const owned = await devices.findOwned(hostFingerprint, body.data.registrationIds)
     const results: PushSendResult[] = []
+    // Once one recipient may be saved, the request can no longer be refused as busy.
+    let acceptDatabase = requests.fresh
     for (const registrationId of body.data.registrationIds) {
       const device = owned.get(registrationId)
       if (!device) {
@@ -267,8 +269,10 @@ export function createPushServer(
       const reservation = await deliveryStore.accept(
         hostFingerprint,
         registrationId,
-        body.data.notification
+        body.data.notification,
+        acceptDatabase
       )
+      acceptDatabase = requests.committed
       if (reservation !== 'queued') {
         observability.record(reservation === 'rate_limited' ? 'send_rate_limited' : 'send_error')
         results.push({ registrationId, status: reservation })

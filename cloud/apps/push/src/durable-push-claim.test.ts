@@ -7,7 +7,7 @@ import {
   PRUNE_MAX_BATCHES
 } from './durable-push-store.js'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract'
-import { reserveRequestConnection } from './push-background-database.js'
+import { sharePushConnections } from './push-connection-shares.js'
 import {
   CANDIDATE_SQL,
   cleanupDurablePushFixtures,
@@ -37,7 +37,7 @@ it.skipIf(!durablePushTestDatabaseUrl)(
     await store.accept('host', 'phone-c', notification(5))
     advance(1)
     await store.accept('host', 'phone-d', notification(6))
-    const background = reserveRequestConnection(db, 6)
+    const background = sharePushConnections(db, 6).completions
     const held = [pauseAfter(background), pauseAfter(background), pauseAfter(background)] as const
     let admitted = 0
     const observed: PushDatabase = {

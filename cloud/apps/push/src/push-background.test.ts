@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { startPushBackground } from './push-background.js'
 import { createPushServerHarness } from './push-server-harness.test-fixture.js'
-import { reserveRequestConnection } from './push-background-database.js'
+import { sharePushConnections } from './push-connection-shares.js'
 import { DurablePushStore, PRUNE_BATCH_ROWS, type PushPruneSweep } from './durable-push-store.js'
 import type { PushDatabase } from './push-database.js'
 
@@ -126,7 +126,8 @@ it('keeps a delivery claim behind one statement while a backlog drains back to b
     tryLockSharedScope: async () => true,
     close: async () => {}
   }
-  const store = new DurablePushStore(database, Date.now, reserveRequestConnection(database, 2))
+  const { completions, housekeeping } = sharePushConnections(database, 2)
+  const store = new DurablePushStore(database, Date.now, completions, housekeeping)
   const sweeps: Promise<PushPruneSweep>[] = []
   let inFlight = 0
   let concurrentSweeps = 0

@@ -1,6 +1,7 @@
 const COUNTER_NAMES = [
   'ip_rate_limited',
   'request_error',
+  'request_busy',
   'challenge_issued',
   'challenge_rejected',
   'session_issued',

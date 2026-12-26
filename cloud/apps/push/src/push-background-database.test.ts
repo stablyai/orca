@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import type { PushDatabase } from './push-database.js'
-import { reserveRequestConnection } from './push-background-database.js'
 import { createPushServer } from './push-server.js'
 import { testPushConfig } from './push-server-harness.test-fixture.js'
 
@@ -29,24 +28,6 @@ function concurrencyProbe(capacity: number) {
   }
   return { database, peak: () => peak, reached: reached.promise, release: released.resolve }
 }
-
-it.each([
-  [2, 1],
-  [10, 9],
-  [1, 1]
-])('lets background work hold at most poolMax - 1 of %i connections', async (poolMax, cap) => {
-  const probe = concurrencyProbe(cap)
-  const background = reserveRequestConnection(probe.database, poolMax)
-  const pending = Promise.all(
-    Array.from({ length: 12 }, (_, index) =>
-      index % 2 ? background.query('SELECT 1') : background.transaction(async () => undefined)
-    )
-  )
-  await probe.reached
-  probe.release()
-  await pending
-  expect(probe.peak()).toBe(cap)
-})
 
 it('bounds server claims before they enter the background pool', async () => {
   const probe = concurrencyProbe(3)
