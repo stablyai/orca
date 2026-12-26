@@ -11,7 +11,7 @@ import { createSenderScopedRequestCancellations } from '../../renderer-requests/
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
 import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])

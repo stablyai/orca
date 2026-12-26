@@ -41,7 +41,7 @@ vi.mock('../../../ipc/worktrees/git/worktree-git-common-network-volume', () => (
 import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
-} from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
+} from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
 
