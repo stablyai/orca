@@ -275,7 +275,8 @@ describe.skipIf(process.platform === 'win32')(
                 'sessionId' in parsed &&
                 parsed.sessionId === 'sess-bad-output'
               ) {
-                return JSON.stringify({ ...parsed, output: null })
+                // Older daemons leave the launch note out.
+                return JSON.stringify({ ...parsed, output: null, launchNote: undefined })
               }
               return line
             })
@@ -336,6 +337,15 @@ describe.skipIf(process.platform === 'win32')(
             env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'BAD> ' }
           }
         )
+
+        for (const sessionId of ['sess-good', 'sess-bad-output']) {
+          await clientA.request('setLaunchNote', {
+            sessionId,
+            change: {
+              arm: { launchToken: 'token', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
+            }
+          })
+        }
 
         const outputsA: Record<string, string> = { 'sess-good': '', 'sess-bad-output': '' }
         clientA.onEvent((evt: unknown) => {
@@ -441,6 +451,7 @@ describe.skipIf(process.platform === 'win32')(
           pid: number
           incarnationId: string
           snapshot: { snapshotAnsi?: string } | null
+          launchNote?: unknown
         }>('createOrAttach', {
           sessionId: 'sess-good',
           cols: 80,
@@ -451,6 +462,10 @@ describe.skipIf(process.platform === 'win32')(
         expect(goodAttached.pid).toBe(good.pid)
         expect(goodAttached.incarnationId).toBe(good.incarnationId)
         expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
+        expect(goodAttached.launchNote).toEqual({
+          launchToken: 'token',
+          launchConfig: { agentArgs: '--yolo', agentEnv: {} }
+        })
 
         const badAttached = await clientC.request<{
           isNew: boolean
@@ -467,6 +482,8 @@ describe.skipIf(process.platform === 'win32')(
         expect(badAttached.pid).toBe(bad.pid)
         expect(badAttached.incarnationId).toBe(bad.incarnationId)
         expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
+        // Null would tell main the launch ended, and main would forget its arguments.
+        expect(badAttached).not.toHaveProperty('launchNote')
 
         await clientC.request('write', {
           sessionId: 'sess-good',
