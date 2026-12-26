@@ -18,7 +18,10 @@ import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
 import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/bot-item-owner-check'
-import type { BotItemsShownList, BotItemsShownReadState } from '../items/use-bot-items-shown-list'
+import type {
+  BotItemsShownList,
+  BotItemsShownReadState
+} from '../items/list/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { useBotActivity } from '../work/use-bot-activity'
 import { useBotChatTree } from '../chat-tree/use-bot-chat-tree'

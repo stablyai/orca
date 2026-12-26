@@ -137,7 +137,7 @@ export class ResolvedWorktreeCatalog {
     this.rowMemo.retainRepos(
       new Set(this.host.requireStore().getRepos().map(worktreeRowMemoRepoKey))
     )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
+    const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
     return { worktrees, platformByRepoId }
   }

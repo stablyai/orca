@@ -131,7 +131,7 @@ export function readJournalSqlRequestFailure(
               state,
               operation.id,
               position,
-              { remaining: 64 },
+              { budget: { remaining: 64 } },
               (id, previous, prior) => {
                 const payer = payerKey(id)
                 if (

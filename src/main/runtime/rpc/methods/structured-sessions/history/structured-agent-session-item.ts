@@ -14,6 +14,8 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
     name: 'agentSession.item',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    // One item whole, for "Show full output" and "Show full message".
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ItemParams,
     handler: async (params, ctx): Promise<AgentSessionItemResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId, true)

@@ -225,7 +225,7 @@ export const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }): Promise<WorkspaceSpaceAnalysis | null> => {
-    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()
+    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory()
     return snapshotDirectory
       ? readHostOwnedWorkspaceSpaceAnalysisSnapshot(snapshotDirectory)
       : Promise.resolve(null)
@@ -251,7 +251,7 @@ export const WORKSPACE_SPACE_ANALYSIS_PAGE_METHOD = defineMethod({
         )
       }
     }
-    const snapshotDirectory = ctx.runtime.requireStore().getProfileStorageDirectory?.()
+    const snapshotDirectory = ctx.runtime.requireStore().getProfileStorageDirectory()
     const analysis = snapshotDirectory
       ? await readHostOwnedWorkspaceSpaceAnalysisSnapshot(snapshotDirectory)
       : null
