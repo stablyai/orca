@@ -59,8 +59,8 @@ const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
 }
 
 function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
-  return async ({ flags, client, cwd, json }) => {
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+  return async ({ flags, client, json }) => {
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const reason = getRequiredStringFlag(flags, 'reason')
     const result = await callOrchestrationMutation<WorkerApprovalAnswerView>(
       client,
@@ -178,7 +178,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     const worktreeScope = workerListRunScopeForWorktree(flags)
     const scope = worktreeScope.forceAllRuns
       ? { source: 'all' as const }
-      : await resolveWorkerListRunScope(flags, cwd, client)
+      : await resolveWorkerListRunScope(flags, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
     const result = await client.call<WorkerListResult>('orchestration.workerList', {

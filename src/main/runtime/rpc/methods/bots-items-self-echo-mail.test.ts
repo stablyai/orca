@@ -6,7 +6,10 @@ import { agentSessionConversationView } from '../../../../shared/agent-session/l
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/items/bot-item-note'
-import { botMemorySourceLabel, botMemorySourcesOf } from '../../../../shared/bots/bot-memory-source'
+import {
+  botMemorySourceLabel,
+  botMemorySourcesOf
+} from '../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/items/bot-item-waiting-check-back'
 import { BotItemsStore } from '../../../bots/items/bot-items-store'
@@ -172,11 +175,13 @@ async function createRig() {
     setStructuredAgentSessionHost({
       deps: hostDeps,
       ...startJournal,
-      skipAsyncQuestions: async (sessionId: string, itemId: string) => {
-        if (skipFails) {
-          throw new Error('chat unavailable')
+      mutations: {
+        skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+          if (skipFails) {
+            throw new Error('chat unavailable')
+          }
+          skippedThrough.set(sessionId, itemId)
         }
-        skippedThrough.set(sessionId, itemId)
       }
     } as unknown as StructuredAgentSessionHost)
 
@@ -454,6 +459,19 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     await rig.restart()
     await deliver(rig)
     expect(rig.wakes).toEqual([])
+  })
+
+  it('quotes the question to the item chat when the chat that asked is gone', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+
+    const [owed] = await deliver(rig)
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
   })
 })
 

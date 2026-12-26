@@ -23,8 +23,8 @@ export async function readPickedAgentCommands(
     return {}
   }
   if (record.provider === agent) {
-    const reply = await host.readCommands(sessionId, true)
-    return host.sessionAgent(sessionId) === agent ? reply : {}
+    const reply = await host.reads.readCommands(sessionId, true)
+    return host.reads.sessionAgent(sessionId) === agent ? reply : {}
   }
   const catalog = host.deps.agents.registration(agent)?.adapter.atRestCommands
   if (

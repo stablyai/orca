@@ -8,8 +8,8 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
-  'orchestration dispatch': async ({ flags, client, cwd, json }) => {
-    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+  'orchestration dispatch': async ({ flags, client, json }) => {
+    const from = await resolveCoordinatorTerminalHandle(flags, client)
     const dryRun = flags.has('dry-run') ? true : undefined
     const returnPreamble = flags.has('return-preamble') ? true : undefined
     const toFlag = dryRun ? getOptionalStringFlag(flags, 'to') : getRequiredStringFlag(flags, 'to')
@@ -40,13 +40,13 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
 }
 
 export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandHandler> = {
-  'orchestration dispatch-show': async ({ flags, client, cwd, json }) => {
+  'orchestration dispatch-show': async ({ flags, client, json }) => {
     const showPreamble = flags.has('preamble') ? true : undefined
     // --from fills preview text rather than asserting caller identity, so it is intentionally unfenced.
     const from = showPreamble
       ? (getOptionalStringFlag(flags, 'from') ??
         injectedSessionAddress() ??
-        (await resolveCoordinatorTerminalHandle(flags, cwd, client)))
+        (await resolveCoordinatorTerminalHandle(flags, client)))
       : undefined
     const result = await client.call<{
       dispatch: { id: string; task_id: string; status: string } | null

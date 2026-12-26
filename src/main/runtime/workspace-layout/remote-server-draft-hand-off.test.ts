@@ -440,6 +440,54 @@ it('keeps the newer text of a window that closes while another still holds an ol
   })
 })
 
+it.each([false, true])(
+  'keeps both texts when windows close and none is known to be open any more (apart: %s)',
+  async (typedOnApart) => {
+    showFileIn('g-1', 'g-2')
+    let live = [MAIN_WINDOW_KEY, POP_OUT]
+    partitions.dispose()
+    await startOrca(() => live)
+    if (typedOnApart) {
+      type(MAIN_WINDOW_KEY, 'T')
+      type(POP_OUT, 'T')
+    }
+    type(MAIN_WINDOW_KEY, 'main text')
+    type(POP_OUT, 'second text')
+    live = []
+    for (const windowKey of [POP_OUT, MAIN_WINDOW_KEY]) {
+      partitions.onWindowClosed(windowKey, () => undefined)
+    }
+    await restartOrca()
+    const texts = [keptFile(), ...(keptFile()?.strandedDrafts ?? [])]
+    expect(texts.map((text) => text?.dirtyDraftContent).sort()).toEqual([
+      'main text',
+      'second text'
+    ])
+  }
+)
+
+it('keeps the text of a window that closes while a move, later undone, carries the same text', async () => {
+  partitions.dispose()
+  let isUndone = false
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(profileDir, {
+    getLiveWindowKeys: () => [MAIN_WINDOW_KEY],
+    readMovedDrafts: () => (isUndone ? 'put-back' : null)
+  })
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+  showFileIn('g-2')
+  type(POP_OUT, 'typed')
+  partitions.overlay.stageMovedDrafts(ENV, {
+    migrationId: 'move-1',
+    drafts: { [WS]: [{ ...file, dirtyDraftContent: 'typed' }] },
+    isMovedWorkspace: () => true
+  })
+  partitions.overlay.releaseClosedWindow(POP_OUT)
+  isUndone = true
+  expect(keptText()).toBe('typed')
+})
+
 it('makes no second copy when a window closes whose text another one has or typed on', () => {
   showFileIn('g-1', 'g-2')
   type(MAIN_WINDOW_KEY, 'T')

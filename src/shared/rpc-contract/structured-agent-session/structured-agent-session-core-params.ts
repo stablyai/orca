@@ -168,6 +168,7 @@ export const CancelParams = lazyZodSchema(() =>
       // Absent: stop whatever the conversation has in flight. Present: only if that turn is current.
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
+      commandsOnly: z.literal(true).optional(),
       taskId: Identifier('Invalid task id').optional(),
       prompt: z
         .object({
@@ -179,6 +180,19 @@ export const CancelParams = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (
+        value.commandsOnly &&
+        (value.scope !== 'background-tasks' ||
+          value.turnId !== 'background-tasks' ||
+          value.taskId !== undefined ||
+          value.prompt !== undefined ||
+          value.envelope.expectedRuntimeFence === null)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Command Stop requires fenced background-task scope without a task or prompt'
+        })
+      }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })
       }
