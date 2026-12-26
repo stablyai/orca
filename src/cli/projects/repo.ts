@@ -26,7 +26,11 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 type ProjectGroupListResult = { groups: { id: string; name: string }[] }
 
-async function resolveProjectGroup(client: HandlerContext['client'], selector: string) {
+async function resolveProjectGroup(
+  client: HandlerContext['client'],
+  selector: string,
+  serverFlag?: string
+) {
   if (selector.trim() === '') {
     throw new RuntimeClientError('invalid_argument', 'Project group selector must not be empty.')
   }
@@ -38,13 +42,13 @@ async function resolveProjectGroup(client: HandlerContext['client'], selector: s
   if (matches.length === 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Project group ${selector} was not found. Run \`orca repo group list\` to see group ids and names.`
+      `Project group ${selector} was not found. Run \`orca repo group list${serverFlag ? ` ${serverFlag}` : ''}\` to see group ids and names.`
     )
   }
   if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Project group name ${selector} is ambiguous. Use its id from \`orca repo group list\`.`
+      `Project group name ${selector} is ambiguous. Use its id from \`orca repo group list${serverFlag ? ` ${serverFlag}` : ''}\`.`
     )
   }
   return matches[0]
@@ -96,7 +100,9 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const kind = getOptionalRepoKind(flags)
     const groupSelector = getOptionalStringFlagAllowingEmpty(flags, 'group')
     const group =
-      groupSelector === undefined ? undefined : await resolveProjectGroup(client, groupSelector)
+      groupSelector === undefined
+        ? undefined
+        : await resolveProjectGroup(client, groupSelector, followUpServerFlag(flags))
     const displayName = getOptionalStringFlag(flags, 'display-name')?.trim() || undefined
     const result = await client
       .call<{ repo: Record<string, unknown> }>('repo.add', {
@@ -185,18 +191,38 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
     const group =
-      groupSelector === undefined ? undefined : await resolveProjectGroup(client, groupSelector)
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
-      repo,
-      updates: {
-        ...(upstream === undefined ? {} : { upstream: null }),
-        ...(visibility === undefined
-          ? {}
-          : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
-        ...(browserProfileId === undefined ? {} : { browserProfileId }),
-        ...(group === undefined ? {} : { projectGroupId: group.id })
+      groupSelector === undefined
+        ? undefined
+        : await resolveProjectGroup(client, groupSelector, followUpServerFlag(flags))
+    const updates = {
+      ...(upstream === undefined ? {} : { upstream: null }),
+      ...(visibility === undefined
+        ? {}
+        : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
+      ...(browserProfileId === undefined ? {} : { browserProfileId })
+    }
+    let result =
+      Object.keys(updates).length === 0
+        ? undefined
+        : await client.call<{ repo: Record<string, unknown> }>('repo.update', {
+            repo,
+            updates
+          })
+    if (group) {
+      result = await client.call<{ repo: Record<string, unknown> }>('projectGroup.moveProject', {
+        repo,
+        groupId: group.id
+      })
+      if (result.result.repo.projectGroupId !== group.id) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          `The repository was not placed in project group ${group.name}. Inspect it with \`orca repo show --repo ${repo}\`.`
+        )
       }
-    })
+    }
+    if (!result) {
+      throw new RuntimeClientError('invalid_argument', 'No repository update was requested.')
+    }
     // A host from before per-repo browser profiles drops the field and still answers with its row.
     if (
       browserProfileId !== undefined &&
@@ -207,12 +233,6 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         visibility === undefined
           ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
           : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
-      )
-    }
-    if (group && result.result.repo.projectGroupId !== group.id) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        `The repository was not placed in project group ${group.name}. Inspect it with \`orca repo show --repo ${repo}\`.`
       )
     }
     printResult(result, json, formatRepoShow)
