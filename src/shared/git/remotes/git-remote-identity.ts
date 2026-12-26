@@ -64,7 +64,7 @@ function normalizeRemoteHost(host: string): string {
 }
 
 /** Git also accepts `[host]` and `[host:port]`; every form gets the key of its ssh:// URL. */
-function unwrapBracketedScpHost(host: string): string {
+export function unwrapBracketedScpHost(host: string): string {
   if (!host.startsWith('[')) {
     return host
   }

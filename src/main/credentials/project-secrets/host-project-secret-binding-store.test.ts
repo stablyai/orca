@@ -78,11 +78,13 @@ describe('HostProjectSecretBindingStore legacy remote re-key', () => {
     expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
   })
 
-  it('resolves and deletes a binding saved under the legacy bracketed IPv6 key', async () => {
-    const bindings = [hostEnv('git:[2001/db8::1]:team/repo', 'TOKEN', 'FROM_LEGACY')]
+  it.each([
+    ['git:[2001/db8::1]:team/repo', 'git:[2001:db8::1]/team/repo'],
+    ['git:[ssh.github.com/443]:o/r', 'github:o/r']
+  ])('resolves and deletes a binding saved under %s as %s', async (legacyId, projectId) => {
+    const bindings = [hostEnv(legacyId, 'TOKEN', 'FROM_LEGACY')]
     await fs.writeFile(filePath, JSON.stringify({ version: 1, bindings, sealedBlobs: {} }))
     const store = new HostProjectSecretBindingStore(filePath)
-    const projectId = 'git:[2001:db8::1]/team/repo'
 
     expect((await store.listSummaries(projectId)).map((entry) => entry.referenceDisplay)).toEqual([
       '$FROM_LEGACY'

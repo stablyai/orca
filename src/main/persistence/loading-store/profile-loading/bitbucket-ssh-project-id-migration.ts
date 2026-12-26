@@ -3,7 +3,7 @@ import type { Project } from '../../../../shared/project/project-types'
 import {
   foldLegacyRemoteProjectId,
   foldLegacyRemoteKey
-} from '../../../../shared/project/host-setup/legacy-remote-key-fold'
+} from '#shared/project/host-setup/legacy-remote-key-fold'
 
 // The user state identity succession carries from a predecessor row.
 const PROJECT_USER_STATE_KEYS = [

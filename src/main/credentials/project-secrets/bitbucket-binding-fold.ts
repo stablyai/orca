@@ -1,4 +1,4 @@
-import { foldLegacyRemoteProjectId } from '../../../shared/project/host-setup/legacy-remote-key-fold'
+import { foldLegacyRemoteProjectId } from '#shared/project/host-setup/legacy-remote-key-fold'
 
 type BindingKey = { projectId: string; name: string }
 
