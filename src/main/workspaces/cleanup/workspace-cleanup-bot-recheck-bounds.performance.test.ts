@@ -10,7 +10,7 @@ import {
   HOST_PR_BACKFILL_TTL_MS
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type * as WorktreeListingModule from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import type * as WorktreeListingModule from './scan/workspace-cleanup-worktree-listing'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RepoWorktreeRowDeps } from '../../runtime/workspaces/catalog/repo-worktree-row-resolution'
@@ -48,20 +48,17 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
   }
 })
 
-vi.mock(
-  '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof WorktreeListingModule>()
-    return {
-      ...actual,
-      discoverWorkspaceCleanupRepo: async (
-        ...args: Parameters<(typeof WorktreeListingModule)['discoverWorkspaceCleanupRepo']>
-      ) => {
-        return actual.discoverWorkspaceCleanupRepo(...args)
-      }
+vi.mock('./scan/workspace-cleanup-worktree-listing', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorktreeListingModule>()
+  return {
+    ...actual,
+    discoverWorkspaceCleanupRepo: async (
+      ...args: Parameters<(typeof WorktreeListingModule)['discoverWorkspaceCleanupRepo']>
+    ) => {
+      return actual.discoverWorkspaceCleanupRepo(...args)
     }
   }
-)
+})
 
 installRealWorkerThreadChildProcesses()
 
