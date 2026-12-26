@@ -9619,7 +9619,7 @@
           "moveStatusRight": "{{value0}} nach rechts verschieben",
           "8ce44af9a8": "{{value0}} umbenennen",
           "395e541d5d": "Status",
-          "34f03eb0de": "Einstellungen",
+          "34f03eb0de": "Einstellungen der Arbeitsbereichsübersicht",
           "26cbc92150": "Einstellungen der Arbeitsbereichsübersicht",
           "87d24a0c2f": "Board- und Issue-Status synchronisieren",
           "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist.",
