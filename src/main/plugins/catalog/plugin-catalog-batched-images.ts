@@ -1,4 +1,3 @@
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
 import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import {
@@ -53,13 +52,13 @@ export async function extractBatchedMarketplaceImages(
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
-    const expectedHashes = new Map<string, string>()
     const readBlob: CatalogBlobReader = async (path, maxBytes, expectedSha256) => {
+      if (expectedSha256 && state.blobFetcher) {
+        // Why: a listed image loads when shown, so a refresh never downloads pictures nobody opens.
+        return null
+      }
       if (isPendingCatalogFile(state.files, path, maxBytes)) {
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
-        if (expectedSha256 && !state.missedImageHashes.has(expectedSha256)) {
-          expectedHashes.set(path, expectedSha256)
-        }
         return null
       }
       return loadedCatalogBytes(state.files, path, maxBytes)
@@ -75,56 +74,11 @@ export async function extractBatchedMarketplaceImages(
     if (missing.size === 0) {
       return extracted
     }
-    let ready: ReadonlyMap<string, number>
-    try {
-      ready = await fetchCatalogRound(repository, commit, missing, state, expectedHashes)
-    } catch (error) {
-      if (!(error instanceof GitCommandTimeoutError)) {
-        throw error
-      }
-      return extractLoadedMarketplaceImages(index, catalogUrl, state, error)
-    }
+    const ready = await fetchCatalogRound(repository, commit, missing, state)
     if (!(await loadCatalogFiles(repository, commit, ready, state))) {
       return null
     }
   }
-}
-
-/** After a blob-fetch timeout, keeps verified images, drops rejected ones and leaves unread declared
- *  ones listed to load when shown. Rethrows the timeout when an unread monorepo manifest or its images
- *  would decide what a release lists, so the previous snapshot stays. */
-async function extractLoadedMarketplaceImages(
-  index: PluginMarketplace,
-  catalogUrl: string,
-  state: CatalogLoadState,
-  timeout: GitCommandTimeoutError
-): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
-  const readLoaded: CatalogBlobReader = async (path, maxBytes) =>
-    loadedCatalogBytes(state.files, path, maxBytes)
-  return extractCatalogImages(
-    index,
-    readLoaded,
-    async (entry, read, remainingBudget) => {
-      let pending = false
-      const filled = await fillMonorepoReleaseImages(
-        entry,
-        catalogUrl,
-        async (path, maxBytes, expectedSha256) => {
-          pending ||= isPendingCatalogFile(state.files, path, maxBytes)
-          return read(path, maxBytes, expectedSha256)
-        },
-        state.memo,
-        remainingBudget
-      )
-      if (pending) {
-        throw timeout
-      }
-      return filled
-    },
-    state.memo,
-    true,
-    (path, maxBytes) => isPendingCatalogFile(state.files, path, maxBytes)
-  )
 }
 
 /** Loads files from the catalog commit, refusing to read any larger than its requested limit.
@@ -136,10 +90,18 @@ export async function loadCatalogFiles(
   requests: ReadonlyMap<string, number>,
   { files, listed, failed }: CatalogLoadState
 ): Promise<boolean> {
-  let retainedBytes = 0
-  for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
+  const heldByObject = new Map<string, Buffer>()
+  for (const [path, blob] of listed) {
+    const bytes = files.get(path)?.bytes
+    if (blob && bytes) {
+      heldByObject.set(blob.object, bytes)
+    }
   }
+  let retainedBytes = 0
+  for (const bytes of heldByObject.values()) {
+    retainedBytes += bytes.byteLength
+  }
+  const roundObjects = new Set<string>()
   const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
   let roundBytes = 0
   // List in request order only until the round fills, so paths past it wait for a later pass.
@@ -158,15 +120,24 @@ export async function loadCatalogFiles(
         files.set(path, null)
         continue
       }
-      if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
-        // Sequential reads keep only what extraction holds, so a catalog this large still loads.
-        return false
+      // Paths of one Git object share its bytes, so only the first of them is read and counted.
+      const held = heldByObject.get(found.object)
+      if (held) {
+        files.set(path, { size: found.size, bytes: held })
+        continue
       }
-      if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
-        return readCatalogRound(repository, reads, files, failed)
+      if (!roundObjects.has(found.object)) {
+        if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
+          // Sequential reads keep only what extraction holds, so a catalog this large still loads.
+          return false
+        }
+        if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
+          return readCatalogRound(repository, reads, files, failed)
+        }
+        roundObjects.add(found.object)
+        roundBytes += found.size
+        retainedBytes += found.size
       }
-      roundBytes += found.size
-      retainedBytes += found.size
       reads.push({ kind: 'blob', path, object: found.object, size: found.size, executable: false })
     }
   }

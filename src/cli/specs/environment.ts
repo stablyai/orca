@@ -17,6 +17,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['host', 'list'],
     summary: 'List every machine this Orca host can target, and how to name each one',
+    rootHelp: { section: 'Hosts', summary: 'List targetable machines and how to name each one' },
     usage: 'orca host list [--include-wsl] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'include-wsl'],
     booleanFlags: ['include-wsl'],
@@ -27,7 +28,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       'SSH rows include the detected remote platform after that target has connected (linux, darwin, or win32); disconnected or older targets report platform unknown.',
       'SSH rows also include whether the target is currently connected and its lifecycle status when known.',
       'Use --include-wsl to contact paired desktops for their WSL hosts and selectors. This leaves stopped distros asleep.',
-      'Paired-server rows come from the pairing store and report platform unknown; ask one server directly with `orca host name --environment <name>`.',
+      'Paired servers show their last reported platform. If it is unknown, run `orca host name --environment <name>` to refresh it.',
       "SSH targets are read from this machine's own Orca runtime, so this lists that machine's targets and not another server's. Run `orca host list` on the other machine to see the targets registered there.",
       '--environment and --pairing-code are rejected rather than ignored: paired servers come from this machine\u2019s pairing store, so a routed answer would describe two machines at once.',
       'To see which of these hosts a project is set up on, run `orca project setups --environment local` for this machine and `orca project setups --environment <id>` for each paired server.'
@@ -38,6 +39,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['host', 'rm'],
     destructive: true,
     summary: 'Remove one saved SSH target from this Orca host',
+    rootHelp: { section: 'Hosts', summary: 'Remove a saved SSH target' },
     usage: 'orca host rm --host ssh:<target-id> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host'],
     notes: [
@@ -53,6 +55,10 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'add'],
     summary: 'Save a remote Orca runtime environment from a pairing code',
+    rootHelp: {
+      section: 'Environments',
+      summary: 'Save a remote Orca runtime from a pairing code'
+    },
     usage: 'orca environment add --name <name> --pairing-code <code> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'name'],
     notes: [
@@ -63,6 +69,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'list'],
     summary: 'List saved Orca runtime environments',
+    rootHelp: { section: 'Environments', summary: 'List saved remote Orca runtimes' },
     usage: 'orca environment list [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
@@ -72,6 +79,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'show'],
     summary: 'Show one saved Orca runtime environment',
+    rootHelp: { section: 'Environments', summary: 'Show one saved remote Orca runtime' },
     usage: 'orca environment show --environment <selector> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   },
@@ -79,6 +87,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['environment', 'rm'],
     destructive: true,
     summary: 'Remove one saved Orca runtime environment',
+    rootHelp: { section: 'Environments', summary: 'Remove a saved remote Orca runtime' },
     usage: 'orca environment rm --environment <selector> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   }

@@ -7,7 +7,7 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
-import type { PackedRefsLookup } from './packed-refs-parser'
+import type { PackedRefsLookup } from '../../../git/refs/resolution/packed-refs-parser'
 import { headIdentityEntryKey } from './worktree-head-identity-scope'
 
 const MAX_LOOSE_REFS_DEPTH = 16
@@ -30,6 +30,16 @@ export function createWorktreeHeadIdentityCache(): WorktreeHeadIdentityCache {
     primary: null,
     primaryUnverified: false
   }
+}
+
+/**
+ * The cache keeps HEAD's symref target so packed-refs passes can still re-resolve it; only local
+ * branches leave the reader as a branch, and any other ref reads as detached.
+ */
+export function publishedHeadIdentity(identity: WorktreeHeadIdentity): WorktreeHeadIdentity {
+  return identity.branch === null || identity.branch.startsWith('refs/heads/')
+    ? identity
+    : { ...identity, branch: null }
 }
 
 // Shared branches can move without sibling reflog events; replay resolved refs onto cached siblings, evicting unresolved ones.

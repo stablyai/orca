@@ -3,20 +3,25 @@ title: Cursor CLI in Orca
 description: Run Cursor CLI inside Orca worktrees with auto-detection, live agent state tracking, Chat UI model selection, and plan usage monitoring.
 ---
 
-Cursor CLI is Cursor's command-line agent. Orca runs it with first-class support — launch from the combobox, full OSC state detection, and restart chip on exit.
+Cursor CLI is Cursor's command-line agent. Orca runs it in [Chat UI](/docs/agents/native-chat) or in a terminal tab, with automatic detection, live state indicators, plan usage tracking, and one-click restart on exit.
 
 ## Setup
 
 1. Install Cursor CLI per [Cursor's docs](https://cursor.com/cli).
-1. Log in once.
-1. Orca auto-detects the CLI on `PATH`.
+1. Sign in once by running `cursor-agent login` in a terminal.
+1. Open **Settings → Agents** and click **Refresh** if Cursor does not appear yet. If the binary lives outside `PATH`, expand the **Cursor** row and set its full path in **Command**.
 
 ## Launching
 
-Pick **Cursor** from the combobox. Orca launches the CLI scoped to the worktree. Cursor's TUI emits the state events Orca needs for agent state dots.
+Pick **Cursor** in the workspace launcher or the terminal's **agent combobox**. Orca launches it scoped to the worktree and tracks working, waiting, and done states in the sidebar. Choose **Chat** or **CLI** on the Cursor row in **Settings → Agents** to pick the default surface for new sessions.
 
 ## Model selection
 
 In a terminal, configure model selection inside Cursor CLI. In [Chat UI](/docs/agents/native-chat), choose a model and its available effort and Fast options from the composer. Cursor Chat uses your existing Cursor sign-in; if signed out, choose **Sign in** to run the login flow.
 
-Orca also shows your Cursor plan usage from the existing Cursor sign-in in the status bar and **Settings → Accounts → Cursor**. See [Usage & rate-limit tracking](/docs/agents/usage-tracking).
+Orca also shows your Cursor plan usage from the existing Cursor sign-in in the status bar and **Settings → AI Provider Accounts → Cursor**. See [Usage & rate-limit tracking](/docs/agents/usage-tracking).
+
+## Next steps
+
+- [Chat UI](/docs/agents/native-chat) — use structured chat, inline visuals, and queued follow-ups with Cursor.
+- [Usage & rate-limit tracking](/docs/agents/usage-tracking) — monitor monthly plan usage from the status bar.
