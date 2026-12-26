@@ -9,6 +9,7 @@ import { acpSearchPath } from './acp-launch-command'
 import type { AcpStructuredLaunch } from './acp-launch-invocation'
 
 const STAMP_CACHE_TTL_MS = 500
+const STAMP_READ_TIMEOUT_MS = 2_000
 
 export type AcpLaunchedCli = {
   readonly command: string
@@ -79,9 +80,10 @@ export class AcpCliFreshnessTracker {
     { value: string; expiresAt: number; seq: number }
   >({ maxEntries: 128 })
   private readonly inFlight = new Map<string, Promise<string | null>>()
-  private readonly minSeq = new BoundedMap<string, number>({ maxEntries: 128 })
+  private readonly activeBypassTokens = new Map<string, Set<object>>()
   private readonly now: () => number
   private readonly readExecutableStamp: typeof agentExecutableStamp
+  private readonly readTimeoutMs: number
   private unsubscribeUpdates: (() => void) | null = null
   private epoch = 0
   private cacheGeneration = 0
@@ -92,11 +94,13 @@ export class AcpCliFreshnessTracker {
     options: {
       now?: () => number
       readStamp?: typeof agentExecutableStamp
+      readTimeoutMs?: number
       subscribeUpdates?: typeof onAgentCliUpdateFinished
     } = {}
   ) {
     this.now = options.now ?? Date.now
     this.readExecutableStamp = options.readStamp ?? agentExecutableStamp
+    this.readTimeoutMs = options.readTimeoutMs ?? STAMP_READ_TIMEOUT_MS
     const subscribe = options.subscribeUpdates ?? onAgentCliUpdateFinished
     this.unsubscribeUpdates = subscribe((updatedAgent) => {
       if (updatedAgent === this.agent) {
@@ -161,13 +165,35 @@ export class AcpCliFreshnessTracker {
     this.cacheGeneration += 1
     this.stampCache.clear()
     this.inFlight.clear()
-    this.minSeq.clear()
+    this.activeBypassTokens.clear()
   }
 
   private invalidateCacheKey(cacheKey: string): void {
-    this.minSeq.set(cacheKey, ++this.seq)
     this.stampCache.delete(cacheKey)
     this.inFlight.delete(cacheKey)
+    this.activeBypassTokens.delete(cacheKey)
+  }
+
+  private readExecutableStampBounded(
+    target: Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'>
+  ): Promise<string | null> {
+    let rawRead: Promise<string | null>
+    try {
+      rawRead = this.readExecutableStamp(target).catch(() => null)
+    } catch {
+      return Promise.resolve(null)
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), this.readTimeoutMs)
+      timer.unref?.()
+    })
+    return Promise.race([rawRead, timeout]).finally(() => {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    })
   }
 
   private readStamp(
@@ -190,14 +216,24 @@ export class AcpCliFreshnessTracker {
     }
     const generation = this.cacheGeneration
     const seq = ++this.seq
-    const pending = this.readExecutableStamp(target)
-      .catch(() => null)
+    const bypassToken = bypass ? {} : null
+    if (bypassToken) {
+      let tokens = this.activeBypassTokens.get(cacheKey)
+      if (!tokens) {
+        tokens = new Set()
+        this.activeBypassTokens.set(cacheKey, tokens)
+      }
+      tokens.add(bypassToken)
+    }
+    const pending: Promise<string | null> = this.readExecutableStampBounded(target)
       .then((value) => {
-        const minSeq = this.minSeq.get(cacheKey) ?? 0
+        const stillValid = bypassToken
+          ? this.activeBypassTokens.get(cacheKey)?.has(bypassToken) === true
+          : this.inFlight.get(cacheKey) === pending
         if (
           value !== null &&
           this.cacheGeneration === generation &&
-          seq >= minSeq &&
+          stillValid &&
           (this.stampCache.get(cacheKey)?.seq ?? 0) < seq
         ) {
           this.stampCache.set(cacheKey, {
@@ -209,7 +245,15 @@ export class AcpCliFreshnessTracker {
         return value
       })
       .finally(() => {
-        if (this.inFlight.get(cacheKey) === pending) {
+        if (bypassToken) {
+          const tokens = this.activeBypassTokens.get(cacheKey)
+          if (tokens) {
+            tokens.delete(bypassToken)
+            if (tokens.size === 0) {
+              this.activeBypassTokens.delete(cacheKey)
+            }
+          }
+        } else if (this.inFlight.get(cacheKey) === pending) {
           this.inFlight.delete(cacheKey)
         }
       })

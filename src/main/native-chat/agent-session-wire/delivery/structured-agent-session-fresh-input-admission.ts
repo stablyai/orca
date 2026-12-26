@@ -1,9 +1,11 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  LaunchToolsRefresh,
-  StructuredAgentSessionDeliveryLoopDeps
+import {
+  awaitToolsRefresh,
+  type LaunchToolsRefresh,
+  type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
+import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -101,7 +103,121 @@ type ContinuationStopSession = Pick<
   journal: Pick<StructuredAgentSessionHostSession['journal'], 'cursor' | 'physicalCursor'>
 }
 
-/** Stops `binding` for an input continuation; returns false when a guarded `tools` stop stands down. */
+const MAX_TOOLS_STOP_VETOES = 3
+const TOOLS_STOP_VETO_RETRY_MS = 50
+
+type InputContinuationStep =
+  | { kind: 'no-replacement' }
+  | { kind: 'vetoed' }
+  | { kind: 'claim'; claim: StructuredAgentSessionStartClaim }
+
+/** Past the hold a replay stays acked, so only `'due'` (never `'pending'`) replaces a child. */
+async function continuationRequiresAcquire(input: {
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'immediatePermission' | 'adapter'>
+  sessionId: string
+  binding: Pick<StructuredAgentSessionProviderChild, 'permissionMode'>
+  reason: StructuredAgentSessionAcquireReason
+  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  accountDue: (signal?: AbortSignal) => Promise<boolean>
+  signal?: AbortSignal
+}): Promise<boolean> {
+  if (input.reason === 'tools') {
+    return (await input.toolsRefresh()) === 'due'
+  }
+  if (input.reason === 'account') {
+    return input.accountDue(input.signal)
+  }
+  if (input.reason === 'replaced') {
+    return true
+  }
+  const latest = input.deps.immediatePermission?.(input.sessionId)
+  return (
+    (input.reason === 'auto' && latest === 'auto') ||
+    (!!latest &&
+      (input.deps.adapter.permissionModeRequiresAcquisition?.(input.sessionId, latest) ??
+        latest !== input.binding.permissionMode))
+  )
+}
+
+export async function tryReplaceContinuationChild(input: {
+  deps: StructuredAgentSessionDeliveryLoopDeps
+  sessionId: string
+  session: ContinuationStopSession
+  binding: NonNullable<ContinuationStopSession['child']>
+  next: AgentJournalSubmission
+  reason: StructuredAgentSessionAcquireReason
+  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  accountDue: (signal?: AbortSignal) => Promise<boolean>
+  signal?: AbortSignal
+}): Promise<InputContinuationStep> {
+  if (!(await continuationRequiresAcquire(input))) {
+    return { kind: 'no-replacement' }
+  }
+  const stopped = await stopInputContinuationChild(
+    input.deps,
+    input.sessionId,
+    input.session,
+    input.binding,
+    input.next.clientMessageId,
+    input.reason,
+    input.signal
+  )
+  return stopped === 'vetoed'
+    ? { kind: 'vetoed' }
+    : { kind: 'claim', claim: await input.deps.startProviderChild(input.sessionId, input.next) }
+}
+
+/** Bounds retries when a guarded `tools` stop stands down while refresh remains due. */
+export async function acquireInputContinuationClaim(input: {
+  reason: StructuredAgentSessionAcquireReason
+  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  attempt: () => Promise<InputContinuationStep>
+  vetoes: { count: number }
+  signal: AbortSignal | undefined
+  retryDelayMs?: number
+}): Promise<
+  | { kind: 'ready' }
+  | { kind: 'failed' }
+  | { kind: 'claim'; claim: StructuredAgentSessionStartClaim }
+> {
+  for (;;) {
+    // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
+    const held =
+      input.reason === 'tools' ? await awaitToolsRefresh(input.toolsRefresh, input.signal) : null
+    if (held === 'pending') {
+      return { kind: 'failed' }
+    }
+    const step = await input.attempt()
+    if (step.kind === 'no-replacement') {
+      return { kind: 'ready' }
+    }
+    if (step.kind === 'claim') {
+      return step
+    }
+    input.vetoes.count += 1
+    if (input.vetoes.count >= MAX_TOOLS_STOP_VETOES) {
+      return { kind: 'failed' }
+    }
+    if ((await waitForPromiseWithSignal(input.toolsRefresh(), input.signal)) === 'not-due') {
+      return { kind: 'ready' }
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await waitForPromiseWithSignal(
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, input.retryDelayMs ?? TOOLS_STOP_VETO_RETRY_MS)
+        }),
+        input.signal
+      )
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
+    }
+  }
+}
+
+/** Stops `binding` for an input continuation; returns `'vetoed'` when a guarded `tools` stop stands down. */
 export async function stopInputContinuationChild(
   deps: {
     sessions: ReadonlyMap<string, ContinuationStopSession>
@@ -120,7 +236,7 @@ export async function stopInputContinuationChild(
   continuingId: string,
   reason: StructuredAgentSessionAcquireReason,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<'stopped' | 'vetoed'> {
   let onlyIf: (() => boolean) | undefined
   if (reason === 'tools') {
     const unchanged = unchangedStructuredAgentSessionChild(session, binding)
@@ -140,7 +256,7 @@ export async function stopInputContinuationChild(
         deps.readChildWork(sessionId)
       )
     if (!unchanged() || owesNow()) {
-      return false
+      return 'vetoed'
     }
     onlyIf = () => unchanged() && !owesNow()
   }
@@ -150,7 +266,7 @@ export async function stopInputContinuationChild(
   signal?.throwIfAborted()
   const owns = deps.sessions.get(sessionId) === session
   if (onlyIf && owns && session.child === binding && !binding.close) {
-    return false
+    return 'vetoed'
   }
   const ended = session.lastEndedChild
   if (
@@ -163,5 +279,5 @@ export async function stopInputContinuationChild(
   ) {
     throw new Error('input continuation lost its provider binding')
   }
-  return true
+  return 'stopped'
 }

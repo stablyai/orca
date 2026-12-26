@@ -2,7 +2,7 @@ import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   HOST_TEST_NOW,
@@ -248,5 +248,123 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
     expect(await tracker.isOutdated(chatC)).toBe(false)
     expect(chatC.confirmedOutdated).toBe(false)
     expect(reads).toHaveLength(0)
+  })
+
+  it('bounds send-path stamp reads with a timeout, clears inFlight, and retries on the next send', async () => {
+    vi.useFakeTimers()
+    cleanups.push(async () => {
+      vi.useRealTimers()
+    })
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    const stalledSendRead = deferred<string | null>()
+    const slowSpawnRead = deferred<string | null>()
+    let calls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      readTimeoutMs: 250,
+      readStamp: () => {
+        calls += 1
+        if (calls === 1) {
+          return slowSpawnRead.promise
+        }
+        if (calls === 2) {
+          return stalledSendRead.promise
+        }
+        return Promise.resolve('stamp-v2')
+      },
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    // Pre-spawn capture is not bounded by the send-path timeout.
+    let captureSettled = false
+    const capturePromise = tracker.captureLaunched(launch).finally(() => {
+      captureSettled = true
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(captureSettled).toBe(false)
+    slowSpawnRead.resolve('stamp-v1')
+    const chat = await capturePromise
+    expect(chat.initialStamp).toBe('stamp-v1')
+
+    // Send-path read times out -> treated as not outdated, null is not cached, inFlight is cleared.
+    const timedOutCheck = tracker.isOutdated(chat)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await timedOutCheck).toBe(false)
+    expect(chat.confirmedOutdated).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+
+    // Late resolution of the timed-out read must not populate cache or block a fresh retry.
+    stalledSendRead.resolve('stamp-v1')
+    await Promise.resolve()
+
+    // Subsequent send starts a new read and clears its timer when the read finishes early.
+    expect(await tracker.isOutdated(chat)).toBe(true)
+    expect(chat.confirmedOutdated).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(calls).toBe(3)
+  })
+
+  it('revokes both non-bypass and bypass in-flight stamp reads even after >128 other key invalidations', async () => {
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launchFor = (name: string): AcpLaunchFreshnessInput => ({
+      spec,
+      command: join(tmpdir(), `${name}-${EXE_NAME}`),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    })
+    const primaryLaunch = launchFor('primary')
+    let clock = HOST_TEST_NOW
+    const staleNonBypass = deferred<string | null>()
+    const staleBypass = deferred<string | null>()
+    let nextPrimaryRead: () => Promise<string | null> = () => Promise.resolve('stamp-v1')
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      now: () => clock,
+      readStamp: (target) =>
+        target.command === primaryLaunch.command ? nextPrimaryRead() : Promise.resolve('other'),
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    const chatA = await tracker.captureLaunched(primaryLaunch)
+
+    // 1) Non-bypass in-flight read revoked by captureLaunched, followed by 140 other key invalidations.
+    nextPrimaryRead = () => staleNonBypass.promise
+    const pendingNonBypass = tracker.isOutdated(chatA)
+    nextPrimaryRead = () => Promise.resolve('stamp-v2')
+    const chatB = await tracker.captureLaunched(primaryLaunch)
+    for (let i = 0; i < 140; i += 1) {
+      await tracker.captureLaunched(launchFor(`other-a-${i}`))
+    }
+    staleNonBypass.resolve('stamp-v1')
+    await pendingNonBypass
+    nextPrimaryRead = () => Promise.resolve('stamp-v2')
+    expect(await tracker.isOutdated(chatB)).toBe(false)
+    expect(chatB.confirmedOutdated).toBe(false)
+
+    // 2) Bypass in-flight read (updatePending = true) revoked by captureLaunched + >128 other invalidations.
+    clock += 1_000
+    tracker.noteCliUpdateFinished()
+    nextPrimaryRead = () => staleBypass.promise
+    const pendingBypass = tracker.isOutdated(chatB)
+    nextPrimaryRead = () => Promise.resolve('stamp-v3')
+    const chatC = await tracker.captureLaunched(primaryLaunch)
+    for (let i = 0; i < 140; i += 1) {
+      await tracker.captureLaunched(launchFor(`other-b-${i}`))
+    }
+    staleBypass.resolve('stamp-v2')
+    await pendingBypass
+    nextPrimaryRead = () => Promise.resolve('stamp-v3')
+    expect(await tracker.isOutdated(chatC)).toBe(false)
+    expect(chatC.confirmedOutdated).toBe(false)
   })
 })
