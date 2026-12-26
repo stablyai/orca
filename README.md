@@ -296,6 +296,11 @@ brew install --cask stablyai/orca/orca@rc
 
 # Arch Linux (AUR) — or stably-orca-git to build from source
 yay -S stably-orca-bin
+
+# Nix (community, via numtide/llm-agents.nix — Linux x86_64/arm64 & macOS Apple Silicon)
+nix profile install github:numtide/llm-agents.nix#orca
+# Upgrade an existing install
+nix profile upgrade orca
 ```
 
 ### Mobile App — iOS, Android
