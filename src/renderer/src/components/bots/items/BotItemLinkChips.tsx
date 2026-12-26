@@ -2,7 +2,7 @@
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
 import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,33 +10,31 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
   botItemLinkRows,
   botItemWorkerRow,
   type BotItemLinkRow
-} from '../../../../../shared/bots/bot-item-link-rows'
-import { botItemLinkChipOrder } from '../../../../../shared/bots/bot-item-link-order'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
+import { botItemLinkChipOrder } from '../../../../../shared/bots/items/bot-item-link-order'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import {
   botChatTreeWorkerOpen,
   botChatTreeWorkerRunning,
   WorkerStateIcon
-} from '../BotChatTreeWorkerRow'
-import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
-import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
+} from '../chat-tree/BotChatTreeWorkerRow'
+import { useWorkerStop, WorkerActivityDetails } from '../work/WorkerActivityRow'
+import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
+import { useBotItemLinkOpened } from './bot-item-link-opened'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
-import {
-  BotItemLinkRowList,
-  useBotItemFileContext,
-  useLinearTitle,
-  useOpenWeb
-} from './BotItemLinks'
+import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
 import { ItemAutomationChip } from './ItemAutomationChip'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 
 export function BotItemLinkChips({
@@ -63,6 +61,11 @@ function LinkChips({
   chat: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const offline = useBotItemOffline()
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  if (offline && overflowOpen) {
+    setOverflowOpen(false)
+  }
   // Chips for the newest page only: an item holds up to 1,000 links, and two lines show far fewer.
   const rows = useMemo(
     () => botItemLinkChipOrder(botItemLinkPage(links, BOT_ITEM_LINK_ROWS).rows),
@@ -101,16 +104,21 @@ function LinkChips({
               row={row}
               fileContext={fileContext}
               visible={measured !== null && index < shown}
+              offline={offline}
             />
           </li>
         ))}
       </ul>
       {rest > 0 ? (
-        <Popover>
+        <Popover
+          open={!offline && overflowOpen}
+          onOpenChange={(next) => setOverflowOpen(!offline && next)}
+        >
           <PopoverTrigger asChild>
             <Button
               variant="outline"
               size="xs"
+              disabled={offline}
               aria-label={t('bots.items.view.moreLinks', '{{count}} more links', {
                 count: rest
               })}
@@ -129,13 +137,15 @@ function LinkChips({
               overflow.current?.focus()
             }}
           >
-            <div
-              ref={overflow}
-              tabIndex={-1}
-              className="scrollbar-sleek max-h-60 overflow-y-auto p-1 outline-none"
-            >
-              <BotItemLinkRowList bot={bot} links={links} chat={chat} />
-            </div>
+            <fieldset disabled={offline} className="contents">
+              <div
+                ref={overflow}
+                tabIndex={-1}
+                className="scrollbar-sleek max-h-60 overflow-y-auto p-1 outline-none"
+              >
+                <BotItemLinkRowList bot={bot} links={links} chat={chat} />
+              </div>
+            </fieldset>
           </PopoverContent>
         </Popover>
       ) : null}
@@ -148,15 +158,25 @@ function LinkChips({
 function WorkerChip({
   bot,
   chat,
-  link
+  link,
+  offline
 }: {
   bot: Bot
   chat: string
   link: Extract<BotItemLinkRow, { kind: 'worker' }>['link']
+  offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   const worker = botItemWorkerRow(link)
-  const open = botChatTreeWorkerOpen(bot, worker)
+  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const open =
+    openWorker && onLinkOpened
+      ? () => {
+          openWorker()
+          onLinkOpened()
+        }
+      : openWorker
   const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
   const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
@@ -183,8 +203,8 @@ function WorkerChip({
                 aria-label={t('bots.activity.stopWorker', 'Stop {{value0}}', {
                   value0: worker.title
                 })}
-                disabled={stopping}
-                onClick={stop}
+                disabled={stopping || offline}
+                onClick={offline ? undefined : stop}
                 className="mr-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 <Square className="size-2.5 fill-current" />
@@ -212,18 +232,20 @@ function Chip({
   chat,
   row,
   fileContext,
-  visible
+  visible,
+  offline
 }: {
   bot: Bot
   chat: string
   row: BotItemLinkRow
   fileContext: BotItemFileContext | undefined
   visible: boolean
+  offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   switch (row.kind) {
     case 'worker':
-      return <WorkerChip bot={bot} chat={chat} link={row.link} />
+      return <WorkerChip bot={bot} chat={chat} link={row.link} offline={offline} />
     case 'github':
       return <GitHubChip row={row} visible={visible} />
     case 'server-pr':
@@ -270,17 +292,14 @@ function FileChip({
   row: Extract<BotItemLinkRow, { kind: 'file' }>
   fileContext: BotItemFileContext | undefined
 }): React.JSX.Element {
+  const openFile = useOpenBotItemFile(fileContext)
   return (
     <ChipButton
       icon={<FileText className="size-3.5 text-muted-foreground" />}
       label={row.name}
       tip={row.path}
       disabled={!fileContext}
-      onClick={() => {
-        if (fileContext) {
-          void openBotItemFile(row.path, fileContext)
-        }
-      }}
+      onClick={(event) => openFile(row.path, event)}
     />
   )
 }

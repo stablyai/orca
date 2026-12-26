@@ -2,6 +2,7 @@ import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
 } from '../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import type { PairedDesktopMobileOffersRpcContext } from '../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { DeclareOrcaAccountParams } from '../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import type { RuntimeClientCapabilities } from './callers/runtime-client-capabilities'
 import type { ZodType } from 'zod'
@@ -18,9 +19,11 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult
+  MobileRelayHostWorktreesResult,
+  RelayHostWorktreesOptions
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   DelegatedPhone,
@@ -33,7 +36,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
-import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
   runsOrchestrationAccessCheck,
@@ -51,6 +54,7 @@ import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
 } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import type { RenewPhonePassResult } from '../../../shared/phone-pass-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -130,8 +134,8 @@ export type RpcRequest = {
   executionHost?: unknown
   // Untrusted: the binary channel this stream's frames ride (runtime-binary-channel.ts).
   binaryChannel?: unknown
-  // What the stream on that channel would have declared on a socket of its own.
   binaryChannelCapabilities?: unknown
+  stream?: boolean
 }
 
 export type LegacyCoordinatorAuthorityProof = Readonly<{
@@ -148,6 +152,8 @@ export type RpcContext = {
   signal?: AbortSignal
   // Cleanup is socket-scoped so sibling sockets sharing a device token survive.
   connectionId?: string
+  // Local Electron full-window key ('main' or UUID); absent for phones, paired desktops, agents, and CLI.
+  windowKey?: string
   // An unsubscribe cannot retire a registration created after its dispatch began.
   subscriptionRegistrationVersion?: number
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
@@ -212,6 +218,8 @@ export type RpcContext = {
   pairingDirectEndpoints?: () => Promise<string[]>
   pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
+  /** Only for a phone opened by sign-in, or paired to this computer. */
+  renewPhonePass?: (phonePass: string) => Promise<RenewPhonePassResult>
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
     list(
@@ -220,8 +228,10 @@ export type RpcContext = {
     worktrees(
       hostId: string,
       reader?: RelayPhoneReader,
-      options?: { coarseActivity: true }
+      options?: RelayHostWorktreesOptions
     ): Promise<MobileRelayHostWorktreesResult>
+    projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
+    pauseProjectCatalogs?(): void
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.
@@ -242,6 +252,8 @@ export type RpcContext = {
   delegatedPhoneServerOffers?: {
     create(params: DelegatedPhoneServerOfferParams): Promise<DelegatedPhoneServerOfferResult>
   }
+  // A top-level runtime-paired desktop only: mint phone offers on this host and manage phones it added.
+  pairedDesktopMobileOffers?: PairedDesktopMobileOffersRpcContext
   // Binary terminal transport is absent on Unix and non-E2EE WebSocket paths.
   sendBinary?: RpcBinarySender
   // Register only handler-owned stream ids; binary frames arrive outside JSON-RPC.
@@ -304,7 +316,7 @@ export function defineStreamingMethod<TName extends string, TSchema extends ZodT
   return { ...spec, stream: true }
 }
 
-type RpcMethodWithParams<P> = {
+type RpcMethodBase<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
@@ -312,25 +324,21 @@ type RpcMethodWithParams<P> = {
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+}
+
+type RpcMethodWithParams<P> = RpcMethodBase<P> & {
   readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
 }
 
-type RpcStreamingMethodWithParams<P> = {
-  readonly name: string
-  readonly permission: RpcMethodPermission
-  readonly share: RpcMethodShare
-  readonly params: ZodType | null
-  readonly requires?: OrcadFeatureRequirement<P>
-  readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+type RpcStreamingMethodWithParams<P> = RpcMethodBase<P> & {
   readonly stream: true
   readonly handler: (params: P, ctx: RpcContext, emit: (result: unknown) => void) => Promise<void>
 }
 
 // never makes declarations supertypes of parsed handlers until registry erasure.
 export type RpcMethodDeclaration = RpcMethodWithParams<never>
-type RpcStreamingMethodDeclaration = RpcStreamingMethodWithParams<never>
-export type RpcAnyMethodDeclaration = RpcMethodDeclaration | RpcStreamingMethodDeclaration
+export type RpcAnyMethodDeclaration = RpcMethodDeclaration | RpcStreamingMethodWithParams<never>
 
 // The erased registry accepts unknown; the dispatcher always parses before invoking handlers.
 export type RpcMethod = RpcMethodWithParams<unknown>
@@ -340,7 +348,7 @@ type RpcAnyMethod = RpcMethod | RpcStreamingMethod
 // Erasure drops params types while preserving one-shot versus streaming dispatch.
 export function eraseRpcMethods(methods: readonly RpcMethodDeclaration[]): readonly RpcMethod[]
 export function eraseRpcMethods(
-  methods: readonly RpcStreamingMethodDeclaration[]
+  methods: readonly RpcStreamingMethodWithParams<never>[]
 ): readonly RpcStreamingMethod[]
 export function eraseRpcMethods(
   methods: readonly RpcAnyMethodDeclaration[]

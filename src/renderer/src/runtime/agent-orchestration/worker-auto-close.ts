@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -6,9 +7,15 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { selectWorktreeAgentOrchestration } from '@/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index'
+import { selectWorktreeAgentOrchestration } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -57,7 +64,8 @@ async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolea
 
 export function readWorkerAutoClose(
   target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject
+  subject: WorkerAutoCloseSubject,
+  options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
   return hostKeepsWorkersOpen(target)
     .then((supported) =>
@@ -66,7 +74,7 @@ export function readWorkerAutoClose(
             target,
             'orchestration.workerAutoClose',
             hostWorkerSubject(target, subject),
-            RPC_OPTIONS
+            { ...RPC_OPTIONS, background: options.background }
           )
         : null
     )
@@ -100,8 +108,22 @@ export function workerAutoCloseKey(
   return JSON.stringify([target, subject])
 }
 
+const workerActivityFields = [
+  ...workspaceOwnerKeys,
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  'agentStatusByPaneKey',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost'
+] as const
+
+type ActivityState = Pick<AppState, (typeof workerActivityFields)[number]>
+
+const subscribeWorkerActivity = (listener: () => void) =>
+  subscribeAppStoreKeys(workerActivityFields, listener)
+
 // Changes when the pane's Dispatch or agent moves on, so the host is asked right then; null for non-workers.
-function workerActivity(state: AppState, paneKey: string, worktreeId?: string): string | null {
+function workerActivity(state: ActivityState, paneKey: string, worktreeId?: string): string | null {
   const context = selectVisibleAgentOrchestration(state)[paneKey]
   if (context) {
     return dispatchActivity(state, paneKey, context)
@@ -120,7 +142,7 @@ function workerActivity(state: AppState, paneKey: string, worktreeId?: string): 
 }
 
 function dispatchActivity(
-  state: AppState,
+  state: ActivityState,
   paneKey: string,
   context: AgentStatusOrchestrationContext
 ): string {
@@ -143,7 +165,12 @@ export function useWorkerAutoClose(
     [key]
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
-  const activity = useAppStore((s) => workerActivity(s, paneKey, worktreeId))
+  // Keep clearing departed workers even when the pane is retaining an older view.
+  const activity = useSyncExternalStore(
+    subscribeWorkerActivity,
+    () => workerActivity(useAppStore.getState(), paneKey, worktreeId),
+    () => workerActivity(useAppStore.getInitialState(), paneKey, worktreeId)
+  )
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
@@ -156,7 +183,8 @@ export function useWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readWorkerAutoClose(target, subject),
+      // A worker pane left open is no use of an idle WSL host.
+      () => readWorkerAutoClose(target, subject, { background: true }),
       (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
@@ -168,9 +196,10 @@ export function useWorkerAutoClose(
     if (!ticking) {
       return
     }
-    setNowMs(Date.now())
-    const interval = setInterval(() => setNowMs(Date.now()), 1_000)
-    return () => clearInterval(interval)
+    return installWindowVisibilityInterval({
+      run: () => setNowMs(Date.now()),
+      intervalMs: 1_000
+    })
   }, [ticking])
 
   const keepOpen = useCallback(() => {

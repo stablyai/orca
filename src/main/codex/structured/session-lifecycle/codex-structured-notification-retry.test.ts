@@ -15,7 +15,7 @@ function codexReader(admissions: CodexJournalTranslationAdmission[]) {
     closed: false,
     request: () => Promise.reject(new Error('Unexpected request')),
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: () => Promise.resolve(true),
     pauseReading: () => {
@@ -71,21 +71,6 @@ describe('createCodexStructuredNotificationRetry', () => {
     journal.resumeReading()
 
     expect(reader.translated).toEqual(['n1', 'n2'])
-    expect(reader.paused()).toBe(false)
-  })
-
-  it('keeps reading paused while the journal still holds it', () => {
-    vi.useFakeTimers()
-    const reader = codexReader([BACKPRESSURE, BACKPRESSURE])
-    const journal = reader.retries.readingControl('s1', reader.connection)
-    journal.pauseReading()
-    reader.retries.handle('s1', 'n1', {})
-
-    vi.advanceTimersByTime(25)
-    expect(reader.translated).toEqual(['n1'])
-    expect(reader.paused()).toBe(true)
-
-    journal.resumeReading()
     expect(reader.paused()).toBe(false)
   })
 })

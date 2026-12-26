@@ -12,7 +12,13 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withEffectFreeRefusal } from './effect-free-refusal'
+import { retiredBranchCleanupErrors } from '../../repositories/runtime-preserved-branch-cleanup'
+import {
+  FILE_WRITE_REFUSED_CODE,
+  FileWriteRefusedError
+} from '../../../../shared/file-write/file-write-disk-precondition'
 
 export function invalidArgumentResponse(
   request: RpcRequest,
@@ -35,7 +41,18 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  return withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  const reply = withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  if (
+    !reply.ok &&
+    request.method === 'worktree.rm' &&
+    error instanceof Error &&
+    (retiredBranchCleanupErrors.has(error) ||
+      (error.cause instanceof Error && retiredBranchCleanupErrors.has(error.cause)))
+  ) {
+    const data = reply.error.data
+    reply.error.data = { ...(typeof data === 'object' ? data : {}), branchCleanupRetired: true }
+  }
+  return reply
 }
 
 function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
@@ -43,6 +60,13 @@ function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unkno
     return errorResponse(request.id, meta, 'runtime_error', error.message, {
       outcome: 'landed-with-warning'
     })
+  }
+  if (
+    request.method === 'orchestration.workerStart' &&
+    error instanceof OrchestrationError &&
+    error.code === 'runtime_unavailable'
+  ) {
+    return errorResponse(request.id, meta, error.code, error.message, error.data)
   }
   if (error instanceof ZodError) {
     return invalidArgumentResponse(request, meta, formatZodError(error))
@@ -53,6 +77,10 @@ function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unkno
   if (error instanceof PluginHookDeniedError) {
     // Final, not transient: a retry sends the same refused action.
     return errorResponse(request.id, meta, error.code, error.message, error.data)
+  }
+  if (error instanceof FileWriteRefusedError) {
+    // Nothing was written, so a client may keep the operation to retry.
+    return errorResponse(request.id, meta, FILE_WRITE_REFUSED_CODE, error.message)
   }
   if (request.method.startsWith('browser.')) {
     return mapBrowserError(request.id, meta, error)
