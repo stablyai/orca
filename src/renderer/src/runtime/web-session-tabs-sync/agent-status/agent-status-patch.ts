@@ -80,7 +80,7 @@ export function buildMirroredAgentStatusPatch(
     return null
   }
 
-  const survivingSleepingPaneKeys = new Set(
+  const publishedPaneKeys = new Set(
     terminalSurfaceTabs.map(
       (surface) => `${toWebTerminalSurfaceTabId(surface.parentTabId)}:${surface.leafId}`
     )
@@ -203,14 +203,20 @@ export function buildMirroredAgentStatusPatch(
     if (nextByPaneKey.has(paneKey)) {
       continue
     }
-    if (
-      state.agentStatusByPaneKey.get(paneKey)?.paneSleep &&
-      survivingSleepingPaneKeys.has(paneKey)
-    ) {
+    if (state.agentStatusByPaneKey.get(paneKey)?.paneSleep && publishedPaneKeys.has(paneKey)) {
       continue
     }
     // Host omission cannot prove OSC-driven exit. Retain owned rows through staleness so wake decays them like local panes instead of erasing them (STA-3107).
     if (isClientOwnedAgentStatus(paneKey, state.agentStatusByPaneKey.get(paneKey))) {
+      continue
+    }
+    // Unmount ends ownership, but a host that never published this pane's status cannot retire its open question (#22445).
+    if (
+      (existing.state === 'waiting' || existing.state === 'blocked') &&
+      existing.mirroredFromHostId === undefined &&
+      publishedPaneKeys.has(paneKey) &&
+      isAgentStatusFresh(existing, now)
+    ) {
       continue
     }
     nextAgentStatusByPaneKey = nextAgentStatusByPaneKey.replace([[paneKey, null]])
