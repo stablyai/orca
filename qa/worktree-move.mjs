@@ -10,7 +10,7 @@ import { bash, ENDS, git, holdAt, installHook, KEPT, killHeldGit, main, mainFile
 const { log, js, sleep, step } = q
 let TAG = 'mv', OFF = { ORCA_WSL_MOVE_AUTO: '0' }
 // `full`: unsaved edits in both worktrees and a terminal; the rest only have names and notes
-let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-commit', 'm-stop', 'm-chat']
+let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-gone', 'm-nogit', 'm-commit', 'm-stop', 'm-chat']
 const J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
 const setup = (why) => { throw new Error('SETUP: ' + why) }
 const verdicts = []
@@ -261,6 +261,14 @@ export async function run() {
     // Git writes the index last, so this is what a checkout cut off earlier leaves
     rmSync(join(main(name), '.git', 'worktrees', record.entry, 'index')); rmSync(join(targets.b, 'sub', 's.txt'))
     await start('start after the crash'); await settledBack(name); await returned('m-cut given back', name, before[name], targets)
+  })
+  // a new folder that lost itself or only its .git while the move was prepared: the old folder has to get its branch back
+  for (const [name, title, lost] of [['m-gone', 'the second new folder is deleted while Orca is dead', (folder) => folder], ['m-nogit', 'only the .git of the second new folder is deleted while Orca is dead', (folder) => join(folder, '.git')]]) await part(title, async () => {
+    await alive(); const targets = await dieAt(name, 'b'); if (!recordOf(name, targets.b)) setup('no record of the second new folder'); if (oldGit(name, 'b')[1] !== 'detached') setup('the old folder still has its branch')
+    rmSync(lost(targets.b), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); log(`${name}: folder there ${existsSync(targets.b)}, .git there ${existsSync(join(targets.b, '.git'))}, journal ${journalOf(name)?.phase}`)
+    await start('start after the crash'); await settledBack(name); const record = recordOf(name, targets.b), [, branch] = oldGit(name, 'b')
+    verdict(name + ' goes back', { 'the old folder has its branch': branch === before[name].git.b[1], 'the record of the new folder is gone': record === null, 'the new folder is gone': !existsSync(targets.b) })
+    await returned(name + ' given back', name, before[name], targets); await kill(); await start('second start'); await returned(name + ', second start', name, before[name], targets)
   })
   await part('somebody has files in the new folders', async () => {
     await alive(); const name = 'm-own', targets = await dieAt(name, 'b'), record = recordOf(name, targets.b)

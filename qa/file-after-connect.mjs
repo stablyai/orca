@@ -24,3 +24,27 @@ export async function run(times = 3) {
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') }
   log(`RESULT all: ${short(all)}`); await q.killApp().catch(() => ''); process.exit(0)
 }
+
+const fileTab = (n) => q.click(q.rect(`[...document.querySelectorAll('[data-tab-id]')].find(e=>e.getClientRects().length&&e.innerText.trim().startsWith(${JSON.stringify(n)}))`))
+/** two files that could not load, a.txt in front; Connect in Settings, then b.txt is opened from Settings. No Retry, no click on a tab afterwards */
+export async function runTwo(times = 3) {
+  app(); const all = [], w = `g${Date.now().toString(36).slice(-4)}`, tag = 'fd' + w, HOST = `/home/u/${w}/cw`, B = 'SECOND' + w
+  try {
+    await hostProject(tag, w); log('b.txt ' + q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `echo ${B} > ${HOST}/b.txt; cat ${HOST}/b.txt`)); await sleep(15000); const o = await openIt(HOST); if (!o?.id) throw new Error('SETUP: the host project does not open')
+    for (const n of ['b.txt', 'a.txt']) { await js(`await g().openFile({filePath:A.f,relativePath:A.n,worktreeId:A.id,language:'plaintext',mode:'edit'},{preview:false});await zz(4000);return 1`, { f: `${HOST}/${n}`, n, id: o.id }); log(`${n} opened ${short(await look(B, 'open-' + n[0]))}`) } await sleep(10000)
+    for (let k = 1; k <= times; k++) {
+      try {
+        await sleep(6000); log('ended by force ' + String(await q.killApp().catch(String)).slice(0, 60)); await sleep(2000); await stop(); await step(`start ${k}, distro stopped`, () => q.startApp(tag, OFF)); await sleep(15000); await openIt(HOST); await sleep(5000); const said = {}
+        for (const n of ['b.txt', 'a.txt']) { log(`${n} in front ${await fileTab(n)}`); await sleep(6000); said[n] = (await look(B, `two-${k}-before-${n[0]}`)).cannotLoad } log(`try ${k}, before ${short(said)}, distro running ${up()}`)
+        if (Object.values(said).some((x) => !/stopped/.test(x ?? '')) || up()) { log(`RESULT two files, try ${k}: SETUP, not both files say that the distro is stopped`); all.push('setup'); q.hold('qarun'); await ready(60); continue }
+        log('Connect ' + short(await hostButton())); const ok = await ready(120); log(`host ready ${ok}`); if (!ok) { log(`RESULT two files, try ${k}: SETUP, the host did not connect`); await q.shot(`two-${k}-not-ready`); all.push('setup'); q.hold('qarun'); continue } q.hold('qarun'); await sleep(3000)
+        await q.ctrl('p', 80); await sleep(2500); let how = 'quick open'; const box = await js(`return document.activeElement?.tagName==='INPUT'?(document.activeElement.placeholder||'input'):null`); log('quick open in Settings: ' + short(box)); await q.shot(`two-${k}-quick-open`)
+        if (box) { await q.type('b.txt'); await sleep(3000); const W = await q.win(); for (const type of ['keyDown', 'keyUp']) await W.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) }); W.close(); await sleep(1000) }
+        const t0 = Date.now(); let s = await look(B); if (s.view !== 'terminal') { how = 'store call: file and editor in one go'; await q.esc(); await js(`g().openFile({filePath:A.f,relativePath:'b.txt',worktreeId:A.id,language:'plaintext',mode:'edit'},{preview:false});g().setActiveView('terminal');return 1`, { f: `${HOST}/b.txt`, id: o.id }) }
+        let loaded = null; while (Date.now() - t0 < 45000) { s = await look(B); if (!s.cannotLoad && s.editor.some((e) => e.includes(B))) { loaded = Date.now() - t0; break } await sleep(500) } await sleep(2000); s = await look(B, `two-${k}-after`); const good = loaded !== null && !s.cannotLoad; all.push(good ? 'pass' : 'FAIL')
+        log(`RESULT two files, try ${k} (${how}): b.txt ${loaded === null ? 'NOT LOADED BY ITSELF in 45 s' : `loaded by itself, seen after ${loaded} ms`}; ${short(s)}`); log('a.txt in front afterwards ' + await fileTab('a.txt')); await sleep(5000); const a = await look('base', `two-${k}-first-file`); log(`RESULT two files, try ${k}: a.txt then ${a.cannotLoad ? 'STILL CANNOT LOAD' : 'shows ' + short(a.editor)}`)
+      } catch (e) { log(`RESULT two files, try ${k}: THREW ${e.stack}`); all.push('threw'); await q.shot(`two-${k}-threw`).catch(() => ''); q.hold('qarun') }
+    }
+  } catch (e) { log('CASE THREW ' + e.stack); await q.shot('two-threw').catch(() => '') }
+  log(`RESULT two files, all: ${short(all)}`); await q.killApp().catch(() => ''); process.exit(0)
+}
