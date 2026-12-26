@@ -433,8 +433,11 @@ describe('the session an address check opens', () => {
     await vi.waitFor(() => expect([...open]).toEqual([]))
   })
 
-  it('is left alone when the server gives every client the same id', async () => {
-    // A bot has used the server since before Orca first checks its address.
+  it.each([
+    ['gives every client the same id', 200, 'shared'],
+    ['refuses the second session it is compared with', 500, 'other']
+  ])('is left alone when the server %s', async (_name, secondStatus, secondId) => {
+    // A bot has used the server since before Orca checks its address.
     const open = new Set(['shared'])
     const methods: string[] = []
     const fetch = async (url: string | URL, init?: RequestInit) => {
@@ -446,42 +449,38 @@ describe('the session an address check opens', () => {
         open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
         return new Response(null, { status: 204 })
       }
+      const second = methods.length > 1
       return Response.json(
         { jsonrpc: '2.0', id: 1, result: answers[0][1] },
-        { headers: { 'mcp-session-id': 'shared' } }
+        {
+          status: second ? secondStatus : 200,
+          headers: { 'mcp-session-id': second ? secondId : 'shared' }
+        }
       )
     }
-    const settled = () => new Promise((resolve) => setImmediate(resolve))
-    const address = `${app.url}?one-session-id`
-    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
-    // The first check opens a second session to compare the two ids.
+    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
     await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
-    await settled()
-    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
-    await settled()
-    expect(methods).toEqual(['POST', 'POST', 'POST'])
+    await new Promise((resolve) => setImmediate(resolve))
     expect([...open]).toEqual(['shared'])
   })
 
   it('does not change the answer when ending it fails at once', async () => {
-    const result = {
-      protocolVersion: '2025-11-25',
-      capabilities: {},
-      serverInfo: { name: 'a', version: '1' }
-    }
+    let refused = 0
     const fetch = (url: string | URL, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
+        refused += 1
         throw new Error('offline')
       }
       const found = new URL(url).pathname === '/mcp'
       return Promise.resolve(
-        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result: answers[0][1] } : {}, {
           status: found ? 200 : 404,
-          headers: { 'mcp-session-id': 'session-1' }
+          headers: { 'mcp-session-id': randomUUID() }
         })
       )
     }
     expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
+    await vi.waitFor(() => expect(refused).toBe(2))
   })
 })
 
