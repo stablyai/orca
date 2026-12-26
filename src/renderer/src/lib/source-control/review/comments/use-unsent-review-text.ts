@@ -2,7 +2,15 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
 
-type UnsentReviewText = { body: string; verdict: GitHubPRReviewEvent; sending: boolean }
+type UnsentReviewText = {
+  body: string
+  verdict: GitHubPRReviewEvent
+  sending: boolean
+  /** The saved text an edit started from. */
+  original?: string
+  /** Texts whose send failed, though the server may hold one of them. */
+  unconfirmedBodies?: string[]
+}
 
 const EMPTY: UnsentReviewText = { body: '', verdict: 'COMMENT', sending: false }
 
@@ -15,6 +23,13 @@ function read(key: string): UnsentReviewText {
 
 function write(key: string, patch: Partial<UnsentReviewText>): void {
   unsentTexts.set(key, { ...read(key), ...patch })
+}
+
+function addUnconfirmedBody(key: string, body: string): void {
+  const text = unsentTexts.get(key)
+  if (text) {
+    write(key, { unconfirmedBodies: [...new Set([...(text.unconfirmedBodies ?? []), body])] })
+  }
 }
 
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
@@ -38,14 +53,20 @@ async function send(key: string, post: () => Promise<boolean>): Promise<boolean>
     return false
   }
   write(key, { sending: true })
+  let posted = false
   let sent = false
   try {
-    sent = (await post()) && read(key).body === body
+    posted = await post()
+    sent = posted && read(key).body === body
   } finally {
     if (sent) {
       unsentTexts.delete(key)
     } else if (unsentTexts.has(key)) {
-      write(key, { sending: false })
+      // Text typed meanwhile continues from the text that just went out.
+      write(key, {
+        sending: false,
+        ...(posted ? { original: body, unconfirmedBodies: undefined } : {})
+      })
       discardLeftBlank(key)
     }
   }
@@ -75,6 +96,8 @@ export function useUnsentReviewText(key: string) {
   const actions = useMemo(
     () => ({
       setBody: (body: string) => write(key, { body }),
+      setEditedBody: (body: string, original: string) => write(key, { body, original }),
+      addUnconfirmedBody: (body: string) => addUnconfirmedBody(key, body),
       setVerdict: (verdict: GitHubPRReviewEvent) => write(key, { verdict }),
       send: (post: () => Promise<boolean>) => send(key, post),
       discard: () => unsentTexts.delete(key)

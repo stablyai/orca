@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
@@ -7,15 +7,22 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
+import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
-import { exactNameLateCollision } from '../../../workspaces/creation/worktree-create-exact-name'
+import {
+  exactNameLateCollision,
+  isRefusedWorktreeAdd
+} from '../../../workspaces/creation/worktree-create-exact-name'
+import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
+import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 
 const roots: string[] = []
@@ -188,6 +195,88 @@ describe('explicit branch reuse with real Git', () => {
       expect(await git(f.repoPath, 'config', `branch.${f.branch}.merge`)).toBe('refs/heads/main')
     }
   )
+
+  it('keeps a branch reused from a second remote publishing to origin', async () => {
+    const f = await fixture('upstream')
+    await git(f.repoPath, 'remote', 'add', 'origin', f.repoPath)
+    await git(f.repoPath, 'branch', f.branch)
+    const { worktreePath, checkoutExistingBranch } = await f.create()
+    expect(checkoutExistingBranch).toBe(true)
+    const runGit = (args: string[]) => gitExecFileAsync(args, { cwd: worktreePath })
+    expect(await resolveConfiguredGitPushTarget(runGit)).toEqual({ kind: 'first-publish' })
+  })
+})
+
+describe('missing base with real Git', () => {
+  const resolveBase = (
+    repo: Parameters<typeof fetchMissingCreateBase>[0],
+    baseBranch: string,
+    fetches: RuntimeRemoteFetchController
+  ) =>
+    resolveRuntimeLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      baseBranch,
+      localWorktreeGitOptions: {},
+      allowLocalBaseFallback: false,
+      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+      refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+      fetchMissingBase: (base, options) => fetchMissingCreateBase(repo, base, fetches, options),
+      timing: createWorktreeCreateTimingRecorder()
+    })
+
+  it('takes a base from the recorded remote only when origin has no branch or tag of that name', async () => {
+    const { root, repoPath } = await fixture()
+    const upstream = join(root, 'upstream')
+    await git(root, 'clone', '--quiet', repoPath, upstream)
+    for (const tag of ['v2', 'v3', 'v4', 'v5']) {
+      await git(upstream, 'tag', tag)
+    }
+    await git(upstream, 'branch', 'v5')
+    await git(repoPath, 'branch', 'v2')
+    const clone = join(root, 'clone')
+    await git(root, 'clone', '--quiet', '--single-branch', '--branch', 'main', repoPath, clone)
+    await git(clone, 'remote', 'add', 'upstream', upstream)
+    await git(repoPath, 'checkout', '--quiet', '--detach')
+    await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'origin release')
+    await git(repoPath, 'tag', 'v3')
+    const repo = {
+      path: clone,
+      gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: upstream }
+    }
+    const fetches = new RuntimeRemoteFetchController()
+    const base = await resolveBase(repo, 'v2', fetches)
+    expect(base.baseBranch).toBe('origin/v2')
+    for (const originTag of ['v3', 'refs/tags/v3', 'v3^0']) {
+      await fetchMissingCreateBase(repo, originTag, fetches)
+    }
+    await fetchMissingCreateBase(repo, 'v5', fetches)
+    expect(await git(clone, 'tag', '--list')).toBe('')
+    await fetchMissingCreateBase(repo, 'v4', fetches)
+    expect(await git(clone, 'tag', '--list')).toBe('v4')
+  })
+
+  it.each([[[]], [['--single-branch', '--branch', 'main']]])(
+    'prefers a branch over a tag of that name when the only remote is not origin (clone %j)',
+    async (cloneArgs) => {
+      const { root, repoPath } = await fixture()
+      const clone = join(root, 'clone')
+      await git(repoPath, 'branch', 'v2')
+      await git(root, 'clone', '--quiet', '-o', 'upstream', ...cloneArgs, repoPath, clone)
+      await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
+      await git(repoPath, 'tag', 'v2')
+      await git(repoPath, 'tag', 'only-tag')
+      const repo = {
+        path: clone,
+        gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: repoPath }
+      }
+      const fetches = new RuntimeRemoteFetchController()
+      expect((await resolveBase(repo, 'v2', fetches)).baseBranch).toBe('upstream/v2')
+      expect(await git(clone, 'tag', '--list')).toBe('')
+      expect((await resolveBase(repo, 'only-tag', fetches)).baseBranch).toBe('only-tag')
+      expect(await git(clone, 'tag', '--list')).toBe('only-tag')
+    }
+  )
 })
 
 describe('exact-name create with real Git', () => {
@@ -234,6 +323,34 @@ describe('exact-name create with real Git', () => {
   })
 })
 
+describe('refused worktree add with real Git', () => {
+  const failedAdd = (repoPath: string, worktreePath: string, branch: string) =>
+    addWorktree(repoPath, worktreePath, branch, 'main').then(
+      () => expect.unreachable('the add should fail'),
+      (error: unknown) => error
+    )
+
+  it('separates an add refused by an existing folder or branch from a failed own checkout', async () => {
+    const f = await fixture()
+    const foreign = join(f.root, 'foreign')
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'notes.txt'), 'theirs')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, foreign, 'fresh'))).toBe(true)
+
+    await git(f.repoPath, 'branch', 'taken')
+    const free = join(f.root, 'free')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, free, 'taken'))).toBe(true)
+
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(join(hooks, 'post-checkout'), '#!/bin/sh\nexit 255\n', { mode: 0o755 })
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const own = join(f.root, 'own')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, own, 'hooked'))).toBe(false)
+    await expect(runtimePathExists(own)).resolves.toBe(true)
+  })
+})
+
 describe('derived branch namespace conflicts with real Git', () => {
   it('flattens a blocked parent slash and suffixes when the flattened branch is also taken', async () => {
     const f = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'nwparker' })
@@ -252,6 +369,41 @@ describe('derived branch namespace conflicts with real Git', () => {
     expect(second.worktreePath).toBe(join(f.workspaceRoot, 'adhoc-hourly-build-linux-2'))
     expect(await git(second.worktreePath, 'symbolic-ref', 'HEAD')).toBe(
       'refs/heads/nwparker/adhoc-hourly-build-linux-2'
+    )
+  })
+
+  it('spells the prefix like the stored ref folder only on case-insensitive repos', async () => {
+    const f = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'Team/Foo' })
+    await git(f.repoPath, 'branch', 'team/foo/old')
+    const request = { branchNameOverride: undefined, branchIntent: 'create-new' as const }
+    await git(f.repoPath, 'config', 'core.ignorecase', 'false')
+    expect((await f.candidate({ ...request, name: 'one' })).branchName).toBe('Team/Foo/one')
+    await git(f.repoPath, 'config', 'core.ignorecase', 'true')
+    const created = await f.create({ ...request, name: 'two' })
+    expect(await git(created.worktreePath, 'symbolic-ref', 'HEAD')).toBe('refs/heads/team/foo/two')
+    expect(await git(f.repoPath, 'for-each-ref', '--format=%(refname)', 'refs/heads/team')).toBe(
+      'refs/heads/team/foo/old\nrefs/heads/team/foo/two'
+    )
+    // Packed refs match exact case only, so the configured spelling needs its own remote check.
+    await git(f.repoPath, 'update-ref', 'refs/remotes/origin/Team/Foo/three', 'HEAD')
+    await git(f.repoPath, 'pack-refs', '--all')
+    expect((await f.candidate({ ...request, name: 'three' })).branchName).toBe('team/foo/three-2')
+    // Git stores new refs in the folder on disk, even when packed refs use the configured spelling.
+    await git(f.repoPath, 'branch', 'Team/Foo/packed')
+    await git(f.repoPath, 'pack-refs', '--all')
+    await git(f.repoPath, 'branch', 'TEAM/foo/loose')
+    expect((await f.candidate({ ...request, name: 'four' })).branchName).toBe('TEAM/foo/four')
+
+    // A create from the remote's own `feature/nested` keeps updating that branch.
+    const own = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'feature' })
+    await git(own.repoPath, 'config', 'core.ignorecase', 'true')
+    await git(own.repoPath, 'branch', 'Feature/old')
+    const fromOwnBase = { branchNameOverride: undefined, branchIntent: undefined }
+    expect((await own.candidate({ ...fromOwnBase, name: 'other' })).branchName).toBe(
+      'Feature/other'
+    )
+    expect((await own.candidate({ ...fromOwnBase, name: 'nested' })).branchName).toBe(
+      'feature/nested'
     )
   })
 })

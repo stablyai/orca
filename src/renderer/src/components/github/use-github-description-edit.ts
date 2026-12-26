@@ -1,25 +1,69 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import type { GitHubDescriptionEdit } from '../../../../shared/work-items/issue-mutation-types'
+import { useUnsentGitHubText } from './use-unsent-github-text'
 
-/** What the host needs to tell others' text from ours: a refresh may bring newer text while the
- *  editor is open, and a failed save may still have reached GitHub. */
-export function useGitHubDescriptionEdit() {
-  const [descriptionEdit, setDescriptionEdit] = useState<GitHubDescriptionEdit>({})
-  const startDescriptionEdit = useCallback(
-    (baseBody: string) => setDescriptionEdit((prev) => ({ ...prev, baseBody })),
-    []
-  )
-  const descriptionSaveFailed = useCallback(
-    (attempt: string) =>
-      setDescriptionEdit((prev) => ({
-        ...prev,
-        unconfirmedBodies: [
-          ...(prev.unconfirmedBodies ?? []).filter((earlier) => earlier !== attempt),
-          attempt
-        ]
-      })),
-    []
-  )
-  const descriptionSaved = useCallback(() => setDescriptionEdit({}), [])
-  return { descriptionEdit, startDescriptionEdit, descriptionSaveFailed, descriptionSaved }
+/** Typed text outlives the Conversation tab; an untouched editor just closes with it. */
+export function useGitHubDescriptionEdit(body: string) {
+  const {
+    body: unsent,
+    original,
+    unconfirmedBodies,
+    edited,
+    sending,
+    setEditedBody,
+    addUnconfirmedBody,
+    send,
+    discard
+  } = useUnsentGitHubText('description')
+  const [startedHere, setStartedHere] = useState(false)
+  // Text typed over an older description must not come back and hide the newer one.
+  const current = edited && (startedHere || original === body)
+  const draft = current ? unsent : body
+  const close = (): void => {
+    setStartedHere(false)
+    discard()
+  }
+
+  return {
+    draft,
+    editing: startedHere || current,
+    startedHere,
+    changed: draft !== body,
+    saving: sending,
+    start: () => {
+      if (!current) {
+        discard()
+      }
+      setStartedHere(true)
+    },
+    setDraft: (next: string) => {
+      setStartedHere(true)
+      if (next === body && !unconfirmedBodies) {
+        discard()
+      } else {
+        setEditedBody(next, current ? (original ?? body) : body)
+      }
+    },
+    close,
+    save: async (
+      post: (draft: string, edit: GitHubDescriptionEdit) => Promise<void>
+    ): Promise<void> => {
+      if (draft === body) {
+        close()
+        return
+      }
+      const sent = await send(async () => {
+        try {
+          await post(draft, { baseBody: original ?? body, unconfirmedBodies })
+        } catch (error) {
+          addUnconfirmedBody(draft)
+          throw error
+        }
+        return true
+      })
+      if (sent) {
+        setStartedHere(false)
+      }
+    }
+  }
 }

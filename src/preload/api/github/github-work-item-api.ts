@@ -84,6 +84,7 @@ export type GithubWorkItemApi = {
     type: 'issue' | 'pr'
     preview?: boolean
     speculative?: boolean
+    omitMergeSettings?: boolean
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (

@@ -184,7 +184,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
-  '/src/main/bots/bot-chat-status-line.ts',
+  '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
   // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.

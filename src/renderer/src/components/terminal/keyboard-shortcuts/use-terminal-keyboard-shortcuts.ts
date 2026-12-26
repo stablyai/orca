@@ -7,7 +7,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { isFloatingWorkspaceKeyTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const TAB_AND_EDITOR_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
   ({ scope }) => scope === 'tabs' || scope === 'editor'

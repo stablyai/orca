@@ -173,6 +173,19 @@ export async function connectWslMoveHost(
   return host
 }
 
+/** Every move passes here twice: before its host connects, and right before it pauses anything. */
+export async function refuseOtherDistro(
+  deps: Pick<WslMoveDriverDeps, 'checkDistro'>,
+  distro: string
+): Promise<WslMoveRefusal | null> {
+  const verdict = await deps.checkDistro(distro).catch(() => 'unknown' as const)
+  return verdict === 'replaced'
+    ? refusal('wsl_move_distro_replaced')
+    : verdict === 'unknown'
+      ? refusal('wsl_move_distro_unverified')
+      : null
+}
+
 export async function prepareWslMove(
   deps: WslMoveDriverDeps,
   request: WslMoveRequest,
@@ -186,6 +199,11 @@ export async function prepareWslMove(
   // Every new move, dialog or automatic, stops once a block is learned, even mid-run.
   if (!wslHostsAcceptNewWork()) {
     return refusal('wsl_move_unavailable')
+  }
+  // Before the connect, which may install Orca's server in the distro.
+  const otherDistro = await refuseOtherDistro(deps, request.distro)
+  if (otherDistro) {
+    return otherDistro
   }
   const host = await connectWslMoveHost(deps, request, settleInterrupted !== false)
   if ('outcome' in host) {
