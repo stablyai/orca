@@ -38,7 +38,9 @@ async function clone(root: string, name: string): Promise<string> {
   return dir
 }
 
-async function setUp(settings: Record<string, unknown> = { branchPrefix: 'none' }) {
+async function setUp(
+  settings: ReturnType<FirstWorkBranchRenameDeps['getSettings']> = { branchPrefix: 'none' }
+) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-remote-collide-')))
   tempDirs.push(root)
   git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
@@ -51,7 +53,7 @@ async function setUp(settings: Record<string, unknown> = { branchPrefix: 'none' 
   const worktreeId = `repo::${user}`
   const deps: FirstWorkBranchRenameDeps = {
     readIncarnation: () => 'incarnation-1',
-    getSettings: () => ({ autoRenameBranchFromWork: true, ...settings }) as never,
+    getSettings: () => ({ autoRenameBranchFromWork: true, ...settings }),
     getRepo: () => ({
       id: 'repo',
       path: user,
