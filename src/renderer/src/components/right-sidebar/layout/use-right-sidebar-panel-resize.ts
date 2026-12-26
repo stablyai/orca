@@ -13,7 +13,7 @@ const STACKED_WORKSPACE_MIN_HEIGHT = 328
 
 /** The share saved for a stacked height. The min height over a shorter shell would give 1 or more,
  *  which hydration and the per-window reader drop, so it stays inside (0, 1). */
-export function stackedPanelShare(height: number, shellHeight: number): number {
+function stackedPanelShare(height: number, shellHeight: number): number {
   return Math.min(RIGHT_SIDEBAR_TOP_SHARE_MAX, height / shellHeight)
 }
 

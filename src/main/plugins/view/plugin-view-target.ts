@@ -34,8 +34,7 @@ async function liveEntry(
   source: PluginViewSource,
   pluginKey: string
 ): Promise<{ entry: PluginHostListEntry; plugin: ValidDiscoveredPlugin }> {
-  const entries = await source.list()
-  const entry = entries.find((candidate) => candidate.pluginKey === pluginKey)
+  const entry = (await source.list()).find((candidate) => candidate.pluginKey === pluginKey)
   const plugin = source.findValidPlugin(pluginKey)
   if (!entry || !plugin) {
     throw new PluginNotFoundError(pluginKey)
