@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import {
-  KeptChatParams,
-  UseAccountParams
-} from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import { getManagedAccountDisplayName } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { KeptChatParams, UseAccountParams } from '#shared/rpc-contract/accounts/accounts-params'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import {
   readAgentSessionFailureFact,
   waitsForChatAccount
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   claudeChatAccount,
   failedLogins
@@ -25,7 +22,7 @@ import type { StructuredAgentSessionCaller } from '../../../../native-chat/agent
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   requireInstalledStructuredHost,
   structuredSendCallerFor
