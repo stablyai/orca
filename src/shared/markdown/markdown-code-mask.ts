@@ -1,5 +1,7 @@
 import {
   createMarkdownCodeSpanScanner,
+  HEADING_OR_BREAK_LINE,
+  splitBlockquotePrefix,
   skipMarkdownBacktickRun
 } from './markdown-code-span-scanner'
 import { forEachMarkdownLine, hasBacktick } from './markdown-fence-scanner'
@@ -18,7 +20,7 @@ type CodeFence = {
 
 // Quote and list markers, indentation, an optional checkbox, then the fence.
 const FENCE_OPENING =
-  /^((?:[ \t]*(?:>|[*+-][ \t]|\d{1,9}[.)][ \t]))*)([ \t]*)(?:\[[ xX]\][ \t]+)?(`{3,}|~{3,})/
+  /^((?:[ \t]*(?:>|[*+-][ \t]|\d{1,9}[.)][ \t]))*)([ \t]*)(\[[ xX]\][ \t]+)?(`{3,}|~{3,})/
 const FENCE_CLOSING = /^[ \t]*(`{3,}(?!`)|~{3,}(?!~))[`~ \t]*$/
 
 function measureIndent(text: string): number {
@@ -44,26 +46,40 @@ function stripQuoteMarkers(line: string, depth: number): string | null {
   return rest
 }
 
-function readFenceOpening(content: string, line: string, start: number): CodeFence | null {
+function readFenceOpening(
+  content: string,
+  line: string,
+  start: number,
+  paragraphDepth: number | null
+): CodeFence | null {
   const opening = FENCE_OPENING.exec(line)
   if (!opening) {
     return null
   }
-  const [prefix, containers, indent, run] = opening
+  const [prefix, containers, indent, checkbox, run] = opening
+  const listMarker = /[ \t]$/.test(containers)
+  if (checkbox && !listMarker) {
+    return null
+  }
   if (run.startsWith('`') && hasBacktick(line, prefix.length, line.length)) {
     return null
   }
   const column = measureIndent((containers + indent).replace(/^.*> ?/, '').replace(/[^ \t]/g, ' '))
   const isIndented = column > 3
+  const quoteDepth = containers.split('>').length - 1
+  // Four spaces continue prose, but may start a fence relative to a list item's indent.
+  if (isIndented && !listMarker && paragraphDepth === quoteDepth) {
+    return null
+  }
   return {
     start,
     end: content.length,
     run,
     nested: containers !== '' || isIndented,
-    quoteDepth: containers.split('>').length - 1,
+    quoteDepth,
     column,
     // Without its own marker, an indented fence may sit in an item whose content starts at column 2.
-    contentColumn: /[ \t]$/.test(containers) ? column : isIndented ? 2 : 0,
+    contentColumn: listMarker ? column : isIndented ? 2 : 0,
     hasOutdentedLine: false,
     closesCleanly: false
   }
@@ -73,6 +89,8 @@ function readFenceOpening(content: string, line: string, start: number): CodeFen
 export function scanCodeFences(content: string): CodeFence[] {
   const fences: CodeFence[] = []
   let open: CodeFence | null = null
+  let paragraphDepth: number | null = null
+  let listDepth: number | null = null
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
@@ -94,9 +112,27 @@ export function scanCodeFences(content: string): CodeFence[] {
       }
       open.end = lineStart
     }
-    open = readFenceOpening(content, line, lineStart)
+    open = readFenceOpening(content, line, lineStart, paragraphDepth)
     if (open) {
       fences.push(open)
+      paragraphDepth = null
+      listDepth = open.contentColumn ? open.quoteDepth : null
+      return
+    }
+    const { depth, rest } = splitBlockquotePrefix(line)
+    if (!rest.trim() || HEADING_OR_BREAK_LINE.test(rest)) {
+      paragraphDepth = null
+    } else if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest)) {
+      listDepth = depth
+      paragraphDepth = null
+    } else {
+      const indent = measureIndent(rest)
+      if (depth !== listDepth || indent < 2) {
+        listDepth = null
+        if (indent < 4) {
+          paragraphDepth = depth
+        }
+      }
     }
   })
   return fences

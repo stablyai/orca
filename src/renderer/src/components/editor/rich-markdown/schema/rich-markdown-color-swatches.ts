@@ -5,12 +5,14 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 function swatches(doc: Node, from: number, to: number): Decoration[] {
   const result: Decoration[] = []
-  let text = ''
+  let text: string | null = ''
+  let end = -1
   let start = 0
   let firstEnd = 0
   const addSwatch = (): void => {
     // Only literal colors may enter the style. CSS.supports alone also accepts variables.
     if (
+      text !== null &&
       /^(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\([\d.,% +\-/]+\))$/i.test(text) &&
       CSS.supports('color', text)
     ) {
@@ -23,18 +25,19 @@ function swatches(doc: Node, from: number, to: number): Decoration[] {
     }
   }
   doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.text || !node.marks.some((mark) => mark.type.name === 'code')) {
+    if (!node.isInline || !node.marks.some((mark) => mark.type.name === 'code')) {
       return
     }
-    // A link may split a single code value. Decorate only its first fragment.
-    if (text && start + text.length === pos) {
-      text += node.text
-      return
+    // Links can split a value. An inline atom invalidates the whole run, including its suffix.
+    if (pos !== end) {
+      addSwatch()
+      start = pos
+      firstEnd = pos + node.nodeSize
+      text = ''
     }
-    addSwatch()
-    text = node.text
-    start = pos
-    firstEnd = pos + node.nodeSize
+    end = pos + node.nodeSize
+    text = text !== null && node.text ? text + node.text : null
+    return false
   })
   addSwatch()
   return result
