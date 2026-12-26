@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 
-export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown }
+export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
@@ -18,13 +18,29 @@ export function markCopiedResource(
   sourcePath: string,
   contents?: Buffer
 ): void {
+  writeResourceMarker(managedHomePath, entryName, {
+    sourcePath,
+    contentHash: contents && hashContents(contents)
+  })
+}
+
+/** Records a link whose source can change, so sync can retire it without claiming the user's own. */
+export function markLinkedResource(
+  managedHomePath: string,
+  entryName: string,
+  sourcePath: string
+): void {
+  writeResourceMarker(managedHomePath, entryName, { sourcePath, isLink: true })
+}
+
+function writeResourceMarker(
+  managedHomePath: string,
+  entryName: string,
+  marker: CopiedResourceMarker
+): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
   // Atomic: a truncated marker would pass the copy off as the user's own and freeze it.
-  const marker: CopiedResourceMarker = {
-    sourcePath,
-    contentHash: contents && hashContents(contents)
-  }
   writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
 
@@ -45,7 +61,11 @@ function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
     }
     const sourcePath = 'sourcePath' in parsed ? parsed.sourcePath : null
     return typeof sourcePath === 'string'
-      ? { sourcePath, contentHash: 'contentHash' in parsed ? parsed.contentHash : undefined }
+      ? {
+          sourcePath,
+          contentHash: 'contentHash' in parsed ? parsed.contentHash : undefined,
+          isLink: 'isLink' in parsed && parsed.isLink === true
+        }
       : null
   } catch {
     return null
@@ -92,7 +112,8 @@ export function readFallbackCopyMarker(
   sourcePath: string
 ): CopiedResourceMarker | null {
   const marker = readCopiedResourceMarker(managedHomePath, entryName)
-  if (marker === null || !isSameCopySource(marker.sourcePath, sourcePath)) {
+  // A file where Orca left a link is the user's: an editor or the user replaced the link.
+  if (marker === null || marker.isLink || !isSameCopySource(marker.sourcePath, sourcePath)) {
     return null
   }
   try {

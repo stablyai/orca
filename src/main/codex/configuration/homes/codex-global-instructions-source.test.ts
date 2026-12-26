@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join } from 'node:path'
@@ -87,7 +96,7 @@ it('allows a linked global home but rejects a link into unmarked account storage
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf8')).toBe('default instructions\n')
 })
 
-it('refreshes Orca-owned instruction copies when the configured home changes and keeps account-owned files', () => {
+it('refreshes Orca-owned instructions when the configured home changes and keeps account-owned files', () => {
   const customHome = join(userDataDir, 'codex-accounts-backup')
   const account = join(userDataDir, 'account')
   const ownAccount = join(userDataDir, 'own-account')
@@ -108,6 +117,52 @@ it('refreshes Orca-owned instruction copies when the configured home changes and
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('updated workflow\n')
 
   vi.stubEnv('CODEX_HOME', undefined)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+})
+
+it('keeps edits made through an account and a file that replaced the link', () => {
+  const customHome = join(fakeHomeDir, 'custom')
+  const source = join(customHome, 'AGENTS.md')
+  const account = join(userDataDir, 'account')
+  const target = join(account, 'AGENTS.md')
+  mkdirSync(customHome)
+  writeFileSync(source, 'custom\n')
+  vi.stubEnv('CODEX_HOME', customHome)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  // Windows without the file symlink privilege falls back to a copy.
+  if (!lstatSync(target).isSymbolicLink()) {
+    return
+  }
+
+  appendFileSync(target, 'edit one\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  appendFileSync(target, 'edit two\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(target, 'utf-8')).toBe('custom\nedit one\nedit two\n')
+  expect(readFileSync(source, 'utf-8')).toBe('custom\nedit one\nedit two\n')
+
+  rmSync(target)
+  writeFileSync(target, 'account instructions\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  vi.stubEnv('CODEX_HOME', undefined)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(target, 'utf-8')).toBe('account instructions\n')
+})
+
+it('uses the default instructions while the configured home has none', () => {
+  const customHome = join(fakeHomeDir, 'custom')
+  const account = join(userDataDir, 'account')
+  mkdirSync(customHome)
+  vi.stubEnv('CODEX_HOME', customHome)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+
+  writeFileSync(join(customHome, 'AGENTS.md'), 'custom\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('custom\n')
+
+  rmSync(join(customHome, 'AGENTS.md'))
   syncSystemCodexResourcesIntoManagedHome(account)
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
 })

@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
-  realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -17,6 +16,7 @@ import {
   clearCopiedResourceMarker,
   isSameCopySource,
   markCopiedResource,
+  markLinkedResource,
   mayHoldUserEdits,
   readCopiedResourceMarker,
   readFallbackCopyMarker,
@@ -26,17 +26,12 @@ import { linkTargetsMatch } from './codex-home-link-target'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
 import { observe, observeAgentStateFile, observeResolvedPathEntry } from '../codex-path-observation'
 import {
-  LINKED_MANAGED_HOME_MARKER,
-  MANAGED_HOME_MARKER
-} from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
-import {
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
   CODEX_SKILLS_ENTRY,
   CODEX_SYSTEM_RESOURCE_ENTRIES,
   CODEX_SYSTEM_SKILLS_DIR,
   getSystemCodexHomePath,
-  getUserCodexHomeOverride,
-  isOrcaCodexHome,
+  resolveGlobalInstructionsHome,
   resolveOrcaManagedCodexHomePath
 } from './codex-home-path-resolution'
 
@@ -57,8 +52,7 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
     const sourceHome = isInstructions ? instructionsHome : systemHomePath
     if (sourceHome) {
       linkSystemCodexResource(sourceHome, targetHome, entryName, {
-        // Only copies record their source, which a later CODEX_HOME change needs to retire them.
-        preferCopy: sourceHome !== systemHomePath,
+        recordLink: sourceHome !== systemHomePath,
         mirroredSource: isInstructions
           ? (readCopiedResourceMarker(targetHome, entryName)?.sourcePath ??
             join(systemHomePath, entryName))
@@ -67,26 +61,6 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
     }
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
-}
-
-/** Where the user keeps AGENTS.md; null when it cannot be told apart from an Orca home. */
-function resolveGlobalInstructionsHome(systemHomePath: string): string | null {
-  const userHome = getUserCodexHomeOverride()
-  if (!userHome) {
-    return systemHomePath
-  }
-  const realHome = observe(() => realpathSync.native(userHome))
-  const markers = [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].map(
-    (name) => observe(() => lstatSync(join(userHome, name))).kind
-  )
-  if (
-    realHome.kind === 'absent' ||
-    (realHome.kind === 'present' && isOrcaCodexHome(realHome.value)) ||
-    markers.includes('present')
-  ) {
-    return systemHomePath
-  }
-  return realHome.kind === 'indeterminate' || markers.includes('indeterminate') ? null : userHome
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -109,8 +83,9 @@ function linkSystemCodexResource(
   entryName: string,
   {
     preferCopy = false,
+    recordLink = false,
     mirroredSource = join(systemHomePath, entryName)
-  }: { preferCopy?: boolean; mirroredSource?: string } = {}
+  }: { preferCopy?: boolean; recordLink?: boolean; mirroredSource?: string } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
@@ -137,7 +112,10 @@ function linkSystemCodexResource(
   }
 
   if (targetAlreadyPointsToSource(targetPath, sourcePath)) {
-    clearCopiedResourceMarker(managedHomePath, entryName)
+    const marker = recordLink ? readCopiedResourceMarker(managedHomePath, entryName) : null
+    if (!marker?.isLink || marker.sourcePath !== sourcePath) {
+      clearCopiedResourceMarker(managedHomePath, entryName)
+    }
     if (!preferCopy || !removeSymlinkEntry(targetPath)) {
       return
     }
@@ -176,12 +154,18 @@ function linkSystemCodexResource(
   if (!preferCopy) {
     try {
       const sourceStat = lstatSync(sourcePath)
+      // Record first: a link left without its record could never be retired.
+      if (recordLink) {
+        markLinkedResource(managedHomePath, entryName, sourcePath)
+      }
       symlinkSync(
         sourcePath,
         targetPath,
         sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
       )
-      clearCopiedResourceMarker(managedHomePath, entryName)
+      if (!recordLink) {
+        clearCopiedResourceMarker(managedHomePath, entryName)
+      }
       return
     } catch (error) {
       symlinkError = error

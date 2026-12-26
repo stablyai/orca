@@ -74,10 +74,6 @@ vi.mock('node:fs', async (importOriginal) => {
   }
   const patched: Record<string, unknown> = {
     ...actual,
-    cpSync: (...args: Parameters<typeof actual.cpSync>) => {
-      denials.check(args[0], 'copyfile', true)
-      actual.cpSync(...args)
-    },
     readFileSync: Object.assign((...args: unknown[]): unknown => {
       denials.check(args[0], 'read', true)
       return callReal(actual.readFileSync, args)
