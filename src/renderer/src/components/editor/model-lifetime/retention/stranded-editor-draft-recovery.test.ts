@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   runtimeEnvironment,
   runtimeStatusEntry,
@@ -26,6 +26,8 @@ import {
   reopenClosedUnsavedFiles,
   showClosedUnsavedFilesToast
 } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
+import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
+import { refreshStartupWorktrees } from '@/startup/startup-worktree-refresh'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -82,6 +84,12 @@ const draft = (dirtyDraftContent: string, runtimeEnvironmentId?: string): Persis
   language: 'typescript',
   dirtyDraftContent,
   ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {})
+})
+const scanned = (repoId: string) => ({
+  repoId,
+  authoritative: true,
+  source: 'git' as const,
+  worktrees: []
 })
 const recovered = () => {
   const { openFiles, editorDrafts } = useAppStore.getState()
@@ -152,17 +160,70 @@ it('keeps the text of a project missing from the list at startup out of other pr
   expect(recovered()).toEqual({ other: 'here::/other', late: 'late::/late' })
 })
 
-it('opens the text of a project that is gone once startup has read the list', async () => {
+it('opens the text of a project that is gone while startup still waits for a host that hangs', async () => {
   useAppStore.setState({
     startupWorktreeRefreshCompleted: false,
-    strandedEditorDrafts: { 'removed::/removed': [draft('removed')] }
+    strandedEditorDrafts: {
+      'removed::/removed': [draft('removed')],
+      'here::/unscanned': [draft('unscanned')],
+      'folder:unread': [draft('folder')]
+    }
   })
   recoverStrandedEditorDrafts()
   await settle()
-  useAppStore.setState({ startupWorktreeRefreshCompleted: true })
+  expect(recovered()).toEqual({})
+
+  const hangs = () => new Promise<never>(() => {})
+  void refreshStartupWorktrees(
+    {
+      fetchAllWorktrees: hangs,
+      awaitOwnerWorktreeVisibilityDefaultsHydration: hangs,
+      fetchReposForAllHosts: async (options) => {
+        void options?.onHostLoaded?.('local')
+        return hangs()
+      },
+      fetchFolderWorkspacesForAllHosts: hangs,
+      pruneLastVisitedTimestamps: () => {},
+      fetchWorktreeLineage: hangs
+    },
+    () => false
+  )
   await settle()
   expect(recovered()).toEqual({ removed: 'here::/main' })
+
+  useAppStore.setState({ detectedWorktreesByRepo: { here: scanned('here') } })
+  await settle()
+  expect(recovered()).toEqual({ removed: 'here::/main', unscanned: 'here::/main' })
 })
+
+it.each([
+  ['the active workspace', 'removed::/removed', undefined],
+  ['a workspace of its project', 'there::/gone', 'server']
+])(
+  "opens the text of a gone workspace in %s once that server's first layout is shown",
+  async (_name, key, environmentId) => {
+    connect()
+    serverListArrives()
+    const frames = trackAwaitedServerFrames('server', () => true)
+    onTestFinished(frames.close)
+    useAppStore.setState({
+      detectedWorktreesByRepo: { there: scanned('there') },
+      worktreeCatalogAuthorityByRepoHost: {
+        [worktreeCatalogVersionKey('there', SERVER)]: { executionHostId: SERVER }
+      },
+      activeWorktreeId: 'there::/srv',
+      activeWorkspaceExecutionHostId: SERVER,
+      strandedEditorDrafts: { [key]: [draft('typed', environmentId)] }
+    })
+    recoverStrandedEditorDrafts()
+    await settle()
+    expect(created).toEqual([])
+
+    frames.noteDrawn(['there::/srv'])
+    await settle()
+    expect(recovered()).toEqual({ typed: 'there::/srv' })
+  }
+)
 
 it('opens recovered text in its own workspace, in the active one when that is gone, and on a server once it is connected', async () => {
   useAppStore.setState({

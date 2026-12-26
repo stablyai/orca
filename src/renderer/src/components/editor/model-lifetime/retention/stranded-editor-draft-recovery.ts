@@ -78,6 +78,7 @@ export function recoverStrandedEditorDrafts(): void {
         ((selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
           selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
           state.repos !== prev.repos ||
+          state.startupLocalProjectsRead !== prev.startupLocalProjectsRead ||
           state.startupWorktreeRefreshCompleted !== prev.startupWorktreeRefreshCompleted ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
           state.floatingWorkspacePath !== prev.floatingWorkspacePath ||
