@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
+  AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -192,14 +193,23 @@ async function readRunTurn(
     const closedItsChat = chatClosedOnItsOwnTurn(send)
     return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
-  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  return runTurnResult(items, sent.itemId, outcome, shared)
+}
+
+function runTurnResult(
+  items: readonly AgentJournalRenderItem[],
+  itemId: string,
+  outcome: AgentJournalTurnOutcome,
+  shared: boolean
+): BotTurnEnd {
+  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, itemId)
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
       ? {
-          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
-          providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
+          error: structuredAgentSessionTurnFailureLine(items, itemId),
+          providerDetail: structuredAgentSessionTurnFailureDetail(items, itemId)
         }
       : {})
   }
@@ -260,6 +270,71 @@ export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): Bot
   return followCarriedSend(host, () => watchSession(host, options))
 }
 
+function createTurnRecheck(
+  signal: AbortSignal,
+  journal: { seen: () => number; wait: () => Promise<void>; wake: () => void; flush: () => void }
+) {
+  let rechecking = false
+  // Share one budget across checks, excluding normal question and background waits.
+  let remainingMs = JOURNAL_WAKE.maxWaitMs
+  const bounded = async (check: () => Promise<TurnRead>): Promise<TurnRead> => {
+    if (remainingMs < 1) {
+      return unavailable('shared')
+    }
+    const start = performance.now()
+    rechecking = true
+    try {
+      return await sharedPromiseSettlementWaiters(check()).wait({
+        signal,
+        timeoutMs: remainingMs
+      })
+    } catch {
+      return unavailable('shared')
+    } finally {
+      rechecking = false
+      remainingMs -= performance.now() - start
+    }
+  }
+  // One early read on evidence, then one at the normal journal flush boundary even without a hint.
+  let readEarly = false
+  const recheck = async (
+    before: number,
+    elapsed: number,
+    read: () => Promise<TurnRead>,
+    raced: (end: TurnRead) => boolean
+  ): Promise<TurnRead> => {
+    remainingMs = Math.min(remainingMs, JOURNAL_WAKE.maxWaitMs - elapsed)
+    journal.flush()
+    let due = false
+    const timer = setTimeout(() => {
+      due = true
+      journal.wake()
+    }, JOURNAL_WAKE.flushMs - elapsed)
+    const settle = async () => {
+      while (!signal.aborted && !due && (readEarly || journal.seen() === before)) {
+        await journal.wait()
+      }
+      if (!signal.aborted && !due) {
+        readEarly = true
+        const next = await read()
+        if (!next || (!('planned' in next) && !raced(next))) {
+          return next
+        }
+        while (!signal.aborted && !due) {
+          await journal.wait()
+        }
+      }
+      return signal.aborted ? null : read()
+    }
+    try {
+      return await bounded(settle)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return { active: () => rechecking, recheck, bounded }
+}
+
 function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
@@ -307,9 +382,16 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         wake()
       }
       const journalChanged = createKeyedTrailingEdgeCoalescer(changed, JOURNAL_WAKE)
-      let rechecking = false
+      const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
+      const wait = () => new Promise<void>((resolve) => (wake = resolve))
+      const checks = createTurnRecheck(abort.signal, {
+        seen,
+        wait,
+        wake: () => wake(),
+        flush: () => journalChanged.flush(send.sessionId)
+      })
       const scheduleRead = () => {
-        if (rechecking) {
+        if (checks.active()) {
           changed()
         } else {
           journalChanged.schedule(send.sessionId)
@@ -356,8 +438,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         bgWait.stop()
         unsubscribe()
       }
-      const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
-      const wait = () => new Promise<void>((resolve) => (wake = resolve))
       let prior: PlannedInputs | undefined
       let readAt = 0
       const read = async (): Promise<TurnRead> => {
@@ -369,7 +449,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           waitForBackground,
           bgWait.expired(),
           prior
-        ).catch(() => unavailable(rechecking ? 'shared' : 'unread'))
+        ).catch(() => unavailable(checks.active() ? 'shared' : 'unread'))
         if (end && 'planned' in end) {
           prior = end.planned
           if (end.asking) {
@@ -385,58 +465,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         }
         journalChanged.flush(send.sessionId)
         return readAt !== seen()
-      }
-      // Share one budget across checks, excluding normal question and background waits.
-      let remainingMs = JOURNAL_WAKE.maxWaitMs
-      const bounded = async (check: () => Promise<TurnRead>): Promise<TurnRead> => {
-        if (remainingMs < 1) {
-          return unavailable('shared')
-        }
-        const start = performance.now()
-        rechecking = true
-        try {
-          return await sharedPromiseSettlementWaiters(check()).wait({
-            signal: abort.signal,
-            timeoutMs: remainingMs
-          })
-        } catch {
-          return unavailable('shared')
-        } finally {
-          rechecking = false
-          remainingMs -= performance.now() - start
-        }
-      }
-      // One early read on evidence, then one at the normal journal flush boundary even without a hint.
-      let readEarly = false
-      const recheck = async (before: number, elapsed: number): Promise<TurnRead> => {
-        remainingMs = Math.min(remainingMs, JOURNAL_WAKE.maxWaitMs - elapsed)
-        journalChanged.flush(send.sessionId)
-        let due = false
-        const timer = setTimeout(() => {
-          due = true
-          wake()
-        }, JOURNAL_WAKE.flushMs - elapsed)
-        const settle = async () => {
-          while (!ended && !due && (readEarly || seen() === before)) {
-            await wait()
-          }
-          if (!ended && !due) {
-            readEarly = true
-            const next = await read()
-            if (!next || (!('planned' in next) && !raced(next))) {
-              return next
-            }
-            while (!ended && !due) {
-              await wait()
-            }
-          }
-          return ended ? null : read()
-        }
-        try {
-          return await bounded(settle)
-        } finally {
-          clearTimeout(timer)
-        }
       }
       // A repeated completion need not mean another write. Check the actual head, not the hint.
       const verify = async () => {
@@ -459,12 +487,12 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           if (end && 'planned' in end && !ended) {
             const elapsed = performance.now() - end.planned.startedAt
             if (elapsed < JOURNAL_WAKE.flushMs) {
-              end = await recheck(before, elapsed)
+              end = await checks.recheck(before, elapsed, read, raced)
             }
           }
           // Keep the original turn pinned through the last live-work read, even after a wait.
           if (!ended && raced(end)) {
-            end = await bounded(verify)
+            end = await checks.bounded(verify)
           }
           if (ended) {
             throw stopped()
