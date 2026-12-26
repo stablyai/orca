@@ -124,7 +124,9 @@ it("keeps a closed tab's agent row until its terminal exits, as a refused stop l
       }
     }
   })
-  onTestFinished(() => vi.unstubAllGlobals())
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const { runtime } = await setupMainOwnedWorkspace()
   useAppStore.setState({ repos: [REPO], groupsByWorktree: { [WORKTREE_ID]: [] } })
   const sync = openWorkspaceLayoutFrameSync(useAppStore)
