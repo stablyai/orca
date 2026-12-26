@@ -1,4 +1,4 @@
-import { RESUME_COMMAND_REQUIRED } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { RESUME_COMMAND_REQUIRED } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type {
   DeferredSessionReattachConnectSession,
   ReattachOptions

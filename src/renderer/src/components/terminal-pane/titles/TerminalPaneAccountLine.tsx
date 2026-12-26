@@ -15,9 +15,9 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   isKeptResumeFailure,
   isResumeAccountFailure
-} from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 // A workspace never changes its computer, so this needs no listener.
 const readEnvironmentId = (worktreeId: string): string | null =>
