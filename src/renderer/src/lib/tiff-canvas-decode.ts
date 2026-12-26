@@ -234,41 +234,60 @@ async function assertStripData(
   }
 }
 
-// JPEG start-of-frame markers: every SOFn except DHT (C4), JPG (C8) and DAC (CC).
-const JPEG_FRAME_MARKERS = new Set([
-  0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf
-])
+// The JPEG start-of-frame markers utif2's baseline decoder reads: baseline, extended, progressive.
+const JPEG_FRAME_MARKERS = new Set([0xc0, 0xc1, 0xc2])
 
-// Why: utif2's JPEG decoders size their buffers from each frame header, not the TIFF tags, and
-// entropy-coded data never holds a bare 0xFF 0xCn, so a scan finds every frame they would read.
+// Why: utif2's JPEG decoder allocates per frame component from each frame header, not the TIFF
+// tags, and entropy-coded data never holds a bare 0xFF 0xCn, so a scan of its input finds every frame.
 function assertJpegFrames(
+  jpeg: Uint8Array,
+  maxPixels: number,
+  maxEdge: number,
+  scanLines: number | undefined
+): void {
+  for (let i = 0; i + 9 < jpeg.length; i++) {
+    if (jpeg[i] === 0xff && JPEG_FRAME_MARKERS.has(jpeg[i + 1])) {
+      // Why: on a DNL marker the decoder parses again with that line count as the height.
+      const frameHeight = scanLines || (jpeg[i + 5] << 8) | jpeg[i + 6]
+      const frameWidth = (jpeg[i + 7] << 8) | jpeg[i + 8]
+      const components = jpeg[i + 9]
+      const sampling = Array.from({ length: components }, (_, c) => jpeg[i + 11 + 3 * c])
+      if (
+        frameWidth * frameHeight > maxPixels ||
+        frameWidth > maxEdge ||
+        frameHeight > maxEdge ||
+        ![1, 3, 4].includes(components) ||
+        sampling.some((f) => !(f >> 4 >= 1 && f >> 4 <= 4 && (f & 15) >= 1 && (f & 15) <= 4))
+      ) {
+        throw new Error('Image is empty or too large')
+      }
+    }
+  }
+}
+
+type JpegParseOptions = { F?: number } | undefined
+type JpegDecoderClass = new () => { parse(data: Uint8Array, options?: JpegParseOptions): void }
+
+function decodeImageCheckingJpeg(
+  source: ArrayBuffer,
   page: UTIF.IFD,
-  bytes: ArrayBuffer,
   maxPixels: number,
   maxEdge: number
 ): void {
-  const data = new Uint8Array(bytes)
-  const tiled = page.t322 !== undefined
-  const offsets = tagValues(page, tiled || page.t273 === undefined ? 't324' : 't273')
-  const counts = tagValues(page, tiled || page.t279 === undefined ? 't325' : 't279')
-  const interchange = tagValues(page, 't513')[0]
-  const ranges: [Uint8Array, number, number][] = [
-    [Uint8Array.from(tagValues(page, 't347')), 0, tagValues(page, 't347').length],
-    ...offsets.map((offset, i): [Uint8Array, number, number] => [data, offset, offset + counts[i]])
-  ]
-  if (interchange !== undefined) {
-    ranges.push([data, interchange, data.length])
-  }
-  for (const [source, start, end] of ranges) {
-    for (let i = start; i + 8 < Math.min(end, source.length); i++) {
-      if (source[i] === 0xff && JPEG_FRAME_MARKERS.has(source[i + 1])) {
-        const frameHeight = (source[i + 5] << 8) | source[i + 6]
-        const frameWidth = (source[i + 7] << 8) | source[i + 8]
-        if (frameWidth * frameHeight > maxPixels || frameWidth > maxEdge || frameHeight > maxEdge) {
-          throw new Error('Image is empty or too large')
-        }
-      }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: utif2 assigns its baseline JPEG decoder to UTIF.JpegDecoder and constructs it from there for every strip or tile.
+  const utif = UTIF as unknown as { JpegDecoder: JpegDecoderClass }
+  const Decoder = utif.JpegDecoder
+  // Why: utif2 joins JPEGTables, interchange data and strips in ways that differ per compression, so the check reads the exact bytes it parses.
+  utif.JpegDecoder = class extends Decoder {
+    parse(data: Uint8Array, options?: JpegParseOptions): void {
+      assertJpegFrames(data, maxPixels, maxEdge, options?.F)
+      super.parse(data, options)
     }
+  }
+  try {
+    UTIF.decodeImage(source, page)
+  } finally {
+    utif.JpegDecoder = Decoder
   }
 }
 
@@ -304,10 +323,15 @@ export async function decodeTiffFirstPage(
     assertDrawableLayout(page, littleEndian)
   }
   await assertStripData(page, source, first.compression)
-  if (JPEG_COMPRESSIONS.has(first.compression)) {
-    assertJpegFrames(page, source, maxPixels, maxEdge)
+  const photometric = tagValues(page, 't262')[0]
+  // Why: utif2 decodes lossless JPEG with a second decoder that the frame check does not wrap, and draws neither result.
+  if (
+    JPEG_COMPRESSIONS.has(first.compression) &&
+    (photometric === 32803 || photometric === 34892)
+  ) {
+    throw new Error('TIFF uses a pixel layout this decoder lacks')
   }
-  UTIF.decodeImage(source, page)
+  decodeImageCheckingJpeg(source, page, maxPixels, maxEdge)
   assertDrawableLayout(page, littleEndian)
   const rgba = UTIF.toRGBA8(page)
   if (rgba.length < width * height * 4) {
