@@ -215,6 +215,7 @@ export async function createRenewalRig(
   const sent = (id: string) => dispatch.mock.calls.filter(([input]) => input.sessionId === id)
   return {
     host,
+    adapter,
     rateLimits,
     targetHold,
     moves,
