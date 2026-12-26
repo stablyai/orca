@@ -126,7 +126,16 @@ export async function reportKeptWorkerExit(
     return
   }
   const seen = new Set(chatWorkerDispatches(sessionId, db).map(({ dispatch }) => dispatch.id))
-  if (!seen.size || !(await launch).automatic || journal.isClosed) {
+  if (!seen.size) {
+    return
+  }
+  const { automatic, goneCut } = await launch
+  if (!automatic) {
+    return
+  }
+  // Reattachment can leave a new offer after automatic continuation. Dismissal reports it.
+  await goneCut
+  if (journal.isClosed || (await host.restartResume.offeredCuts()).has(sessionId)) {
     return
   }
   const cut = await journal.reads.restartCut()
