@@ -142,6 +142,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
+  // Where the items around the current one are indented, outermost first.
+  const listColumns: number[] = []
   let length = 0
   const fence = createMarkdownFenceTracker()
   // A fence nested in a list item is indented; its code lines drop that many columns.
@@ -193,11 +195,15 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       })
       open = false
     } else if (item) {
+      const { column } = indentation(line)
+      while (listColumns.length > 0 && column < listColumns.at(-1)! + 2) {
+        listColumns.pop()
+      }
       // Nesting goes in as leading tabs, which Docs turns into list levels.
-      const level = Math.floor((item[1] ?? '').replace(/\t/g, '  ').length / 2)
-      push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
+      push(`${'\t'.repeat(listColumns.length)}${item[3] ?? ''}`, {
         list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
       })
+      listColumns.push(column)
       open = item[3] ? 'item' : false
     } else if (
       open &&
