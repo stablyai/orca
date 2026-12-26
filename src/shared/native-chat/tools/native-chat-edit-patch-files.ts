@@ -118,5 +118,26 @@ export function editFilesFromPatchText(
     const only = files[0]
     return [{ ...only, path: moved.movedTo, oldPath: only.path, changeKind: 'renamed' }]
   }
+  // Why: a rename-only patch has no hunks; without this the move vanished from Changed files.
+  if (
+    moved.movedTo !== null &&
+    files.length === 0 &&
+    moved.body.trim() === '' &&
+    !bounded.truncated &&
+    fallbackPath &&
+    fallbackPath !== moved.movedTo
+  ) {
+    const metadata = {
+      path: moved.movedTo,
+      oldPath: fallbackPath,
+      changeKind: 'renamed' as const,
+      truncated: false
+    }
+    return [
+      summaryOnly
+        ? { ...metadata, added: 0, removed: 0 }
+        : finalizeEditFile({ ...metadata, lines: [], lineNumbersKnown: false })
+    ]
+  }
   return files.length > 0 ? files : null
 }
