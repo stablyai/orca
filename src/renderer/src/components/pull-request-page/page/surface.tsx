@@ -129,9 +129,9 @@ function PullRequestPageItem({
     syncedFrom === null || itemChanged || syncedFrom.detailsState !== detailsState
   if (workItemChanged || detailsChanged) {
     setSyncedFrom({ workItemId, workItemState, workItemLabels, detailsState })
-    // Why: reset on item switch or a table cache patch, but a row that left or lags the list must not override loaded details.
+    // Why: follow the row on item switch or when it is newer than the details; a row that left or lags the list must not undo them.
     if (workItemChanged && workItemState && workItemLabels) {
-      if (itemChanged || !detailsState) {
+      if (itemChanged || !details || workItem.updatedAt > details.item.updatedAt) {
         setLocalState(workItemState)
       }
       setLocalLabels(workItemLabels)
