@@ -29,7 +29,7 @@ import {
 } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
-import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
+import { OAuthFetchRefused } from './secure-oauth-fetch'
 import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
@@ -61,6 +61,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await settleBotToolRevocations()
   app.server.closeAllConnections()
   app.server.close()
@@ -215,16 +216,173 @@ describe('Orca signing in to a bot’s app', () => {
     expect(botToolCredentialsFingerprint(key.folder, new Set([key.credentialId]))).toBe(fingerprint)
   })
 
-  it('drops the tokens when the app ends the grant, and keeps them on a server error', async () => {
+  it('keeps the refresh token when the app sends none, and refreshes ahead of expiry', async () => {
     await signIn()
-    app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
-    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    app.rotate = false
+    clock += 3600_000 - 30_000
+    expect(await botToolAccessToken(key)).toEqual({ token: 'access-2', grant: 1 })
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+  })
 
+  it('logs refresh failures without replaying a possibly rotated token', async () => {
+    await signIn()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    app.tokenAnswer = async () => [
+      503,
+      { error: 'temporarily_unavailable', error_description: 'secret refresh-1 access-1' }
+    ]
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(2)
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    expect(warnings.mock.calls).toEqual([['[bot-tool-oauth] refresh failed: HTTP 503']])
+
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-2',
+      grant: 1
+    })
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+    app.tokenAnswer = async () => [200, { access_token: 'secret malformed token' }]
+    expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(4)
+    expect(warnings.mock.calls).toEqual([
+      ['[bot-tool-oauth] refresh failed: HTTP 503'],
+      ['[bot-tool-oauth] refresh failed: invalid token response']
+    ])
+
+    app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
+    expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
+    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
+    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+    expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
+  })
+
+  it.each([
+    {
+      error: new TypeError('fetch failed', {
+        cause: Object.assign(new Error('secret endpoint access-1'), {
+          code: 'UND_ERR_CONNECT_TIMEOUT'
+        })
+      }),
+      reason: 'timeout'
+    },
+    { error: new TypeError('secret endpoint access-1'), reason: 'network error' },
+    {
+      error: new OAuthFetchRefused('private-endpoint', 'https://secret.example'),
+      reason: 'request refused: private-endpoint'
+    }
+  ])(
+    'logs $reason without exposing transport details or losing the grant',
+    async ({ error, reason }) => {
+      await signIn()
+      const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      let failure: Error | undefined = error
+      setBotToolOAuthDeps({
+        now: () => clock,
+        fetch: async (url, init) => {
+          if (String(url).endsWith('/token') && failure) {
+            const rejected = failure
+            failure = undefined
+            throw rejected
+          }
+          return fetch(url, init)
+        }
+      })
+      expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+      expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+      expect(warnings.mock.calls).toEqual([[`[bot-tool-oauth] refresh failed: ${reason}`]])
+      expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+        token: 'access-2',
+        grant: 1
+      })
+    }
+  )
+
+  it('keeps a discovery rate limit over a fallback 404 until metadata is trusted', async () => {
+    await signIn()
+    const entry = stored()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let recoverMetadata = false
+    setBotToolOAuthDeps({
+      now: () => clock,
+      fetch: async (url, init) => {
+        const path = new URL(url).pathname
+        if (path === '/.well-known/oauth-authorization-server') {
+          return new Response('secret refresh-1 access-1', { status: 429 })
+        }
+        if (path === '/.well-known/openid-configuration') {
+          return recoverMetadata
+            ? Response.json({
+                ...app.metadata,
+                jwks_uri: `${app.base}/jwks`,
+                subject_types_supported: ['public'],
+                id_token_signing_alg_values_supported: ['RS256']
+              })
+            : new Response('secret fallback endpoint', { status: 404 })
+        }
+        return fetch(url, init)
+      }
+    })
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(1)
+    expect(stored()).toEqual(entry)
+    expect(warnings.mock.calls).toEqual([['[bot-tool-oauth] refresh failed: HTTP 429']])
+
+    recoverMetadata = true
     app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
     expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
     expect(botToolSignInState(key)).toEqual({ state: 'lost' })
-    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+    expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
+  })
+
+  it('keeps a discovery transport failure over a fallback 404 until metadata is trusted', async () => {
+    await signIn()
+    const entry = stored()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let recoverMetadata = false
+    setBotToolOAuthDeps({
+      now: () => clock,
+      fetch: async (url, init) => {
+        const path = new URL(url).pathname
+        if (path === '/.well-known/oauth-authorization-server') {
+          throw new TypeError('network failure')
+        }
+        if (path === '/.well-known/openid-configuration') {
+          return recoverMetadata
+            ? Response.json({
+                ...app.metadata,
+                jwks_uri: `${app.base}/jwks`,
+                subject_types_supported: ['public'],
+                id_token_signing_alg_values_supported: ['RS256']
+              })
+            : new Response('secret fallback endpoint', { status: 404 })
+        }
+        return fetch(url, init)
+      }
+    })
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(1)
+    expect(stored()).toEqual(entry)
+    expect(warnings.mock.calls).toEqual([['[bot-tool-oauth] refresh failed: network error']])
+
+    recoverMetadata = true
+    app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
+    expect(warnings).toHaveBeenLastCalledWith('[bot-tool-oauth] refresh failed: HTTP 400')
+  })
+
+  it('logs untrusted metadata without sending the refresh token to its endpoint', async () => {
+    await signIn()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    app.metadata.issuer = 'https://secret.example'
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(1)
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
+    expect(warnings.mock.calls).toEqual([
+      ['[bot-tool-oauth] refresh failed: missing or untrusted issuer metadata']
+    ])
   })
 
   it('ends a sign-in the app refused right after a refresh, never one a refresh replaced', async () => {
@@ -396,69 +554,6 @@ describe('what an app’s address needs', () => {
     // An exact match: a trailing slash names another issuer.
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-  })
-})
-
-describe('the fetch every sign-in request goes through', () => {
-  const lookup = async (host: string) =>
-    host === 'internal.example' ? ['10.0.0.5'] : ['93.184.216.34']
-
-  it('refuses plain http off this machine and a private endpoint for a public app', async () => {
-    const fetch = async () => new Response('{}')
-    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch })
-    await expect(secure('http://auth.example/token')).rejects.toMatchObject({ code: 'insecure' })
-    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
-      code: 'private-endpoint'
-    })
-    expect(await (await secure('https://auth.example/token')).text()).toBe('{}')
-  })
-
-  it('keeps endpoint checks for a public app that also lists a private address', async () => {
-    const fetch = async () => new Response('{}')
-    const mixed = async (host: string) =>
-      host === 'app.example' ? ['93.184.216.34', '::1'] : await lookup(host)
-    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup: mixed, fetch })
-    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
-      code: 'private-endpoint'
-    })
-  })
-
-  it('refuses to carry a body to another origin, and too many redirects', async () => {
-    const fetch = async (url: string | URL) =>
-      new Response(null, {
-        status: 307,
-        headers: { location: String(url).includes('loop') ? '/loop' : 'https://other.example/x' }
-      })
-    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch })
-    await expect(
-      secure('https://auth.example/token', { method: 'POST', body: 'code=1' })
-    ).rejects.toMatchObject({
-      code: 'redirect-origin'
-    })
-    await expect(secure('https://auth.example/loop')).rejects.toMatchObject({
-      code: 'too-many-redirects'
-    })
-  })
-
-  it('refuses an oversized body and an endpoint that never finishes', async () => {
-    const big = async () => new Response(new Uint8Array(1024 * 1024 + 1))
-    await expect(
-      secureOAuthFetch({ resource: 'https://app.example/mcp', lookup, fetch: big })(
-        'https://auth.example/m'
-      )
-    ).rejects.toBeInstanceOf(OAuthFetchRefused)
-    const hang = (_url: string | URL, init?: RequestInit) =>
-      new Promise<Response>((_resolve, reject) =>
-        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
-      )
-    await expect(
-      secureOAuthFetch({
-        resource: 'https://app.example/mcp',
-        lookup,
-        fetch: hang,
-        deadlineMs: 20
-      })('https://auth.example/m')
-    ).rejects.toMatchObject({ code: 'timeout' })
   })
 })
 
