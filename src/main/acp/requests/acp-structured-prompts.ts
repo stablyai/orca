@@ -132,7 +132,7 @@ export class AcpStructuredPrompts {
 
   async answer(input: {
     itemId: string
-    response: AgentSessionPromptResponse
+    response: AgentSessionPromptResponse | null
     commit: () => Promise<void>
   }): Promise<void> {
     const entry = this.find(input.itemId)

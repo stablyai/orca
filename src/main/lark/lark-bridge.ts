@@ -6,6 +6,7 @@ import type {
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { answerLarkReply } from './lark-question-reply'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
 import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
@@ -38,7 +39,6 @@ import {
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
 export class LarkBridge {
-  private readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
@@ -48,8 +48,7 @@ export class LarkBridge {
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
-  constructor(deps: LarkBridgeDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkBridgeDeps) {
     this.now = deps.now ?? Date.now
     this.patchThrottleMs = deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
     this.turnUi = createLarkTurnUi({
@@ -152,6 +151,9 @@ export class LarkBridge {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
+      return
+    }
+    if (await answerLarkReply(routed, client, seam, this.deps)) {
       return
     }
     const prepared = await prepareLarkDispatchInput({

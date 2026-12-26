@@ -21,6 +21,7 @@ export type PromptCardOps<C> = {
 type Slot<C> = {
   externalId: string
   promptId: string
+  acceptsReply: boolean
   survivesTurnEnd: boolean
   /** Null while posting, or when the post left no card to close (a note, a text fallback). */
   card: C | null
@@ -90,6 +91,10 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
+      acceptsReply:
+        event.prompt.kind === 'question' &&
+        !!event.prompt.byReply &&
+        !isAsyncQuestionPrompt(event.prompt),
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
@@ -120,8 +125,16 @@ export class ConnectorPromptCards<C> {
 
   /** The open card a button tap belongs to. */
   find(key: string): C | undefined {
+    return this.findWhere((card) => this.cardKey(card) === key)
+  }
+
+  findReply(matches: (card: C) => boolean): C | undefined {
+    return this.findWhere((card, slot) => slot.acceptsReply && matches(card))
+  }
+
+  private findWhere(matches: (card: C, slot: Slot<C>) => boolean): C | undefined {
     for (const slot of this.slots.values()) {
-      if (slot.card && this.cardKey(slot.card) === key) {
+      if (slot.card && matches(slot.card, slot)) {
         return slot.card
       }
     }

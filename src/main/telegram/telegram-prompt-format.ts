@@ -8,7 +8,14 @@ import type {
 } from '../external-conversations/connector-prompt-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
+import { answerCardReply } from '../external-conversations/answer-card-reply'
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import {
+  isPrivateTelegramChatId,
+  type TelegramConversationTarget,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { escapeTelegramHtml, TELEGRAM_MAX_MESSAGE_CHARS } from './telegram-format'
@@ -160,3 +167,49 @@ export const handleTelegramPromptSeamEvent = (
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     onShown: (promptId) => deps.seam()?.promptShown?.(event.conversation, promptId)
   })
+
+export async function answerTelegramReply(
+  routed: TelegramRoutedMessage,
+  client: TelegramBotApiClient,
+  seam: ExternalConversationSeam,
+  host: () => ExternalConversationHost,
+  prompts: ConnectorPromptCards<PendingTelegramPrompt>
+): Promise<boolean> {
+  const { bot, botRef, message, senderId, externalId, text } = routed
+  const parent = message.reply_to_message
+  if (!parent || !message.text) {
+    return false
+  }
+  const card = prompts.findReply(
+    (c) =>
+      c.externalId === externalId &&
+      c.chatId === message.chat.id &&
+      c.messageId === parent.message_id
+  )
+  if (!card) {
+    return false
+  }
+  return answerCardReply({
+    source: 'telegram',
+    seam,
+    host,
+    cards: prompts,
+    card,
+    text,
+    allowed: canActOnLocalConversation(
+      bot,
+      'telegram',
+      botRef.telegramBotId,
+      botRef.ownerUserId,
+      senderId
+    ),
+    retire: (cards, why) => retireTelegramPrompts(client, cards, why),
+    notify: (notice) =>
+      client.sendMessage({
+        chatId: message.chat.id,
+        text: notice,
+        replyToMessageId: message.message_id,
+        messageThreadId: message.message_thread_id
+      })
+  })
+}

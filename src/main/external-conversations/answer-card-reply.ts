@@ -1,0 +1,44 @@
+import type { ExternalConversationSeam } from './external-conversation-seam'
+import type { ExternalConversationHost } from './external-conversation-host'
+import type { ConnectorPromptCards, PromptCardRetirement } from './connector-prompt-cards'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
+
+export async function answerCardReply<C extends { externalId: string; promptId: string }>(input: {
+  source: ConnectorSource
+  seam: ExternalConversationSeam
+  host: () => ExternalConversationHost
+  cards: ConnectorPromptCards<C>
+  card: C
+  text: string
+  allowed: boolean
+  retire: (cards: C[], why: PromptCardRetirement) => Promise<void>
+  notify: (message: string) => Promise<unknown>
+}): Promise<boolean> {
+  const { source, seam, host, cards, card, text, allowed, retire, notify } = input
+  if (!allowed) {
+    await notify('Only the owner or invited people can answer this question.')
+    return true
+  }
+  if (!text.trim()) {
+    await notify('Reply with an answer or choose Skip.')
+    return true
+  }
+  const result = await seam.answer(host(), { source, externalId: card.externalId }, card.promptId, {
+    text
+  })
+  if (
+    result.outcome === 'accepted' ||
+    (result.outcome === 'refused' && result.reason === 'prompt_not_pending')
+  ) {
+    if (cards.drop(card)) {
+      await retire([card], { kind: result.outcome === 'accepted' ? 'answered_here' : 'closed' })
+    }
+  } else {
+    await notify(
+      result.outcome === 'refused' && result.reason === 'option_not_offered'
+        ? 'Reply with the listed numbers, separated by commas.'
+        : 'Could not confirm your answer. Check the question in Orca.'
+    )
+  }
+  return true
+}
