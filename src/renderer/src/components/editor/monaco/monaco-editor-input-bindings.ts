@@ -25,6 +25,7 @@ import {
 } from '@/lib/editor/monaco/monaco-large-text-paste'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
+import { installMonacoMarkdownRewrapAction } from '../markdown-source-tools/monaco/monaco-markdown-rewrap-action'
 
 type MonacoEditorInputBindingsParams = {
   editorInstance: editor.IStandaloneCodeEditor
@@ -151,6 +152,9 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       })
     }
   })
+  const rewrapParagraphAction = passiveMirror
+    ? null
+    : installMonacoMarkdownRewrapAction(editorInstance)
   const onLargeTextPaste = (event: ClipboardEvent): void => {
     if (!event.composedPath().includes(editorDomNode)) {
       return
@@ -182,6 +186,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
       addToChatAction.dispose()
+      rewrapParagraphAction?.dispose()
     }
   }
 }

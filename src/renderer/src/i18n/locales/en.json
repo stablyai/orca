@@ -27075,6 +27075,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "markdownRewrap": {
+        "action": "Rewrap Paragraph to {{column}} Columns"
       }
     },
     "contextualTours": {
