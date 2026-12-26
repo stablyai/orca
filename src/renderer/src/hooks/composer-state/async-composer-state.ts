@@ -11,13 +11,11 @@ import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-set
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
-  SmartGitLabMrStartPointSelection,
   SmartSourceSelection
 } from './linked-work-items/source-selection-decisions'
 import {
   getInitialAutoManagedWorkspaceName,
-  getInitialGitHubPrStartPointSelection,
-  getInitialGitLabMrStartPointSelection
+  getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
 
 export function useComposerAsyncState(
@@ -26,14 +24,8 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialGitHubWorkItem,
-    initialGitLabWorkItem,
-    initialName,
-    initialRepoId,
-    newWorkspaceDraft,
-    persistDraft
-  } = groups.composerTargetStore
+  const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
+    groups.composerTargetStore
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
   const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
@@ -114,24 +106,17 @@ export function useComposerAsyncState(
     noteRef.current = note
   }, [name, note])
 
-  // Retain PR/MR checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
-  const [initialReviewStartPointSelection] = useState<
-    SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection | null
-  >(
-    () =>
+  // Retain PR checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
+  const [initialSmartGitHubPrStartPointSelection] =
+    useState<SmartGitHubPrStartPointSelection | null>(() =>
       getInitialGitHubPrStartPointSelection({
         item: initialGitHubWorkItem,
         linkedWorkItem: initialLinkedWorkItemSeed,
         repoId: selectedRepo?.id ?? initialRepoId
-      }) ??
-      getInitialGitLabMrStartPointSelection({
-        item: initialGitLabWorkItem,
-        linkedWorkItem: initialLinkedWorkItemSeed,
-        repoId: selectedRepo?.id ?? initialRepoId
       })
-  )
+    )
   const smartSourceSelectionRef = useRef<SmartSourceSelection | null>(
-    initialReviewStartPointSelection
+    initialSmartGitHubPrStartPointSelection
   )
 
   useEffect(() => {

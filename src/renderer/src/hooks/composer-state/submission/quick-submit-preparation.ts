@@ -172,9 +172,7 @@ export function useQuickSubmitPreparation(
         branchAutoName: branchAutoNameRef.current,
         workspaceName,
         preserveWorkspaceNameEdits:
-          smartGitHubResolution.kind === 'pr-start-point' ||
-          smartGitHubResolution.kind === 'gitlab-mr-start-point' ||
-          branchNameOverridePreservesNameEdits,
+          smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
           smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
       })
@@ -215,8 +213,7 @@ export function useQuickSubmitPreparation(
 
       const createDisplayName = !nameIsAutoManaged
         ? workspaceName
-        : smartGitHubResolution.kind === 'none' ||
-            smartGitHubResolution.kind === 'gitlab-mr-start-point'
+        : smartGitHubResolution.kind === 'none'
           ? submitTitleName?.displayName
           : smartGitHubCreateNames.displayName
 

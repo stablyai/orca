@@ -218,13 +218,6 @@ const START_POINT_COPY: Record<
         }),
   'gitlab.projectNotFound': () =>
     translate('codeHost.startPoint.gitlab.projectNotFound', START_EN['gitlab.projectNotFound']),
-  'gitlab.projectMismatch': () =>
-    translate('codeHost.startPoint.gitlab.projectMismatch', START_EN['gitlab.projectMismatch']),
-  'gitlab.projectVerificationUnsupported': () =>
-    translate(
-      'codeHost.startPoint.gitlab.projectVerificationUnsupported',
-      START_EN['gitlab.projectVerificationUnsupported']
-    ),
   'gitlab.mrNotFound': ({ number }) =>
     number === null
       ? null

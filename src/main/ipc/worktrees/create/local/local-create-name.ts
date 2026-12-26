@@ -2,13 +2,11 @@ import { WorktreeCreateCollisionError } from '../../../../../shared/new-workspac
 import { isGeneratedWorktreeCreateName } from '../../../../../shared/new-workspace/worktree-create-retry-policy'
 import { createRetiredNameLookup } from '../../../../../shared/worktree/naming/retired-name-registry'
 import type { BranchConflictKind } from '../../../../git/refs/resolution/repo-branch-conflict'
-import { isFullGitObjectId } from '../../../../git/refs/resolution/commit-object-ref'
 import { getLocalGitHubPrForBranch } from '../../../../github/client/lookup/local-worktree-branch-pr'
 import {
   getSelectedReviewBranch,
   isAllowedPushTargetRemoteConflict,
-  isMatchingSelectedGitHubPr,
-  isSameRepoCommitBaseReviewBranch
+  isMatchingSelectedGitHubPr
 } from '../../../../workspaces/creation/selected-review-branch'
 import {
   getSelectedHostedReviewForBranch,
@@ -90,8 +88,6 @@ export async function resolveLocalCreateName(
   const { args, repo, store, settings, gitOptions, sanitizedName, branchSafeName } = create
   const shouldRetireGeneratedName = shouldRetireLocalCreateName(create)
   const exactName = args.branchIntent === 'create-exact'
-  const preserveBranchOverride =
-    typeof args.linkedGitLabMR === 'number' && Boolean(args.branchNameOverride)
   let branchName = ''
   let adoptedBranch: string | null = null
   const taken: { conflict: BranchConflictKind | null; reviewNumber: number | null } = {
@@ -151,10 +147,7 @@ export async function resolveLocalCreateName(
       const spellBranchName = (prefixSettings: LocalWorktreeCreate['settings']) =>
         resolveCreateBranchName(
           repo.path,
-          adoptedBranch ??
-            (preserveBranchOverride
-              ? args.branchNameOverride
-              : getBranchNameOverrideCandidate(args.branchNameOverride, suffix)),
+          adoptedBranch ?? getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
           shouldRetireGeneratedName
             ? candidate
             : getWorktreeCreateCandidate(branchSafeName, suffix),
@@ -164,22 +157,15 @@ export async function resolveLocalCreateName(
         )
       branchName = await spellBranchName(branchSettings)
       // Explicit branch selections retain the adoption-first path.
-      const namingBaseBranch = base.remoteTrackingBase
-        ? base.remoteTrackingBase.ref
-        : base.baseBranch
-      const commitBasedBase = !base.remoteTrackingBase && isFullGitObjectId(namingBaseBranch)
       const resolvedBranch = await resolveCandidateBranchConflict({
         repoPath: repo.path,
         branchName,
         configuredBranchName:
           branchSettings === settings ? branchName : await spellBranchName(settings),
-        baseBranch: namingBaseBranch,
+        baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
-        allowImplicitReuse:
-          args.branchIntent !== 'create-new' &&
-          !exactName &&
-          (!commitBasedBase || isSameRepoCommitBaseReviewBranch(args, branchName)),
+        allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
         gitOptions
       })
       branchName = resolvedBranch.branchName
@@ -199,11 +185,6 @@ export async function resolveLocalCreateName(
         }
       }
       if (taken.conflict) {
-        if (preserveBranchOverride) {
-          throw new WorktreeCreateCollisionError(
-            `Branch "${branchName}" already exists ${taken.conflict === 'local' ? 'locally' : 'on a remote'}. Pick a different branch name.`
-          )
-        }
         continue
       }
 
@@ -214,11 +195,6 @@ export async function resolveLocalCreateName(
           () => null
         )
         if (existingPR && !isMatchingSelectedGitHubPr(existingPR, args, branchName)) {
-          if (preserveBranchOverride) {
-            throw new WorktreeCreateCollisionError(
-              `Branch "${branchName}" already has PR #${String(existingPR.number)}. Pick a different branch name.`
-            )
-          }
           taken.reviewNumber = existingPR.number
           continue
         }

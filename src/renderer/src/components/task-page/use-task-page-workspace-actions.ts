@@ -102,7 +102,6 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
       }
       openModal('new-workspace-composer', {
         linkedWorkItem,
-        initialGitLabWorkItem: item,
         taskSourceContext: getTaskPageRepoSourceContext(
           getWorkItemRepo(repos, item),
           'gitlab',

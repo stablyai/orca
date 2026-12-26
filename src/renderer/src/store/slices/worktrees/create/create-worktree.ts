@@ -107,6 +107,7 @@ export function createCreateWorktree(
         parentState,
         options?.parentWorktreeId,
         creationHostId,
+        repoId,
         options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
@@ -144,8 +145,6 @@ export function createCreateWorktree(
       ) {
         throw new Error("The provisioned root's host does not match the workspace host.")
       }
-      const preserveBranchOverride =
-        typeof request.linkedGitLabMR === 'number' && Boolean(branchNameOverride)
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
         try {
           const outcome = await runCreateAttempt(
@@ -154,12 +153,10 @@ export function createCreateWorktree(
               name: options?.nameWasGenerated
                 ? getGeneratedWorktreeCreateRetryCandidate(name, attempt)
                 : getClientWorktreeCreateCandidate(name, attempt),
-              // Why: older runtimes reject exact PR branch overrides on collision; GitLab MR overrides must never be silently suffixed.
-              branchNameOverride: preserveBranchOverride
-                ? branchNameOverride
-                : branchNameOverride
-                  ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
-                  : undefined,
+              // Why: older runtimes reject exact PR branch overrides on collision, so retry both branch and worktree names.
+              branchNameOverride: branchNameOverride
+                ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
+                : undefined,
               parentWorkspace: parent.parentWorkspace,
               ...crossStoreParent,
               manualOrder
@@ -190,7 +187,6 @@ export function createCreateWorktree(
         } catch (error) {
           const message = errorMessage(error)
           const shouldRetry =
-            !preserveBranchOverride &&
             request.branchIntent !== 'open-existing-v2' &&
             request.branchIntent !== 'create-exact' &&
             isRetryableWorktreeCreateConflict(message)

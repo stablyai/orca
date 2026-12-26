@@ -16,7 +16,7 @@ import {
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
-import { retargetReviewStartPointSelection } from '../composer-decisions'
+import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
 export function useTargetChangeActions(
   groups: Pick<
@@ -111,13 +111,9 @@ export function useTargetChangeActions(
         setSelectedProjectHostSetupOverrideId(null)
         setSelectedProjectHostSetupOverrideHostId(null)
       }
-      // Why: PR/MR review bases re-resolve on the new host; other review bases are kept as before.
-      if (
-        options.preserveStartFrom &&
-        (smartSourceSelectionRef.current?.kind === 'github-pr' ||
-          smartSourceSelectionRef.current?.kind === 'gitlab-mr')
-      ) {
-        smartSourceSelectionRef.current = retargetReviewStartPointSelection(
+      // Why: only a GitHub PR re-resolves on the new host; other review bases are kept as before.
+      if (options.preserveStartFrom && smartSourceSelectionRef.current?.kind === 'github-pr') {
+        smartSourceSelectionRef.current = retargetGitHubPrStartPointSelection(
           smartSourceSelectionRef.current,
           value
         )

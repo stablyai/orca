@@ -89,10 +89,7 @@ export function useFolderSubmitOrchestration(
         }
         const smartGitHubResolution = smartGitHubSettlement.value
         const smartGitHubMetadata =
-          smartGitHubResolution.kind === 'none' ||
-          smartGitHubResolution.kind === 'gitlab-mr-start-point'
-            ? null
-            : smartGitHubResolution
+          smartGitHubResolution.kind === 'none' ? null : smartGitHubResolution
         const submitLinkedWorkItem = smartGitHubMetadata?.linkedWorkItem ?? linkedWorkItem
         const agent =
           requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)

@@ -16,7 +16,6 @@ import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-
 import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -38,7 +37,6 @@ export type ComposerStateInput = {
   initialPrompt?: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
-  initialGitLabWorkItem?: GitLabWorkItem | null
   initialTaskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
@@ -79,7 +77,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialNote = '',
     initialLinkedWorkItem = null,
     initialGitHubWorkItem = null,
-    initialGitLabWorkItem = null,
     initialTaskSourceContext = null,
     initialWorkspaceTarget = null,
     initialWorkspaceStatus,
@@ -199,7 +196,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialNote,
     initialLinkedWorkItem,
     initialGitHubWorkItem,
-    initialGitLabWorkItem,
     initialTaskSourceContext,
     initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,

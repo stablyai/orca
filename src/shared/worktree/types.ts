@@ -263,10 +263,9 @@ export type GitHubPrStartPoint = {
 
 export type GitLabMrStartPoint = {
   baseBranch: string
-  /** Review target branch to use for Source Control compare after creating from an MR head ref or SHA. */
   compareBaseRef?: string
   pushTarget?: GitPushTarget
-  /** Exact local branch name to create/reuse for the MR source branch. */
+  /** Exact local branch name to create/reuse when the MR source is a same-project branch. */
   branchNameOverride?: string
 }
 

@@ -149,14 +149,20 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         isCrossRepository,
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),
-    resolveMrBase: async ({ repoId, expectedProjectRef, wakeWslDistro, ...mr }) =>
+    resolveMrBase: async ({
+      repoId,
+      mrIid,
+      sourceBranch,
+      targetBranch,
+      isCrossRepository,
+      wakeWslDistro
+    }) =>
       callRuntimeResult('worktree.resolveMrBase', {
         repo: repoId,
-        mrIid: mr.mrIid,
-        sourceBranch: mr.sourceBranch,
-        targetBranch: mr.targetBranch,
-        isCrossRepository: mr.isCrossRepository,
-        ...(expectedProjectRef ? { expectedProjectRef } : {}),
+        mrIid,
+        sourceBranch,
+        targetBranch,
+        isCrossRepository,
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.

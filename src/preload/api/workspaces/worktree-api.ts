@@ -34,7 +34,6 @@ import type {
   WorkspaceSleepRequest
 } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
-import type { GitLabProjectRef } from '../../../shared/gitlab/gitlab-types'
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
@@ -111,7 +110,6 @@ export type WorktreeApi = {
     sourceBranch?: string
     targetBranch?: string
     isCrossRepository?: boolean
-    expectedProjectRef?: GitLabProjectRef
     /** The user creating from the MR: it may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<GitLabMrStartPoint | { error: string }>

@@ -232,13 +232,6 @@ export const WorktreeResolveMrBase = lazyZodSchema(() =>
     sourceBranch: OptionalString,
     targetBranch: OptionalString,
     isCrossRepository: OptionalBoolean,
-    expectedProjectRef: z
-      .object({
-        host: z.string().min(1),
-        path: z.string().min(1),
-        subfolder: OptionalPlainString
-      })
-      .optional(),
     /** The user creating from the MR; older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })

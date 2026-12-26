@@ -29,8 +29,6 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
 
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import { deriveExpectedGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   GitHubPrStartPoint,
@@ -70,19 +68,19 @@ export async function resolveDirectMrStartPoint(
     branchName?: string
     baseRefName?: string
     isCrossRepository?: boolean
-    projectRef?: GitLabProjectRef
-    url?: string
   } = {}
 ): Promise<GitLabMrStartPoint> {
-  const expectedProjectRef = deriveExpectedGitLabProjectRef(hints)
   return resolveGitLabMrStartPointForRepo({
     repoId,
-    mrIid,
     target,
-    sourceBranch: hints.branchName,
-    targetBranch: hints.baseRefName,
-    isCrossRepository: hints.isCrossRepository,
-    ...(expectedProjectRef ? { expectedProjectRef } : {})
+    mr: {
+      number: mrIid,
+      ...(hints.branchName ? { branchName: hints.branchName } : {}),
+      ...(hints.baseRefName ? { baseRefName: hints.baseRefName } : {}),
+      ...(hints.isCrossRepository !== undefined
+        ? { isCrossRepository: hints.isCrossRepository }
+        : {})
+    }
   })
 }
 

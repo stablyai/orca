@@ -54,7 +54,7 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating, setupDecision, smartSourceSelectionRef } =
+  const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
     groups.asyncComposerState
   const {
     effectiveLinkedPR,
@@ -151,7 +151,6 @@ export function useQuickSubmitAction(
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
-      const initialReviewSelection = smartSourceSelectionRef.current
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
@@ -200,11 +199,6 @@ export function useQuickSubmitAction(
             prefilledName: name,
             initialRepoId: repoId,
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
-            ...(initialReviewSelection?.kind === 'github-pr'
-              ? { initialGitHubWorkItem: initialReviewSelection.item }
-              : initialReviewSelection?.kind === 'gitlab-mr'
-                ? { initialGitLabWorkItem: initialReviewSelection.item }
-                : {}),
             ...(parentBranchPrefill
               ? {
                   initialBaseBranch: baseBranch,
@@ -282,7 +276,6 @@ export function useQuickSubmitAction(
       setCreating,
       setupDecision,
       showProjectRequiredError,
-      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,

@@ -1,5 +1,4 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitLabProjectRef } from '../../../../shared/gitlab/gitlab-types'
 import type { GitHubPrStartPoint, GitLabMrStartPoint } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -114,7 +113,6 @@ export function registerReviewBaseHandlers(
         sourceBranch?: string
         targetBranch?: string
         isCrossRepository?: boolean
-        expectedProjectRef?: GitLabProjectRef
         /** The user creating from the MR: it may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
@@ -125,7 +123,6 @@ export function registerReviewBaseHandlers(
         sourceBranch: args.sourceBranch,
         targetBranch: args.targetBranch,
         isCrossRepository: args.isCrossRepository,
-        expectedProjectRef: args.expectedProjectRef,
         wakeWslDistro: args.wakeWslDistro
       })
     }

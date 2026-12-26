@@ -1,8 +1,4 @@
-import {
-  getComposerModalInitialOptions,
-  hasComposerModalUnsavedDraft,
-  type ComposerModalData
-} from './composer-modal-data'
+import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { reopenedBaseBranch } from './reopened-base-branch'
 import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
 import { useCreateAfterEmojiShortcodes } from './use-create-after-emoji-shortcodes'
@@ -137,10 +133,26 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = useComposerState({
-    ...getComposerModalInitialOptions(modalData),
+    initialName: modalData.prefilledName ?? '',
+    // Quick create ignores legacy prompt-prefill payloads.
+    initialPrompt: '',
+    initialNote: modalData.recovery?.note,
+    initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
+    initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
+    initialTaskSourceContext: modalData.taskSourceContext ?? null,
+    initialWorkspaceTarget: modalData.initialWorkspaceTarget ?? null,
+    initialRepoId: modalData.initialRepoId,
+    initialEphemeralVmRecipeId: modalData.initialEphemeralVmRecipeId,
+    initialProjectGroupId: modalData.initialProjectGroupId,
+    initialWorkspaceStatus: modalData.initialWorkspaceStatus,
+    initialParentWorktreeId: modalData.initialParentWorktreeId,
+    ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     persistDraft: false,
     onCreated: onClose,
-    isSubmissionCancelled
+    isSubmissionCancelled,
+    ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
+    enableIssueAutomation: modalData.enableIssueAutomation === true
   })
   // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)

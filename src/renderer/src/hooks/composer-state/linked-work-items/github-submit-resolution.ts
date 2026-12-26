@@ -1,5 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
@@ -23,13 +23,8 @@ import {
   getGitHubLinkedWorkItemIdentity
 } from './source-selection-decisions'
 
+import { resolveGitLabMrSubmit } from './gitlab-submit-resolution'
 import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolved-message'
-import {
-  applyResolvedReviewStartPoint,
-  resolveGitHubPrStartPointFields,
-  resolvePendingGitLabMrStartPoint,
-  toGitHubPrStartPointResolution
-} from './gitlab-mr-submit-resolution'
 
 export function useGitHubSubmitResolution(
   groups: Pick<
@@ -51,7 +46,6 @@ export function useGitHubSubmitResolution(
     setName
   } = groups.sourceContextState
   const {
-    branchNameOverride,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -66,33 +60,18 @@ export function useGitHubSubmitResolution(
     setStartFromResetHint
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
-  const branchNameOverrideRef = useRef(branchNameOverride)
-  branchNameOverrideRef.current = branchNameOverride
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
-      const startPointSetters = {
-        setBaseBranch,
-        setBaseBranchNamesWorkspace,
-        setCompareBaseRef,
-        setPushTarget,
-        setBranchNameOverride,
-        setBranchNameOverridePreservesNameEdits,
-        setForkPushWarning
-      }
       if (linkedWorkItem) {
         const reviewSelection = smartSourceSelectionRef.current
-        if (reviewSelection?.kind === 'gitlab-mr') {
-          return resolvePendingGitLabMrStartPoint({
-            isProjectGroupTarget,
-            linkedWorkItem,
-            selectedRepo: selectedRepo ?? null,
-            selectedRepoIsGit,
-            startPointSelection: reviewSelection,
-            getCurrentBranchNameOverride: () => branchNameOverrideRef.current,
-            isCurrentSelection: () => smartSourceSelectionRef.current === reviewSelection,
-            setters: startPointSetters
-          })
+        if (
+          linkedWorkItem.type === 'mr' &&
+          !isProjectGroupTarget &&
+          selectedRepo &&
+          selectedRepoIsGit
+        ) {
+          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
         }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
@@ -111,23 +90,50 @@ export function useGitHubSubmitResolution(
         ) {
           const selectedPrStartPoint =
             startPointSelection.resolved ??
-            (await resolveGitHubPrStartPointForRepo({
-              repoId: selectedRepo.id,
-              prNumber: startPointIdentity.number,
-              target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(selectedRepo)),
-              ...resolveGitHubPrStartPointFields(startPointSelection.item)
-            }))
+            (await (startPointSelection.pending ??
+              resolveGitHubPrStartPointForRepo({
+                repoId: selectedRepo.id,
+                prNumber: startPointIdentity.number,
+                target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(selectedRepo)),
+                ...(startPointSelection.item.branchName
+                  ? { headRefName: startPointSelection.item.branchName }
+                  : {}),
+                ...(startPointSelection.item.baseRefName
+                  ? { baseRefName: startPointSelection.item.baseRefName }
+                  : {}),
+                ...(startPointSelection.item.isCrossRepository !== undefined
+                  ? { isCrossRepository: startPointSelection.item.isCrossRepository }
+                  : {})
+              })))
           startPointSelection.resolved = selectedPrStartPoint
-          const resolution = toGitHubPrStartPointResolution(
-            startPointSelection.item,
-            selectedPrStartPoint
-          )
+          const smartGitHubMetadata = getSmartGitHubSubmitResolution(startPointSelection.item)
+          const resolution: Exclude<PendingSmartGitHubSubmitResolution, { kind: 'none' }> = {
+            ...smartGitHubMetadata,
+            kind: 'pr-start-point',
+            baseBranch: selectedPrStartPoint.baseBranch,
+            ...(selectedPrStartPoint.compareBaseRef
+              ? { compareBaseRef: selectedPrStartPoint.compareBaseRef }
+              : {}),
+            ...(selectedPrStartPoint.pushTarget
+              ? { pushTarget: selectedPrStartPoint.pushTarget }
+              : {}),
+            ...(selectedPrStartPoint.branchNameOverride
+              ? { branchNameOverride: selectedPrStartPoint.branchNameOverride }
+              : {})
+          }
           if (smartSourceSelectionRef.current === startPointSelection) {
-            applyResolvedReviewStartPoint(
-              startPointSetters,
-              selectedPrStartPoint,
-              getForkPushWarning(selectedPrStartPoint)
-            )
+            setBaseBranch(selectedPrStartPoint.baseBranch)
+            setBaseBranchNamesWorkspace(true)
+            setCompareBaseRef(selectedPrStartPoint.compareBaseRef)
+            setPushTarget(selectedPrStartPoint.pushTarget)
+            if (selectedPrStartPoint.branchNameOverride) {
+              setBranchNameOverride(selectedPrStartPoint.branchNameOverride)
+              setBranchNameOverridePreservesNameEdits(true)
+            } else {
+              setBranchNameOverride(undefined)
+              setBranchNameOverridePreservesNameEdits(false)
+            }
+            setForkPushWarning(getForkPushWarning(selectedPrStartPoint))
           }
           return resolution
         }
@@ -190,16 +196,27 @@ export function useGitHubSubmitResolution(
               repoId: selectedRepo.id,
               prNumber: itemIdentity.number,
               target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(selectedRepo)),
-              ...resolveGitHubPrStartPointFields(item)
+              ...(item.branchName ? { headRefName: item.branchName } : {}),
+              ...(item.baseRefName ? { baseRefName: item.baseRefName } : {}),
+              ...(item.isCrossRepository !== undefined
+                ? { isCrossRepository: item.isCrossRepository }
+                : {})
             })
           : null
-      const resolution: Extract<
-        PendingSmartGitHubSubmitResolution,
-        { kind: 'pr-start-point' | 'metadata-only' }
-      > = prStartPoint
-        ? toGitHubPrStartPointResolution(item, prStartPoint)
+      const smartGitHubMetadata = getSmartGitHubSubmitResolution(item)
+      const resolution: Exclude<PendingSmartGitHubSubmitResolution, { kind: 'none' }> = prStartPoint
+        ? {
+            ...smartGitHubMetadata,
+            kind: 'pr-start-point',
+            baseBranch: prStartPoint.baseBranch,
+            ...(prStartPoint.compareBaseRef ? { compareBaseRef: prStartPoint.compareBaseRef } : {}),
+            ...(prStartPoint.pushTarget ? { pushTarget: prStartPoint.pushTarget } : {}),
+            ...(prStartPoint.branchNameOverride
+              ? { branchNameOverride: prStartPoint.branchNameOverride }
+              : {})
+          }
         : {
-            ...getSmartGitHubSubmitResolution(item),
+            ...smartGitHubMetadata,
             kind: 'metadata-only'
           }
       if (smartSourceSelectionRef.current !== submitSelection) {
@@ -217,11 +234,18 @@ export function useGitHubSubmitResolution(
       setName(resolution.workspaceName)
       lastAutoNameRef.current = resolution.workspaceName
       if (prStartPoint) {
-        applyResolvedReviewStartPoint(
-          startPointSetters,
-          prStartPoint,
-          getForkPushWarning(prStartPoint)
-        )
+        setBaseBranch(prStartPoint.baseBranch)
+        setBaseBranchNamesWorkspace(true)
+        setCompareBaseRef(prStartPoint.compareBaseRef)
+        setPushTarget(prStartPoint.pushTarget)
+        if (prStartPoint.branchNameOverride) {
+          setBranchNameOverride(prStartPoint.branchNameOverride)
+          setBranchNameOverridePreservesNameEdits(true)
+        } else {
+          setBranchNameOverride(undefined)
+          setBranchNameOverridePreservesNameEdits(false)
+        }
+        setForkPushWarning(getForkPushWarning(prStartPoint))
       } else {
         setBranchNameOverride(undefined)
         setBranchNameOverridePreservesNameEdits(false)

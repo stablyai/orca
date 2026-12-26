@@ -166,27 +166,23 @@ export function useBranchStartPointActions(
       nextBaseBranch: string,
       item: GitLabWorkItem,
       nextPushTarget?: GitPushTarget,
-      nextBranchNameOverride?: string,
       nextCompareBaseRef?: string,
-      options: { sourceAlreadyLinked?: boolean; preserveBranchOverride?: boolean } = {}
+      nextBranchNameOverride?: string,
+      options: { sourceAlreadyLinked?: boolean } = {}
     ): void => {
       setBaseBranch(nextBaseBranch)
       setBaseBranchNamesWorkspace(true)
       setCompareBaseRef(nextCompareBaseRef)
-      if (!options.preserveBranchOverride) {
-        setPushTarget(nextPushTarget)
-        setBranchNameOverride(nextBranchNameOverride)
-        setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
-      }
+      setPushTarget(nextPushTarget)
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
       if (!options.sourceAlreadyLinked) {
         smartSourceSelectionRef.current = null
-        applyLinkedGitLabWorkItem(item, {
-          preserveBranchNameOverride:
-            options.preserveBranchOverride || Boolean(nextBranchNameOverride)
-        })
+        applyLinkedGitLabWorkItem(item)
       }
+      // After linking: applyLinkedGitLabWorkItem clears the override.
+      setBranchNameOverride(nextBranchNameOverride)
+      setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       if (item.type === 'mr') {
         const suggestedNote = `MR !${item.number} — ${item.title}`
         const currentNote = noteRef.current

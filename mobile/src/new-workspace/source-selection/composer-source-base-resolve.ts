@@ -111,12 +111,5 @@ export async function resolveComposerMrBase(args: {
     throw new Error(result.error)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as the PR resolver above.
-  const resolved = result as ComposerHostedBase
-  const pushTargetBranch =
-    typeof resolved.pushTarget?.branchName === 'string' ? resolved.pushTarget.branchName.trim() : ''
-  const branchNameOverride = resolved.branchNameOverride?.trim() || pushTargetBranch || undefined
-  return {
-    ...resolved,
-    ...(branchNameOverride ? { branchNameOverride } : {})
-  }
+  return result as ComposerHostedBase
 }
