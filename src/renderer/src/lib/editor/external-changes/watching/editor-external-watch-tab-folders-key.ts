@@ -1,7 +1,10 @@
 import type { AppState } from '@/store/types'
 import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
+} from '../../../../../../shared/file-access/cross-platform-path'
 import {
   getEditorExternalWatchTargetKey,
   getOpenFileRuntimeOwner,
@@ -14,6 +17,27 @@ let cachedOpenFiles: AppState['openFiles'] | null = null
 let cachedTargets: readonly EditorExternalWatchTarget[] | null = null
 let cachedExplorerLinks = NO_EXPLORER_LINKS
 let cachedKey = '[]'
+
+/** Whether a local workspace at this folder, or an open tab directly in it, needs its watch whatever the folder's size. */
+export function isFolderWatchNeeded(
+  folderPath: string,
+  targets: readonly EditorExternalWatchTarget[],
+  openFiles: AppState['openFiles']
+): boolean {
+  const folderKey = normalizeRuntimePathForComparison(folderPath)
+  const isFolder = (path: string): boolean => normalizeRuntimePathForComparison(path) === folderKey
+  return targets.some(
+    ({ worktreeId, worktreePath }) =>
+      isFolder(worktreePath) ||
+      openFiles.some(
+        (file) =>
+          file.worktreeId === worktreeId &&
+          getOpenFileRuntimeOwner(file) === null &&
+          !isVirtualEditorFile(file) &&
+          isFolder(parentDirForWatchPath(file.filePath))
+      )
+  )
+}
 
 /** Stable key of (local target, tab folder or expanded Explorer link below its root) pairs, so edits to tab content don't re-run the sync. */
 export function selectLocalTabFoldersKey(
