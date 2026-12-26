@@ -1,3 +1,6 @@
+import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
 import type {
   RuntimeStatusSlice,
@@ -20,7 +23,10 @@ import {
   showRuntimeDisconnectedToast
 } from './runtime-environment-disconnect-toast'
 import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
-import { createRuntimeStatusHydration } from './runtime-status-hydration'
+import {
+  createRuntimeStatusHydration,
+  createUnprobedRuntimeStatusProbe
+} from './runtime-status-hydration'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
@@ -38,6 +44,10 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
+import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -48,6 +58,7 @@ export const createRuntimeStatusSlice: (
   runtimeEnvironmentCatalogHydrated: false,
   runtimeEnvironmentCatalogSettled: false,
   runtimeStatusByEnvironmentId: new Map(),
+  pairedDeviceIdByEnvironmentId: NO_PAIRED_DEVICE_IDS,
   removedRuntimeEnvironmentIds: new Set(),
 
   readRuntimeHostStatusSnapshots: async () => {
@@ -74,11 +85,17 @@ export const createRuntimeStatusSlice: (
     const removedIds = get()
       .runtimeEnvironments.map((environment) => environment.id)
       .filter((id) => !nextIds.has(id))
+    // Read before this update clears their statuses: the hosts its removed machines relayed.
+    const relayedRetired = relayedHostsOfRetiredMachines(get(), [
+      ...removedIds,
+      ...peerReplacement.retired
+    ])
     set((s) => {
       const keep = new Set(environments.map((environment) => environment.id))
       const removedStatusIds = new Set<string>()
-      for (const id of s.runtimeStatusByEnvironmentId.keys()) {
-        if (!keep.has(id)) {
+      for (const [id, entry] of s.runtimeStatusByEnvironmentId) {
+        // A shared host's status follows its share, and a relayed WSL host's its machine's list.
+        if (!keep.has(id) && !entry.snapshot?.sharedHost && !isRelayedThroughAny(id, keep)) {
           removedStatusIds.add(id)
           runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
         }
@@ -134,6 +151,16 @@ export const createRuntimeStatusSlice: (
           )
         : patch
     })
+    // A removed or replaced host's worker lineage must not nest a later host's rows.
+    // So must those of the WSL hosts its removed machines relayed.
+    const lineageRetired = [
+      ...new Set([...removedIds, ...replacedEnvironmentIds, ...relayedRetired])
+    ]
+    for (const id of lineageRetired) {
+      get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
+    }
+    get().forgetRemoteServerUpdates?.(lineageRetired)
+    get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
@@ -145,20 +172,28 @@ export const createRuntimeStatusSlice: (
       get().markEnvironmentSshStateStale?.(id)
     }
     // Why: a same-id re-pair to another peer retires it as surely as a removal.
-    const retiredEnvironmentIds = [...new Set([...removedIds, ...peerReplacement.retired])]
+    const retiredEnvironmentIds = [
+      ...new Set([...removedIds, ...peerReplacement.retired, ...relayedRetired])
+    ]
     if (retiredEnvironmentIds.length > 0) {
       evictInstalledAgentSkillDiscoveryForRuntimeEnvironments(retiredEnvironmentIds)
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
+      get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
       get().clearHostWorkspaceStatuses?.(retiredEnvironmentIds)
+      // Removed only: a re-paired host is still listed, and its saved filter entries still mean it.
+      pruneRemovedHostFilters(get, set, removedIds)
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
-      listed: nextIds,
+      listed: knownRuntimeHostIds(nextIds),
       ...peerReplacement
     })
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
+    if (snapshot.sharedHost && isTeammateViewOwner(snapshot.environmentId)) {
+      return
+    }
     const apply = (): void =>
       applyRuntimeHostStatusSnapshot(snapshot, get(), (entry) => {
         set((s) => stageHostStatuses(s, [[snapshot.environmentId, entry]], {}))
@@ -219,6 +254,10 @@ export const createRuntimeStatusSlice: (
         bumpProviderRuntimeSessionGeneration()
       }
       const nextEntry = { ...status, connectionGeneration, hostContactEpoch }
+      runtimeStatusConnectionGeneration.recordRuntimeEnvironmentRuntimeId(
+        environmentId,
+        status.status?.runtimeId
+      )
       const currentEntry = s.runtimeStatusByEnvironmentId.get(environmentId)
       // Preserve map identity for unchanged probes; real status/counter transitions still publish.
       const statusUnchanged = Boolean(
@@ -266,14 +305,7 @@ export const createRuntimeStatusSlice: (
           // Early hydration may precede reachability; restored client pages need this desktop to attach as host.
           void ensureBrowserClientHostsForRestoredPages(get())
           // Replay closes missed during downtime before restored runtime records can reopen those tabs.
-          const {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          } = get()
-          void replayClientHostedBrowserCloseIntents(environmentId, {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          })
+          void replayClientHostedBrowserCloseIntents(environmentId, get())
         }
       },
       (snapshot) => get().applyRuntimeHostStatusSnapshot(snapshot)
@@ -287,5 +319,12 @@ export const createRuntimeStatusSlice: (
       get().refreshRuntimeEnvironmentStatus(environmentId),
     // Why: failed reads release catalog waiters without claiming routing is safe.
     markCatalogSettled: () => set({ runtimeEnvironmentCatalogSettled: true })
+  }),
+
+  probeUnprobedRuntimeEnvironments: createUnprobedRuntimeStatusProbe({
+    getCurrentEnvironments: () => get().runtimeEnvironments,
+    getStatuses: () => get().runtimeStatusByEnvironmentId,
+    refreshEnvironmentStatus: (environmentId) =>
+      get().refreshRuntimeEnvironmentStatus(environmentId)
   })
 })

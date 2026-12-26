@@ -190,10 +190,12 @@ async function saveOnce(
     throw new Error('conflict')
   }
   const written = await io.writeFileIfUnchanged(worktreeId, file, content, {
-    expectedSignature: getDiskBaselineSignature(disk.content)
+    expectedSignature: getDiskBaselineSignature(disk.content),
+    // Why: the phone edited a UTF-8 decode, so writing it back would replace bytes that aren't UTF-8 with U+FFFD.
+    requireLosslessUtf8: true
   })
   if (!written.ok) {
-    throw new Error('conflict')
+    throw new Error(written.diskConflict === 'not-utf8' ? 'not_utf8' : 'conflict')
   }
   return { ...saved, content }
 }

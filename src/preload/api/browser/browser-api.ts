@@ -1,9 +1,14 @@
+import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserGuestDiscardApi } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
+import type { BrowserPasskeyRequestApi } from './browser-passkey-request-api'
+import type { BrowserSignInImportApi } from './browser-sign-in-import-api'
+import type { BrowserTabAudioApi } from './browser-tab-audio-api'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
 import type { BrowserExtensionToolbarApi } from './browser-extension-toolbar-api'
 import type { BrowserExtensionSidePanelApi } from './browser-extension-side-panel-api'
@@ -24,15 +29,7 @@ import type {
   BrowserUserAgentMode
 } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type {
-  BrowserClientPageMetadataParams,
-  BrowserClientPageMetadataPublishOutcome
-} from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import type {
-  BrowserWebAuthnAccountRequest,
-  BrowserWebAuthnAccountResponse
-} from '../../../shared/browser/prompts/browser-webauthn-account'
-import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../../shared/browser/prompts/browser-page-prompt'
@@ -41,32 +38,27 @@ import type {
   BrowserSitePermissionDecision,
   BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
-import type {
-  BrowserSetGrabModeArgs,
-  BrowserSetGrabModeResult,
-  BrowserAwaitGrabSelectionArgs,
-  BrowserGrabResult,
-  BrowserCancelGrabArgs,
-  BrowserCaptureSelectionScreenshotArgs,
-  BrowserCaptureSelectionScreenshotResult,
-  BrowserExtractHoverArgs,
-  BrowserExtractHoverResult,
-  GrabIntent
-} from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabApi } from './browser-grab-api'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type {
+  BrowserDataImportRequest,
+  BrowserDataImportResult
+} from '../../../shared/browser/import/browser-data-import-types'
+import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
   BrowserCookieImportResult,
+  BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs,
   BrowserLoadError,
   BrowserSessionProfile,
@@ -83,6 +75,7 @@ import type {
 export type BrowserApi = {
   /** Absent on clients that host no browser guests, including web clients. */
   readClientHostId?: () => string | null
+  onClientPageGuestDestroyed?: (callback: (webContentsId: number) => void) => () => void
   onClientPageRendererRequest?: (
     callback: (
       request: BrowserClientPageRendererRequest
@@ -107,14 +100,11 @@ export type BrowserApi = {
     webContentsId?: number
     replacement?: boolean
   }) => Promise<void>
-  onWebAuthnAccountRequest: (
-    callback: (request: BrowserWebAuthnAccountRequest) => void
-  ) => () => void
-  onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
-  respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void) => () => void
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
+  /** Opens a streamed server page's link in an app on this computer; false when none opened it. */
+  openStreamedExternalAppLink: (url: string) => Promise<boolean>
   /** Docks DevTools in the pane unless `detach`; `inspectAt` (the context-menu point, in window coordinates) selects the element there. */
   openDevTools: (args: {
     browserPageId: string
@@ -142,6 +132,8 @@ export type BrowserApi = {
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null
+    /** A load's reapply keeps an agent's viewport; anything else is the user's pick and drops it. */
+    reapplyOnLoad?: boolean
   }) => Promise<boolean>
   getPageSiteDisplay: (args: { browserPageId: string }) => Promise<BrowserPageSiteDisplay | null>
   /** Site zoom is scoped to the browser profile. */
@@ -154,25 +146,20 @@ export type BrowserApi = {
     browserPageId: string
     colorScheme: BrowserSiteColorScheme | null
   }) => Promise<BrowserPageSiteDisplay | null>
-  setPageAudioMuted: (args: { browserPageId: string; muted: boolean }) => Promise<boolean>
+  setPageSiteFitWidth: (args: {
+    browserPageId: string
+    fitWidth: boolean
+  }) => Promise<BrowserPageSiteDisplay | null>
   reportViewportScrollState?: (args: {
     browserPageId: string
     state: BrowserViewportScrollState
   }) => void
   setAnnotationViewportBridge: (args: BrowserSetAnnotationViewportBridgeArgs) => Promise<boolean>
-  /** Uses the owning runtime's host lease. */
-  publishClientPageMetadata: (args: {
-    environmentId: string
-    params: BrowserClientPageMetadataParams
-  }) => Promise<BrowserClientPageMetadataPublishOutcome>
   onGuestLoadFailed: (
     callback: (args: { browserPageId: string; loadError: BrowserLoadError }) => void
   ) => () => void
   onCertificateFailureChanged: (
     callback: (event: { browserPageId: string; failure: BrowserCertificateFailure | null }) => void
-  ) => () => void
-  onAudioStateChanged: (
-    callback: (event: { browserPageId: string; audible: boolean }) => void
   ) => () => void
   proceedCertificate: (args: {
     browserPageId: string
@@ -202,21 +189,11 @@ export type BrowserApi = {
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
-  onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
-  ) => () => void
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
-  setGrabMode: (args: BrowserSetGrabModeArgs) => Promise<BrowserSetGrabModeResult>
-  awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) => Promise<BrowserGrabResult>
-  cancelGrab: (args: BrowserCancelGrabArgs) => Promise<boolean>
-  captureSelectionScreenshot: (
-    args: BrowserCaptureSelectionScreenshotArgs
-  ) => Promise<BrowserCaptureSelectionScreenshotResult>
-  extractHoverPayload: (args: BrowserExtractHoverArgs) => Promise<BrowserExtractHoverResult>
-  onGrabModeToggle: (callback: (browserPageId: string, intent: GrabIntent) => void) => () => void
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ) => () => void
+  /** Copies a download a paired server saved into this computer's Downloads; `canceled` only if Cancel stopped it, rejects on failure. */
+  copyServerDownload: CopyBrowserServerDownload
+  cancelServerDownloadCopy: (args: { copyId: string }) => Promise<boolean>
   /** Escape pressed in a focused page; the page also receives it unless a grab pick is running. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>
@@ -246,19 +223,31 @@ export type BrowserApi = {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserProfileCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      /** Registrable domains to import; omitted imports every site. */
+      sites?: string[]
+    }
   ) => Promise<BrowserCookieImportResult>
-  /** Null when the environment's pages are not client-hosted on this desktop. */
-  sessionImportFromBrowserForClientHost: (args: {
-    environmentId: string
-    profileId: string
+  /** This desktop's source profile sites, most cookies first. */
+  sessionListSourceSites: (args: {
     browserFamily: string
     browserProfile?: string
-  }) => Promise<BrowserCookieImportResult | null>
-  /** Import sources keyed by browser profile ID. */
-  sessionClientRouteImportSources: (args: {
-    environmentId: string
-  }) => Promise<Record<string, BrowserSessionProfileSource>>
+  }) => Promise<BrowserCookieSourceSitesResult>
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
+  /** Null when the environment's pages are not client-hosted on this desktop. */
+  sessionImportFromBrowserForClientHost: (
+    args: BrowserClientHostCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      sites?: string[]
+    }
+  ) => Promise<BrowserCookieImportResult | null>
+  /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
+  sessionClientRouteImportSources: (
+    args: { environmentId: string } | { sshTargetId: string }
+  ) => Promise<Record<string, BrowserSessionProfileSource>>
   /** Site permissions are local to this computer and browser profile. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again. */
@@ -299,17 +288,22 @@ export type BrowserApi = {
   }) => Promise<BrowserExtensionActionResult>
   /** Installs, updates, removals, load errors or held updates changed; refetch the list. */
   onExtensionsChanged: (callback: () => void) => () => void
-} & BrowserGuestDiscardApi &
+} & BrowserGrabApi &
+  BrowserGuestDiscardApi &
   BrowserExtensionToolbarApi &
   BrowserExtensionSidePanelApi &
   BrowserExtensionWebStoreApi &
   BrowserExtensionContextMenuApi &
   BrowserSessionCookieApi &
-  BrowserAgentPresenceApi
+  BrowserAgentPresenceApi &
+  BrowserPasskeyRequestApi &
+  BrowserSignInImportApi &
+  BrowserTabAudioApi
 
 export type DetectedBrowserProfileInfo = {
   name: string
   directory: string
+  account?: string
 }
 
 export type DetectedBrowserInfo = {

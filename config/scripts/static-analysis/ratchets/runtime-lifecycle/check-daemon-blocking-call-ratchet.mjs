@@ -1,13 +1,19 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  readTrackedSources,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { isTestOnlySourcePath } from '../../process-boundaries/test-only-source-path.mjs'
 
 // The terminal daemon and orcad serve every pane from one event loop; a blocking call there freezes all of them (#34410).
 
 const BASELINE_PATH = 'config/daemon-blocking-call-baseline.txt'
-const SCAN_ROOTS = ['src/main/daemon', 'src/main/pty', 'src/main/runtime', 'src/main/orcad']
+const SCAN_ROOTS = ['daemon', 'pty', 'runtime', 'bun-runtime', 'orcad'].map(
+  (folder) => `src/main/${folder}`
+)
 const PROCESS_ADVICE = 'use runProcess or spawnProcess from @orca/process-host'
 const WRITE_ADVICE = 'use an async write or a buffered stream'
 const BLOCKING_CALLS = [
@@ -32,14 +38,9 @@ export function countBlockingCalls(rel, source) {
 }
 
 export function collectDaemonBlockingCallCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = countBlockingCalls(rel, source)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(readTrackedSources(root, SCAN_ROOTS, isScannedPath), (source, rel) =>
+    countBlockingCalls(rel, source)
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

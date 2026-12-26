@@ -1,60 +1,50 @@
 import { themedStyleSheet } from '../theme/themed-styles'
-import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input/text-input-font-size'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { COMPOSER_TEXT_SIZE } from '../components/composer-input/composer-input-styles'
+import { LIST_ROW_PADDING } from '../components/list/ListGroup'
+import { layout, radii, spacing, typography } from '../theme/mobile-theme'
 
-export const automationStyles = themedStyleSheet(() => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  // Inset like Source Control's switch under its bar.
-  tabs: { marginHorizontal: spacing.md, marginTop: spacing.sm, backgroundColor: colors.bgPanel },
-  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0 },
-  stack: { gap: spacing.sm },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel,
-    padding: spacing.lg,
-    gap: spacing.md
+export const automationStylesSheet = themedStyleSheet((colors) => ({
+  // Grey under white groups in light, as Settings and MCP do.
+  screen: { flex: 1, backgroundColor: colors.groupedPage },
+  // On the page's text edge, as the groups under it are.
+  tabs: {
+    marginHorizontal: layout.screenInset,
+    marginTop: spacing.sm,
+    backgroundColor: colors.bgPanel
   },
-  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
-  heading: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
-  text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 21 },
+  // Settings-style pages: sections carry their own spacing, as SettingsScreen's do.
+  grouped: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl
+  },
+  bottomBar: {
+    paddingHorizontal: layout.screenInset,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.groupedPage
+  },
   meta: { color: colors.textSecondary, fontSize: typography.metaSize, lineHeight: 18 },
   error: { color: colors.statusRed, fontSize: typography.bodySize, lineHeight: 21 },
-  field: { gap: spacing.sm },
+  // Text starts where row titles do: the row inset less the field's 1 pt edge. The filled grey reads on sheets and plain pages.
   input: {
-    padding: spacing.md,
-    fontSize: TEXT_INPUT_FONT_SIZE,
+    paddingVertical: spacing.md,
+    paddingHorizontal: LIST_ROW_PADDING - 1,
+    borderRadius: radii.control,
+    backgroundColor: colors.translucentFill,
+    fontSize: COMPOSER_TEXT_SIZE,
     minHeight: 44
   },
   multiline: { minHeight: 120, textAlignVertical: 'top' },
   placeField: { marginTop: spacing.sm },
-  button: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgRaised
-  },
-  primaryButton: { backgroundColor: colors.textPrimary },
-  buttonText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
-  primaryText: { color: colors.bgBase },
-  destructiveText: { color: colors.statusRed },
-  disabled: { opacity: 0.45 },
+  // Output reads as one group's text, set in the code face.
   output: {
     color: colors.textPrimary,
-    backgroundColor: colors.editorSurface,
-    padding: spacing.md,
-    borderRadius: radii.surface,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md,
     fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
+    fontSize: 13,
     lineHeight: 19
-  },
-  empty: { paddingVertical: spacing.xl, gap: spacing.md, alignItems: 'center' },
-  separator: { height: 1, backgroundColor: colors.borderSubtle }
+  }
 }))

@@ -1,8 +1,7 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -27,7 +26,11 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { inflightPRRequests, prRequestGenerations } from '../requests/request-coordination'
 import { getRuntimeRepoTarget } from '../repositories/repository-routing'
 import { isWslHostOffForForge, withForgeHostOffSkip } from '../repositories/wsl-host-off-forge'
-import { cachedPRCandidateFields } from './pr-refresh-cached-candidate-fields'
+import {
+  cachedPRCandidateFields,
+  prReadRpcOptions,
+  refetchPRByBranch
+} from './pr-refresh-cached-candidate-fields'
 import { lookupPRForBranchOverIpc } from './pr-for-branch-ipc-fallback'
 import { setGitHubPRResultCaches, shouldPreserveExistingPRForFallbackMiss } from './pr-result-cache'
 import { findWorktreeById, isStaleExactLinkedPRLookup } from '../refresh/worktree-refresh'
@@ -38,8 +41,8 @@ import {
 } from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
 import { captureLinkedReviewClearScope, clearLinkedReview } from './linked-review-clear'
 export function startPullRequestLookup(args: {
-  set: Parameters<StateCreator<AppState>>[0]
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet
+  get: AppStoreGet
   repoPath: string
   branch: string
   options: Parameters<GitHubSlice['fetchPRForBranch']>[2]
@@ -124,11 +127,13 @@ export function startPullRequestLookup(args: {
                   }
                 : {}),
               ...(options?.userRefresh === true ? { userRefresh: true } : {}),
+              // As the IPC path: only a manual read may start the host's stopped WSL distro.
+              ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
               ...(fallbackPRNumber !== null
                 ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
                 : {})
             },
-            { timeoutMs: 30_000, signal: options?.signal, ...checkContract.sourceRpcOptions }
+            { ...prReadRpcOptions(options), ...checkContract.sourceRpcOptions }
           ).then((result) =>
             isPRRevalidationOnly(result) ? result : normalizeGitHubPRForBranchOutcome(result)
           )
@@ -259,16 +264,7 @@ export function startPullRequestLookup(args: {
             true
           )
           // Re-resolve by branch now so Checks recover this refresh instead of serving the stale linked PR.
-          void get()
-            .fetchPRForBranch(repoPath, branch, {
-              force: true,
-              repoId,
-              repoOwnerExecutionHostId: executionHostId,
-              worktreeId: options.worktreeId,
-              reason: options.reason,
-              ...(options.userRefresh === true ? { userRefresh: true } : {})
-            })
-            .catch((err) => console.warn('Branch-scoped PR refetch skipped:', err))
+          refetchPRByBranch(get(), repoPath, branch, options, { repoId, executionHostId })
         }
       }
       if (

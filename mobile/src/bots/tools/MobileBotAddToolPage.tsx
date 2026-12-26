@@ -2,6 +2,7 @@
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
 import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -9,7 +10,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
 
@@ -56,7 +57,7 @@ export function MobileBotAddToolPage(props: {
       .then((response) => props.onAdded(botToolAdd.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
       })
   }
   return (
@@ -80,7 +81,6 @@ export function MobileBotAddToolPage(props: {
           setSource(next)
           setError(null)
         }}
-        monospace
         placeholder={t('bots.tools.sourcePlaceholder', 'https://… or npx …')}
         accessibilityLabel={t('bots.tools.sourceLabel', 'Server URL or start command')}
         autoCapitalize="none"
@@ -90,27 +90,11 @@ export function MobileBotAddToolPage(props: {
         returnKeyType="done"
         onSubmitEditing={add}
       />
-      {error ? (
-        <SettingsNote error>{error}</SettingsNote>
-      ) : (
-        <SettingsNote>
-          {t('bots.tools.scope', 'Only {{name}} gets it, in addition to your own tools.', {
-            name: props.bot.name
-          })}
-        </SettingsNote>
-      )}
+      {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {typed ? (
         <SettingsSection
           title={t('bots.tools.details', 'Details')}
-          footer={
-            url
-              ? undefined
-              : t(
-                  'bots.tools.commandWarning',
-                  'The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.',
-                  { host: props.hostName }
-                )
-          }
+          footer={url ? undefined : t('bots.tools.trust', 'Only add software you trust.')}
         >
           <ListRow
             key="type"

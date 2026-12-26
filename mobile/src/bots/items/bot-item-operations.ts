@@ -1,20 +1,25 @@
 // The owner's item calls from the phone: the host the route reaches (a paired server's too) reads and
 // changes the bot's items. Only a comment carries a request id (where the host takes one), so only a
 // comment's Retry is safe after a dropped reply.
+import { botFailureMessage } from '../core/bot-failure-message'
 import * as z from 'zod'
 import {
+  BotItemShowEventsReadSchema,
   BotItemShowReadSchema,
   BotItemsListReadSchema,
+  type BotItemShowEventsRead,
   type BotItemShowRead,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import type {
   BotItem,
   BotItemCommentSkill,
   BotItemStatus
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusFields } from '../../../../src/shared/bots/items/bot-item-status-fields'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -39,6 +44,16 @@ const itemShow = bindDeferredRpcOperation(
   })
 )
 
+const itemShowEvents = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.show-events-or-skip',
+    method: 'bots.items.owner.show',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-item-events', z.unknown().pipe(BotItemShowEventsReadSchema))
+  })
+)
+
 const itemsOpened = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.items.owner.opened',
@@ -46,6 +61,19 @@ const itemsOpened = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-items-opened', z.unknown())
+  })
+)
+
+const itemsMark = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.mark',
+    method: 'bots.items.owner.mark',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'bot-items-marked',
+      z.object({ marks: z.record(z.string(), z.object({ cleared: z.number().optional() })) })
+    )
   })
 )
 
@@ -98,11 +126,27 @@ export type BotItemRead<T> =
 export async function readBotItems(
   client: RpcClient,
   botId: string,
-  { chatIds, ...page }: { chatIds?: readonly string[] | null; closedCursor?: string } = {}
+  {
+    chatIds,
+    ...page
+  }: {
+    chatIds?: readonly string[] | null
+    closedCursor?: string
+    closedOnly?: boolean
+    /** Only Needs you items: no counts, closed items or linked-work joins. */
+    needsYouOnly?: boolean
+  } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
   try {
     const answer = readHostMethodReply(
-      await itemsList.request(client, { botId, ...page, ...botItemsChatScope(chatIds ?? null) }),
+      await itemsList.request(client, {
+        botId,
+        // Rows need no description, done means or close note: the item page reads its own. A host
+        // before it ignores this and answers whole.
+        summary: true,
+        ...page,
+        ...botItemsChatScope(chatIds ?? null)
+      }),
       itemsList.interpret
     )
     return answer.kind === 'answered'
@@ -117,35 +161,81 @@ export async function readBotItems(
   }
 }
 
-/** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
-export async function readBotItem(
+async function readShowReply<T>(
+  op: typeof itemShow | typeof itemShowEvents,
   client: RpcClient,
-  uid: string,
-  page: { after: string } | { newest: true; before?: string }
-): Promise<BotItemRead<BotItemShowRead>> {
+  params: Parameters<typeof itemShow.request>[1]
+): Promise<BotItemRead<T>> {
   try {
-    const reply = await itemShow.request(client, { item: uid, ...page })
+    const reply = await op.request(client, params)
     if (!reply.ok) {
       return { kind: 'failed', notFound: reply.error.code === 'not_found' }
     }
-    const answer = readHostMethodReply(reply, itemShow.interpret)
+    const answer = readHostMethodReply(reply, op.interpret)
     return answer.kind === 'answered'
-      ? { kind: 'read', value: answer.value }
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: op's schema matches T.
+        { kind: 'read', value: answer.value as T }
       : { kind: 'failed', notFound: false }
   } catch {
     return { kind: 'failed', notFound: false }
   }
 }
 
-/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new. */
-export function markBotItemsOpened(client: RpcClient, botId: string): void {
-  void itemsOpened.request(client, { botId }).catch(() => {})
+/** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
+export const readBotItem = (
+  client: RpcClient,
+  uid: string,
+  page: { after: string } | { newest: true; before?: string }
+): Promise<BotItemRead<BotItemShowRead>> => readShowReply(itemShow, client, { item: uid, ...page })
+
+/** Events-only page for an item (`loadEarlier` or continuation pages 2+); older hosts ignore `eventsOnly`. */
+export const readBotItemEvents = (
+  client: RpcClient,
+  uid: string,
+  page: { after: string } | { newest: true; before: string }
+): Promise<BotItemRead<BotItemShowEventsRead>> =>
+  readShowReply(itemShowEvents, client, { item: uid, ...page, eventsOnly: true })
+
+const ItemsOpenedReply = z.object({ seenEventId: z.string().optional() })
+
+/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new; the mark it moved
+ *  to, or null when the host doesn't say (an older one) or the call failed. */
+export async function markBotItemsOpened(client: RpcClient, botId: string): Promise<string | null> {
+  try {
+    const answer = readHostMethodReply(
+      await itemsOpened.request(client, { botId }),
+      itemsOpened.interpret
+    )
+    const reply = answer.kind === 'answered' ? ItemsOpenedReply.safeParse(answer.value) : null
+    return reply?.success ? (reply.data.seenEventId ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+/** Clears an item from every device's Activity through `event`; a host that doesn't take it from phones refuses. */
+export async function clearBotItemOnHost(
+  client: RpcClient,
+  params: { botId: string; uid: string; event: number }
+): Promise<boolean> {
+  try {
+    const reply = await itemsMark.request(client, {
+      botId: params.botId,
+      marks: { [params.uid]: { cleared: params.event } }
+    })
+    const answer = readHostMethodReply(reply, itemsMark.interpret)
+    return (
+      answer.kind === 'answered' && (answer.value.marks[params.uid]?.cleared ?? 0) >= params.event
+    )
+  } catch {
+    return false
+  }
 }
 
 /** How an owner write went: `unknown` when the connection dropped after sending, so it may have landed. */
 export type BotItemWriteOutcome =
   | { kind: 'done'; result?: unknown }
-  | { kind: 'refused'; message: string }
+  | { kind: 'refused'; message: string; code?: string }
   | { kind: 'unknown' }
   | { kind: 'not-sent' }
 
@@ -157,7 +247,11 @@ async function write(send: () => Promise<unknown>): Promise<BotItemWriteOutcome>
     return isRpcDeliveryUnknown(error) ? { kind: 'unknown' } : { kind: 'not-sent' }
   }
   return reply instanceof Error
-    ? { kind: 'refused', message: reply.message }
+    ? {
+        kind: 'refused',
+        message: botFailureMessage(reply) ?? reply.message,
+        ...(reply instanceof RpcRefusedError ? { code: reply.code } : {})
+      }
     : { kind: 'done', result: reply }
 }
 
@@ -171,6 +265,11 @@ export function commentOnBotItem(
     images?: readonly string[]
     requestId?: string
     skills?: readonly BotItemCommentSkill[]
+    /** The ask the comment answers; `plain`: it answers none. */
+    questionId?: string
+    plain?: boolean
+    /** The ask's lines this answer skips. */
+    skipped?: readonly number[]
   } = {}
 ): Promise<BotItemWriteOutcome> {
   return write(async () => {
@@ -181,7 +280,10 @@ export function commentOnBotItem(
         text,
         ...(extra.images?.length ? { images: [...extra.images] } : {}),
         ...(extra.requestId ? { requestId: extra.requestId } : {}),
-        ...(extra.skills?.length ? { skills: [...extra.skills] } : {})
+        ...(extra.skills?.length ? { skills: [...extra.skills] } : {}),
+        ...(extra.questionId ? { questionId: extra.questionId } : {}),
+        ...(extra.plain ? { plain: true } : {}),
+        ...(extra.skipped?.length ? { skipped: [...extra.skipped] } : {})
       },
       { failWhenDisconnected: true }
     )
@@ -193,21 +295,20 @@ export function commentOnBotItem(
   })
 }
 
-/** One status for any number of items: one mail per chat, so one turn for the bot. */
+/** One status for any number of items: one mail per chat, so one turn for the bot. `note`: Cancel's
+ *  reason, or what Waiting waits on. */
 export function setBotItemsStatus(
   client: RpcClient,
   uids: readonly string[],
   status: BotItemStatus,
-  reason?: string
+  note: string | undefined,
+  /** The host advertises BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY. */
+  cancelTakesNoReason: boolean
 ): Promise<BotItemWriteOutcome> {
   return write(async () => {
     const reply = await itemsStatus.request(
       client,
-      {
-        items: [...uids],
-        status,
-        ...(reason ? { reason } : {})
-      },
+      { items: [...uids], ...botItemStatusFields(status, note, cancelTakesNoReason) },
       { failWhenDisconnected: true }
     )
     try {

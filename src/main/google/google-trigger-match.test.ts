@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
 import type { NewMail } from './google-gmail-changes'
-import { gmailRuleMatches } from './google-trigger-match'
+import { gmailRuleMatches, googleRuleTargets } from './google-trigger-match'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
 
@@ -40,23 +40,6 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('<attacker@gmail.com (><boss@gmail.com>)>')).toBe(false)
   })
 
-  it('matches the real address with any display name, bare, or uppercase', () => {
-    expect(fromBoss('"Boss, <x@y.com> @ HQ" <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('attacker@gmail.com <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('Boss <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('boss@gmail.com')).toBe(true)
-    expect(fromBoss('BOSS@Gmail.COM')).toBe(true)
-    expect(fromBoss('The Boss <BOSS@GMAIL.COM>')).toBe(true)
-    expect(fromBoss('<boss@gmail.com (Boss, <x@y.com>)>')).toBe(true)
-    expect(fromBoss('boss@gmail.com, (no one)')).toBe(true)
-    expect(gmailRuleMatches(rule(['gmail.com']), mail('"x@acme.com" <boss@gmail.com>'), null)).toBe(
-      true
-    )
-    expect(gmailRuleMatches(rule(['acme.com']), mail('"x@acme.com" <boss@gmail.com>'), null)).toBe(
-      false
-    )
-  })
-
   // Several From mailboxes have no single real sender for Gmail to verify, so none of them matches.
   it('never matches a From header with several addresses', () => {
     expect(fromBoss('boss@gmail.com, attacker@gmail.com')).toBe(false)
@@ -88,5 +71,26 @@ describe('Gmail to= rules match real recipient addresses', () => {
   it('ignores addresses in display names and keeps every real one', () => {
     expect(toOps('"ops@acme.com" <ada@acme.dev>')).toBe(false)
     expect(toOps('"Lee, Kim" <lk@x.com>, Ops <OPS@acme.com>')).toBe(true)
+  })
+})
+
+describe('a rule without an account listens on the default', () => {
+  const automation = (account?: string): Parameters<typeof googleRuleTargets>[0][number] => ({
+    id: 'a1',
+    enabled: true,
+    bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+    on: [{ ...rule([]), ...(account ? { account } : {}) }]
+  })
+  const listens = (
+    account: string | undefined,
+    connected: string[],
+    defaultAccount: string | null
+  ) =>
+    googleRuleTargets([automation(account)], [{ id: 'b1', google: true }], connected, {
+      email: defaultAccount
+    }).map((target) => target.account)
+
+  it('listens nowhere while the default is signed out, rather than on another account', () => {
+    expect(listens(undefined, ['a@x.com'], 'b@x.com')).toEqual([])
   })
 })

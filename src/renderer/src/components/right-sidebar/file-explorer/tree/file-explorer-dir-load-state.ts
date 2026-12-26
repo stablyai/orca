@@ -1,4 +1,4 @@
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 
 /** Track loading outside dirCache so spinner changes do not rebuild the entire tree projection. */
 export const EMPTY_FILE_EXPLORER_LOADING_DIRS: ReadonlySet<string> = new Set<string>()
@@ -52,4 +52,17 @@ export function withPendingFileExplorerDirCacheEntries(
     next[dirPath] = { children: [] }
   }
   return next
+}
+
+/** The dir's entry without its last read error; the same object when it has none. */
+export function withoutFileExplorerDirError(
+  prev: Record<string, DirCache>,
+  dirPath: string
+): Record<string, DirCache> {
+  const entry = prev[dirPath]
+  if (entry?.error === undefined) {
+    return prev
+  }
+  const { error: _error, ...rest } = entry
+  return { ...prev, [dirPath]: rest }
 }

@@ -4,53 +4,39 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { jiraAddIssueCommentForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 
 type JiraIssueCommentSubmissionArgs = {
-  commentDraft: string
-  commentSubmitting: boolean
   displayed: JiraIssue | null
+  loadedRequestKeyRef: RefObject<string | null | undefined>
   optimisticCommentsRef: RefObject<JiraComment[]>
   owner: RuntimeClientTarget
-  requestIdRef: RefObject<number>
-  setCommentDraft: (draft: string) => void
-  setCommentSubmitting: (submitting: boolean) => void
   setComments: Dispatch<SetStateAction<JiraComment[]>>
+  unsentComment: ReturnType<typeof useUnsentReviewText>
 }
 
 export function useJiraIssueCommentSubmission({
-  commentDraft,
-  commentSubmitting,
   displayed,
+  loadedRequestKeyRef,
   optimisticCommentsRef,
   owner,
-  requestIdRef,
-  setCommentDraft,
-  setCommentSubmitting,
-  setComments
+  setComments,
+  unsentComment: { body, send }
 }: JiraIssueCommentSubmissionArgs): () => Promise<void> {
   return useCallback(async (): Promise<void> => {
-    if (!displayed || commentSubmitting) {
+    if (!displayed) {
       return
     }
-    const bodyState = getCommentBodySubmitState(commentDraft)
-    if (bodyState.status === 'empty') {
+    const bodyState = getCommentBodySubmitState(body)
+    if (bodyState.status !== 'ready') {
       return
     }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.JiraIssueWorkspace.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
-      return
-    }
-    setCommentSubmitting(true)
-    const requestId = requestIdRef.current
-    try {
+    const requestKey = loadedRequestKeyRef.current
+    await send(async () => {
       const result = await jiraAddIssueCommentForTarget(
         owner,
         displayed.key,
@@ -60,8 +46,8 @@ export function useJiraIssueCommentSubmission({
       if (!result.ok) {
         throw new Error(result.error)
       }
-      if (requestId !== requestIdRef.current) {
-        return
+      if (requestKey !== loadedRequestKeyRef.current) {
+        return true
       }
       const comment: JiraComment = {
         id: result.id || createBrowserUuid(),
@@ -73,28 +59,15 @@ export function useJiraIssueCommentSubmission({
         }
       }
       optimisticCommentsRef.current.push(comment)
-      setComments((previous) => [...previous, comment])
-      setCommentDraft('')
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
+      setComments((previous) =>
+        previous.some(({ id }) => id === comment.id) ? previous : [...previous, comment]
       )
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setCommentSubmitting(false)
-      }
-    }
-  }, [
-    commentDraft,
-    commentSubmitting,
-    displayed,
-    optimisticCommentsRef,
-    owner,
-    requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
-    setComments
-  ])
+      return true
+    }).catch((error: unknown) => {
+      toast.error(
+        readIpcErrorDetail(error) ??
+          translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
+      )
+    })
+  }, [body, displayed, loadedRequestKeyRef, optimisticCommentsRef, owner, send, setComments])
 }

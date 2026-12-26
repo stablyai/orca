@@ -4,6 +4,7 @@ import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../../../../../shared/worktree/host-qualified-identity'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type WorktreeAgentExpansionState = {
   // Child lists start collapsed so spawning subagents cannot grow the card and shift the sidebar.
@@ -120,15 +121,22 @@ export type WorktreeAgentExpansionControls = {
   toggleCompactRootList: () => void
 }
 
+const getDefaultExpansionState = (): WorktreeAgentExpansionState => DEFAULT_EXPANSION_STATE
+
 /** Restore each worktree’s disclosures across virtualizer and sibling-lineage remounts. */
 export function useWorktreeAgentExpansionState(
   worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  enabled = true
 ): WorktreeAgentExpansionControls {
   const key = expansionKey(worktreeId, executionHostId)
   const subscribe = useCallback((listener: () => void) => subscribeExpansion(key, listener), [key])
   const getSnapshot = useCallback(() => readExpansionState(key), [key])
-  const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const current = useSyncExternalStore(
+    enabled ? subscribe : subscribeToNothing,
+    enabled ? getSnapshot : getDefaultExpansionState,
+    enabled ? getSnapshot : getDefaultExpansionState
+  )
 
   const commit = useCallback(
     (next: WorktreeAgentExpansionState) => {

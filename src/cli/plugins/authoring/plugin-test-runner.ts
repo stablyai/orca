@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
+import { createPluginChildEnv } from './plugin-child-env'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
 
 /** Plugin test files `orca plugin test` runs. */
@@ -10,10 +13,16 @@ export const PLUGIN_TEST_FILE = /\.test\.(?:tsx?|mts|jsx?|mjs)$/i
 // Not plugin sources: dependencies, Orca's own generated files, VCS and build output.
 const SKIPPED_DIRS = new Set(['node_modules', '.orca', '.git', 'dist', 'out', 'coverage'])
 
-const defaultAppRoot = (): string => join(__dirname, '..', '..', '..', '..')
+/** The app this CLI belongs to: `<Resources>/app.asar.unpacked` when packaged, the server's folder
+ *  when orcad bundles the CLI into one `out/cli/index.js` or compiles it in, else the checkout. */
+export const pluginAppRoot = (): string =>
+  getPackagedAppRoot() ??
+  (isBunCompiledExecutable()
+    ? dirname(process.execPath)
+    : join(__dirname, ...(basename(__dirname) === 'cli' ? ['..', '..'] : ['..', '..', '..', '..'])))
 
 /** The files Orca ships for testing components panels, from the app this CLI belongs to. */
-export function pluginTestingFiles(appRoot = defaultAppRoot()) {
+export function pluginTestingFiles(appRoot = pluginAppRoot()) {
   const dir = join(appRoot, 'resources', 'plugins', 'declarative')
   return {
     runtime: join(dir, 'orca-runtime.mjs'),
@@ -101,7 +110,6 @@ export async function runPluginTests(options: {
   const testing = pluginTestingFiles(options.appRoot)
   const selected = pluginTestRunner(options.dir)
   const node = options.node ?? (await selectPluginTestNode())
-  const env = { ...process.env, ...node.env, ORCA_PLUGIN_TEST_ROOT: options.dir }
   let args: string[]
   if (selected.runner === 'vitest' && selected.entry) {
     const configDir = join(options.dir, '.orca', 'test')
@@ -122,13 +130,18 @@ export async function runPluginTests(options: {
       ...options.files
     ]
   }
-  const result = await runProcess({
-    program: node.program,
-    args,
-    cwd: options.dir,
-    env,
-    timeoutMs: null,
-    stdio: ['ignore', options.quietStdout ? 2 : 'inherit', 'inherit']
-  })
-  return { runner: selected.runner, code: result.code ?? 1, node: node.source }
+  const child = await createPluginChildEnv({ ...process.env, ...node.env })
+  try {
+    const result = await runProcess({
+      program: node.program,
+      args,
+      cwd: options.dir,
+      env: { ...child.env, ORCA_PLUGIN_TEST_ROOT: options.dir },
+      timeoutMs: null,
+      stdio: ['ignore', options.quietStdout ? 2 : 'inherit', 'inherit']
+    })
+    return { runner: selected.runner, code: result.code ?? 1, node: node.source }
+  } finally {
+    await child.cleanup()
+  }
 }

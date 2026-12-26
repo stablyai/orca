@@ -6,8 +6,10 @@ import { track } from '../../../telemetry/client'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { normalizeNodePtySpawnError } from '../provider/liveness'
-import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-options-assembly'
+import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-size-seed'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
+import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
 
 type PtySpawnExecuteState = {
   deps: { runtime?: OrcaRuntimeService }
@@ -18,6 +20,17 @@ type PtySpawnExecuteState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   rejectedRegistrationCandidate: PtySpawnResult | null
+}
+
+export function cancelRegistration(ctx: PtySpawnExecuteState): void {
+  if (ctx.pendingRegistrationPtyId) {
+    ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+      ctx.pendingRegistrationPtyId,
+      ctx.rejectedRegistrationCandidate?.incarnationId,
+      ctx.pendingRegistrationClaim
+    )
+    ctx.pendingRegistrationPtyId = null
+  }
 }
 
 export function failPtySpawnExecute(
@@ -37,18 +50,11 @@ export function failPtySpawnExecute(
     (lane.ownsNewSession || ctx.preparedProvisionalExecutionContext) &&
     ctx.effectiveSessionAppId
   ) {
-    runtime?.preparePtyExecutionContext?.(ctx.effectiveSessionAppId, null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.effectiveSessionAppId, null, {
       resetIncarnation: true
     })
   }
-  if (ctx.pendingRegistrationPtyId) {
-    runtime?.cancelPendingPtyRegistration?.(
-      ctx.pendingRegistrationPtyId,
-      ctx.rejectedRegistrationCandidate?.incarnationId,
-      ctx.pendingRegistrationClaim
-    )
-    ctx.pendingRegistrationPtyId = null
-  }
+  cancelRegistration(ctx)
   const spawnError = normalizeNodePtySpawnError(err)
   const exitedBeforeSpawnReply = ctx.rejectedRegistrationCandidate?.exitedBeforeSpawnReply === true
   // Preparation for an unaccepted new incarnation must not leak into a later start.
@@ -67,7 +73,9 @@ export function failPtySpawnExecute(
     : ctx.isClaudeLaunch
       ? ('claude-code' as const)
       : null
-  if (agentKind && !lane.joinedAnotherStart) {
+  const startsAgain =
+    err instanceof LocalPtyProviderChangedError || err instanceof PtyStartMetMoveError
+  if (agentKind && !lane.joinedAnotherStart && !startsAgain) {
     track('agent_error', {
       agent_kind: agentKind,
       error_class: classifyError(spawnError).error_class,

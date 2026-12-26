@@ -1,4 +1,5 @@
 import type * as UseMobileSessionMarkdownActionsModule from '../../../../files/session-documents/use-mobile-session-markdown-actions'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseQuickCommandsModule from '../../../../terminal/quick-commands/use-quick-commands'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
@@ -35,26 +36,45 @@ export function sessionNotesMountAdapters(
       const hook = hookMount(() => {
         actions = useMarkdown(
           mountFixture<Parameters<typeof useMarkdown>[0]>({
-            hostId: 'host-1',
-            worktreeId: WORKSPACE,
-            router: { push: (href: unknown) => effect('router-push', href), back: () => {} },
-            client,
-            sessionTabs: [{ id: TAB, type: 'markdown', relativePath: 'docs/readme.md' }],
-            markdownDocs,
-            setMarkdownDocs: (update) => {
-              markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
+            route: {
+              hostId: 'host-1',
+              worktreeId: WORKSPACE,
+              router: { push: (href: unknown) => effect('router-push', href), back: () => {} }
             },
-            setDiscardMarkdownTarget: () => {},
-            discardMarkdownTarget: null,
-            setLeaveDrafts: () => {},
-            markdownSaveSeqRef: { current: new Map() },
-            markdownSaveInFlightRef: { current: new Set() },
-            showToast: (message: string) => effect('toast', { message }),
-            readMarkdownTab: () => {
-              effect('read-markdown-tab', {})
-              return Promise.resolve()
+            connection: {
+              client
             },
-            dictationLeaveHold: { holdsLeave: false, hold: () => false }
+            tabState: {
+              sessionTabs: [{ id: TAB, type: 'markdown', relativePath: 'docs/readme.md' }]
+            },
+            documents: {
+              markdownDocs,
+              setMarkdownDocs: (update) => {
+                markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
+              },
+              setDiscardMarkdownTarget: () => {},
+              discardMarkdownTarget: null,
+              setLeaveDrafts: () => {}
+            },
+            selection: {},
+            markdownSaves: {
+              markdownSaveSeqRef: { current: new Map() },
+              markdownSaveInFlightRef: { current: new Set() }
+            },
+            feedback: {
+              showToast: (toast: string | ToastContent) =>
+                effect('toast', { message: toastContent(toast).message })
+            },
+            dictationControls: {
+              dictationLeaveHold: { holdsLeave: false, hold: () => false }
+            },
+            tabApplication: {},
+            documentReaders: {
+              readMarkdownTab: () => {
+                effect('read-markdown-tab', {})
+                return Promise.resolve()
+              }
+            }
           })
         )
       })
@@ -85,7 +105,7 @@ export function sessionNotesMountAdapters(
       let model: ReturnType<typeof useQuickCommands>
       const persisted: unknown[] = []
       const hook = hookMount(() => {
-        model = useQuickCommands({ client, enabled })
+        model = useQuickCommands({ client, enabled, readProjectSetups: false })
       })
       return {
         action(name, args) {

@@ -17,6 +17,7 @@ const BUILD_SCRIPTS = [
   'config/scripts/native-build/windows/build-windows-process-tree-addon.mjs',
   'config/scripts/native-build/windows/build-windows-cli-launcher.mjs',
   'config/scripts/native-build/windows/build-windows-security-addon.mjs',
+  'config/scripts/native-build/windows/build-windows-registry-addon.mjs',
   'config/scripts/ci/unit-selection/run-node-server-tests.mjs',
   'config/vitest.config.ts',
   'config/scripts/test-runtime/dom/vitest-dom-setup.ts',
@@ -57,6 +58,7 @@ const ALWAYS_PREFIXES = [
   'src/main/sqlite/',
   'src/main/orcad/',
   'src/main/runtime/',
+  'src/main/bun-runtime/',
   'src/main/claude/',
   'src/main/daemon/pty-subprocess/conpty-startup-input-reader.ts',
   'src/main/daemon/pty-subprocess/daemon-pty-physical-owner.ts',
@@ -73,6 +75,7 @@ const ALWAYS_PREFIXES = [
   'src/main/daemon/pty-subprocess/subprocess-handle.ts',
   'src/main/providers/',
   'config/patches/',
+  'src/packages/xterm/',
   'config/tsconfig',
   'native/',
   'resources/licenses/ripgrep/'
@@ -94,8 +97,8 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
     { build },
     {
       externalNativeAddons,
+      ORCAD_BOOT_ENTRY_POINT,
       ORCAD_CHILD_ENTRY_POINTS,
-      ORCAD_ENTRY_POINT,
       ORCAD_LAUNCHER_ENTRY_POINT
     },
     { createWorkspaceSourceResolver }
@@ -119,9 +122,11 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
       })
     }
   }
+  // General src/main/ bundle/boot regressions are covered by pr.yml's orcad terminal smoke;
+  // trace the launcher, child workers, build scripts, and node-server test suites here.
   const entries = entryPoints ?? [
-    ORCAD_ENTRY_POINT,
     ORCAD_LAUNCHER_ENTRY_POINT,
+    ORCAD_BOOT_ENTRY_POINT,
     ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
     ...BUILD_SCRIPTS,
     ...discoverNodeServerTests(root)

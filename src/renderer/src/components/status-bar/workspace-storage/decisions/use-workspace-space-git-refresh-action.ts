@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
 import { useAppStore } from '../../../../store/index'
 import { findRepoForHost } from '../../../../store/repos/repo-host-identity'
@@ -61,7 +62,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
                 worktreePath: worktree.path,
                 connectionId: owner.connectionId ?? undefined
               },
-              { includeLineStats: false, admissionTier: 'background' }
+              { includeLineStats: false, includeUpstreamStatus: false, admissionTier: 'background' }
             )
           : Promise.reject(
               new Error(
@@ -77,7 +78,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
             return
           }
           const nextStatus = new Map(gitStatusByWorktreeIdentityRef.current)
-          nextStatus.set(identity, status.entries)
+          nextStatus.set(identity, status)
           gitStatusByWorktreeIdentityRef.current = nextStatus
           setGitStatusByWorktreeIdentity(nextStatus)
           setGitRefreshStateByWorktreeId((current) => ({
@@ -93,7 +94,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
             ...current,
             [identity]: {
               isRefreshing: false,
-              error: error instanceof Error ? error.message : String(error)
+              error: errorMessage(error)
             }
           }))
         })

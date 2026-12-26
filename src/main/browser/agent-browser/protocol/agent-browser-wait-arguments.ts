@@ -1,5 +1,9 @@
 import { assertAgentBrowserOperands } from './agent-browser-operands'
-import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../shared/browser/automation/browser-wait-timeout'
+import {
+  BROWSER_WAIT_DEFAULT_TIMEOUT_MS,
+  isBrowserWaitPause
+} from '../../../../shared/browser/automation/browser-wait-timeout'
+import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-exec-options'
 
 // Lets agent-browser report its own wait timeout before Orca kills the process.
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
@@ -19,9 +23,17 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   conditionTimeoutMs?: number
   processTimeoutMs?: number
 } {
-  if (!options.selector && !options.text && !options.url && !options.load && !options.fn) {
+  if (isBrowserWaitPause(options)) {
+    if (options.timeout == null) {
+      return { args: ['wait'] }
+    }
     return {
-      args: options.timeout == null ? ['wait'] : ['wait', String(options.timeout)]
+      args: ['wait', String(options.timeout)],
+      // Why: a short pause on a cold session also pays for daemon startup, so keep the default floor.
+      processTimeoutMs: Math.max(
+        options.timeout + WAIT_PROCESS_TIMEOUT_GRACE_MS,
+        AGENT_BROWSER_EXEC_TIMEOUT_MS
+      )
     }
   }
   const { selector, text, url, load, fn, state } = options

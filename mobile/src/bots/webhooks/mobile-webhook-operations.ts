@@ -11,7 +11,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 const ResultsToSchema = z.union([
-  z.enum(['chat', 'none', 'thread']),
+  z.enum(['chat', 'none', 'thread', 'owner']),
   z.looseObject({ channel: z.string(), label: z.string().optional() }),
   z.looseObject({ linearIssue: z.string(), label: z.string().optional() })
 ])
@@ -46,6 +46,9 @@ const WebhookSummarySchema = z.looseObject({
   pendingCalls: z.number(),
   keyGeneration: z.number()
 })
+
+/** Owner writes fail at once while the phone can't reach the host, instead of waiting for it. */
+export const WEBHOOK_WRITE = { failWhenDisconnected: true } as const
 
 export type PhoneWebhook = z.infer<typeof WebhookSummarySchema>
 

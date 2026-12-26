@@ -1,43 +1,23 @@
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
-import { hasLocalWorktreeBaseRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  hasLocalWorktreeBaseRef,
+  resolveExactLocalBranchRef
+} from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
-import { resolveWorktreeCreateBase } from './worktree-create-base'
+import { fetchMissingCreateBase, type MissingCreateBaseFetches } from './missing-create-base-fetch'
+import {
+  resolveLocalWorktreeCreateBase,
+  type RemoteTrackingBaseProbes
+} from './local-worktree-create-base'
 
 type WorktreeCreateBaseGitOptions = {
   wslDistro?: string
 }
 
-type RemoteTrackingBaseForPrefetch = {
-  remote: string
-  branch: string
-  ref: string
-  base: string
-}
-
-type WorktreeCreateBasePrefetchRuntime = {
-  resolveRemoteTrackingBase: (
-    repoPath: string,
-    baseBranch: string,
-    options?: WorktreeCreateBaseGitOptions
-  ) => Promise<RemoteTrackingBaseForPrefetch | null>
-  hasRemoteTrackingRef: (
-    repoPath: string,
-    base: RemoteTrackingBaseForPrefetch,
-    options?: WorktreeCreateBaseGitOptions
-  ) => Promise<boolean>
-  getOrStartRemoteTrackingBaseRefresh: (
-    repoPath: string,
-    base: RemoteTrackingBaseForPrefetch,
-    options?: WorktreeCreateBaseGitOptions
-  ) => Promise<{ ok: boolean }>
-  fetchRemoteWithCache: (
-    repoPath: string,
-    remote: string,
-    options?: WorktreeCreateBaseGitOptions
-  ) => Promise<void>
-}
+type WorktreeCreateBasePrefetchRuntime = RemoteTrackingBaseProbes & MissingCreateBaseFetches
 
 async function prefetchLocalWorktreeCreateBase(
   repo: Repo,
@@ -48,73 +28,66 @@ async function prefetchLocalWorktreeCreateBase(
 ): Promise<string | undefined> {
   // Omit options for host-routed calls so the runtime retains its own defaults.
   const optionArgs: [] | [WorktreeCreateBaseGitOptions] = options.wslDistro ? [options] : []
-  const resolvedBaseBranch = await resolveWorktreeCreateBase({
+  const chosenBase = await resolveLocalWorktreeCreateBase({
+    repoPath: repo.path,
     requestedBaseBranch: baseBranch,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => getBaseRefDefault(repo.path, ...optionArgs),
-    isBaseUsable: async (baseBranchCandidate) => {
-      const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
-        repo.path,
-        baseBranchCandidate,
-        ...optionArgs
-      )
-      if (remoteTrackingBase) {
-        if (await runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...optionArgs)) {
-          return true
-        }
-        return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, options)
-      }
-      return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, options)
-    }
+    gitOptions: options,
+    probes: runtime
   })
-  if (!resolvedBaseBranch) {
+  if (!chosenBase) {
     return undefined
   }
-  if (
-    isFullGitObjectId(resolvedBaseBranch) &&
-    (await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options))
-  ) {
-    return resolvedBaseBranch
+  const {
+    baseBranch: resolvedBaseBranch,
+    trackingBase: reusedTrackingBase,
+    refreshResult
+  } = chosenBase
+  let checkedFullOidMissing = false
+  if (isFullGitObjectId(resolvedBaseBranch)) {
+    if (await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options)) {
+      return resolvedBaseBranch
+    }
+    checkedFullOidMissing = true
   }
-  const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
-    repo.path,
-    resolvedBaseBranch,
-    ...optionArgs
-  )
+  const remoteTrackingBase =
+    reusedTrackingBase ??
+    (await runtime.resolveRemoteTrackingBase(repo.path, resolvedBaseBranch, ...optionArgs))
   if (remoteTrackingBase) {
-    const hasTrackingRef = await runtime.hasRemoteTrackingRef(
-      repo.path,
-      remoteTrackingBase,
-      ...optionArgs
-    )
-    if (
-      hasTrackingRef ||
-      !(await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options))
-    ) {
-      const refresh = runtime.getOrStartRemoteTrackingBaseRefresh(
-        repo.path,
-        remoteTrackingBase,
-        ...optionArgs
+    const hasTrackingRef =
+      reusedTrackingBase !== undefined ||
+      (await runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...optionArgs))
+    if (hasTrackingRef) {
+      const refresh = refreshResult
+        ? Promise.resolve(refreshResult)
+        : runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, remoteTrackingBase, ...optionArgs)
+      // Register during fetch, then materialize the settled base once; offline keeps its local tip.
+      const beforeMaterialization = refresh.then(
+        () => {},
+        () => {}
       )
-      if (hasTrackingRef) {
-        // Register during fetch, then materialize the settled base once; offline keeps its local tip.
-        const beforeMaterialization = refresh.then(
-          () => {},
-          () => {}
-        )
-        prepareLocalCheckout(resolvedBaseBranch, beforeMaterialization)
-      }
+      prepareLocalCheckout(resolvedBaseBranch, beforeMaterialization)
       await refresh
       return resolvedBaseBranch
     }
+    if (await resolveExactLocalBranchRef(repo.path, resolvedBaseBranch, options)) {
+      // Exact local branch exists under this spelling; no remote refresh needed.
+      return resolvedBaseBranch
+    }
+    await runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, remoteTrackingBase, ...optionArgs)
+    return resolvedBaseBranch
   }
-  if (await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options)) {
+  if (
+    !checkedFullOidMissing &&
+    (await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options))
+  ) {
     // Local branch and hosted-review refs cannot be refreshed by a broad remote fetch.
     return resolvedBaseBranch
   }
 
   // Share create's fallback fetch key so it can reuse this work.
-  await runtime.fetchRemoteWithCache(repo.path, 'origin', ...optionArgs)
+  await fetchMissingCreateBase(repo, resolvedBaseBranch, runtime, ...optionArgs)
   return resolvedBaseBranch
 }
 
@@ -130,7 +103,7 @@ export async function prefetchWorktreeCreateBase(args: {
     return undefined
   }
   // An `ssh:` repo is not served here, so there is no ref store to warm.
-  if (args.repo.connectionId) {
+  if (getRepoRoutingConnectionId(args.repo)) {
     return undefined
   }
   const prepareCheckout = args.prepareCheckout

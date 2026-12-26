@@ -43,14 +43,14 @@ export function registerRuntimeEnvironmentRemoveHandler({
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (store.getSettings().activeRuntimeEnvironmentId === environment.id) {
         throw new Error(
-          'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+          'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
         )
       }
       // A closed gate leaves persisted WSL hosts untouched on disk.
       assertWslHostReachable(environment)
       const ownedRemoval = removeThroughOwningService(environment)
       if (ownedRemoval) {
-        // A WSL host whose server Remove couldn't prove stopped stays listed; say so (E11).
+        // A WSL host whose server Remove couldn't prove stopped stays listed; say so.
         return ownedRemoval.then((serverStop) => ({
           removed: redactRuntimeEnvironment(environment),
           serverStop

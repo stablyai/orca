@@ -54,6 +54,7 @@ export type ImeNativeTextKeyEvent = {
   altKey: boolean
   shiftKey?: boolean
   repeat?: boolean
+  keyCode?: number
   isComposing?: boolean
   getModifierState?: (key: string) => boolean
 }
@@ -74,6 +75,8 @@ function isNativeTextKeydown(event: ImeNativeTextKeyEvent, compositionActive: bo
     !event.metaKey &&
     // Keep Space/letters claimable: clearing the helper field suppresses macOS double-space period substitution (#11504).
     event.key.length === 1 &&
+    // HarmonyOS ArkWeb's IME commit keydown is a NUL-keyed 229 that xterm's 229 path owns; fcitx4 XIM's keyCode-0 NUL stays claimable.
+    !(event.key === '\u0000' && event.keyCode === 229) &&
     // Composing keystrokes already belong to xterm's composition helper.
     event.isComposing !== true &&
     !compositionActive
@@ -101,6 +104,8 @@ export function installTerminalImeNativeTextForwarder(args: {
   sendInput: (data: string) => void
   /** Read negotiated flags once per commit; keydown ownership stays protocol-blind. Omission means no negotiating pane. */
   getKittyKeyboardFlags?: () => number
+  /** Bytes the terminal sends, so a jamo xterm sent itself can still be erased when rebuilt (#9738). */
+  subscribeToTerminalData?: (listener: (data: string) => void) => IDisposable
 }): TerminalImeNativeTextForwarder {
   if (!args.terminalElement) {
     return {
@@ -113,9 +118,10 @@ export function installTerminalImeNativeTextForwarder(args: {
   let pendingCommit: PendingCommit | null = null
   // Rollover and repeat leave multiple keys held; each needs its own release record.
   const claimedKeyRecords = new Map<string, ClaimedKeyRecord>()
+  // Installed before the input listener below so it observes commits the forwarder then swallows or skips.
   const retainedHangulCommit = installTerminalImeRetainedHangulCommit({
+    ...args,
     terminalElement,
-    sendInput: args.sendInput,
     getKittyKeyboardFlags: () => args.getKittyKeyboardFlags?.() ?? 0
   })
   const compositionTransaction = installTerminalImeCompositionTransaction({

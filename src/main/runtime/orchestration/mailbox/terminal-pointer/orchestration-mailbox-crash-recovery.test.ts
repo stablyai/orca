@@ -1,4 +1,5 @@
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
+import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/automatic-install-blocking-work'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,11 +9,19 @@ import {
   createRuntime,
   driveToLiveIdle,
   insertDirectRunMessage,
+  LAUNCH_TOKEN,
+  PANE_KEY,
   pointerCount,
-  temporaryDirectories
+  registerSecondPane,
+  SECOND_TERMINAL_HANDLE,
+  temporaryDirectories,
+  TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -20,12 +29,48 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  webContents: { fromId: vi.fn(() => null) }
+}))
+
 describe('orchestration mailbox crash recovery', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+
+  it('holds an automatic restart until a dispatch settles', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const { runtime } = await createRuntime(db)
+    await registerSecondPane(runtime)
+    await runtime.listTerminals()
+    const run = createBoundRun(db, 'Update during a dispatch')
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
+      expect(hasAutomaticInstallBlockingWork()).toBe(true)
+      return false
+    })
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-dispatch-during-update',
+      authToken: 'test-auth-token',
+      method: 'orchestration.dispatch',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { task: task.id, to: SECOND_TERMINAL_HANDLE, from: TERMINAL_HANDLE, inject: true }
+    })
+    expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
+    expect(hasAutomaticInstallBlockingWork()).toBe(false)
+    db.close()
   })
 
   it('does not replay Enter when Enter was accepted before settlement', async () => {
@@ -59,7 +104,7 @@ describe('orchestration mailbox crash recovery', () => {
     expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
 
     const restartedDb = new OrchestrationDb(dbPath)
-    expect(restartedDb.getMessageById(message.id)).toMatchObject({
+    expect(restartedDb.inbox.getMessageById(message.id)).toMatchObject({
       read: 0,
       delivered_at: null,
       pointer_enter_pending: MAILBOX_POINTER_ENTER_ATTEMPTED

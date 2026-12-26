@@ -1,8 +1,10 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,7 +15,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { grantClaudeFolderTrust, grantClaudeWorkspaceTrust } from './claude-folder-trust-file'
+import {
+  grantClaudeFolderTrust,
+  resolveClaudeGlobalConfigFile,
+  shouldPreferLegacyClaudeConfig
+} from './claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
+import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
 
@@ -66,6 +74,37 @@ describe('grantClaudeFolderTrust', () => {
     }
   )
 
+  it('creates a missing config holding only the trust, unless its folder or a backup says not to', async () => {
+    const file = join(root, '.claude.json')
+    await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
+      'granted'
+    )
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+    if (process.platform !== 'win32') {
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+    }
+    // A config Claude wrote after Orca's probe is never replaced.
+    await expect(createClaudeGlobalConfig(file, {})).resolves.toBe('exists')
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+
+    const inMissingFolder = join(root, 'absent', '.claude.json')
+    await expect(
+      grantClaudeFolderTrust({ configFile: inMissingFolder, folderKeys: ['/wt'] })
+    ).resolves.toBe('missing-config')
+    expect(existsSync(join(root, 'absent'))).toBe(false)
+
+    // Claude tells the user how to restore a lost config only while the file is missing.
+    const lost = join(root, 'lost', '.claude.json')
+    mkdirSync(join(root, 'lost', 'backups'), { recursive: true })
+    writeConfig(join(root, 'lost', 'backups', '.claude.json.backup.1796000000000'), {})
+    await expect(grantClaudeFolderTrust({ configFile: lost, folderKeys: ['/wt'] })).resolves.toBe(
+      'missing-config'
+    )
+    expect(existsSync(lost)).toBe(false)
+  })
+
   it('leaves a corrupt file byte-for-byte untouched', async () => {
     const file = join(root, '.claude.json')
     writeFileSync(file, '{"oauthAccount": ', { mode: 0o600 })
@@ -91,25 +130,61 @@ describe('grantClaudeFolderTrust', () => {
       })
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'creates a missing config where a dangling link in a symlinked folder points',
+    async () => {
+      mkdirSync(join(root, 'home'))
+      mkdirSync(join(root, 'dot', 'claude'), { recursive: true })
+      symlinkSync(join(root, 'dot', 'claude'), join(root, 'home', '.claude'))
+      const link = join(root, 'home', '.claude', '.claude.json')
+      symlinkSync('../c.json', link)
+      await expect(grantClaudeFolderTrust({ configFile: link, folderKeys: ['/wt'] })).resolves.toBe(
+        'granted'
+      )
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readConfig(join(root, 'dot', 'c.json'))).toEqual({
+        projects: { '/wt': { hasTrustDialogAccepted: true } }
+      })
+      expect(readdirSync(join(root, 'home'))).toEqual(['.claude'])
+      expect(readdirSync(join(root, 'dot')).sort()).toEqual(['c.json', 'claude'])
+    }
+  )
 })
 
-describe('grantClaudeWorkspaceTrust', () => {
-  it('writes the given folder and its realpath form, whatever kind of folder it is', async () => {
-    const real = join(root, 'real-folder')
-    mkdirSync(real)
-    const link = join(root, 'linked-folder')
-    // A junction needs no symlink privilege on Windows; POSIX ignores the type.
-    symlinkSync(real, link, 'junction')
-    const file = join(root, '.claude.json')
-    writeConfig(file, {})
-    await expect(
-      grantClaudeWorkspaceTrust({ configFile: file, keyStyle: 'posix' }, link)
-    ).resolves.toBe('granted')
-    expect(readConfig(file)).toEqual({
-      projects: {
-        [link]: { hasTrustDialogAccepted: true },
-        [real]: { hasTrustDialogAccepted: true }
-      }
+describe('resolveClaudeGlobalConfigFile', () => {
+  const probe = mkdtempSync(join(tmpdir(), 'claude-trust-case-'))
+  writeFileSync(join(probe, 'a'), '')
+  rmSync(probe, { recursive: true, force: true })
+  const style = process.platform === 'win32' ? 'win32' : 'posix'
+  const resolveSync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFile({
+      env,
+      homeDir: root,
+      style,
+      stat: (filePath) => statSync(filePath, { throwIfNoEntry: false }) ?? null
     })
+  const resolveAsync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFileAsync({ env, homeDir: root, style })
+
+  it('matches Claude Code for 0-byte, read-only, non-empty, case-mismatched .config.json and empty CLAUDE_CONFIG_DIR', async () => {
+    const profile = join(root, 'profile')
+    mkdirSync(profile)
+    const primary = join(profile, '.claude.json')
+    const legacy = join(profile, '.config.json')
+    writeConfig(primary, { theme: 'dark' })
+    writeFileSync(legacy, '')
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    writeConfig(legacy, { theme: 'light' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    const file = (size: number, mode = 0o600) => ({ isFile: () => true, size, mode })
+    expect(shouldPreferLegacyClaudeConfig(file(16), file(32), () => false)).toBe(false)
+    expect(shouldPreferLegacyClaudeConfig(file(0, 0o444), null, () => true)).toBe(false)
+    mkdirSync(join(root, '.claude'))
+    writeConfig(join(root, '.claude', '.config.json'), { theme: 'legacy' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
   })
 })

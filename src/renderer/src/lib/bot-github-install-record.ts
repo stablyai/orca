@@ -2,9 +2,13 @@
 // what the owner had before going to GitHub's page. The dialog and the pill both render from it, so
 // minimizing closes the dialog for real; a wait still pending survives a restart.
 import { useSyncExternalStore } from 'react'
-import type { ConnectorGitHubInstallation } from '../../../shared/connector-bot-github-contract'
+import {
+  type ConnectorGitHubInstallation,
+  GITHUB_LOGIN_PATTERN
+} from '../../../shared/connector-bot-github-contract'
 import type { BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 import {
   awaitGitHubChange,
   type AwaitGitHubOptions,
@@ -17,8 +21,14 @@ import {
   stopAwaitingGitHub,
   subscribeBotGitHub
 } from './bot-github-state'
+import { setPendingGitHubAccess } from './bot-github-pending-access'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
+import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
+  noteGitHubInstallStarted
+} from './bot-github-install-presence'
 
 export type GitHubInstallRecord = {
   bot: BotRef
@@ -39,15 +49,17 @@ export type GitHubInstallRecord = {
 // Every 3 s for 2 minutes, then every 30 s; at once, then every 1 s for a while, when the owner comes
 // back from GitHub (see followProviderReturn).
 export const GITHUB_INSTALL_FOLLOW: AwaitGitHubOptions = { slowAfterMs: 2 * 60_000 }
-const STORAGE_KEY = 'orca.bots.githubInstall.v1'
 
 let record: GitHubInstallRecord | null = null
 let wait: GitHubWait | null = null
 let stopWatchingWait: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function save(next: GitHubInstallRecord | null): void {
   record = next
+  if (next) {
+    noteGitHubInstallStarted()
+  }
   try {
     // Only a pending wait is worth bringing back after a restart.
     if (next?.waiting) {
@@ -58,7 +70,7 @@ function save(next: GitHubInstallRecord | null): void {
   } catch {
     // Storage full or unavailable: the record still lives for this session.
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function update(fields: Partial<GitHubInstallRecord>): void {
@@ -71,13 +83,8 @@ export function readGitHubInstallRecord(): GitHubInstallRecord | null {
   return record
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useGitHubInstallRecord(): GitHubInstallRecord | null {
-  return useSyncExternalStore(subscribe, readGitHubInstallRecord)
+  return useSyncExternalStore(listeners.subscribe, readGitHubInstallRecord)
 }
 
 // After a wait stops without GitHub saving: soon, or slower when the last read failed (offline).
@@ -152,6 +159,7 @@ export function followGitHubInstall(): void {
 
 /** Opens (or brings back) the setup dialog for `bot`; another bot's setup in progress ends. */
 export function openGitHubInstall(bot: BotRef & { name: string; github: unknown }): void {
+  setPendingGitHubAccess(null)
   if (record && record.bot.id === bot.id && record.bot.hostId === bot.hostId) {
     update({ surface: 'dialog', botName: bot.name })
     return
@@ -169,12 +177,43 @@ export function openGitHubInstall(bot: BotRef & { name: string; github: unknown 
   })
 }
 
-/** Links another GitHub login: the setup's own sign-in, with GitHub's account picker. One already
- *  on GitHub ends on Done, since the new login's installations just join its rows. */
+/** Links another GitHub login, or reads again what one reaches (Refresh): the setup's own sign-in,
+ *  with GitHub's account picker. One already on GitHub ends on Done, since the login's installations
+ *  just join its rows. */
 export function addGitHubAccount(bot: BotRef & { name: string; github: unknown }): void {
+  signInToGitHub(bot, {})
+}
+
+/** More GitHub access for a bot already on GitHub (Add org): the same sign-in, then GitHub's install
+ *  page only if the login picked can't reach `workspace`, or none is named. `onOlderHost`: the host
+ *  can't, so the setup closes for the install page alone. `destination`: the browser picked. */
+export function addGitHubAccess(
+  bot: BotRef & { name: string; github: unknown },
+  workspace: string | undefined,
+  onOlderHost: () => void,
+  destination?: ConnectorBrowser
+): void {
+  signInToGitHub(bot, {
+    destination,
+    addAccess: workspace && GITHUB_LOGIN_PATTERN.test(workspace) ? { workspace } : {},
+    onOlderHost: () => {
+      closeGitHubInstall()
+      onOlderHost()
+    }
+  })
+}
+
+function signInToGitHub(
+  bot: BotRef & { name: string; github: unknown },
+  options: Pick<
+    Parameters<typeof startConnectorConnect>[2] & object,
+    'addAccess' | 'onOlderHost' | 'destination'
+  >
+): void {
   openGitHubInstall(bot)
   update({ turnedOn: bot.github !== null })
   void startConnectorConnect(bot.hostId, 'github', {
+    ...options,
     switchAccount: true,
     bot,
     owner: gitHubSetupOwner(bot),
@@ -192,6 +231,7 @@ export function gitHubSetupOwner(bot: BotRef): string {
 }
 
 export function minimizeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   update({ surface: 'pill' })
 }
 
@@ -225,6 +265,7 @@ export function markGitHubTurnedOn(): void {
 
 /** Close, ✕ or Done: stops following GitHub and forgets the setup. */
 export function closeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   if (!record) {
     return
   }
@@ -299,6 +340,7 @@ export function resumeGitHubInstall(): void {
 
 /** Tests only: forget everything this module holds. */
 export function resetGitHubInstallForTests(): void {
+  setPendingGitHubAccess(null)
   endWait()
   record = null
   resumed = false

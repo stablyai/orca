@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
-import { getPresentStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   failedUpdatesOf,
@@ -10,14 +10,14 @@ import {
   perPluginFailureCommands,
   type UpdateFailure
 } from './plugin-approval-rerun'
-import { isQualifiedPluginKey } from '../../shared/plugins/frames/plugin-tab-key'
-import { PLUGIN_MANIFEST_FILENAME } from '../../shared/plugins/manifest/plugin-manifest'
-import { parsePluginGitInstallInput } from '../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginHostListEntry } from '../../shared/plugins/plugin-list-entry'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   pluginInstallSourceLines,
   type PluginInstallSourceInfo
-} from '../../shared/plugins/installation/plugin-install-source-info'
+} from '#shared/plugins/installation/plugin-install-source-info'
 import {
   callPlugins,
   formatPluginRow,
@@ -68,19 +68,10 @@ function looksLikePath(value: string): boolean {
   )
 }
 
-// Why not stringFlag: a selector passed without a value must fail, not install the default.
-function selectorFlag(ctx: HandlerContext, name: string): string | undefined {
-  const value = getPresentStringFlag(ctx.flags, name)?.trim()
-  if (value === '') {
-    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
-  }
-  return value
-}
-
 /** Sorts what the caller typed into a catalog id, a Git source or a folder on the Orca host. */
 export function classifyPluginInstallSource(ctx: HandlerContext, value: string): InstallSpec {
-  const ref = selectorFlag(ctx, 'ref')
-  const catalog = selectorFlag(ctx, 'catalog')
+  const ref = getPresentNonBlankStringFlag(ctx.flags, 'ref')
+  const catalog = getPresentNonBlankStringFlag(ctx.flags, 'catalog')
   const localFolder =
     !ctx.client.isRemote && existsSync(join(resolve(ctx.cwd, value), PLUGIN_MANIFEST_FILENAME))
   if (looksLikePath(value) || localFolder) {
@@ -246,7 +237,11 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     const result = await callPlugins<{ pluginKey: string }>(ctx, 'plugins.uninstall', {
       pluginKey: requirePluginKey(ctx)
     })
-    printPluginResult(ctx, result, `Uninstalled ${result.pluginKey}.`)
+    printPluginResult(
+      ctx,
+      result,
+      `Uninstalled ${result.pluginKey} and deleted its saved data (plugins-data/${result.pluginKey}).`
+    )
   },
   'plugin catalog list': async (ctx) => {
     const catalogs = await callPlugins<CatalogEntry[]>(ctx, 'plugins.catalogList')
@@ -262,7 +257,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
       'plugins.catalogAdd',
       {
         input: requirePluginPathArg(ctx, 'source').trim(),
-        ref: stringFlag(ctx, 'ref'),
+        ref: getPresentNonBlankStringFlag(ctx.flags, 'ref'),
         approvalFingerprint: stringFlag(ctx, 'approve')
       },
       INSTALL_TIMEOUT

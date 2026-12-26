@@ -1,5 +1,6 @@
+import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 
 // Throttle even manual refreshes to one base fetch per minute; GitHub recomputes mergeability asynchronously.
 export const CONFLICT_SUMMARY_BASE_FETCH_WINDOW_MS = 60_000
@@ -18,6 +19,7 @@ type CachedBaseTipResolution = {
 }
 
 type CachedSummary = {
+  backgroundTimeout: boolean
   value: PRConflictSummary | undefined
   // Success depends on immutable OIDs; failure can recover when later fetches supply missing objects.
   staleAt: number | null
@@ -63,7 +65,7 @@ export function rememberUnresolvedBaseTip(baseKey: string): void {
   )
 }
 
-export function readCachedSummary(summaryKey: string): CachedSummary | null {
+function readCachedSummary(summaryKey: string): CachedSummary | null {
   const entry = summaryCache.get(summaryKey)
   if (!entry) {
     return null
@@ -75,12 +77,17 @@ export function readCachedSummary(summaryKey: string): CachedSummary | null {
   return entry
 }
 
-export function storeCachedSummary(summaryKey: string, value: PRConflictSummary | undefined): void {
+function storeCachedSummary(
+  summaryKey: string,
+  value: PRConflictSummary | undefined,
+  backgroundTimeout = false
+): void {
   setBoundedMapEntry(
     summaryCache,
     summaryKey,
     {
       value,
+      backgroundTimeout,
       staleAt: value === undefined ? Date.now() + CONFLICT_SUMMARY_BASE_FETCH_WINDOW_MS : null
     },
     SUMMARY_CACHE_MAX
@@ -94,11 +101,29 @@ export function dedupeBaseOidResolve(
   return dedupeInFlightRun(inFlightBaseOidResolves, key, factory)
 }
 
-export function dedupeSummaryDerivation(
+export async function cachedConflictSummary(
   key: string,
-  factory: () => Promise<PRConflictSummary | undefined>
+  background: boolean,
+  derive: () => Promise<PRConflictSummary>
 ): Promise<PRConflictSummary | undefined> {
-  return dedupeInFlightRun(inFlightSummaryDerivations, key, factory)
+  const cached = readCachedSummary(key)
+  if (cached && (background || !cached.backgroundTimeout)) {
+    return cached.value
+  }
+  const run = () =>
+    dedupeInFlightRun(inFlightSummaryDerivations, key, async () => {
+      try {
+        const summary = await derive()
+        storeCachedSummary(key, summary)
+        return summary
+      } catch (error) {
+        storeCachedSummary(key, undefined, background && error instanceof GitCommandTimeoutError)
+        return undefined
+      }
+    })
+  // A manual refresh joining a timed-out preview gets one attempt with its full budget.
+  const result = await run()
+  return !result && !background && readCachedSummary(key)?.backgroundTimeout ? run() : result
 }
 
 function setBoundedMapEntry<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: number): void {

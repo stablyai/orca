@@ -2,7 +2,6 @@ import React from 'react'
 import {
   ArrowRight,
   Check,
-  ChevronDown,
   ChevronLeft,
   CircleDashed,
   CircleDot,
@@ -13,13 +12,10 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ButtonGroup } from '@/components/ui/button-group'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
@@ -69,6 +65,7 @@ export function GitHubItemDialogIssueHeader({
   issueAttachedWorkspaceLabel: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const issueStateBadgeTone =
@@ -152,6 +149,9 @@ export function GitHubItemDialogIssueHeader({
                   : t('auto.components.GitHubItemDialog.c43fe79ee0', 'Copy GitHub link')}
               </TooltipContent>
             </Tooltip>
+            <span role="status" className="sr-only">
+              {linkCopied && t('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied')}
+            </span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -179,58 +179,56 @@ export function GitHubItemDialogIssueHeader({
           </h1>
           <div className="flex shrink-0 items-center gap-2">
             {/* Keep Orca’s primary workspace action prominent. */}
-            {issueAttachedWorkspace ? (
-              <DropdownMenu modal={false}>
-                <ButtonGroup>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => handleOpenOrUseIssueWorkspace(workItem)}
-                    className="gap-1.5 whitespace-nowrap"
-                    aria-label={t(
-                      'auto.components.GitHubItemDialog.84855fedd0',
-                      'Open workspace attached to issue'
-                    )}
-                  >
-                    {t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')}
-                    <ArrowRight className="size-3.5" />
-                  </Button>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      aria-label={t(
-                        'auto.components.GitHubItemDialog.fe6ff12dc2',
-                        'More issue workspace actions'
-                      )}
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </ButtonGroup>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => onUse(workItem)}>
-                    <Plus className="size-4" />
-                    {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
-                    <ExternalLink className="size-4" />
-                    {t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
+            <TaskStartSplit
+              size="icon-sm"
+              menuLabel={t(
+                'auto.components.GitHubItemDialog.fe6ff12dc2',
+                'More issue workspace actions'
+              )}
+              menu={
+                issueAttachedWorkspace || hasReachableBot ? (
+                  <>
+                    {hasReachableBot ? (
+                      <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
+                    ) : null}
+                    {issueAttachedWorkspace ? (
+                      <>
+                        <DropdownMenuItem onSelect={() => onUse(workItem)}>
+                          <Plus className="size-4" />
+                          {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
+                          <ExternalLink className="size-4" />
+                          {t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                  </>
+                ) : null
+              }
+            >
               <Button
                 type="button"
                 size="sm"
-                onClick={() => onUse(workItem)}
+                onClick={() =>
+                  issueAttachedWorkspace ? handleOpenOrUseIssueWorkspace(workItem) : onUse(workItem)
+                }
                 className="gap-1.5 whitespace-nowrap"
-                aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+                aria-label={
+                  issueAttachedWorkspace
+                    ? t(
+                        'auto.components.GitHubItemDialog.84855fedd0',
+                        'Open workspace attached to issue'
+                      )
+                    : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')
+                }
               >
-                {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+                {issueAttachedWorkspace
+                  ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+                  : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
                 <ArrowRight className="size-3.5" />
               </Button>
-            )}
+            </TaskStartSplit>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
