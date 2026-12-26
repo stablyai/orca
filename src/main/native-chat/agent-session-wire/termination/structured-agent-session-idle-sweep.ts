@@ -281,14 +281,7 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.sessions.touch(sessionId)
       return null
     }
-    // A failed turn's stop would read as a crash, so its worker keeps its agent.
-    // So does one with a schedule, which would die with the agent.
-    const pastDecidedRests =
-      !releasing &&
-      session.child !== null &&
-      this.deps.hasOpenDispatch(sessionId) &&
-      !this.deps.awaitsSchedule?.(sessionId, this.deps.now(), true) &&
-      (await holdsOnlyAgentMail(session.journal, (reason) => reason === 'failed'))
+    const pastDecidedRests = !releasing && (await this.mayStopPastDecidedRests(sessionId, session))
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
       session.child &&
@@ -338,6 +331,20 @@ export class StructuredAgentSessionIdleSweep {
     }
     await this.deps.closeConversation(sessionId)
     return null
+  }
+
+  /** A failed turn's stop would read as a crash, so its worker keeps its agent.
+   *  So does one with a schedule, which would die with the agent. */
+  private async mayStopPastDecidedRests(
+    sessionId: string,
+    session: StructuredAgentSessionHostSession
+  ): Promise<boolean> {
+    return (
+      session.child !== null &&
+      this.deps.hasOpenDispatch(sessionId) &&
+      !this.deps.awaitsSchedule?.(sessionId, this.deps.now(), true) &&
+      (await holdsOnlyAgentMail(session.journal, (reason) => reason === 'failed'))
+    )
   }
 
   private workReads(
