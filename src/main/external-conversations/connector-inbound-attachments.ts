@@ -67,7 +67,7 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
   },
   external_group: {
-    reason: 'files cannot be downloaded in external groups',
+    reason: 'Feishu/Lark did not allow the download in this external group',
     notice: (name) =>
       `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
   },
