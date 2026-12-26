@@ -63,13 +63,24 @@ async function parts(mode) {
       ['worktree.create', 'worktree.create', { repo, name: `ws-${w}`, startupAgent: 'claude', startupPrompt: 'hi', activate: true }],
       ['agent.launch, create-worktree', 'agent.launch', { agent: 'claude', surface: 'terminal', prompt: { text: 'hi', delivery: 'submit' }, target: { kind: 'create-worktree', create: { repo, name: `launch-${w}` } } }]
     ]) { const was = await state(), answer = await step(title, () => rpc(method, params)); await sleep(10000); log(`RESULT ${title}: ${answer?.ok ? 'CREATED' : 'REFUSED ' + short(answer?.error ?? answer, 2000)}\n  before ${short(was)}\n  after  ${short(await state())}`) }
-  } else await all('windows-only')
+  } else if (mode !== 'typed') await all('windows-only')
+  if (mode !== 'typed') {
   await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal()
   const before = await state(); await q.type(`$(command -v orca-ide || command -v orca) worktree create --name cli-${w} --agent claude --prompt hi`); await enter(); await sleep(20000)
   log(`RESULT windows-only, CLI: before ${short(before)} after ${short(await state())} screen ${short(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('').slice(-900)`))}`); await q.shot('windows-only-cli')
+  }
   // added by qa77188: the New Workspace window with real clicks, once for the project and once for the group
   const DLG = `[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length)`
-  for (const [title, data] of [['project', { initialRepoId: repo }], ['group', { initialProjectGroupId: group.id }]]) {
+  // where the typed prompt still is, what the page says, and for the project: Claude is put into the distro and Retry pressed
+  const where = (typed) => js(`const vis=e=>e.getClientRects().length;return {window:(${DLG})?.innerText.replace(/\\n+/g,' | ').slice(0,900)??'closed',typedInFields:[...document.querySelectorAll('textarea,input,[contenteditable=true]')].filter(vis).map(e=>e.value??e.innerText).filter(t=>t.includes(A.typed)),typedOnPage:document.body.innerText.includes(A.typed),reason:[...new Set(document.body.innerText.split('\\n').filter(x=>/only on Windows|Couldn.t create|not installed|Install it inside/i.test(x)))],buttons:[...document.querySelectorAll('button')].filter(vis).map(b=>b.innerText.trim()).filter(t=>/^(Retry|Try again|Edit|Back|Dismiss|Copy)/.test(t)),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label])}`, { typed })
+  async function afterCreate(title, typed, was) {
+    const a = await where(typed), now = await state(); await q.shot(`typed-${title}-after`); log(`RESULT typed, ${title}: ${short(a, 2500)}\n  before ${short(was)}\n  after  ${short(now)}`)
+    if (title === 'group') return
+    linuxAgent(); log('claude in the distro now: ' + user('command -v claude')); const seen = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null').split('\n').filter(Boolean).map((x) => x.slice(0, 260))
+    log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`typed-${title}-retried`)
+    const b = seen(); log(`RESULT typed, ${title}, after Claude was put into the distro and Retry pressed: the agent got the typed prompt ${b.some((x) => x.includes(typed))}; agent log ${short(b, 1500)}\n  page ${short(await where(typed), 2500)}\n  after ${short(await state())}`)
+  }
+  for (const [title, data] of (mode === 'typed' ? [['group', { initialProjectGroupId: group.id }], ['project', { initialRepoId: repo }]] : [['project', { initialRepoId: repo }], ['group', { initialProjectGroupId: group.id }]])) {
     const was = await state(); await js(`g().openModal('new-workspace-composer',{...A.d,telemetrySource:'sidebar'});await zz(6000);return 1`, { d: data })
     const FIELD = `[...(${DLG}?.querySelectorAll('[data-contextual-tour-target=workspace-creation-agent] button')||[])].find(b=>b.innerText.trim())`, field = () => js(`return (${FIELD})?.innerText.replace(/\\n+/g,' | ')??'NO FIELD'`), POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
     log(`window, ${title}: ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'NO WINDOW'`), 1200)}`); const NAME = `[...(${DLG}?.querySelectorAll('input')||[])].find(e=>e.getClientRects().length&&/name/i.test(e.placeholder))`
@@ -80,11 +91,13 @@ async function parts(mode) {
     if (await js(`return ${POP}.length>0`)) { await q.esc(); await sleep(1000) }
     const chosen = await field(); await q.shot(`window-${title}-filled`); log(`agent field now "${chosen}", name "${await js(`return (${NAME})?.value??null`)}"`)
     if (!/Claude/.test(chosen)) { log(`RESULT New Workspace window, ${title}: NO RESULT, Claude could not be chosen`); await js(`g().closeModal();await zz(1000);return 1`); continue }
+    const typed = `turn-1 edit-${title}`, FIELDS = `[...${DLG}.querySelectorAll('textarea,[contenteditable=true]')].filter(e=>e.getClientRects().length)`
+    if (mode === 'typed') { log('prompt field ' + await q.click(q.rect(`${FIELDS}[0]`))); await q.type(typed); await sleep(1500); log('typed ' + short(await js(`return ${FIELDS}.map(e=>e.value??e.innerText)`))); await q.shot(`window-${title}-typed`); if (!short(await js(`return ${FIELDS}.map(e=>e.value??e.innerText)`)).includes(typed)) { log(`RESULT typed, ${title}: NO RESULT, the prompt was not typed`); await js(`g().closeModal();await zz(1000);return 1`); continue } }
     log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
     const said = new Set(); for (let i = 0; i < 40; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400))`).catch(() => [])) said.add(m); if (i === 12) await q.shot(`window-${title}-after`); await sleep(500) }
-    log(`RESULT windows-only, New Workspace window, ${title}: messages ${short([...said], 1500)}\n  window now ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'closed'`), 900)}\n  before ${short(was)}\n  after  ${short(await state())}`); await q.esc(); await sleep(1000); if (await js(`return !!${DLG}`)) await js(`g().closeModal();await zz(1000);return 1`)
+    log(`RESULT windows-only, New Workspace window, ${title}: messages ${short([...said], 1500)}\n  window now ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'closed'`), 900)}\n  before ${short(was)}\n  after  ${short(await state())}`); if (mode === 'typed') await afterCreate(title, typed, was); await q.esc(); await sleep(1000); if (await js(`return !!${DLG}`)) await js(`g().closeModal();await zz(1000);return 1`)
   }
-  if (mode === 'part1' || mode === 'small') return
+  if (mode === 'part1' || mode === 'small' || mode === 'typed') return
   linuxAgent()
   await all('in-the-distro')
   const started = await state()
