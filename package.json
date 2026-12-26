@@ -345,7 +345,7 @@
     "linkifyjs": "^4.3.3",
     "lint-staged": "^16.4.0",
     "lucide-react": "^0.577.0",
-    "marked": "^17.0.1",
+    "marked": "17.0.6",
     "mdast-util-gfm": "^3.1.0",
     "micromark-core-commonmark": "^2.0.4",
     "micromark-extension-gfm": "^3.0.0",
