@@ -89,6 +89,18 @@ it('keeps every reply and delegated prompt drawn after a Codex history catch-up'
   ])
 })
 
+it('keeps the reply before a prompt delegated into a running turn', async () => {
+  const c = await chat({ now: STARTED_AT * 1000 })
+  const ask = { type: 'userMessage', id: 'u-0', content: [{ type: 'text', text: 'ask 0' }] }
+  await c.open([{ ...turn(0), items: [ask, reply(0), delegation(5), reply(5)] }])
+  expect(drawn(await readTestJournalItems(c.journal))).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    task(5),
+    'assistant:answer 5'
+  ])
+})
+
 it('leaves turns saved without their delegated prompt as they were', async () => {
   const c = await chat({ now: STARTED_AT * 1000 })
   await c.open([turn(0), { ...turn(1), items: [reply(1)] }])
