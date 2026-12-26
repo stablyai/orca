@@ -4408,6 +4408,7 @@ private final class PermissionRuntime: NSObject, NSApplicationDelegate {
             terminateWhenDragAssistantCloses: initialPermission != nil
         )
         if let initialPermission {
+            windowController?.showWindow(nil)
             windowController?.openPermission(initialPermission)
         } else {
             windowController?.showWindow(nil)
@@ -4424,15 +4425,22 @@ private final class PermissionRuntime: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         initialPermission == nil
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        windowController?.stopRefreshing()
+    }
 }
 
-private final class PermissionWindowController: NSWindowController {
+private final class PermissionWindowController: NSWindowController, NSWindowDelegate {
+    private static let permissionRefreshInterval: TimeInterval = 0.35
+
     private var dragAssistant: PermissionDragAssistantController?
     private var dragAssistantPermission: PermissionKind?
     private let initialPermission: PermissionKind?
     private let copy: PermissionWindowCopy
     private let terminateWhenDragAssistantCloses: Bool
     private var permissionStatusRefresh: PermissionStatusRefreshCoordinator?
+    private var refreshState: PermissionWindowRefreshState
 
     convenience init(
         initialPermission: PermissionKind? = nil,
@@ -4459,6 +4467,7 @@ private final class PermissionWindowController: NSWindowController {
         )
         window.contentView = PermissionView(
             frame: window.contentView?.bounds ?? .zero,
+            targetPermission: initialPermission,
             copy: copy,
             showDragAssistant: { [weak self] permission in
                 self?.showDragAssistant(for: permission)
@@ -4478,11 +4487,14 @@ private final class PermissionWindowController: NSWindowController {
         self.initialPermission = initialPermission
         self.copy = copy
         self.terminateWhenDragAssistantCloses = terminateWhenDragAssistantCloses
+        self.refreshState = PermissionWindowRefreshState(target: initialPermission?.refreshTarget ?? .all)
         super.init(window: window)
+        window?.delegate = self
         permissionStatusRefresh = PermissionStatusRefreshCoordinator(
+            shouldPoll: { !SessionLockProbe.isLocked() },
             probe: permissionStatusSnapshotSettled,
             handler: { [weak self] snapshot in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.applyPermissionStatus(snapshot)
                 }
             }
@@ -4493,52 +4505,83 @@ private final class PermissionWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func showWindow(_ sender: Any?) {
+        refreshState.mainWindowDidOpen()
+        syncPermissionRefreshPolling()
+        super.showWindow(sender)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        refreshState.mainWindowDidClose()
+        if !terminateWhenDragAssistantCloses {
+            closeDragAssistant()
+        } else if dragAssistant == nil {
+            syncPermissionRefreshPolling()
+            NSApp.terminate(nil)
+        } else {
+            syncPermissionRefreshPolling()
+        }
+    }
+
+    func stopRefreshing() {
+        refreshState.invalidate()
+        closeDragAssistant()
+        permissionStatusRefresh?.stopPolling()
+    }
+
     private func showDragAssistant(for permission: PermissionKind) {
+        guard initialPermission == nil || initialPermission == permission else { return }
         dragAssistant?.close()
         dragAssistantPermission = permission
-        dragAssistant = PermissionDragAssistantController(
+        let assistant = PermissionDragAssistantController(
             permission: permission,
             copy: copy,
             fallbackVisibleFrame: window?.screen?.visibleFrame,
-            onRefreshPermissions: { [weak self] in
-                self?.refreshPermissions()
-            },
             onClose: { [weak self] in
-                if self?.terminateWhenDragAssistantCloses == true {
-                    NSApp.terminate(nil)
-                }
+                self?.handleDragAssistantClosed()
             }
         )
-        dragAssistant?.showWhenReady()
+        dragAssistant = assistant
+        refreshState.dragAssistantDidOpen()
+        syncPermissionRefreshPolling()
+        assistant.showWhenReady()
     }
 
     private func closeDragAssistant() {
         dragAssistant?.close()
         dragAssistant = nil
         dragAssistantPermission = nil
+        refreshState.dragAssistantDidClose()
+        syncPermissionRefreshPolling()
+    }
+
+    private func handleDragAssistantClosed() {
+        dragAssistant = nil
+        dragAssistantPermission = nil
+        refreshState.dragAssistantDidClose()
+        syncPermissionRefreshPolling()
+        if terminateWhenDragAssistantCloses && !refreshState.isMainWindowOpen {
+            NSApp.terminate(nil)
+        }
     }
 
     private func completeDragAssistant() {
-        guard let dragAssistant else {
-            dragAssistantPermission = nil
-            if terminateWhenDragAssistantCloses {
-                NSApp.terminate(nil)
-            }
-            return
+        closeDragAssistant()
+        if terminateWhenDragAssistantCloses {
+            NSApp.terminate(nil)
         }
-        self.dragAssistant = nil
-        dragAssistantPermission = nil
-        dragAssistant.complete()
     }
 
     private func closePermissionWindow() {
         // Why: the floating assistant is a separate retained window controller and
         // can keep the helper app alive after the main permission window closes.
+        refreshState.mainWindowDidClose()
         closeDragAssistant()
         window?.close()
     }
 
     func openPermission(_ permission: PermissionKind) {
+        guard initialPermission == nil || initialPermission == permission else { return }
         permission.requestAndOpenSettings()
         showDragAssistant(for: permission)
     }
@@ -4547,10 +4590,20 @@ private final class PermissionWindowController: NSWindowController {
         permissionStatusRefresh?.refresh()
     }
 
+    private func syncPermissionRefreshPolling() {
+        if refreshState.shouldPoll {
+            permissionStatusRefresh?.startPolling(interval: Self.permissionRefreshInterval)
+        } else {
+            permissionStatusRefresh?.stopPolling()
+        }
+    }
+
     private func applyPermissionStatus(_ snapshot: PermissionStatusSnapshot) {
+        refreshState.recordSnapshot(snapshot)
         if let initialPermission, initialPermission.isGranted(in: snapshot) {
             // Why: targeted permission helpers should finish once the requested
             // grant lands, even if other Computer Use permissions remain unset.
+            syncPermissionRefreshPolling()
             completeDragAssistant()
             return
         }
@@ -4559,9 +4612,10 @@ private final class PermissionWindowController: NSWindowController {
             // needs fresh guidance instead of the old assistant's instructions.
             closeDragAssistant()
         }
-        if PermissionKind.allCases.allSatisfy({ $0.isGranted(in: snapshot) }) {
+        if snapshot.allGranted {
             closeDragAssistant()
         }
+        syncPermissionRefreshPolling()
         (window?.contentView as? PermissionView)?.refreshPermissions(snapshot)
     }
 }
@@ -4569,6 +4623,15 @@ private final class PermissionWindowController: NSWindowController {
 private enum PermissionKind: CaseIterable {
     case accessibility
     case screenshots
+
+    var refreshTarget: PermissionRefreshTarget {
+        switch self {
+        case .accessibility:
+            .accessibility
+        case .screenshots:
+            .screenshots
+        }
+    }
 
     static func parse(_ value: String?) -> PermissionKind? {
         switch value {
@@ -4643,6 +4706,7 @@ private enum PermissionKind: CaseIterable {
 
 private final class PermissionView: NSView {
     private let appURL = Bundle.main.bundleURL
+    private let targetPermission: PermissionKind?
     private let copy: PermissionWindowCopy
     private let showDragAssistant: (PermissionKind) -> Void
     private let close: () -> Void
@@ -4652,10 +4716,12 @@ private final class PermissionView: NSView {
 
     init(
         frame frameRect: NSRect,
+        targetPermission: PermissionKind? = nil,
         copy: PermissionWindowCopy,
         showDragAssistant: @escaping (PermissionKind) -> Void,
         close: @escaping () -> Void
     ) {
+        self.targetPermission = targetPermission
         self.copy = copy
         self.showDragAssistant = showDragAssistant
         self.close = close
@@ -4683,20 +4749,15 @@ private final class PermissionView: NSView {
         addSubview(stack)
         contentStack = stack
 
-        let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: appURL.path))
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 58),
-            icon.heightAnchor.constraint(equalToConstant: 58)
-        ])
-
+        let displayedPermissions = targetPermission.map { [$0] } ?? PermissionKind.allCases
         let missingPermissions = permissionStatus.map { snapshot in
-            PermissionKind.allCases.filter { !$0.isGranted(in: snapshot) }
+            displayedPermissions.filter { !$0.isGranted(in: snapshot) }
         } ?? []
         let checking = permissionStatus == nil
         let ready = !checking && missingPermissions.isEmpty
 
+        let subtitleWidth = max(1, (bounds.width > 0 ? bounds.width : 300) - 46)
+        let reservedHeights = reservedHeaderHeights(subtitleWidth: subtitleWidth)
         let titleText = checking
             ? copy.checkingTitle
             : (ready ? copy.readyTitle : copy.enableTitle)
@@ -4713,15 +4774,25 @@ private final class PermissionView: NSView {
         subtitle.textColor = PermissionPalette.secondaryText
         subtitle.alignment = .center
         subtitle.maximumNumberOfLines = 3
+        subtitle.preferredMaxLayoutWidth = subtitleWidth
 
-        let header = NSStackView(views: [icon, title, subtitle])
+        let appCard = DraggableAppTile(appURL: appURL, isDraggable: !checking && !ready)
+        appCard.translatesAutoresizingMaskIntoConstraints = false
+
+        let header = NSStackView(views: [title, subtitle, appCard])
         header.orientation = .vertical
         header.alignment = .centerX
         header.spacing = 6
         header.translatesAutoresizingMaskIntoConstraints = false
         stack.addArrangedSubview(header)
-        header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10).isActive = true
+        NSLayoutConstraint.activate([
+            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            title.heightAnchor.constraint(equalToConstant: reservedHeights.title),
+            subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10),
+            subtitle.heightAnchor.constraint(equalToConstant: reservedHeights.subtitle),
+            appCard.widthAnchor.constraint(equalTo: header.widthAnchor),
+            appCard.heightAnchor.constraint(equalToConstant: 42)
+        ])
 
         if checking {
             let progress = NSProgressIndicator()
@@ -4842,6 +4913,26 @@ private final class PermissionView: NSView {
         return button
     }
 
+    private func reservedHeaderHeights(subtitleWidth: CGFloat) -> (title: CGFloat, subtitle: CGFloat) {
+        let titles = [copy.checkingTitle, copy.readyTitle, copy.enableTitle]
+        let subtitles = [copy.checkingSubtitle, copy.readySubtitle, copy.permissionSubtitle]
+        let maxTitleHeight = titles.reduce(CGFloat(0)) { currentMax, text in
+            let candidate = label(text, size: 22, weight: .bold)
+            return max(currentMax, ceil(candidate.fittingSize.height))
+        }
+        let maxSubtitleHeight = subtitles.reduce(CGFloat(0)) { currentMax, text in
+            let candidate = label(text, size: 12, weight: .regular)
+            candidate.alignment = .center
+            candidate.maximumNumberOfLines = 3
+            candidate.preferredMaxLayoutWidth = subtitleWidth
+            let size = candidate.sizeThatFits(
+                NSSize(width: subtitleWidth, height: CGFloat.greatestFiniteMagnitude)
+            )
+            return max(currentMax, ceil(size.height))
+        }
+        return (maxTitleHeight, maxSubtitleHeight)
+    }
+
     private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = NSFont.systemFont(ofSize: size, weight: weight)
@@ -4860,7 +4951,6 @@ private final class PermissionDragAssistantController: NSWindowController {
 
     private static let systemSettingsBundleIdentifier = "com.apple.systempreferences"
     private let fallbackVisibleFrame: NSRect?
-    private let onRefreshPermissions: () -> Void
     private let onClose: () -> Void
     private var hasSeenSettingsWindow = false
     private var followTimer: Timer?
@@ -4871,7 +4961,6 @@ private final class PermissionDragAssistantController: NSWindowController {
         permission: PermissionKind,
         copy: PermissionWindowCopy,
         fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         let window = NSPanel(
@@ -4896,7 +4985,6 @@ private final class PermissionDragAssistantController: NSWindowController {
         self.init(
             window: window,
             fallbackVisibleFrame: fallbackVisibleFrame,
-            onRefreshPermissions: onRefreshPermissions,
             onClose: onClose
         )
         window.contentView = PermissionDragAssistantView(
@@ -4911,11 +4999,9 @@ private final class PermissionDragAssistantController: NSWindowController {
     init(
         window: NSWindow?,
         fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.fallbackVisibleFrame = fallbackVisibleFrame
-        self.onRefreshPermissions = onRefreshPermissions
         self.onClose = onClose
         super.init(window: window)
     }
@@ -5005,14 +5091,10 @@ private final class PermissionDragAssistantController: NSWindowController {
         // Why: System Settings can stay visible on one display while the user
         // works on another; follow actual occlusion instead of app focus.
         if let settingsWindow, settingsWindow.isVisible {
-            onRefreshPermissions()
-            guard !isDismissed else { return }
             positionNearSettingsWindow(settingsWindow.frame)
-            guard !isDismissed else { return }
             if !window.isVisible {
                 showWindow(nil)
             }
-            guard !isDismissed else { return }
             window.orderFrontRegardless()
         } else if window.isVisible {
             window.orderOut(nil)
@@ -5260,11 +5342,13 @@ private final class PermissionDragAssistantView: NSView {
 
 private final class DraggableAppTile: NSView, NSDraggingSource {
     private let appURL: URL
+    private let isDraggable: Bool
 
     override var mouseDownCanMoveWindow: Bool { false }
 
-    init(appURL: URL) {
+    init(appURL: URL, isDraggable: Bool = true) {
         self.appURL = appURL
+        self.isDraggable = isDraggable
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -5278,7 +5362,16 @@ private final class DraggableAppTile: NSView, NSDraggingSource {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        isDraggable
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        guard isDraggable else { return }
         let item = NSPasteboardItem()
         item.setString(appURL.absoluteString, forType: .fileURL)
         item.setString(appURL.path, forType: .string)
