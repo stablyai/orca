@@ -1857,7 +1857,7 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe",
+      "reasoningEffort": "Denkaufwand",
       "search": {
         "duration": "Dauer"
       }
@@ -35595,8 +35595,8 @@
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
     "sameAsTextDefault": "Wie Standard · {{value0}}",
     "effortDefault": "Standard",
-    "chatChoicesNote": "Modell- oder Effort-Auswahlen für {{agent}} ohne CLI-Flag gelten für Chats.",
-    "composedChoicesNote": "Effort- und Geschwindigkeitsauswahlen für {{agent}} sind im Modellargument enthalten.",
+    "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
+    "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
     "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",
