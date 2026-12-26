@@ -18,13 +18,14 @@ import {
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
-import { resolveLocalWorktreeCreateBase } from '../local-worktree-create-base'
+import {
+  resolveLocalWorktreeCreateBase,
+  type LocalWorktreeCreateBase
+} from '../local-worktree-create-base'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
 import { computeWorkspaceRootAsync } from '../../paths/worktree-logic'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
-
-type ChosenBase = NonNullable<Awaited<ReturnType<typeof resolveLocalWorktreeCreateBase>>>
 
 /** The commit-ish a create starts from, and how it was reached. */
 export type LocalCreateBase = {
@@ -52,7 +53,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   username: string
   /** The create's settings, with the branch prefix spelled as the repo stores it. */
   branchSettings: LocalWorktreeCreate['settings']
-  chosenBase: ChosenBase
+  chosenBase: LocalWorktreeCreateBase
   taskFolderWorkspaceRoot: string | undefined
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
@@ -110,7 +111,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */
 export async function startLocalCreateBase(
   create: LocalWorktreeCreate,
-  { baseBranch, trackingBase }: ChosenBase
+  { baseBranch, trackingBase, refreshResult }: LocalWorktreeCreateBase
 ): Promise<StartedLocalCreateBase> {
   const { repo, runtime, gitOptionArgs } = create
   const remoteTrackingBase =
@@ -134,7 +135,9 @@ export async function startLocalCreateBase(
     refresh: {
       base: remoteTrackingBase,
       hadLocalBaseRef,
-      promise: refreshTrackingBase(create, remoteTrackingBase)
+      promise: refreshResult
+        ? Promise.resolve(refreshResult)
+        : refreshTrackingBase(create, remoteTrackingBase)
     },
     legacyFetch: null
   }

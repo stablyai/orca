@@ -45,7 +45,7 @@ export class SavedConversationTitlePublisher {
     // Desktop chat renames reach main through saved window sessions only.
     this.host
       .getStore()
-      ?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
+      ?.onWorkspaceSessionWritten((hostId, workspaces, refs) =>
         this.refreshSavedConversationTitles(hostId, workspaces, refs)
       )
   }

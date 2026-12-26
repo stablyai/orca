@@ -98,7 +98,7 @@ export class SessionTabPropertyEdits {
   private save(worktreeId: string, hostTabId: string, props: SessionTabProps): void {
     const { host, sessions, browser } = this.deps
     const session = sessions.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !host.store?.parts?.sessionSnapshots?.setWorkspaceSession) {
+    if (!session || !host.store) {
       return
     }
     // A browser row is named by its page; a window keys the tab's props by the saved tab.
