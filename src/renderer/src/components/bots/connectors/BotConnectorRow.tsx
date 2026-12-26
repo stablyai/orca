@@ -5,15 +5,15 @@ import { BotConnectorSection } from './bot-connector-people'
 import { BotHowToAsk } from './BotHowToAsk'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
-import { AttentionDot } from '../AttentionDot'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
   BotConnectorPageSections,
   BotConnectorPageShown,
   BotConnectorRowKey,
   useBotRowOpen
-} from './bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import type { BotConnector } from './bot-connectors'
 import { botConnectorTitleText, type BotConnectorTitle } from './bot-connector-titles'

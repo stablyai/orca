@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
+import { botItemPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import type { FeedAskRow } from './feed-ask-rows'

@@ -1,9 +1,10 @@
+import type { RpcMethodListedByHand } from '../callers/rpc-method-callers'
 import {
   SHARED_BOTS_PHONE_ACCEPT_METHOD,
   SHARED_BOTS_PHONE_DECLINE_METHOD,
   SHARED_BOTS_PHONE_LIST_METHOD,
   SHARED_BOTS_PHONE_PROVISION_METHOD
-} from '../../../../shared/bots/bot-share-phone'
+} from '../../../../shared/bots/sharing/bot-share-phone'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { MOBILE_MANAGED_SERVER_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 
@@ -83,22 +84,6 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.selectData',
   'accounts.subscribe',
   'accounts.unsubscribe',
-  'github.project.addIssueCommentBySlug',
-  'github.project.clearItemField',
-  'github.project.deleteIssueCommentBySlug',
-  'github.project.listAccessible',
-  'github.project.listAssignableUsersBySlug',
-  'github.project.listIssueTypesBySlug',
-  'github.project.listLabelsBySlug',
-  'github.project.listViews',
-  'github.project.resolveRef',
-  'github.project.updateIssueBySlug',
-  'github.project.updateIssueCommentBySlug',
-  'github.project.updateIssueTypeBySlug',
-  'github.project.updateItemField',
-  'github.project.updatePullRequestBySlug',
-  'github.project.viewTable',
-  'github.project.workItemDetailsBySlug',
   // User preferences live on the Mac; the phone's settings screens mirror the desktop's.
   'settings.get',
   'settings.getTerminalQuickCommands',
@@ -112,4 +97,4 @@ export const PAIRED_DESKTOP_METHODS = [
   ...MOBILE_MANAGED_SERVER_RPC_METHODS,
   // Per-section collapse and the sidebar feed exist only with ORCA_SIDEBAR_INPUTS=main.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? (['ui.setCollapsed', 'sidebarInputs.read'] as const) : [])
-] as const
+] as const satisfies readonly RpcMethodListedByHand[]

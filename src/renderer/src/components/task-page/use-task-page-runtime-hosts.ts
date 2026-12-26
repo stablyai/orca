@@ -1,6 +1,6 @@
+import type { TaskPageGroups } from './task-page-groups'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
-import type { TaskPageRepoSelectionModel } from './use-task-page-repo-selection'
 import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
@@ -18,20 +18,20 @@ import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { PreflightStatus } from '../../../../preload/api/preflight/preflight-api'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
+export function useTaskPageRuntimeHosts(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'repoScope' | 'listOptions'>
+) {
   const t = useTranslate()
+  const { settings, pageData } = groups.taskPage
   const {
-    settings,
-    pageData,
     repos,
     sshConnectionStates,
     sshTargetLabels,
     runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
-    selectedRepos,
-    defaultTaskSource,
-    visibleTaskProviders
-  } = model
+    runtimeStatusByEnvironmentId
+  } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
+  const { defaultTaskSource, visibleTaskProviders } = groups.listOptions
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
   const savedGithubPreset = useAppStoreKey(
     'taskResumeState',
@@ -163,21 +163,20 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     }
   }, [checkRuntimePreflight, runtimeTaskSourceHostIds])
   return {
-    ...model,
-    defaultTaskViewPreset,
-    initialTaskQuery,
-    preferredTaskSource,
-    taskSource,
-    setTaskSource,
-    runtimePreflightMountedRef,
-    runtimePreflightRequestedHostIdsRef,
-    runtimePreflightStatusByHostId,
-    setRuntimePreflightStatusByHostId,
-    taskSourceRepoContexts,
-    hostRegistryById,
-    hostLabelById,
-    runtimeTaskSourceHostIds,
-    retryRuntimePreflight
+    sourceState: {
+      defaultTaskViewPreset,
+      initialTaskQuery,
+      preferredTaskSource,
+      taskSource,
+      setTaskSource
+    },
+    taskHosts: {
+      runtimePreflightStatusByHostId,
+      taskSourceRepoContexts,
+      hostRegistryById,
+      hostLabelById,
+      runtimeTaskSourceHostIds,
+      retryRuntimePreflight
+    }
   }
 }
-export type TaskPageRuntimeHostsModel = ReturnType<typeof useTaskPageRuntimeHosts>

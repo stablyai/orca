@@ -100,6 +100,16 @@ export function assertNoLiveGuardBeforeSpawn(
   }
 }
 
+/** Only a staged macOS handover can decline, so any other launch has a child. */
+export function requireLaunchedDaemonChild(
+  spawned: { kind: 'child'; launched: LaunchedDaemonChild } | { kind: 'declined' }
+): LaunchedDaemonChild {
+  if (spawned.kind === 'declined') {
+    throw new Error('A daemon launch was declined outside a staged macOS handover')
+  }
+  return spawned.launched
+}
+
 export async function leaseOrCleanupLaunchedChild(params: {
   launched: LaunchedDaemonChild
   pidPath: string

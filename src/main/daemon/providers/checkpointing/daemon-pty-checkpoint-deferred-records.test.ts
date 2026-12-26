@@ -15,10 +15,7 @@ async function spawnCoolingDownSession(): Promise<{
 }> {
   const { adapter } = harness
   const { id } = await adapter.spawn({ cols: 80, rows: 24, sessionId: 'deferred', cwd: '/tmp' })
-  const write: (
-    sessionId: string,
-    opts: { final: boolean; teardown: boolean }
-  ) => Promise<'done' | 'deferred'> = Reflect.get(adapter, 'writeSessionCheckpoint').bind(adapter)
+  const { checkpoints } = adapter['parts']
   const emitSettled = async (data: string, marker: string): Promise<void> => {
     harness.subprocess.emitData(`${data}${marker}\r\n`)
     await vi.waitFor(async () => {
@@ -34,7 +31,8 @@ async function spawnCoolingDownSession(): Promise<{
   return {
     id,
     emitSettled,
-    writeSessionCheckpoint: () => write(id, { final: false, teardown: false })
+    writeSessionCheckpoint: () =>
+      checkpoints.writeSessionCheckpoint(id, { final: false, teardown: false })
   }
 }
 

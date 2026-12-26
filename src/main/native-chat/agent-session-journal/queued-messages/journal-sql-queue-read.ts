@@ -25,7 +25,11 @@ import {
   type JournalReturnedCard,
   readJournalDomainUserStopInForce
 } from './journal-domain-queue-reads'
-import { nextJournalDomainQueueCard } from '../submissions/journal-domain-submission-consume'
+import {
+  journalQueuePickAnswer,
+  nextJournalDomainQueueCard,
+  type JournalQueuePickAnswer
+} from '../submissions/journal-domain-submission-consume'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
 /** Host-memory facts a queue read needs, sent as data like the writer's facts. */
@@ -57,12 +61,12 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
 )
 
 export type JournalSqlQueueReadResult =
-  | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
+  | ({ kind: 'eligible-input-card'; work?: JournalSqlWorkResult } & JournalQueuePickAnswer)
   | { kind: 'list'; cards: JournalQueueReadCard[] }
   | { kind: 'get'; card: QueuedMessageRow | null }
   | { kind: 'revision'; revision: string }
   | { kind: 'cleared-through'; sequence: number }
-  | { kind: 'next-input-card'; card: QueuedMessageRow | null }
+  | ({ kind: 'next-input-card' } & JournalQueuePickAnswer)
   | { kind: 'failure-holds'; held: boolean }
   | { kind: 'edit-held'; held: boolean }
   | { kind: 'returned'; cards: JournalReturnedCard[] }
@@ -115,7 +119,7 @@ export function readJournalSqlQueue(
         }
         return {
           kind: operation.kind,
-          card: 'card' in work.result.queue ? work.result.queue.card : null,
+          ...('card' in work.result.queue ? work.result.queue : { card: null }),
           work
         }
       }
@@ -126,7 +130,7 @@ export function readJournalSqlQueue(
         facts,
         operation.allowSteer
       )
-      return { kind: operation.kind, card: selected.kind === 'selected' ? selected.card : null }
+      return { kind: operation.kind, ...journalQueuePickAnswer(selected) }
     }
     case 'list':
       return { kind: 'list', cards: readJournalDomainQueueList(db, target) }
@@ -151,7 +155,7 @@ export function readJournalSqlQueue(
         steer: operation.steer,
         automatic: operation.automatic
       })
-      return { kind: 'next-input-card', card: selected.kind === 'selected' ? selected.card : null }
+      return { kind: 'next-input-card', ...journalQueuePickAnswer(selected) }
     }
     case 'failure-holds':
       return {
