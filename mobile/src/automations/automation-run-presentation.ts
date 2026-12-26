@@ -1,8 +1,11 @@
+import { wslSetVersion2Command } from '../../../src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import { blockedAgentText } from './automation-blocked-agent-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -137,6 +140,10 @@ const COPY: Record<
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>
     t('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
   agentDidNotReceiveQueuedPrompt: (params, t) =>
     withParam(params, 'agent', (agent) =>
       t(
@@ -215,7 +222,16 @@ const COPY: Record<
   wslBridgeOffline: (params, t) => {
     const distro = params?.distro
     return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, {
+          distro,
+          command: wslSetVersion2Command(distro)
+        })
+      : null
+  },
+  wslBridgeOfflineDrive: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, { distro })
       : null
   },
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
@@ -279,8 +295,12 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
-    return run.error
+  if (run.error === null) {
+    return null
+  }
+  if (!isAutomationRunFailureCode(run.errorCode)) {
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

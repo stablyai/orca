@@ -9,7 +9,9 @@ import {
 
 export function subscribeTurnContextFeeds(
   host: Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'journalReads'>,
-  turnContext: Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied'> | undefined,
+  turnContext:
+    | Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied' | 'turnRunning'>
+    | undefined,
   writeNote: (
     sessionId: string,
     clientMessageId: string,
@@ -20,11 +22,21 @@ export function subscribeTurnContextFeeds(
   const turnItemsReader = (sessionId: string, turnId: string) => async (since: number | null) =>
     readTurnEndedItems(await host.journalReads(sessionId), turnId, since)
   const turnEnded = turnContext?.turnEnded
-  if (turnEnded) {
+  const turnRunning = turnContext?.turnRunning
+  if (turnEnded || turnRunning) {
     host.subscribeTurnCompletions({
       id: 'host-turn-context',
+      ...(turnRunning
+        ? {
+            onObserved: (sessionId, running) => {
+              if (running) {
+                turnRunning(sessionId)
+              }
+            }
+          }
+        : {}),
       emit: (event) => {
-        if (event.type === 'completion') {
+        if (turnEnded && event.type === 'completion') {
           const { sessionId, turnId, outcome, awaitingUser } = event.completion
           turnEnded(
             sessionId,
@@ -40,13 +52,30 @@ export function subscribeTurnContextFeeds(
   }
   const turnReplied = turnContext?.turnReplied
   if (turnReplied) {
+    const waiting = new Map<string, { turnId: string; placed: () => void }>()
+    const place = (sessionId: string): void => {
+      waiting.get(sessionId)?.placed()
+      waiting.delete(sessionId)
+    }
     // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
     host.subscribeTurnCompletions({
       id: 'host-turn-replied',
       includeHeld: true,
+      onReplyWaits: (sessionId, turnId) => {
+        place(sessionId)
+        const { promise, resolve } = Promise.withResolvers<void>()
+        waiting.set(sessionId, { turnId, placed: resolve })
+        turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId), promise)
+      },
+      onClosed: place,
       emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId } = event.completion
+        if (event.type !== 'completion') {
+          return
+        }
+        const { sessionId, turnId } = event.completion
+        if (waiting.get(sessionId)?.turnId === turnId) {
+          place(sessionId)
+        } else {
           turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId))
         }
       }

@@ -183,7 +183,8 @@ export type KeybindingDefinition = {
   scope: KeybindingScope
   searchKeywords: readonly string[]
   defaultBindings: PlatformBindings
-  allowInTerminal?: boolean
+  // 'non-default-chords': under Terminal first, only chords the user chose run.
+  allowInTerminal?: boolean | 'non-default-chords'
   // Leaving it out means a focused text field keeps every key.
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
@@ -211,6 +212,10 @@ export type KeybindingInput = {
   shiftKey?: boolean
   altGraph?: boolean
   getModifierState?: (key: 'AltGraph') => boolean
+  // IME ownership; React events nest it in nativeEvent. Composing keydowns never match by physical key.
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   // Set only by the double-tap detector; always a physical token (never 'Mod').
   doubleTapModifier?: PhysicalModifierToken
 }

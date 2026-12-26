@@ -22,8 +22,8 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
-import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
-import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
+import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
+import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -106,8 +106,8 @@ export function RightSidebarLoadingFallback({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedWidth = useAppStoreKey('rightSidebarWidth')
-  const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
   const bot = useRightSidebarActivityBot(true)
+  const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(

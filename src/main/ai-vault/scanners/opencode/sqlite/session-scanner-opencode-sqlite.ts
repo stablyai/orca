@@ -16,7 +16,8 @@ import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
 import { readPartDataRow, readSessionRow } from './session-scanner-opencode-sqlite-rows'
 import {
   canCountOpenCodeMessages,
-  canReadOpenCodeMessageParts
+  canReadOpenCodeMessageParts,
+  openCodeVisiblePartFilter
 } from './session-scanner-opencode-sqlite-schema'
 import { normalizeTitleText } from '../../../parsing/session-scanner-text-normalization'
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
@@ -176,10 +177,12 @@ function readFirstUserPromptFromOpenCodeDb(
                    ${zcodeVisibleMessageFilter(agent)}
                    AND json_extract(m.data, '$.role') = 'user'
                    AND json_extract(fp.data, '$.type') = 'text'
+                   ${openCodeVisiblePartFilter('fp')}
                  ORDER BY ${zcodeTranscriptOrder(db, agent, 'message', 'm', 'ASC')}
                  LIMIT 1
                )
            AND json_extract(p.data, '$.type') = 'text'
+           ${openCodeVisiblePartFilter()}
          ORDER BY ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC')}
          LIMIT ${FIRST_USER_PROMPT_PART_LIMIT}`
       )
@@ -222,6 +225,7 @@ function buildPreviewQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
           JOIN part p ON p.message_id = m.id
           WHERE json_extract(m.data, '$.role') IN ('user','assistant')
             AND json_extract(p.data, '$.type') = 'text'
+            ${openCodeVisiblePartFilter()}
           ORDER BY ${
             agent === 'zcode'
               ? `${zcodeTranscriptOrder(db, agent, 'message', 'm', 'DESC')}, ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'DESC')}`

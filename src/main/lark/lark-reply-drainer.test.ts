@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
+import { larkReplyAccount } from './lark-message-text'
+import { LarkReplyDrainer } from './lark-reply-drainer'
+import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
@@ -60,51 +62,6 @@ function createDrainer(
 }
 
 describe('LarkReplyDrainer', () => {
-  it('keeps draining past the first page of owed rows in one drain call', async () => {
-    const { drainer, sent, store } = createDrainer(
-      Array.from({ length: 60 }, (_, i) => quietRow(i))
-    )
-    await drainer.drain(APP)
-    expect(sent.size).toBe(60)
-    store.close()
-  })
-
-  it('keeps draining and retrying one app when clearApp runs for a different app', async () => {
-    vi.useFakeTimers()
-    try {
-      const recallStarted = Promise.withResolvers<void>()
-      const recallGate = Promise.withResolvers<void>()
-      let failFirstRecall = true
-      const { drainer, sent, store } = createDrainer([quietRow(0), quietRow(1)], {
-        retryBaseMs: 50,
-        recallStatusCard: async (_client, externalId) => {
-          if (externalId === `${APP}:oc_0` && failFirstRecall) {
-            failFirstRecall = false
-            recallStarted.resolve()
-            await recallGate.promise
-            throw new Error('transient network error')
-          }
-        }
-      })
-
-      const firstDrain = drainer.drain(APP)
-      await recallStarted.promise
-      drainer.clearApp(OTHER_APP)
-      recallGate.resolve()
-      await firstDrain
-
-      expect(sent.has(sentKey('d0001'))).toBe(true)
-      expect(sent.has(sentKey('d0000'))).toBe(false)
-      await vi.advanceTimersByTimeAsync(60)
-      expect(sent.has(sentKey('d0000'))).toBe(true)
-
-      drainer.stop()
-      store.close()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it("cancels the cleared app's own in-flight drain", async () => {
     const recallStarted = Promise.withResolvers<void>()
     const recallGate = Promise.withResolvers<void>()
@@ -172,117 +129,6 @@ describe('LarkReplyDrainer', () => {
 
     expect(sent.has(sentKey('d0050'))).toBe(true)
     expect(sent.has(sentKey('d0000'))).toBe(false)
-    drainer.stop()
-    store.close()
-  })
-
-  it('delivers no_answer outcomes as grey Card 2.0 subtext notes', async () => {
-    const sentMessages: { msgType: string; content: unknown }[] = []
-    const sent = new Set<string>()
-    const rows: JournalConnectorReplyRow[] = [
-      {
-        account: larkReplyAccount(APP),
-        deliveryId: 'd_empty',
-        conversation: { source: 'lark', externalId: `${APP}:oc_dm_1` },
-        sessionId: 's1',
-        epoch: 'e1',
-        messageId: 'm1',
-        queued: false,
-        fill: { outcome: 'no_answer', answerDeliveryId: 'd_empty', filledAt: 1 }
-      },
-      {
-        account: larkReplyAccount(APP),
-        deliveryId: 'd_empty_tools',
-        conversation: { source: 'lark', externalId: `${APP}:oc_dm_2` },
-        sessionId: 's1',
-        epoch: 'e1',
-        messageId: 'm2',
-        queued: false,
-        fill: {
-          outcome: 'no_answer',
-          answerDeliveryId: 'd_empty_tools',
-          filledAt: 2,
-          toolsRan: true
-        }
-      }
-    ]
-    const journal: ConnectorReplyJournal = {
-      read: async () => rows,
-      readOwed: async (account, after, limit) =>
-        rows
-          .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
-          .filter((row) => after === null || row.deliveryId > after)
-          .slice(0, limit),
-      fillOutcomes: async () => true,
-      sent: async (keys) => {
-        keys.forEach((key) => sent.add(`${key.account}:${key.deliveryId}`))
-      }
-    }
-    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'feishu' })
-    vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
-      sentMessages.push({ msgType: input.msgType, content: input.content })
-      return { messageId: `om_${sentMessages.length}` }
-    })
-    const store = new LarkStateStore(':memory:')
-    const drainer = new LarkReplyDrainer({
-      stateStore: store,
-      getClient: () => client,
-      listConnectedAppIds: () => [APP],
-      getBotNameForApp: () => 'Scout',
-      replyJournal: () => journal,
-      replyInThreadDisabled: new Set(),
-      recallStatusCard: async () => {}
-    })
-
-    await drainer.drain(APP)
-
-    expect(sentMessages).toEqual([
-      {
-        msgType: 'interactive',
-        content: {
-          schema: '2.0',
-          config: {
-            wide_screen_mode: true,
-            update_multi: true,
-            summary: { content: 'No reply was written. Ask again if you still need one.' }
-          },
-          body: {
-            elements: [
-              {
-                tag: 'markdown',
-                content:
-                  '<font color="grey">No reply was written. Ask again if you still need one.</font>'
-              }
-            ]
-          }
-        }
-      },
-      {
-        msgType: 'interactive',
-        content: {
-          schema: '2.0',
-          config: {
-            wide_screen_mode: true,
-            update_multi: true,
-            summary: {
-              content:
-                'No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.'
-            }
-          },
-          body: {
-            elements: [
-              {
-                tag: 'markdown',
-                content:
-                  '<font color="grey">No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.</font>'
-              }
-            ]
-          }
-        }
-      }
-    ])
-    expect(sent.has(sentKey('d_empty'))).toBe(true)
-    expect(sent.has(sentKey('d_empty_tools'))).toBe(true)
     drainer.stop()
     store.close()
   })

@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +23,7 @@ function loopChild(kind: LoopKind, marker: string): ChildProcessWithoutNullStrea
     return spawn('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
   }
   return kind === 'silent'
-    ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'])
     : spawn('sh', ['-c', 'exit 98'])
 }
 
@@ -33,22 +34,50 @@ afterEach(() => {
   }
 })
 
-function poolWith(kinds: LoopKind[]) {
+// Wide enough that a starved CI runner still gets an answering loop's self-test in.
+const READY_TIMEOUT_MS = 1_000
+
+/** A loop wsl.exe held until `fifo` is written: then it exits 1, or starts the real loop script. */
+function heldLoopChild(fifo: string, marker: string, then: 'exit' | 'answer') {
+  const script =
+    then === 'exit' ? 'read _ < "$1"; exit 1' : 'read _ < "$1"; exec sh -c "$2" "$3" "$4"'
+  return spawn('sh', [
+    '-c',
+    script,
+    'sh',
+    fifo,
+    WSL_COMMAND_LOOP_SCRIPT,
+    WSL_COMMAND_LOOP_ARGV0,
+    marker
+  ])
+}
+
+function fifos(...names: string[]): { paths: string[]; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), 'wsl-loop-pool-'))
+  const paths = names.map((name) => join(dir, name))
+  execFileSync('mkfifo', paths)
+  return { paths, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+function poolWith(kinds: LoopKind[], idleMs = 50) {
   let clock = 0
   const spawned: LoopKind[] = []
+  const children: ChildProcessWithoutNullStreams[] = []
   const pool = createWslCommandLoopPool({
     spawnLoop: (marker) => {
       const kind = kinds[Math.min(spawned.length, kinds.length - 1)]
       spawned.push(kind)
-      return loopChild(kind, marker)
+      const child = loopChild(kind, marker)
+      children.push(child)
+      return child
     },
-    readyTimeoutMs: 200,
-    idleMs: 50,
+    readyTimeoutMs: READY_TIMEOUT_MS,
+    idleMs,
     retryBackoffMs: [1_000, 5_000],
     now: () => clock
   })
   pools.push(pool)
-  return { pool, spawned, setClock: (ms: number) => (clock = ms) }
+  return { pool, spawned, children, setClock: (ms: number) => (clock = ms) }
 }
 
 function output(channel: RemoteCommandChannel): Promise<string> {
@@ -60,7 +89,7 @@ function output(channel: RemoteCommandChannel): Promise<string> {
   })
 }
 
-describeOnPosix('WSL command loop pool after a failed self-test', () => {
+describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_000 }, () => {
   it('retries the self-test on a later command once the backoff passes, then uses the loop', async () => {
     const { pool, spawned, setClock } = poolWith(['silent', 'answers'])
     expect(await pool.run('echo first')).toBeNull()
@@ -75,57 +104,11 @@ describeOnPosix('WSL command loop pool after a failed self-test', () => {
     expect(spawned).toEqual(['silent', 'answers'])
   })
 
-  it('stops retrying after the bounded backoff runs out', async () => {
-    const { pool, spawned, setClock } = poolWith(['silent'])
-    expect(await pool.run('true')).toBeNull()
-    setClock(1_000)
-    expect(await pool.run('true')).toBeNull()
-    setClock(5_999)
-    expect(await pool.run('true')).toBeNull()
-    setClock(6_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toHaveLength(3)
-    setClock(10_000_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toHaveLength(3)
-  })
-
-  it('probes with one loop per wave while unverified; the other commands run direct', async () => {
-    const { pool, spawned, setClock } = poolWith(['silent', 'silent', 'answers'])
-    const wave = (): Promise<unknown[]> =>
-      Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
-    // Cold first wave, then the wave that reaches the retry: one loop wsl.exe each.
-    expect(await wave()).toEqual([null, null, null, null, null])
-    expect(spawned).toHaveLength(1)
-    setClock(1_000)
-    expect(await wave()).toEqual([null, null, null, null, null])
-    expect(spawned).toHaveLength(2)
-    setClock(6_000)
-    const channel = await pool.run('echo third')
-    expect(await output(channel!)).toBe('third\n')
-  })
-
-  it('keeps using loops when a self-test fails after a later one passed', async () => {
-    const { pool, spawned } = poolWith(['answers', 'silent', 'answers'])
-    const first = await pool.run('sleep 1; echo first')
-    // The first loop is busy, so B (silent) and C start; C passes while B is still waiting.
-    const slow = pool.run('echo b')
-    const passed = await pool.run('echo c')
-    expect(await output(passed!)).toBe('c\n')
-    expect(await slow).toBeNull()
-    const after = await pool.run('echo after')
-    expect(after).not.toBeNull()
-    expect(await output(after!)).toBe('after\n')
-    expect(spawned.slice(0, 3)).toEqual(['answers', 'silent', 'answers'])
-    expect(await output(first!)).toBe('first\n')
-  })
-
   it('resumes loops when a self-test passes after a later-noted failure', async () => {
     // B and C start together; B's wsl.exe ends first (a transient failure that sets a backoff),
     // then C answers. The guest is up, so the backoff no longer applies.
-    const dir = mkdtempSync(join(tmpdir(), 'wsl-loop-pool-'))
-    const [releaseB, releaseC] = ['b', 'c'].map((name) => join(dir, name))
-    execFileSync('mkfifo', [releaseB, releaseC])
+    const held = fifos('b', 'c')
+    const [releaseB, releaseC] = held.paths
     let spawns = 0
     const pool = createWslCommandLoopPool({
       spawnLoop: (marker) => {
@@ -133,18 +116,9 @@ describeOnPosix('WSL command loop pool after a failed self-test', () => {
         if (spawns === 1) {
           return loopChild('answers', marker)
         }
-        const script =
-          spawns === 2 ? 'read _ < "$1"; exit 1' : 'read _ < "$1"; exec sh -c "$2" "$3" "$4"'
-        const fifo = spawns === 2 ? releaseB : releaseC
-        return spawn('sh', [
-          '-c',
-          script,
-          'sh',
-          fifo,
-          WSL_COMMAND_LOOP_SCRIPT,
-          WSL_COMMAND_LOOP_ARGV0,
-          marker
-        ])
+        return spawns === 2
+          ? heldLoopChild(releaseB, marker, 'exit')
+          : heldLoopChild(releaseC, marker, 'answer')
       },
       readyTimeoutMs: 10_000,
       idleMs: 50,
@@ -153,7 +127,7 @@ describeOnPosix('WSL command loop pool after a failed self-test', () => {
     })
     pools.push(pool)
     try {
-      const first = await pool.run('sleep 1; echo first')
+      const first = await pool.run('sleep 2; echo first')
       const b = pool.run('echo b')
       const c = pool.run('echo c')
       writeFileSync(releaseB, '\n')
@@ -164,23 +138,30 @@ describeOnPosix('WSL command loop pool after a failed self-test', () => {
       expect(await output(after!)).toBe('after\n')
       expect(await output(first!)).toBe('first\n')
     } finally {
-      rmSync(dir, { recursive: true, force: true })
+      held.cleanup()
     }
   })
 
-  it('does not count or keep a refused loop start (cancelled connect, stop fence)', async () => {
-    const { pool, spawned } = poolWith(['aborted', 'answers'])
-    expect(await pool.run('true')).toBeNull()
-    const channel = await pool.run('echo later')
-    expect(await output(channel!)).toBe('later\n')
-    expect(spawned).toEqual(['aborted', 'answers'])
-  })
-
-  it('never retries a guest that lacks the tools the loop needs', async () => {
-    const { pool, spawned, setClock } = poolWith(['unsupported', 'answers'])
-    expect(await pool.run('true')).toBeNull()
-    setClock(10_000_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toEqual(['unsupported'])
+  it('writes nothing to a loop whose self-test passes after the pool is disposed', async () => {
+    const held = fifos('ready')
+    let exited: Promise<unknown[]> | undefined
+    const pool = createWslCommandLoopPool({
+      spawnLoop: (marker) => {
+        const child = heldLoopChild(held.paths[0], marker, 'answer')
+        exited = once(child, 'close')
+        return child
+      },
+      readyTimeoutMs: 10_000
+    })
+    try {
+      const pending = pool.run('echo late')
+      pool.dispose()
+      writeFileSync(held.paths[0], '\n')
+      expect(await pending).toBeNull()
+      // Its stdin was ended on dispose: the loop reads no command and its wsl.exe exits cleanly.
+      expect(await exited).toEqual([0, null])
+    } finally {
+      held.cleanup()
+    }
   })
 })

@@ -63,6 +63,7 @@ export type PtyHistorySeed = {
 export type PtySpawnOptions = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string
@@ -212,6 +213,7 @@ export type IPtyProvider = {
   resetInputModes(id: string): Promise<void>
   /** Sends ESC [ O to a ?1004 program once no viewer is left to blur; hosts that own no viewers omit it. */
   reportFocusLost?(id: string): Promise<void>
+  prepareInput?(id: string): Promise<void> | void
   /** Redraws the program without input; hosts that cannot leave it alone. */
   requestRepaint?(id: string): Promise<void>
   /** Ends the startup Kitty-query window; OSC 10/11 authority stays with the owner for life. */
@@ -226,6 +228,8 @@ export type IPtyProvider = {
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
   confirmShellForeground?: (id: string) => Promise<boolean>
+  /** Proof that armed mouse tracking was left by a dead program; hosts that cannot tell leave it out. */
+  confirmMouseTrackingStale?: (id: string) => Promise<boolean>
   /** Persist main's live launch where the PTY outlives main; only the daemon keeps one. */
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
@@ -262,6 +266,8 @@ export type IPtyProvider = {
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */
       hostLost?: true
+      /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+      hostStopping?: true
       /** The emitting provider already reported this exit to the runtime through configure().onExit. */
       runtimeFed?: true
     }) => void

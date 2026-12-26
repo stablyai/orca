@@ -7,14 +7,20 @@ import {
   isUncHostAccessCancelledError
 } from '../../../../../../shared/file-access/local-file-access'
 import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
-import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
+import {
+  getTerminalFileContext,
+  type TerminalFileContext
+} from '../../host-files/terminal-file-path-mapping'
 import {
   CLIENT_LOCAL_FILE_TARGET,
   hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type {
+  ExplicitFileOpenDestination,
+  FileOpenFailure
+} from '@/lib/files/open/terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -47,12 +53,16 @@ export type TerminalFileOpenDeps = {
   explicitDestination?: ExplicitFileOpenDestination
   /** An explicit 'orca-browser' open that showed no page (refused, unsupported, failed or unroutable). */
   onBrowserOpenFailure?: () => void
-  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
-  confineToWorktree?: boolean
+  /** Require the file to stay inside this folder (no cross-workspace fallback, host grant, symlink escape, or directory); it still opens in worktreeId. */
+  confineTo?: ConfinedFolder
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Runs before the host is asked, for a click outside its workspaces, which wakes nothing itself. */
+  wakeHost?: () => Promise<void>
   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
 }
+
+export type ConfinedFolder = { worktreeId: string; worktreePath: string }
 
 type OwnerWindowFileOpen = {
   filePath: string
@@ -124,11 +134,19 @@ export function reportTerminalFileOpenError(
 
 /** Stat a confined path directly, refusing symlink escapes, out-of-root errors, and directories. */
 export async function statConfinedFile(
-  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  confineTo: ConfinedFolder,
   mappedFilePath: string,
   isCurrentRequest: () => boolean,
-  deps: Pick<TerminalFileOpenDeps, 'onContainmentRefused' | 'onOpenFailure'>
+  deps: Pick<
+    TerminalFileOpenDeps,
+    'runtimeEnvironmentId' | 'onContainmentRefused' | 'onOpenFailure'
+  >
 ): Promise<{ isDirectory: false; escapesWorktree: false } | null> {
+  const fileContext = getTerminalFileContext(
+    confineTo.worktreeId,
+    confineTo.worktreePath,
+    deps.runtimeEnvironmentId
+  )
   let statResult: Awaited<ReturnType<typeof statUserOpenedPath>>
   try {
     statResult = await statUserOpenedPath(fileContext, mappedFilePath)
@@ -166,6 +184,23 @@ export type ResolvedTerminalOpenState = {
   hostGrant: ReturnType<typeof hostGrantedEditorFields> | null
   clientLocal: boolean
   statResult: { isDirectory: boolean; escapesWorktree: boolean }
+}
+
+type LiveCwdLinkFields = Pick<
+  TerminalFileOpenDeps,
+  | 'worktreeId'
+  | 'worktreePath'
+  | 'runtimeEnvironmentId'
+  | 'relativeLinkPath'
+  | 'terminalHandle'
+  | 'relativeLinkCwd'
+>
+
+export type LiveCwdLink = LiveCwdLinkFields & { relativeLinkPath: string; terminalHandle: string }
+
+/** A relative link in a paired terminal, whose host knows the terminal's current folder. */
+export function isLiveCwdLink<T extends LiveCwdLinkFields>(deps: T): deps is T & LiveCwdLink {
+  return Boolean(deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle)
 }
 
 /** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
@@ -224,7 +259,7 @@ export async function resolveOrStatTerminalFile(
     throw new Error(`Unable to open terminal file target: ${mappedFilePath}`)
   }
 
-  if (deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle) {
+  if (isLiveCwdLink(deps)) {
     try {
       const liveOwner = await resolveHostWorkspaceFile(fileContext, deps.relativeLinkPath, {
         ...deps,

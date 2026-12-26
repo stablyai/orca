@@ -18,8 +18,10 @@ import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
 import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
 import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { pluginCategoryLabel } from './plugin-category-label'
+import { pluginFilterKinds } from './plugin-list-filter'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -63,6 +65,12 @@ export type PluginVerifiedSource =
 
 export function pluginEntryManagingTeams(entry: PluginListEntry): string[] | undefined {
   return entry.installed ? entry.installed.managedByTeams : entry.listing?.managedByTeams
+}
+
+/** Installed from a catalog or bundled (the official catalog's release), so a catalog lists it. */
+export function isCatalogInstall(entry: PluginListEntry): boolean {
+  const kind = entry.installed?.source?.kind
+  return kind === 'marketplace' || kind === 'bundled'
 }
 
 function installedVerifiedSource(
@@ -310,17 +318,21 @@ export function buildPluginListEntries(
 }
 
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
-export function matchesPluginSearch(entry: PluginListEntry, search: string): boolean {
+export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
   const query = search.trim().toLowerCase()
   if (!query) {
     return true
   }
-  return [
-    entry.name,
-    entry.pluginKey,
-    entry.publisher ?? '',
-    entry.description ?? '',
-    entry.listing?.marketplaceName ?? '',
-    ...entry.categories
-  ].some((value) => value.toLowerCase().includes(query))
+  const matches = (value: string): boolean => value.toLowerCase().includes(query)
+  return (
+    [
+      entry.name,
+      entry.pluginKey,
+      entry.publisher ?? '',
+      entry.description ?? '',
+      entry.listing?.marketplaceName ?? '',
+      ...entry.categories
+    ].some(matches) ||
+    [...pluginFilterKinds(entry)].some((kind) => matches(pluginCategoryLabel(kind, t)))
+  )
 }

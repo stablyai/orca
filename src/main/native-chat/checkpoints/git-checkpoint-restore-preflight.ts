@@ -1,6 +1,5 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
-import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
   type BlockingAncestor,
   createBlockingAncestorFinder,
@@ -15,14 +14,16 @@ import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpo
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
   isSafeWslHostPosixPath,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  toHostFsPath
 } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
-import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
+import { isLocalLinkedWorktree, resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
 } from './git-checkpoint-restore-inspect'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -87,9 +88,11 @@ export async function preflightRestoreTargets(input: {
     try {
       info = await lstat(resolved.hostPath, { bigint: true })
     } catch (error) {
-      const code = fsErrorCode(error)
       // Windows lstat reports a path under a file as ENOENT, never ENOTDIR.
-      if (code === 'ENOTDIR' || (code === 'ENOENT' && process.platform === 'win32')) {
+      if (
+        hasErrorCode(error, 'ENOTDIR') ||
+        (isFileMissing(error) && process.platform === 'win32')
+      ) {
         possiblyBlockedPaths.push(relPath)
       }
       continue
@@ -287,9 +290,23 @@ export async function preflightSubmoduleCheckpoints(
     if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
-    if (subCommitOid) {
-      submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+    // Nested worktrees share the superproject's refs, so this is its checkpoint, not theirs.
+    if (!subCommitOid || subCommitOid === commitOid) {
+      continue
+    }
+    submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+  }
+  // Likewise a submodule's worktree elsewhere resolves that submodule's checkpoint, not its own.
+  const nestedWorktrees = new Set<string>()
+  for (const { cwd, commitOid: subCommitOid } of submodulesToRestore) {
+    const sharesCheckpoint = submodulesToRestore.some(
+      (other) => other.cwd !== cwd && other.commitOid === subCommitOid
+    )
+    // Two submodules can also share a commit, so check the Git dir.
+    const hostCwd = cwd.startsWith('/') ? toHostFsPath(cwd, wslDistro) : cwd
+    if (sharesCheckpoint && !submodules.includes(cwd) && (await isLocalLinkedWorktree(hostCwd))) {
+      nestedWorktrees.add(cwd)
     }
   }
-  return submodulesToRestore
+  return submodulesToRestore.filter((sub) => !nestedWorktrees.has(sub.cwd))
 }

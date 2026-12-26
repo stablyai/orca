@@ -1,3 +1,4 @@
+import type { WebhookEndReporter } from '../webhooks/webhook-call-ends'
 import type { ConnectorTurnEvents } from './connector-turn-events'
 import type {
   ConnectorBot,
@@ -27,7 +28,8 @@ export type ConnectorMachine = {
   ownerName?: () => string
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
-  bots: (read?: 'cached') => ConnectorBot[]
+  bots: () => ConnectorBot[]
+  previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
@@ -54,6 +56,8 @@ export type ConnectorMachine = {
   ) => Promise<boolean>
   /** A teammate's device asked to reach a bot shared with them; false once the share isn't theirs. */
   shareAccept?: (delivery: Extract<ConnectorDelivery, { kind: 'share_accept' }>) => Promise<boolean>
+  /** Whether `shareAccept` takes one from a teammate's phone with no computer. */
+  takesSharePhones?: () => boolean
   /** A teammate declined a bot shared with them; false once the share isn't theirs. */
   shareDeclined?: (
     delivery: Extract<ConnectorDelivery, { kind: 'share_declined' }>
@@ -66,8 +70,18 @@ export type ConnectorMachine = {
       delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
     ) => Promise<ConnectorDeliveryResult>
   }
-  /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
-  helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
+  /** Records a Slack item-card answer directly on its item; never starts a chat turn. */
+  itemAnswer?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
+  ) => Promise<ConnectorDeliveryResult>
+  /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
+  itemAskCardsEnabled?: () => boolean
+  /** The cloud took a hello: what it takes now, the hooks deleted while this machine was away, and
+   *  where to report calls that end here without a run. */
+  helloAnswered?: (
+    answer: { webhookTombstones?: string[] },
+    webhookEndsTo: WebhookEndReporter
+  ) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */
   resetConversations?: () => void
   /** Whether the cloud can bring this machine work, so the connection is held: see hostNeedsConnector. */
@@ -91,6 +105,8 @@ export type ConnectorPollClientOptions = {
   wakeSocketFactory?: ConnectorWakeSocketFactory
   /** The wake socket said the account's shares changed. */
   onSharesChanged?: () => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The cloud stopped this client, for good. */
   onHalt?: (reason: string) => void
 }

@@ -1,8 +1,5 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import {
@@ -22,6 +19,18 @@ export type SkippedWorkspaceCleanupAncestor = {
   provisional: boolean
 }
 
+// WSL aliases and Unicode composition can make a parent's raw path longer than its child's.
+export function createCleanupPathLengthOrder(candidates: readonly WorkspaceCleanupCandidate[]) {
+  const lengths = new Map(
+    candidates.map((candidate) => [
+      candidate,
+      normalizeRuntimePathForComparison(candidate.path).length
+    ])
+  )
+  return (a: WorkspaceCleanupCandidate, b: WorkspaceCleanupCandidate) =>
+    lengths.get(a)! - lengths.get(b)!
+}
+
 export function getSkippedAncestorMessage(provisional: boolean): string {
   return provisional
     ? translate(
@@ -32,23 +41,6 @@ export function getSkippedAncestorMessage(provisional: boolean): string {
         'auto.components.workspace.cleanup.backgroundRemoval.skippedAncestor',
         'Skipped because a nested workspace could not be removed.'
       )
-}
-
-export function isStrictWorkspaceCleanupDescendant(
-  parent: WorkspaceCleanupCandidate,
-  child: WorkspaceCleanupCandidate
-): boolean {
-  return (
-    getWorkspaceCleanupCandidateHostId(parent) === getWorkspaceCleanupCandidateHostId(child) &&
-    isStrictWorkspaceCleanupDescendantPath(parent.path, child.path)
-  )
-}
-
-function isStrictWorkspaceCleanupDescendantPath(parentPath: string, childPath: string): boolean {
-  return (
-    normalizeRuntimePathForComparison(parentPath) !==
-      normalizeRuntimePathForComparison(childPath) && isPathInsideOrEqual(parentPath, childPath)
-  )
 }
 
 export function getWorkspaceCleanupCandidatePathKey(candidate: WorkspaceCleanupCandidate): string {

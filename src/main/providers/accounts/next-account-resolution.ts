@@ -158,7 +158,8 @@ export async function resolveNextHostAccount(input: {
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
   const names = settings.managedAccountDisplayNames
-  const flags = {
+  const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
+    Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,
     notSignedIn: false,
@@ -226,7 +227,7 @@ export async function resolveNextHostAccount(input: {
       'managedHomePath' in account
         ? {
             home: account.managedHomePath,
-            checkLogin: () => hasCodexSubscription(account),
+            checkLogin: () => hasCodexSubscription(account, now),
             covered: false
           }
         : await readClaudeLogin?.(account)

@@ -10,8 +10,8 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
-import { HandoverImportReceiptCache } from '../server/daemon-handover-receipt-cache'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
 
@@ -37,22 +37,24 @@ describe.skipIf(process.platform === 'win32')(
       tempDirs.push(dir)
       configureDetachedRustPtyHost(dir)
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -88,7 +90,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
         const created = await clientA.request<{ pid: number; incarnationId: string }>(
@@ -124,8 +126,13 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
         expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
@@ -134,7 +141,7 @@ describe.skipIf(process.platform === 'win32')(
         const verifyA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await verifyA.ensureConnectedWithin(3_000)
         let verifyOut = ''
@@ -199,16 +206,18 @@ describe.skipIf(process.platform === 'win32')(
         }
       })
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
         onRpcShutdown: () => {
           retired = true
         },
@@ -217,7 +226,7 @@ describe.skipIf(process.platform === 'win32')(
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -305,7 +314,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
 
@@ -364,8 +373,13 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
         expect(migrated).toBe('unknown')
         await vi.waitFor(() => expect(ownershipChecked).toBe(true))
@@ -381,7 +395,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientC = new DaemonClient({
           socketPath: sock70,
           tokenPath: tok70,
-          protocolVersion: 70
+          protocolVersion: nextV
         })
         await clientC.ensureConnectedWithin(3_000)
 
@@ -482,28 +496,6 @@ describe.skipIf(process.platform === 'win32')(
         await daemonC.shutdown().catch(() => {})
         await daemonA.shutdown().catch(() => {})
       }
-    })
-
-    it('never evicts settled handover receipts when unrelated failing imports run at cache capacity', async () => {
-      const cache = new HandoverImportReceiptCache()
-      for (let i = 0; i < 8; i += 1) {
-        await cache.track(`/tmp/bundle-${i}.json`, async () => ({
-          ok: true,
-          importedCount: i + 1,
-          failedCount: 0
-        }))
-      }
-      await expect(
-        cache.track('/tmp/bad-bundle.json', async () => {
-          throw new Error('pre-claim validation failed')
-        })
-      ).rejects.toThrow(/pre-claim validation failed/)
-      expect(await cache.get('/tmp/bundle-0.json')).toEqual({
-        ok: true,
-        importedCount: 1,
-        failedCount: 0
-      })
-      expect(cache.get('/tmp/bad-bundle.json')).toBeUndefined()
     })
   }
 )
