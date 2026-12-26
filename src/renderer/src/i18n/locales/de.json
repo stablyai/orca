@@ -9300,10 +9300,7 @@
           "0e0e6764af": "Enthaltene Projekte",
           "55f75628c0": "Projektordner auf dem Datenträger werden nicht gelöscht.",
           "removeContainedProjects_one": "{{count}} enthaltenes Projekt entfernen",
-          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen",
-          "deleteGroupDescription": "<name>{{name}}</name> löschen.",
-          "moreProjects_one": "+{{count}} weiteres",
-          "moreProjects_other": "+{{count}} weitere"
+          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Abbrechen",
@@ -15992,6 +15989,7 @@
           "linkedProjectsNoAutomations": "Auf dem Orca-Server dieses Hosts gab es {{paths}} bereits. Daher verwendet diese Desktop-App jetzt die Kopie des Servers. Die dortigen Tabs dieser Desktop-App wurden nicht verschoben, und dort von ihr erstellte Worktrees werden als externe Worktrees angezeigt.",
           "automationsLeftDisabled_one": "Der Orca-Server dieses Hosts hat {{count}} Automatisierung übernommen, konnte sie aber nicht wieder aktivieren. Unter „Automatisierungen“ aktivieren.",
           "automationsLeftDisabled_other": "Der Orca-Server dieses Hosts hat {{count}} Automatisierungen übernommen, konnte sie aber nicht wieder aktivieren. Unter „Automatisierungen“ aktivieren.",
+          "unsavedEditsAfterRestart": "Ihre nicht gespeicherten Änderungen in den verschobenen Projekten erscheinen nach einem Neustart von Orca.",
           "launchSessionEnded": "Terminals auf diesem Mac haben möglicherweise den Zugriff auf das lokale Netzwerk verloren, weil die SSH-Sitzung beendet wurde, die den Orca-Server dieses Hosts gestartet hat. Den Orca-Server neu starten, um den Zugriff wiederherzustellen.",
           "behindRolledBack": "Führt eine ältere Version des Orca-Servers als diese App aus; das letzte Update wurde zurückgesetzt. Über „Server aktualisieren“ erneut versuchen.",
           "behindNoTemplate": "Führt eine Version des Orca-Servers aus, die diese App nicht aktualisieren kann; dieser Build enthält keinen Server für diesen Host.",
@@ -18158,9 +18156,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} Zeilen hinzugefügt, {{value1}} Zeilen gelöscht",
                       "8a9b97b666": "{{value0}} Zeilen hinzugefügt",
                       "52c366d88d": "{{value0}} Zeilen gelöscht",
+                      "additions_one": "{{count}} Hinzufügung",
+                      "additions_other": "{{count}} Hinzufügungen",
+                      "deletions_one": "{{count}} Löschung",
+                      "deletions_other": "{{count}} Löschungen",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — Testcode: {{value1}} Zeilen hinzugefügt, {{value2}} Zeilen gelöscht",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Nicht-Testcode",
@@ -29701,6 +29703,13 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Es wurde nichts verschoben. Prüfe in jedem Fenster die nicht gespeicherten Änderungen und bewahre eine Kopie jeder Version auf, bevor du erneut „Auf Host verschieben“ wählst.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt ({{names}}) blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte ({{names}}) blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_one": "Auch {{count}} weiteres Projekt blieb auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_other": "Auch {{count}} weitere Projekte blieben auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
       "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
       "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
@@ -33849,6 +33858,7 @@
       "deliveryUnconfirmed": "Zustellung unbestätigt",
       "starting": "Wird gestartet…",
       "notStarted": "Nicht gestartet",
+      "noBotAsked": "Es wurde kein Bot gefragt. Erwähne einen mit @Name oder ändere die Einstellung „Antworten“.",
       "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
