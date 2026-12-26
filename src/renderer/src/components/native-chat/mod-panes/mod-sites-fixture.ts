@@ -1,4 +1,4 @@
-import type { AgentSessionModPaneResult } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPaneResult } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { ModSiteStore } from './mod-site-store'
 
 export const press = (handle: number) => ({ plugin: 'sample-mod', handle })

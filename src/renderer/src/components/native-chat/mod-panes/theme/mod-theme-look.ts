@@ -1,14 +1,6 @@
 import type { CSSProperties } from 'react'
-import {
-  contrastRatio,
-  over,
-  rgbaToHex,
-  type Rgba
-} from '../../../../../../shared/color/rgba-contrast'
-import {
-  finite,
-  isRecord
-} from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { contrastRatio, over, rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
+import { finite, isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import type { NativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { chatSchemeMixes, chatSurfaceColors } from '../../appearance/native-chat-surface-colors'
 import { leastContrast, modThemeCss, readModThemeColor } from './mod-theme-color'

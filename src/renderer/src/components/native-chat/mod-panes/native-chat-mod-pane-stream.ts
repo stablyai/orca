@@ -1,5 +1,5 @@
-import type { AgentSessionModPaneEvent } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionModPaneEvent } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 
 const RECONNECT_BASE_MS = 250

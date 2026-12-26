@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { ModSiteStore } from './mod-site-store'
 
 function harness() {

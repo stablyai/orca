@@ -9,7 +9,7 @@ import type {
   ModPaneSpace,
   ModPaneTextStyle,
   ModPaneTone
-} from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+} from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 
 // A desktop surface's cell, which mods size their rows and pictures by.
 export const MOD_CELL_WIDTH = 8

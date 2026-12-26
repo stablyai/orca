@@ -3,7 +3,7 @@ import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult,
   AgentSessionModSiteComponent
-} from '../../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 
 /** Where a drawing's mini-apps belong, and the code each plugin's run. */
 export type ModClientHost = {

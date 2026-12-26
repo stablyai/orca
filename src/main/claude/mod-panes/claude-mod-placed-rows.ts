@@ -1,4 +1,4 @@
-import type { AgentSessionModPlacedRow } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPlacedRow } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { readClaudeModPlacedRows } from './claude-mod-pane-frames'
 
 const MAX_SEEN_MESSAGES = 2_000

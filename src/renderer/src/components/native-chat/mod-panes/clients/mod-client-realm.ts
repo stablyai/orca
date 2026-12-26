@@ -1,4 +1,4 @@
-import { isRecord } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import { MOD_CLIENT_FRAME } from './mod-client-frame'
 import type { ModClientHost } from './mod-client-host-context'
 import type { ModClientModule } from './mod-client-modules'

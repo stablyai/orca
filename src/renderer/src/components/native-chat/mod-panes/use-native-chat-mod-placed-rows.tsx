@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import type { AgentSessionModPlacedRow } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPlacedRow } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   modPlacedRowTime,
   modRowsStartLoaded
-} from '../../../../../shared/agent-session/mod-panes/mod-placed-row-time'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/mod-panes/mod-placed-row-time'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import { NativeChatModSite } from './NativeChatModSite'
 

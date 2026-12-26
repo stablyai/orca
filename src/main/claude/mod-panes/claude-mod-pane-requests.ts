@@ -3,8 +3,8 @@ import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult,
   AgentSessionModSurface
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { ClaudeRawControlRequest } from '../sdk-transport/claude-ui-control-request'
 import { CLAUDE_MOD_ASKS } from './claude-mod-asks'
 

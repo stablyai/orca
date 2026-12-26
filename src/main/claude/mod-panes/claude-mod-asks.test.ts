@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { AgentSessionModAsk } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { openModAsks } from '../../../shared/agent-session/mod-panes/answer-mod-ask'
+import type { AgentSessionModAsk } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { openModAsks } from '#shared/agent-session/mod-panes/answer-mod-ask'
 import { ClaudeModAsks } from './claude-mod-asks'
 
 it('lets a mod write the clipboard only as the result of a press, in the window that pressed', async () => {

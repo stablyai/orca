@@ -9,8 +9,8 @@ import { NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { MOD_CELL_HEIGHT, MOD_CELL_WIDTH, modCellStyle } from './mod-pane-tree-style'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { ModClientHostContext } from './clients/mod-client-host-context'
-import { readModPaneTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
-import type { ModPaneNode } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import { readModPaneTree } from '#shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
 import {
   NativeChatModPanesContext,

@@ -1,7 +1,7 @@
 import type {
   AgentSessionModAsk,
   AgentSessionModAskAnswer
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 const UNDONE: AgentSessionModAskAnswer = { done: false }

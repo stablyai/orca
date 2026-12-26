@@ -1,8 +1,5 @@
-import type { Rgba } from '../../../../../../shared/color/rgba-contrast'
-import {
-  finite,
-  isRecord
-} from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import type { Rgba } from '#shared/color/rgba-contrast'
+import { finite, isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import { modThemeCss, readModThemeColor } from './mod-theme-color'
 import type { ModThemePalette } from './mod-theme-palette'
 

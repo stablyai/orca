@@ -1,8 +1,5 @@
 import { useContext, useEffect, useRef, type RefObject } from 'react'
-import {
-  isToolCallBlock,
-  type NativeChatMessage
-} from '../../../../../../../shared/native-chat/native-chat-types'
+import { isToolCallBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { NativeChatModSitesContext } from '../../native-chat-mod-panes-context'
 import { ModSoundPlayer } from './mod-sound-player'
 import { useModSoundMode } from './mod-sound-preference'

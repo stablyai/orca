@@ -3,13 +3,13 @@ import {
   modRewrittenCall,
   modRewrittenResult,
   modToolOutput
-} from '../../../../../shared/agent-session/mod-panes/mod-rewritten-props'
-import { agentJournalToolCallLifecycle } from '../../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+} from '#shared/agent-session/mod-panes/mod-rewritten-props'
+import { agentJournalToolCallLifecycle } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   isToolCallBlock,
   type NativeChatBlock,
   type NativeChatToolResultBlock
-} from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatModSite } from './NativeChatModSite'
 

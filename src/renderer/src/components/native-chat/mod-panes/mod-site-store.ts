@@ -3,8 +3,8 @@ import type {
   AgentSessionModPaneResult,
   AgentSessionModSite,
   AgentSessionModSiteComponent
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { modRewrittenProps } from '../../../../../shared/agent-session/mod-panes/mod-rewritten-props'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { modRewrittenProps } from '#shared/agent-session/mod-panes/mod-rewritten-props'
 
 type SiteProps = Record<string, unknown>
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import {

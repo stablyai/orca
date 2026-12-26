@@ -7,15 +7,12 @@ import {
   useState,
   type RefObject
 } from 'react'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import {
-  openModAsks,
-  type ModAsks
-} from '../../../../../shared/agent-session/mod-panes/answer-mod-ask'
+import { openModAsks, type ModAsks } from '#shared/agent-session/mod-panes/answer-mod-ask'
 import { answerNativeChatModAsk } from './native-chat-mod-ask'
-import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
   type AgentSessionModPaneEvent,
@@ -24,8 +21,8 @@ import {
   type AgentSessionModPaneRoster,
   type AgentSessionModPlacedRow,
   type AgentSessionModStatusLine
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openNativeChatModPaneStream } from './native-chat-mod-pane-stream'

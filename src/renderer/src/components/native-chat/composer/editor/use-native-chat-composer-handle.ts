@@ -8,7 +8,7 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
-import { stripHiddenPromptCharactersAt } from '../../../../../../shared/text/prompt-hidden-characters'
+import { stripHiddenPromptCharactersAt } from '#shared/text/prompt-hidden-characters'
 import {
   reportNativeChatHiddenCharacters,
   stripNativeChatAddedText

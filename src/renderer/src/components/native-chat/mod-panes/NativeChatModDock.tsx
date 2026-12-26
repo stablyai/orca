@@ -1,5 +1,5 @@
-import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatSurfaceState } from '../use-native-chat-surface'
 import { NativeChatModBand } from './NativeChatModBand'
 import { NativeChatModSound } from './theme/sound/NativeChatModSound'

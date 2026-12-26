@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentSessionModAsk,
   AgentSessionModAskAnswer
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { MOD_ASK_CLAIM_MS } from '../../../shared/agent-session/mod-panes/answer-mod-ask'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { MOD_ASK_CLAIM_MS } from '#shared/agent-session/mod-panes/answer-mod-ask'
 
 // Past MOD_ASK_CLAIM_MS and the claim's own time. Claude Code gives an app 5 s; answering first keeps a late window from acting after the mod moved on.
 const ASK_TIMEOUT_MS = 4_500

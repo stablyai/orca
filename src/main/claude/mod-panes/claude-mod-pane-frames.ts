@@ -6,8 +6,8 @@ import {
   type AgentSessionModPlacedRow,
   type AgentSessionModSite,
   type AgentSessionModStatusLine
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The CLI draws mod panes for a surface that attaches; it lists this in `initialize`. */
 export const CLAUDE_UI_SURFACE_CAPABILITY = 'ui_surface_v1'

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ModPaneNode } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
-import { readModClientTree } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import { readModClientTree } from '#shared/agent-session/mod-panes/tree/mod-pane-tree'
 import type { ModClientHost } from './mod-client-host-context'
 import type { ModClientModule } from './mod-client-modules'
 import { openModClient, type ModClient } from './mod-client-realm'

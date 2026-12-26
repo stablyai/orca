@@ -1,8 +1,8 @@
-import type { AgentSessionModPaneResult } from '../../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPaneResult } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   AgentSessionModPaneParams,
   AgentSessionModPanesSubscribeParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mod-pane-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-mod-pane-params'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { bindStructuredAgentSessionStream } from '../subscriptions/structured-agent-session-status-stream'

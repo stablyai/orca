@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AgentSessionModPaneResult } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPaneResult } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { NativeChatModPaneLayout } from './NativeChatModPanePanel'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
 import { press, sampleModSites, sampleModStatus } from './mod-sites-fixture'

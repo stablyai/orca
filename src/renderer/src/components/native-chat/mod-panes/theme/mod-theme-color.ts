@@ -1,5 +1,5 @@
-import { browserColorProbe } from '../../../../../../shared/color/browser-color-probe'
-import { contrastRatio, over, type Rgba } from '../../../../../../shared/color/rgba-contrast'
+import { browserColorProbe } from '#shared/color/browser-color-probe'
+import { contrastRatio, over, type Rgba } from '#shared/color/rgba-contrast'
 import type { ModThemePalette } from './mod-theme-palette'
 
 const RAW = /^(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\([\d\s.,%/+-]{1,64}\))$/i

@@ -1,8 +1,4 @@
-import {
-  finite,
-  isRecord,
-  oneOf
-} from '../../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { finite, isRecord, oneOf } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 const TONES = ['sine', 'triangle', 'square', 'saw', 'bell'] as const
 const NOISES = ['white', 'pink', 'brown', 'crackle'] as const

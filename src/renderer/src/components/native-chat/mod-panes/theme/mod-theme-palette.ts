@@ -1,5 +1,5 @@
-import { contrastRatio, hexToRgb, type Rgba } from '../../../../../../shared/color/rgba-contrast'
-import { isRecord } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { contrastRatio, hexToRgb, type Rgba } from '#shared/color/rgba-contrast'
+import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 export type ModThemeMode = 'light' | 'dark'
 

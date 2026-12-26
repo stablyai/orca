@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AgentSessionModPaneEvent } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPaneEvent } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { CLAUDE_UI_SURFACE_CAPABILITY } from './claude-mod-pane-frames'
 import { ClaudeModPaneHub } from './claude-mod-pane-hub'
 import type { ClaudeModPaneConnection } from './claude-mod-pane-surface'

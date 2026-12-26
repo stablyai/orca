@@ -4,14 +4,14 @@ import {
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { agentSessionMcpFailureMessage } from '../../../shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { agentSessionMcpFailureMessage } from '#shared/agent-session/options/protocol/agent-session-mcp'
 import {
   isClaudeQueryClosed,
   type ClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeUiRequest } from '../sdk-transport/claude-ui-control-request'
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { ClaudeModAsks } from './claude-mod-asks'
 import {
   CLAUDE_UI_SURFACE_CAPABILITY,

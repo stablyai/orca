@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { AgentSessionModStatusLine } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModStatusLine } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { ModSiteStore } from './mod-site-store'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
 

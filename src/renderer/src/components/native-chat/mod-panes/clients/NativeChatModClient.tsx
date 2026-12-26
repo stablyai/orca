@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionModClientEvent } from '../../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { ModPaneNode } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import type { AgentSessionModClientEvent } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { length } from '../mod-pane-tree-style'
 import type { ModPaneAct } from '../NativeChatModPaneFields'
 import {

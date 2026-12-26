@@ -9,10 +9,10 @@ import {
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModSite
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { cn } from '@/lib/class-names'
 import { ModSiteEngineContext, NativeChatModPaneTree } from './NativeChatModPaneTree'
-import { readModSiteTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
+import { readModSiteTree } from '#shared/agent-session/mod-panes/tree/mod-pane-tree'
 import { modCellStyle } from './mod-pane-tree-style'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'

@@ -6,7 +6,7 @@ import {
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster,
   type AgentSessionModStatusLine
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   ClaudeModPaneSurface,
   type ClaudeModPaneConnection,

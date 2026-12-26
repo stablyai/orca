@@ -1,8 +1,8 @@
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
-} from '../../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isRecord } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 export type ModClientModule = {
   files: { key: string; source: string }[]
