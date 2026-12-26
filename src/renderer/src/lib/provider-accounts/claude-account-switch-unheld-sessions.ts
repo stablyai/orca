@@ -9,7 +9,7 @@ export function moveUnheldClaudeSessions(
   change: ClaudeHostSelectionChange
 ): Promise<ClaudeHostRunningSessionsMove | undefined> {
   const move = window.api.claudeAccounts?.moveUnheldRunningSessions
-  if (!move) {
+  if (!move || change.target.runtime === 'wsl') {
     return Promise.resolve(undefined)
   }
   return move({
