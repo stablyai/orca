@@ -42,6 +42,23 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'if a; then echo \\; do; echo \\( {; echo \\; else; echo \\\\; { ls; }; fi'
   ],
   ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
+  [
+    'trailing comments',
+    'darwin',
+    ["cd app # don't skip", "# it's next", 'npm i;# deps \\', 'npm run dev'],
+    'cd app; npm i; npm run dev'
+  ],
+  [
+    'hashes that are not trailing comments',
+    'linux',
+    [
+      'echo $# ${#x} $((16#ff)) a#b \\ #c',
+      "echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'",
+      'x=`date # now`',
+      'ls # list'
+    ],
+    "echo $# ${#x} $((16#ff)) a#b \\ #c; echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'; x=`date # now`; ls"
+  ],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
     'heading inside quotes',
@@ -152,4 +169,14 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     hostPlatform
   )
   expect(command).toBe(expected)
+})
+
+it('strips a trailing `#` comment only for a POSIX host, since cmd has none', () => {
+  const run = (hostPlatform: NodeJS.Platform) =>
+    flattenTerminalQuickCommand(
+      { id: 'id', label: 'Label', command: 'echo a # b\ndir', appendEnter: true },
+      hostPlatform
+    ).command
+  expect(run('win32')).toBe('echo a # b; dir')
+  expect(run('linux')).toBe('echo a; dir')
 })
