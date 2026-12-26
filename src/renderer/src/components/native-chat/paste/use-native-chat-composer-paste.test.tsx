@@ -10,9 +10,9 @@ import {
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
-import { moveNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-move'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { clearNativeChatComposerDraftsForTests } from '../drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
 
 vi.mock('@/store', async () => {
