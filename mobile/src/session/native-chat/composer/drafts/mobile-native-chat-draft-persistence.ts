@@ -13,6 +13,7 @@ import {
   structuredAgentSessionHostTabId
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   fitSavedDrafts,
   parseSavedDrafts,
@@ -231,6 +232,7 @@ function restore(workspace: Workspace, value: unknown): void {
   }
   workspace.retainedTabs = null
   workspace.closedTabs.clear()
+  moveReopened(workspace)
 }
 
 function snapshot(workspace: Workspace): unknown {
@@ -281,6 +283,20 @@ export async function flushMobileNativeChatDraftSave(scope: string): Promise<voi
   await tab.workspace.row.load()
 }
 
+/** Remembers each shown chat's session, so its unsent text is found once the chat returns under another tab id. */
+export function recordMobileNativeChatTabSessions(
+  hostId: string,
+  worktreeId: string,
+  tabs: readonly MobileSessionTab[]
+): void {
+  const { sessions } = workspaceFor(hostId, worktreeId)
+  for (const tab of tabs) {
+    if (tab.type === 'agent-session') {
+      sessions.set(tab.id, tab.sessionId)
+    }
+  }
+}
+
 /** Gives reopened chats what was unsent under their old tab ids; returns those still waiting for their saved drafts. */
 export function moveReopenedMobileNativeChatDrafts(
   hostId: string,
@@ -289,10 +305,8 @@ export function moveReopenedMobileNativeChatDrafts(
 ): string[] {
   const workspace = workspaceFor(hostId, worktreeId)
   workspace.listedChats = chats
-  for (const { id, sessionId } of chats) {
-    workspace.sessions.set(id, sessionId)
-  }
   if (workspace.row.state() === 'pending') {
+    // A row that was empty restores nothing, so its load moves what was typed meanwhile.
     void workspace.row.load().then(() => moveReopened(workspace))
     return [...reopenedTabs(workspace).keys()]
   }

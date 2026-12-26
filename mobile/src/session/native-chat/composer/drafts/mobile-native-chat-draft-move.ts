@@ -1,7 +1,10 @@
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { moveMobileNativeChatInFlightSends } from '../delivery/mobile-native-chat-in-flight-sends'
-import { moveMobileNativeChatOfflineSends } from '../delivery/mobile-native-chat-offline-sends'
+import {
+  moveMobileNativeChatOfflineSends,
+  readMobileNativeChatOfflineSends
+} from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeMobileNativeChatEditInputs,
   hasMobileNativeChatDraftDestination,
@@ -20,7 +23,10 @@ import {
 
 /** Everything unsent in one tab goes to another, after what that one holds. */
 export function moveMobileNativeChatTabDraft(from: string, to: string): void {
-  if (!hasMobileNativeChatDraftDestination(from)) {
+  if (
+    !hasMobileNativeChatDraftDestination(from) &&
+    readMobileNativeChatOfflineSends(from).length === 0
+  ) {
     return
   }
   const imageIds = (scope: string) =>
