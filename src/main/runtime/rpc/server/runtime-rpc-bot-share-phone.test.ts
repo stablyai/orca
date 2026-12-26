@@ -82,7 +82,7 @@ beforeEach(async () => {
   cloudCalls = []
   cloudAnswers = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential calls use only call.
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue({
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue({
     call: fakeCloudCall
   } as unknown as ConnectorCloud)
   server = new PhoneShareServer({ runtime, userDataPath, enableWebSocket: true, wsPort: 0 })

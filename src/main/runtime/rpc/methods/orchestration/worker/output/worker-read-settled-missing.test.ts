@@ -70,7 +70,7 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
 
     f.terminalBack()
-    vi.mocked(f.runtime.getTerminalProcessIncarnation).mockReturnValue(
+    vi.mocked(f.runtime.parts.records.getTerminalProcessIncarnation).mockReturnValue(
       'pty-other:99999999-9999-4999-8999-999999999999'
     )
     await expect(

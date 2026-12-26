@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { AgentPromptActivities } from './agent-prompt-activities'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 
@@ -33,21 +34,13 @@ async function twoWatchedPrompts({
     getForegroundProcess: async () => agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected registration a terminal goes through, plus the activity reader the turn watch polls; no public seam exists.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { foregroundAgent: string | null }>
-    handles: Map<string, unknown>
-    getAgentPromptActivity: () => AgentPromptActivity
-    heldPromptDrafts: { read: () => Promise<string | undefined> }
-  }
-  internals.registerPty('pty-1', 'wt-1')
+  const { records } = runtime.parts
+  runtime.registerPty('pty-1', 'wt-1')
   runtime.onPtyData('pty-1', COMPOSER, 1)
-  const pty = internals.ptysById.get('pty-1')!
+  const pty = records.ptysById.get('pty-1')!
   pty.foregroundAgent = agent
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   let activity: AgentPromptActivity = {
     generation: 0,
     permissionSequence: 0,
@@ -57,8 +50,10 @@ async function twoWatchedPrompts({
     outputSequence: 0,
     status: 'idle'
   }
-  vi.spyOn(internals, 'getAgentPromptActivity').mockImplementation(() => activity)
-  vi.spyOn(internals.heldPromptDrafts, 'read').mockImplementation(async () => readDraft(writes))
+  vi.spyOn(AgentPromptActivities.prototype, 'read').mockImplementation(() => activity)
+  vi.spyOn(runtime.parts.input.heldPromptDrafts, 'read').mockImplementation(async () =>
+    readDraft(writes)
+  )
   const send = (text: string, watchesTurn = true) => {
     const settled: { accepted?: boolean; stages?: string[] } = {}
     void runtime
