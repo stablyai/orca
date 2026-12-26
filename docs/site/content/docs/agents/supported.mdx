@@ -88,9 +88,13 @@ If your sh, dash or ash profile replaces `ENV`, Orca leaves the saved paths expo
 
 A connected WSL relay doesn't mean the launch is registered. If setup reports an existing hook file, complete the manual merge below and relaunch through Orca to enable status and resume.
 
-WSL Polytoken events are live only. Orca doesn't replay them from disk or the relay cache. If the relay restarts, relaunch or resume through Orca to register the pane again. Events missed while disconnected can't be recovered. Disabling hooks stops new approvals but doesn't erase previously recorded status or sessions.
+WSL Polytoken events are live only. Orca doesn't replay them from disk or the relay cache. Closing a pane cancels its launch registration, even if setup is still running. If you reopen the pane or the relay restarts, launch or resume through Orca to register again. Events missed while disconnected can't be recovered. Disabling hooks stops new approvals but doesn't erase previously recorded status or sessions.
 
-Cancelling setup isn't a rollback. A write already sent to the guest can finish, but files alone don't activate hooks. Retry setup before launching, or remove just that profile's Orca entries and their corresponding script in the guest.
+A write already sent to the guest can finish after you disable hooks. Files alone don't activate hooks. If you want to remove those files without racing a pending write:
+
+1. Disable Polytoken hooks, save your work and quit Orca. Let the affected distro stop normally. Don't force it to stop while other work is running.
+2. In PowerShell, run `wsl.exe --list --verbose`. Wait until that distro shows **Stopped**. The previous guest process can no longer publish files.
+3. With Orca still closed, reopen the distro in a standalone terminal. In the affected profile's `hooks.json`, note the script path and remove only the `orca-managed-polytoken-*` entries. Delete the corresponding `~/.orca/agent-hooks/polytoken-<profile-id>-hook.sh` if present. Leave other profiles and third-party hooks intact.
 
 If you already have hooks:
 
