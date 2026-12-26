@@ -1,5 +1,5 @@
 // Pick a bot for a task and, optionally, say what it should do, as the desktop's Send to bot… does.
-import { Fragment, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { botTaskAttachment } from '../../../../src/shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/work/bot-take-over'
@@ -48,6 +48,7 @@ export function SendTaskToBotSheet({
   const [note, setNote] = useState('')
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const onPick = useCallback((key: string) => (setPickedKey(key), setFailure(null)), [])
   const ready = hosts.flatMap((host) =>
     host.online ? host.bots.filter((bot) => !bot.paused).map((bot) => ({ host, bot })) : []
   )
@@ -88,19 +89,15 @@ export function SendTaskToBotSheet({
       />
       <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
         {hosts.map((host, index) => (
-          <Fragment key={host.hostKey}>
-            {hosts.length > 1 ? <SectionHeader title={host.label} first={index === 0} /> : null}
-            <HostBotRows
-              host={host}
-              pairedHostId={pairedHostId}
-              pickedId={picked?.host === host ? picked.bot.id : null}
-              disabled={busy}
-              onPick={(bot) => {
-                setPickedKey(pickKey(host, bot))
-                setFailure(null)
-              }}
-            />
-          </Fragment>
+          <HostSection
+            key={host.hostKey}
+            first={hosts.length > 1 ? index === 0 : null}
+            host={host}
+            pairedHostId={pairedHostId}
+            pickedId={picked?.host === host ? picked.bot.id : null}
+            disabled={busy}
+            onPick={onPick}
+          />
         ))}
       </ScrollView>
       <SectionHeader
@@ -158,51 +155,50 @@ function PickedTask({ target: { task, title } }: { target: SendTaskTarget }) {
   )
 }
 
-function HostBotRows({
-  host,
-  pairedHostId,
-  pickedId,
-  disabled,
-  onPick
-}: {
+const HostSection = memo(function HostSection(props: {
   host: TaskBotHost
+  first: boolean | null
   pairedHostId: string
   pickedId: string | null
   disabled: boolean
-  onPick: (bot: PhoneBot) => void
+  onPick: (key: string) => void
 }) {
   const t = useMobileTranslation()
+  const { host, pairedHostId, pickedId, disabled, onPick } = props
   const purposes = useBotPurposes(host.client, pairedHostId, host.hostId, host.online)
   return (
-    <ListGroup>
-      {sortBotsBySidebarOrder<PhoneBot & { sidebarOrder?: number }>(host.bots).map((bot) => {
-        const off = bot.paused || !host.online
-        return (
-          <ListRow
-            key={bot.id}
-            title={bot.name}
-            subtitle={purposes.get(bot.id)}
-            subtitleLines={1}
-            leading={
-              <MobileBotAvatar avatar={mobileBotAvatarSource(bot, host.hostKey)} size={28} />
-            }
-            value={
-              !off
-                ? undefined
-                : bot.paused
-                  ? t('bots.row.paused', 'Paused')
-                  : t('bots.list.offline', 'Offline')
-            }
-            selected={off ? undefined : bot.id === pickedId}
-            accessibilityRole="radio"
-            disabled={off || disabled}
-            onPress={() => onPick(bot)}
-          />
-        )
-      })}
-    </ListGroup>
+    <>
+      {props.first !== null ? <SectionHeader title={host.label} first={props.first} /> : null}
+      <ListGroup>
+        {sortBotsBySidebarOrder<PhoneBot & { sidebarOrder?: number }>(host.bots).map((bot) => {
+          const off = bot.paused || !host.online
+          return (
+            <ListRow
+              key={bot.id}
+              title={bot.name}
+              subtitle={purposes.get(bot.id)}
+              subtitleLines={1}
+              leading={
+                <MobileBotAvatar avatar={mobileBotAvatarSource(bot, host.hostKey)} size={28} />
+              }
+              value={
+                !off
+                  ? undefined
+                  : bot.paused
+                    ? t('bots.row.paused', 'Paused')
+                    : t('bots.list.offline', 'Offline')
+              }
+              selected={off ? undefined : bot.id === pickedId}
+              accessibilityRole="radio"
+              disabled={off || disabled}
+              onPress={() => onPick(pickKey(host, bot))}
+            />
+          )
+        })}
+      </ListGroup>
+    </>
   )
-}
+})
 
 const stylesSheet = themedStyleSheet((colors) => ({
   bots: { maxHeight: 300 },

@@ -34,7 +34,14 @@ export function useTaskBotHosts(
     const computers = new Map<string, () => void>()
     const ready = new Set<string>()
     let changed = presentHosts
-    const rows = new Map<string, TaskBotHost & { order: number }>()
+    const rows: (TaskBotHost & { order: number })[] = []
+    function position(rank: number, lo = 0, hi = rows.length): number {
+      if (lo === hi || rows[hi - 1].order < rank) {
+        return hi
+      }
+      const mid = (lo + hi) >>> 1
+      return rows[mid].order < rank ? position(rank, mid + 1, hi) : position(rank, lo, mid)
+    }
     const local = { hostId: 'local', label: hostLabel, relay: 'ready' } as const
     for (const { hostId, label, relay } of [local, ...(last.current ?? [])]) {
       const hostKey = hostBotsKey(pairedHostId, hostId)
@@ -42,17 +49,25 @@ export function useTaskBotHosts(
       const rpc = desktop ? client : scopeRpcClientToExecutionHost(client, hostId)
       const online = connected && relay === 'ready'
       const host = { hostId, hostKey, label, online, client: rpc, order: computers.size }
+      let index = host.order
+      let old: TaskBotHost['bots'] = []
       computers.set(hostKey, () => {
         const bots = readListedHostBots(hostKey)
         void (anyBotCanTakeTask([{ online, bots }]) ? ready.add(hostKey) : ready.delete(hostKey))
         if (!presentHosts) {
           return
         }
-        const old = rows.get(hostKey)?.bots ?? []
         const matches = () => bots.every((b, i) => fields.every((k) => b[k] === old[i][k]))
         if (old !== bots && (old.length !== bots.length || !matches())) {
           changed = true
-          void (bots.length ? rows.set(hostKey, { ...host, bots }) : rows.delete(hostKey))
+          index = rows.length === computers.size ? host.order : index
+          index = rows[index]?.order === host.order ? index : position(host.order)
+          if (bots.length && old.length) {
+            rows[index] = { ...host, bots }
+          } else {
+            void (bots.length ? rows.splice(index, 0, { ...host, bots }) : rows.splice(index, 1))
+          }
+          old = bots
         }
       })
       if (online && (desktop ? localBots : servers !== null)) {
@@ -64,16 +79,14 @@ export function useTaskBotHosts(
     let rev = 0
     const update = (key?: string) => {
       void (key ? computers.get(key)?.() : computers.forEach((sync) => sync()))
-      const nextReady = ready.size > 0
-      if (available.current !== nextReady) {
-        available.current = nextReady
-        setOffered(nextReady)
+      if (available.current !== !!ready.size) {
+        available.current = !!ready.size
+        setOffered(available.current)
       }
       if (changed) {
         changed = false
         const next = ++rev
-        const flush = () =>
-          next === rev && setHosts([...rows.values()].sort((a, b) => a.order - b.order))
+        const flush = () => next === rev && setHosts(rows.slice())
         return key ? queueMicrotask(flush) : flush()
       }
     }
@@ -81,5 +94,5 @@ export function useTaskBotHosts(
     const unsubscribe = subscribeHostBots(update)
     return () => void (rev++, unsubscribe())
   }, [active, client, connected, epoch, hostLabel, pairedHostId, localBots, servers, presentHosts])
-  return { hosts, offered: active && !!client && offered }
+  return { hosts, setHosts, offered: active && !!client && offered }
 }
