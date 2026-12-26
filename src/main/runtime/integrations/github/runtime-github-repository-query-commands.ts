@@ -23,7 +23,7 @@ import { getWorkItemDetails } from '../../../github/work-items/work-item-details
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -138,7 +138,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     ownerRepo: { owner: string; repo: string; host?: string },
     number: number,
     type: 'issue' | 'pr',
-    options: { preview?: boolean; speculative?: boolean } = {}
+    options: { preview?: boolean; speculative?: boolean; omitMergeSettings?: boolean } = {}
   ): Promise<Awaited<ReturnType<typeof getWorkItemByOwnerRepo>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemByOwnerRepo(

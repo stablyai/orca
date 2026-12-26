@@ -2,7 +2,8 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveChatBlockers } from '../quiescence/wsl-move-terminal-gate'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 
 /** A deliberate stop; `refusal` is what the user sees once the move is back at zero. */
 export class WslMoveStop extends Error {
