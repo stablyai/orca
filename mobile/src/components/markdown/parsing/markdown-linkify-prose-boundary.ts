@@ -6,11 +6,19 @@ import {
 
 type Linkify = MarkdownIt['linkify']
 
-// Split at prose punctuation before linkify; otherwise non-ASCII suffixes like ）。 remain in URL path.
-export function endLinkifyUrlsAtProsePunctuation(linkify: Linkify): void {
+// A scheme, email, or fuzzy host needs one of these markers. Skip linkify-it's full regex on prose.
+const LINK_MARKER = /[:@]|\/\/|localhost|www\.|\.\S/i
+
+export function configureProseLinkify(linkify: Linkify): void {
+  const pretest = linkify.pretest.bind(linkify)
+  const test = linkify.test.bind(linkify)
   const match = linkify.match.bind(linkify)
   const matchAtStart = linkify.matchAtStart.bind(linkify)
 
+  linkify.pretest = (text) => LINK_MARKER.test(text) && pretest(text)
+  linkify.test = (text) => LINK_MARKER.test(text) && test(text)
+
+  // Split at prose punctuation first so non-ASCII suffixes like ）。 stay outside the URL.
   linkify.match = (text) => {
     const links: NonNullable<ReturnType<Linkify['match']>> = []
     let offset = 0
