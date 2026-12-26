@@ -24949,6 +24949,8 @@
         "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} は無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} は {{host}} で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
