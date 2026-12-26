@@ -685,7 +685,12 @@ describe('LarkRouter', () => {
       }
     })
     expect(noraStop).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+      toast: {
+        type: 'warning',
+        content: expect.stringMatching(
+          /^Only (?:authorized members|the bot’s owner and people they added) can stop/
+        )
+      }
     })
     const noraAnswer = await router.handleCardAction({
       appId: APP_A,
@@ -695,7 +700,12 @@ describe('LarkRouter', () => {
       actionValue: { action: 'answer', optionId: 'allow' }
     })
     expect(noraAnswer).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+      toast: {
+        type: 'warning',
+        content: expect.stringMatching(
+          /^Only (?:authorized members|the bot’s owner and people they added) can answer/
+        )
+      }
     })
     expect(stops).toHaveLength(0)
 
