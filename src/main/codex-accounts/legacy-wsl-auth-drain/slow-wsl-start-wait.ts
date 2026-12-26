@@ -31,7 +31,7 @@ export async function waitForSlowWslStart(args: {
   distro: string
   guestHomeLinuxPath: string
   error: unknown
-}): Promise<{ drainNeeded: boolean; startsAnyway: boolean }> {
+}): Promise<{ drainNeeded: boolean }> {
   const { watch } = args
   const { paneKey, signal } = watch
   if (!(args.error instanceof LegacyWslInspectNotStartedError)) {
@@ -62,15 +62,12 @@ export async function waitForSlowWslStart(args: {
       if (lines.includes(WSL_ANSWERED)) {
         noteWslAnswered(args.distro)
       } else if (signal.aborted || result?.timedOut) {
-        noteKilledWslBoot(args.distro, 'wait')
+        noteKilledWslBoot(args.distro, true)
       }
       signal.throwIfAborted()
       if (result && !result.timedOut && lines.includes(WSL_ANSWERED)) {
         // What the look can't see into counts as a login to move.
-        return {
-          drainNeeded: result.code !== 0 || !lines.includes(NO_SIGN_IN),
-          startsAnyway: args.error.startsAnyway
-        }
+        return { drainNeeded: result.code !== 0 || !lines.includes(NO_SIGN_IN) }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {

@@ -96,8 +96,7 @@ export class LegacyWslAuthDrains {
   ): Promise<void> {
     const { distro } = failed
     const { waitForSlowWslStart } = await import('../../legacy-wsl-auth-drain/slow-wsl-start-wait')
-    const waited = await waitForSlowWslStart(failed)
-    let { drainNeeded } = waited
+    let { drainNeeded } = await waitForSlowWslStart(failed)
     if (!drainNeeded) {
       const [{ runningLegacyWslRuntimeAuthDrain }, { LegacyWslInspectNotStartedError }] =
         await Promise.all([
@@ -120,10 +119,10 @@ export class LegacyWslAuthDrains {
       const homesBefore = homes()
       await this.start(target, {
         throwOnFailure: true,
-        ...(waited.startsAnyway ? {} : { unknownError: failed.error }),
+        unknownError: failed.error,
         codexHome: failed.codexHome
       }).finally(() => failed.watch.signal.throwIfAborted())
-      if (!waited.startsAnyway && !isDeepStrictEqual(homes(), homesBefore)) {
+      if (!isDeepStrictEqual(homes(), homesBefore)) {
         // The login may have been moved past a home that came, or was selected, meanwhile.
         throw new Error(errorMessage(failed.error))
       }

@@ -119,8 +119,10 @@ export class LaunchHomePreparation {
       codexHome: () => wslHomes.getSelectedHomePath(wslTarget),
       paneStartWatch: options?.paneStartWatch
     })
-    // Again: the account can be switched during a slow WSL start.
-    homePath &&= wslHomes.getSelectedHomePath(wslTarget)
+    if (options?.paneStartWatch?.waited) {
+      // The account can be switched during a slow WSL start.
+      homePath &&= wslHomes.getSelectedHomePath(wslTarget)
+    }
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await wslHistory.prepare(wslTarget, homePath)
     // WSL moves aren't counted, but an install with only WSL homes still reports how many.

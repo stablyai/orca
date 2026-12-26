@@ -23,6 +23,7 @@ import { onHostShutdown } from '../../startup/quit/host-shutdown-state'
 
 export type PaneStartWatch = {
   paneKey: string
+  askedAt: number
   /** Aborted, with the error to show, once nobody should get this pane's terminal any more. */
   signal: AbortSignal
   /** The start outwaited a slow WSL itself, or shares the drain of one that did. */
@@ -99,6 +100,7 @@ export function watchPaneStart(
   leaveIfAwaited(pane.tabId)
   const watch: PaneStartWatch = {
     paneKey,
+    askedAt,
     signal: left.signal,
     throwIfEnded: () => {
       // Sharing a drain only is no wait: a caller's tab goes on, as it does with a quick WSL.

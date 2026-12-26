@@ -10,7 +10,7 @@ import {
   inspectPayload,
   LegacyWslAuthInspectUnavailableError,
   LegacyWslInspectNotStartedError,
-  LegacyWslKilledBootError,
+  logDrainFailure,
   parseLegacyRuntimeInspection,
   refuseUnknown
 } from './legacy-wsl-runtime-auth-inspect-outcome'
@@ -35,7 +35,7 @@ import {
   type LegacyWslRuntimeAuthDestinationResult,
   type RunningDrain
 } from './legacy-wsl-auth-drain-outcomes'
-import { noteKilledWslBoot, noteWslAnswered, recentlyKilledWslBoot } from './killed-wsl-boot'
+import { noteKilledWslBoot, noteWslAnswered } from './killed-wsl-boot'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
 import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
 
@@ -94,12 +94,17 @@ export function startLegacyWslRuntimeAuthDrain(
     if (!startOptions.throwOnFailure) {
       return logDrainFailure(inFlight.task)
     }
-    const unknownError = startOptions.unknownError ?? inFlight.unknownError
-    const shared = (): Promise<void> =>
-      inFlight.unknownError && startOptions.codexHome?.() !== inFlight.codexHome
-        ? // Another account's launch checks for itself, as it would without the slow start.
-          startLegacyWslRuntimeAuthDrain(options, startOptions)
-        : refuseUnknown(inFlight.task, { ...startOptions, unknownError })
+    const shared = (): Promise<void> => {
+      // Another account's launch checks for itself, as it would without the slow start; a repeat
+      // takes no ordinary drain's word.
+      const checksItself = inFlight.unknownError
+        ? startOptions.codexHome?.() !== inFlight.codexHome
+        : Boolean(startOptions.unknownError)
+      const { unknownError } = inFlight
+      return checksItself
+        ? startLegacyWslRuntimeAuthDrain(options, startOptions)
+        : refuseUnknown(inFlight.task, options.distro, { ...startOptions, unknownError })
+    }
     return inFlight.task.then(shared, shared)
   }
   const next = drainLegacyWslRuntimeAuth(options).then(
@@ -121,17 +126,17 @@ export function startLegacyWslRuntimeAuthDrain(
     }
   )
   const { unknownError } = startOptions
-  drainQueueByDistro.set(key, {
-    task: next,
-    ...(unknownError ? { unknownError, codexHome: startOptions.codexHome?.() } : {})
-  })
+  const codexHome = unknownError ? startOptions.codexHome?.() : undefined
+  drainQueueByDistro.set(key, { task: next, unknownError, codexHome })
   const clearQueue = (): void => {
     if (drainQueueByDistro.get(key)?.task === next) {
       drainQueueByDistro.delete(key)
     }
   }
   void next.then(clearQueue, clearQueue)
-  return startOptions.throwOnFailure ? refuseUnknown(next, startOptions) : logDrainFailure(next)
+  return startOptions.throwOnFailure
+    ? refuseUnknown(next, options.distro, startOptions)
+    : logDrainFailure(next)
 }
 
 /** The drain now running for a distro, whoever asked for it. */
@@ -139,12 +144,6 @@ export function runningLegacyWslRuntimeAuthDrain(
   distro: string
 ): Promise<LegacyWslAuthDrainStatus> | undefined {
   return drainQueueByDistro.get(distro.trim().toLowerCase())?.task
-}
-
-async function logDrainFailure(task: Promise<unknown>): Promise<void> {
-  await task.catch((error) => {
-    console.warn('[codex-wsl-auth-drain] Failed to drain legacy runtime auth:', error)
-  })
 }
 
 export async function drainLegacyWslRuntimeAuth(
@@ -160,6 +159,9 @@ export async function drainLegacyWslRuntimeAuth(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
+  if (!inspection.timedOut && !inspectNeverStarted(inspection)) {
+    noteWslAnswered(options.distro)
+  }
   const note = (outcome: LegacyWslAuthDrainOutcome) =>
     noteLegacyWslAuthDrainOutcome(distroKey, outcome)
   if (inspection.code === MARKER_PRESENT_EXIT) {
@@ -179,21 +181,14 @@ export async function drainLegacyWslRuntimeAuth(
     return 'pending'
   }
   if (inspectNeverStarted(inspection)) {
-    const message = describeDrainStepFailure('inspect', inspection, true)
-    const killedBy = recentlyKilledWslBoot(options.distro)
-    if (killedBy === 'wait') {
-      // Without that wait the boot would still run, and this inspect would have timed out.
-      throw new LegacyWslInspectNotStartedError(message)
-    }
-    throw killedBy
-      ? new LegacyWslKilledBootError(message)
-      : new LegacyWslAuthInspectUnavailableError(message)
+    throw new LegacyWslAuthInspectUnavailableError(
+      describeDrainStepFailure('inspect', inspection, true)
+    )
   }
   if (inspection.timedOut && !inspection.stdout.includes(INSPECT_STARTED_MARKER)) {
-    noteKilledWslBoot(options.distro, 'inspect')
+    noteKilledWslBoot(options.distro, false)
     throw new LegacyWslInspectNotStartedError(describeDrainStepFailure('inspect', inspection))
   }
-  noteWslAnswered(options.distro)
   assertSuccessfulDrainStep('inspect', inspection)
   void dropLegacyWslAuthProof(options.distro, 'left')
 

@@ -37,7 +37,7 @@ vi.mock('../../host/full-window-broadcast-port', async (original) => ({
 
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
 const { watchPaneStart } = await import('./pane-start-watch')
-const { recentlyKilledWslBoot } = await import('./killed-wsl-boot')
+const { wslBootKilledForLaunch } = await import('./killed-wsl-boot')
 const { LegacyWslInspectNotStartedError } =
   await import('./legacy-wsl-runtime-auth-inspect-outcome')
 const { fenceExitClosedPane } =
@@ -89,17 +89,18 @@ const login = (id: string) =>
   Buffer.from(createCodexAuthJson(`${id}@synthetic.test`, id, id)).toString('base64')
 const oldLogin = `ORCA_DRAIN_INSPECT_STARTED\n${login('old')}\nmissing\n`
 const timedOut = { code: null, timedOut: true }
+const loginLeft = 'ORCA_WSL_ANSWERED\nORCA_LEGACY_SIGN_IN_LEFT\n'
 
 /** Codex launches in panes of one distro whose first wsl.exe times out; `repeat` answers after that. */
 const slowLaunches = async (
   repeat: ReturnType<typeof wsl>[],
   getSettings = () => createSettings(),
-  first: Awaited<ReturnType<typeof wsl>>[] = [timedOut]
+  first: (Awaited<ReturnType<typeof wsl>> | Promise<string>)[] = [timedOut, loginLeft]
 ) => {
   setupRuntimeHomeTest()
   installFakeAppEnvironment({ getPath: () => testState.userDataDir })
   const scripts: string[] = []
-  const answers = [...first, 'ORCA_WSL_ANSWERED\nORCA_LEGACY_SIGN_IN_LEFT\n', ...repeat]
+  const answers = [...first, ...repeat]
   wsl = async ({ script }) => {
     scripts.push(script!)
     return answers[scripts.length - 1] ?? ''
@@ -112,12 +113,12 @@ const slowLaunches = async (
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only getSettings here.
   const service = new CodexRuntimeHomeService({ getSettings } as never)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  const launch = (key = paneKey) => {
+  const launch = (key = paneKey, askedAt = 0) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
     const paneStartWatch = watchPaneStart({} as never, {
       paneKey: key,
       worktreeId: 'repo::/work/app',
-      askedAt: 0
+      askedAt
     })!
     const outcome = runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
       service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
@@ -223,28 +224,53 @@ it('refuses Codex when an account came while the login was matched to another ho
   endLaunches()
 })
 
-const killed: ['inspect' | 'wait', string][] = [
-  // On main such a launch goes on without a check.
-  ['inspect', 'starts'],
-  // On main nothing would have killed the boot, and the inspect would have timed out.
-  ['wait', 'inspect failed']
+const killed: [string, boolean, number, string, 'start' | undefined][] = [
+  ['a wait, which main never does', true, Number.MAX_SAFE_INTEGER, 'inspect failed', 'start'],
+  ["this launch's own earlier step", false, 0, 'inspect failed', 'start'],
+  ["another launch's inspect, as on main", false, Number.MAX_SAFE_INTEGER, 'starts', undefined]
 ]
 it.each(killed)(
-  'waits when wsl.exe fails because the %s killed the WSL boot',
-  async (by, expected) => {
+  'when wsl.exe fails because the WSL boot was killed by %s',
+  async (_by, byWait, askedAt, expected, waited) => {
     const { launch } = await slowLaunches(
       [Promise.resolve(oldLogin), Promise.resolve(timedOut)],
       undefined,
-      [{ code: 0xffffffff, timedOut: false }]
+      [{ code: 0xffffffff, timedOut: false }, loginLeft]
     )
     const { noteKilledWslBoot } = await import('./killed-wsl-boot')
-    noteKilledWslBoot('d', by)
-    const { outcome, paneStartWatch } = launch()
+    noteKilledWslBoot('d', byWait)
+    const { outcome, paneStartWatch } = launch(paneKey, askedAt)
     expect(await outcome).toContain(expected)
-    expect(paneStartWatch.waited).toBe('start')
+    expect(paneStartWatch.waited).toBe(waited)
     endLaunches()
   }
 )
+
+it("does not take an ordinary drain's word for a login it can't settle", async () => {
+  const look = Promise.withResolvers<string>()
+  const read = Promise.withResolvers<string>()
+  const getSettings = vi.fn(() => createSettings())
+  const { launch, scripts } = await slowLaunches(
+    [Promise.resolve(oldLogin), read.promise, Promise.resolve(oldLogin), Promise.resolve(timedOut)],
+    getSettings,
+    [timedOut, look.promise]
+  )
+  const waiting = launch()
+  await vi.waitFor(() => expect(scripts).toHaveLength(2))
+  const ordinary = launch('tab:22222222-2222-4222-8222-222222222222')
+  await vi.waitFor(() => expect(scripts).toHaveLength(4))
+  getSettings.mockClear()
+  look.resolve(loginLeft)
+  // The repeat reads the accounts just before it meets the ordinary drain.
+  await vi.waitFor(() => expect(getSettings).toHaveBeenCalled())
+  await vi.dynamicImportSettled()
+  read.resolve(`present:${Buffer.from('{"tokens":').toString('base64')}\n`)
+
+  expect(await ordinary.outcome).toContain('starts')
+  expect(await waiting.outcome).toContain('inspect failed (timeout)')
+  expect(scripts).toHaveLength(6)
+  endLaunches()
+})
 
 it('refuses a start asked for before the workspace slept, not one asked for after', async () => {
   const worktreeId = 'repo::/work/just-slept'
@@ -286,5 +312,5 @@ it.each(ends)('ends wsl.exe and refuses the start when %s', async (when, end, re
   end(worktreeId)
   await expect(waiting).rejects.toThrow(reason)
   expect(ended).toBe(true)
-  expect(recentlyKilledWslBoot('d')).toBe('wait')
+  expect(wslBootKilledForLaunch('d')).toBe(true)
 })

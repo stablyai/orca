@@ -4,6 +4,7 @@
  */
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
+import { wslBootKilledForLaunch } from './killed-wsl-boot'
 import { INSPECT_STARTED_MARKER } from './legacy-wsl-runtime-auth-drain-scripts'
 import type {
   LegacyWslAuthDrainStartOptions,
@@ -32,23 +33,13 @@ export function inspectNeverStarted(result: DrainStepResult): boolean {
  */
 export class LegacyWslAuthInspectUnavailableError extends Error {}
 
-/** The same, right after an inspect that timed out: that killed wsl.exe while the distro booted. */
-export class LegacyWslKilledBootError extends LegacyWslAuthInspectUnavailableError {}
-
 /** WSL did not get as far as the inspect's first statement within its limit. */
-export class LegacyWslInspectNotStartedError extends Error {
-  /** `startsAnyway`: without a wait this launch would have gone on, so an `unknown` never stops it. */
-  constructor(
-    message: string,
-    readonly startsAnyway = false
-  ) {
-    super(message)
-  }
-}
+export class LegacyWslInspectNotStartedError extends Error {}
 
 /** With `unknownError`, a drain that can't rule out an older login refuses; else it is only logged. */
 export function refuseUnknown(
   task: Promise<LegacyWslAuthDrainStatus>,
+  distro: string,
   { unknownError, paneStartWatch }: LegacyWslAuthDrainStartOptions
 ): Promise<void> {
   const refuse = (): never => {
@@ -69,12 +60,18 @@ export function refuseUnknown(
       if (!unavailable) {
         throw error
       }
-      if (error instanceof LegacyWslKilledBootError && paneStartWatch?.signal.aborted === false) {
-        throw new LegacyWslInspectNotStartedError(error.message, true)
+      if (wslBootKilledForLaunch(distro, paneStartWatch?.askedAt)) {
+        throw new LegacyWslInspectNotStartedError(errorMessage(error))
       }
       console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
     }
   )
+}
+
+export async function logDrainFailure(task: Promise<unknown>): Promise<void> {
+  await task.catch((error) => {
+    console.warn('[codex-wsl-auth-drain] Failed to drain legacy runtime auth:', error)
+  })
 }
 
 /** Inspect's payload after its marker line, or null when the marker does not open it. */

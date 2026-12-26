@@ -1,15 +1,14 @@
 // wsl.exe killed while its distro boots makes every call fail at once for 14+ s.
 const FAILS_FOR_MS = 20_000
 const MAX_DISTROS = 128
-/** `inspect`: the drain's 5 s limit killed it. `wait`: a wait for a slow start ended. */
-type KilledBy = 'inspect' | 'wait'
-const killedByDistro = new Map<string, { by: KilledBy; at: number }>()
+const killedByDistro = new Map<string, { byWait: boolean; at: number }>()
 
 const keyOf = (distro: string): string => distro.trim().toLowerCase()
 
-export function noteKilledWslBoot(distro: string, by: KilledBy): void {
+/** `byWait`: by the end of a wait for a slow start, not by the drain's own 5 s limit. */
+export function noteKilledWslBoot(distro: string, byWait: boolean): void {
   killedByDistro.delete(keyOf(distro))
-  killedByDistro.set(keyOf(distro), { by, at: Date.now() })
+  killedByDistro.set(keyOf(distro), { byWait, at: Date.now() })
   if (killedByDistro.size > MAX_DISTROS) {
     killedByDistro.delete(killedByDistro.keys().next().value!)
   }
@@ -20,8 +19,15 @@ export function noteWslAnswered(distro: string): void {
   killedByDistro.delete(keyOf(distro))
 }
 
-/** What killed the distro's boot so lately that a call failing at once is that, not a broken WSL. */
-export function recentlyKilledWslBoot(distro: string): KilledBy | null {
+/**
+ * Whether a call that fails at once would have found WSL still starting, had a wait, or an earlier
+ * step of the launch asked for at `askedAt`, not just killed the boot.
+ */
+export function wslBootKilledForLaunch(distro: string, askedAt = Infinity): boolean {
   const killed = killedByDistro.get(keyOf(distro))
-  return killed && Date.now() - killed.at < FAILS_FOR_MS ? killed.by : null
+  return (
+    killed !== undefined &&
+    Date.now() - killed.at < FAILS_FOR_MS &&
+    (killed.byWait || killed.at >= askedAt)
+  )
 }

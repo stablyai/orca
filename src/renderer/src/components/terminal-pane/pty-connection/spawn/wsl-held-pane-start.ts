@@ -25,11 +25,11 @@ export function userWslStartArgs(session: HeldPaneSession): { wslStartedAt?: num
   return wslStartedAt ? { wslStartedAt } : {}
 }
 
-/** The reattach timed out on a slow WSL; main's start comes next and shows its own failure. */
+/** The reattach met a slow WSL; main's start comes next and shows its own failure. */
 export function mainRetriesWslTimeout(session: HeldPaneSession, message: string): boolean {
   return (
     startedByUser.has(session) &&
-    message.includes('Legacy WSL auth drain inspect failed (timeout)') &&
+    message.includes('Legacy WSL auth drain inspect failed') &&
     mainStartsPane(session)
   )
 }
