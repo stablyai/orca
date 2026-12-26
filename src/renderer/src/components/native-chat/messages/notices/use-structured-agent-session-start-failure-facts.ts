@@ -4,10 +4,12 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   sameAgentSessionFailureFact,
   agentSessionVisibleFailureFacts
 } from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import { dispatchWasWithdrawn } from '../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionReplacedStartFailureRowIds } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -41,4 +43,25 @@ export function useStructuredAgentSessionStartFailureFacts(
     previousRef.current = stable
   }, [stable])
   return stable
+}
+
+/** The chat's start failures, read only where a send came back or the agent reports them itself. */
+export function useStructuredChatStartFailures(
+  agent: AgentType,
+  controller: {
+    journalItems: readonly AgentJournalRenderItem[]
+    submissions: readonly AgentJournalSubmission[]
+  },
+  { queuedMessages }: { queuedMessages: { cards: readonly { state: string }[] } }
+): readonly AgentSessionFailureFact[] {
+  const needsFailureFacts =
+    queuedMessages.cards.some((card) => card.state === 'returned') ||
+    controller.submissions.some(
+      (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
+    )
+  return useStructuredAgentSessionStartFailureFacts(
+    controller.journalItems,
+    needsFailureFacts || agent === 'claude' || agent === 'antigravity',
+    controller.submissions
+  )
 }
