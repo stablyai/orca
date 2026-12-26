@@ -259,7 +259,7 @@ export function HtmlDocPreview({
             setBlockedRequests(null)
             setCommittedUrl(event.url)
           },
-          onMainFrameHttpStatus: rec.noteHttpStatus,
+          onMainFrameHttpStatus: (code, url) => rec.noteHttpStatus(code, url, handle.url),
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })

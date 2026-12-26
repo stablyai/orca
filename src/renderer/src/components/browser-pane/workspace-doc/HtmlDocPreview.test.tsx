@@ -246,6 +246,25 @@ const wrap = (child: React.JSX.Element) => (
   </TooltipProvider>
 )
 
+const remoteEl = (
+  previewId: string,
+  worktreeId: string,
+  envId: string | null,
+  opts?: { filePath?: string; relativePath?: string; worktreeRoot?: string }
+) => (
+  <HtmlDocPreview
+    previewId={previewId}
+    browserWorkspaceId="browser"
+    filePath={opts?.filePath ?? '/repo/docs/index.html'}
+    relativePath={opts?.relativePath ?? 'docs/index.html'}
+    worktreeId={worktreeId}
+    worktreeRoot={opts?.worktreeRoot ?? '/repo'}
+    hostLabel={null}
+    runtimeEnvironmentId={envId}
+    chromeShortcutScope="focused"
+  />
+)
+
 function renderRemote(
   previewId: string,
   worktreeId: string,
@@ -253,19 +272,7 @@ function renderRemote(
   opts?: { filePath?: string; relativePath?: string; onRender?: () => void }
 ) {
   usedPreviewIds.add(previewId)
-  const el = (
-    <HtmlDocPreview
-      previewId={previewId}
-      browserWorkspaceId="browser"
-      filePath={opts?.filePath ?? '/repo/docs/index.html'}
-      relativePath={opts?.relativePath ?? 'docs/index.html'}
-      worktreeId={worktreeId}
-      worktreeRoot="/repo"
-      hostLabel={null}
-      runtimeEnvironmentId={envId}
-      chromeShortcutScope="focused"
-    />
-  )
+  const el = remoteEl(previewId, worktreeId, envId, opts)
   return render(
     wrap(
       opts?.onRender ? (
@@ -676,4 +683,127 @@ it('releases and remints cached grant when request location changes under the sa
   expect(second.grantId).not.toBe(first.grantId)
   expect(api.mintGrant).toHaveBeenCalledTimes(2)
   await waitFor(() => expect(api.revokeGrant).toHaveBeenCalledWith(first.grantId))
+})
+
+it('mints wake false for unsettled startup relayed WSL restore even during active user gesture, while preserving wake after startup settles', async () => {
+  const api = stubApi()
+  const wslEnv = 'relayed-wsl:paired-1:wsl-unsettled'
+  provideFocusedHostEnvironmentId(() => wslEnv)
+  setUserActivation(true)
+  seedWorktree('wt-wsl-unsettled', wslEnv, 'connecting', false)
+
+  const { container } = renderRemote('wsl-unsettled-restore', 'wt-wsl-unsettled', wslEnv)
+  const guest = await waitForGuest(container)
+  expect(api.mintGrant.mock.calls[0]?.[0]?.wake).toBe(false)
+  finishLoad(guest, grantUrlFor(1))
+
+  // User-opened preview after startup settles preserves wake: true.
+  act(() => {
+    useAppStore.setState({
+      startupWorktreeRefreshCompleted: true,
+      runtimeEnvironmentCatalogSettled: true,
+      runtimeEnvironmentCatalogHydrated: true
+    })
+  })
+  const opened = renderRemote('wsl-settled-open', 'wt-wsl-unsettled', wslEnv)
+  await waitForGuest(opened.container)
+  expect(api.mintGrant.mock.calls[1]?.[0]?.wake).toBe(true)
+})
+
+it('preserves wake false on late catalog recovery after a failed initial list during active user gesture', async () => {
+  const api = stubApi()
+  const wslEnv = 'relayed-wsl:paired-1:wsl-late-catalog'
+  seedColdFolder()
+  const { container } = renderFolderPane(
+    'failed-catalog-wsl',
+    'folder:fw-late-wsl',
+    '/srv/late-wsl/docs/index.html'
+  )
+  expect(container.querySelector('.animate-spin')).not.toBeNull()
+
+  act(() => {
+    useAppStore.setState({
+      startupWorktreeRefreshCompleted: true,
+      runtimeEnvironmentCatalogSettled: true,
+      runtimeEnvironmentCatalogHydrated: false
+    })
+  })
+  await waitFor(() => expect(container.querySelector('.animate-spin')).toBeNull())
+
+  provideFocusedHostEnvironmentId(() => wslEnv)
+  setUserActivation(true)
+  setHosts([[wslEnv, 'live', 1]], {
+    runtimeEnvironmentCatalogHydrated: true,
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: 'fw-late-wsl',
+        folderPath: '/srv/late-wsl',
+        executionHostId: `runtime:${wslEnv}`
+      })
+    ]
+  })
+  const guest = await waitForGuest(container)
+  expect(guest.getAttribute('src')).toBe(grantUrlFor(1))
+  expect(api.mintGrant.mock.calls[0]?.[0]?.wake).toBe(false)
+})
+
+it('discards pending recovery telemetry when the same document is reassigned to another runtime host or loses remote ownership', async () => {
+  const api = stubApi()
+  useAppStore.setState({
+    startupWorktreeRefreshCompleted: true,
+    runtimeEnvironmentCatalogSettled: true,
+    runtimeEnvironmentCatalogHydrated: true,
+    worktreesByRepo: { repo: [makeRemoteWorktree('wt-owner', 'env-a')] },
+    runtimeStatusByEnvironmentId: statusMap(['env-a', 'connecting', 1], ['env-b', 'live', 1])
+  })
+
+  const view = renderRemote('owner-reassign', 'wt-owner', 'env-a')
+  expect(view.container.querySelector('webview')).toBeNull()
+  expect(api.mintGrant).not.toHaveBeenCalled()
+
+  // Reassign the same (worktreeId, filePath) from connecting env-a to live env-b.
+  act(() => {
+    useAppStore.setState({ worktreesByRepo: { repo: [makeRemoteWorktree('wt-owner', 'env-b')] } })
+  })
+  view.rerender(wrap(remoteEl('owner-reassign', 'wt-owner', 'env-b')))
+  const guestB = await waitForGuest(view.container)
+  finishLoad(guestB, grantUrlFor(1))
+  expect(api.telemetryTrack).not.toHaveBeenCalled()
+
+  // Wait on connecting env-a on a second preview, then lose remote ownership -> must not emit recover_fail.
+  const view2 = renderRemote('owner-lost', 'wt-lost', 'env-a')
+  expect(view2.container.querySelector('webview')).toBeNull()
+  view2.rerender(wrap(remoteEl('owner-lost', 'wt-lost', null)))
+  await waitFor(() => expect(view2.container.querySelector('.animate-spin')).toBeNull())
+  expect(api.telemetryTrack).not.toHaveBeenCalled()
+})
+
+it('does not cover a healthy preview with unavailable when navigating to a missing sibling 404', async () => {
+  const api = stubApi()
+  seedWorktree('wt-sibling', 'env-sibling', 'live')
+  const { container } = renderRemote('sibling-404', 'wt-sibling', 'env-sibling')
+  const guest = await waitForGuest(container)
+  finishLoad(guest, grantUrlFor(1, 'docs/index.html'), 200)
+  expect(screen.queryByText('Preview unavailable')).toBeNull()
+
+  const siblingUrl = grantUrlFor(1, 'docs/missing-sibling.html')
+  act(() => {
+    guest.dispatchEvent(
+      Object.assign(new Event('did-start-navigation'), {
+        url: siblingUrl,
+        isInPlace: false,
+        isMainFrame: true
+      })
+    )
+    dispatchHttp(guest, siblingUrl, 404)
+    api.emitFailure({
+      grantId: grantIdFor(1),
+      relativePath: 'docs/missing-sibling.html',
+      reason: 'unreadable'
+    })
+    guest.dispatchEvent(new Event('did-stop-loading'))
+  })
+  expect(screen.queryByText('Preview unavailable')).toBeNull()
+  expect(container.querySelector('webview')).toBe(guest)
+  expect(api.mintGrant).toHaveBeenCalledTimes(1)
 })

@@ -37,7 +37,7 @@ export function attachDocPreviewWebview({
   onNavigated: () => void
   /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
   onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
-  onMainFrameHttpStatus?: (httpResponseCode: number) => void
+  onMainFrameHttpStatus?: (httpResponseCode: number, url: string) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
@@ -59,7 +59,7 @@ export function attachDocPreviewWebview({
   }
   const onFrameNavigated = (event: Electron.DidFrameNavigateEvent): void => {
     if (event.isMainFrame && typeof event.httpResponseCode === 'number') {
-      onMainFrameHttpStatus?.(event.httpResponseCode)
+      onMainFrameHttpStatus?.(event.httpResponseCode, event.url)
     }
   }
   // A remote grant can finish while hidden, before getWebContentsId is available.

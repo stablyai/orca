@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   readRuntimeHostContact,
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained,
   type RuntimeHostContact
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { useAppStore } from '@/store/index'
 import {
   readRuntimeStatuses,
@@ -17,19 +14,20 @@ import {
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { DocPreviewFileFailureReason } from '../../../../../shared/document-preview/doc-preview-scheme'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
-  buildDocPreviewGrantRequestFromOwner,
-  docPreviewGrantRequestKey,
   releaseDocPreviewGrant,
   type DocPreviewGrantHandle,
   type DocPreviewGrantLocation
 } from './doc-preview-grants'
+import {
+  isEntryDocPreviewUrl,
+  isHostLive,
+  isStartupSettled,
+  readGrantRequest,
+  selectHostReadiness,
+  shouldWaitForHost
+} from './doc-preview-host-readiness'
 
-type HostReadiness = 'live' | 'connecting' | 'other'
 type RemintSource = 'initial' | 'manual' | 'auto-recovery'
 type PreviewState = 'loading' | 'ready' | 'unavailable' | 'crashed'
 type Remint = { count: number; source: RemintSource; targetKey: string | null }
@@ -39,88 +37,49 @@ type Latest = {
   manual: boolean
   needsReady: boolean
   source: RemintSource
-}
-
-const selectHostReadiness = (entry: RuntimeEnvironmentStatus | undefined): HostReadiness => {
-  const c = runtimeHostContactForEntry(entry)
-  return c.verdict === 'live'
-    ? 'live'
-    : c.verdict === 'unverifiable' &&
-        (c.reason === 'checking' || c.reason === 'transport-connecting')
-      ? 'connecting'
-      : 'other'
-}
-
-const isStartupSettled = (s: {
-  startupWorktreeRefreshCompleted: boolean
-  runtimeEnvironmentCatalogSettled: boolean
-  runtimeEnvironmentCatalogHydrated: boolean
-}): boolean =>
-  s.startupWorktreeRefreshCompleted &&
-  (s.runtimeEnvironmentCatalogSettled || s.runtimeEnvironmentCatalogHydrated)
-
-function shouldWaitForHost(
-  hasReq: boolean,
-  envId: string | null,
-  settled: boolean,
-  readiness: HostReadiness,
-  manual: boolean
-): boolean {
-  if (!hasReq) {
-    return !settled || readiness === 'connecting'
-  }
-  if (manual || !envId || readiness === 'live') {
-    return false
-  }
-  return (
-    (readiness === 'connecting' || (!settled && !parseRelayedWslHostEnvironmentId(envId))) &&
-    !hasRecentUserGestureFor(envId)
-  )
-}
-
-const isHostLive = (envId: string): boolean =>
-  isConnectedRuntimeHostState(
-    runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(readRuntimeStatuses(), envId))
-  ) || useAppStore.getState().wslHostStatuses?.[envId]?.state === 'ready'
-
-const readGrantRequest = (wt: string, file: string, root: string | null, env: string | null) => {
-  const s = useAppStore.getState()
-  const req = buildDocPreviewGrantRequestFromOwner(
-    wt,
-    file,
-    root ?? s.getKnownWorktreeById(wt)?.path ?? null,
-    env ?? runtimeEnvironmentIdOrLocalUnlessTwin(s, wt)
-  )
-  return { grantRequest: req, grantRequestKey: req ? docPreviewGrantRequestKey(req) : null }
+  startupSettled: boolean
 }
 
 function createRecoveryController(initial: Latest, onRequestCheck: () => void) {
   let latest = initial
   let contactAtLoadStart: RuntimeHostContact | null = null
-  let pending: { docKey: string; confirmedRemote: boolean; passive: boolean } | null = null
+  let pending: { docKey: string; ownerEnvId: string | null } | null = null
+  let passiveDocKey: string | null = null
   let httpStatus: number | null = null
   let navigationStarted = false
   const settle = (outcome: 'ok' | 'fail', key: string): void => {
     if (pending?.docKey !== key) {
       return
     }
-    const { confirmedRemote } = pending
+    const { ownerEnvId } = pending
     pending = null
-    if (confirmedRemote) {
+    if (ownerEnvId !== null && ownerEnvId === latest.ownerEnvId) {
       observeRemoteOutcome(outcome === 'ok' ? 'doc_preview_recover_ok' : 'doc_preview_recover_fail')
     }
   }
   return {
     syncLatest(next: Latest) {
+      if (
+        pending &&
+        pending.docKey === next.docKey &&
+        pending.ownerEnvId !== null &&
+        next.ownerEnvId !== pending.ownerEnvId
+      ) {
+        pending = null
+      }
       latest = next
     },
     resetForDocument(key: string) {
       pending = pending?.docKey === key ? pending : null
+      passiveDocKey = passiveDocKey === key ? passiveDocKey : null
       contactAtLoadStart = null
     },
-    markAutoRetry(key: string) {
+    clearPassive(key: string) {
+      passiveDocKey = passiveDocKey === key ? null : passiveDocKey
+    },
+    markAutoRetry(key: string, ownerEnvId: string) {
       contactAtLoadStart = null
-      pending = { docKey: key, confirmedRemote: true, passive: true }
+      pending = { docKey: key, ownerEnvId }
     },
     hasContactRegained: (envId: string) =>
       contactAtLoadStart !== null && runtimeHostContactRegainedSince(contactAtLoadStart, envId),
@@ -133,31 +92,45 @@ function createRecoveryController(initial: Latest, onRequestCheck: () => void) {
       if (!awaiting && !shouldWaitForHost(req !== null, envId, settled, readiness, latest.manual)) {
         return false
       }
-      const hasRemote = req?.owner.kind === 'runtime' || latest.ownerEnvId !== null
+      const sameEpisode =
+        pending?.docKey === latest.docKey &&
+        (pending.ownerEnvId === null || pending.ownerEnvId === envId)
       pending = {
         docKey: latest.docKey,
-        confirmedRemote:
-          (pending?.docKey === latest.docKey && pending.confirmedRemote) || hasRemote,
-        passive: true
+        ownerEnvId: sameEpisode ? (pending?.ownerEnvId ?? envId) : envId
       }
+      passiveDocKey = latest.docKey
       if (!latest.needsReady) {
         onRequestCheck()
       }
       return true
     },
-    beginMint(req: DocPreviewGrantLocation) {
+    beginMint(req: DocPreviewGrantLocation, startupSettled = latest.startupSettled) {
       contactAtLoadStart = readRuntimeHostContact(req.owner.environmentId)
       httpStatus = null
       navigationStarted = false
       const sameDoc = pending?.docKey === latest.docKey
+      const hasPassiveIntent = passiveDocKey === latest.docKey
+      if (hasPassiveIntent) {
+        passiveDocKey = null
+      }
       if (latest.manual) {
         pending = sameDoc ? null : pending
         return { passive: false }
       }
-      if (sameDoc && pending && req.owner.kind === 'runtime') {
-        pending.confirmedRemote = true
+      if (sameDoc && pending) {
+        if (pending.ownerEnvId === null) {
+          pending.ownerEnvId = req.owner.environmentId
+        } else if (pending.ownerEnvId !== req.owner.environmentId) {
+          pending = null
+        }
       }
-      return { passive: latest.source === 'auto-recovery' || Boolean(sameDoc && pending?.passive) }
+      return {
+        passive:
+          latest.source === 'auto-recovery' ||
+          (!startupSettled && latest.source === 'initial') ||
+          hasPassiveIntent
+      }
     },
     noteNavigationStart(req: DocPreviewGrantLocation) {
       if (navigationStarted) {
@@ -166,8 +139,8 @@ function createRecoveryController(initial: Latest, onRequestCheck: () => void) {
       navigationStarted = true
       httpStatus = null
     },
-    noteHttpStatus(code: number) {
-      httpStatus = code
+    noteHttpStatus(code: number, url: string, entryUrl: string) {
+      httpStatus = isEntryDocPreviewUrl(url, entryUrl) ? code : null
     },
     reloadWithContact(req: DocPreviewGrantLocation, reload: () => void) {
       contactAtLoadStart = readRuntimeHostContact(req.owner.environmentId)
@@ -261,7 +234,8 @@ export function useDocPreviewHostRecovery(
     ownerEnvId,
     manual,
     needsReady,
-    source: remint.source
+    source: remint.source,
+    startupSettled
   }
   const ref = useRef(createRecoveryController(latest, () => setWaitCheckCount((c) => c + 1)))
   useLayoutEffect(() => ref.current.syncLatest(latest))
@@ -279,7 +253,7 @@ export function useDocPreviewHostRecovery(
         return
       }
       retried = true
-      ref.current.markAutoRetry(documentKey)
+      ref.current.markAutoRetry(documentKey, ownerEnvId)
       releaseDocPreviewGrant(previewId)
       setRemint((c) => ({ count: c.count + 1, source: 'auto-recovery', targetKey: null }))
     }
@@ -290,10 +264,10 @@ export function useDocPreviewHostRecovery(
     return unsubscribe
   }, [canAutoRecover, documentKey, ownerEnvId, previewId])
 
-  const triggerManualRemint = useCallback(
-    () => setRemint((c) => ({ count: c.count + 1, source: 'manual', targetKey: manualTargetKey })),
-    [manualTargetKey]
-  )
+  const triggerManualRemint = useCallback(() => {
+    ref.current.clearPassive(documentKey)
+    setRemint((c) => ({ count: c.count + 1, source: 'manual', targetKey: manualTargetKey }))
+  }, [documentKey, manualTargetKey])
   const bumpRemint = useCallback(
     () => setRemint((c) => ({ count: c.count + 1, source: 'initial', targetKey: null })),
     []
