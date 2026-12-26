@@ -1,7 +1,11 @@
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
-import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
+import {
+  appshotSettingsAvailable,
+  getAppshotSearchEntries,
+  getComputerUsePaneSearchEntries
+} from '@/components/settings/computer-use/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skills/linear/linear-agent-skill-search'
@@ -127,7 +131,10 @@ export function buildCapabilitySettingsSections(
               'Enable agents to control any app on your computer.'
             ),
             icon: MousePointerClick,
-            searchEntries: getComputerUsePaneSearchEntries(),
+            searchEntries: [
+              ...getComputerUsePaneSearchEntries(),
+              ...(appshotSettingsAvailable() ? getAppshotSearchEntries() : [])
+            ],
             group: 'capabilities'
           },
           {
