@@ -1,5 +1,8 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { readRuntimeFileRange } from '@/runtime/files/reads/runtime-file-range-client'
+import {
+  readRuntimeFileChunk,
+  readRuntimeFileRange
+} from '@/runtime/files/reads/runtime-file-range-client'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES
@@ -35,7 +38,10 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
+import {
+  hasNativeChatPendingAttachment,
+  nativeChatPendingAttachmentScope
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions
@@ -43,7 +49,8 @@ import type {
 import {
   attachNativeChatSessionAttachmentPaths,
   type NativeChatPendingAttachmentChips,
-  type NativeChatReservedAttachment
+  type NativeChatReservedAttachment,
+  type NativeChatUploadNoticeHandler
 } from './native-chat-session-attachment-drop'
 import {
   recordRemoteUploadOutcome,
@@ -84,17 +91,19 @@ async function readBeforeDeadline<T>(
   return result.value
 }
 
-// The uploader also recognizes images dropped without an extension.
-async function isExtensionlessImage(
+// Metadata can be visible even when opening the document is denied.
+async function isWslDocument(
   filePath: string,
   size: number,
   deadline: number | undefined
 ): Promise<boolean> {
-  if (!size || filePreviewExtension(filePath)) {
-    return false
-  }
-  const signature = new Uint8Array(Math.min(size, IMAGE_SIGNATURE_BYTES))
   const source = { target: { kind: 'local' as const }, filePath, access: userNamedFileAccess() }
+  if (!size || filePreviewExtension(filePath)) {
+    await readBeforeDeadline(deadline, () => readRuntimeFileChunk(source, null, 0, 1))
+    return true
+  }
+  // The uploader also recognizes images dropped without an extension.
+  const signature = new Uint8Array(Math.min(size, IMAGE_SIGNATURE_BYTES))
   let offset = 0
   while (offset < signature.length) {
     const bytes = await readBeforeDeadline(deadline, () =>
@@ -103,7 +112,7 @@ async function isExtensionlessImage(
     signature.set(bytes, offset)
     offset += bytes.length
   }
-  return detectImageFileSignature(signature) !== null
+  return detectImageFileSignature(signature) === null
 }
 
 type ReadableAttachment = NativeChatReservedAttachment & {
@@ -152,7 +161,7 @@ type LocalIntake = {
 function uploadFiles(
   args: LocalIntake,
   pending: NativeChatReservedAttachment[],
-  setNotice: LocalIntake['setNotice']
+  setNotice: NativeChatUploadNoticeHandler
 ) {
   if (args.owner.kind !== 'runtime-session' || pending.length === 0) {
     return
@@ -182,32 +191,47 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
     owner.kind === 'runtime-session' &&
     (!draftScopeKey || !nativeChatDraftScopeSupportsStagedRemoteUploads(draftScopeKey))
   let uploadNotice: string | null = null
-  const reportUpload = (notice: string | null) => {
-    uploadNotice = notice
-    setNotice(notice)
+  const reportUpload: NativeChatUploadNoticeHandler = (notice, source) => {
+    if (source === 'host' && notice === uploadNotice) {
+      return
+    }
+    uploadNotice = uploadNotice ? `${uploadNotice} ${notice}` : notice
+    setNotice(uploadNotice)
   }
+  const placement: NativeChatResolvedPathOptions = {
+    ...options,
+    destinationIsCurrent: ownerStillCurrent,
+    preserveUploadNotice: () => uploadNotice !== null
+  }
+  const has = chips.has ?? hasNativeChatPendingAttachment
+  const uploadIntake = args.wsl ? { ...args, options: placement } : args
   let uploading: Promise<void> | undefined
   let pending = reserved
   try {
-    // Bot documents can upload while the worker pool checks images and files on the distro.
-    if (botDraft) {
+    // Independent uploads must not wait for a stalled WSL check.
+    if (botDraft || eagerUpload) {
       if (args.wsl && isAbandoned()) {
         return
       }
       if (args.wsl && !ownerStillCurrent()) {
-        setNotice(nativeChatAttachmentOwnerChangedNotice())
+        reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
         return
       }
       const files: NativeChatReservedAttachment[] = []
       pending = []
       for (const entry of reserved) {
-        if (isAgentInlineImagePath(entry.path) || args.wsl?.fromWindows(entry.path)) {
+        if (args.wsl && !has(entry.chipId)) {
+          continue
+        }
+        if ((botDraft && isAgentInlineImagePath(entry.path)) || args.wsl?.fromWindows(entry.path)) {
           pending.push(entry)
         } else {
           files.push(entry)
         }
       }
-      uploading = uploadFiles(args, files, reportUpload)
+      uploading = uploadFiles(uploadIntake, files, reportUpload)
+      // Observe early rejections during WSL checks. The original promise is awaited below.
+      void uploading?.catch(() => {})
     }
     if (pending.length === 0) {
       return
@@ -219,26 +243,32 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
     let imageDeadline: number | undefined
     const deadline = args.wsl ? performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS : undefined
     const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
-    let nextIndex = 0
+    // Keep one libuv worker available for other files if the WSL share stalls.
+    const { wsl } = args
+    const hostPaths = wsl && pending.map(({ path }) => wsl.fromWindows(path))
+    const onDistro: number[] = []
+    const local: number[] = []
+    for (let i = pending.length - 1; i >= 0; i -= 1) {
+      const queue = hostPaths?.[i] ? onDistro : local
+      queue.push(i)
+    }
     const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
-    const runWorker = async (): Promise<void> => {
-      while (nextIndex < pending.length) {
+    const runWorker = async (localOnly: boolean): Promise<void> => {
+      while (local.length || (!localOnly && onDistro.length)) {
         if (isAbandoned() || !ownerStillCurrent()) {
           return
         }
-        const index = nextIndex
-        nextIndex += 1
+        const index = (localOnly ? undefined : onDistro.pop()) ?? local.pop()
+        if (index === undefined) {
+          return
+        }
         const entry = pending[index]
         if (!entry) {
           continue
         }
         const browserFile = readBrowserAttachmentFile(entry.path)
-        const hostPath = !browserFile && args.wsl?.fromWindows(entry.path)
+        const hostPath = !browserFile && hostPaths?.[index]
         const image = isAgentInlineImagePath(entry.path)
-        if (eagerUpload && !hostPath) {
-          outcomes[index] = { kind: 'upload', entry }
-          continue
-        }
         const localImage =
           !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
         if (localImage) {
@@ -279,7 +309,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
           if (
             hostPath &&
             (stats.isDirectory ||
-              (!image && !(await isExtensionlessImage(localPath, stats.size, deadline))))
+              (!image && (await isWslDocument(localPath, stats.size, deadline))))
           ) {
             outcomes[index] = {
               kind: 'readable',
@@ -307,17 +337,21 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
         }
       }
     }
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+    await Promise.all(
+      Array.from({ length: workerCount }, (_, index) =>
+        runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
+      )
+    )
     if (isAbandoned()) {
       return
     }
     // A transient owner change can stop all workers before the final owner check.
-    if (nextIndex < pending.length || !ownerStillCurrent()) {
-      setNotice(nativeChatAttachmentOwnerChangedNotice())
+    if (onDistro.length || local.length || !ownerStillCurrent()) {
+      reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
       return
     }
     for (const outcome of outcomes) {
-      if (!outcome) {
+      if (!outcome || (args.wsl && !has(outcome.entry.chipId))) {
         continue
       }
       if (outcome.kind === 'upload') {
@@ -353,7 +387,20 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
       refused.forEach(({ name }) => failedNames.push(name))
     }
     if (eager.length) {
-      uploading = uploadFiles(args, eager, reportUpload)
+      // A second concurrent batch would double this drop's upload slots.
+      const uploadImages = () => {
+        const images = eager.filter(({ chipId }) => has(chipId))
+        const abandoned = isAbandoned()
+        if (abandoned || !ownerStillCurrent()) {
+          images.forEach(({ chipId }) => chips.drop(chipId))
+          if (!abandoned && images.length) {
+            reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
+          }
+          return
+        }
+        return uploadFiles(uploadIntake, images, reportUpload)
+      }
+      uploading = uploading ? uploading.finally(uploadImages) : uploadImages()
     }
     // The eager uploads and the insertion now clean up only their own chips.
     pending = []
@@ -368,8 +415,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
       readable.map(({ path, hostPath }) => hostPath ?? path),
       undefined,
       {
-        ...options,
-        destinationIsCurrent: ownerStillCurrent,
+        ...placement,
         operation: {
           apply: (insertReferences) => {
             const completion = { focus: false, insertReferences }
@@ -404,12 +450,8 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
             }
-            // An IME can defer this insertion until after the sibling upload has failed.
-            const notice =
-              uploadNotice ??
-              (failedNames.length ? nativeChatAttachFailedNotice(failedNames) : null)
-            if (notice) {
-              queueMicrotask(() => setNotice(notice))
+            if (!uploadNotice && failedNames.length) {
+              queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
             }
             return attached
           },

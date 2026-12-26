@@ -1,5 +1,6 @@
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 import { wslDistroWindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -215,7 +216,15 @@ export function useNativeChatExternalAttachments({
       ): Promise<void> => {
         const wsl =
           distro && picked.some(({ path }) => distro.access.fromWindows(path)) ? distro : null
-        return attachConvertingImages(picked, {
+        // Normalize drive mounts after capturing WSL ownership for the post-conversion check.
+        const sources = wsl
+          ? picked.map((entry) => {
+              const linux = wsl.access.fromWindows(entry.path)
+              const drive = linux && toWindowsWslDrivePath(linux)
+              return drive ? { ...entry, path: drive } : entry
+            })
+          : picked
+        return attachConvertingImages(sources, {
           claimedPaths,
           wsl: wsl?.access,
           destination:
