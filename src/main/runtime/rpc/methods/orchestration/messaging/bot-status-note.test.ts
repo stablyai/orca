@@ -3,7 +3,7 @@ import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
-import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
+import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
   DOCS_CHAT,

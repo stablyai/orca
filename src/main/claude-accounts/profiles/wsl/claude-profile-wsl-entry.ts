@@ -1,5 +1,5 @@
 import { text } from 'node:stream/consumers'
-import { captureLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { captureLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { checkCopiedAddress } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
 import { provisionWslClaudeAccountProfile } from './claude-profile-wsl-provision'

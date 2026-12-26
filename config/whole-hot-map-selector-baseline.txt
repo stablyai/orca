@@ -60,7 +60,7 @@
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-setup-start.tsx:wildcard
 2 src/renderer/src/components/bots/hand-to-bot/HandToBotFlow.tsx:wildcard
-1 src/renderer/src/components/bots/items/bot-item-link-context.ts:wildcard
+1 src/renderer/src/components/bots/items/links/bot-item-link-context.ts:wildcard
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/chats/use-bot-chat-composer-room.tsx:wildcard
 1 src/renderer/src/components/bots/chat-tree/use-bot-chat-tree.ts:wildcard

@@ -119,10 +119,13 @@ The layers are:
 - renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
   `app-shell/app-commands`, `ipc-events` and `window-ownership`;
 - `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
-  `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`.
+  `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`;
+- the finished `src/main` folders the script lists, such as `git/`, `daemon/` and `sqlite/`, below `runtime/`, `startup/`,
+  `window/`, `backend/`, `backend-desktop/` and `core-desktop/`.
 
 Upward imports in tests are not checked. The `unfinished` lists in the [script](../preflight/changed-checks/upward-import-growth.mjs)
-name the folders that still import up. They may only shrink: delete a folder once nothing in it does.
+name the folders that still import up. They may only shrink: delete a folder once nothing in it does. The last layer lists
+its finished folders instead, and may only grow.
 
 If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
 above the import.
