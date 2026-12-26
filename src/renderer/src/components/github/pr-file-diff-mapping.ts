@@ -9,8 +9,8 @@ import {
   getLargeDiffRenderLimit,
   type LargeDiffRenderLimit
 } from '../../../../shared/source-control/diff/large-diff-render-limit'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type {
   GitBranchChangeEntry,
