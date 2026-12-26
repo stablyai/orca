@@ -34,7 +34,6 @@ export function pickSpaceWindowState(state: AppState) {
     editorDrafts: state.editorDrafts,
     browserTabsByWorktree: state.browserTabsByWorktree,
     gitStatusByWorktree: state.gitStatusByWorktree,
-    remoteStatusesByWorktree: state.remoteStatusesByWorktree,
     hostedReviewCache: state.hostedReviewCache,
     issueCache: state.issueCache,
     linearIssueCache: state.linearIssueCache,
