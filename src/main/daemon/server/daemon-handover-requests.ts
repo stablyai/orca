@@ -76,6 +76,10 @@ export class DaemonHandoverController {
   }
 
   answer(request: DaemonRequest, clientId: string, ctx: DaemonHandoverContext) {
+    // Like attach, a launch change must not be acknowledged after its snapshot is sealed.
+    if (request.type === 'setLaunchNote' && !this.acceptsNewWork) {
+      return Promise.reject(new Error('Daemon temporarily unavailable; reconnect'))
+    }
     if (request.type === 'canImportHandover') {
       const reason =
         this.isExporting || this.retired
@@ -229,9 +233,13 @@ export class DaemonHandoverController {
         return { ok: true }
       }
       // A claimant that died before deleting the bundle would leave launch environments on disk.
-      const cleanup = lease.bundlePath && removeExportedBundle(lease.bundlePath)
+      if (lease.bundlePath) {
+        await removeExportedBundle(lease.bundlePath)
+        if (this.lease !== lease) {
+          return { ok: true }
+        }
+      }
       await this.retirement.commit(this.takeSource(), ctx)
-      await cleanup
       ctx.log().log('handover-retired-after-commit', { abandonedReason, claimed })
       return { ok: true }
     }

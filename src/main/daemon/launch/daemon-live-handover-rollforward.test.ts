@@ -15,6 +15,32 @@ import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
 
+function reattach(client: DaemonClient, sessionId: string) {
+  return client.request<{
+    isNew: boolean
+    pid: number
+    incarnationId: string
+    snapshot: { snapshotAnsi?: string } | null
+    launchNote?: unknown
+  }>('createOrAttach', { sessionId, cols: 80, rows: 24, attachOnly: true })
+}
+
+async function checkInheritedRetirement(client: DaemonClient, incarnationId: string) {
+  const sessionId = 'sess-bad-output'
+  const retire = (retireUnknown: string) =>
+    client.request('setLaunchNote', { sessionId, change: { retireUnknown } })
+  await retire('previous-incarnation')
+  expect(await reattach(client, sessionId)).not.toHaveProperty('launchNote')
+  await retire(incarnationId)
+  expect(await reattach(client, sessionId)).toHaveProperty('launchNote', null)
+  await client.request('setLaunchNote', {
+    sessionId,
+    change: { arm: { launchToken: 'next', launchConfig: { agentArgs: '', agentEnv: {} } } }
+  })
+  await retire(incarnationId)
+  expect(await reattach(client, sessionId)).toHaveProperty('launchNote.launchToken', 'next')
+}
+
 describe.skipIf(process.platform === 'win32')(
   'Live daemon handover pre-claim rejection and post-claim roll-forward (STA-25153)',
   () => {
@@ -160,16 +186,7 @@ describe.skipIf(process.platform === 'win32')(
             verifyOut += evt.payload.data
           }
         })
-        const reattached = await verifyA.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-        }>('createOrAttach', {
-          sessionId: 'sess-before-claim',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const reattached = await reattach(verifyA, 'sess-before-claim')
         expect(reattached.isNew).toBe(false)
         expect(reattached.pid).toBe(created.pid)
         expect(reattached.incarnationId).toBe(created.incarnationId)
@@ -262,6 +279,9 @@ describe.skipIf(process.platform === 'win32')(
             typeof result.bundlePath === 'string'
           ) {
             exportedBundlePath = result.bundlePath
+            await expect(
+              this.request('setLaunchNote', { sessionId: 'sess-good', change: { retire: 'token' } })
+            ).rejects.toThrow('Daemon temporarily unavailable')
             exportedEndpoint = 'rustHostEndpoint' in result ? result.rustHostEndpoint : null
             const lines = (await readFile(result.bundlePath, 'utf8')).trim().split('\n')
             const mutated = lines.map((line, index) => {
@@ -446,44 +466,25 @@ describe.skipIf(process.platform === 'win32')(
           }
         })
 
-        const goodAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-          launchNote?: unknown
-        }>('createOrAttach', {
-          sessionId: 'sess-good',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const goodAttached = await reattach(clientC, 'sess-good')
         expect(goodAttached.isNew).toBe(false)
         expect(goodAttached.pid).toBe(good.pid)
         expect(goodAttached.incarnationId).toBe(good.incarnationId)
         expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
         expect(goodAttached.launchNote).toEqual({
           launchToken: 'token',
+          handoverPgid: null,
           launchConfig: { agentArgs: '--yolo', agentEnv: {} }
         })
 
-        const badAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-        }>('createOrAttach', {
-          sessionId: 'sess-bad-output',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const badAttached = await reattach(clientC, 'sess-bad-output')
         expect(badAttached.isNew).toBe(false)
         expect(badAttached.pid).toBe(bad.pid)
         expect(badAttached.incarnationId).toBe(bad.incarnationId)
         expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
         // Null would tell main the launch ended, and main would forget its arguments.
         expect(badAttached).not.toHaveProperty('launchNote')
+        await checkInheritedRetirement(clientC, badAttached.incarnationId)
 
         await clientC.request('write', {
           sessionId: 'sess-good',

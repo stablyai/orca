@@ -8,14 +8,34 @@ import type {
 export class SessionLaunchNote {
   /** Undefined after a takeover from a daemon that sent none: main must not read that as an ended launch. */
   current: DaemonLaunchNote | null | undefined = null
+  private observedPgid: number | null = null
 
-  change(change: DaemonLaunchNoteChange): void {
-    if ('retire' in change) {
-      if (change.retire === this.current?.launchToken) {
+  observeJob(note: DaemonLaunchNote, pgid: number): void {
+    if (this.current === note) {
+      this.observedPgid ??= pgid
+    }
+  }
+
+  get forHandover(): DaemonLaunchNote | null | undefined {
+    const note = this.current
+    return note && note.handoverPgid === undefined
+      ? { ...note, handoverPgid: this.observedPgid }
+      : note
+  }
+
+  change(change: DaemonLaunchNoteChange, incarnationId: string): void {
+    if ('arm' in change) {
+      if (this.current?.launchToken !== change.arm.launchToken) {
+        this.observedPgid = null
+      }
+      this.current = change.arm
+    } else if ('retireUnknown' in change) {
+      // A tokenless retirement can only settle the same inherited, still unknown launch.
+      if (this.current === undefined && change.retireUnknown === incarnationId) {
         this.current = null
       }
-      return
+    } else if (this.current === undefined || change.retire === this.current?.launchToken) {
+      this.current = null
     }
-    this.current = change.arm
   }
 }

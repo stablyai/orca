@@ -7,7 +7,7 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly token?: string }
   | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
   | {
       readonly kind: 'held'
@@ -135,7 +135,8 @@ export function recordReattachedLaunch(
     retireLaunch(pty, incarnationId)
     return null
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
+  // A finish can beat the foreground read. Keep the token for retirement only.
+  const pending: LaunchEvidence = { kind: 'unknown', token: note?.launchToken }
   pty.launchEvidence = pending
-  return note && incarnationId ? pending : null
+  return incarnationId ? pending : null
 }
