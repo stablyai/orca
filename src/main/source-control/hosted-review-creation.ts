@@ -8,7 +8,7 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
+import { getOriginGitHubApiRepository } from '../github/repositories/github-api-repository-remote-probe'
 import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
   detectHostedReviewProvider,
@@ -182,10 +182,10 @@ export async function getHostedReviewCreationEligibility(
       : 'not_found'
   const githubRepository =
     provider === 'github'
-      ? await getRepoSlug(
+      ? await getOriginGitHubApiRepository(
           args.repoPath,
           hostedReviewSshConnectionId(args.executionHostId),
-          args
+          args.localGitExecOptions
         ).catch(() => null)
       : null
   const baseResult = {

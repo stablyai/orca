@@ -1,5 +1,5 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
