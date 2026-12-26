@@ -125,14 +125,19 @@ export function useNativeChatNetworkContinue(input: {
     isNativeChatNetworkCutAutoContinuable(cut, openedAt)
   const reachable = useAgentApiReachable(agent, autoAllowed)
   useEffect(() => {
-    if (!autoAllowed || !reachable || turnItemId === null) {
+    if (!autoAllowed || !reachable || turnItemId === null || cut === null) {
       return
     }
     autoTriedTurns.add(turnItemId)
+    // The API can stay unreachable past the limit while this view is open.
+    if (!isNativeChatNetworkCutAutoContinuable(cut, Date.now())) {
+      setCancelledTurn(turnItemId)
+      return
+    }
     if (continueNow()) {
       autoContinuesByChat.set(sessionId, (autoContinuesByChat.get(sessionId) ?? 0) + 1)
     }
-  }, [autoAllowed, reachable, turnItemId, sessionId, continueNow])
+  }, [autoAllowed, reachable, turnItemId, cut, sessionId, continueNow])
 
   const continueFromRow = useCallback(
     (hadFocus?: boolean): void => void continueNow(hadFocus),
