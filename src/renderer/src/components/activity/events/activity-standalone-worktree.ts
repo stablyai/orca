@@ -42,6 +42,14 @@ function buildStandaloneActivityWorktree(
   }
 }
 
+/** True for the stand-in owner of a pane whose workspace is gone; the floating terminal is a real surface. */
+export function isOrphanedActivityWorktree(worktree: Worktree): boolean {
+  return (
+    worktree.repoId === STANDALONE_ACTIVITY_WORKTREE_REPO_ID &&
+    worktree.id !== FLOATING_TERMINAL_WORKTREE_ID
+  )
+}
+
 /** Synthetic rows change with this scope, so cached Activity owners must too. */
 export function standaloneActivityWorktreeScope(): string {
   return `${i18n.language}\0${getTranslationResourceVersion()}`
