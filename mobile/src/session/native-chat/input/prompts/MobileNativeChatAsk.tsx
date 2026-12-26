@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
+import { useEffect, useId, useState } from 'react'
+import { AccessibilityInfo, Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
@@ -17,26 +17,23 @@ import {
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { pressedStyle } from '../../../../theme/mobile-theme'
+import { hostOs } from '../../../../platform/host-os'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatPromptCardNotNow,
-  MobileNativeChatPromptCardSend,
-  MobileNativeChatPromptCardTitle
+  MobileNativeChatPromptCardSend
 } from './MobileNativeChatPromptCardTitle'
-import { ListGroup } from '../../../../components/list/ListGroup'
-import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
+import { MobileEdgeFade } from '../../../../components/list/MobileEdgeFade'
+import { MobileNativeChatAskQuestionText } from './MobileNativeChatAskQuestionText'
 import {
   useMobileNativeChatAskAnswers,
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
-import {
-  mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET
-} from './MobileNativeChatAsk.styles'
+import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
@@ -81,6 +78,8 @@ type Props = {
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
 const OTHER = -1
+// One option row, so a cut between two rows still dims the last one's words.
+const FADE_HEIGHT = 44
 
 export function MobileNativeChatAsk({
   prompt,
@@ -104,12 +103,12 @@ export function MobileNativeChatAsk({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const askId = useId()
   const micLive = isAskMicLive(askDictation)
   const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
-  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
-    askDictation?.activeQuestionKey === questionKey
-  )
+  const { scrollRef, inputRef, revealReply, scrollProps, moreBelow } =
+    useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -119,6 +118,12 @@ export function MobileNativeChatAsk({
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
   const hold = useMobileNativeChatAskHold(answerSendSource)
   useEffect(() => onStepChange?.(index), [index, onStepChange])
+  useEffect(() => {
+    // Android and the page read the live region; iOS has none.
+    if (notice && hostOs() === 'ios') {
+      AccessibilityInfo.announceForAccessibility(notice)
+    }
+  }, [notice])
   const busy = (): boolean => hold.requestOut() || hold.held || answerPending
   const submitting = hold.held || answerPending
   const cancelBusy = busyControl === 'cancel' && hold.held
@@ -271,16 +276,9 @@ export function MobileNativeChatAsk({
     unansweredRequired !== -1 && unansweredRequired !== index
   )
   const confirmSkips = confirmLabel === 'skip'
-  // The last step with nothing picked: Not now leaves, so Send waits for an answer instead of skipping.
-  const skips = confirmSkips && !isLast
   const confirmBlocked =
     askConfirmAction({ isLast, anyAnswered: answerCount() > 0, waitsForAnswer }) === 'stay'
-  const sendBlocked =
-    submitting ||
-    confirmBlocked ||
-    (confirmSkips && isLast) ||
-    askFiles?.uploading === true ||
-    micLive
+  const sendBlocked = submitting || confirmBlocked || askFiles?.uploading === true || micLive
   // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
   const confirm = (): void => {
     if (!micLive && !confirmBlocked) {
@@ -323,16 +321,18 @@ export function MobileNativeChatAsk({
         </ScrollView>
       ) : null}
 
-      <ScrollView {...scrollProps} style={styles.scroll} keyboardShouldPersistTaps="always">
-        <MobileNativeChatPromptCardTitle
-          onFold={collapse}
-          onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
-          foldDisabled={hold.sending}
-        >
-          <MobileNativeChatQuestionText title content={q.question} />
-        </MobileNativeChatPromptCardTitle>
+      <ScrollView
+        {...scrollProps}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="always"
+      >
+        <MobileNativeChatAskQuestionText key={questionKey} question={q.question} askId={askId} />
         {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
-          <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
+          <View
+            role={q.multiSelect ? 'group' : 'radiogroup'}
+            aria-labelledby={askId}
+            style={styles.options}
+          >
             {q.options.map((opt, optIndex) => (
               <MobileNativeChatAskOptionRow
                 key={`${optIndex}:${opt.label}`}
@@ -361,7 +361,7 @@ export function MobileNativeChatAsk({
                 onPress={() => toggle(index, OTHER, q.multiSelect)}
               />
             ) : null}
-          </ListGroup>
+          </View>
         ) : null}
         {otherSelected || typesOnly(index) ? (
           <AskOtherInput
@@ -385,6 +385,11 @@ export function MobileNativeChatAsk({
         ) : null}
         {askFiles?.strip(submitting)}
       </ScrollView>
+      <View>
+        {moreBelow ? (
+          <MobileEdgeFade edge="bottom" size={FADE_HEIGHT} color={colors.answerCardSurface} />
+        ) : null}
+      </View>
 
       <View style={styles.footer}>
         <MobileNativeChatPromptCardNotNow
@@ -395,7 +400,7 @@ export function MobileNativeChatAsk({
           disabled={hold.sending}
         />
         {(notice ?? askFiles?.notice ?? hidden.removal) ? (
-          <Text style={styles.notice} accessibilityRole="alert">
+          <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
         ) : total > 1 ? (
@@ -405,16 +410,18 @@ export function MobileNativeChatAsk({
         ) : null}
         <MobileNativeChatPromptCardSend
           label={
-            (confirmSkips && isLast) || confirmLabel === 'submit'
-              ? t('chat.ask.send', 'Send')
-              : confirmLabel === 'next'
-                ? t('chat.ask.next', 'Next')
-                : t('chat.ask.skip', 'Skip')
+            confirmSkips && isLast
+              ? null
+              : confirmLabel === 'submit'
+                ? t('chat.ask.send', 'Send')
+                : confirmLabel === 'next'
+                  ? t('chat.ask.next', 'Next')
+                  : t('chat.ask.skip', 'Skip')
           }
           pending={confirmBusy}
           disabled={sendBlocked}
           onPress={confirm}
-          skips={skips}
+          skips={confirmSkips}
           alone={!(onCancel || collapse)}
         />
       </View>
