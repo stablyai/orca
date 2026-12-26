@@ -87,6 +87,10 @@ export function readCloudSession(
   return readOrcaCloudSession(profileId, userDataPath, isRefreshing)
 }
 
+export function cloudSessionGeneration(profileId: string, userDataPath: string): number {
+  return ownerOf(profileId, userDataPath).generation
+}
+
 /** Take before requests whose replies mutate the session. */
 export function takeCloudSessionTicket(
   profileId: string,

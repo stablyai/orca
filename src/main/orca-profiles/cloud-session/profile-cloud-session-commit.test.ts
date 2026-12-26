@@ -58,6 +58,7 @@ vi.mock('../cloud-auth/profile-artifact-cloud-cleanup', async (importOriginal) =
   }
 })
 
+import { openOrcaCloudConsole } from '../cloud-console/cloud-console-link'
 import { selectCloudOrg } from '../cloud-org/profile-cloud-org-selection'
 import { commitExchangedCloudSession } from './profile-cloud-session-commit'
 import {
@@ -583,6 +584,29 @@ describe('commitExchangedCloudSession', () => {
         expect(storedRefreshToken()).toBe('rotated')
       }
     )
+  })
+
+  it('discards a console ticket returned after signing in again to the same profile', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'desktop')
+    vi.stubEnv('ORCA_CLOUD_DEV_AUTH', undefined)
+    vi.stubEnv('ORCA_CLOUD_CONSOLE_URL', undefined)
+    const opened: string[] = []
+    const open = async (url: string) => {
+      opened.push(url)
+    }
+    const ticket = 'https://auth.example.test/console/ticket?t=test'
+    const issue = vi.fn<typeof fetch>().mockImplementation(async () => {
+      signInAs(exchangeFor('user-a', 'replacement'))
+      return Response.json({ url: ticket })
+    })
+    await openOrcaCloudConsole(userDataPath, 'home', open, issue)
+    expect(storedRefreshToken()).toBe('replacement')
+    expect(opened).toEqual(['https://auth.example.test/console'])
+    const fresh = 'https://auth.example.test/console/ticket?t=fresh'
+    issue.mockResolvedValueOnce(Response.json({ url: fresh }))
+    await openOrcaCloudConsole(userDataPath, 'home', open, issue)
+    expect(opened.at(-1)).toBe(fresh)
   })
 
   it('does not replay a rejected write under a new sign-in to the same cloud profile', async () => {
