@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RuntimeClientError, RuntimeConnectionLostError } from '../../runtime/connection/types'
+import {
+  RuntimeClientError,
+  RuntimeConnectionLostError,
+  RuntimeNeverConnectedError
+} from '../../runtime/connection/types'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -253,13 +257,25 @@ it.each([
 it('resends a worker_done as an ordinary send when the connection was lost before it left', async () => {
   const runtime = scriptedRuntime([
     ({ requestId }) =>
+      keyed(
+        new RuntimeNeverConnectedError('remote_runtime_unavailable', 'refused'),
+        requestId,
+        true
+      ),
+    ({ requestId }) =>
       keyed(new RuntimeClientError('remote_runtime_unavailable', 'lost'), requestId, true),
+    unsentPreflightTimeout,
     ({ requestId }) => completedReceipt(requestId, false)
   ])
 
-  await expectSettles(send(runtime.call), 1_000)
+  await expectSettles(send(runtime.call), 10_000)
 
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false])
+  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([
+    false,
+    false,
+    false,
+    false
+  ])
 })
 
 it('makes exactly one replay, and reports the original timeout when that replay fails', async () => {

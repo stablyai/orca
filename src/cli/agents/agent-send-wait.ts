@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { isReplyLost } from '../runtime/connection/client-error-recovery'
+import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -109,7 +109,9 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
       ? data.orchestrationRequestId
       : undefined
   // The reply was lost or unknown: only a replay of this request can say what happened.
-  return requestId && (SEND_OUTCOME_UNKNOWN_CODES.has(error.code) || isReplyLost(error))
+  return requestId &&
+    !isRequestUnsent(error) &&
+    (SEND_OUTCOME_UNKNOWN_CODES.has(error.code) || isReplyLost(error))
     ? new RuntimeClientError(
         error.code,
         `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,

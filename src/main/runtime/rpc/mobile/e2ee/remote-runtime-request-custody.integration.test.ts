@@ -1,10 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { E2EEChannel } from './e2ee-channel'
+import { mapRuntimeError } from '../../responses/rpc-response'
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
@@ -17,8 +20,18 @@ type Host = {
   goSilentAt: (stage: SilentStage) => Promise<void>
   close: () => Promise<void>
 }
-type HostMode = 'stall' | 'lose-reply' | 'respond' | 'stage-reply' | 'old-runtime'
-type SilentStage = 'handshake' | 'reply'
+type HostMode =
+  | 'stall'
+  | 'close-handshake'
+  | 'close-auth'
+  | 'close-preflight'
+  | 'silent-preflight'
+  | 'close-reply'
+  | 'lose-reply'
+  | 'respond'
+  | 'stage-reply'
+  | 'old-runtime'
+type SilentStage = 'handshake' | 'preflight' | 'reply'
 
 const params = { type: 'worker_done', from: 'term_worker', subject: 'Done' }
 const envelope = { orchestrationRequestId: 'mutation_1', orchestrationCapability: 'test-proof' }
@@ -35,10 +48,18 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
     if (mode === 'stall') {
       return
     }
+    if (mode === 'close-handshake') {
+      ws.once('message', () => ws.close(1011, 'handshake closed'))
+      return
+    }
     const channel = new E2EEChannel(ws, {
       serverSecretKey: keyPair.secretKey,
-      resolveAuthenticatedDevice: (candidate) =>
-        candidate === 'device-token'
+      resolveAuthenticatedDevice: (candidate) => {
+        if (mode === 'close-auth') {
+          ws.close(1011, 'auth closed')
+          return null
+        }
+        return candidate === 'device-token'
           ? {
               deviceId: 'device-1',
               scope: 'runtime',
@@ -47,7 +68,8 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
               credentialRevision: 0,
               deviceToken: candidate
             }
-          : null,
+          : null
+      },
       onError: (code, reason) => ws.close(code, reason),
       onReady: () => {}
     })
@@ -56,8 +78,17 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
       frames.push(frame)
       const meta = { id: frame.id, _meta: { runtimeId: 'r' } }
       if (frame.method === 'status.get') {
+        if (mode === 'close-preflight') {
+          ws.close(1011, 'preflight closed')
+          return
+        }
+        if (mode === 'silent-preflight') {
+          return
+        }
         const capabilities = mode === 'old-runtime' ? [] : ['orchestration.replay-only-retry.v1']
         reply(JSON.stringify({ ...meta, ok: true, result: { capabilities } }))
+      } else if (mode === 'close-reply') {
+        ws.close(1011, 'reply closed')
       } else if (mode === 'respond') {
         reply(JSON.stringify({ ...meta, ok: true, result: { sent: true } }))
       } else if (mode === 'stage-reply') {
@@ -91,7 +122,11 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
       return new Promise((resolve) => {
         server.on('connection', (ws) =>
           ws.on('message', () => {
-            if (stage === 'handshake' || frames.length > 0) {
+            if (
+              stage === 'handshake' ||
+              (stage === 'preflight' && frames.some((frame) => frame.method === 'status.get')) ||
+              (stage === 'reply' && frames.some((frame) => frame.method !== 'status.get'))
+            ) {
               resolve()
             }
           })
@@ -211,5 +246,176 @@ describe('a paired request whose path dies silently', () => {
       code: 'remote_runtime_unavailable',
       data: { requestSent: false }
     })
+  })
+
+  it.each([
+    ['keyed', { ...envelope, orchestrationContractVersion: 1 }],
+    ['non-keyed', undefined]
+  ])('marks a silent drop during status.get preflight unsent (%s)', async (_, callEnvelope) => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    try {
+      const host = await startHost('silent-preflight')
+      const reached = host.goSilentAt('preflight')
+      const failure = sendRemoteRuntimeRequestOnSocket(
+        host.connection,
+        callEnvelope ? 'orchestration.send' : 'connector.leaveThread',
+        params,
+        120_000,
+        callEnvelope,
+        () => {}
+      ).catch((error: unknown) => error)
+      await reached
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(await failure).toMatchObject({
+        code: 'remote_runtime_unavailable',
+        pairingStage: 'runtime',
+        data: { requestSent: false }
+      })
+      expect(host.frames.map((frame) => frame.method)).toEqual(['status.get'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('a paired request whose connection closes or errors before vs after sending', () => {
+  it('marks an explicit handshake close unsent with connect pairingStage', async () => {
+    const host = await startHost('close-handshake')
+    const error = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 }
+    ).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'connect',
+      data: { requestSent: false }
+    })
+    expect(host.frames).toEqual([])
+  })
+
+  it('marks a connect refusal (onError) unsent with connect pairingStage', async () => {
+    const server = createServer()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TCP listener address is an object.
+    const { port } = server.address() as AddressInfo
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+
+    const keyPair = nacl.box.keyPair()
+    const error = await sendRemoteRuntimeRequestOnSocket(
+      {
+        endpoint: `ws://127.0.0.1:${port}`,
+        hostPublicKeyB64: Buffer.from(keyPair.publicKey).toString('base64'),
+        credential: { kind: 'token', deviceToken: 'device-token' }
+      },
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 }
+    ).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'connect',
+      data: { requestSent: false }
+    })
+  })
+
+  it('marks an explicit close during auth (host-identity) unsent', async () => {
+    const host = await startHost('close-auth')
+    const error = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 }
+    ).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'host-identity',
+      data: { requestSent: false }
+    })
+    expect(host.frames).toEqual([])
+  })
+
+  it.each([
+    ['keyed', { ...envelope, orchestrationContractVersion: 1 }],
+    ['non-keyed', undefined]
+  ])('marks an explicit close during status.get preflight unsent (%s)', async (_, callEnvelope) => {
+    const host = await startHost('close-preflight')
+    const error = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      callEnvelope ? 'orchestration.send' : 'workspaceCleanup.runNow',
+      params,
+      2_000,
+      callEnvelope,
+      () => {}
+    ).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'runtime',
+      data: { requestSent: false }
+    })
+    expect(host.frames.map((frame) => frame.method)).toEqual(['status.get'])
+  })
+
+  it('leaves an explicit close after sending the target RPC without requestSent: false', async () => {
+    const host = await startHost('close-reply')
+    const error = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 },
+      () => {}
+    ).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'runtime'
+    })
+    expect(error).not.toHaveProperty('data.requestSent')
+    expect(host.frames.map((frame) => frame.method)).toEqual(['status.get', 'orchestration.send'])
+  })
+
+  it('strips downstream requestSent at the local runtime RPC response boundary while keeping other data', async () => {
+    const host = await startHost('close-handshake')
+    const downstream = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'orchestration.federationRetain',
+      { dispatchId: 'dispatch_1' },
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 }
+    ).catch((failure: unknown) => failure)
+
+    const mapped = mapRuntimeError('req-1', { runtimeId: 'local-runtime' }, downstream)
+    expect(mapped).toMatchObject({
+      ok: false,
+      error: { code: 'remote_runtime_unavailable' }
+    })
+    expect(mapped.error).not.toHaveProperty('data')
+
+    const withOtherFields = new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'Downstream server closed before send.',
+      { data: { requestSent: false, server: 'srv-1', reason: 'dial_refused' } }
+    )
+    const mappedWithOtherFields = mapRuntimeError(
+      'req-2',
+      { runtimeId: 'local-runtime' },
+      withOtherFields
+    )
+    expect(mappedWithOtherFields.error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      data: { server: 'srv-1', reason: 'dial_refused' }
+    })
+    expect(mappedWithOtherFields.error.data).not.toHaveProperty('requestSent')
   })
 })

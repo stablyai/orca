@@ -25,3 +25,12 @@ export class RemoteRuntimeClientError extends Error {
     this.closeCode = details?.closeCode
   }
 }
+
+/** Drops transport-level `requestSent` custody when an error crosses a boundary that already ran or received the call. */
+export function stripRequestSentData(data: unknown): unknown {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !('requestSent' in data)) {
+    return data
+  }
+  const entries = Object.entries(data).filter(([key]) => key !== 'requestSent')
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined
+}

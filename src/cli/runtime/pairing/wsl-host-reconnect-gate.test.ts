@@ -17,6 +17,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type * as RequestSocket from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { RuntimeClient } from '../client'
+import { isReplyLost, isRequestUnsent } from '../connection/client-error-recovery'
 import { RuntimeConnectionLostError } from '../connection/types'
 import type * as ProfileMetadata from '../profile/metadata'
 
@@ -192,6 +193,24 @@ it('never sends a command again once the host answered the handshake', async () 
   expect(world.asked).toEqual([])
 })
 
+it('does not treat a pre-send runtime-stage drop as RuntimeConnectionLostError', async () => {
+  world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost during preflight', {
+    pairingStage: 'runtime',
+    data: { requestSent: false }
+  })
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject({
+    code: 'remote_runtime_unavailable',
+    data: { requestSent: false }
+  })
+  expect(error).not.toBeInstanceOf(RuntimeConnectionLostError)
+  expect(isRequestUnsent(error)).toBe(true)
+  expect(isReplyLost(error)).toBe(false)
+  expect(world.asked).toEqual([])
+})
+
 it('never sends a command again when its large reply cannot be fetched', async () => {
   world.up = true
   world.reply = {
@@ -200,7 +219,14 @@ it('never sends a command again when its large reply cannot be fetched', async (
     error: { code: 'reply_staged', message: 'staged', data: { replyId: 'x', length: 10 } },
     _meta: { runtimeId: 'wsl-runtime' }
   }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject(CONNECT_FAILED)
+  expect(error).toBeInstanceOf(RuntimeConnectionLostError)
+  expect(isReplyLost(error)).toBe(true)
+  expect(isRequestUnsent(error)).toBe(false)
+  expect(error).not.toHaveProperty('data.requestSent')
   expect(world.dials.map(({ method }) => method)).toEqual(['repo.list', 'rpc.readStagedReply'])
   expect(world.asked).toEqual([])
 })
