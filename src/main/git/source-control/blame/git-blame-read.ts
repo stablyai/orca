@@ -20,6 +20,7 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
@@ -67,7 +68,8 @@ async function readMailmapIdentity(
           gitReadOptionsForWorktree(repoRoot, options)
         ).then(
           ({ stdout }) => stdout.trim(),
-          () => null
+          // Git ignores a configured blob that does not exist.
+          (error) => (exitedWithCode1(error) ? '' : null)
         )
       : ''
   ])
