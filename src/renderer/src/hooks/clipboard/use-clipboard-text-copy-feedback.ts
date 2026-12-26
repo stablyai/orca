@@ -39,6 +39,7 @@ export function useClipboardTextCopyFeedback(
 
   useLayoutEffect(() => {
     const scope = writes.current
+    setFeedback((current) => (current?.text === text ? current : null))
     return () => {
       scope.latest++
     }
