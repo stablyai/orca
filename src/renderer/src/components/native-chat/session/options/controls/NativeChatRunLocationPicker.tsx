@@ -63,8 +63,8 @@ export function NativeChatRunLocationPicker({
       description:
         cloudAgent === 'claude-cloud'
           ? t(
-              'components.native-chat.runLocation.cloudDescription',
-              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
+              'components.native-chat.runLocation.cloudPushesDescription',
+              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can push a branch and open a pull request without asking.",
               { agent: structuredAgentLabel(localAgent) }
             )
           : t(

@@ -25764,7 +25764,7 @@
         "local": "Local",
         "cloud": "Cloud",
         "localDescription": "Works on the files in this workspace",
-        "cloudDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
+        "cloudPushesDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can push a branch and open a pull request without asking.",
         "cloudChangesStayDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. File changes it makes stay there.",
         "moveFailed": "Couldn't change where this chat runs. Try again."
       }
