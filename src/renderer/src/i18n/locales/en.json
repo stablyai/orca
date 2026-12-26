@@ -31688,7 +31688,9 @@
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
-      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
+      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "sharedSpecialtyUnsupportedHost": "Update Orca to share a specialty.",
+      "sharedSpecialtyUnsupportedRemoteHost": "Update Orca on that computer to share a specialty."
     },
     "slack": {
       "setup": {
@@ -34448,7 +34450,16 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "sharedSpecialty": {
+        "groupTitle": "Paired computers",
+        "label": "Shared specialty",
+        "placeholder": "Not shared (e.g. Backend PR reviews)",
+        "scope": "Off by default; never reads Soul or memory. Shown to every paired computer set to always allow messages to bots here.",
+        "clear": "Clear",
+        "tooLong": "Use {{max}} characters or fewer.",
+        "invalid": "Enter a single line of plain text."
+      }
     },
     "items": {
       "activity": {

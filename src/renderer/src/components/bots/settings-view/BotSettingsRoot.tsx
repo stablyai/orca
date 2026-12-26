@@ -58,6 +58,7 @@ import { useDeleteBot } from '../core/use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
+import { BotSharedSpecialtySection } from './BotSharedSpecialtySection'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -386,6 +387,7 @@ export function BotSettingsRoot({
       </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
+      {bot.shareViewer ? null : <BotSharedSpecialtySection bot={bot} update={update} />}
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
       <div>

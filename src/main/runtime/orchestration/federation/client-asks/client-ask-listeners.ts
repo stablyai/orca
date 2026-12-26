@@ -22,7 +22,7 @@ export type ClientAskListener = {
   /** A teammate's computer pulls once per agent shared with it: the agent this pull's share is of. */
   sharedBotId?: string
   /** Its agents it said a person always lets this Orca's agents ask, as of its latest pull. */
-  bots: { id: string; name: string }[]
+  bots: BotRosterClient['bots']
   /** It allows more than it could name. */
   moreBots?: true
   /** When a pull of its last started or was answered, on `monotonicNow`'s clock. */
@@ -249,7 +249,11 @@ export function connectedClientRosters(
       onClient: listener.installationId,
       bots: listener.bots
         .filter((bot) => PLAIN_ID.test(bot.id))
-        .map((bot) => ({ id: bot.id, name: toSafeDisplayLine(bot.name) || bot.id })),
+        .map(({ id, name, specialty }) => ({
+          id,
+          name: toSafeDisplayLine(name) || id,
+          ...(specialty ? { specialty } : {})
+        })),
       ...(listener.moreBots ? { moreBots: true as const } : {})
     })
   }

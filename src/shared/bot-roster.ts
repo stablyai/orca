@@ -195,7 +195,7 @@ export const BOT_ROSTER_COMMANDS = [
 export type BotRosterClient = {
   name: string
   onClient: string
-  bots: { id: string; name: string }[]
+  bots: { id: string; name: string; specialty?: string }[]
   moreBots?: true
 }
 
@@ -205,7 +205,10 @@ export type BotRosterClient = {
 export function formatPairedClient(client: BotRosterClient): string {
   const on = `--on-client ${quotePosixShellUnlessPlainNoAt(client.onClient)}`
   const listed = client.bots
-    .map((bot) => `${JSON.stringify(bot.name)} (${BOT_ADDRESS_PREFIX}${bot.id})`)
+    .map(
+      (bot) =>
+        `${JSON.stringify(bot.name)} (${BOT_ADDRESS_PREFIX}${bot.id})${bot.specialty ? `: ${JSON.stringify(bot.specialty)}` : ''}`
+    )
     .join(', ')
   const more = client.moreBots ? ' (it allows more)' : ''
   return [

@@ -119,6 +119,15 @@ export function botGroupRenameErrorMessage(error: unknown): string {
     : botErrorMessage(error)
 }
 
+function isUnsupportedSharedSpecialtyError(error: unknown): error is RuntimeRpcCallError {
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'invalid_argument' &&
+    /unrecognized key/i.test(error.message) &&
+    /sharedSpecialty/i.test(error.message)
+  )
+}
+
 export function botErrorMessage(error: unknown): string {
   const coded = botFailureMessage(error)
   if (coded) {
@@ -168,6 +177,14 @@ export function botErrorMessage(error: unknown): string {
       refusal,
       host && structuredAgentSessionTargetPlace(useAppStore.getState(), host, translate)
     )
+  }
+  if (isUnsupportedSharedSpecialtyError(error)) {
+    return error.target?.kind === 'environment'
+      ? translate(
+          'bots.errors.sharedSpecialtyUnsupportedRemoteHost',
+          'Update Orca on that computer to share a specialty.'
+        )
+      : translate('bots.errors.sharedSpecialtyUnsupportedHost', 'Update Orca to share a specialty.')
   }
   const reason = hostSentenceOf(error)
   if (reason) {

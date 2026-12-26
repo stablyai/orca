@@ -2,11 +2,19 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { applyBotUpdates } from '../../../../shared/rpc-contract/bots-params'
+import { PeerMailPullParams } from '../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { botShareCallerScopeOf } from '../server/pairing/device-principal'
+import type { BotShareDevice } from '../server/pairing/bot-share-device-store'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { setPairedServerAccess } from '../../orchestration/db/federation/paired-server-asks-store'
+import { pairedServerPullParams } from '../../orchestration/federation/paired-server-asks/paired-server-asks-loop'
 import {
   clientAskPullStarted,
   requireListeningClient
@@ -146,6 +154,137 @@ describe("bots.roster's paired computers", () => {
     } finally {
       structuredWorkerIdentities.forget(mintedHandle)
       setStructuredAgentSessionHost(null)
+      db.close()
+    }
+  })
+
+  it('shares owner-approved specialty only to allowed servers, refuses CLI and teammates, and omits by default', async () => {
+    const runtime = new OrcaRuntimeService(null)
+    const db = new OrchestrationDb(':memory:')
+    runtime.setOrchestrationDb(db)
+    setPairedServerAccess(db, { serverKey: 'fp_a', environmentId: 'A', state: 'allowed' })
+    setPairedServerAccess(db, { serverKey: 'fp_b', environmentId: 'B', state: 'dismissed' })
+    let bots: Bot[] = [
+      makeTestBot({ id: 'bot-a', name: 'Alpha' }),
+      makeTestBot({ id: 'bot-paused', name: 'Paused', paused: true, sharedSpecialty: 'Hidden' })
+    ]
+    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
+    vi.spyOn(runtime.bots, 'roster').mockImplementation(async () =>
+      bots.map((bot) => ({
+        id: bot.id,
+        name: bot.name,
+        agent: bot.agent,
+        paused: bot.paused,
+        specialty: 'From local SOUL.md',
+        linked: []
+      }))
+    )
+    vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
+    vi.spyOn(runtime.bots, 'update').mockImplementation(async (botId, edit) => {
+      const current = bots.find((entry) => entry.id === botId)
+      if (!current) {
+        throw new Error('bot_not_found')
+      }
+      const patch = typeof edit === 'function' ? edit(current) : edit
+      const next = patch
+        ? { ...applyBotUpdates(current, patch), updatedAt: current.updatedAt + 1 }
+        : current
+      bots = bots.map((entry) => (entry.id === botId ? next : entry))
+      return next
+    })
+
+    const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
+    const updateAs = (
+      updates: Record<string, unknown>,
+      options: Parameters<RpcDispatcher['dispatch']>[1]
+    ) =>
+      dispatcher.dispatch(
+        { id: 'u1', authToken: 't', method: 'bots.update', params: { botId: 'bot-a', updates } },
+        options
+      )
+    const pullAndRead = (env: string) => {
+      const wire = pairedServerPullParams(runtime, db, {
+        environmentId: env,
+        serverName: env,
+        serverKey: `fp_${env.toLowerCase()}`,
+        pairing: 'pair-1',
+        wire: { session: `s_${env}`, installationId: 'client-1', name: 'Owner Mac' }
+      })
+      const parsed = PeerMailPullParams.parse({ waitMs: 0, ...wire })
+      if (parsed.clientAsks) {
+        clientAskPullStarted(
+          runtime,
+          { deviceId: 'dev-client', fingerprint: 'fp-client' },
+          parsed.clientAsks
+        )
+      }
+      return dispatcher
+        .dispatch(
+          { id: 'r1', authToken: 't', method: 'bots.roster', params: { allComputers: true } },
+          { caller: { kind: 'desktop' } }
+        )
+        .then((res) => {
+          if (!res.ok || typeof res.result !== 'object' || res.result === null) {
+            return []
+          }
+          return 'clients' in res.result ? res.result.clients : []
+        })
+    }
+
+    const shareDevice: BotShareDevice = {
+      deviceId: 'share-dev',
+      scope: 'runtime',
+      devicePublicKeyB64: '',
+      pairedAt: 1,
+      botId: 'bot-a',
+      accountId: 'acct-mate'
+    }
+    const teammate = botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+
+    try {
+      // Default omits specialty and never falls back to local SOUL.md specialty.
+      expect(await pullAndRead('A')).toEqual([
+        { name: 'Owner Mac', onClient: 'client-1', bots: [{ id: 'bot-a', name: 'Alpha' }] }
+      ])
+      expect(await pullAndRead('B')).toEqual([
+        { name: 'Owner Mac', onClient: 'client-1', bots: [] }
+      ])
+
+      // Agent CLI and teammates cannot set sharedSpecialty.
+      expect(
+        (await updateAs({ sharedSpecialty: 'Blocked' }, { caller: { kind: 'local-cli' } })).ok
+      ).toBe(false)
+      expect((await updateAs({ sharedSpecialty: 'Blocked' }, { callerScope: teammate })).ok).toBe(
+        false
+      )
+
+      // Owner sets, reads on allowed server only, then clears.
+      expect(
+        (
+          await updateAs(
+            { sharedSpecialty: '  Backend PR reviews  ' },
+            { caller: { kind: 'desktop' } }
+          )
+        ).ok
+      ).toBe(true)
+      expect(await pullAndRead('A')).toEqual([
+        {
+          name: 'Owner Mac',
+          onClient: 'client-1',
+          bots: [{ id: 'bot-a', name: 'Alpha', specialty: 'Backend PR reviews' }]
+        }
+      ])
+      expect(await pullAndRead('B')).toEqual([
+        { name: 'Owner Mac', onClient: 'client-1', bots: [] }
+      ])
+      expect((await updateAs({ sharedSpecialty: null }, { caller: { kind: 'desktop' } })).ok).toBe(
+        true
+      )
+      expect(await pullAndRead('A')).toEqual([
+        { name: 'Owner Mac', onClient: 'client-1', bots: [{ id: 'bot-a', name: 'Alpha' }] }
+      ])
+    } finally {
       db.close()
     }
   })

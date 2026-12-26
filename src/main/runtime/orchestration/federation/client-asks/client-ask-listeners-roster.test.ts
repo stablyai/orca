@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { PeerMailPullParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   CLIENT_INSTALLATIONS_PER_DEVICE,
@@ -70,6 +71,42 @@ describe("the computers a server's bot list names", () => {
     expect(listed).toHaveLength(CLIENT_INSTALLATIONS_PER_DEVICE + 1)
     expect(listed).not.toContain('install_0')
     expect(listed).toContain('install_b')
+  })
+
+  it('keeps valid bot specialties and drops malformed ones without dropping the bot', () => {
+    const owner = serverOwner()
+    const parsed = PeerMailPullParams.parse({
+      waitMs: 0,
+      clientAsks: {
+        session: 's_spec',
+        installationId: UUID_A,
+        name: 'Mac',
+        bots: [
+          { id: 'bot-ok', name: 'Alpha', specialty: '  Backend\nPR reviews  ' },
+          { id: 'bot-plain', name: 'Beta' },
+          { id: 'bot-long', name: 'Gamma', specialty: 'x'.repeat(121) },
+          { id: 'bot-bidi', name: 'Delta', specialty: ' \u202e ' }
+        ]
+      }
+    })
+    clientAskPullStarted(
+      owner,
+      { deviceId: 'device_a', fingerprint: 'fp_a' },
+      parsed.clientAsks!,
+      1_000
+    )
+    expect(connectedClientRosters(owner, null, 2_000)).toEqual([
+      {
+        name: 'Mac',
+        onClient: UUID_A,
+        bots: [
+          { id: 'bot-ok', name: 'Alpha', specialty: 'Backend PR reviews' },
+          { id: 'bot-plain', name: 'Beta' },
+          { id: 'bot-long', name: 'Gamma' },
+          { id: 'bot-bidi', name: 'Delta' }
+        ]
+      }
+    ])
   })
 })
 
