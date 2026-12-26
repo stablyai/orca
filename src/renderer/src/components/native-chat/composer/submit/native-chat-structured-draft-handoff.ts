@@ -1,15 +1,15 @@
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import type { DraftSubmission } from '../../drafts/native-chat-composer-draft-memory'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { DraftSubmission } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages
-} from '../../drafts/native-chat-composer-draft-comparison'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { captureNativeChatComposerVimSend } from '../focus/native-chat-composer-mount'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { captureNativeChatComposerVimSend } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 
 export function applyNativeChatStructuredDraftHandoff(
   left: NativeChatComposerDraft,

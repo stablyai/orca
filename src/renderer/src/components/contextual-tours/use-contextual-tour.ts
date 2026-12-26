@@ -9,7 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isContextualTourSessionConsumed,
   isContextualTourStartBlockedByProgress
-} from '@/store/slices/ui/ui-slice-tour-actions'
+} from '@/store/slices/ui/contextual-tour-start-gates'
 import { appStoreActions } from '@/store/actions'
 
 const TOUR_SOURCES = {

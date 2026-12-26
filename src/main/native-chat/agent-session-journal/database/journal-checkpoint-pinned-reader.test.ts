@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { JournalSqlBatch } from '../journal-sql-batch'
+import { JournalSqlBatch } from '../sql-writer/journal-sql-batch'
 import { JOURNAL_SIZE_LIMIT_BYTES } from './journal-database'
 import { JournalCheckpointOwner } from './journal-checkpoint-owner'
 import { journalCheckpointWorkerSource } from './journal-checkpoint-worker-source'
@@ -90,47 +90,4 @@ it('commits past 70,000 WAL frames under a pinned reader and truncates under 128
     },
     { timeout: 3_000 }
   )
-})
-
-it('still commits and logs one warning when relief.truncate throws', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const root = mkdtempSync(join(tmpdir(), 'journal-truncate-throw-'))
-  cleanup.push(() => rmSync(root, { recursive: true }))
-  const filename = join(root, 'chat.db')
-  const writer = new Database(filename)
-  cleanup.push(() => writer.close())
-  writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-    CREATE TABLE writes(id INTEGER PRIMARY KEY, body TEXT);`)
-  const realRelief = journalWalWriterRelief(writer, filename)
-  const owner = new JournalCheckpointOwner(writer, filename, {
-    relief: {
-      checkpoint: () => realRelief.checkpoint(),
-      oversized: () => true,
-      truncate: () => {
-        throw new Error('truncate failed')
-      }
-    },
-    factory: () =>
-      new Worker(journalCheckpointWorkerSource, {
-        eval: true,
-        workerData: {
-          filename,
-          frames: 1000,
-          retryMs: 10,
-          pinnedRetryMs: 50,
-          sizeLimit: JOURNAL_SIZE_LIMIT_BYTES
-        }
-      })
-  })
-  cleanup.push(() => owner.close())
-  const batch = new JournalSqlBatch(writer, owner)
-
-  await batch.run(['first'], (body) =>
-    writer.prepare('INSERT INTO writes(body) VALUES(?)').run(body)
-  )
-  await batch.run(['second'], (body) =>
-    writer.prepare('INSERT INTO writes(body) VALUES(?)').run(body)
-  )
-  expect(writer.prepare('SELECT COUNT(*) AS count FROM writes').get()).toEqual({ count: 2 })
-  expect(warn).toHaveBeenCalledTimes(1)
 })

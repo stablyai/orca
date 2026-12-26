@@ -3,7 +3,6 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -13,9 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
-
-export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
 const NO_PENDING_TABS: readonly React.ReactElement[] = []
 
@@ -39,7 +37,9 @@ export default function CloseTerminalDialog({
   copyKind = 'command',
   subjectKey,
   workspaceName,
+  agentName,
   pendingTabs = NO_PENDING_TABS,
+  targetInFront = true,
   onCancel,
   onConfirm
 }: {
@@ -47,7 +47,10 @@ export default function CloseTerminalDialog({
   copyKind?: CloseTerminalDialogCopyKind
   /** Names the workspace in a terminal agent's title. */
   workspaceName?: string
+  agentName?: string
   pendingTabs?: readonly React.ReactElement[]
+  /** The closing tab is the one the user is looking at, so the title alone identifies it. */
+  targetInFront?: boolean
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
@@ -62,6 +65,11 @@ export default function CloseTerminalDialog({
     rearmReturnFocus()
     onCancel()
   }
+  // The front agent's prompt is title-only; other single targets must be named.
+  const showList =
+    pendingTabs.length > 1 ||
+    (pendingTabs.length > 0 &&
+      (!targetInFront || (copyKind === 'command' && Boolean(workspaceName))))
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)
@@ -103,14 +111,17 @@ export default function CloseTerminalDialog({
         size="confirm"
         initialFocus="cancel"
         scrollable
-        className={pendingTabs.length ? 'grid-rows-[auto_minmax(2rem,1fr)_auto]' : undefined}
+        aria-describedby={undefined}
+        className={showList ? 'grid-rows-[auto_minmax(2rem,1fr)_auto]' : undefined}
         onOpenAutoFocus={captureReturnFocus}
       >
         <CloseTerminalDialogBody
           subjectKey={subjectKey}
           copyKind={copyKind}
           workspaceName={workspaceName}
+          agentName={agentName}
           pendingTabs={pendingTabs}
+          showList={showList}
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
@@ -130,7 +141,9 @@ function CloseTerminalDialogBody({
   subjectKey,
   copyKind,
   workspaceName,
+  agentName,
   pendingTabs = NO_PENDING_TABS,
+  showList,
   checkboxId,
   dontAskAgain,
   setDontAskAgain,
@@ -140,7 +153,9 @@ function CloseTerminalDialogBody({
   subjectKey?: string
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
+  agentName?: string
   pendingTabs?: readonly React.ReactElement[]
+  showList: boolean
   checkboxId: string
   dontAskAgain: boolean
   setDontAskAgain: (value: boolean) => void
@@ -154,27 +169,39 @@ function CloseTerminalDialogBody({
   const isAgent = copyKind !== 'command'
   const title =
     copyKind === 'chat-agent'
-      ? t(
-          'components.terminal.pane.CloseTerminalDialog.stopChatAgentTitle',
-          'Stop the agent in this chat?'
-        )
+      ? agentName
+        ? t(
+            'components.terminal.pane.CloseTerminalDialog.stopNamedChatAgentTitle',
+            'Stop {{agent}} in this chat?',
+            { agent: agentName }
+          )
+        : t(
+            'components.terminal.pane.CloseTerminalDialog.stopChatAgentTitle',
+            'Stop the agent in this chat?'
+          )
       : copyKind === 'agent'
-        ? workspaceName
+        ? workspaceName && agentName
           ? t(
-              'components.terminal.pane.CloseTerminalDialog.stopAgentInWorkspaceTitle',
-              'Stop the agent in “{{name}}”?',
-              { name: workspaceName }
+              'components.terminal.pane.CloseTerminalDialog.stopNamedAgentInWorkspaceTitle',
+              'Stop {{agent}} in “{{name}}”?',
+              { agent: agentName, name: workspaceName }
             )
-          : t(
-              'auto.components.terminal.pane.CloseTerminalDialog.stop_agent_title',
-              'Stop this agent?'
-            )
+          : workspaceName
+            ? t(
+                'components.terminal.pane.CloseTerminalDialog.stopAgentInWorkspaceTitle',
+                'Stop the agent in “{{name}}”?',
+                { name: workspaceName }
+              )
+            : t(
+                'auto.components.terminal.pane.CloseTerminalDialog.stop_agent_title',
+                'Stop this agent?'
+              )
         : t(
             'components.terminal.pane.CloseTerminalDialog.stopRunningCommandTitle',
             'Stop the running command?'
           )
   const action = isAgent
-    ? t('components.terminal.pane.CloseTerminalDialog.stopAgentSentence', 'Stop agent')
+    ? t('components.terminal.pane.CloseTerminalDialog.stop', 'Stop')
     : t('components.terminal.pane.CloseTerminalDialog.stopAndClose', 'Stop and close')
   // Size both states together so opting out never moves the destructive action.
   const stableLabel = (one: string, all: string) =>
@@ -208,23 +235,8 @@ function CloseTerminalDialogBody({
         <DialogTitle className="[overflow-wrap:anywhere]">
           {stableLabel(title, t('terminal.close.queuedTitle', 'Stop work in these tabs?'))}
         </DialogTitle>
-        {queued ? (
-          <DialogDescription role="status">
-            {t(
-              'terminal.close.queuedWarning',
-              'Turning off confirmations applies to every pending close request.'
-            )}
-          </DialogDescription>
-        ) : isAgent ? (
-          <DialogDescription>
-            {t(
-              'components.terminal.pane.CloseTerminalDialog.agentWorkStops',
-              'Its current work stops and won’t resume.'
-            )}
-          </DialogDescription>
-        ) : null}
       </DialogHeader>
-      {pendingTabs.length > 0 && (queued || workspaceName || copyKind === 'chat-agent') ? (
+      {showList ? (
         <ul key={subjectKey} className="min-h-0 max-h-40 overflow-y-auto scrollbar-sleek">
           {pendingTabs.map((target, index) => (
             <li

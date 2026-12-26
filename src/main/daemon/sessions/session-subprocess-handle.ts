@@ -53,7 +53,10 @@ export type SubprocessHandle = {
   /** cachedOnly must neither query the process nor schedule inspection. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
   /** Await process-table evidence captured after this confirmation request. */
-  confirmForegroundProcess?(context?: { decision?: boolean }): Promise<string | null>
+  confirmForegroundProcess?(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null>
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
   confirmShellForeground?(context?: 'idle'): Promise<boolean>
   /** The cached foreground agent with its proven pid, read together so a later lookup cannot pair one's name with another's pid (Windows keeps one; POSIX reads carry it in evidence). */
@@ -80,7 +83,7 @@ export type SubprocessHandle = {
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
-  onInputClosed?(cb: (reason: string) => void): void
+  onInputClosed?(cb: (reason: string, error?: unknown) => void): void
   resize(cols: number, rows: number, cell?: PtyCellSize): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true

@@ -8,23 +8,23 @@ import {
   readNativeChatReplyTarget,
   releaseNativeChatReplyScope,
   setNativeChatReplyTarget
-} from '../reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import { useNativeChatStructuredComposerSend } from '../submit/use-native-chat-structured-composer-send'
 import { useNativeChatPtyComposerSend } from '../submit/use-native-chat-pty-composer-send'
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
-import { nativeChatComposerDraftWriteSettled } from '../../drafts/native-chat-composer-draft-persistence'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
+import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   openNativeChatEditDraft,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
-import { promptTextContent } from './native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'

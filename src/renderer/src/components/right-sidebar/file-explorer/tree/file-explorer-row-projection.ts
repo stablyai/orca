@@ -1,4 +1,4 @@
-import type { TreeNode } from './file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type VisibleExplorerRow = TreeNode & { segments?: readonly TreeNode[] }
 
@@ -10,7 +10,7 @@ export type FileExplorerRowProjection = {
   getRowByPath: (path: string) => TreeNode | null
   getIndexByPath: (path: string) => number | null
   hasPath: (path: string) => boolean
-  getOrderedPaths: (anchor?: string | null, target?: string) => string[]
+  getOrderedPaths: () => string[]
   getRowsByPaths: (paths: Set<string>) => TreeNode[]
   countVisiblePaths: (paths: Set<string>) => number
   getCreateIndex: (parentPath: string, displayRootPath: string | null) => number
@@ -69,13 +69,7 @@ export function createFileExplorerRowProjectionFromParts(
     getRowByPath,
     getIndexByPath,
     hasPath: (path) => rowsByPath.has(path),
-    getOrderedPaths: (anchor, target) =>
-      visibleFlatRows.map(
-        (row) =>
-          row.segments?.find((segment) => segment.path === target)?.path ??
-          row.segments?.find((segment) => segment.path === anchor)?.path ??
-          row.path
-      ),
+    getOrderedPaths: () => [...getIndexByPathMap().keys()],
     getRowsByPaths: (paths) =>
       getRowsByPathsInProjectionOrder(rowsByPath, getIndexByPathMap, paths),
     countVisiblePaths: (paths) => countVisiblePaths(rowsByPath, paths),

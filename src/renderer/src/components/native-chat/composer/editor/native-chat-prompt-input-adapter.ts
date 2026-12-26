@@ -4,14 +4,15 @@ import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   hasPendingNativeChatComposerClear,
   readNativeChatDraftSnapshot
-} from '../../drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import { attachmentOrder } from './native-chat-prompt-text-position'
+import { insertNativeChatPromptAttachments } from './native-chat-prompt-attachment-placement'
 import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
@@ -27,7 +28,10 @@ import {
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
+import {
+  openingPromptContent,
+  promptTextContent
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
@@ -107,25 +111,8 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
-      insert(paths, placements = [insertion]) {
-        if (!placements.every((p) => p.active())) {
-          return false
-        }
-        const { tr } = editor.state
-        const points = placements.map((p) => p.point)
-        // Insert right to left so every point still addresses the original document.
-        for (let i = paths.length - 1; i >= 0; i--) {
-          tr.insert(inlinePosition((points[i] ?? point).position), [
-            editor.schema.nodeFromJSON(fileReferenceContent(paths[i])),
-            editor.schema.text(' ')
-          ])
-        }
-        // Close both sides of this undo group without a second dispatch.
-        editor.view.dispatch(
-          closeHistory(tr.setMeta(attachmentOrder, points.toReversed())).setTime(0)
-        )
-        return true
-      }
+      insert: (paths, placements = [insertion]) =>
+        insertNativeChatPromptAttachments(editor, point, paths, placements, inlinePosition)
     }
     return insertion
   }
@@ -186,9 +173,10 @@ export function createNativeChatPromptInput({
         return
       }
       // A draft loaded or adopted whole keeps its skill chips: its stored document wins.
+      // An empty box has no place to keep: its caret goes after the text.
       const previousRange = {
-        from: promptTextOffset(doc, editor.state.selection.from),
-        to: promptTextOffset(doc, editor.state.selection.to)
+        from: old ? promptTextOffset(doc, editor.state.selection.from) : value.length,
+        to: old ? promptTextOffset(doc, editor.state.selection.to) : value.length
       }
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document
@@ -240,6 +228,12 @@ export function createNativeChatPromptInput({
       return promptTextOffset(editor.state.doc, editor.state.selection.to)
     },
     focus: () => focusMountedNativeChatEditor(editor),
+    scrollCaretIntoView: () => {
+      const view = mountedEditorView(editor)
+      if (view?.hasFocus()) {
+        view.dispatch(view.state.tr.scrollIntoView())
+      }
+    },
     contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
     isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
     select: whenLive(() => editor.commands.selectAll()),
