@@ -1,4 +1,4 @@
-import { Menu } from 'electron'
+import { BrowserWindow, Menu } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -105,6 +105,18 @@ export function createAppWindowMenu(
 
   if (isMac) {
     submenu.push(
+      {
+        label: '',
+        accelerator: 'Command+W',
+        visible: false,
+        acceleratorWorksWhenHidden: true,
+        click: () => {
+          // Native panels like About have no focused BrowserWindow. Orca renderers own tab close.
+          if (!BrowserWindow.getFocusedWindow()) {
+            Menu.sendActionToFirstResponder('performClose:')
+          }
+        }
+      },
       { type: 'separator' },
       labeledAppMenuRole('front', 'menu.bringAllToFront', 'Bring All to Front')
     )
