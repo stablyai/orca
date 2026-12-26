@@ -6097,6 +6097,7 @@
     "githubProjectList": {
       "browseProjects": "瀏覽專案",
       "chooseProject": "選擇 GitHub 專案",
+      "currentIteration": "目前",
       "emptyField": "空白",
       "issueSubtitle": "議題 · {{repository}}{{number}}",
       "itemSubtitle": "專案項目 · {{repository}}{{number}}",

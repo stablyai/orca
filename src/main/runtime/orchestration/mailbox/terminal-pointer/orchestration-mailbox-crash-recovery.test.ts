@@ -52,7 +52,7 @@ describe('orchestration mailbox crash recovery', () => {
     await runtime.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
     const task = db.tasks.createTask({ spec: 'work', runId: run.id })
-    vi.spyOn(runtime, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
+    vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
       expect(hasAutomaticInstallBlockingWork()).toBe(true)
       return false
     })

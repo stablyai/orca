@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../store/index'
 
 import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
-import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-state'
+import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
