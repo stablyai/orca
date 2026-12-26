@@ -125,11 +125,18 @@ it('refuses a create whose host cannot install as not started, instead of throwi
         release = () => done({ ok: false })
       })
   })
-  const refused = handleStructuredAgentSessionCreate(params, ctx)
-  await expect(refused).resolves.toEqual({
+  const refused = {
     ok: false,
     refusal: expect.objectContaining({ code: 'structured_agent_session_unsupported' })
-  })
+  }
+  await expect(handleStructuredAgentSessionCreate(params, ctx)).resolves.toEqual(refused)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fork installs the host before it reads its source.
+  const fork = {
+    ...params,
+    envelope: { ...params.envelope, sessionId: 'session-4' },
+    forkFrom: {}
+  } as unknown as CreateParams
+  await expect(handleStructuredAgentSessionCreate(fork, ctx)).resolves.toEqual(refused)
   release()
   await launch
 })
