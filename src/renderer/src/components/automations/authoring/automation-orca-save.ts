@@ -306,5 +306,6 @@ export async function saveOrcaAutomation(
     setEditorNoticeHost(moveTarget?.entry ?? null)
     return
   }
-  await completeAutomationSave(context, saved.value, moveTarget, originalRemoved)
+  const newHost = createCheck?.destination.entry ?? destinationResult.newHost
+  await completeAutomationSave(context, saved.value, moveTarget, originalRemoved, newHost)
 }

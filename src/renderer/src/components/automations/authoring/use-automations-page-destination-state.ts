@@ -106,11 +106,14 @@ export function useAutomationsPageDestinationState({
       : null
   }, [activeWorktreeId, repos, worktreesByRepo])
   const activeWorkspaceHostStableKey = automationCreateHostStableKey(activeWorkspaceOwner?.hostId)
+  const filteredHostKeys = local.listFilter.hostStableKeys ?? []
   const createDestination = useAutomationCreateDestination({
     open: createOpen && editingAutomationId === null,
     catalog: hostCatalog.catalog,
     entries: hostCatalog.entries,
-    filterStableKey: hostCatalog.resolution.entry?.stableKey ?? null,
+    filterStableKey:
+      hostCatalog.resolution.entry?.stableKey ??
+      (filteredHostKeys.length === 1 ? filteredHostKeys[0] : null),
     activeWorkspaceStableKey: activeWorkspaceHostStableKey,
     repoTables,
     projects: repos

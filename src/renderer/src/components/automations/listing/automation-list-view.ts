@@ -222,6 +222,23 @@ export function filterAutomationListRows(
   )
 }
 
+/** The filter with `row` in view: its host joins a host filter, and other choices that hide it are cleared. */
+export function automationListFilterShowing(
+  filter: AutomationListFilter,
+  row: AutomationListRow,
+  botHost: AutomationListBotHost | null
+): AutomationListFilter {
+  const hostKeys = selectedHostKeys(filter)
+  const hostKey = row.catalogRef ? hostStableKey(row.catalogRef) : null
+  const widened =
+    hostKey === null || matchesHostFilter(hostKey, hostKeys)
+      ? filter
+      : { ...filter, hostStableKeys: [...hostKeys, hostKey] }
+  return filterAutomationListRows([row], widened, { botHost }).length > 0
+    ? widened
+    : { ...EMPTY_AUTOMATION_LIST_FILTER, hostStableKeys: selectedHostKeys(widened) }
+}
+
 /** External jobs have no Orca agent or bot, so an agent or bot filter excludes them. */
 export function filterExternalAutomationListEntries(
   entries: readonly ExternalAutomationListEntry[],

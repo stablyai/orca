@@ -71,6 +71,8 @@ export type AutomationEditDestinationResult =
       ok: true
       editDestination: AutomationDestination | undefined
       moveTarget: AutomationCreateDestination | null
+      /** The host the save puts the row on, when that is not the one it is on now. */
+      newHost: AutomationCreateDestination['entry'] | null
     }
   | { ok: false; notice: AutomationActionNotice }
 
@@ -91,7 +93,7 @@ export function resolveAutomationEditDestination(
         input.currentAutomation.workspaceId !== (input.draft.workspaceId || null) ||
         input.currentAutomation.workspaceMode !== input.draft.workspaceMode))
   if (!input.editingAutomationId || !input.currentAutomation || !destinationChanged) {
-    return { ok: true, editDestination: undefined, moveTarget: null }
+    return { ok: true, editDestination: undefined, moveTarget: null, newHost: null }
   }
   if (!input.editingDestination || input.editingDestination.projectId !== input.draft.projectId) {
     return { ok: false, notice: unavailableDestinationNotice(t) }
@@ -133,7 +135,8 @@ export function resolveAutomationEditDestination(
   return {
     ok: true,
     editDestination: revalidated.destination,
-    moveTarget: sourceAuthorityKey === targetAuthorityKey ? null : revalidated
+    moveTarget: sourceAuthorityKey === targetAuthorityKey ? null : revalidated,
+    newHost: destinationHostChanged ? revalidated.entry : null
   }
 }
 
