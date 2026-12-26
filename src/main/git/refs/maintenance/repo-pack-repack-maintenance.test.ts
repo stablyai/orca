@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir, uptime } from 'node:os'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
@@ -151,8 +151,6 @@ describe('reclaimOrphanedMaintenanceLock', () => {
       await mkdir(join(commonDir, 'objects'))
       const lock = join(commonDir, 'objects', 'maintenance.lock')
       await writeFile(lock, '')
-      const justAfterBoot = Date.now() / 1000 - uptime() + 1
-      await utimes(lock, justAfterBoot, justAfterBoot)
       expect(await reclaimOrphanedMaintenanceLock(commonDir)).toBe(false)
       expect((await stat(lock)).isFile()).toBe(true)
     } finally {

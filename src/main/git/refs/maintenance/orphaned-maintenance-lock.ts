@@ -18,7 +18,8 @@ async function isOnLocalDisk(path: string, device: number): Promise<boolean> {
 
 /**
  * Removes a `maintenance.lock` that a crash or power loss left behind. Git never expires it, so it
- * would block all pack maintenance. Only a restart proves the owner is gone: the file names no pid.
+ * would block all pack maintenance. Only a restart proves the owner is gone:
+ * Git's optional pid file names the parent that exits when maintenance detaches.
  */
 export async function reclaimOrphanedMaintenanceLock(commonDir: string): Promise<boolean> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
