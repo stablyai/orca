@@ -43,3 +43,10 @@ export class BrowserPasswordAgentAuditLog extends SealedAuditLog<BrowserPassword
     })
   }
 }
+
+let shared: BrowserPasswordAgentAuditLog | null = null
+
+export function browserPasswordAgentAuditLog(): BrowserPasswordAgentAuditLog {
+  shared ??= new BrowserPasswordAgentAuditLog()
+  return shared
+}

@@ -6,7 +6,7 @@ import {
   readBrowserPasswordAgentAccess,
   type BrowserPasswordAgentAccessResult,
   type BrowserPasswordAgentAuditRecord
-} from '../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 import { browserPasswordAgentAuditLog } from '../../browser-passwords/browser-password-agent-audit-log'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import {

@@ -165,3 +165,51 @@ export function browserPasswordAgentResultForVerdict(
       }
   }
 }
+
+const FILL_OUTCOMES: readonly BrowserPasswordAgentFillOutcome[] = [
+  'filled',
+  'filled-username',
+  'no-form',
+  'challenge',
+  'field-gone',
+  'not-visible',
+  'not-editable',
+  'username-mismatch'
+]
+
+function isFillOutcome(value: unknown): value is BrowserPasswordAgentFillOutcome {
+  return FILL_OUTCOMES.some((outcome) => outcome === value)
+}
+
+/** The preload's fill answer for this request, or null for anything else. */
+export function readBrowserPasswordAgentFillReply(
+  value: unknown,
+  requestId: string
+): { outcome: BrowserPasswordAgentFillOutcome; submitted: boolean } | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const reply: Record<string, unknown> = { ...value }
+  const outcome = reply.outcome
+  if (reply.requestId !== requestId || !isFillOutcome(outcome)) {
+    return null
+  }
+  return { outcome, submitted: reply.submitted === true }
+}
+
+// Preload answers that mean it wrote no password. Any other answer, or none, keeps the page
+// guarded: 'field-gone' can come after a partial write, and a timeout tells us nothing.
+const NOTHING_SECRET_WRITTEN: ReadonlySet<BrowserPasswordAgentFillOutcome> = new Set([
+  'no-form',
+  'challenge',
+  'not-visible',
+  'not-editable',
+  'username-mismatch',
+  'filled-username'
+])
+
+export function browserPasswordAgentFillWroteNoPassword(
+  outcome: BrowserPasswordAgentFillOutcome
+): boolean {
+  return NOTHING_SECRET_WRITTEN.has(outcome)
+}

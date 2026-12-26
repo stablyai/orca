@@ -15,6 +15,12 @@ export type BrowserPasswordAgentLoginEntry = {
   lastUsedAt: number | null
 }
 
+export type BrowserPasswordAgentLoginsResult = {
+  /** The tab's current origin the list was matched against. */
+  origin: string
+  entries: BrowserPasswordAgentLoginEntry[]
+}
+
 /**
  * How a `login` ended.
  * - signed_in: submitted and the login tracker judged it worked.
@@ -68,6 +74,15 @@ export type BrowserPasswordAgentLoginResult = {
 
 // ── Main ↔ guest preload ──────────────────────────────────────────────────────
 
+/** What main asks the preload to do for an agent login. The preload picks the form itself. */
+export type BrowserPasswordAgentFillRequest = {
+  requestId: string
+  /** Null when the saved login has no username. */
+  username: string | null
+  password: string
+  submit: boolean
+}
+
 /**
  * The preload's answer. `filled-username` means only a username step was on the page.
  * `challenge` means a one-time-code, CAPTCHA or passkey screen is showing instead of a login form.
@@ -81,3 +96,15 @@ export type BrowserPasswordAgentFillOutcome =
   | 'not-visible'
   | 'not-editable'
   | 'username-mismatch'
+
+export type BrowserPasswordAgentFillResult = {
+  requestId: string
+  outcome: BrowserPasswordAgentFillOutcome
+  /** True when the preload submitted the form after filling. */
+  submitted: boolean
+}
+
+/** What the preload reports while main waits for a submitted agent login's verdict. */
+export type BrowserPasswordAgentChallengeProbe = { requestId: string }
+/** Sent when a tab that once had an agent login fill shows a document again (back/forward cache). */
+export type BrowserPasswordAgentDocumentQuery = { requestId: string }

@@ -7,7 +7,10 @@ import type {
   BrowserPasswordAgentAuditCaller,
   BrowserPasswordAgentAuditRecord
 } from '#shared/browser/passwords/browser-password-agent-access'
-import { BROWSER_PASSWORD_AGENT_LOGIN_STATUSES } from '#shared/browser/passwords/browser-password-agent-login'
+import {
+  BROWSER_PASSWORD_AGENT_LOGIN_STATUSES,
+  type BrowserPasswordAgentLoginResult
+} from '#shared/browser/passwords/browser-password-agent-login'
 import { SEALED_AUDIT_STARTED, SEALED_AUDIT_USE_ID_MAX } from '../agent-secrets/sealed-audit-log'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 
@@ -37,6 +40,45 @@ export function auditApprovalOf(
     return decision.reason === 'declined' ? 'denied' : 'none'
   }
   return decision.via === 'touch-id' ? 'touch-id' : 'dialog'
+}
+
+function recordOf(
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller,
+  entryId: string | null,
+  result: BrowserPasswordAgentAuditRecord['result'],
+  at: number
+): BrowserPasswordAgentAuditRecord {
+  return {
+    at,
+    entryId,
+    pageOrigin: trail.pageOrigin,
+    browserProfileId: trail.browserProfileId,
+    caller: { kind: caller.kind, id: caller.id, verified: caller.verified },
+    action: 'login',
+    approval: trail.approval,
+    ...(trail.useId !== null ? { useId: trail.useId } : {}),
+    result
+  }
+}
+
+/** The call's line once it ends, whatever its result. */
+export function browserPasswordAgentAuditRecord(
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller,
+  result: BrowserPasswordAgentLoginResult | null,
+  at: number
+): BrowserPasswordAgentAuditRecord {
+  return recordOf(trail, caller, result?.entryId ?? trail.entryId, result?.status ?? 'error', at)
+}
+
+/** The line written before the password goes to the page; the trail must have its `useId`. */
+export function browserPasswordAgentAuditAttempt(
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller,
+  at: number
+): BrowserPasswordAgentAuditRecord {
+  return recordOf(trail, caller, trail.entryId, SEALED_AUDIT_STARTED, at)
 }
 
 const CALLER_KINDS = ['bot', 'paired-device', 'agent-session', 'local-cli', 'desktop'] as const
