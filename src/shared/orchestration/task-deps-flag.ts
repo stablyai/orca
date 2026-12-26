@@ -1,6 +1,6 @@
 import { isGeneratedId } from './generated-id'
 
-export const INVALID_DEPS_ERROR = `Invalid --deps: must be a JSON array of task IDs, e.g. '["task_0123456789ab"]'`
+export const INVALID_DEPS_ERROR = 'Invalid --deps: must be a JSON array of task IDs'
 
 // Windows PowerShell 5.1 strips the quotes in `["task_x"]` at the native argv boundary.
 export function parseOrchestrationTaskDepsFlag(raw: string): string[] {

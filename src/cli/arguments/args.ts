@@ -279,9 +279,13 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       )
     }
     // Caller and host resolution can make RPCs before the command handler runs.
-    if (flag === 'deps' && spec.path[0] === 'orchestration') {
+    const deps =
+      flag === 'deps' && spec.path[0] === 'orchestration' && typeof value === 'string'
+        ? value.trim()
+        : undefined
+    if (deps) {
       try {
-        parseOrchestrationTaskDepsFlag(typeof value === 'string' ? value.trim() : '')
+        parseOrchestrationTaskDepsFlag(deps)
       } catch {
         throw new RuntimeClientError('invalid_argument', INVALID_DEPS_ERROR)
       }
