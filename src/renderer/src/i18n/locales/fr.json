@@ -23988,7 +23988,6 @@
         "prompt": "Prompt",
         "result": "Résultat",
         "close": "Fermer",
-        "needsYou": "Vous attend",
         "agentNeedsYou": "{{name}} vous attend",
         "mainNeedsYou": "L’agent principal vous attend",
         "show": "Afficher",
@@ -23997,7 +23996,9 @@
         },
         "loadingSteps": "Chargement de ses étapes…",
         "earlierSteps": "Les étapes précédentes ne sont pas affichées",
-        "stepsUnread": "Impossible de lire ses étapes"
+        "stepsUnread": "Impossible de lire ses étapes",
+        "readOnly": "Lecture seule",
+        "readOnlyReason": "Vous ne pouvez pas envoyer de message à un sous-agent"
       },
       "drop": {
         "messageTitle": "Déposez pour joindre à ce message",
