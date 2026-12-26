@@ -23,6 +23,7 @@ import {
   mobileNativeChatRowAnchor,
   type MobileNativeChatTailFollow
 } from './viewport/use-mobile-native-chat-tail-follow'
+import { useNativeChatSelectAllBoundary } from '../../../platform/text-selection/use-native-chat-select-all-boundary'
 
 type PageProps = ComponentProps<typeof MobileNativeChatPageList>
 type ChatRow = PageProps['rows'][number]
@@ -69,6 +70,7 @@ export function MobileNativeChatRowList(props: Props): ReactElement {
 }
 
 function MobileNativeChatRows(props: Props): ReactElement {
+  useNativeChatSelectAllBoundary()
   const { tail, rowKeys, rows, renderItem, contentContainerStyle, onScroll, footer } = props
   const { header, emptyStateView } = props
   const [visibility] = useState(createMobileNativeChatRowVisibilityStore)
