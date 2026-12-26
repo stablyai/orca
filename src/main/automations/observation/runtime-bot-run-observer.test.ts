@@ -3,7 +3,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { observeRuntimeAutomationChatRun } from '../launch/automation-chat-session-reuse'

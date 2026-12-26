@@ -143,7 +143,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
       return
     }
     const incarnationId = pty?.incarnationId
-    const generation = recoverCompletedHook ? this.getPtyLifecycleGeneration(ptyId) : null
+    const generation = recoverCompletedHook ? this.ptyGenerations.of(ptyId) : null
     const titleObservedAt = pty?.lastOscTitleAt ?? null
     const foregroundRead = this.ptyForegroundAgent.read(ptyId, titleObservedAt ?? 0)
     if (!pty?.connected || !foregroundRead) {
@@ -160,7 +160,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
         current !== pty ||
         !current.connected ||
         current.incarnationId !== incarnationId ||
-        (recoverCompletedHook && this.getPtyLifecycleGeneration(ptyId) !== generation)
+        (recoverCompletedHook && this.ptyGenerations.of(ptyId) !== generation)
       ) {
         return
       }
@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
         this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       getFreshStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForPty(handle, ptyId),
       getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       readInputs: (handle, ptyId, waitText) =>

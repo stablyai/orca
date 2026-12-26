@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { hasOwnBrowserActivity } from '@/lib/workspace/activity/worktree-activity-state'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -11,7 +13,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 type WorkspaceActivityMaps = {
   tabsByWorktree: Record<string, { id: string }[]>
   ptyIdsByTabId: Record<string, string[]>
-  browserTabsByWorktree: Record<string, { id: string }[]>
+  browserTabsByWorktree: Record<string, Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>[]>
   unifiedTabsByWorktree: Record<string, Tab[]>
   agentStatusByPaneKey: ReadonlyMap<string, { structuredHostOwned?: true }>
   structuredChatSleptAtByPaneKey: StructuredChatSleptAtByPaneKey
@@ -30,7 +32,7 @@ export function hasSleepableWorkspaceActivity(
   const tabs = activity.tabsByWorktree[worktreeId] ?? []
   return (
     tabs.some((tab) => tabHasLivePty(activity.ptyIdsByTabId, tab.id)) ||
-    (activity.browserTabsByWorktree[worktreeId] ?? []).length > 0 ||
+    hasOwnBrowserActivity(activity.browserTabsByWorktree[worktreeId]) ||
     // An idle-ended chat still needs Sleep to hide it, even when its legacy tab has no host stamp.
     (activity.unifiedTabsByWorktree[worktreeId] ?? []).some(
       (tab) =>

@@ -8,7 +8,7 @@ import {
   type BotShareReview
 } from '../../../shared/bots/sharing/bot-share-received'
 import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
-import { BOT_MEMORY_SEED } from '../bot-home'
+import { BOT_MEMORY_SEED } from '../workspaces/bot-home'
 import { scanBotPackage, type BotPackageContent } from './bot-package-content'
 import { BOT_DISPLAY_NAME_MAX, compareCodeUnits, landingLine } from './bot-package-transport'
 

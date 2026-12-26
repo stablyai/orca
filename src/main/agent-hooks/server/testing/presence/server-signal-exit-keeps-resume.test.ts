@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
@@ -18,7 +18,7 @@ const shutdownState = vi.hoisted(() => ({
   hostShuttingDown: false,
   systemSessionEnding: false
 }))
-vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
 vi.mock('../../../../startup/quit/host-shutdown-state', () => ({

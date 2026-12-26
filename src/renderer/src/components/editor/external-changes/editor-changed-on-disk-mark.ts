@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { canAutoSaveOpenFile } from '../autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { editorModelSiblingTabs } from '../save/queue/editor-save-disk-precondition'
 import { trackExternalChangeConflictShown } from './editor-external-change-telemetry'
 import { noteEditorConflictReport } from './editor-conflict-report-count'

@@ -5,6 +5,9 @@ import type {
 } from '../../../shared/automations/external/external-automation'
 import { assertExternalAutomationJobId } from './external-manager-job-id'
 import { runLocalAutomationCommand } from './external-manager-local-command'
+import { usesLocalOpenClawGateway } from './openclaw-gateway-ownership'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 
 const PROVIDER_ACTION_COMMANDS: Record<
@@ -35,6 +38,17 @@ export async function runExternalAutomationAction(
   assertExternalAutomationJobId(input.jobId)
   const command = providerActionCommand(input.provider, input.action)
   if (input.target.type === 'local') {
+    // The gateway can change after its jobs were listed.
+    if (!(await usesLocalOpenClawGateway())) {
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+      throw new Error(
+        translate(
+          'auto.components.automations.externalActionDisabled.cannotManageLocally',
+          '{{provider}} cannot manage automations on this machine.',
+          { provider: 'OpenClaw' }
+        )
+      )
+    }
     await runLocalAutomationCommand(input.provider, ['cron', command, input.jobId])
     return
   }
