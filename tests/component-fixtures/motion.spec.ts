@@ -8,9 +8,16 @@ type Rect = { x: number; y: number; width: number; height: number }
 
 type AnimationEvidence = {
   target: string
+  buttonId: string | null
   duration: number | string | undefined
   easing: string | undefined
-  keyframes: { transform?: string; width?: string; height?: string; opacity?: number | string }[]
+  keyframes: {
+    transform?: string
+    width?: string
+    height?: string
+    opacity?: number | string
+    boxShadow?: string
+  }[]
 }
 
 type ButtonSnapshot = {
@@ -53,6 +60,12 @@ type Evidence = {
   activeText?: string
   activeHasIcon?: boolean
   fleetMonitorTitle?: string
+  cleanup?: {
+    before: AnimationEvidence[]
+    after: AnimationEvidence[]
+    beforeBoxShadow: string
+    afterBoxShadow: string
+  }
 }
 
 declare global {
@@ -66,13 +79,23 @@ declare global {
   }
 }
 
-async function renderFixture(page: Page, parameterizedId: string): Promise<Evidence> {
+async function renderFixture(
+  page: Page,
+  parameterizedId: string,
+  options?: { reduceEffects?: boolean }
+): Promise<Evidence> {
   await page.goto('/fixtures.html?worker=1')
   await page.waitForFunction(() => Boolean(window.__orcaComponentFixtureHost))
-  await page.evaluate(async (id) => {
-    delete window.__motionEvidence
-    await window.__orcaComponentFixtureHost?.render(id, 'dark')
-  }, parameterizedId)
+  await page.evaluate(
+    async ({ id, reduceEffects }) => {
+      if (reduceEffects) {
+        document.documentElement.setAttribute('data-reduce-effects', '')
+      }
+      delete window.__motionEvidence
+      await window.__orcaComponentFixtureHost?.render(id, 'dark')
+    },
+    { id: parameterizedId, reduceEffects: options?.reduceEffects === true }
+  )
   await page.waitForFunction(() =>
     ['ready', 'error'].includes(document.documentElement.dataset.fixtureState ?? '')
   )
@@ -81,6 +104,54 @@ async function renderFixture(page: Page, parameterizedId: string): Promise<Evide
     throw new Error(error)
   }
   return page.evaluate(() => window.__motionEvidence ?? {})
+}
+
+type LiveAnimation = {
+  target: string
+  buttonId: string | null
+  keyframes: Record<string, unknown>[]
+}
+
+async function readLiveAnimations(page: Page): Promise<LiveAnimation[]> {
+  return page.evaluate(() => {
+    const frame = document.getElementById('component-fixture-frame')
+    const roleOf = (target: Element): string => {
+      if (target.hasAttribute('data-motion-indicator')) {
+        return 'indicator'
+      }
+      if (target.hasAttribute('data-motion-visual-layer')) {
+        return 'visual-layer'
+      }
+      if (target.tagName.toLowerCase() === 'svg') {
+        return 'icon'
+      }
+      return (
+        target.closest('[data-activity-item-id]')?.getAttribute('data-activity-item-id') ?? 'other'
+      )
+    }
+    return document.getAnimations().flatMap((animation) => {
+      if (animation instanceof CSSTransition || animation instanceof CSSAnimation) {
+        return []
+      }
+      const effect = animation.effect
+      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element)) {
+        return []
+      }
+      if (frame && !frame.contains(effect.target)) {
+        return []
+      }
+      return [
+        {
+          target: roleOf(effect.target),
+          buttonId:
+            effect.target
+              .closest('[data-activity-item-id]')
+              ?.getAttribute('data-activity-item-id') ?? null,
+          keyframes: effect.getKeyframes() as Record<string, unknown>[]
+        }
+      ]
+    })
+  })
 }
 
 function expectSameRects(
@@ -254,6 +325,30 @@ test.describe('component fixtures: motion', () => {
     )
   })
 
+  test('bot panel frame restores compact labeled tabs at narrow width', async ({ page }) => {
+    await renderFixture(page, 'bots/chats/BotChatsPanel:narrow')
+    const buttons = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-activity-item-id]')].map(
+        (button) => ({
+          id: button.dataset.activityItemId ?? '',
+          text: (button.textContent ?? '').trim(),
+          width: button.getBoundingClientRect().width,
+          active: button.getAttribute('aria-current') === 'page'
+        })
+      )
+    )
+    expect(buttons.length).toBeGreaterThan(1)
+    const active = buttons.find((button) => button.active)
+    expect(active).toBeTruthy()
+    expect(active?.text.length ?? 0).toBeGreaterThan(0)
+    expect(active?.width ?? 0).toBeGreaterThan(40)
+    const compact = buttons.filter((button) => !button.active && button.text === '')
+    expect(compact.length).toBeGreaterThan(0)
+    for (const button of compact) {
+      expect(button.width).toBeCloseTo(28, 1)
+    }
+  })
+
   test.describe('slide-magnetic preset', () => {
     test.use({ reducedMotion: 'no-preference' })
 
@@ -278,7 +373,7 @@ test.describe('component fixtures: motion', () => {
       expect(Number(frames[0]?.opacity)).toBeCloseTo(0.55, 2)
       expect(Number(frames.at(-1)?.opacity)).toBeCloseTo(1, 2)
       expectIndicatorOnAnchor(evidence)
-      expect(evidence.indicator?.borderRadius).toBe('6px')
+      expect(evidence.indicator?.borderRadius).toBe('8px')
       expect(evidence.indicator?.boxShadow).toContain('inset')
       expect(evidence.indicator?.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
       expect(evidence.activeClassName).not.toContain('bg-pill-active-bg')
@@ -319,6 +414,12 @@ test.describe('component fixtures: motion', () => {
       expect(evidence.second?.animations.length).toBe(1)
       const secondScales = scaleXValues(evidence.second?.animations ?? [])
       expect(secondScales.some((scale) => scale > 1)).toBe(true)
+      expect(
+        await page.locator('[data-activity-item-id="explorer"]').getAttribute('aria-current')
+      ).toBe('page')
+      expect(
+        await page.locator('[data-activity-item-id="bot-connectors"]').getAttribute('aria-current')
+      ).toBeNull()
       expectIndicatorOnAnchor(evidence)
       expectSameRects(evidence.before, evidence.after)
     })
@@ -330,7 +431,9 @@ test.describe('component fixtures: motion', () => {
       expectIndicatorOnAnchor(evidence)
     })
 
-    test('press feedback triggers and drag keeps the dnd-kit translate', async ({ page }) => {
+    test('press scales the inner visual layer without shrinking the hit area and drag keeps its translate', async ({
+      page
+    }) => {
       await renderFixture(page, `${DRAG_FIXTURE}:chatSegmentsMagneticDragPress`)
       const button = page.locator('[data-activity-item-id="bot-activity"]')
       const box = await button.boundingBox()
@@ -342,10 +445,12 @@ test.describe('component fixtures: motion', () => {
         inlineTransform: string
         computedTransform: string
         translateX: number
-        scaleX: number
         width: number
         text: string
-        pressTransforms: string[]
+        visualPressTransforms: string[]
+        buttonPressTransforms: string[]
+        indicatorCount: number
+        activeHasOwnBg: boolean
       } | null> =>
         page.evaluate(() => {
           const element = document.querySelector<HTMLButtonElement>(
@@ -365,50 +470,253 @@ test.describe('component fixtures: motion', () => {
           } catch {
             matrix = null
           }
-          const pressTransforms = document.getAnimations().flatMap((animation) => {
+          const layer = element.querySelector<HTMLElement>('[data-motion-visual-layer]')
+          const visualPressTransforms: string[] = []
+          const buttonPressTransforms: string[] = []
+          for (const animation of document.getAnimations()) {
             const effect = animation.effect
-            if (!(effect instanceof KeyframeEffect) || effect.target !== element) {
-              return []
+            if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element)) {
+              continue
             }
-            return effect
+            const transforms = effect
               .getKeyframes()
               .map((frame) => (typeof frame.transform === 'string' ? frame.transform : ''))
               .filter((transform) => transform.includes('scale'))
-          })
+            if (transforms.length === 0) {
+              continue
+            }
+            if (effect.target === element) {
+              buttonPressTransforms.push(...transforms)
+            }
+            if (layer && (effect.target === layer || layer.contains(effect.target))) {
+              visualPressTransforms.push(...transforms)
+            }
+          }
           return {
             inlineTransform: element.style.transform,
             computedTransform: style.transform,
             translateX: matrix ? matrix.e : 0,
-            scaleX: matrix ? matrix.a : 1,
             width: rect.width,
             text: element.textContent ?? '',
-            pressTransforms
+            visualPressTransforms,
+            buttonPressTransforms,
+            indicatorCount: document.querySelectorAll('[data-motion-indicator]').length,
+            activeHasOwnBg: element.classList.contains('bg-pill-active-bg')
           }
         })
 
+      const initial = await readState()
+      expect(initial?.indicatorCount).toBe(1)
+      expect(initial?.activeHasOwnBg).toBe(false)
       const cx = box.x + box.width / 2
       const cy = box.y + box.height / 2
       await page.mouse.move(cx, cy)
       await page.mouse.down()
       await expect
         .poll(async () =>
-          (await readState())?.pressTransforms.some((transform) =>
+          (await readState())?.visualPressTransforms.some((transform) =>
             transform.includes('scale(0.97)')
           )
         )
         .toBe(true)
+      const pressed = await readState()
+      expect(pressed?.buttonPressTransforms).toEqual([])
+      expect(Math.abs((pressed?.width ?? 0) - box.width)).toBeLessThan(1)
+      const edgeHit = await page.evaluate(
+        ({ x, y }) => {
+          const element = document.querySelector<HTMLButtonElement>(
+            '[data-activity-item-id="bot-activity"]'
+          )
+          const hit = document.elementFromPoint(x, y)
+          return hit !== null && element?.contains(hit) === true
+        },
+        { x: box.x + 0.5, y: box.y + box.height / 2 }
+      )
+      expect(edgeHit).toBe(true)
+
       await page.mouse.move(cx + 45, cy, { steps: 6 })
       await expect
         .poll(async () => Math.abs((await readState())?.translateX ?? 0))
         .toBeGreaterThan(10)
+      await expect.poll(async () => (await readState())?.indicatorCount ?? -1).toBe(0)
+      await expect.poll(async () => (await readState())?.activeHasOwnBg ?? false).toBe(true)
       const state = await readState()
       expect(state?.inlineTransform).toMatch(/translate3d\(/)
       expect(state?.computedTransform).not.toBe('none')
       expect(Math.abs(state?.translateX ?? 0)).toBeGreaterThan(10)
       expect(Math.abs((state?.width ?? 0) - box.width)).toBeLessThan(1)
       expect(state?.text).toContain('Activity')
-      await expect.poll(async () => (await readState())?.pressTransforms.length ?? -1).toBe(0)
+      expect(state?.visualPressTransforms).toEqual([])
+      expect(state?.buttonPressTransforms).toEqual([])
+
       await page.mouse.up()
+      await expect.poll(async () => (await readState())?.indicatorCount ?? -1).toBe(1)
+      await expect.poll(async () => (await readState())?.activeHasOwnBg ?? true).toBe(false)
+      await expect
+        .poll(async () =>
+          page.evaluate(() => {
+            const indicator = document
+              .querySelector('[data-motion-indicator]')
+              ?.getBoundingClientRect()
+            const anchor = document.querySelector('[data-motion-anchor]')?.getBoundingClientRect()
+            if (!indicator || !anchor) {
+              return Number.POSITIVE_INFINITY
+            }
+            return Math.max(
+              Math.abs(indicator.x - anchor.x),
+              Math.abs(indicator.y - anchor.y),
+              Math.abs(indicator.width - anchor.width),
+              Math.abs(indicator.height - anchor.height)
+            )
+          })
+        )
+        .toBeLessThan(1.5)
+    })
+  })
+
+  test.describe('motion runtime regressions', () => {
+    test.use({ reducedMotion: 'no-preference' })
+
+    test('press-only and hover-only presets apply button feedback without a shared indicator', async ({
+      page
+    }) => {
+      await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsPressOnly`)
+      expect(await page.locator('[data-motion-indicator]').count()).toBe(0)
+      expect(
+        await page.locator('[data-activity-item-id="bot-activity"]').getAttribute('class')
+      ).toContain('bg-pill-active-bg')
+      const pressButton = page.locator('[data-activity-item-id="bot-activity"]')
+      const pressBox = await pressButton.boundingBox()
+      expect(pressBox).not.toBeNull()
+      if (!pressBox) {
+        return
+      }
+      await page.mouse.move(pressBox.x + pressBox.width / 2, pressBox.y + pressBox.height / 2)
+      await page.mouse.down()
+      await expect
+        .poll(async () =>
+          (await readLiveAnimations(page)).some(
+            (animation) =>
+              animation.target === 'visual-layer' &&
+              animation.keyframes.some((frame) =>
+                String(frame.transform ?? '').includes('scale(0.97)')
+              )
+          )
+        )
+        .toBe(true)
+      expect(
+        (await readLiveAnimations(page)).some(
+          (animation) =>
+            animation.target === 'bot-activity' &&
+            animation.keyframes.some((frame) => String(frame.transform ?? '').includes('scale'))
+        )
+      ).toBe(false)
+      await page.mouse.up()
+
+      await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsHoverOnly`)
+      expect(await page.locator('[data-motion-indicator]').count()).toBe(0)
+      expect(
+        await page.locator('[data-activity-item-id="bot-activity"]').getAttribute('class')
+      ).toContain('bg-pill-active-bg')
+      const hoverButton = page.locator('[data-activity-item-id="bot-connectors"]')
+      const hoverBox = await hoverButton.boundingBox()
+      expect(hoverBox).not.toBeNull()
+      if (!hoverBox) {
+        return
+      }
+      await page.mouse.move(hoverBox.x + hoverBox.width / 2, hoverBox.y + hoverBox.height / 2)
+      await expect
+        .poll(async () =>
+          (await readLiveAnimations(page)).some(
+            (animation) =>
+              animation.target === 'bot-connectors' &&
+              animation.keyframes.some((frame) =>
+                String(frame.boxShadow ?? '').includes('color-mix')
+              )
+          )
+        )
+        .toBe(true)
+      expect(await page.locator('[data-motion-indicator]').count()).toBe(0)
+    })
+
+    test('cancels press and hover animations when the preset effects become unavailable', async ({
+      page
+    }) => {
+      const evidence = await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsMagneticCleanup`)
+      expect(evidence.cleanup?.before.map((animation) => animation.target)).toEqual(
+        expect.arrayContaining(['bot-connectors', 'visual-layer'])
+      )
+      expect(evidence.cleanup?.beforeBoxShadow).not.toBe('none')
+      expect(evidence.cleanup?.after).toEqual([])
+      expect(evidence.cleanup?.afterBoxShadow).toBe('none')
+    })
+
+    test('cancels the icon animation on the next switch and when reduced motion becomes enabled', async ({
+      page
+    }) => {
+      await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsMagneticIconMotion`)
+      await page.locator('[data-activity-item-id="bot-connectors"]').click()
+      await expect
+        .poll(async () =>
+          (await readLiveAnimations(page)).some(
+            (animation) => animation.target === 'icon' && animation.buttonId === 'bot-connectors'
+          )
+        )
+        .toBe(true)
+      const first = await readLiveAnimations(page)
+      expect(first.filter((animation) => animation.target === 'indicator')).toHaveLength(1)
+      expect(
+        first.some(
+          (animation) => animation.target === 'icon' && animation.buttonId === 'bot-connectors'
+        )
+      ).toBe(true)
+
+      await page.locator('[data-activity-item-id="explorer"]').click()
+      await expect
+        .poll(async () =>
+          (await readLiveAnimations(page))
+            .filter((animation) => animation.target === 'icon')
+            .map((animation) => animation.buttonId)
+        )
+        .toEqual(['explorer'])
+      const second = await readLiveAnimations(page)
+      expect(second.filter((animation) => animation.target === 'indicator')).toHaveLength(1)
+      expect(
+        second.some(
+          (animation) => animation.target === 'icon' && animation.buttonId === 'bot-connectors'
+        )
+      ).toBe(false)
+
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect.poll(async () => (await readLiveAnimations(page)).length).toBe(0)
+      expectBarIndicatorOnAnchor(await readBarLayout(page))
+    })
+
+    test('reduce-effects suppresses animated and static glow', async ({ page }) => {
+      const glow = await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsGlowSwitch`, {
+        reduceEffects: true
+      })
+      expect(glow.during?.animations.length).toBeGreaterThanOrEqual(1)
+      expect(
+        (glow.during?.animations ?? []).every((animation) =>
+          animation.keyframes.every((frame) => frame.boxShadow === undefined)
+        )
+      ).toBe(true)
+      expect(glow.indicator?.boxShadow).toContain('inset')
+      expect(glow.indicator?.boxShadow).not.toContain('16px')
+      expectSameRects(glow.before, glow.after)
+
+      const magnetic = await renderFixture(page, `${ACTIVITY_FIXTURE}:chatSegmentsMagneticSwitch`, {
+        reduceEffects: true
+      })
+      expect(magnetic.during?.animations.length).toBeGreaterThanOrEqual(1)
+      expect(
+        (magnetic.during?.animations ?? []).every((animation) =>
+          animation.keyframes.every((frame) => frame.boxShadow === undefined)
+        )
+      ).toBe(true)
+      expect(magnetic.indicator?.boxShadow).toContain('inset')
+      expect(magnetic.indicator?.boxShadow).not.toContain('12px')
     })
   })
 

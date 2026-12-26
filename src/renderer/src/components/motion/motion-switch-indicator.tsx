@@ -1,5 +1,5 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react'
-import type { MotionPresetSpec, MotionTargetId } from '../../../../shared/motion/motion-presets'
+import type { MotionPresetSpec, MotionTargetId } from '#shared/motion/motion-presets'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { MotionIndicatorEngine } from './motion-indicator-engine'
 import { createHostMotionSwitchEffect } from './motion-host-effect'

@@ -5,8 +5,8 @@ import {
   resolveSelectedMotionPreset,
   type ResolvedMotionPreset
 } from './motion-preset-registry'
-import type { PluginMotionPresetRegistration } from '../../../../shared/plugins/artifacts/plugin-motion-preset-artifact'
-import { MOTION_TARGET_IDS } from '../../../../shared/motion/motion-presets'
+import type { PluginMotionPresetRegistration } from '#shared/plugins/artifacts/plugin-motion-preset-artifact'
+import { MOTION_TARGET_IDS } from '#shared/motion/motion-presets'
 
 const REGISTRATION: PluginMotionPresetRegistration = {
   id: 'plugin:samples.demo/aurora',
@@ -87,7 +87,7 @@ describe('motion preset selection resolution', () => {
     expect(pure.diagnostic).toContain('using the official Orca default')
   })
 
-  it('falls back when the selected preset does not target this row or lacks a switch effect', () => {
+  it('falls back when the selected preset does not target this row', () => {
     expect(
       resolveMotionPresetSelection({
         targetId: 'chat.rightSidebarSegments',
@@ -95,17 +95,126 @@ describe('motion preset selection resolution', () => {
         registrations: [REGISTRATION]
       })
     ).toMatchObject({ resolved: null, diagnostic: expect.stringContaining('does not target') })
+  })
 
-    const withoutSwitch: PluginMotionPresetRegistration = {
+  it('resolves press-only and hover-only presets without a switch effect', () => {
+    const pressOnly: PluginMotionPresetRegistration = {
       ...REGISTRATION,
+      id: 'plugin:samples.demo/press-only',
+      label: 'Press only',
       events: { press: { kind: 'press-scale', scale: 0.97, durationMs: 90, easing: 'out-cubic' } }
     }
     expect(
       resolveMotionPresetSelection({
         targetId: 'rightSidebar.activityBar',
-        selection: REGISTRATION.id,
-        registrations: [withoutSwitch]
+        selection: pressOnly.id,
+        registrations: [pressOnly]
       })
-    ).toMatchObject({ resolved: null, diagnostic: expect.stringContaining('no switch effect') })
+    ).toMatchObject({
+      resolved: {
+        presetId: pressOnly.id,
+        preset: null,
+        press: { kind: 'press-scale', scale: 0.97 },
+        registration: pressOnly
+      },
+      diagnostic: null
+    })
+
+    const hoverOnly: PluginMotionPresetRegistration = {
+      ...REGISTRATION,
+      id: 'plugin:samples.demo/hover-only',
+      label: 'Hover only',
+      events: {
+        hover: {
+          kind: 'glow',
+          color: 'token:--color-pill-active-bg',
+          opacity: 0.22,
+          durationMs: 120,
+          easing: 'out-cubic'
+        }
+      }
+    }
+    expect(
+      resolveMotionPresetSelection({
+        targetId: 'rightSidebar.activityBar',
+        selection: hoverOnly.id,
+        registrations: [hoverOnly]
+      })
+    ).toMatchObject({
+      resolved: {
+        presetId: hoverOnly.id,
+        preset: null,
+        hover: { kind: 'glow', opacity: 0.22 },
+        registration: hoverOnly
+      },
+      diagnostic: null
+    })
+  })
+
+  it('keeps valid button effects when the switch effect is invalid and fails closed when none are valid', () => {
+    const invalidSwitchWithPress: PluginMotionPresetRegistration = {
+      ...REGISTRATION,
+      events: {
+        switch: {
+          kind: 'not-a-host-kind',
+          durationMs: 320,
+          easing: 'out-cubic'
+        } as unknown as PluginMotionPresetRegistration['events']['switch'],
+        press: { kind: 'press-scale', scale: 0.97, durationMs: 90, easing: 'out-cubic' }
+      }
+    }
+    expect(
+      resolveMotionPresetSelection({
+        targetId: 'rightSidebar.activityBar',
+        selection: invalidSwitchWithPress.id,
+        registrations: [invalidSwitchWithPress]
+      })
+    ).toMatchObject({
+      resolved: { preset: null, press: { kind: 'press-scale', scale: 0.97 } },
+      diagnostic: null
+    })
+
+    const invalidOnly: PluginMotionPresetRegistration = {
+      ...REGISTRATION,
+      events: {
+        switch: {
+          kind: 'not-a-host-kind',
+          durationMs: 320,
+          easing: 'out-cubic'
+        } as unknown as PluginMotionPresetRegistration['events']['switch']
+      }
+    }
+    expect(
+      resolveMotionPresetSelection({
+        targetId: 'rightSidebar.activityBar',
+        selection: invalidOnly.id,
+        registrations: [invalidOnly]
+      })
+    ).toMatchObject({
+      resolved: null,
+      diagnostic: expect.stringContaining('failed validation')
+    })
+  })
+
+  it('falls back when the selected preset has no effects', () => {
+    const empty: PluginMotionPresetRegistration = { ...REGISTRATION, events: {} }
+    expect(
+      resolveSelectedMotionPreset({
+        targetId: 'rightSidebar.activityBar',
+        selection: empty.id,
+        registrations: [empty],
+        warn: vi.fn()
+      })
+    ).toBeNull()
+    expect(
+      resolveMotionPresetSelection({
+        targetId: 'rightSidebar.activityBar',
+        selection: empty.id,
+        registrations: [empty]
+      })
+    ).toMatchObject({
+      resolved: null,
+      diagnostic: expect.stringContaining('no switch, press or hover effect')
+    })
   })
 })

@@ -1,10 +1,7 @@
-import React, { useMemo, useState } from 'react'
-import type {
-  ActiveRightSidebarTab,
-  ActivityBarPosition
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { MotionTargetId } from '../../../../../shared/motion/motion-presets'
+import React, { useCallback, useMemo, useState } from 'react'
+import type { ActiveRightSidebarTab, ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
+import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
+import type { MotionTargetId } from '#shared/motion/motion-presets'
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -12,8 +9,8 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { TopActivityOverflowMenu, type ActivityBarItem } from './activity-bar-buttons'
 import type { TopActivityBarLayout } from './activity-bar-overflow'
 import { SortableActivityButton } from './sortable-activity-button'
-import { MotionSwitchIndicator } from '../../motion/motion-switch-indicator'
-import { useMotionPresetForTarget } from '../../motion/use-motion-preset'
+import { MotionSwitchIndicator } from '@/components/motion/motion-switch-indicator'
+import { useMotionPresetForTarget } from '@/components/motion/use-motion-preset'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 
 import { ActivityBarPositionMenuHost } from './lazy-activity-bar-position-menu'
@@ -22,7 +19,7 @@ import {
   RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_CLASS_NAME,
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME
-} from '../layout/right-sidebar-titlebar-drag-regions'
+} from '@/components/right-sidebar/layout/right-sidebar-titlebar-drag-regions'
 
 export function RightSidebarTopActivityBar({
   hasDesktopWindowChrome,
@@ -56,14 +53,25 @@ export function RightSidebarTopActivityBar({
 }): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const [draggingItemId, setDraggingItemId] = useState<string | null>(null)
+  const onDragStateChange = useCallback((itemId: string, dragging: boolean) => {
+    setDraggingItemId((current) => {
+      if (dragging) {
+        return itemId
+      }
+      return current === itemId ? null : current
+    })
+  }, [])
   const motionTargetId: MotionTargetId = isBotPage
     ? 'chat.rightSidebarSegments'
     : 'rightSidebar.activityBar'
   const motionPreset = useMotionPresetForTarget(motionTargetId)
-  const showMotionIndicator = motionPreset !== null
+  const motionSwitchPreset = motionPreset?.preset ?? null
+  const dragHidesIndicator = draggingItemId !== null && draggingItemId === effectiveTab
+  const showMotionIndicator = motionSwitchPreset !== null && !dragHidesIndicator
   const motionEffects = useMemo(
-    () => motionPreset?.registration?.events,
-    [motionPreset?.registration?.events]
+    () => (motionPreset ? { press: motionPreset.press, hover: motionPreset.hover } : undefined),
+    [motionPreset]
   )
   const pillGap = topActivityLayout.visibleItems.some((item) => item.labeledTab) && 'gap-0.5'
   const visibleItemIds = useMemo(
@@ -89,18 +97,20 @@ export function RightSidebarTopActivityBar({
           compact={topActivityLayout.compactIds.has(item.id)}
           showIndicator={showMotionIndicator}
           motionEffects={motionEffects}
+          onDragStateChange={onDragStateChange}
         />
       ))}
     </SortableContext>
   )
-  const motionIndicator = motionPreset ? (
-    <MotionSwitchIndicator
-      targetId={motionTargetId}
-      activeKey={effectiveTab}
-      layoutKey={indicatorLayoutKey}
-      preset={motionPreset.preset}
-    />
-  ) : null
+  const motionIndicator =
+    motionSwitchPreset && !dragHidesIndicator ? (
+      <MotionSwitchIndicator
+        targetId={motionTargetId}
+        activeKey={effectiveTab}
+        layoutKey={indicatorLayoutKey}
+        preset={motionSwitchPreset}
+      />
+    ) : null
   const overflowItems = hiddenActiveItem
     ? [...topActivityLayout.overflowItems, hiddenActiveItem]
     : topActivityLayout.overflowItems

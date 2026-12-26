@@ -1,19 +1,31 @@
-import { defineFixture } from '../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import {
   applyMotionFixtureState,
   BOT_ITEMS,
   botBar,
   clickWithMotionEvidence,
   FLEET_MONITOR_ITEM,
-  MAGNETIC_PRESET_ID,
-  MAGNETIC_REGISTRATION,
   MotionBar,
   rapidMotionSwitchEvidence,
+  recordMotionEvidence,
   REPO_ITEMS,
   resizeMotionEvidence,
-  SELECT_MAGNETIC_BOTH,
-  UNKNOWN_KIND_REGISTRATION
+  sampleMotionAnimations
 } from './motion-activity-bar-fixture-harness'
+import {
+  GLOW_SWITCH_REGISTRATION,
+  HOVER_ONLY_REGISTRATION,
+  ICON_MOTION_REGISTRATION,
+  MAGNETIC_PRESET_ID,
+  MAGNETIC_REGISTRATION,
+  PRESS_ONLY_REGISTRATION,
+  SELECT_GLOW_SWITCH,
+  SELECT_HOVER_ONLY,
+  SELECT_ICON_MOTION,
+  SELECT_MAGNETIC_BOTH,
+  SELECT_PRESS_ONLY,
+  UNKNOWN_KIND_REGISTRATION
+} from './motion-activity-bar-fixture-presets'
 
 export const motionDefaultSwitch = defineFixture({
   width: 460,
@@ -95,4 +107,61 @@ export const chatSegmentsMagneticResize = defineFixture({
   render: () => <MotionBar width={480} activeTab="bot-activity" items={BOT_ITEMS} isBotPage />,
   setup: () => applyMotionFixtureState([MAGNETIC_REGISTRATION], SELECT_MAGNETIC_BOTH),
   interact: resizeMotionEvidence
+})
+
+export const chatSegmentsMagneticIconMotion = defineFixture({
+  width: 460,
+  render: () => botBar('bot-activity'),
+  setup: () => applyMotionFixtureState([ICON_MOTION_REGISTRATION], SELECT_ICON_MOTION)
+})
+
+export const chatSegmentsGlowSwitch = defineFixture({
+  width: 460,
+  render: () => botBar('bot-activity'),
+  setup: () => applyMotionFixtureState([GLOW_SWITCH_REGISTRATION], SELECT_GLOW_SWITCH),
+  interact: (frame) => clickWithMotionEvidence(frame, 'bot-connectors')
+})
+
+export const chatSegmentsPressOnly = defineFixture({
+  width: 460,
+  render: () => botBar('bot-activity'),
+  setup: () => applyMotionFixtureState([PRESS_ONLY_REGISTRATION], SELECT_PRESS_ONLY)
+})
+
+export const chatSegmentsHoverOnly = defineFixture({
+  width: 460,
+  render: () => botBar('bot-activity'),
+  setup: () => applyMotionFixtureState([HOVER_ONLY_REGISTRATION], SELECT_HOVER_ONLY)
+})
+
+async function motionCleanupEvidence(frame: HTMLElement): Promise<void> {
+  const button = frame.querySelector<HTMLButtonElement>('[data-activity-item-id="bot-connectors"]')
+  if (!button) {
+    return
+  }
+  button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  button.dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+  )
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  const before = sampleMotionAnimations(frame)
+  const beforeBoxShadow = window.getComputedStyle(button).boxShadow
+  applyMotionFixtureState([], SELECT_MAGNETIC_BOTH)
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  recordMotionEvidence({
+    cleanup: {
+      before,
+      after: sampleMotionAnimations(frame),
+      beforeBoxShadow,
+      afterBoxShadow: window.getComputedStyle(button).boxShadow
+    }
+  })
+}
+
+export const chatSegmentsMagneticCleanup = defineFixture({
+  width: 460,
+  render: () => botBar('bot-activity'),
+  setup: () => applyMotionFixtureState([MAGNETIC_REGISTRATION], SELECT_MAGNETIC_BOTH),
+  interact: motionCleanupEvidence
 })

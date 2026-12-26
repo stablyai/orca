@@ -4,7 +4,7 @@ import {
   MOTION_EASING_CSS,
   type MotionHoverEffect,
   type MotionPressEffect
-} from '../../../../shared/motion/motion-effect-protocol'
+} from '#shared/motion/motion-effect-protocol'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 
 export type HostButtonMotionEffects = {
@@ -54,6 +54,10 @@ function safeAnimate(
   }
 }
 
+function pressVisualTarget(button: HTMLButtonElement): HTMLElement {
+  return button.querySelector<HTMLElement>('[data-motion-visual-layer]') ?? button
+}
+
 /** Host-run press/hover feedback for the button's own composited layer; never alters its layout box. */
 export function useHostButtonMotion(
   effects: HostButtonMotionEffects | undefined,
@@ -85,11 +89,19 @@ export function useHostButtonMotion(
   )
 
   useEffect(() => {
-    if (dragging) {
+    if (dragging || reducedMotion) {
       stopPress()
       stopHover()
     }
-  }, [dragging, stopPress, stopHover])
+  }, [dragging, reducedMotion, stopPress, stopHover])
+
+  useEffect(() => {
+    stopPress()
+  }, [press, reducedMotion, stopPress])
+
+  useEffect(() => {
+    stopHover()
+  }, [hover, reducedMotion, stopHover])
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -103,13 +115,12 @@ export function useHostButtonMotion(
         return
       }
       pressAnimation.current = safeAnimate(
-        event.currentTarget,
+        pressVisualTarget(event.currentTarget),
         [{ transform: 'scale(1)' }, { transform: `scale(${scale})` }],
         {
           duration,
           easing: MOTION_EASING_CSS[press.easing],
-          fill: 'forwards',
-          composite: 'add'
+          fill: 'forwards'
         }
       )
     },

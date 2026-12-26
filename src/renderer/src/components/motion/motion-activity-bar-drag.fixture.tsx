@@ -1,14 +1,13 @@
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
-import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
-import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { ActivityBarItem } from '../right-sidebar/activity-bar/activity-bar-buttons'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import type { ActivityBarItem } from '@/components/right-sidebar/activity-bar/activity-bar-buttons'
 import {
   applyMotionFixtureState,
   BOT_ITEMS,
-  MAGNETIC_REGISTRATION,
-  MotionBar,
-  SELECT_MAGNETIC_BOTH
+  MotionBar
 } from './motion-activity-bar-fixture-harness'
+import { MAGNETIC_REGISTRATION, SELECT_MAGNETIC_BOTH } from './motion-activity-bar-fixture-presets'
 
 function DraggableMotionBar({
   width,

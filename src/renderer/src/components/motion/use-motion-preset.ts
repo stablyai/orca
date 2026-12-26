@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import type { MotionTargetId } from '../../../../shared/motion/motion-presets'
+import type { MotionTargetId } from '#shared/motion/motion-presets'
 import { usePluginMotionPresets } from '@/store/plugins/appearance/plugin-motion-presets'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

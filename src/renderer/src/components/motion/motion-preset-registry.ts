@@ -1,11 +1,17 @@
-import type { MotionPresetSpec, MotionTargetId } from '../../../../shared/motion/motion-presets'
-import { parseMotionEffect } from '../../../../shared/motion/motion-effect-protocol'
-import type { MotionPresetSelection } from '../../../../shared/motion/motion-settings-types'
-import type { PluginMotionPresetRegistration } from '../../../../shared/plugins/artifacts/plugin-motion-preset-artifact'
+import type { MotionPresetSpec, MotionTargetId } from '#shared/motion/motion-presets'
+import {
+  parseMotionEffect,
+  type MotionHoverEffect,
+  type MotionPressEffect
+} from '#shared/motion/motion-effect-protocol'
+import type { MotionPresetSelection } from '#shared/motion/motion-settings-types'
+import type { PluginMotionPresetRegistration } from '#shared/plugins/artifacts/plugin-motion-preset-artifact'
 
 export type ResolvedMotionPreset = {
   presetId: string
-  preset: MotionPresetSpec
+  preset: MotionPresetSpec | null
+  press?: MotionPressEffect
+  hover?: MotionHoverEffect
   registration?: PluginMotionPresetRegistration
 }
 
@@ -42,15 +48,20 @@ export function resolveMotionPresetSelection({
       diagnostic: `Motion preset "${selection}" does not target ${targetId}; using the official Orca default.`
     }
   }
-  const switchEffect = registration.events.switch
-  if (!switchEffect) {
+  const events = registration.events
+  if (!events.switch && !events.press && !events.hover) {
     return {
       resolved: null,
-      diagnostic: `Motion preset "${selection}" has no switch effect for ${targetId}; using the official Orca default.`
+      diagnostic: `Motion preset "${selection}" has no switch, press or hover effect for ${targetId}; using the official Orca default.`
     }
   }
-  const parsed = parseMotionEffect('switch', switchEffect, 'tolerant')
-  if (!parsed.ok) {
+  const parsedSwitch = events.switch ? parseMotionEffect('switch', events.switch, 'tolerant') : null
+  const parsedPress = events.press ? parseMotionEffect('press', events.press, 'tolerant') : null
+  const parsedHover = events.hover ? parseMotionEffect('hover', events.hover, 'tolerant') : null
+  const preset = parsedSwitch?.ok ? parsedSwitch.value : null
+  const press = parsedPress?.ok ? parsedPress.value : undefined
+  const hover = parsedHover?.ok ? parsedHover.value : undefined
+  if (!preset && !press && !hover) {
     return {
       resolved: null,
       diagnostic: `Motion preset "${selection}" failed validation for ${targetId}; using the official Orca default.`
@@ -59,7 +70,9 @@ export function resolveMotionPresetSelection({
   return {
     resolved: {
       presetId: registration.id,
-      preset: parsed.value,
+      preset,
+      ...(press ? { press } : {}),
+      ...(hover ? { hover } : {}),
       registration
     },
     diagnostic: null

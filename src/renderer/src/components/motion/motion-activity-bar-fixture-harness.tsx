@@ -9,68 +9,17 @@ import {
   Sparkles,
   SquareStack
 } from 'lucide-react'
-import type { PluginMotionPresetRegistration } from '../../../../shared/plugins/artifacts/plugin-motion-preset-artifact'
-import type { MotionTargetId } from '../../../../shared/motion/motion-presets'
-import type { MotionPresetSelection } from '../../../../shared/motion/motion-settings-types'
-import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { PluginMotionPresetRegistration } from '#shared/plugins/artifacts/plugin-motion-preset-artifact'
+import type { MotionTargetId } from '#shared/motion/motion-presets'
+import type { MotionPresetSelection } from '#shared/motion/motion-settings-types'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import { useAppStore } from '@/store'
 import { usePluginMotionPresetStore } from '@/store/plugins/appearance/plugin-motion-presets'
-import type { ActivityBarItem } from '../right-sidebar/activity-bar/activity-bar-buttons'
-import { getTopActivityBarLayout } from '../right-sidebar/activity-bar/activity-bar-overflow'
-import { RightSidebarTopActivityBar } from '../right-sidebar/activity-bar/right-sidebar-top-activity-bar'
-import { useMeasuredWidth } from '../right-sidebar/layout/right-sidebar-measured-width'
-import { RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING } from '../right-sidebar/layout/right-sidebar-titlebar-drag-regions'
-
-export const MAGNETIC_PRESET_ID = 'plugin:local.magnetic-motion/magnetic-slide'
-
-export const MAGNETIC_REGISTRATION: PluginMotionPresetRegistration = {
-  id: MAGNETIC_PRESET_ID,
-  pluginKey: 'local.magnetic-motion',
-  pluginName: 'Magnetic Motion',
-  label: 'Magnetic slide',
-  revision: 'fixture',
-  targets: ['rightSidebar.activityBar', 'chat.rightSidebarSegments'],
-  events: {
-    switch: {
-      kind: 'slide-magnetic',
-      durationMs: 320,
-      easing: 'out-cubic',
-      stretch: { min: 1.05, max: 1.09, midOffset: 0.62, midScale: 0.96 },
-      indicator: {
-        fill: 'token:--color-pill-active-bg',
-        radius: 'md',
-        glow: { color: 'token:--color-pill-active-bg', spreadPx: 12, opacity: 0.35 },
-        fade: { fromOpacity: 0.55, toOpacity: 1 }
-      },
-      icon: { scale: { from: 1, to: 1 }, opacity: { from: 1, to: 1 } }
-    },
-    press: { kind: 'press-scale', scale: 0.97, durationMs: 90, easing: 'out-cubic' },
-    hover: {
-      kind: 'glow',
-      color: 'token:--color-pill-active-bg',
-      opacity: 0.22,
-      durationMs: 120,
-      easing: 'out-cubic'
-    }
-  }
-}
-
-const unknownKindRegistration: PluginMotionPresetRegistration = {
-  ...MAGNETIC_REGISTRATION,
-  id: 'plugin:local.magnetic-motion/unknown-kind',
-  events: { ...MAGNETIC_REGISTRATION.events }
-}
-Reflect.set(unknownKindRegistration.events, 'switch', {
-  ...MAGNETIC_REGISTRATION.events.switch,
-  kind: 'not-a-host-kind'
-})
-
-export const UNKNOWN_KIND_REGISTRATION: PluginMotionPresetRegistration = unknownKindRegistration
-
-export const SELECT_MAGNETIC_BOTH: Partial<Record<MotionTargetId, MotionPresetSelection>> = {
-  'rightSidebar.activityBar': MAGNETIC_PRESET_ID,
-  'chat.rightSidebarSegments': MAGNETIC_PRESET_ID
-}
+import type { ActivityBarItem } from '@/components/right-sidebar/activity-bar/activity-bar-buttons'
+import { getTopActivityBarLayout } from '@/components/right-sidebar/activity-bar/activity-bar-overflow'
+import { RightSidebarTopActivityBar } from '@/components/right-sidebar/activity-bar/right-sidebar-top-activity-bar'
+import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
+import { RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING } from '@/components/right-sidebar/layout/right-sidebar-titlebar-drag-regions'
 
 export const BOT_ITEMS: ActivityBarItem[] = [
   {
@@ -223,12 +172,15 @@ function anchorSnapshot(
 
 function runningFixtureAnimations(): Animation[] {
   return document.getAnimations().filter((animation) => {
+    if (animation instanceof CSSTransition || animation instanceof CSSAnimation) {
+      return false
+    }
     const effect = animation.effect
     if (!(effect instanceof KeyframeEffect)) {
       return false
     }
     const target = effect.target
-    if (!(target instanceof HTMLElement)) {
+    if (!(target instanceof Element)) {
       return false
     }
     return (
@@ -238,15 +190,31 @@ function runningFixtureAnimations(): Animation[] {
   })
 }
 
+function animationTargetName(target: Element | null): string {
+  if (!target) {
+    return 'other'
+  }
+  if (target.hasAttribute('data-motion-indicator')) {
+    return 'indicator'
+  }
+  if (target.hasAttribute('data-motion-visual-layer')) {
+    return 'visual-layer'
+  }
+  if (target.tagName.toLowerCase() === 'svg') {
+    return 'icon'
+  }
+  return target.closest<HTMLElement>('[data-activity-item-id]')?.dataset.activityItemId ?? 'other'
+}
+
 function readAnimationEvidence(animations: Animation[]): Record<string, unknown>[] {
   return animations.map((animation) => {
     const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null
-    const target = effect?.target instanceof HTMLElement ? effect.target : null
+    const target = effect?.target instanceof Element ? effect.target : null
     const timing = effect?.getTiming()
     return {
-      target: target?.hasAttribute('data-motion-indicator')
-        ? 'indicator'
-        : (target?.dataset.activityItemId ?? 'other'),
+      target: animationTargetName(target),
+      buttonId:
+        target?.closest<HTMLElement>('[data-activity-item-id]')?.dataset.activityItemId ?? null,
       duration: timing?.duration,
       easing: timing?.easing,
       keyframes: effect?.getKeyframes() ?? []
@@ -254,13 +222,25 @@ function readAnimationEvidence(animations: Animation[]): Record<string, unknown>
   })
 }
 
-async function waitForFixtureAnimations(): Promise<void> {
+export function sampleMotionAnimations(frame: HTMLElement): Record<string, unknown>[] {
+  const animations = runningFixtureAnimations().filter((animation) => {
+    const effect = animation.effect
+    return (
+      effect instanceof KeyframeEffect &&
+      effect.target instanceof Element &&
+      frame.contains(effect.target)
+    )
+  })
+  return readAnimationEvidence(animations)
+}
+
+export async function waitForFixtureAnimations(): Promise<void> {
   const animations = document.getAnimations()
   await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)))
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 
-function recordMotionEvidence(evidence: Record<string, unknown>): void {
+export function recordMotionEvidence(evidence: Record<string, unknown>): void {
   Reflect.set(window, '__motionEvidence', evidence)
 }
 

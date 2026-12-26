@@ -1,4 +1,4 @@
-import { MOTION_TARGETS, type MotionTargetId } from '../../../../shared/motion/motion-presets'
+import { MOTION_TARGETS, type MotionTargetId } from '#shared/motion/motion-presets'
 
 export const MOTION_ANCHOR_ATTRIBUTE = 'data-motion-anchor'
 export const MOTION_INDICATOR_ATTRIBUTE = 'data-motion-indicator'

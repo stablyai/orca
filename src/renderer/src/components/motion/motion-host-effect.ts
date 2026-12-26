@@ -1,4 +1,4 @@
-import type { MotionPresetSpec, MotionRect } from '../../../../shared/motion/motion-presets'
+import type { MotionPresetSpec, MotionRect } from '#shared/motion/motion-presets'
 import {
   MOTION_EASING_CSS,
   type MotionFadeEffect,
@@ -6,16 +6,17 @@ import {
   type MotionIndicatorRadius,
   type MotionScaleEffect,
   type MotionSlideMagneticEffect
-} from '../../../../shared/motion/motion-effect-protocol'
+} from '#shared/motion/motion-effect-protocol'
 import type {
   MotionSwitchEffect as MotionSwitchEffectRunner,
   MotionSwitchEffectContext
 } from './motion-indicator-engine'
+import { runIconSwitchEffect } from './motion-icon-effect'
 
-const RADIUS_PX: Record<MotionIndicatorRadius, string> = {
-  sm: '4px',
-  md: '6px',
-  lg: '8px'
+const RADIUS_CSS: Record<MotionIndicatorRadius, string> = {
+  sm: 'var(--radius-sm)',
+  md: 'var(--radius-md)',
+  lg: 'var(--radius-lg)'
 }
 
 const DEFAULT_FILL = 'var(--color-pill-active-bg)'
@@ -73,13 +74,13 @@ function selectionChrome(preset: MotionPresetSpec): {
     return {
       background: colorMix(DEFAULT_FILL, 86),
       border: `inset 0 0 0 1px ${colorMix(DEFAULT_FILL, 60, 'var(--color-foreground, currentColor)')}`,
-      borderRadius: RADIUS_PX.md,
+      borderRadius: RADIUS_CSS.md,
       glow: reduceEffects ? '' : `0 0 ${spread}px ${colorMix(color, opacity * 100)}`
     }
   }
   const indicator = preset.kind === 'slide-magnetic' ? preset.indicator : undefined
   const fill = motionColorCss(indicator?.fill, DEFAULT_FILL)
-  const radius = RADIUS_PX[indicator?.radius ?? 'md']
+  const radius = RADIUS_CSS[indicator?.radius ?? 'md']
   const glowSpec = indicator?.glow
   const glow =
     !reduceEffects && glowSpec
@@ -194,11 +195,37 @@ function scaleFrames(from: MotionRect, to: MotionRect, preset: MotionScaleEffect
 }
 
 function glowFrames(from: MotionRect, to: MotionRect, preset: MotionGlowEffect): Keyframe[] {
+  const reduceEffects = document.documentElement.hasAttribute('data-reduce-effects')
+  const middle = rectBetween(from, to, 0.5)
+  if (reduceEffects) {
+    return [
+      {
+        offset: 0,
+        transform: translate(from, 1),
+        width: `${from.width}px`,
+        height: `${from.height}px`,
+        opacity: 0.6
+      },
+      {
+        offset: 0.5,
+        transform: translate(middle, 1),
+        width: `${middle.width}px`,
+        height: `${middle.height}px`,
+        opacity: 1
+      },
+      {
+        offset: 1,
+        transform: translate(to, 1),
+        width: `${to.width}px`,
+        height: `${to.height}px`,
+        opacity: 1
+      }
+    ]
+  }
   const color = motionColorCss(preset.color, DEFAULT_FILL)
   const spread = preset.spreadPx ?? 8
   const peak = colorMix(color, (preset.opacity ?? 0.25) * 100)
   const clear = `0 0 0 0 ${colorMix(color, 0)}`
-  const middle = rectBetween(from, to, 0.5)
   return [
     {
       offset: 0,
@@ -227,36 +254,6 @@ function glowFrames(from: MotionRect, to: MotionRect, preset: MotionGlowEffect):
   ]
 }
 
-function runIconEffect(context: MotionSwitchEffectContext): Animation | null {
-  const { preset, target } = context
-  if (preset.kind !== 'slide-magnetic' || !preset.icon || !target) {
-    return null
-  }
-  const scale = preset.icon.scale
-  const opacity = preset.icon.opacity
-  const scaleMoves = scale && (scale.from !== scale.to || scale.from !== 1)
-  const opacityMoves = opacity && (opacity.from !== opacity.to || opacity.from !== 1)
-  if (!scaleMoves && !opacityMoves) {
-    return null
-  }
-  const icon = target.querySelector<HTMLElement>('svg') ?? target
-  const fromScale = scale?.from ?? 1
-  const toScale = scale?.to ?? 1
-  const fromOpacity = opacity?.from ?? 1
-  const toOpacity = opacity?.to ?? 1
-  return icon.animate(
-    [
-      { offset: 0, transform: `scale(${fromScale})`, opacity: fromOpacity },
-      { offset: 1, transform: `scale(${toScale})`, opacity: toOpacity }
-    ],
-    {
-      duration: preset.durationMs,
-      easing: MOTION_EASING_CSS[preset.easing],
-      fill: 'none'
-    }
-  )
-}
-
 /** Dispatches only the host-whitelisted effect kinds; anything unexpected lands without animation. */
 export function createHostMotionSwitchEffect(): MotionSwitchEffectRunner {
   return (context: MotionSwitchEffectContext) => {
@@ -269,7 +266,6 @@ export function createHostMotionSwitchEffect(): MotionSwitchEffectRunner {
     let frames: Keyframe[]
     if (preset.kind === 'slide-magnetic') {
       frames = slideMagneticFrames(from, to, preset, context.startScaleX ?? 1)
-      runIconEffect(context)
     } else if (preset.kind === 'fade') {
       frames = fadeFrames(from, to, preset)
     } else if (preset.kind === 'scale') {
@@ -279,10 +275,22 @@ export function createHostMotionSwitchEffect(): MotionSwitchEffectRunner {
     } else {
       return null
     }
-    return element.animate(frames, {
-      duration: durationMs,
-      easing: MOTION_EASING_CSS[preset.easing],
-      fill: 'none'
-    })
+    let indicatorAnimation: Animation
+    try {
+      indicatorAnimation = element.animate(frames, {
+        duration: durationMs,
+        easing: MOTION_EASING_CSS[preset.easing],
+        fill: 'none'
+      })
+    } catch {
+      return null
+    }
+    if (preset.kind === 'slide-magnetic') {
+      const iconAnimation = runIconSwitchEffect(context, durationMs)
+      if (iconAnimation) {
+        return [indicatorAnimation, iconAnimation]
+      }
+    }
+    return indicatorAnimation
   }
 }

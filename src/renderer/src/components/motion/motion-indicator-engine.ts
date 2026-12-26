@@ -1,8 +1,4 @@
-import type {
-  MotionPresetSpec,
-  MotionRect,
-  MotionTargetId
-} from '../../../../shared/motion/motion-presets'
+import type { MotionPresetSpec, MotionRect, MotionTargetId } from '#shared/motion/motion-presets'
 import { getMotionTargetAdapter } from './motion-target-adapter'
 import { applyMotionIndicatorChrome } from './motion-host-effect'
 
@@ -23,7 +19,9 @@ export type MotionSwitchEffectContext = {
   startScaleX: number
 }
 
-export type MotionSwitchEffect = (context: MotionSwitchEffectContext) => Animation | null
+export type MotionSwitchEffect = (
+  context: MotionSwitchEffectContext
+) => Animation | readonly Animation[] | null
 
 function measureTarget(target: HTMLElement, container: HTMLElement): MotionRect {
   let x = 0
@@ -97,7 +95,7 @@ export class MotionIndicatorEngine {
   private container: HTMLElement | null = null
   private placed: MotionRect | null = null
   private lastActiveKey: string | null = null
-  private animation: Animation | null = null
+  private animations: Animation[] = []
   private observer: ResizeObserver | null = null
   private input: MotionIndicatorInput
   private readonly effect: MotionSwitchEffect | null
@@ -146,12 +144,18 @@ export class MotionIndicatorEngine {
   private detachNode(): void {
     this.observer?.disconnect()
     this.observer = null
-    this.animation?.cancel()
-    this.animation = null
+    this.cancelAnimations()
     this.placed = null
     this.lastActiveKey = null
     this.node = null
     this.container = null
+  }
+
+  private cancelAnimations(): void {
+    for (const animation of this.animations) {
+      animation.cancel()
+    }
+    this.animations = []
   }
 
   private sync(animate: boolean): void {
@@ -167,8 +171,7 @@ export class MotionIndicatorEngine {
     applyMotionIndicatorChrome(indicator, preset)
     const target = container.querySelector<HTMLElement>(adapter.anchorSelector)
     if (!target) {
-      this.animation?.cancel()
-      this.animation = null
+      this.cancelAnimations()
       this.placed = null
       indicator.style.display = 'none'
       return
@@ -186,13 +189,12 @@ export class MotionIndicatorEngine {
     indicator.style.display = ''
     const from = this.placed
     if (animate && activeChanged && from && !reducedMotion) {
-      const running = this.animation?.playState === 'running'
+      const running = this.animations.some((animation) => animation.playState === 'running')
       const start = running ? readCurrentRect(indicator, from) : from
       const startScaleX = running ? readCurrentScaleX(indicator) : 1
-      this.animation?.cancel()
-      this.animation = null
+      this.cancelAnimations()
       applyRect(indicator, next)
-      this.animation = this.startSwitchAnimation(
+      const started = this.startSwitchAnimation(
         indicator,
         start,
         next,
@@ -201,9 +203,9 @@ export class MotionIndicatorEngine {
         container,
         startScaleX
       )
+      this.animations = started ? (Array.isArray(started) ? [...started] : [started]) : []
     } else {
-      this.animation?.cancel()
-      this.animation = null
+      this.cancelAnimations()
       applyRect(indicator, next)
     }
     this.placed = next
@@ -217,7 +219,7 @@ export class MotionIndicatorEngine {
     target: HTMLElement,
     container: HTMLElement,
     startScaleX: number
-  ): Animation | null {
+  ): Animation | readonly Animation[] | null {
     if (!this.effect) {
       return null
     }

@@ -302,15 +302,21 @@ export function ActivityBarButton({
       data-activity-item-id={item.id}
     >
       {showLabel ? (
-        <>
+        <span
+          data-motion-visual-layer=""
+          className="flex min-w-0 items-center justify-center gap-1.5"
+        >
           <Icon size={14} className="shrink-0" />
           <span className="min-w-0 truncate">{item.title}</span>
           {item.count ? <ActivityCount count={item.count} /> : null}
-        </>
+        </span>
       ) : isPill ? (
-        <Icon size={14} />
+        <span data-motion-visual-layer="" className="flex items-center justify-center">
+          <Icon size={14} />
+        </span>
       ) : (
         <span
+          data-motion-visual-layer=""
           data-motion-anchor={indicatorTarget ? '' : undefined}
           className={cn(
             'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
