@@ -21,6 +21,7 @@ const {
 const { readStoredCredentialToken, writeEncryptedCredential } =
   await import('../credentials/integration-credential-file')
 const { resolveGoogleAccount } = await import('./google-api-client')
+const { GoogleConnect } = await import('./google-connect')
 
 async function connect(email: string, connectedAt: number): Promise<void> {
   await saveGoogleAccount({
@@ -45,6 +46,100 @@ afterEach(() => {
 })
 
 describe('the Google account used without --account', () => {
+  it('restores missing Gmail readiness after an older host saves the account', async () => {
+    const email = 'reader@gmail.com'
+    const path = join(
+      home.dir,
+      '.orca',
+      'google',
+      'accounts',
+      `${Buffer.from(email).toString('base64url')}.enc`
+    )
+    await saveGoogleAccount({
+      email,
+      client: { clientId: 'id', clientSecret: 'secret' },
+      refreshToken: 'refresh',
+      accessToken: 'access',
+      expiresAt: 3600000,
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      choices: ['gmail-readonly', 'calendar'],
+      status: 'connected',
+      services: [{ service: 'calendar', state: 'ready' }],
+      connectedAt: 1000
+    })
+    const stored = JSON.parse((await readStoredCredentialToken('Google', readFileSync(path)))!)
+    delete stored.gmailReadOnly
+    await writeEncryptedCredential('Google', path, JSON.stringify(stored))
+    let reachable = true
+    const connector = new GoogleConnect({
+      now: () => 2000,
+      http: async () => {
+        if (!reachable) {
+          throw new Error('offline')
+        }
+        return new Response('{}')
+      }
+    })
+    await connector.accounts({ recoverMissingGmail: true, only: () => false })
+    expect((await readGoogleAccount(email))?.services).toEqual([
+      { service: 'calendar', state: 'ready' }
+    ])
+    reachable = false
+    await connector.accounts({ recoverMissingGmail: true, only: (value) => value === email })
+    expect((await readGoogleAccount(email))?.services).toEqual([
+      { service: 'calendar', state: 'ready' }
+    ])
+    reachable = true
+    await connector.accounts({ recoverMissingGmail: true, only: (value) => value === email })
+    expect((await readGoogleAccount(email))?.services).toEqual([
+      { service: 'calendar', state: 'ready' },
+      { service: 'gmail', state: 'ready' }
+    ])
+    reachable = false
+    await connector.accounts({ recoverMissingGmail: true, only: (value) => value === email })
+    expect((await readGoogleAccount(email))?.services).toEqual([
+      { service: 'calendar', state: 'ready' },
+      { service: 'gmail', state: 'ready' }
+    ])
+  })
+
+  it('keeps an account change that happens while restoring Gmail readiness', async () => {
+    const email = 'reader@gmail.com'
+    const record = {
+      email,
+      client: { clientId: 'id', clientSecret: 'secret' },
+      refreshToken: 'refresh',
+      accessToken: 'access',
+      expiresAt: 3600000,
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      choices: ['gmail-readonly' as const],
+      status: 'connected' as const,
+      services: [],
+      connectedAt: 1000
+    }
+    await saveGoogleAccount(record)
+    const connector = new GoogleConnect({
+      now: () => 2000,
+      http: async () => {
+        await saveGoogleAccount({
+          ...record,
+          status: 'reconnect',
+          reason: 'Grant ended',
+          refreshToken: null,
+          accessToken: null
+        })
+        return new Response('{}')
+      }
+    })
+    await connector.accounts({ recoverMissingGmail: true })
+    expect(await readGoogleAccount(email)).toMatchObject({
+      status: 'reconnect',
+      reason: 'Grant ended',
+      refreshToken: null,
+      services: []
+    })
+  })
+
   it('keeps a read-only account usable after an older host rewrites its credentials', async () => {
     const email = 'reader@gmail.com'
     const path = join(

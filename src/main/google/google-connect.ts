@@ -35,6 +35,7 @@ import {
   type GoogleAccountRecord
 } from './google-credential-store'
 import { checkGoogleServices } from './google-readiness'
+import { googleReadinessRecovery } from './google-readiness-recovery'
 import { googleCallbackQuery, googlePromptExpectation } from './google-sign-in-return'
 import {
   GOOGLE_SIGN_IN_TTL_MS,
@@ -77,6 +78,7 @@ export class GoogleConnect {
   >
   private readonly deps: GoogleSignInDeps
   private keyCheck: { key: string; state: GoogleClientKeyState } | null = null
+  private readonly recoverReadiness: ReturnType<typeof googleReadinessRecovery>
 
   constructor(deps: Partial<GoogleSignInDeps> = {}) {
     this.deps = {
@@ -85,6 +87,7 @@ export class GoogleConnect {
       client: deps.client ?? resolveGoogleClient,
       ...(deps.openBrowser ? { openBrowser: deps.openBrowser } : {})
     }
+    this.recoverReadiness = googleReadinessRecovery(this.deps)
     this.flows = new CallerOwnedSignInFlows(
       async (_route, channel, options) => {
         if (!options) {
@@ -166,8 +169,15 @@ export class GoogleConnect {
     return googleClientFile(client)
   }
 
-  async accounts(): Promise<GoogleAccountView[]> {
-    return (await listGoogleAccounts()).map((entry) =>
+  async accounts(options?: {
+    recoverMissingGmail: true
+    only?: (email: string) => boolean
+  }): Promise<GoogleAccountView[]> {
+    const listed = await listGoogleAccounts()
+    const entries = options?.recoverMissingGmail
+      ? await this.recoverReadiness(listed, options.only)
+      : listed
+    return entries.map((entry) =>
       'record' in entry
         ? googleAccountView(entry.record)
         : {

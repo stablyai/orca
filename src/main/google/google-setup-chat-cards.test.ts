@@ -6,7 +6,10 @@ import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { recoverGoogleSetupCards, writeGoogleSetupCards } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
-const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
+const state = vi.hoisted((): { runs: GoogleSetupRuns | null; fail: boolean } => ({
+  runs: null,
+  fail: false
+}))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
@@ -14,7 +17,7 @@ vi.mock('./google-setup-runs', async (importOriginal) => ({
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({
     captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
-    appendAgentStart: async () => true
+    appendAgentStart: async () => !state.fail
   })
 }))
 
@@ -40,6 +43,7 @@ describe('writing the waiting card again', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-cards-'))
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
+    state.fail = false
   })
   afterEach(async () => {
     await runs.settled()
@@ -195,6 +199,61 @@ describe('writing the waiting card again', () => {
     expect(recovered.get('reader')?.services).toEqual(['calendar'])
   })
 
+  it('recovers CLI read-only choices after an older host finishes setup', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    for (const bot of ['without-answer', 'previous-answer']) {
+      runs.apply(bot, 'owner', { action: 'start' })
+      if (bot === 'previous-answer') {
+        runs.apply(bot, 'owner', { action: 'answer', card: 'services', values: ['files'] })
+      }
+      runs.apply(bot, 'bot', { action: 'set', services: ['gmail-readonly', 'calendar'] })
+    }
+    await runs.settled()
+    const modern = new GoogleSetupRuns(() => file)
+    await modern.load()
+    expect(modern.get('without-answer')?.answers.services).toBeUndefined()
+    expect(modern.get('previous-answer')?.answers.services?.values).toEqual(['files'])
+    expect(modern.get('previous-answer')?.services).toEqual(['gmail-readonly', 'calendar'])
+
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    const completed = structuredClone(saved)
+    completed.runs['previous-answer'].state = 'done'
+    completed.runs['previous-answer'].steps.connect = { status: 'done' }
+    writeFileSync(file, JSON.stringify(completed))
+    const completedModern = new GoogleSetupRuns(() => file)
+    await completedModern.load()
+    expect(completedModern.get('previous-answer')?.state).toBe('done')
+    expect(completedModern.get('previous-answer')?.answers.services?.values).toEqual(['files'])
+    for (const bot of ['without-answer', 'previous-answer']) {
+      delete saved.runs[bot].gmailReadOnly
+      saved.runs[bot].state = 'done'
+      saved.runs[bot].steps.connect = { status: 'done' }
+    }
+    writeFileSync(file, JSON.stringify(saved))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    for (const bot of ['without-answer', 'previous-answer']) {
+      expect(recovered.get(bot)?.services).toEqual(['gmail-readonly', 'calendar'])
+      expect(recovered.get(bot)?.state).toBe('running')
+      expect(recovered.get(bot)?.steps.connect).toBeUndefined()
+      expect(Object.keys(recovered.get(bot)?.cardCopies ?? {})).not.toContainEqual(
+        expect.stringMatching(/^services:gmail-readonly:/)
+      )
+    }
+    expect(recovered.get('without-answer')?.answers.services).toBeUndefined()
+    expect(recovered.get('previous-answer')?.answers.services?.values).toEqual(['files'])
+
+    saved.runs['without-answer'].services = ['files']
+    saved.runs['previous-answer'].answers.services = { values: ['calendar'], at: 123 }
+    writeFileSync(file, JSON.stringify(saved))
+    const changed = new GoogleSetupRuns(() => file)
+    await changed.load()
+    expect(changed.get('without-answer')?.services).toEqual(['files'])
+    expect(changed.get('previous-answer')?.services).toEqual(['calendar'])
+    expect(changed.get('previous-answer')?.state).toBe('done')
+  })
+
   it('recovers a normalized read-only answer after an older-host rewrite', async () => {
     const file = join(dir, 'runs.json')
     await runs.load()
@@ -242,6 +301,40 @@ describe('writing the waiting card again', () => {
     recoverGoogleSetupCards('home', recovered.get('reader'))
     await recovered.settled()
     expect(recovered.get('reader')?.cardChats).toEqual({ connect: 'home', progress: 'home' })
+  })
+
+  it('retries an unconfirmed recovered Connect card on a later read', async () => {
+    const file = join(dir, 'runs.json')
+    writeFileSync(
+      file,
+      JSON.stringify({
+        runs: {
+          reader: run({
+            botId: 'reader',
+            services: ['calendar'],
+            answers: { services: { values: ['gmail-readonly', 'calendar'], at: 2 } },
+            state: 'done',
+            steps: { client: { status: 'done' }, connect: { status: 'done' } }
+          })
+        }
+      })
+    )
+    await runs.load()
+    state.fail = true
+    recoverGoogleSetupCards('home', current('reader'))
+    await runs.settled()
+    expect(current('reader').cardWrites?.connect).toEqual({ chat: 'home', copy: 0 })
+    state.fail = false
+    recoverGoogleSetupCards('home', current('reader'))
+    recoverGoogleSetupCards('home', current('reader'))
+    await runs.settled()
+    expect(current('reader').cardWrites?.connect).toBeUndefined()
+    expect(current('reader').cardChats?.connect).toBe('home')
+    expect(current('reader').cardCopies?.connect).toBe(0)
+    const confirmed = current('reader')
+    recoverGoogleSetupCards('home', confirmed)
+    await runs.settled()
+    expect(current('reader')).toEqual(confirmed)
   })
 
   it('does not overwrite setup history when its saved format is incompatible', async () => {

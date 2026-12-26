@@ -4,6 +4,7 @@ import { inCredentialFileOrder, credentialFileExists } from '../credentials/cred
 // a paired phone or an SSH target.
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -150,16 +151,32 @@ export async function saveGoogleAccount(
     ) {
       return
     }
-    await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
-    const readOnly = record.choices?.includes('gmail-readonly')
-    const stored = readOnly
-      ? {
-          ...record,
-          choices: record.choices?.filter((choice) => choice !== 'gmail-readonly'),
-          gmailReadOnly: true
-        }
-      : record
-    await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
+    await writeGoogleAccount(record)
+  }).then(googleAccountWritten)
+}
+
+async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
+  await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
+  const stored = record.choices?.includes('gmail-readonly')
+    ? {
+        ...record,
+        choices: record.choices.filter((choice) => choice !== 'gmail-readonly'),
+        gmailReadOnly: true
+      }
+    : record
+  await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
+}
+
+export async function saveRecoveredGmailReadiness(
+  expected: GoogleAccountRecord,
+  gmail: GoogleAccountRecord['services'][number]
+): Promise<void> {
+  await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    const current = valueOf(await readJson(accountPath(expected.email), GoogleAccountRecordSchema))
+    if (!current || !isDeepStrictEqual(current, expected)) {
+      return
+    }
+    await writeGoogleAccount({ ...current, services: [...current.services, gmail] })
   }).then(googleAccountWritten)
 }
 

@@ -80,10 +80,9 @@ export function applied(
 }
 
 /** This host's saved key and accounts, or null when Google isn't available here. */
-export async function hostGoogle(): Promise<Pick<
-  GoogleStatusView,
-  'client' | 'accounts' | 'clientKey'
-> | null> {
+export async function hostGoogle(
+  account?: string
+): Promise<Pick<GoogleStatusView, 'client' | 'accounts' | 'clientKey'> | null> {
   const connect = await resolveGoogleConnect()
   if (!connect) {
     return null
@@ -91,7 +90,12 @@ export async function hostGoogle(): Promise<Pick<
   const clientKey = await connect.clientCheck()
   return {
     client: await connect.client(),
-    accounts: await connect.accounts(),
+    accounts: account
+      ? await connect.accounts({
+          recoverMissingGmail: true,
+          only: (email) => email.toLowerCase() === account.toLowerCase()
+        })
+      : await connect.accounts(),
     ...(clientKey ? { clientKey } : {})
   }
 }

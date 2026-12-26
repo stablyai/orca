@@ -50,7 +50,7 @@ export async function readGoogleStatus(
   const only = access ? botGoogleAccountFilter(access) : undefined
   const [accounts, clientKey] = check
     ? await Promise.all([connect.checkAccounts(only), connect.checkClient()])
-    : [await connect.accounts(), await connect.clientCheck()]
+    : [await connect.accounts({ recoverMissingGmail: true, only }), await connect.clientCheck()]
   const defaultAccount =
     access && only ? await botDefaultAccount(access) : await connect.defaultAccount()
   return {

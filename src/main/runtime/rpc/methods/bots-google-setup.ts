@@ -127,8 +127,8 @@ export async function answerGoogleSetupCard(
 
 /** The run with where it's stuck and the owner's buttons, from this host's Google and the bot's turn. */
 export async function withBlocker(context: RpcContext, botId: string, read?: GoogleSetupRun) {
-  const google = await hostGoogle()
   await googleSetupRuns().load(botId)
+  const google = await hostGoogle(googleSetupRuns().get(botId)?.account)
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
   const run = reconcileGoogleSetupFinishedOutside(

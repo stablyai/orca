@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -7,10 +8,40 @@ import { googleSetupAnsweredServices } from '#shared/google/google-setup-card-vi
 import type { GoogleSetupRunMap } from './google-setup-active-runs'
 
 const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boolean().optional() }))
+const READ_ONLY_COPY = 'services:gmail-readonly:'
+
+function readOnlyCopyKey(run: GoogleSetupRun): string {
+  const choices = googleChoices(run.services ?? [])
+    .filter((choice) => choice !== 'gmail-readonly')
+    .sort()
+  const answer = run.answers.services
+  const fingerprint = JSON.stringify([
+    choices,
+    answer?.values ?? null,
+    answer?.at ?? null,
+    answer?.typed ?? null
+  ])
+  return READ_ONLY_COPY + createHash('sha256').update(fingerprint).digest('hex')
+}
 
 function parseStoredRun(value: unknown): GoogleSetupRun {
   const run = GoogleSetupRunSchema.parse(value)
   const { gmailReadOnly } = StoredMarkerSchema.parse(value)
+  const markers = Object.keys(run.cardCopies ?? {}).filter((key) => key.startsWith(READ_ONLY_COPY))
+  const recoverCopy =
+    markers.length > 0 &&
+    gmailReadOnly === undefined &&
+    !!run.services &&
+    !run.services.includes('gmail') &&
+    markers.includes(readOnlyCopyKey(run))
+  if (markers.length && run.cardCopies) {
+    for (const key of markers) {
+      delete run.cardCopies[key]
+    }
+    if (Object.keys(run.cardCopies).length === 0) {
+      delete run.cardCopies
+    }
+  }
   const answer = run.answers.services
   // A false marker preserves the original receipt without reviving Gmail on older hosts.
   if (gmailReadOnly === false && answer && !answer.values.includes('gmail-readonly')) {
@@ -23,20 +54,21 @@ function parseStoredRun(value: unknown): GoogleSetupRun {
   // Older hosts drop the marker when saving, but retain the owner's answer.
   const recoverAnswer =
     gmailReadOnly === undefined &&
+    markers.length === 0 &&
     answered?.includes('gmail-readonly') &&
     normalizedSaved &&
     !normalizedSaved.includes('gmail') &&
     answeredWithoutReadOnly?.length === normalizedSaved.length &&
     answeredWithoutReadOnly.every((choice) => normalizedSaved.includes(choice))
   if (
-    (gmailReadOnly === true || recoverAnswer) &&
+    (gmailReadOnly === true || recoverAnswer || recoverCopy) &&
     savedChoices &&
     !savedChoices.includes('gmail')
   ) {
     run.services = googleChoices([...savedChoices, 'gmail-readonly'])
   }
   if (
-    recoverAnswer &&
+    (recoverAnswer || recoverCopy) &&
     (run.state === 'done' ||
       (run.state === 'running' &&
         (run.steps.connect?.status === 'done' || run.steps.connect?.status === 'skipped')))
@@ -96,6 +128,8 @@ export function* encodeGoogleSetupRuns(runs: GoogleSetupRunMap): Generator<strin
       ? {
           ...run,
           services: run.services?.filter((choice) => choice !== 'gmail-readonly'),
+          // Older hosts retain card copy keys while dropping unknown top-level fields.
+          cardCopies: { ...run.cardCopies, [readOnlyCopyKey(run)]: run.revision },
           gmailReadOnly: true
         }
       : run.answers.services?.values.includes('gmail-readonly')

@@ -3,7 +3,9 @@ import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import type { RpcContext } from './core'
 
-function isGooglePhone(context: RpcContext): boolean {
+type GooglePhoneContext = Pick<RpcContext, 'clientKind' | 'callerScope' | 'clientCapabilities'>
+
+function isGooglePhone(context: GooglePhoneContext): boolean {
   return (
     context.clientKind === 'mobile' ||
     context.callerScope?.kind === 'mobile' ||
@@ -11,7 +13,7 @@ function isGooglePhone(context: RpcContext): boolean {
   )
 }
 
-export function isOlderGooglePhone(context: RpcContext): boolean {
+export function isOlderGooglePhone(context: GooglePhoneContext): boolean {
   return (
     isGooglePhone(context) &&
     !context.clientCapabilities?.includes(GOOGLE_GMAIL_READONLY_CAPABILITY)

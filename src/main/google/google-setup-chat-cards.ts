@@ -200,8 +200,7 @@ export function recoverGoogleSetupCards(
     run.services?.includes('gmail-readonly') &&
     !run.steps.connect &&
     googleSetupWaitingCard(run)?.card === 'connect' &&
-    run.cardChats?.connect !== chat &&
-    run.cardWrites?.connect?.chat !== chat
+    run.cardChats?.connect !== chat
   const interrupted =
     run.cardWrites &&
     latest.get(run.botId)?.runId !== run.id &&
