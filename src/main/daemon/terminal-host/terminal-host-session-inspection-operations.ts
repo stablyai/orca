@@ -67,15 +67,17 @@ export async function confirmTerminalHostForegroundProcess(
   return session.isAlive && (!currentSession || currentSession() === session) ? result : null
 }
 
-export async function confirmTerminalHostShellForeground(
-  session: Session | undefined,
-  currentSession: () => Session | undefined
+export async function confirmTerminalHostShell(
+  sessions: ReadonlyMap<string, Session>,
+  sessionId: string,
+  proof: 'confirmShellForeground' | 'confirmMouseTrackingStale'
 ): Promise<boolean> {
+  const session = sessions.get(sessionId)
   if (session?.isAlive !== true) {
     return false
   }
-  const confirmed = await session.confirmShellForeground()
-  return confirmed && currentSession() === session && session.isAlive
+  const confirmed = await session[proof]()
+  return confirmed && sessions.get(sessionId) === session && session.isAlive
 }
 
 export function getTerminalHostSnapshot(

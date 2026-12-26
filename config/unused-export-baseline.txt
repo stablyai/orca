@@ -18,7 +18,6 @@ agent-session-record-store-test-harness.ts ensureTestStructuredAgentSessionHost
 agy-non-google-auth.ts agyAdminSettingsUsesGateway
 agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
-antigravity-orca-context-prefix.ts isAntigravityOrcaContextPrefix
 antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics
 ast-editor-queries.ts findDocumentHighlightsInText
@@ -65,7 +64,6 @@ cohort-classifier.ts _setStoreForTests
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
-connector-slack-card.ts SLACK_CARD_SERIES_CHART_KINDS
 connector-slack-mirror-contract.ts SLACK_MIRROR_ERRORS
 connector-webhook-contract.ts WEBHOOK_RUN_CAPS
 connector-webhook-contract.ts WebhookCallStartConflict
@@ -82,8 +80,6 @@ dispatch-brief-delivery.ts buildWindowsDispatchBriefPointer
 dispatch-brief.ts DispatchBriefRowFields
 dispatch-context-store.ts DISPATCHES_CREATED_BY_ANY_SQL
 divergence-evidence.ts isKeyedObject
-electron-fixture-result.ts writeElectronFixtureResult
-electron-fixture-run.ts runElectronFixture
 electron-fixture-window.ts letFixtureGuestPaint
 electron-fixture-window.ts letFixtureWindowPaint
 external-conversation-runtime-host.ts countClaudeBackgroundTasks
@@ -143,7 +139,6 @@ pane-agent-identity-adapter.ts PaneReplacementProof
 pane-agent-identity-adapter.ts buildPaneAgentIdentityEvidenceWire
 parked-terminal-tab-candidates.ts indexUniqueTerminalTabsById
 pilot-mount-adapters.ts pilotMountAdapters
-popup-identity-electron-probe.ts buildPopupIdentityProbe
 popup-identity-electron-probe.ts createPopupIdentityProbeRoot
 popup-identity-electron-probe.ts launchPopupIdentityProbe
 posix-hook-curl-config.ts PosixFormHookPostOptions
@@ -197,14 +192,6 @@ store-identity-churn-probe.ts readStoreIdentityChurnReport
 structured-agent-launch-composition.test-support.ts createAcpStructuredLaunchResolver
 structured-agent-launch-composition.test-support.ts createCodexStructuredLaunchResolver
 structured-agent-launch-composition.test-support.ts createPiRpcLaunchResolver
-structured-agent-session-account-move-queue.ts checkMoveWork
-structured-agent-session-account-move-queue.ts withdrawMoveCard
-structured-agent-session-account-move-transition.ts RestartSelection
-structured-agent-session-account-move-transition.ts admitMove
-structured-agent-session-account-move-transition.ts bindTarget
-structured-agent-session-account-move-transition.ts recordSuccessor
-structured-agent-session-account-move-transition.ts stopWriter
-structured-agent-session-account-move-transition.ts verifiedSuccessor
 structured-agent-session-rpc-client.test-fixture.ts attachParams
 structured-agent-session-rpc-client.test-fixture.ts sendParams
 structured-agent-session-usage-limit-account-scope.ts attributionBinding
@@ -221,7 +208,6 @@ terminal-helper-approval-hold.ts promptSummary
 terminal-limit-availability.ts bindTerminalLimitAvailability
 terminal-limit-availability.ts watchLimitSignIn
 terminal-limit-availability.ts watchLimitUsage
-terminal-limit-eligibility.ts limitProjector
 terminal-limit-eligibility.ts limitScope
 terminal-ring-ownership.ts setTerminalLineRingAliasingModeForTest
 terminal-tail-sentinel-index.ts getTerminalTailSentinelFullScanCount
@@ -262,7 +248,6 @@ wsl-move-main-startup.ts ensureWslMoveStartupRegisteredInMain
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
-wsl-move-orchestrator.test-support.ts blocker
 wsl-move-preflight.ts preflightWslMovePaths
 wsl-move-session-rewrite.ts wslMoveReleasedSessionFocusPatch
 wsl-move-state-projection.ts WSL_MOVE_PROJECTED_STATE_FIELDS

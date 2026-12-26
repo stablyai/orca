@@ -9,7 +9,7 @@ import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import {
   resolveCliCommand,
   withCliRuntimeOnPath
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   type InteractiveLoginSession,

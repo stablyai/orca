@@ -11,6 +11,7 @@ const refuse = defineStreamingMethod({
   name: 'test.refuse',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async () => {
     refusals += 1
@@ -21,6 +22,7 @@ const mutate = defineMethod({
   name: 'test.mutate',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async () => ({ count: ++mutations })
 })

@@ -20,8 +20,16 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
-import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
-import { LinkedWorkerStates, type LinkedWorkerState } from './bot-items-linked-worker-states'
+import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'
+import { LinkedWorkerStates } from './bot-items-linked-worker-states'
+import {
+  OwnerDetailWork,
+  readLinkedWorkersBounded,
+  type ReadLinkedWorkersOptions,
+  type WorkerRead
+} from './bot-items-link-join-deadline'
+
+export type { ReadLinkedWorkersOptions, WorkerRead }
 
 type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: number }>>
 
@@ -60,12 +68,9 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
 const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
-export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
-
-const MAX_STALE_RETRIES = 2
-
 export class BotItemLinkJoin {
   private readonly states: LinkedWorkerStates
+  private readonly detail = new OwnerDetailWork()
 
   constructor(
     private readonly workRuntime: BotWorkRuntime,
@@ -77,70 +82,27 @@ export class BotItemLinkJoin {
 
   /** Each linked Dispatch's worker in one batch, so a follow-up still shows on the item.
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
-  async readLinkedWorkers(
+  readLinkedWorkers(
     refs: readonly string[],
-    {
-      pullRequests = true,
-      openPrOnly = false,
-      includeReports = true
-    }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
-    attempt = 0
+    options: ReadLinkedWorkersOptions = {}
   ): Promise<Map<string, WorkerRead>> {
-    const unique = [...new Set(refs)]
-    const reads = new Map<string, WorkerRead>()
-    if (unique.length === 0) {
-      return reads
-    }
-    let states: Map<string, LinkedWorkerState | null>
-    let keep: () => void
-    let stale: () => Promise<boolean>
-    try {
-      ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
-    } catch (error) {
-      // Orchestration unreadable: every link reads `unknown`, never success or failure.
-      console.warn('[bots] items: could not read linked workers', error)
-      return reads
-    }
-    // Links to one worker (a Dispatch and its follow-ups) read its workspace once; every workspace here
-    // reads its repo's worktrees and checks each path once, not once per worker.
-    const readWorkspace = workspaceReader(this.workRuntime, new Map(), new Map())
-    const prs = new Map<string, Promise<BotItemPullRequest | null>>()
-    await Promise.all(
-      unique.map(async (ref) => {
-        // Left out: it couldn't be read, so its link reads `unknown`.
-        if (!states.has(ref)) {
-          return
-        }
-        const state = states.get(ref) ?? null
-        if (!state?.worker) {
-          reads.set(ref, { worker: null, pr: null, report: null })
-          return
-        }
-        const { worker } = state
-        let pr = prs.get(worker.dispatchId)
-        if (!pr) {
-          pr = pullRequests
-            ? this.workerPr(worker, readWorkspace, openPrOnly)
-            : Promise.resolve(null)
-          prs.set(worker.dispatchId, pr)
-        }
-        reads.set(ref, { ...state, pr: await pr })
-      })
+    return readLinkedWorkersBounded(
+      {
+        states: this.states,
+        detail: this.detail,
+        workRuntime: this.workRuntime,
+        workerPr: (worker, readWorkspace, openPrOnly) =>
+          this.workerPr(worker, readWorkspace, openPrOnly)
+      },
+      refs,
+      options
     )
-    if ((await stale()) && attempt < MAX_STALE_RETRIES) {
-      return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
-    }
-    setImmediate(keep)
-    return reads
   }
 
   /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
   async readCloseGuardLinkViews(
     links: readonly BotItemLinkRecord[],
-    {
-      pullRequests = true,
-      openPrOnly = true
-    }: { pullRequests?: boolean; openPrOnly?: boolean } = {}
+    { pullRequests = true, openPrOnly = true } = {}
   ): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
     const workers = await this.readLinkedWorkers(refs, {
@@ -162,40 +124,45 @@ export class BotItemLinkJoin {
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
    *  a deletion), and a read running now keeps nothing it read. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
+    this.detail.invalidate()
     this.states.noteWrite(dispatchIds, deleted)
   }
 
   /** Server-hosted work shows no PR state until a remote PR read exists. */
-  private async workerPr(
+  private workerPr(
     worker: BotWorkWorker,
     readWorkspace: ReturnType<typeof workspaceReader>,
     openPrOnly = false
   ): Promise<BotItemPullRequest | null> {
     if (worker.host !== 'local') {
-      return { shown: false, reason: 'server' }
+      return Promise.resolve({ shown: false, reason: 'server' })
     }
-    const workspace = await readWorkspace(worker, {
+    return readWorkspace(worker, {
       prOnly: true,
       openPrOnly,
       skipGoneCheck: true
-    }).catch(() => null)
-    const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
-    if (!pr) {
-      return null
-    }
-    const cached = this.cacheEntryByUrl(pr.url)
-    return {
-      shown: true,
-      ref: botItemPrRefOfUrl(pr.url) ?? pr.url,
-      number: pr.number,
-      url: pr.url,
-      state: pr.state,
-      checks: pr.checks,
-      review: pr.review,
-      title: cached?.data.title ?? null,
-      checkedAt: cached?.fetchedAt ?? null,
-      worktreeId: worker.worktreeId
-    }
+    }).then(
+      (workspace): BotItemPullRequest | null => {
+        const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
+        if (!pr) {
+          return null
+        }
+        const cached = this.cacheEntryByUrl(pr.url)
+        return {
+          shown: true,
+          ref: botItemPrRefOfUrl(pr.url) ?? pr.url,
+          number: pr.number,
+          url: pr.url,
+          state: pr.state,
+          checks: pr.checks,
+          review: pr.review,
+          title: cached?.data.title ?? null,
+          checkedAt: cached?.fetchedAt ?? null,
+          worktreeId: worker.worktreeId
+        }
+      },
+      () => null
+    )
   }
 
   private cacheEntryByUrl(url: string): CacheEntry<PRInfo> | null {

@@ -47,6 +47,7 @@ it('never delivers a verified peer’s session-open request to its replacement',
           name: 'session.tabs.activate',
           permission: 'workspace',
           share: 'not-shared',
+          callers: { phone: 'refused', teammate: 'refused' },
           params: z.object({ worktreeId: z.string(), tabId: z.string() }),
           handler: () => ({ location: { kind: 'chat', sessionId: 'seed-chat' } })
         })
