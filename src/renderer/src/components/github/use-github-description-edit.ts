@@ -21,12 +21,17 @@ export function useGitHubDescriptionEdit(body: string) {
   const draft = current ? unsent : body
   const close = (): void => {
     setStartedHere(false)
-    discard()
+    if (unconfirmedBodies) {
+      // GitHub may hold the failed save, so the next one must still name it.
+      setEditedBody(body, body)
+    } else {
+      discard()
+    }
   }
 
   return {
     draft,
-    editing: startedHere || current,
+    editing: startedHere || (current && unsent !== body),
     startedHere,
     changed: draft !== body,
     saving: sending,
