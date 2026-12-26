@@ -19,6 +19,7 @@ import {
   getThemeEntries,
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
+import { getSinglePaneWidthEntries } from './appearance-single-pane-width-search'
 
 export { getThemeEntries }
 
@@ -257,6 +258,7 @@ export function getAppearancePaneSearchEntries(
     ...getZoomEntries(),
     ...getTerminalAppearanceSearchEntries(options),
     ...getLayoutEntries(),
+    ...getSinglePaneWidthEntries(),
     ...getTitlebarEntries(),
     ...(options.showTilingWindowMode ? [getTilingWindowModeEntry()] : []),
     ...getReduceVisualEffectsEntries(),

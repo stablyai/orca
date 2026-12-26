@@ -183,6 +183,7 @@ export function createRequestedBrowserTab(
           }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),
+      ...(browserPaneGroupId || requestedGroupId ? { placementFixed: true } : {}),
       ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
       sessionProfileId,
       sessionPartition,

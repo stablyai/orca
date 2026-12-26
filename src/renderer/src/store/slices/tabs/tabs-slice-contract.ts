@@ -14,6 +14,9 @@ export type TabPinOptions = { recordInteraction?: boolean; layoutOwnerHandled?: 
 export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 
 /** A new group beside `sourceGroupId`, created in the same update as the tab that fills it. */
+/** `placementFixed`: the caller already chose the pane, so automatic placement never moves the tab. */
+export type TabPlacement = { placementFixed?: boolean }
+
 export type TabSplitTarget = {
   sourceGroupId: string
   splitDirection: TabSplitDirection
@@ -63,6 +66,9 @@ export type TabsSlice = {
         recordInteraction: boolean
         /** With activate false: still the tab its pane shows, without becoming the active pane. */
         showInGroup: boolean
+        /** This call's placement is already decided — replay of a layout that existed, or an
+         *  explicit drop target. Never redirect it beside a lone pane. */
+        placementFixed: boolean
       }
     >
   ) => Tab
@@ -169,7 +175,7 @@ export type TabsSlice = {
     worktreeId: string,
     sourceGroupId: string,
     direction: TabSplitDirection,
-    opts?: { activate?: boolean; landing?: boolean }
+    opts?: { activate?: boolean; landing?: boolean; recordInteraction?: boolean }
   ) => string | null
   moveUnifiedTabToGroup: (
     tabId: string,

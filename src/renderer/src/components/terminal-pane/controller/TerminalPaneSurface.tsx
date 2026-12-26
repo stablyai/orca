@@ -21,6 +21,7 @@ import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/rec
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
+import { LoneTerminalPaneWidthHandles } from './LoneTerminalPaneWidthHandles'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -327,6 +328,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           />
         </Suspense>
       ) : null}
+      <LoneTerminalPaneWidthHandles groups={groups} />
       {(isActive || isVisible) && (
         <TerminalPaneHeaderOverlay
           tabId={tabId}

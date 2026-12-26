@@ -21,7 +21,7 @@ import {
 } from '@/lib/browser/documents/workspace-file-browser-open-target'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStore } from '@/store/index'
-import { sideGroupPlacement } from './side-group-placement'
+import { rightSidePlacement } from './side-group-placement'
 import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
@@ -170,7 +170,7 @@ function openDocPreviewTab(
     activate: boolean
     placementWorkspaceId?: string
   },
-  placement?: Pick<CreateBrowserTabOptions, 'targetGroupId' | 'split'>
+  placement?: Pick<CreateBrowserTabOptions, 'targetGroupId' | 'split' | 'placementFixed'>
 ): void {
   const docLocation = {
     kind: 'workspace-doc' as const,
@@ -215,6 +215,7 @@ function openDocPreviewTab(
 export function openFileInBrowserTab(
   params: FileBrowserLinkTarget & {
     targetGroupId?: string
+    placementFixed?: boolean
     clientLocal?: boolean
     hash?: string
     linkContext?: BrowserLinkOpenContext
@@ -254,7 +255,11 @@ export function openFileInBrowserTab(
     return plan
   }
   if (plan.status === 'doc-preview') {
-    openDocPreviewTab(state, { ...params, activate: true }, { targetGroupId: params.targetGroupId })
+    openDocPreviewTab(
+      state,
+      { ...params, activate: true },
+      { targetGroupId: params.targetGroupId, placementFixed: params.placementFixed }
+    )
     return plan
   }
 
@@ -262,6 +267,7 @@ export function openFileInBrowserTab(
   state.createBrowserTab(params.placementWorkspaceId ?? params.worktreeId, plan.url, {
     title: plan.title,
     ...(params.targetGroupId ? { targetGroupId: params.targetGroupId } : {}),
+    placementFixed: params.placementFixed,
     activate: true,
     // Why null: this plan is only a desktop file: URL; a remote placement host could not read it.
     browserRuntimeEnvironmentId: null
@@ -293,17 +299,10 @@ export function openFilePreviewToSide(params: {
     return
   }
 
-  const side = sideGroupPlacement(state, worktreeId, params.sourceGroupId)
-  if (!side) {
+  const placement = rightSidePlacement(state, worktreeId, params.sourceGroupId)
+  if (!placement) {
     return
   }
-  const { sourceGroupId, existingSibling } = side
-
-  // Keep paired side splits unfocused; host snapshots interpret activated empty groups as terminals.
-  const activate = !runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-  const placement = existingSibling
-    ? { targetGroupId: existingSibling }
-    : { split: { sourceGroupId, splitDirection: 'right' as const, activate } }
 
   if (plan.status === 'doc-preview') {
     openDocPreviewTab(

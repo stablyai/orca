@@ -127,7 +127,9 @@ export async function openLocalBrowserLink(params: {
         sessionPartition: destination.sessionPartition,
         activate: false,
         focusAddressBar: false,
-        validateLinkPlacement: validate
+        validateLinkPlacement: validate,
+        // Why: the link rules (source, neighbor or the user's setting) already chose this group.
+        ...(selection.groupId ? { placementFixed: true } : {})
       })
       createRejected = false
       createdTabId = created.id

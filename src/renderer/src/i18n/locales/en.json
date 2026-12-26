@@ -7274,7 +7274,10 @@
           },
           "startFailedWithReason": "The terminal could not start: {{reason}}",
           "unknownStartError": "unknown error",
-          "sshConnectFailedDetail": "SSH connection failed: {{message}}"
+          "sshConnectFailedDetail": "SSH connection failed: {{message}}",
+          "TerminalSinglePaneWidthHandles": {
+            "75e1cb1f51": "Resize terminal width"
+          }
         }
       },
       "tab": {
@@ -13143,7 +13146,19 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "singlePaneWidth": "Single Pane Width",
+            "singlePaneWidthSummary": "Maximum width for a tab with no splits — terminal, editor or preview — centered in the window.",
+            "kwWidth": "width",
+            "kwMaxWidth": "max width",
+            "kwCentered": "centered",
+            "kwSingle": "single",
+            "kwWide": "wide",
+            "kwUnsplit": "unsplit",
+            "kwPane": "pane",
+            "kwBrowser": "browser",
+            "kwEditor": "editor",
+            "kwTerminal": "terminal"
           }
         },
         "auto": {

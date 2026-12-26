@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 import { findReusableRightSplitGroupId } from './emulator-right-split-target'
 import { cancelPendingSimulatorPaneShutdown } from './simulator-pane-shutdown-scheduler'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -145,7 +146,11 @@ export function ensureSimulatorTab(
   const splitDirection = serverEnvironmentId
     ? undefined
     : (options?.split ??
-      (options?.placement === 'rightSplit' && shouldSurface && !reusableRightGroupId
+      (options?.placement === 'rightSplit' &&
+      shouldSurface &&
+      !reusableRightGroupId &&
+      // Why: with the area already split, rightSplit reuses or falls through — it never makes a third pane.
+      findLonePaneSourceGroupId(store, worktreeId, sourceGroupId) !== null
         ? 'right'
         : undefined))
   const groupId = reusableRightGroupId ?? sourceGroupId
@@ -173,6 +178,7 @@ export function ensureSimulatorTab(
       label,
       targetGroupId: groupId,
       activate: reusableRightGroupId ? true : shouldSurface,
+      ...(reusableRightGroupId ? { placementFixed: true } : {}),
       ...hostOf(executionHostId)
     })
     if (reusableRightGroupId || shouldSurface) {

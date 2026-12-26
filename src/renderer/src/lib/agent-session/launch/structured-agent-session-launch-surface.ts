@@ -16,6 +16,7 @@ import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view
 import { structuredLaunchSlotTabId } from './structured-agent-session-launch-slot'
 import { useAppStore } from '@/store/index'
 import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'
+import { resolveAutoPlacementGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import {
   readStructuredAgentLaunchRecord,
@@ -160,6 +161,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   sessionId: string
   agent: TuiAgent
   targetGroupId?: string
+  placementFixed?: boolean
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string
   activate?: boolean
@@ -182,9 +184,15 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   const group = state.groupsByWorktree?.[args.worktreeId]?.find((entry) =>
     entry.tabOrder.includes(tabId)
   )
-  const targetGroupId =
-    group?.id ??
-    (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId)
+  const reservedSlot = address?.worktreeId === args.worktreeId ? address : undefined
+  const requestedGroupId =
+    group?.id ?? (reservedSlot ? reservedSlot.targetGroupId : args.targetGroupId)
+  // Why: main draws this tab, so createUnifiedTab's automatic placement never runs; choose the pane here.
+  const besideGroupId =
+    group || reservedSlot || args.placementFixed || args.afterTabId
+      ? null
+      : resolveAutoPlacementGroupId(state, args.worktreeId, requestedGroupId, 'agent-session')
+  const targetGroupId = besideGroupId ?? requestedGroupId
   const drawHere = (): Tab => {
     const tab = state.createUnifiedTab(args.worktreeId, 'agent-session', {
       id: tabId,
@@ -193,12 +201,16 @@ export function openStructuredAgentSessionProvisionalTab(args: {
       agentSessionAgent: args.agent,
       label: defaultAgentChatLabel(args.agent),
       targetGroupId,
+      placementFixed: true,
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       activate: args.activate !== false
     })
     const target = structuredAgentSessionTargetForHost(args.executionHostId)
     holdFrameDrawnProvisionalChatTab(target, args.worktreeId, tab.id)
     if (args.activate !== false) {
+      if (besideGroupId) {
+        state.focusGroup(args.worktreeId, besideGroupId)
+      }
       state.setActiveTabType('agent-session', args.worktreeId)
     }
     return tab
