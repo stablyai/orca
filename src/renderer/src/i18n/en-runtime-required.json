@@ -4400,6 +4400,26 @@
       "ariaActiveCount_other": "Filter: {{count}} active."
     }
   },
+  "wslDriveWorktreeMove": {
+    "card": {
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them."
+    },
+    "confirm": {
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "title": "Move {{count}} workspaces to Windows?",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?"
+    },
+    "notice": {
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
+    }
+  },
   "wslMove": {
     "entry": {
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",

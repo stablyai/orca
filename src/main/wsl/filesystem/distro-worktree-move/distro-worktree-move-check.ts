@@ -3,7 +3,7 @@
  * What the repo on the drive holds is read with Git for Windows; only the worktree's own files are
  * looked at in the distro. Anything unread blocks.
  */
-import { stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type {
@@ -67,7 +67,7 @@ export async function checkDistroWorktree(
   }
   const operation = (await isThere(join(entry, 'BISECT_LOG')))
     ? 'bisect'
-    : await readOperationInGitDir(entry)
+    : await readOperationInGitDir(entry, 'throw')
   if (operation) {
     return blocked({ kind: 'operation-in-progress', operation })
   }
@@ -117,7 +117,9 @@ export async function checkDistroWorktree(
   const problem = findCheckoutProblem(index, target.path, {
     longPaths: await isSet(runInRecord, 'core.longpaths'),
     // Unset, Git for Windows writes a link as a small text file.
-    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks())
+    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks()),
+    // Unset means on.
+    fileModes: (await configBool(runInRecord, 'core.filemode')) !== 'false'
   })
   if (problem) {
     return blocked(problem)
@@ -154,7 +156,7 @@ const isSameFolder = (a: string, b: string): boolean =>
 /** False only when nothing is there; any other error throws. */
 export async function isThere(path: string): Promise<boolean> {
   try {
-    await stat(path)
+    await lstat(path)
     return true
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -189,8 +191,11 @@ async function orNothing(run: Promise<string>): Promise<string> {
   }
 }
 
+const configBool = async (git: RecordGit, key: string): Promise<string> =>
+  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim()
+
 const isSet = async (git: RecordGit, key: string): Promise<boolean> =>
-  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim() === 'true'
+  (await configBool(git, key)) === 'true'
 
 async function findCheckoutConfig(
   git: RecordGit,

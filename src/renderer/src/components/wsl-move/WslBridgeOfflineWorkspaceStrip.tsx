@@ -92,6 +92,11 @@ function DriveProjectWorkspaceStrip({
     }
   }
   return (
-    <WslBridgeOfflineDriveProjectStrip worktreeId={worktreeId} distro={distro} onRemove={remove} />
+    <WslBridgeOfflineDriveProjectStrip
+      worktreeId={worktreeId}
+      repo={repo}
+      distro={distro}
+      onRemove={remove}
+    />
   )
 }

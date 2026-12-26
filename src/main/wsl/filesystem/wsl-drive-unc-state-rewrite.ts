@@ -63,7 +63,7 @@ export function wslDriveUncRewriteRoots(
  * The projects of the converted repos run Orca's Git on Windows. Terminals stay where they ran:
  * a project inferred its distro from the UNC path, which the drive path no longer carries.
  */
-function withWindowsGit(
+export function withWindowsGit(
   projects: Project[],
   repos: readonly Repo[],
   repoIds: ReadonlySet<string>,

@@ -6,7 +6,10 @@ import {
   type WindowCloseRunningWork
 } from '../tab-lifecycle/window-close-running-work'
 import type { TerminalWorkspaceProjectionController } from '../workbench/use-terminal-workspace-projection'
-import { prepareWindowCloseCheckpoint } from '../../../app-shell/shutdown/window-close-request-coordinator'
+import {
+  cancelWindowClose,
+  prepareWindowCloseCheckpoint
+} from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { showShutdownCheckpointFailureToast } from '@/app-shell/shutdown/shutdown-checkpoint-failure-toast'
 import {
   closeUntitledFilesDroppedOnClose,
@@ -62,7 +65,7 @@ export function useTerminalEditorCloseFoundation(
 
   const cancelNativeWindowClose = useCallback(() => {
     endWindowClose()
-    window.api.ui.cancelWindowClose()
+    cancelWindowClose()
   }, [endWindowClose])
 
   const confirmNativeWindowClose = useCallback(async () => {

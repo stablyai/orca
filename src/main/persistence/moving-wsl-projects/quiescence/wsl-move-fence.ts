@@ -6,7 +6,11 @@ import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  onWslMoveJournalChange,
+  scanWslMoveCutovers
+} from '../cutover-recovery/wsl-move-cutover-journal'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
 import type {
   WslMappedDrive,
@@ -17,7 +21,13 @@ import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automa
 import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves,
+  onDistroWorktreeMoveJournalChange
+} from '../../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import {
   listWslDriveUncConversions,
+  onWslDriveUncConversionJournalChange,
   type WslDriveUncConversion
 } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
 
@@ -63,12 +73,48 @@ const HIDDEN_FROM = phaseIndex('destination-committed')
 // Sleep writes session state after source-fenced, so freeze only after quiesce.
 const SESSION_FROZEN_FROM = phaseIndex('quiesced')
 
+/** Any journal `resolveWslMoveFence` reads; returns the unsubscribe. */
+export function onWslMoveFenceJournalChange(listener: (userDataPath: string) => void): () => void {
+  const stops = [
+    onWslMoveJournalChange(listener),
+    onWslDriveUncConversionJournalChange(listener),
+    onDistroWorktreeMoveJournalChange(listener)
+  ]
+  return () => stops.forEach((stop) => stop())
+}
+
 /** Unreadable journals force callers to fence every WSL project. */
 export function resolveWslMoveFence(userDataPath: string): WslMoveFenceState {
-  return withWslDriveUncConversions(
-    wslMoveFenceFromCutovers(scanWslMoveCutovers(userDataPath)),
-    listWslDriveUncConversions(userDataPath)
-  )
+  return withWslDriveUncConversions(wslMoveFenceFromCutovers(scanWslMoveCutovers(userDataPath)), [
+    ...listWslDriveUncConversions(userDataPath),
+    // Worktrees moving out of the distro hold their project the same way until saved state follows.
+    ...listDistroWorktreeMoves(userDataPath)
+      .filter((move) => !isDistroWorktreeMoveSettled(move))
+      .map(({ distro, worktrees }) => ({
+        mappedDrives: windowsDrivesOf(worktrees, distro),
+        phase: 'prepared' as const,
+        distro,
+        repoIds: worktrees.flatMap(({ repoIds }) => repoIds),
+        folderWorkspaceIds: [],
+        rootPaths: worktrees.flatMap(({ oldPath, targetPath, targetInDistro }) => [
+          oldPath,
+          targetPath,
+          targetInDistro
+        ])
+      }))
+  ])
+}
+
+/** The new folders' drives as if mapped to the distro, so that `C:\x` compares like a WSL folder. */
+function windowsDrivesOf(
+  worktrees: readonly { targetPath: string }[],
+  distro: string
+): WslMappedDrive[] {
+  const letters = new Set(worktrees.map(({ targetPath }) => targetPath.slice(0, 1).toUpperCase()))
+  return [...letters].map((letter) => ({
+    letter,
+    share: toWindowsWslUncPath(`/mnt/${letter.toLowerCase()}`, distro)
+  }))
 }
 
 /**
@@ -78,7 +124,10 @@ export function resolveWslMoveFence(userDataPath: string): WslMoveFenceState {
  */
 export function withWslDriveUncConversions(
   fence: WslMoveFenceState,
-  conversions: readonly WslDriveUncConversion[]
+  conversions: readonly (Pick<
+    WslDriveUncConversion,
+    'phase' | 'distro' | 'repoIds' | 'folderWorkspaceIds' | 'rootPaths'
+  > & { mappedDrives?: readonly WslMappedDrive[] })[]
 ): WslMoveFenceState {
   const pending = conversions.filter((conversion) => conversion.phase === 'prepared')
   if (pending.length === 0) {
@@ -93,9 +142,10 @@ export function withWslDriveUncConversions(
   }
   const fencedRoots = [
     ...fence.fencedRoots,
-    ...pending.map(({ distro, rootPaths }) => ({
+    ...pending.map(({ distro, rootPaths, mappedDrives }) => ({
       distro,
-      roots: rootPaths.flatMap((root) => comparableWslPath(root, distro) ?? [])
+      roots: rootPaths.flatMap((root) => comparableWslPath(root, distro, mappedDrives) ?? []),
+      ...(mappedDrives && { mappedDrives })
     }))
   ]
   return { ...fence, fenced, fencedRoots }

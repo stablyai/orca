@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import type { Repo } from '#shared/repository/repo-types'
+import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-workspace-way-out'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
@@ -102,33 +104,38 @@ export function WslBridgeOfflineStrip({
   )
 }
 
-/** A Windows-drive project's workspace inside WSL, which no move takes. */
+/** A Windows-drive project's workspace inside WSL, which no move to a host takes. */
 export function WslBridgeOfflineDriveProjectStrip({
   worktreeId,
+  repo,
   distro,
   onRemove
 }: {
   worktreeId: string
+  repo: Pick<Repo, 'id'>
   distro: string
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { why, openMove } = useOfflineWorkspaceWayOut(repo)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (
     <StripFrame
       title={t('wslMove.offline.workspaceTitle', 'Offline: inside {{distro}}', { distro })}
       actions={
-        <Button type="button" size="xs" variant="outline" onClick={onRemove}>
-          {t('wslMove.offline.remove', 'Remove from Orca…')}
-        </Button>
+        <>
+          {openMove ? (
+            <Button type="button" size="xs" onClick={openMove}>
+              {t('wslMove.offline.moveToDrive', 'Move to your Windows drive…')}
+            </Button>
+          ) : null}
+          <Button type="button" size="xs" variant="outline" onClick={onRemove}>
+            {t('wslMove.offline.remove', 'Remove from Orca…')}
+          </Button>
+        </>
       }
     >
-      <p>
-        {t(
-          'wslMove.offline.workspaceWhy',
-          'Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.'
-        )}
-      </p>
+      <p>{why}</p>
     </StripFrame>
   )
 }
