@@ -20,7 +20,11 @@ import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
 import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
-import { columnField, formatAutomationRunPrecheck } from './automation-runs-format'
+import {
+  columnField,
+  formatAutomationRunPrecheck,
+  formatAutomationRunTimestamps
+} from './automation-runs-format'
 
 export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
@@ -284,6 +288,7 @@ export function formatAutomationRun(
       : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
+    ...formatAutomationRunTimestamps(result.run),
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
