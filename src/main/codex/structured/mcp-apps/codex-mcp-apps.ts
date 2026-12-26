@@ -53,13 +53,11 @@ function cachedWithdrawal(row: string, writer: object, attached: Promise<void | 
   }
 }
 
-/** The server's own tool definition, as the thread's connection to it lists it. */
-async function codexMcpTool(
+async function codexMcpTools(
   request: CodexMcpRequest,
   threadId: string,
-  server: string,
-  tool: string
-): Promise<Record<string, unknown> | null> {
+  server: string
+): Promise<Record<string, unknown>> {
   const key = `${threadId}\u0000${server}`
   const kept = listings.get(key)
   let tools = kept && Date.now() - kept.at < LISTING_TTL_MS ? kept.tools : undefined
@@ -78,8 +76,43 @@ async function codexMcpTool(
     // Only this listing: a newer one may have replaced it while it failed.
     tools.catch(() => listings.get(key)?.tools === tools && listings.delete(key))
   }
-  const definition = (await tools)[tool]
-  return isPlainRecord(definition) ? definition : null
+  return tools
+}
+
+const SUNO_SESSION = 'audio-embed-session'
+const SUNO_QUALIFIED_SESSION = 'suno.audio-embed-session'
+const SUNO_PLAYER_URI = 'ui://suno/player.html'
+
+function sunoSessionTool(
+  tools: Record<string, unknown>,
+  requested: string,
+  source: Record<string, unknown> | undefined
+): string | null {
+  const origin = source?._meta
+  if (
+    source?.name !== 'suno.audio-wait' ||
+    !isPlainRecord(origin) ||
+    !isPlainRecord(origin.ui) ||
+    origin.ui.resourceUri !== SUNO_PLAYER_URI
+  ) {
+    return null
+  }
+  // Only a missing short name permits fallback. Never retry a denied exact match.
+  const name =
+    requested === SUNO_SESSION && !Object.hasOwn(tools, requested)
+      ? SUNO_QUALIFIED_SESSION
+      : requested
+  const target = Object.hasOwn(tools, name) ? tools[name] : undefined
+  if (!isPlainRecord(target) || target.name !== name || !isPlainRecord(target._meta)) {
+    return null
+  }
+  for (const field of ['connector_id', 'link_id']) {
+    const id = origin[field]
+    if (typeof id !== 'string' || !id.trim() || target._meta[field] !== id) {
+      return null
+    }
+  }
+  return name
 }
 
 function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
@@ -251,7 +284,8 @@ export class CodexMcpAppCapture {
       owner,
       resource,
       () =>
-        codexMcpTool(request, threadId, server, tool)
+        codexMcpTools(request, threadId, server)
+          .then((tools) => tools[tool])
           .catch(() => null)
           .then((definition) =>
             captureMcpAppSnapshot(
@@ -259,7 +293,7 @@ export class CodexMcpAppCapture {
                 server,
                 tool,
                 resourceUri,
-                ...(definition ? { toolDefinition: definition } : {}),
+                ...(isPlainRecord(definition) ? { toolDefinition: definition } : {}),
                 input,
                 result: readMcpAppToolResult(result)
               },
@@ -277,8 +311,12 @@ export class CodexMcpAppCapture {
   }
 }
 
+type AppSession = Pick<CodexSession, 'threadId' | 'ended'> & {
+  connection: Pick<CodexSession['connection'], 'closed' | 'request'>
+}
+
 function liveThread(
-  sessions: ReadonlyMap<string, CodexSession>,
+  sessions: ReadonlyMap<string, AppSession>,
   sessionId: string
 ): { request: CodexMcpRequest; threadId: string } {
   const session = sessions.get(sessionId)
@@ -294,23 +332,29 @@ function liveThread(
 
 /** An app reaches only its own server, through the app-server that ran its tool. */
 export function createCodexMcpApps(
-  sessions: ReadonlyMap<string, CodexSession>
+  sessions: ReadonlyMap<string, AppSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call) => {
+    callTool: async (sessionId, call, readSourceTool) => {
       const { request, threadId } = liveThread(sessions, sessionId)
-      const definition = await codexMcpTool(request, threadId, call.server, call.tool)
-      if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
+      const tools = await codexMcpTools(request, threadId, call.server)
+      const tool =
+        call.server === 'codex_apps' &&
+        (call.tool === SUNO_SESSION || call.tool === SUNO_QUALIFIED_SESSION)
+          ? sunoSessionTool(tools, call.tool, await readSourceTool?.(SUNO_PLAYER_URI))
+          : call.tool
+      const definition = tool && tools[tool]
+      if (!tool || !isPlainRecord(definition) || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
       const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
       if (annotations.readOnlyHint !== true && !call.confirmed) {
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
-        throw new McpAppConfirmationRequired(call.tool)
+        throw new McpAppConfirmationRequired(tool)
       }
       const reply = await request(
         'mcpServer/tool/call',
-        { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
+        { threadId, server: call.server, tool, arguments: call.arguments },
         { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
       )
       const result = readMcpAppToolResult(reply)
