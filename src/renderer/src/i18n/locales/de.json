@@ -3766,8 +3766,7 @@
         "loopbackPairingBlocked": "Dieser Zugriffslink verweist auf dieses Gerät zurück.",
         "remotePairingUnreachable": "Orca ist unter {{endpoint}} nicht erreichbar.",
         "remotePairingInvalidDetails": "Dieser Zugriffslink enthält ungültige Verbindungsdaten.",
-        "remotePairingSaveFailed": "Orca hat den Host überprüft, konnte ihn aber nicht speichern. Den Browserspeicher prüfen und erneut versuchen.",
-        "remotePairingRepairUnavailable": "Erneutes Koppeln ist im Browser nicht verfügbar. Diesen Browser erneut mit dem Server koppeln."
+        "remotePairingSaveFailed": "Orca hat den Host überprüft, konnte ihn aber nicht speichern. Den Browserspeicher prüfen und erneut versuchen."
       },
       "web": {
         "preload": {

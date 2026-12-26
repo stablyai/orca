@@ -2637,8 +2637,7 @@
         "loopbackPairingBlocked": "이 액세스 링크는 이 기기 자체를 가리킵니다.",
         "remotePairingUnreachable": "{{endpoint}}의 Orca에 연결할 수 없습니다.",
         "remotePairingInvalidDetails": "이 액세스 링크에 잘못된 연결 정보가 포함되어 있습니다.",
-        "remotePairingSaveFailed": "Orca가 호스트를 확인했지만 저장할 수 없습니다. 브라우저 저장 공간을 확인하고 다시 시도하세요.",
-        "remotePairingRepairUnavailable": "브라우저에서는 다시 페어링할 수 없습니다. 이 브라우저를 서버와 다시 페어링하세요."
+        "remotePairingSaveFailed": "Orca가 호스트를 확인했지만 저장할 수 없습니다. 브라우저 저장 공간을 확인하고 다시 시도하세요."
       },
       "web": {
         "preload": {

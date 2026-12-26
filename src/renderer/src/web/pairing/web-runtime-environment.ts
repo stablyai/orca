@@ -12,6 +12,8 @@ import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/hos
 import type { WebPairingOffer } from './web-pairing'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
 import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
+import { bytesToHex } from '../../../../shared/hashing/orca-hook-content-hash'
+import { sha256 } from '../../../../shared/hashing/sha256'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 
@@ -192,12 +194,19 @@ export function redactStoredWebRuntimeEnvironment(
   } = environment
   return {
     ...publicEnvironment,
+    // Why: without it, the app takes a re-paired server for another machine and closes its workspaces.
+    hostKeyFingerprint: hostKeyFingerprint(environment),
     endpoints: environment.endpoints.map(
       ({ deviceToken: _token, publicKeyB64: _key, ...rest }) => ({
         ...rest
       })
     )
   }
+}
+
+function hostKeyFingerprint(environment: StoredWebRuntimeEnvironment): string {
+  const { hostPublicKeyB64 } = getPreferredWebRuntimeConnection(environment)
+  return bytesToHex(sha256(new TextEncoder().encode(hostPublicKeyB64))).slice(0, 32)
 }
 
 export function getPreferredWebRuntimeConnection(

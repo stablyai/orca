@@ -3780,8 +3780,7 @@
         "loopbackPairingBlocked": "此存取連結會指回此裝置。",
         "remotePairingUnreachable": "無法連線 {{endpoint}} 上的 Orca。",
         "remotePairingInvalidDetails": "此存取連結包含無效的連線資訊。",
-        "remotePairingSaveFailed": "Orca 已驗證主機，但無法儲存主機資訊。請檢查瀏覽器儲存空間並重試。",
-        "remotePairingRepairUnavailable": "無法在瀏覽器中重新配對。請再次將此瀏覽器與伺服器配對。"
+        "remotePairingSaveFailed": "Orca 已驗證主機，但無法儲存主機資訊。請檢查瀏覽器儲存空間並重試。"
       },
       "web": {
         "preload": {
