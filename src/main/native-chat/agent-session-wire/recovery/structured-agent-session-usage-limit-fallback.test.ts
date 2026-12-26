@@ -203,6 +203,14 @@ describe('usage-limit provider fallback', () => {
     expect(rig.sends).toHaveLength(0)
   })
 
+  it('waits without launching while the chat’s distro is stopped', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps, { distroAsleep: async () => true })
+    expect(await rig.move()).toBe('waiting')
+    expect(rig.sends).toHaveLength(0)
+    expect(rig.events).toEqual([])
+  })
+
   it('refuses the move at admission when the person cancelled it meanwhile', async () => {
     const rig = harness(['codex'])
     const admitted = admitAfter(rig, () =>
