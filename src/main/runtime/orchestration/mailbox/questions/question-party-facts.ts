@@ -119,35 +119,6 @@ export function dispatchParty(db: OrchestrationDb, dispatchId: string): string |
   return dispatch?.assignee_handle ? `terminal:${dispatch.assignee_handle}` : null
 }
 
-/** Whether any party, mailbox, or Dispatch a decision read changed while its facts were read. */
-export function partyReadChanged(
-  parties: readonly string[],
-  dispatches: readonly string[],
-  facts: QuestionPartyFacts,
-  changes: ReadonlySet<string>,
-  prefix: 'party' | 'running'
-): boolean {
-  return [
-    ...parties.map((party) => `${prefix}:${party}`),
-    ...(prefix === 'party'
-      ? [
-          ...parties.flatMap((party) => facts.mailboxes(party).map((m) => `mailbox:${m}`)),
-          ...dispatches.map((id) => `dispatch:${id}`)
-        ]
-      : [])
-  ].some((key) => changes.has(key))
-}
-
-/** Distinct mailboxes addressed by `ids`, used to re-decide takers watching those mailboxes. */
-export function messageMailboxes(db: OrchestrationDb, ids: readonly string[]): string[] {
-  return db.db
-    .prepare(
-      `SELECT DISTINCT to_handle FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`
-    )
-    .all(...ids)
-    .flatMap(({ to_handle }) => (typeof to_handle === 'string' ? [to_handle] : []))
-}
-
 /** The chat running a lineage root's conversation now; the root itself when that can't be read. */
 export function liveLineageSession(root: string): string {
   const running = resolveLineageRunningSession(readAgentSessionRecordStore(), root)

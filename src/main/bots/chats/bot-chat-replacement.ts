@@ -16,7 +16,6 @@ import {
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { mailTakerKey, sessionMailTaker } from '../../runtime/orchestration/db/messages/mail-taker'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
-import { reopenMovedRunQuestions } from '../../runtime/orchestration/db/runs/run-coordinator-handover'
 import { currentRunCoordinatorOrcaSessionId } from '../../runtime/orchestration/db/runs/run-coordinator-orca-session'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import { claimReplacedChatItemUploads } from '../items/bot-item-attachment-claims'
@@ -117,7 +116,11 @@ export async function handOverReplacedBotChatRuns(
         } catch (error) {
           console.warn("[bots] could not settle the replaced Home Chat's Run cards", error)
         }
-        reopenMovedRunQuestions(db, movedRunIds, replacedTakers)
+        try {
+          db.questions.reopenRunQuestions(movedRunIds, replacedTakers)
+        } catch (error) {
+          console.warn("[bots] could not reopen the replaced Home Chat's Run questions", error)
+        }
       }
       for (const runId of movedRunIds) {
         const mailbox = `run:${runId}`
@@ -189,21 +192,6 @@ export const closeBotSession = (
   sessionId: string,
   evictedBy: 'bot-take-over-refused' | 'bot-request-refused'
 ) => closeStructuredAgentSessionChild(sessionId, { evictedBy, runtime })
-
-export function botChatReplacementDeps(runtime: OrcaRuntimeService) {
-  return {
-    closeChat: (sessionId: string) => closeReplacedBotChat(runtime, sessionId),
-    holdQuestions: (sessionId: string) =>
-      runtime.holdQuestionSession?.(sessionId) ??
-      runtime.questionReconciler?.holdSession(sessionId) ??
-      (() => {}),
-    handOverRuns: (bot: Bot, of: BotHomeOf, replaced: string | null, next: string) =>
-      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot: Bot, replaced: string | null) =>
-      dropReplacedChatMail(runtime, bot.id, replaced),
-    isThreadLinked: (sessionId: string) => isBotSessionThreadLinked(runtime, sessionId)
-  }
-}
 
 /** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's
  *  launch belongs to its agent. */

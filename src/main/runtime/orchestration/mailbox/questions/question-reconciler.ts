@@ -19,8 +19,6 @@ import {
 } from './question-reconcile'
 import {
   dispatchParty,
-  messageMailboxes,
-  partyReadChanged,
   readQuestionPartyFacts,
   type QuestionPartyReads
 } from './question-party-facts'
@@ -217,7 +215,7 @@ export class QuestionReconciler {
         return this.requestAwaiting(() => remoteAskTakers(this.db, edge.environmentId))
       case 'mail':
         if (this.watched.size > 0 || this.changing.size > 0) {
-          messageMailboxes(this.db, edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
+          this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
     }
   }
@@ -243,6 +241,15 @@ export class QuestionReconciler {
       this.request(party)
     }
     this.linked.get(party)?.forEach((taker) => this.request(taker))
+  }
+
+  private mailboxesOf(ids: readonly string[]): string[] {
+    return this.db.db
+      .prepare(
+        `SELECT DISTINCT to_handle FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`
+      )
+      .all(...ids)
+      .flatMap(({ to_handle }) => (typeof to_handle === 'string' ? [to_handle] : []))
   }
 
   private forget(taker: string): void {
@@ -293,9 +300,19 @@ export class QuestionReconciler {
     }
     // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
     // party that started running holds the questions until its stop; anything else decides again.
-    if (partyReadChanged(parties, dispatches, facts, changes, 'party')) {
+    const changedWhileRead = (prefix: string) =>
+      [
+        ...parties.map((party) => `${prefix}:${party}`),
+        ...(prefix === 'party'
+          ? [
+              ...parties.flatMap((party) => facts.mailboxes(party).map((m) => `mailbox:${m}`)),
+              ...dispatches.map((id) => `dispatch:${id}`)
+            ]
+          : [])
+      ].some((key) => changes.has(key))
+    if (changedWhileRead('party')) {
       this.request(taker)
-    } else if (!partyReadChanged(parties, dispatches, facts, changes, 'running')) {
+    } else if (!changedWhileRead('running')) {
       // A delivery pass hands a terminal no mail once it is gone or stops taking input.
       const turnCanStart = facts.mailboxes(taker).length > 0
       if (facts.running(taker) || !turnCanStart) {
@@ -355,6 +372,8 @@ export class QuestionReconciler {
   }
 
   private add(map: Map<string, Set<string>>, key: string, taker: string): void {
-    map.set(key, (map.get(key) ?? new Set<string>()).add(taker))
+    const takers = map.get(key) ?? new Set<string>()
+    takers.add(taker)
+    map.set(key, takers)
   }
 }

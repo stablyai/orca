@@ -155,7 +155,7 @@ export async function handOverBotChatToHome(
         return false
       }
       const activeDb = db
-      const opts = isRep ? { reopenOpenQuestions: true } : undefined
+      const opts = isRep ? { reopenQuestionsOf: fromIds.map((id) => `session:${id}`) } : undefined
       return (
         fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to, opts))
           .length > 0
