@@ -30,7 +30,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
-  assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>

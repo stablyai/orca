@@ -5,15 +5,12 @@ import type { AgentSessionFailureKind } from './agent-session-failure'
 import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type {
   AgentSessionConversationOwner,
-  AgentSessionQueuedCardRefusal,
   AgentSessionRefusalReason
 } from './agent-session-refusal-details'
 import type {
   AgentSessionWriteNoticeFailurePart,
-  AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from './agent-session-write-notice-copy'
-import { botFailureEnglish } from '../../bots/core/bot-failure-copy'
 import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
@@ -99,8 +96,6 @@ const REASON_WORDS = {
     // The chat's agent process is being replaced, which a start or restart does.
     handoffInFlight: AGENT_STARTING,
     continuationSuperseded: causeWords('continuationSuperseded', 'nothingLeft'),
-    // What refused the card varies, so no step: some leave it to send again, a stale one removes it.
-    earlierQueuedMessagesSent: causeWords('earlierQueuedMessagesSent', 'checkChat'),
     turnActive: causeWords('turnActive', 'wait', 'waitForTurn'),
     promptPending: causeWords('promptPending', 'actFirst', 'answerFirst'),
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),
@@ -237,38 +232,6 @@ const HELD_IN_TERMINAL: AgentSessionRefusalReasonWords = {
 }
 
 const SAVED_IN_OTHER_FOLDER = causeWords('savedInOtherFolder', 'goElsewhere')
-
-/** Why the pressed card was refused, in the words that refusal has alone: a stale mail card was
- *  removed from the queue, and one that couldn't be checked can be sent again in a moment. */
-const QUEUED_CARD_REFUSAL_WORDS: Record<
-  AgentSessionQueuedCardRefusal,
-  AgentSessionWriteNoticeSentence[]
-> = {
-  continuationSuperseded: ['queuedCardRemoved'],
-  mailOwnerUnconfirmed: ['mailOwnerUnconfirmed', 'tryAgain'],
-  verificationUnavailable: ['waitMoment', 'tryAgain'],
-  queuedCardChanged: ['tryAgain']
-}
-
-/** A queued card's Send that handed earlier steers over and then had its card refused: that they
- *  went and this one did not, then why, where the host named it; undefined for any other refusal. */
-export function agentSessionEarlierQueuedSentParts(
-  failure: AgentSessionWriteRefusal
-): AgentSessionWriteNoticePart[] | undefined {
-  if (
-    failure.code !== 'agent_session_operation_invalid' ||
-    failure.details?.reason !== 'earlierQueuedMessagesSent'
-  ) {
-    return undefined
-  }
-  const { queuedCardRefusal, botFailure } = failure.details
-  const why: AgentSessionWriteNoticePart[] = botFailure
-    ? [{ text: botFailureEnglish(botFailure), botFailure }]
-    : queuedCardRefusal
-      ? QUEUED_CARD_REFUSAL_WORDS[queuedCardRefusal]
-      : []
-  return ['earlierQueuedMessagesSent', ...why]
-}
 
 /** The chat a failed start's refusal named as holding the conversation, or null when it named
  *  none; absent where the refusal's owner was not kept, so who holds it is unknown. */

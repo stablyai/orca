@@ -32,18 +32,14 @@ import {
   codexChoicesDifferFromOpeningSends,
   codexSteerNeedsNewTurn
 } from '../options/structured-agent-session-message-options'
-import {
-  QueuedSteersAheadBrokenError,
-  queuedHandOverWritten
-} from './structured-agent-session-queued-card-refusal'
 
 /** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
  *  read: they were meant for this turn first, so they go just before it. Mail stays, and so does
  *  each one a pause or hold keeps: a Stop holds only cards queued before it, so a steer sent after
- *  it still goes, as the drain would take it. One the drain would wait on is a barrier, as in the
- *  drain: being edited, picking another agent, or unable to join this turn (other settings than the
- *  turn running or opening, and not sent to take the running turn's). No steer behind it goes ahead
- *  of it, though the pressed card goes. */
+ *  it still goes, as the drain would take it. It stops at a steer being edited, picked for another
+ *  agent, or unable to join this turn (other settings than the turn running or opening, and not sent
+ *  to take the running turn's): that one and those behind it are left to the drain, and the pressed
+ *  card still goes. */
 async function steersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
@@ -126,18 +122,16 @@ function steerAheadHandoverFields(
   return { options, targetSelection }
 }
 
-/** Hands each such steer to the agent just before the Sent card, in queue order, and counts those
- *  handed over, so a refusal of the Sent card afterwards can say they went. */
+/** Hands each such steer to the agent just before the Sent card, in queue order. */
 export async function handOverSteersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal' | 'fence'>,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow
-): Promise<number> {
+): Promise<void> {
   const picksApply =
     context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  let handedOver = 0
   const ahead = await steersAheadOfSend(context, ctx, record, work, row, picksApply)
   for (const { card, takesTurnOptions } of ahead) {
     const fields = steerAheadHandoverFields(context, record, card, picksApply)
@@ -173,11 +167,9 @@ export async function handOverSteersAheadOfSend(
       if (error instanceof QueuedMessageAdmissionUnavailableError) {
         break
       }
-      // A write can break after it committed, so this steer counts as handed over when it was
-      // written; one that can't be read back counts as not. None behind it, nor the pressed card,
-      // goes ahead of it.
-      if (await queuedHandOverWritten(ctx, clientMessageId, false)) {
-        handedOver += 1
+      // A write can break after it committed: a written steer is still announced. Neither it nor
+      // the pressed card may be followed by a later one, so the Send fails here.
+      if (await handOverWritten(ctx, clientMessageId)) {
         tellQueuedMessageAdmitted(context.deps, ctx.sessionId, record, {
           clientMessageId,
           body: card.body,
@@ -186,18 +178,8 @@ export async function handOverSteersAheadOfSend(
         // No commit listener ran and the pressed card stays, so wake delivery as the drain does.
         context.wakeDelivery(ctx.sessionId)
       }
-      // Earlier ones already reached the agent, so the Send says they went; the failure is logged.
-      if (handedOver > 0) {
-        context.deps.logger.warn('handing over a steer ahead of a Send failed', {
-          scope: 'queued-send',
-          sessionId: ctx.sessionId,
-          error
-        })
-        throw new QueuedSteersAheadBrokenError(handedOver, error)
-      }
       throw error
     }
-    handedOver += 1
     // Written, so told once, as the drain tells each card it hands over.
     tellQueuedMessageAdmitted(context.deps, ctx.sessionId, record, {
       clientMessageId,
@@ -205,7 +187,20 @@ export async function handOverSteersAheadOfSend(
       steer: true
     })
   }
-  return handedOver
+}
+
+/** Whether a hand-off's submission was written, read back by its id when its write threw. One that
+ *  can't be read back counts as not. */
+async function handOverWritten(
+  ctx: Pick<AgentSessionTurnContext, 'journal'>,
+  submissionId: string
+): Promise<boolean> {
+  return Promise.resolve()
+    .then(() => ctx.journal.reads.submission(submissionId))
+    .then(
+      (found) => found !== undefined,
+      () => false
+    )
 }
 
 /** Asks the update fence, the pressed card's guard and its owed check before any steer goes ahead of

@@ -49,8 +49,8 @@ export function wireStructuredAgentSessionQueuedMessages(
   let restartContinued = false
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
-    assertQueuedMessageAllowed: (sessionId, messageId, quiet) =>
-      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, quiet),
+    assertQueuedMessageAllowed: (sessionId, messageId) =>
+      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>

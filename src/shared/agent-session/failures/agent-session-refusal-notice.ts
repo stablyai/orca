@@ -21,7 +21,6 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import {
-  agentSessionEarlierQueuedSentParts,
   agentSessionPickUnavailablePart,
   agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
@@ -130,10 +129,6 @@ function reasonParts(
         expired.length > 1 ? 'reattachFiles' : 'reattachFile'
       ]
     }
-  }
-  const earlierQueuedSent = agentSessionEarlierQueuedSentParts(failure)
-  if (earlierQueuedSent) {
-    return earlierQueuedSent
   }
   const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
   if (pickUnavailable) {

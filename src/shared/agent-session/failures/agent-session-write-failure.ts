@@ -3,10 +3,8 @@
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
   readAgentSessionRefusalDetails,
-  type AgentSessionQueuedCardRefusal,
   type AgentSessionRefusalReason
 } from './agent-session-refusal-details'
-import type { BotFailure } from '../../bots/core/bot-failure-copy'
 import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import type { AgentSessionArgumentProblem } from './agent-session-argument-problem'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
@@ -91,8 +89,6 @@ type DurableRefusalFacts = {
     agentInstallation?: AgentCliInstallationProblem
     codexInstallation?: CodexInstallationProblem
     expiredAttachments?: readonly AgentSessionExpiredAttachment[]
-    queuedCardRefusal?: AgentSessionQueuedCardRefusal
-    botFailure?: BotFailure
   }
   agent_session_operation_unknown: { rewindReason?: AgentSessionRewindReason }
   /** A snapshot from when it was refused. */
@@ -110,9 +106,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'targetAgent',
     'agentInstallation',
     'codexInstallation',
-    'expiredAttachments',
-    'queuedCardRefusal',
-    'botFailure'
+    'expiredAttachments'
   ],
   agent_session_operation_unknown: ['rewindReason'],
   agent_session_ownership_unknown: ['ownerVerdict'],

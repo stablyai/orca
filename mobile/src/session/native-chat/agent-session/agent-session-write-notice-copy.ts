@@ -4,7 +4,6 @@ import type {
   AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from '../../../../../src/shared/agent-session/failures/agent-session-write-notice-copy'
-import { botFailureText } from '../../../../../src/shared/bots/core/bot-failure-copy'
 import { joinSentences, sentenceStop } from '../../../../../src/shared/text/sentence-joining'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { mobileAgentSessionFailureSay } from './agent-session-failure-copy'
@@ -278,13 +277,6 @@ function baseWriteNoticeSentences(
         'session.writeNotice.mailOwnerUnconfirmed',
         "Orca couldn't confirm this message is still meant for this chat."
       ),
-    earlierQueuedMessagesSent: () =>
-      t(
-        'session.writeNotice.earlierQueuedMessagesSent',
-        "Some earlier queued messages were sent, but this one wasn't."
-      ),
-    queuedCardRemoved: () =>
-      t('session.writeNotice.queuedCardRemoved', 'It no longer applies, so it was removed.'),
     chatNotFound: () => t('session.writeNotice.chatNotFound', "Orca can't find this chat."),
     startNewChat: () => t('session.writeNotice.startNewChat', 'Start a new chat to continue.'),
     tryAgain: () => t('session.writeNotice.tryAgain', 'Try again.')
@@ -304,7 +296,7 @@ export function mobileAgentSessionWriteNoticeText(
       typeof part === 'string'
         ? sentences(part)
         : 'text' in part
-          ? (part.botFailure && botFailureText(part.botFailure, t)) || part.text
+          ? part.text
           : 'expiredAttachmentNames' in part
             ? expiredAttachmentsSentence(part.expiredAttachmentNames, say)
             : agentSessionFailureSentence(part.failure, part.surface, part.context, say)
