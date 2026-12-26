@@ -20,7 +20,7 @@ import type { BotSessionStartParams } from '../../../../../shared/rpc-contract/b
 
 export const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
 
-export type ResolvedWorkspaceAction = WorkspaceAgentContext & {
+type ResolvedWorkspaceAction = WorkspaceAgentContext & {
   /** RPC target for this workspace; `null` when a teammate workspace has no view environment (fail closed). */
   target: RuntimeClientTarget | null
   /** Target passed to session activation (`undefined` outside teammate views to keep local behavior byte-identical). */

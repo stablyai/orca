@@ -1,9 +1,10 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { advanceBotPaletteGeneration } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { openBotTemplates } from '@/components/bots/templates/bot-templates-open'
 import { skipPaletteExitAnimation } from './selection/worktree-jump-palette-exit-animation'
+import { publishLivePaletteBotScope } from './state/live-palette-bot-scope'
 import type { BotScopeActionItem } from './worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from './state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteSelectionLifecycle } from './selection/use-worktree-jump-palette-selection-lifecycle'
@@ -73,6 +74,18 @@ export function useWorktreeJumpPaletteBotScope({
     },
     [focusInputAtEnd, handleQueryChange, setScope]
   )
+
+  // Search bots narrows an open palette in place, keeping what was typed.
+  useLayoutEffect(() => {
+    if (!visible) {
+      return
+    }
+    publishLivePaletteBotScope({
+      scoped,
+      narrowToBots: () => enterBotScope(liveQueryRef.current)
+    })
+    return () => publishLivePaletteBotScope(null)
+  }, [enterBotScope, liveQueryRef, scoped, visible])
 
   // Bots turned off while scoped: back to everything, keeping what was typed.
   useEffect(() => {

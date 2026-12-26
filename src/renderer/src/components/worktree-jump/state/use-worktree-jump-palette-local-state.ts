@@ -19,10 +19,11 @@ export function useWorktreeJumpPaletteLocalState({
     state.activeModal === 'worktree-palette' ? state.modalData : null
   )
   const seededQuery = typeof openSession?.query === 'string' ? openSession.query : ''
+  const seededScope = openSession?.scope === 'bots' ? 'bots' : 'all'
   const [query, setQuery] = useState(seededQuery)
   const [settingsState, setSettingsState] = useState<PaletteSettingsState>('loading')
   // 'bots' while the @ scope is on; the @ itself is never part of the query.
-  const [scope, setScope] = useState<'all' | 'bots'>('all')
+  const [scope, setScope] = useState<'all' | 'bots'>(seededScope)
   // What the other sections last searched, held while scoped so their work stays memoized.
   const [scopeHeldQuery, setScopeHeldQuery] = useState('')
   const scoped = scope === 'bots'
@@ -91,7 +92,7 @@ export function useWorktreeJumpPaletteLocalState({
       setQuery(seededQuery)
       setSelectedItemId('')
       setFilter(EMPTY_PALETTE_FILTER)
-      setScope('all')
+      setScope(seededScope)
       setScopeHeldQuery('')
     }
   }
