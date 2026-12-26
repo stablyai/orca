@@ -1,6 +1,9 @@
 import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
-import * as onward from '../../../providers/accounts/automatic-switch-onward'
+import {
+  isSignedOutReSignInMove,
+  signedOutCutFence
+} from '../../../providers/accounts/automatic-switch-onward'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -43,10 +46,7 @@ import {
   recordQuotaDemand,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
-import type {
-  UsageLimitAccountScope,
-  UsageLimitAccountVerdict
-} from './structured-agent-session-usage-limit-account-types'
+import type * as holds from './structured-agent-session-usage-limit-account-types'
 type AttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
@@ -54,7 +54,7 @@ type AttributionHost = Pick<
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
-  private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
+  private readonly scopes = new Map<string, holds.UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
@@ -62,7 +62,7 @@ export class UsageLimitAccountHolds {
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
-  private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
+  private readings = new Map<string, Promise<holds.UsageLimitAccountScope | undefined>>()
   private auto?: AttributionHost['usageLimitAutoContinue']
 
   constructor(
@@ -89,7 +89,7 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
-      onward.signedOutCutFence(record?.launchedAccount?.fence, limited),
+      signedOutCutFence(record?.launchedAccount?.fence, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
@@ -100,7 +100,7 @@ export class UsageLimitAccountHolds {
       launchFence: record?.launchedAccount?.fence,
       runtimeFence: record?.lease?.runtimeFence
     }
-    let scope: UsageLimitAccountScope | undefined
+    let scope: holds.UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
@@ -141,8 +141,7 @@ export class UsageLimitAccountHolds {
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
         movedTo =
-          savedMove ||
-          (!movedTo && onward.isSignedOutReSignInMove(host, id, binding.launchFence, limited))
+          savedMove || (!movedTo && isSignedOutReSignInMove(host, id, binding.launchFence, limited))
             ? home
             : movedTo
         // The agent that hit the limit keeps its account while its work is open: no send replaces it.
@@ -233,7 +232,7 @@ export class UsageLimitAccountHolds {
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
+  verdict(id: string, limited: UsageLimitHoldCut, now: number): holds.UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
       this.movedSince.get(id),
       limited,

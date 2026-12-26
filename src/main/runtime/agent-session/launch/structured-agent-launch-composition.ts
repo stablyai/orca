@@ -6,7 +6,6 @@ import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-loo
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -15,7 +14,10 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
-import * as env from '../environment/structured-session-child-env'
+import {
+  sealStructuredLaunchChildAsync,
+  STRUCTURED_CHILD_ENV_TO_DELETE
+} from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import type { SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -72,7 +74,7 @@ export type StructuredAgentLaunchSources = {
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
 export type StructuredAgentLaunchBasis = Pick<
   StructuredLaunchRequest,
-  'start' | 'accountFence' | 'targetAccount' | 'resumeAccount'
+  'start' | 'accountFence' | 'targetAccount' | 'resumeAccount' | 'permissionMode'
 > & {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
@@ -99,8 +101,6 @@ export type StructuredAgentLaunchBasis = Pick<
   commandSettings(): StructuredAgentCommandSettings
   /** After a missing program, refresh both environment reads together; absent means no retry. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
-  /** The permission mode the host decided this start runs with; absent asks. */
-  permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
@@ -157,14 +157,14 @@ function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => 
   return (...args) => (result ??= { value: read(...args) }).value
 }
 
+type LaunchContext = { cwd: string; explicitLaunchEnv: Record<string, string> }
+
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string }
-): Promise<
-  StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
-> {
+): Promise<StructuredAgentLaunchPart<L> & LaunchContext> {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
@@ -249,11 +249,11 @@ async function composedPart<L>(
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
-  const partOut = await part(basis, identity)
+  const composed = await part(basis, identity)
   return {
-    ...partOut,
+    ...composed,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
-    inheritedEnvToDelete: [...env.STRUCTURED_CHILD_ENV_TO_DELETE, ...partOut.inheritedEnvToDelete],
+    inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
     explicitLaunchEnv: launchEnv()
   }
@@ -277,7 +277,7 @@ export function composeStructuredLaunch<L>(
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
       const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
-      const child = await env.sealStructuredLaunchChildAsync({
+      const child = await sealStructuredLaunchChildAsync({
         agent: definition.agent,
         sessionId: identity.sessionId,
         spawnToken,
