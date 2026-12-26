@@ -28189,10 +28189,7 @@
       "interruptedUnsentLost_many": "Las sesiones en curso se interrumpirán y se perderá el texto sin enviar en los terminales.",
       "interrupted_one": "La sesión en curso se interrumpirá.",
       "interrupted_other": "Las sesiones en curso se interrumpirán.",
-      "interrupted_many": "Las sesiones en curso se interrumpirán.",
-      "mayHaveStopped_one": "Es posible que {{count}} sesión de Claude se haya detenido al moverla.",
-      "mayHaveStopped_other": "Es posible que {{count}} sesiones de Claude se hayan detenido al moverlas.",
-      "mayHaveStopped_many": "Es posible que {{count}} sesiones de Claude se hayan detenido al moverlas."
+      "interrupted_many": "Las sesiones en curso se interrumpirán."
     }
   },
   "osDocumentOpen": {

@@ -4,7 +4,7 @@ import {
   setup,
   rig,
   enqueue,
-  stopLinesAfterTurn
+  storedTurnEnd
 } from './structured-agent-session-manual-account-move.test-fixture'
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { moving } from './structured-agent-session-account-move-transition'
@@ -96,6 +96,7 @@ it.each(['approval', 'question'] as const)(
     expect(await pending).toEqual({ outcome: 'continued' })
     expect(rig.store.getRecord(id)?.launchedAccount?.accountId).toBe('b')
     expect((await rig.journal().stopMarks.latest())?.event.reason).toBe('host-stop')
+    expect(await storedTurnEnd(input.turn!.itemId)).toBe('cancellation')
     for (const messageId of ids) {
       await eventually(async () =>
         expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
@@ -105,8 +106,6 @@ it.each(['approval', 'question'] as const)(
     expect(rig.dispatch.mock.calls.slice(2).map(([call]) => call.clientMessageId)).toEqual(
       await Promise.all(ids.map((messageId) => rig.handoffId(messageId)))
     )
-    expect(await stopLinesAfterTurn()).toBe(1)
-    expect(await stopLinesAfterTurn(input.operationId)).toBe(0)
   },
   20000
 )
@@ -193,6 +192,9 @@ it('keeps only the saved pause after a crash between stopping and admission', as
   gate.resolve()
   await pending
   expect(moving.has(session.journal)).toBe(false)
+  // A worker's coordinator still hears of the work a crash left stopped.
+  await rig.host.conversation(id)
+  expect(await rig.host.restartResume.stoppedTurn!(id)).toBe('work')
   expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
   expect((await rig.drafts()).map((c) => c.messageId)).toEqual(cards.map((c) => c.messageId))
   expect(rig.starts).toHaveBeenCalledTimes(1)
@@ -212,8 +214,6 @@ it('rejects a late start after revocation without releasing waiting input', asyn
   await eventually(() => expect(rig.host.startingSessionIds()).not.toContain(id))
   expect(rig.dispatch).toHaveBeenCalledTimes(1)
   expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
-  expect(await stopLinesAfterTurn()).toBe(1)
-  expect(await stopLinesAfterTurn('typed-by-the-person')).toBe(1)
 })
 it('lets Resume win before admission and never queues a synthetic card', async () => {
   const input = await (await busy())()

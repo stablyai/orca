@@ -146,7 +146,7 @@ export async function moveAccount(
     }
     if (turn && session) {
       const state = await moveTurnState(session.journal, turn, record.lease.runtimeFence)
-      if (state === 'interrupted') {
+      if (state === 'cancellation') {
         return
       }
       if (state !== 'success') {
@@ -198,7 +198,7 @@ export async function moveAccount(
       async () =>
         ready() &&
         (await held.unchanged(true)) &&
-        (await moveTurnState(journal, turn, record.lease.runtimeFence)) === 'interrupted' &&
+        (await moveTurnState(journal, turn, record.lease.runtimeFence)) === 'cancellation' &&
         ready(),
       {
         move: {

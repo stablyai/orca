@@ -212,7 +212,7 @@ export async function stopWriter(
   const cause = turn ? 'host-stop' : 'evict'
   await h.lifetime.stopAgent(id, {
     cause,
-    ...(!turn ? { resting: true } : {}),
+    ...(turn ? { asked: true } : { resting: true }),
     onlyIf: () => !updateBlocksMove(turn) && session.child === writer && unchanged()
   })
   const end = session.lastEndedChild

@@ -46,9 +46,6 @@ export type AgentJournalBotMessageFields = {
     | 'took-over'
     | 'automation-run'
     | 'restart-continuation'
-  /** Beside `restart-continuation`: it continues a turn Orca cut to move the chat to another account.
-   *  Host-written, never sent to the agent. */
-  accountMove?: true
   /** Beside `automation-run`: the run as delivered. Host-written, never sent to the agent. */
   automationRun?: AutomationRunMessage
   /** Beside `took-over`: the workspace and the owner's goal, for the chat's divider. Host-written. */
