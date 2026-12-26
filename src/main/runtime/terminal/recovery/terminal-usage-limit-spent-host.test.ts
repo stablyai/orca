@@ -29,6 +29,8 @@ import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
 import * as detect from './terminal-usage-limit-detect'
 import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
+import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
@@ -365,6 +367,60 @@ const staggerTwo = async (
   gate.resolve()
   return Promise.all([p1, p2])
 }
+
+describe('Claude terminal limit delivery', () => {
+  it.each(['prompt first', 'limit first', 'replacement before prompt'])(
+    'counts a live Claude limit once with %s',
+    async (order) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'startup' })
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'first' })
+        await g.post(PANE, { hook_event_name: 'Stop' })
+        const prior = g.detector.latestRow(PANE)!
+        const promptId = '11111111-1111-4111-8111-111111111112'
+        const prompt = () =>
+          g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, { promptId })
+        const limit = () =>
+          g.post(
+            PANE,
+            {
+              hook_event_name: 'StopFailure',
+              error: 'rate_limit',
+              last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+            },
+            { promptId }
+          )
+        if (order === 'prompt first') {
+          await prompt()
+        }
+        await limit()
+        const stopped = g.detector.latestRow(PANE)!
+        if (order === 'replacement before prompt') {
+          g.launchReplacement(PANE)
+          g.trigger.reconcileHydratedPane(PANE)
+          await g.accept(PANE)
+          expect(g.moves).toEqual(['1:acc-b'])
+          return
+        }
+        if (order === 'limit first') {
+          expect(stopped.stateStartedAt).toBe(prior.stateStartedAt)
+          expect(stopped.turnEndedAt).toBeGreaterThan(prior.turnEndedAt!)
+          await prompt()
+        }
+        await limit()
+        expect(g.moves).toEqual(['1:acc-b'])
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'new input' })
+        await limit()
+        expect(g.detector.latestRow(PANE)?.prompt).toBe('new input')
+        expect(g.switches).toHaveLength(1)
+        await g.accept(PANE)
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+})
 
 describe('terminal limit when host is already on a spent account', () => {
   it.each(['claude', 'codex', 'antigravity'] as const)(

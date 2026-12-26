@@ -9,7 +9,7 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
-import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
+import * as claude from './claude-terminal-limit'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -60,18 +60,7 @@ export const isTerminalAccountSpent = (
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       isHostAccountCoolingDown(adapter.provider, accountId, cooldowns, now, group)
 
-export function detectClaudeTerminalUsageLimit(
-  row: AgentStatusIpcPayload,
-  now: number
-): AutomaticSwitchTerminalLimit | null {
-  const f = row.mainAgent?.failure
-  if (/session or weekly (?:usage )?limit/i.test(f?.message ?? '')) {
-    return null
-  }
-  const fact = claudeStopFailureFact(f, row.mainAgent?.stateStartedAt ?? now)
-  const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
-  return lim && row.model ? { ...lim, group: row.model } : lim
-}
+export { detectClaudeTerminalUsageLimit } from './claude-terminal-limit'
 
 export function detectCodexTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -137,7 +126,7 @@ export function detectTerminalUsageLimit(
     return null
   }
   if (row.agentType === 'claude') {
-    const limit = detectClaudeTerminalUsageLimit(row, now)
+    const limit = claude.detectClaudeTerminalUsageLimit(row, now)
     return limit ? { provider: 'claude', limit } : null
   }
   if (row.agentType === 'codex') {
@@ -161,7 +150,10 @@ export function noteTerminalLimitReached(args: {
   isRemote: boolean
   switchingEnabled: boolean
 }): void {
-  const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
+  const turnEndedAt =
+    claude.claudeLimitTurnEnd(args.row) ??
+    args.row.mainAgent?.stateStartedAt ??
+    args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
     args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
       provider: args.provider,
@@ -208,7 +200,10 @@ export function observeTerminalLimitGate(
   change: AgentPaneChange,
   isIdle: (phase: AgentPhase) => boolean
 ): { isTurnEnd: boolean; isRestored: boolean } {
-  const isTurnEnd = change.kind === 'moved' && isIdle(change.to) && !isIdle(change.from)
+  const isTurnEnd =
+    change.kind === 'moved'
+      ? isIdle(change.to) && !isIdle(change.from)
+      : Boolean(claude.observedClaudeLimit(change))
   const isRestored = change.kind === 'seeded' && !change.fromTitle && isIdle(change.phase)
   return { isTurnEnd, isRestored }
 }

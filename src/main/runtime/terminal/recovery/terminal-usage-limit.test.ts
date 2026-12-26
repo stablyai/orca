@@ -220,13 +220,34 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it.each(['refused', 'timeout', 'adopted', 'accepted', 'off', 'queued', 'hook', 'title'])(
+  it.each(['early', 'refused', 'timeout', 'adopted', 'accepted', 'off', 'queued', 'hook', 'title'])(
     'reports the original worker stop when continuation fails before a new turn (%s)',
     async (delivery) => {
       vi.useFakeTimers()
       const db = new OrchestrationDb(':memory:')
       try {
-        const row = makeRow()
+        const early = delivery === 'early'
+        const row = early
+          ? makeRow({
+              turnStartedAt: NOW,
+              turnEndedAt: NOW,
+              turnEndDisposition: 'identified',
+              observation: {
+                origin: 'hook',
+                kind: 'transition',
+                boundary: true,
+                observedAt: NOW,
+                authorityId: 'test',
+                incarnation: 1,
+                revision: 1
+              }
+            })
+          : makeRow()
+        if (early) {
+          const restarted = makeClaudeHarness({ row })
+          restarted.trigger.reconcileHydratedPane(PANE_KEY)
+          expect(restarted.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toBeNull()
+        }
         const continuations: string[] = []
         const laterPane = delivery === 'queued' ? Promise.withResolvers<void>() : null
         const titleTurn = delivery === 'title'
@@ -288,8 +309,11 @@ describe('TerminalUsageLimit', () => {
           notify: () => {}
         })
         const change = movedToDone()
-        h.trigger.observe(change)
-        stops.observe(change)
+        const end: AgentPaneChange = early
+          ? { ...change, kind: 'observed', phase: 'done', idleBoundary: row }
+          : change
+        h.trigger.observe(end)
+        stops.observe(end)
         const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
         const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
         if (delivery === 'timeout') {
@@ -328,7 +352,7 @@ describe('TerminalUsageLimit', () => {
         expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
         if (reportExpected) {
           expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
-            `incarnation:${PTY_ID}:${row.stateStartedAt}`
+            `incarnation:${PTY_ID}:${early ? NOW : row.stateStartedAt}`
           )
         }
       } finally {

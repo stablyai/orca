@@ -28,6 +28,7 @@ import {
   UNMOVED,
   type InFlightTerminalSwitch
 } from './terminal-usage-limit-join'
+import { claudeLimitTurnEnd } from './claude-terminal-limit'
 import * as outcomes from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
@@ -95,9 +96,15 @@ export class TerminalUsageLimit {
       return
     }
     const row = this.deps.readHookRow(change.paneKey)
+    if (row?.agentType === 'claude' && row.observation?.origin === 'launch') {
+      return
+    }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     const entry = this.outcomeByPane.get(change.paneKey)
+    if (isRestored && !entry?.unhydrated && row && claudeLimitTurnEnd(row) !== undefined) {
+      return
+    }
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
     }
@@ -272,6 +279,7 @@ export class TerminalUsageLimit {
     }
     entry.resolvedAccount = true
     const isCurrent = () =>
+      this.outcomeByPane.get(paneKey) === entry &&
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
