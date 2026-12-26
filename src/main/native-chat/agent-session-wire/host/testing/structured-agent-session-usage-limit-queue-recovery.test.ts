@@ -315,26 +315,30 @@ it('frees queued sends before the reset once the switched account has room', asy
 })
 
 it('refuses queued sends with no reset of their own until the published continue time', async () => {
-  const { current, fence, journal } = await relaunchedChat(null)
+  const chat = await relaunchedChat(null)
+  const { current, fence, journal } = chat
   const record = current.store.getRecord(SESSION)!
   const { turnItemId } = (await journal.reads.usageLimitCut())!
-  const refusedAt = (now: number, limitedAccount?: string, chat = record) =>
-    usageLimitRefusal(
+  let published = true
+  const refusedAt = (now: number, limitedAccount?: string, chat = record) => {
+    const usageLimitContinue = {
+      turnItemId,
+      resetsAt: NOW,
+      continueAt: RESET,
+      limitedAccount,
+      state: 'off' as const
+    }
+    return usageLimitRefusal(
       {
         now: () => now,
-        readStatusSummary: () => ({
-          usageLimitContinue: {
-            turnItemId,
-            resetsAt: NOW,
-            continueAt: RESET,
-            limitedAccount,
-            state: 'off'
-          }
-        })
+        readStatusSummary: () => (published ? { usageLimitContinue } : {}),
+        readUsageLimitContinue: (_id, cut) =>
+          cut?.turnItemId === turnItemId ? usageLimitContinue : undefined
       },
       { sessionId: SESSION, journal },
       chat
     )
+  }
   expect(await refusedAt(RESET - 1, 'other')).toMatchObject({ refusal: { message: LIMITED } })
   expect(await refusedAt(RESET, 'other')).toBeNull()
   // The same account can still be out of quota past the reset.
@@ -342,6 +346,13 @@ it('refuses queued sends with no reset of their own until the published continue
   expect(await refusedAt(RESET)).toBeNull()
   // The chat has since moved to another provider, which that limit says nothing about.
   const switched = { ...record, providerSwitchedAtFence: fence() + 1 }
+  expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
+
+  // A pending message hides the limit from the status, not from the queue.
+  await typeUnanswered(chat)
+  published = false
+  expect(await refusedAt(RESET - 1)).toMatchObject({ refusal: { message: LIMITED } })
+  expect(await refusedAt(RESET)).toBeNull()
   expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
 })
 
@@ -439,7 +450,7 @@ it('hides a released limit from the pause bar, then shows a later limited /compa
   expect(await journal.reads.usageLimitCut()).toBeNull()
   // The earlier release still stands, yet the bar must not need the cut read for this turn.
   expect(journal.queuedMessages.releasedMailTurn).toBeDefined()
-  vi.spyOn(journal.reads, 'usageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
+  vi.spyOn(journal.reads, 'standingUsageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
   expect(await current.queuePause()).toEqual({ reason: 'failed' })
 })
 

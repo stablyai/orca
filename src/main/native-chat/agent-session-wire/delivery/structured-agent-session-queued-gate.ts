@@ -55,7 +55,7 @@ export function structuredQueueHold(
  *  the reset, later while the account still shows spent, or when a switched account frees the chat.
  *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left. */
 export async function usageLimitRefusal(
-  context: Pick<StructuredAgentSessionMutationContext, 'now'> & {
+  context: Pick<StructuredAgentSessionMutationContext, 'now' | 'readUsageLimitContinue'> & {
     readStatusSummary: (
       sessionId: string
     ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined
@@ -63,8 +63,15 @@ export async function usageLimitRefusal(
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
   record: AgentSessionRecord | null
 ) {
-  const limited = activeUsageLimitCut(record, await ctx.journal.reads.usageLimitCut())
-  const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
+  const cut = await ctx.journal.reads.usageLimitCut()
+  const limited = activeUsageLimitCut(
+    record,
+    cut ?? (await ctx.journal.reads.standingUsageLimitCut())
+  )
+  // The status drops the limit while a message is unanswered.
+  const published = cut
+    ? context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
+    : context.readUsageLimitContinue?.(ctx.sessionId, limited)
   const resetsAt = usageLimitContinueResetForCut(published, limited)
   if (!limited || resetsAt === undefined) {
     return null
@@ -88,7 +95,9 @@ export async function queuePauseUsageLimitCut(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueuedMessageRow[]
 ): Promise<HostUsageLimitCut | null> {
-  return cards.length > 0 && pausesAtUsageLimit(pauses) ? journal.reads.usageLimitCut() : null
+  return cards.length > 0 && pausesAtUsageLimit(pauses)
+    ? journal.reads.standingUsageLimitCut()
+    : null
 }
 
 /** The resumable pause clients see. They show a usage limit as its own wait, not a pause; a

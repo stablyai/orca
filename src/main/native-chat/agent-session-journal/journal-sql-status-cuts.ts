@@ -30,11 +30,13 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-/** Merge only the two request-boundary families; command exclusions use current point lookups. */
+/** Merge only the two request-boundary families; command exclusions use current point lookups.
+ *  `standing` looks past messages nobody has answered yet instead of ending at them. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  standing = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -49,7 +51,7 @@ export function latestRequestBoundary(
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
-  if (hasPendingJournalSubmission(state, floor)) {
+  if (!standing && hasPendingJournalSubmission(state, floor)) {
     return { kind: 'none' }
   }
   const commands = commandTurnsByBody((id) => {
@@ -67,6 +69,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       isJournalSqlSkippedRequestRow(state, item, commands) ||
+      (standing && isUnansweredRequestRow(state, item)) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -88,6 +91,16 @@ export function latestRequestBoundary(
       outcome: readAgentJournalTurnOutcome(lifecycle)
     })
   }
+}
+
+/** A restart turns a handed-over message from pending into unknown. */
+function isUnansweredRequestRow(
+  state: JournalSqlStatusContext,
+  { itemId, body }: JournalStatusItem['item']
+): boolean {
+  const sent =
+    body.kind === 'message' && body.role === 'user' && state.inputForItem(itemId)?.dispatchState
+  return sent === 'pending' || sent === 'unknown'
 }
 
 function latestCutTurn(
@@ -152,9 +165,14 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  standing = false
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  return usageLimitCutForBoundary(
+    state,
+    latestRequestBoundary(state, floor, undefined, standing),
+    floor
+  )
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */

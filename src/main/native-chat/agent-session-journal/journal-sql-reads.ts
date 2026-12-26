@@ -163,6 +163,8 @@ export function journalSqlReads(
     terminalUsageLimitStatus: async (turnItemId) =>
       (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    standingUsageLimitCut: async () =>
+      (await read({ kind: 'usage-limit-cut', standing: true })).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
