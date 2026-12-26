@@ -368,7 +368,6 @@
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:tabsByWorktree
 2 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-projection.ts:lastVisitedAtByWorktreeId
-1 src/renderer/src/components/tab-bar/browser-tabs/browser-tab-open-externally-item.tsx:wildcard
 1 src/renderer/src/components/tab-bar/create-entry/TabBarCreateEntry.tsx:wildcard
 1 src/renderer/src/components/tab-bar/create-entry/use-open-tab-search.ts:wildcard
 1 src/renderer/src/components/tab-bar/editor-tabs/EditorFileTabContextMenu.tsx:wildcard

@@ -11,6 +11,7 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+import { BrowserTabOpenInFloatingWorkspaceItem } from './browser-tab-open-in-floating-workspace-item'
 
 // Rendered inside the menu content so its store subscription lasts only while the menu is open.
 function CopyBrowserTabIdItem({
@@ -98,6 +99,7 @@ export function BrowserTabContextMenu({
         </ContextMenuItem>
       ) : null}
       <BrowserTabOpenExternallyItem tab={tab} onOpen={onOpenExternally} />
+      <BrowserTabOpenInFloatingWorkspaceItem tab={tab} />
       <CopyBrowserTabIdItem tab={tab} unifiedTabId={unifiedTabId} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={onClose}>
