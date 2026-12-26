@@ -247,6 +247,11 @@ export function useCommentsListState({
     )
   }
 
+  const startReply = (commentId: number): void => {
+    discardBlankReviewText(`${reviewKey}::reply:${replyingCommentId}`)
+    setReplyingCommentId(commentId)
+  }
+
   const renderCommentGroup = (group: PRCommentGroup): React.JSX.Element => {
     const groupId = getPRCommentGroupId(group)
     const actionState = getPRCommentGroupActionState(group)
@@ -274,10 +279,7 @@ export function useCommentsListState({
         replyDisabledReason={commentsDisabledReason}
         presentation={presentation}
         onResolve={onResolve}
-        onStartReply={(commentId) => {
-          discardBlankReviewText(`${reviewKey}::reply:${replyingCommentId}`)
-          setReplyingCommentId(commentId)
-        }}
+        onStartReply={startReply}
         onCancelReply={(commentId) =>
           setReplyingCommentId((current) => (current === commentId ? null : current))
         }
@@ -335,6 +337,7 @@ export function useCommentsListState({
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,
