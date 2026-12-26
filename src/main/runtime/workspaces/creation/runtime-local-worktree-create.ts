@@ -1,6 +1,9 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
-import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import {
+  hasGitCompanion,
+  resolveProjectPrimaryMembersForWorktree
+} from '../task-folder/project-worktree-companion-members'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
@@ -181,6 +184,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         worktreePathSettings: pathSettings,
         workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
         username,
+        hasGitCompanion: hasGitCompanion(anchorMemberPlan),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,

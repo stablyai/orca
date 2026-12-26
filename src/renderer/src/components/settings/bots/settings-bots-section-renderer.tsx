@@ -9,10 +9,7 @@ import {
 import { SettingsSection } from '../section-layout/SettingsSection'
 import type { SettingsRenderContext } from '../page/settings-render-context'
 import { BotSettingsView } from '../../bots/settings-view/BotSettingsView'
-import {
-  readBotSettingsPlace,
-  setBotSettingsPlace
-} from '../../bots/settings-view/bot-settings-place'
+import { readBotSettingsPlace, setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotsSettingsPane } from './BotsSettingsPane'
 import { BOTS_SETTINGS_SECTION_ID, botIdFromSettingsSectionId } from './bot-settings-section-ids'
 

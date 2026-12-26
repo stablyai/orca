@@ -8,7 +8,7 @@ import { readWslHostWindowsDriveRefusal } from '../../../../../../shared/remote-
 import {
   readDroppedHostPath,
   type DroppedHostPath
-} from '../host-selection/add-repo-wsl-host-folder-picker'
+} from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import type { AddRepoDialogEntryRequest } from './add-repo-dialog-types'
 import { addRepoDialogPreferredHostId } from './add-repo-dialog-preferred-host'
 
