@@ -21428,7 +21428,6 @@
           "2faecab10b": "立即執行",
           "13118faadf": "未知專案",
           "73f630b49d": "取消",
-          "1e2e41392f": "不要再問",
           "19a6e30eae": "重新整理自動化",
           "77c2778945": "自動化",
           "e1bf9b1512": "工作區不可用。",
@@ -21451,8 +21450,6 @@
           "2430fecf53": "選擇執行位置並在儲存前輸入提示詞。",
           "376631ef2b": "恢復",
           "b457436d6a": "暫停",
-          "8500baacb4": "外部來源",
-          "36f71740a7": "選定的工作區",
           "cd8397cc32": "每次執行時建立新工作區",
           "paused": "已暫停",
           "missingWorkspace": "缺少工作區",
@@ -21471,8 +21468,8 @@
           "tableLastRun": "最後一次執行",
           "ownerChanged": "此自動化已切換主機。請重新整理後再試。",
           "setupSkippedChanged": "未執行設定：此次執行所用分支的 orca.yaml 設定指令，與儲存自動化時核准的指令不同。請再次儲存自動化，以審查目前的指令。",
-          "deleteAutomationDescription": "刪除 <name/> 及其執行歷程。不會刪除先前執行所建立的工作區。",
-          "deleteExternalAutomationDescription": "從 <host/> 上的 <provider/> 中刪除 <name/>。",
+          "deleteAutomationDescription": "其執行歷程也會刪除。工作區會保留。",
+          "deleteExternalAutomationDescription": "來自 {{host}} 上的 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "預估 {{cost}} · {{tokens}} token",
           "runUsageSummaryTokens_one": "預估 {{cost}} · {{tokens}} token"
         },
@@ -28119,7 +28116,8 @@
     "delete": "刪除",
     "close": "關閉",
     "save": "儲存",
-    "undo": "復原"
+    "undo": "復原",
+    "deleteNamed": "要刪除「{{name}}」嗎？"
   },
   "terminal": {
     "codexRestart": {
@@ -33395,7 +33393,7 @@
       "nextAt": "下次 {{time}}",
       "deleting": "正在刪除…",
       "deleteFailed": "無法刪除 {{name}}",
-      "deleteDescription": "刪除 <name/> 及其執行歷程。"
+      "deleteDescription": "其執行歷程也會刪除。"
     },
     "access": {
       "thisComputer": "此電腦",
