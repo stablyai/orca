@@ -6004,6 +6004,7 @@
       "moreFields_other": "+{{count}} 个字段",
       "loading": "正在加载项目…",
       "noMatches": "没有匹配的事项",
+      "noField": "无 {{field}}",
       "noItems": "此项目暂无事项",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 个"

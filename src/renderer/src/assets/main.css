@@ -3976,6 +3976,13 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* Chromium assumes a rotating layer covers its whole clip area; without this tight clip, content painted after a ring gets extra pane-size layers (#73861).
+   3px keeps a small ring's turned corners whole; a wider margin reaches nearby text and brings the layers back. */
+.spinner-layer-bounds {
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
 /* Working badge dots step at 6 steps/s (every 2nd ring frame) on the shared clock so they add zero extra window redraws. */
 @keyframes agent-working-pulse {
   0%,
@@ -5593,6 +5600,9 @@ details[open]::details-content {
 .cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > span {
   height: 6px;
   width: 6px;
+}
+
+.cli-tip-orchestration-frame .feature-wall-agent-status .agent-working-spinner {
   border-width: 1.5px;
 }
 
