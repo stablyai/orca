@@ -1,3 +1,4 @@
+import type { SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -23,7 +24,7 @@ export type StructuredAgentLaunchSources = {
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnv?: SessionEnvResolver
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>

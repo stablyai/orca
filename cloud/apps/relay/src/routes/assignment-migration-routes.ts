@@ -34,11 +34,8 @@ const AdminRegisteredCellMigrationSupersedeSchema = z
   .strict()
   .refine(
     (value) =>
-      new Set([
-        value.sourceCellId,
-        value.currentTargetCellId,
-        value.replacementTargetCellId
-      ]).size === 3
+      new Set([value.sourceCellId, value.currentTargetCellId, value.replacementTargetCellId])
+        .size === 3
   )
 
 export function registerAssignmentMigrationRoutes(

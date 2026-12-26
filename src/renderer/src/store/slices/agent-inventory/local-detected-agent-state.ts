@@ -146,7 +146,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }))
       const detectArgs = includeDisabled ? context : { ...context, enabledOnly: true }
-      // Background detection: main refuses a stopped WSL distro rather than start it (E9).
+      // Background detection: main refuses a stopped WSL distro rather than start it.
       const pending = window.api.preflight
         .detectAgents(detectArgs)
         .then((ids) => {

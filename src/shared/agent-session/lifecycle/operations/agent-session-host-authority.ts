@@ -94,6 +94,8 @@ export type AgentLaunchPreferences = {
   mode?: string
   /** The named agent copy to start, whose command, arguments and environment replace the agent's. */
   agentCopy?: string
+  /** Host-only: efforts the launching host's own listing offers this model; never read from a client. */
+  listedEfforts?: readonly string[]
 }
 
 export const OPENCODE_RESUME_PREFERENCES_REFUSAL =

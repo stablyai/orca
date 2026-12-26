@@ -3,6 +3,7 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
+import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -95,7 +96,8 @@ export async function resolveLocalWorkerStartLaunch(args: {
       : launchParams,
     createsWorktree,
     runtime,
-    openCodeModelLaunchSupported
+    openCodeModelLaunchSupported,
+    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
   })
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }

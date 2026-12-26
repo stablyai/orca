@@ -1,8 +1,8 @@
 import { AlertTriangle, Check, Loader2, ShieldCheck } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import type { PluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
+import { pluginTrustWarnings } from '@/store/plugins/installation/plugin-consent-copy'
 import { Button } from '../../ui/button'
 import {
   pluginCapabilityDescription,

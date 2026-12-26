@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
-import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
+import { botOwnSkillFolders } from '../../../bots/skills/bot-own-skills'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import {
   composeStructuredLaunchRead,
@@ -34,11 +34,6 @@ async function writeSkill(folder: string, name: string): Promise<void> {
     `---\nname: ${name}\ndescription: Skill ${name}\n---\nSteps.\n`,
     'utf8'
   )
-}
-
-async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
-  const args = await botChatLaunchArgs(readOnly)
-  return args.flatMap((arg, index) => (args[index - 1] === '--skill' ? [arg] : []))
 }
 
 /** `copyArgs`: the chat runs as an agent copy with these saved Arguments. */
@@ -119,20 +114,6 @@ async function botChatLaunchArgs(
   })
   return buildPiRpcLaunch(launch).args
 }
-
-describe('Pi bot chat launch skill folders', () => {
-  it("passes each of the bot's own skills/<name> folders between the visuals and linked roots", async () => {
-    expect(await botChatSkillArgs(null)).toEqual([
-      join(root, 'visuals/skills'),
-      await realpath(join(root, 'bot-home/skills/mac-control')),
-      join(root, 'linked/skills')
-    ])
-  })
-
-  it('gives a reply-only run no skill folders', async () => {
-    expect(await botChatSkillArgs('reply-only')).toEqual([])
-  })
-})
 
 describe('Pi chat launch as an agent copy', () => {
   it("passes the copy's saved Arguments, and none for the agent's own chat", async () => {

@@ -1,6 +1,6 @@
 import type { UISlice } from './ui-slice-contract'
-import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
+import { revokeCustomPetBlobUrl } from './pet-blob-cache'
+import { DEFAULT_PET_ID } from './pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
@@ -8,7 +8,7 @@ import {
   type CustomPet
 } from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
-import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppStoreGet, AppStoreSet } from '../../types'

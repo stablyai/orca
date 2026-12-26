@@ -252,6 +252,15 @@ export function isDefaultPort(protocol: 'http' | 'https', port: number): boolean
   return (protocol === 'http' && port === 80) || (protocol === 'https' && port === 443)
 }
 
+/** Ordinary website links carry no port, so they parse as non-loopback servers on 80/443. */
+export function mayBeWebsite({
+  hostKind,
+  protocol,
+  port
+}: Pick<AdvertisedUrl, 'hostKind' | 'protocol' | 'port'>): boolean {
+  return hostKind !== 'loopback' && isDefaultPort(protocol, port)
+}
+
 export function formatHostForOrigin(url: URL): string {
   // Re-bracket bare IPv6 literals from runtimes that strip Node-style brackets.
   const h = url.hostname

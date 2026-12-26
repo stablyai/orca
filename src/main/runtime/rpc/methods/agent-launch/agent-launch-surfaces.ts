@@ -43,6 +43,7 @@ import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
+import { withWindowsOnlyAgentCode } from '../../../../agent-launch/windows-only-agent-launch-refusal'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
   agentLaunchMovesHostWindow,
@@ -199,7 +200,10 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const holder = await context.runtime.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
@@ -241,7 +245,9 @@ export function agentLaunchSurfaceFactory(
           : {}),
         onPtySpawnDispatched: terminalSpawn.onPtySpawnDispatched
       })
-      const terminal = await created.catch(terminalSpawn.rethrow)
+      const terminal = await created.catch((error: unknown) =>
+        terminalSpawn.rethrow(withWindowsOnlyAgentCode(error))
+      )
       if (earlyTab?.closedByUser()) {
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
         await context.runtime.closeTerminal(terminal.handle).catch(() => {})

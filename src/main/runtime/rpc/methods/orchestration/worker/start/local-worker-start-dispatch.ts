@@ -1,11 +1,7 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isAgentCopyId } from '../../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  reusedWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt
-} from './launch/worker-launch-preferences'
-import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
+import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -97,14 +93,7 @@ export function createLocalWorkerStartDispatch(
     agent: agent ?? null,
     // A retry without --agent starts this copy again, or refuses once the copy is gone.
     ...(params.agent && isAgentCopyId(params.agent) ? { agentCopy: params.agent } : {}),
-    // Mail from a reuse start that never binds still names the agent already running there.
-    launch: params.terminal
-      ? reusedWorkerLaunchReceipt(
-          runtime,
-          launchReceipt,
-          resolveDispatchAssigneeParty(params.terminal, db)
-        )
-      : launchReceipt,
+    launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
@@ -113,7 +102,7 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,

@@ -3,13 +3,16 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 import type { BotPrecheckHomeOf } from './dispatch/bot-automation-precheck-env'
-import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
-import { recordedAutomationHome } from '../bots/bot-conversation-acts-for'
-import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
+import { runtimeBotAutomationSessions } from '../bots/runs/bot-automation-sessions'
+import { recordedAutomationHome } from '../bots/access/bot-conversation-acts-for'
+import { bindLookAroundToAutomations } from '../bots/look-around/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
-import { runtimeBotRunResults } from '../bots/bot-run-results'
-import { runtimeBotRunRefusals, runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
-import { runtimeBotWaits } from '../bots/bot-waits'
+import { runtimeBotRunResults } from '../bots/runs/bot-run-results'
+import {
+  runtimeBotRunRefusals,
+  runtimeBotRunsNotLaunched
+} from '../bots/automations/bot-could-not-finish'
+import { runtimeBotWaits } from '../bots/automations/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
 import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
 

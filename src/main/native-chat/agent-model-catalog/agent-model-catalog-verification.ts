@@ -110,3 +110,20 @@ export function invalidateAgentModelCatalogVerification(
     state.persistence?.save(() => [...state.entries.values()], [unverified])
   }
 }
+
+/** A half-finished Claude check holds off the next one for 15 minutes; other agents wait for a change. */
+export function claudePartialAttemptHeld(
+  attempts: Map<string, { agent: string; at: number }>,
+  fingerprint: string,
+  now: number
+): boolean {
+  const attempt = attempts.get(fingerprint)
+  if (attempt?.agent === 'claude') {
+    const age = now - attempt.at
+    if (age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS) {
+      return true
+    }
+    attempts.delete(fingerprint)
+  }
+  return false
+}

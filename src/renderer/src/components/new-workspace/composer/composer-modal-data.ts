@@ -13,7 +13,7 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
-import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
+import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 
 export type ComposerModalData = {
   recovery?: {

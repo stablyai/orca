@@ -14,7 +14,7 @@ import { isAgentSessionRefusalError } from '../../../../shared/agent-session/fai
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { findAgentCopy } from '../../../../shared/agent-launch/catalog/agent-copies'
-import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
+import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput
@@ -145,6 +145,7 @@ export async function prepareStructuredAgentSessionFork(
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {

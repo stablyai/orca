@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
+import type { BotItemNumberOpen } from '@/lib/bot-link-open-feedback'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
@@ -11,25 +12,38 @@ import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/rou
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
-import { findBotByWorkspace } from '../bot-workspace'
-import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { botItemPanel } from '../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ItemChatFollow } from './bot-item-beside-chat-open'
 import type { BotItemShow } from './use-bot-items'
 import { seedBotItemView } from './use-bot-item-view'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+export type BotItemOpenRequest = {
+  bot: string
+  uid: string
+  ownerBotId?: string
+  follow?: ItemChatFollow
+}
 
 let request: BotItemOpenRequest | null = null
 const listeners = createListenerSet()
 
-export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+export function openBotItem(
+  bot: BotRef,
+  uid: string,
+  ownerBotId?: string,
+  follow?: ItemChatFollow
+): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
+    follow?.cancel()
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
+  request?.follow?.cancel()
+  request = { bot: botRefKey(bot), uid, ownerBotId, follow }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   listeners.notify()
@@ -44,10 +58,6 @@ export function openBotItemInHome(uid: string, ownerBotId?: string): void {
     openBotItem(home, uid, ownerBotId)
   }
 }
-
-/** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
- *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
-export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
 
 /** The chat an item link is in: a bot's, or a group's room. */
 export type BotItemLinkHome = { bot: BotRef; group: false } | { bot: BotGroup; group: true }
@@ -155,6 +165,7 @@ export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | 
 /** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
 export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   if (request === ask) {
+    ask.follow?.cancel()
     request = null
     listeners.notify()
   }
@@ -163,14 +174,14 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string, follow?: ItemChatFollow) => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       listeners.notify()
-      open(pending.uid, pending.ownerBotId)
+      open(pending.uid, pending.ownerBotId, pending.follow)
     }
   }, [pending, open])
 }

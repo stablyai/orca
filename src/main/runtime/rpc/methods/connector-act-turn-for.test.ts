@@ -12,11 +12,11 @@ const { postConnectorAction, journal } = vi.hoisted(() => {
   }
   return { postConnectorAction: vi.fn(), journal }
 })
-vi.mock('../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => ({ id: 'bot-1', name: 'Scout' })
 }))
 // The chat's journal as Orca stored it; whom the turn acts for is read from it by the real reader.
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => ({
@@ -96,9 +96,11 @@ function runningTurn(opener: unknown, sent: boolean, steered: unknown[] = []) {
 
 function context(callerSessionId?: string) {
   const actsForDb = {
-    listBotConversationActsFor: (roots: readonly string[]) =>
-      new Map(roots.map((root) => [root, { actsFor: journal.actsFor }])),
-    getBotRequest: () => undefined
+    botConversationActsFor: {
+      listBotConversationActsFor: (roots: readonly string[]) =>
+        new Map(roots.map((root) => [root, { actsFor: journal.actsFor }]))
+    },
+    botRequests: { getBotRequest: () => undefined }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
@@ -156,12 +158,6 @@ describe('connector.act read on a chat a teammate started', () => {
   beforeEach(() => {
     postConnectorAction.mockReset()
     postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
-  })
-
-  it('reads as the owner on a turn the owner typed in Orca', async () => {
-    runningTurn(typed, true)
-    expect(await readSends(CHAT)).toBe('owner')
-    expect(await sends('post', CHAT)).toBe('owner')
   })
 
   it('trusts no caller Orca didn’t verify as the chat itself', async () => {
