@@ -260,7 +260,9 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       {/* Show shared workspace/page history wherever its shortcut is available. */}
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
-        <div className="ml-auto mr-3 flex items-center pl-2">
+        <div
+          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center pl-2`}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <button

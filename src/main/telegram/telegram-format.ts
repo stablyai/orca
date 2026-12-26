@@ -1,5 +1,6 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
@@ -78,7 +79,8 @@ function formatInlineEmphasis(raw: string): string {
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out.replaceAll('\v', '\n')
+  // Why: each pass above matches on its own, so their tags can overlap.
+  return nestEmphasisTags(out).replaceAll('\v', '\n')
 }
 
 function parseTableRow(line: string): string[] {

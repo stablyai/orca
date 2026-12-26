@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-autosave'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   beginEditorPathMove,
   settleEditorPathMove

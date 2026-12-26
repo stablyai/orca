@@ -37,7 +37,7 @@ beforeEach(async () => {
     }
   })
   setStructuredAgentSessionHost(rig.host)
-  await eventually(() => expect(rig.host.agentRunning(chat)).toBe(true))
+  await eventually(() => expect(rig.host.reads.agentRunning(chat)).toBe(true))
   row = settledChatWorker()
 })
 
@@ -48,19 +48,19 @@ afterEach(async () => {
 })
 
 function settledChatWorker(): WorkerTerminalResourceRow {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'work',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = db.createTask({ runId: run.id, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'work' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: {}
   })
-  const resource = db.createWorkerTerminalResourceStatement({
+  const resource = db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     worktreeId: 'wt',
     terminalHandle: mintStructuredWorkerHandle(),
@@ -74,11 +74,11 @@ function settledChatWorker(): WorkerTerminalResourceRow {
       "UPDATE worker_dispatches SET state = 'succeeded', stage = 'settled' WHERE dispatch_id = ?"
     )
     .run(dispatch.id)
-  db.armWorkerTerminalAutoReleaseStatement(dispatch.id)
+  db.terminalAutoRelease.armWorkerTerminalAutoReleaseStatement(dispatch.id)
   return resource
 }
 
-const deadline = () => db.nextWorkerTerminalAutoReleaseAtMs()
+const deadline = () => db.terminalAutoRelease.nextWorkerTerminalAutoReleaseAtMs()
 const status = () => rig.host.readStatusSummary(chat)?.status
 
 it('keeps the countdown suspended while the chat waits on a question', async () => {
@@ -114,8 +114,8 @@ it('keeps the countdown suspended while the chat waits on a question', async () 
 it('lets Keep open win over a chat that closes', async () => {
   await rig.workingSend()
   await eventually(() => expect(deadline()).toBeNull())
-  expect(db.keepWorkerTerminalOpen(row.pane_key!)).toBe(1)
+  expect(db.terminalListing.keepWorkerTerminalOpen(row.pane_key!)).toBe(1)
   await rig.host.close(chat, 'evict', { evictedBy: 'worker-release' })
   expect(deadline()).toBeNull()
-  expect(db.getWorkerTerminalResource(row.id)?.retained_reason).toBe('user_kept')
+  expect(db.workerTerminals.getWorkerTerminalResource(row.id)?.retained_reason).toBe('user_kept')
 })

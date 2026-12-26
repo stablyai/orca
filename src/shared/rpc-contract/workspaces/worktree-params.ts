@@ -29,6 +29,8 @@ export const WorktreeSet = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Empty clears to branch/folder fallback; OptionalString would drop remote clears and restore the old name.
     displayName: OptionalPlainString,
+    /** Leaves a name someone chose here alone; older hosts strip it. */
+    onlyIfNameAutomatic: z.literal(true).optional(),
     firstAgentMessageRenameError: z.null().optional(),
     // Preserve empty comment updates instead of coercing them to absent.
     comment: OptionalPlainString,
@@ -90,7 +92,9 @@ export const WorktreeSet = lazyZodSchema(() =>
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */
-    ifParentWorkspace: OptionalString
+    ifParentWorkspace: OptionalString,
+    /** With a parent change: a bot home also becomes the owner; older hosts strip it. */
+    takeBotOwnership: z.literal(true).optional()
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
     const reviewKey = params.mobileDiffReviewFileKey

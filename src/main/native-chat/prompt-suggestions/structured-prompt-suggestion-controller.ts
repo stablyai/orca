@@ -16,12 +16,6 @@ import {
   type StructuredSidecarPromptSuggestionsHostHook
 } from './structured-prompt-suggestion-wiring'
 
-export type {
-  StructuredPromptSuggestionControllerDeps,
-  StructuredPromptSuggestionControllerSettings,
-  StructuredSidecarPromptSuggestionsHostHook
-} from './structured-prompt-suggestion-wiring'
-
 const MAX_CONCURRENT_PREDICTIONS = 2
 
 type SessionPredictionState = {
