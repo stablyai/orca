@@ -4,7 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
