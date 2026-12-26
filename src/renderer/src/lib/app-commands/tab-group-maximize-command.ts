@@ -1,4 +1,4 @@
-import { isEventTargetInsideFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { isNativeChatPaneTarget } from '@/lib/text-input/focus/editable-target'
