@@ -1,3 +1,7 @@
+import {
+  RESUME_COMMAND_REQUIRED,
+  resumeAccountErrors
+} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
@@ -23,11 +27,11 @@ import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 type State = PtyIpcSpawnState | RuntimePtySpawnState
-type Reason = 'removed' | 'signed_out' | 'cannot_check'
+type Reason = keyof typeof resumeAccountErrors
 
 class ClaudeResumeAccountError extends Error {
   constructor(readonly reason: Reason) {
-    super(`claude_resume_account_${reason}`)
+    super(resumeAccountErrors[reason])
   }
 }
 
@@ -151,7 +155,7 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   if (router && source?.agent === 'claude') {
     const auth = await prepareKept(runtime, router, source.providerSession, args.env)
     if (auth) {
-      throw new ClaudeResumeAccountError('cannot_check')
+      throw new Error(RESUME_COMMAND_REQUIRED)
     }
   }
 }
@@ -200,7 +204,7 @@ export function pinClaudeResume(
   }
   const command = env[sequence] || options.command
   if (!command) {
-    throw new ClaudeResumeAccountError('cannot_check')
+    throw new Error(RESUME_COMMAND_REQUIRED)
   }
   const managed = auth.provenance !== 'system'
   env.ORCA_CLAUDE_RESUME_HOME = home ?? '-'

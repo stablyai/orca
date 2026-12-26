@@ -150,7 +150,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     const resume = async (
       shell: 'cmd' | 'powershell' | 'posix' = 'posix',
       platform: NodeJS.Platform = 'linux',
-      forkParentSessionId?: string
+      forkParentSessionId?: string,
+      paste = false
     ) => {
       const plan = buildAgentResumeStartupPlan({
         agent: 'claude',
@@ -168,7 +169,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
         cols: 80,
         rows: 24,
         launchAgent: 'claude',
-        command: plan.launchCommand,
+        command: paste ? undefined : plan.launchCommand,
         launchConfig: { ...plan.launchConfig, forkParentSessionId },
         env: plan.env,
         resumeProviderSession: providerSession,
@@ -252,7 +253,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           auth,
           'cmd'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('linux')
     for (const shellOverride of ['tcsh', 'csh', 'unknown']) {
@@ -262,7 +263,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           auth,
           'posix'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('win32')
     const sequenced = { [sequence]: 'claude --resume fork' }
@@ -334,7 +335,9 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       ctx.applyTeamRules(ctx.spawnOptions)
       return ctx.spawnOptions.env?.CLAUDE_CONFIG_DIR
     }
-    await expect(cold()).rejects.toMatchObject({ reason: 'cannot_check' })
+    await expect(cold()).rejects.toThrow('Reopen it from History')
+    await expect(resume('cmd', 'win32', undefined, true)).rejects.toThrow('Reopen it from History')
+    expect((await resume('cmd', 'win32')).spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
     const second = accounts.savedAccount('b')!
     second.signedOutAt = 2
     providerSession.transcriptPath = original.replace(home, accounts.homeB.path)

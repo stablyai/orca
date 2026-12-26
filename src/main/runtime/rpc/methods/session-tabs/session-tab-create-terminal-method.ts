@@ -1,3 +1,5 @@
+import { getClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { manualAccountMovesEnabled } from '../../../agent-session/launch/structured-agent-account-route'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -17,6 +19,17 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
+    // Older phones paste the resume after creating the shell, even when they name the conversation.
+    if (
+      clientKind === 'mobile' &&
+      !params.command &&
+      (params.launchAgent === 'claude' ||
+        (!params.launchAgent && params.clientMutationId?.startsWith('ai-vault-resume:'))) &&
+      manualAccountMovesEnabled('claude') &&
+      getClaudeProfileRouter()?.hostSelection().hostPick?.keep
+    ) {
+      throw new Error('Update Orca on this phone to resume a conversation on its saved account.')
+    }
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command && parseResumeInvocations(params.command).length > 0) {
       const workspace = await runtime

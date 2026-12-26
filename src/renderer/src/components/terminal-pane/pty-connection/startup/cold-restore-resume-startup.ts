@@ -1,3 +1,8 @@
+import { RESUME_COMMAND_REQUIRED } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import type {
+  DeferredSessionReattachConnectSession,
+  ReattachOptions
+} from '../reattach/deferred-session-reattach-connect-session'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { mailWakeLaunchToken } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import {
@@ -209,4 +214,26 @@ export function reopenPaneAfterMissingReattach(
       }),
       () => NOT_REOPENED
     )
+}
+
+export function reopenWithCommand(
+  session: Pick<
+    DeferredSessionReattachConnectSession,
+    'buildColdRestoreAgentResumeStartup' | 'reportError' | 'settlePaneAttachAttempt'
+  >,
+  retrySameTarget: (extra: ReattachOptions) => Promise<HeldPaneReopenOutcome>,
+  options: ReattachOptions
+) {
+  const startup = !options.resumeWithCommand && session.buildColdRestoreAgentResumeStartup()
+  if (
+    startup &&
+    startup.agent === 'claude' &&
+    startup.command &&
+    !startup.resumeSource?.cancelled
+  ) {
+    return retrySameTarget({ resumeWithCommand: startup })
+  }
+  session.reportError(RESUME_COMMAND_REQUIRED)
+  session.settlePaneAttachAttempt('failed')
+  return Promise.resolve(NOT_REOPENED)
 }
