@@ -80,7 +80,7 @@ function bumpEach(
 const DEPARTURE_POLLS = 3
 
 function trackDepartures(
-  previous: BotGroupTranscript,
+  previous: BotGroupTranscript | null,
   page: BotGroupTranscript,
   listed: ReadonlySet<string> | undefined,
   departures: Map<string, number>
@@ -89,14 +89,18 @@ function trackDepartures(
   for (const id of remaining) {
     departures.delete(id)
   }
+  // On first load only a sender on this page can leave a stale file link. The host also lists
+  // unrelated bots, so its whole roster is not a substitute for the previous membership.
+  const candidates = previous?.group.members ?? page.messages.flatMap((message) => message.turns)
   let found = false
-  for (const { botId } of previous.group.members) {
+  for (const { botId } of candidates) {
     if (!remaining.has(botId) && (!listed || listed.has(botId))) {
       departures.set(botId, DEPARTURE_POLLS)
       found = true
     }
   }
-  return found
+  // A past sender may have left long ago. Only observed departures warrant an immediate read.
+  return previous !== null && found
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -228,8 +232,7 @@ export function useMobileBotGroupTranscript(
           }
           // A parallel roster read can finish before a deletion the transcript already reflects.
           const listed = needRoster ? loadedBotIds : undefined
-          const departed =
-            changed && previous && trackDepartures(previous, page, listed, departures)
+          const departed = changed && trackDepartures(previous, page, listed, departures)
           if (
             departed ||
             (!needRoster && page.group.members.some((member) => !loadedBotIds.has(member.botId)))
