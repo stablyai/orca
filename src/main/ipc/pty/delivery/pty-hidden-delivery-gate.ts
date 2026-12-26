@@ -115,13 +115,13 @@ export function releaseWithheldHiddenDropMarker(id: string): number | undefined 
   return latch.episode
 }
 
-// Only a mounted renderer pane's hidden claim proves a live view to continue from.
+/** Only a mounted pane's hidden claim proves a live view; a parked tab's watcher has no terminal. */
+export function isHiddenRendererPaneMounted(id: string): boolean {
+  return rendererClaimedHiddenPtys.has(id) && rendererRetainingTailPtys.has(id)
+}
+
 function canRetainHiddenTail(id: string): boolean {
-  return (
-    rendererClaimedHiddenPtys.has(id) &&
-    rendererRetainingTailPtys.has(id) &&
-    !runtimeOwnedHiddenRendererPtys.has(id)
-  )
+  return isHiddenRendererPaneMounted(id) && !runtimeOwnedHiddenRendererPtys.has(id)
 }
 
 /** Only a painted-restore ACK for the revealed episode can retire its drop memory. */

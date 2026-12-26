@@ -39,7 +39,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { AiVaultSessionLimitMenu } from '../session-list/AiVaultSessionLimitMenu'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 const VAULT_HEADER_CONTROL_CLASS = 'size-6 shrink-0'
 

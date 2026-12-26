@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ChatTabBotLookup } from '../../bots/bot-home-tab-order'
+import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
 import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'

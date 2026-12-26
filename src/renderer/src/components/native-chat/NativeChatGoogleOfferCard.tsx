@@ -9,7 +9,7 @@ import { connectorDescription } from '../bots/connectors/bot-connector-descripti
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS } from '../bots/connectors/bot-connectors'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { refreshGoogle, useGoogleHost } from '../bots/google/google-connect-client'
 import { tellGoogleConnected } from '../bots/google/google-connected-answer'
 import { googleSignInChoices } from '../bots/google/google-account-readiness'

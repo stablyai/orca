@@ -16,14 +16,20 @@ import { ownedEditorFileId } from '../../../../shared/workspace-session/workspac
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
-type ViewStateScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
+type ViewStateScope = Pick<
+  WslMoveRewriteScope,
+  'inScope' | 'isShownWorktree' | 'worktreeId' | 'path'
+> & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
 }
 
 type LocalViewState = Pick<
   WorkspaceSessionState,
-  'openFilesByWorktree' | 'markdownFrontmatterVisible' | 'closedTerminalTabTombstonesByTabId'
+  | 'openFilesByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'markdownFrontmatterVisible'
+  | 'closedTerminalTabTombstonesByTabId'
 >
 
 /** `seed` with this desktop's view state of `seededWorkspaceIds` laid over it; null if unchanged. */
