@@ -6,6 +6,7 @@ import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
   MIGRATED_WINDOW_KEY,
+  newOverlayEntry,
   orderedWindowKeys,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
@@ -70,6 +71,8 @@ export class TextsSavedToSession {
       /** Until every window read a moved text, one missing from the session was not discarded. */
       readonly isReadByAllWindows: (environmentId: string) => boolean
       readonly onChanged: (environmentId: string) => void
+      readonly isFileUnread: () => boolean
+      readonly addEntry: (environmentId: string, entry: PersistedServerOverlay) => void
     }
   ) {}
 
@@ -83,6 +86,7 @@ export class TextsSavedToSession {
     if (carriedFiles && this.savesToSession(environmentId)) {
       const before = this.savedBy.get(environmentId) ?? []
       this.savedBy.set(environmentId, new Set([...before, windowKey]))
+      this.noteSessionNewer(environmentId)
     }
     if (this.holdsSavedTexts(environmentId)) {
       await this.letGo(environmentId)
@@ -94,6 +98,15 @@ export class TextsSavedToSession {
       this.overlay.isReadByAllWindows(environmentId) &&
       followSavedSession(entry, this.overlay.readSaved(environmentId), false)
     ) {
+      this.overlay.onChanged(environmentId)
+    }
+  }
+
+  noteSessionNewer(environmentId: string): void {
+    const entry = this.overlay.entryOf(environmentId) ?? newOverlayEntry()
+    if (this.overlay.isFileUnread() && !entry.isSessionNewer) {
+      entry.isSessionNewer = true
+      this.overlay.addEntry(environmentId, entry)
       this.overlay.onChanged(environmentId)
     }
   }
