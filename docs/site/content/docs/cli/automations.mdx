@@ -137,6 +137,12 @@ orca automations show <automationId> --json
 orca automations edit <automationId> --enabled --json
 ```
 
+If `nextRunAt` has passed, `orca automations show` tells you whether the run is still within the normal start window. Orca spreads schedules that run at least 15 minutes apart by up to three minutes and checks for due work once a minute. Allow up to four minutes before investigating a delay. A manual retry can bypass a precheck.
+
+The hint uses the CLI clock. The host does not report its last or next scheduler evaluation. Disabled schedules show as paused. If the host cannot identify a local scheduling owner, the CLI reports that the schedule is unavailable here. Another machine may still schedule it.
+
+For scheduled runs, `orca automations runs` shows the time from the scheduled slot to the start of processing (`startedAt` minus `scheduledFor`). This includes `skipped_precheck` because the scheduled check ran. Missed slots, unavailable targets and runs marked as never started have no lag. For failed dispatches the CLI requires a recorded launch. The `--json` output is unchanged.
+
 In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
 
 Use **Filters** to narrow the list by **Host**, **Enabled** or **Paused** state, last-run outcome (**Failed**, **Succeeded**, or **Never ran**), or one or more **Agents**. Search inside the agent submenu when the list is long; active filters appear as removable pills above the table. The table shows the host, last-run result, and relative time for each automation. Click the **Name** or **Last run** column to sort; name sorts alphabetically, while last run defaults to newest first.
