@@ -31,8 +31,8 @@ import {
   forgetRefusedResume,
   resumeSpawnRefusal,
   savedResumeResult
-} from '../host-env/saved-resume-admission'
-import { savedResumeRecord } from '../host-env/saved-resume-record'
+} from '../../../pty/host-env/saved-resume-admission'
+import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined
@@ -133,6 +133,15 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
     const outcome = await adapter.commit()
+    if (
+      outcome.kind === 'registration-exited' ||
+      ctx.result.isReattach ||
+      resumeSpawnRefusal(ctx.resumeAdmission)
+    ) {
+      ctx.movedResumeClaim?.settleFailure(false)
+    } else {
+      ctx.movedResumeClaim?.bind(ctx.result.id)
+    }
     if (
       outcome.kind === 'committed' ||
       (outcome.kind === 'registration-exited' && adapter.drainsExitedStart)
@@ -265,6 +274,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       : fresh(ctx.paneSpawnOperation ?? { mustExist: false }))
   } catch (caught) {
     const error = adapter.onError?.(caught) ?? caught
+    ctx.movedResumeClaim?.settleFailure(ctx.providerSpawnRequested === true, error)
     adapter.releasePreparation?.()
     adapter.releaseHiddenMark?.()
     cancelRegistration(ctx)

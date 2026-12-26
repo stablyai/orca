@@ -1,4 +1,5 @@
 import { projectContentField } from '../../../../src/shared/github/projects/project-content-field'
+import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { View, Text, Pressable, FlatList } from 'react-native'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
@@ -77,6 +78,8 @@ export function renderMobileTasksGitHubProjectList(
     visibleGitHubProjectRows
   } = model
   const count = githubProjectSummaryFields.length - 4
+  // Shared grouping words the empty bucket in English; name it here, as the desktop header does.
+  const groupFieldName = githubProjectTable?.selectedView.groupByFields?.[0]?.name ?? ''
   return githubProjectLoading ? (
     <MobileStateView
       loading
@@ -161,9 +164,11 @@ export function renderMobileTasksGitHubProjectList(
               }
             >
               <Text style={styles.projectGroupTitle} numberOfLines={1}>
-                {entry.group.label || t('tasks.githubProjectList.items', 'Items')}
+                {entry.group.key === EMPTY_PROJECT_GROUP_KEY
+                  ? t('tasks.githubProjectList.noField', 'No {{field}}', { field: groupFieldName })
+                  : entry.group.label || t('tasks.githubProjectList.items', 'Items')}
               </Text>
-              <Text style={styles.projectGroupMeta}>{projectGroupMeta(entry.group)}</Text>
+              <Text style={styles.projectGroupMeta}>{projectGroupMeta(t, entry.group)}</Text>
               <ChevronDown
                 size={14}
                 color={colors.textMuted}

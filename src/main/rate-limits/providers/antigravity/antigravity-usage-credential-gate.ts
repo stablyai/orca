@@ -6,13 +6,13 @@ import type {
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
-} from '../../../antigravity/agy-credential-presence'
+} from '../../../antigravity/login/agy-credential-presence'
 import {
   resolveActiveAntigravitySlot,
   type AntigravityActiveSlot,
   type AntigravityCredentialSlot,
   type AntigravitySlotLocation
-} from '../../../antigravity/native-credential-slot'
+} from '../../../antigravity/credentials/native-credential-slot'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,

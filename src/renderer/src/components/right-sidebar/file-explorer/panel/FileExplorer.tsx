@@ -37,11 +37,11 @@ import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
-import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationOwnerFromState } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   fileExplorerOwnerReadOnly,
   type FileExplorerOperationOwner
-} from '../tree/file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'

@@ -23,11 +23,10 @@ import {
 import type {
   CodexLoginChild,
   CodexLoginSessionDependencies,
-  CodexLoginSpawnRequest,
   LoginCancellation
 } from './codex-login-types'
 
-export type { CodexLoginChild, CodexLoginSpawnRequest }
+export type { CodexLoginChild }
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000

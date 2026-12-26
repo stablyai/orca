@@ -6,37 +6,66 @@ export type WorkingMotion<Style> = { ref: (node: unknown) => void; style: Style 
 
 function noRef(): void {}
 
-export function useWorkingRingRotation(
-  active: boolean
-): WorkingMotion<{ transform: { rotate: Animated.AnimatedInterpolation<string> }[] }> {
-  const spinRef = useRef<Animated.Value | null>(null)
-  if (spinRef.current === null) {
-    spinRef.current = new Animated.Value(0)
+type SpinStyle = { transform: { rotate: Animated.AnimatedInterpolation<string> }[] }
+
+function createSpin(): { value: Animated.Value; style: SpinStyle } {
+  const value = new Animated.Value(0)
+  const rotate = value.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+  return { value, style: { transform: [{ rotate }] } }
+}
+
+function startSpin(value: Animated.Value): () => void {
+  const animation = Animated.loop(
+    Animated.timing(value, {
+      toValue: 1,
+      duration: 1000,
+      easing: Easing.linear,
+      // Decorative loops must not hold up interaction-scheduled list rendering.
+      isInteraction: false,
+      useNativeDriver: true
+    })
+  )
+  animation.start()
+  return () => animation.stop()
+}
+
+// Separate native loops drift, since each lap restarts on a drawn frame; rings in step read one value.
+let sharedSpin: ReturnType<typeof createSpin> | undefined
+let sharedRings = 0
+let stopSharedSpin: (() => void) | undefined
+
+function getSharedSpin(): ReturnType<typeof createSpin> {
+  sharedSpin ??= createSpin()
+  return sharedSpin
+}
+
+function joinSharedSpin(): () => void {
+  sharedRings += 1
+  if (sharedRings === 1) {
+    const { value } = getSharedSpin()
+    value.setValue(0)
+    stopSharedSpin = startSpin(value)
   }
-  const spin = spinRef.current
+  return () => {
+    sharedRings -= 1
+    if (sharedRings === 0) {
+      stopSharedSpin?.()
+    }
+  }
+}
+
+/** `inStep` rings share one loop, so they always point the same way, however late one joins. */
+export function useWorkingRingRotation(active: boolean, inStep = false): WorkingMotion<SpinStyle> {
+  const [own] = useState(createSpin)
   useEffect(() => {
     if (!active) {
-      spin.setValue(0)
+      own.value.setValue(0)
       return undefined
     }
-    const animation = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: 1000,
-        easing: Easing.linear,
-        // Decorative loops must not hold up interaction-scheduled list rendering.
-        isInteraction: false,
-        useNativeDriver: true
-      })
-    )
-    animation.start()
-    return () => animation.stop()
-  }, [active, spin])
-  const rotate = useMemo(
-    () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-    [spin]
-  )
-  return useMemo(() => ({ ref: noRef, style: { transform: [{ rotate }] } }), [rotate])
+    return inStep ? joinSharedSpin() : startSpin(own.value)
+  }, [active, inStep, own])
+  const { style } = active && inStep ? getSharedSpin() : own
+  return useMemo(() => ({ ref: noRef, style }), [style])
 }
 
 /** Live-work text breathing between full and half opacity on desktop's animate-pulse curve. */

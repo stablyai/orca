@@ -1,6 +1,6 @@
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
-import { admitResumeSpawn } from '../../../../ipc/pty/host-env/saved-resume-admission'
+import { admitResumeSpawn } from '../../../../pty/host-env/saved-resume-admission'
 import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'

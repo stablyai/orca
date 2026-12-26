@@ -124,13 +124,16 @@ export function trackPaneResume(
       claim?.settleFailure(false)
       return
     }
-    claim?.bind(ptyId)
-    sessionId = resume?.resumeProviderSession.id ?? null
-    if (
-      !result.isReattach &&
-      result.agentSessionDisposition !== 'adopted' &&
-      !result.agentResumeRefused
-    ) {
+    // The start may have followed the conversation to the session it moved to, under a claim of its own.
+    const fresh = !result.isReattach && result.agentSessionDisposition !== 'adopted'
+    const started = (fresh && result.resumeProviderSession) || resume?.resumeProviderSession
+    if (started?.id === resume?.resumeProviderSession.id) {
+      claim?.bind(ptyId)
+    } else {
+      claim?.settleFailure(false)
+    }
+    sessionId = started?.id ?? null
+    if (fresh && !result.agentResumeRefused) {
       onResume?.(result)
     }
   }

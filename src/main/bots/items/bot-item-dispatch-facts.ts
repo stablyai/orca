@@ -3,7 +3,7 @@
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { BotItemLinkInput } from '../bot-items-input'
+import type { BotItemLinkInput } from './bot-items-input'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore,
