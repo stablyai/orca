@@ -7,7 +7,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
-import type { TreeNode } from './file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type {
   buildFolderStatusMap,
   buildStatusMap

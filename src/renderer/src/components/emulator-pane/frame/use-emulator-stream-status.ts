@@ -1,5 +1,5 @@
 import { useCallback, useImperativeHandle, useState, type RefObject } from 'react'
-import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import type { StreamSize } from './emulator-device-frame-layout'
 
 type EmulatorStreamStatusArgs = {
