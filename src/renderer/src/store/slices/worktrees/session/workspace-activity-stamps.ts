@@ -335,12 +335,18 @@ export function withFolderActivityStamps(
   if (folderActivityStamps.table.byKey.size === 0) {
     return folders
   }
-  return folders.map((folder) => {
+  let changed = false
+  const stamped = folders.map((folder) => {
     const lastActivityAt = selectWorkspaceLastActivityAt(
       folderActivityStamps,
       folder,
       getFolderWorkspaceHostIdentity(folder)
     )
-    return lastActivityAt === folder.lastActivityAt ? folder : { ...folder, lastActivityAt }
+    if (lastActivityAt === folder.lastActivityAt) {
+      return folder
+    }
+    changed = true
+    return { ...folder, lastActivityAt }
   })
+  return changed ? stamped : folders
 }
