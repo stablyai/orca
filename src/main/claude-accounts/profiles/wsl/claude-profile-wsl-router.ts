@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
+import { isWslDistroKnownUnregistered } from '../../../wsl/discovery/wsl-distro-registration-check'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -31,6 +32,36 @@ import {
   findSelectedClaudeAccount,
   getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
+
+const REMOVE_SAVED_PROFILE = `
+failed=0
+home="$1/home"
+if [ -L "$1" ] || [ -L "$home" ]; then
+  rm -rf -- "$1"
+  exit
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
+  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json" || failed=1
+done
+if [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; then
+  rm -rf -- "$1" || failed=1
+  exit "$failed"
+fi
+for pass in remove check; do
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ "$entry" = "$home" ] && continue
+    case "$entry" in
+      "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
+    esac
+    if [ "$pass" = remove ]; then
+      rm -rf -- "$entry" || failed=1
+    elif [ -e "$entry" ] || [ -L "$entry" ]; then
+      exit 1
+    fi
+  done
+done
+exit "$failed"`
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
@@ -221,9 +252,23 @@ export class ClaudeWslProfileRouter {
   async removeAccount(distro: string, accountId: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
     await this.checks.remove(accountId)
-    const { home } = await this.resolve(distro, 'remove')
+    const resolved = await this.resolve(distro, 'remove').catch(async (error: unknown) => {
+      if (!(await isWslDistroKnownUnregistered(distro))) {
+        throw error
+      }
+      return null
+    })
+    if (!resolved) {
+      return
+    }
+    const { home } = resolved
     const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    const saved = findClaudeAccount(this.args.getSettings(), accountId)
+    await runGuest(distro, {
+      script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
+      args: [folder],
+      loginPath: 'none'
+    })
   }
 
   /** Falling back would run the wrong account. */
