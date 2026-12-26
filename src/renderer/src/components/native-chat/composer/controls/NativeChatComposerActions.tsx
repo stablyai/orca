@@ -22,6 +22,8 @@ import {
 import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
+import { NativeChatRunLocationPicker } from '../../session/options/controls/NativeChatRunLocationPicker'
+import { isCloudChatAgent } from '../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
@@ -234,13 +236,18 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  const shownAgent = harnessSwitch?.selectedAgent ?? agent ?? ''
+  const runLocation = harnessSwitch ? (
+    <NativeChatRunLocationPicker harnessSwitch={harnessSwitch} />
+  ) : null
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    { id: 'run-location', priority: 5, content: runLocation },
     {
       id: 'permissions',
       priority: 5,
-      content: (
+      content: isCloudChatAgent(shownAgent) ? null : (
         <NativeChatComposerPermissionPicker
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}

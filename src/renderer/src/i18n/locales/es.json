@@ -24851,6 +24851,14 @@
         "phaseTitle": "Fase {{index}}",
         "phasePosition": "Fase {{position}}/{{phases}}",
         "notListed": "{{count}} más sin mostrar"
+      },
+      "runLocation": {
+        "title": "Dónde se ejecuta este chat",
+        "local": "Local",
+        "cloud": "Nube",
+        "localDescription": "Trabaja con los archivos de este espacio de trabajo",
+        "cloudReadOnlyDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Lee y responde, pero no puede cambiar archivos.",
+        "moveFailed": "No se pudo cambiar dónde se ejecuta este chat. Inténtalo de nuevo."
       }
     },
     "tab": {

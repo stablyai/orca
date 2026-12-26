@@ -25568,6 +25568,14 @@
         "phaseTitle": "Aşama {{index}}",
         "phasePosition": "Aşama {{position}}/{{phases}}",
         "notListed": "{{count}} tanesi daha listelenmiyor"
+      },
+      "runLocation": {
+        "title": "Bu sohbetin çalıştığı yer",
+        "local": "Yerel",
+        "cloud": "Bulut",
+        "localDescription": "Bu çalışma alanındaki dosyalarla çalışır",
+        "cloudReadOnlyDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Okur ve yanıtlar, ancak dosyaları değiştiremez.",
+        "moveFailed": "Bu sohbetin çalıştığı yer değiştirilemedi. Tekrar deneyin."
       }
     },
     "tab": {

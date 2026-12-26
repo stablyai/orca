@@ -1,3 +1,4 @@
+import { agentWithLocalSettings } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
 import {
   hasReachedAppVersion,
   isValidAppVersion
@@ -130,7 +131,7 @@ export function resolveAcpPermissionModeSpec(
     return spec
   }
   if (allowUserOverrides && permissionMode === 'auto') {
-    throw AgentCliInstallationError.tooOld(spec.agent, {
+    throw AgentCliInstallationError.tooOld(agentWithLocalSettings(spec.agent), {
       version: launchedVersion,
       minimumVersion
     })
@@ -163,7 +164,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
       return input.spec
     }
     if (!input.kept && input.wanted === 'auto') {
-      throw AgentCliInstallationError.tooOld(input.spec.agent, {
+      throw AgentCliInstallationError.tooOld(agentWithLocalSettings(input.spec.agent), {
         version: knownVersion,
         minimumVersion
       })

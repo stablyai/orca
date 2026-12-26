@@ -25758,6 +25758,14 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "runLocation": {
+        "title": "Where this chat runs",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Works on the files in this workspace",
+        "cloudReadOnlyDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
+        "moveFailed": "Couldn't change where this chat runs. Try again."
       }
     },
     "tab": {

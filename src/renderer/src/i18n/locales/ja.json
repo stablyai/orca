@@ -24558,6 +24558,14 @@
         "phaseTitle": "フェーズ {{index}}",
         "phasePosition": "フェーズ {{position}}/{{phases}}",
         "notListed": "他 {{count}} 件は一覧にありません"
+      },
+      "runLocation": {
+        "title": "このチャットの実行場所",
+        "local": "ローカル",
+        "cloud": "クラウド",
+        "localDescription": "このワークスペースのファイルで作業します",
+        "cloudReadOnlyDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。読み取りと回答はできますが、ファイルは変更できません。",
+        "moveFailed": "チャットの実行場所を変更できませんでした。もう一度お試しください。"
       }
     },
     "tab": {

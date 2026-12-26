@@ -24476,6 +24476,14 @@
         "phaseTitle": "阶段 {{index}}",
         "phasePosition": "阶段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 个未列出"
+      },
+      "runLocation": {
+        "title": "此聊天的运行位置",
+        "local": "本地",
+        "cloud": "云端",
+        "localDescription": "处理此工作区中的文件",
+        "cloudReadOnlyDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。可以读取和回答，但不能修改文件。",
+        "moveFailed": "无法更改此聊天的运行位置，请重试。"
       }
     },
     "tab": {

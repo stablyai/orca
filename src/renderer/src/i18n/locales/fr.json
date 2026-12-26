@@ -25508,6 +25508,14 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} de plus non répertorié(s)"
+      },
+      "runLocation": {
+        "title": "Où s’exécute ce chat",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Travaille sur les fichiers de cet espace de travail",
+        "cloudReadOnlyDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il lit et répond, mais ne peut pas modifier de fichiers.",
+        "moveFailed": "Impossible de changer l’endroit où s’exécute ce chat. Réessayez."
       }
     },
     "tab": {

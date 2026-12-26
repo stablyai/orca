@@ -45,12 +45,16 @@ export function useBotChatHarnessSwitch(
     [place, botName, defaultAgent]
   )
   const harnessSwitch = useMemo(() => {
-    if (!control || control.unavailable || place !== 'home' || !botName) {
+    if (!control || control.unavailable || place === null || !botName) {
       return control
+    }
+    if (place === 'other') {
+      return { ...control, localOnly: true as const }
     }
     const { switchTo, activeAgent, selectedAgent } = control
     return {
       ...control,
+      localOnly: true as const,
       switchTo: async (
         agent: string,
         options?: Readonly<Record<string, string>>,

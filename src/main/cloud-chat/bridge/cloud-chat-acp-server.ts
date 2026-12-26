@@ -1,0 +1,183 @@
+import { randomUUID } from 'node:crypto'
+import type { CloudChatThreadStore } from './cloud-chat-thread-store'
+import { CLOUD_CHAT_BUSY_ERROR_NAME } from './cloud-chat-busy-error'
+import { CloudChatTurnError, type CloudChatTurn, type StartCloudChatTurn } from './cloud-chat-turn'
+
+const ACP_PROTOCOL_VERSION = 1
+const INVALID_PARAMS = -32602
+const METHOD_NOT_FOUND = -32601
+const INTERNAL_ERROR = -32603
+const AUTH_REQUIRED = -32000
+
+class RequestError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+    readonly data?: unknown
+  ) {
+    super(message)
+  }
+}
+
+type JsonObject = Record<string, unknown>
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The cloud can't read this computer, so a linked file is named rather than sent. */
+function promptText(prompt: unknown): string {
+  const blocks = Array.isArray(prompt) ? prompt.filter(isObject) : []
+  return blocks
+    .map((block) => {
+      const { resource } = block
+      if (block.type === 'text' && typeof block.text === 'string') {
+        return block.text
+      }
+      if (block.type === 'resource_link' && typeof block.uri === 'string') {
+        return block.uri
+      }
+      return block.type === 'resource' && isObject(resource) && typeof resource.text === 'string'
+        ? resource.text
+        : ''
+    })
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Speaks ACP to Orca for a vendor whose cloud is only reachable through its CLI. */
+export class CloudChatAcpServer {
+  private sessionId: string | null = null
+  private turn: CloudChatTurn | null = null
+
+  constructor(
+    private readonly deps: {
+      startTurn: StartCloudChatTurn
+      threads: CloudChatThreadStore
+      send(message: JsonObject): void
+    }
+  ) {}
+
+  /** Handles one line from Orca; a request is always answered. */
+  async receive(line: string): Promise<void> {
+    let message: unknown
+    try {
+      message = JSON.parse(line)
+    } catch {
+      return
+    }
+    if (!isObject(message) || typeof message.method !== 'string') {
+      return
+    }
+    const params = isObject(message.params) ? message.params : {}
+    if (message.id === undefined) {
+      if (message.method === 'session/cancel' && params.sessionId === this.sessionId) {
+        this.turn?.stop()
+      }
+      return
+    }
+    const reply = { jsonrpc: '2.0', id: message.id }
+    try {
+      this.deps.send({ ...reply, result: await this.answer(message.method, params) })
+    } catch (error) {
+      const code = error instanceof RequestError ? error.code : INTERNAL_ERROR
+      const data = error instanceof RequestError ? error.data : undefined
+      this.deps.send({
+        ...reply,
+        error: {
+          code,
+          message: error instanceof Error ? error.message : String(error),
+          ...(data === undefined ? {} : { data })
+        }
+      })
+    }
+  }
+
+  /** Stops a running turn and resolves once its CLI is done with it. */
+  async shutdown(): Promise<void> {
+    const { turn } = this
+    turn?.stop()
+    await turn?.ended.catch(() => undefined)
+  }
+
+  private async answer(method: string, params: JsonObject): Promise<JsonObject> {
+    switch (method) {
+      case 'initialize':
+        return {
+          protocolVersion: ACP_PROTOCOL_VERSION,
+          agentCapabilities: {
+            promptCapabilities: { image: false, audio: false, embeddedContext: true },
+            mcpCapabilities: { http: false, sse: false },
+            sessionCapabilities: { resume: {} }
+          }
+        }
+      case 'session/new':
+        this.sessionId = randomUUID()
+        this.deps.threads.write(this.sessionId, null)
+        return { sessionId: this.sessionId }
+      case 'session/resume':
+        return this.resume(params.sessionId)
+      case 'session/prompt':
+        return this.prompt(params)
+      default:
+        throw new RequestError(METHOD_NOT_FOUND, `Method not found: ${method}`)
+    }
+  }
+
+  private resume(sessionId: unknown): JsonObject {
+    if (typeof sessionId !== 'string' || !this.deps.threads.read(sessionId)) {
+      throw new RequestError(INVALID_PARAMS, 'Session not found')
+    }
+    this.sessionId = sessionId
+    return {}
+  }
+
+  private async prompt(params: JsonObject): Promise<JsonObject> {
+    const { sessionId } = this
+    if (!sessionId || params.sessionId !== sessionId) {
+      throw new RequestError(INVALID_PARAMS, 'Session not found')
+    }
+    if (this.turn) {
+      throw new RequestError(INVALID_PARAMS, 'A turn is already running')
+    }
+    const text = promptText(params.prompt)
+    if (!text.trim()) {
+      throw new RequestError(INVALID_PARAMS, 'The message has no text')
+    }
+    const turnId = randomUUID()
+    const turn = this.deps.startTurn({
+      threadId: this.deps.threads.read(sessionId)?.threadId ?? null,
+      text,
+      onThread: (threadId) => this.deps.threads.write(sessionId, threadId),
+      onMessage: (message) =>
+        this.deps.send({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: {
+            sessionId,
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              // The vendor numbers messages per turn.
+              messageId: `${turnId}:${message.id}`,
+              content: { type: 'text', text: message.text }
+            }
+          }
+        })
+    })
+    this.turn = turn
+    try {
+      const end = await turn.ended
+      return { stopReason: end === 'stopped' ? 'cancelled' : 'end_turn' }
+    } catch (error) {
+      if (!(error instanceof CloudChatTurnError)) {
+        throw error
+      }
+      throw new RequestError(
+        error.kind === 'signed-out' ? AUTH_REQUIRED : INTERNAL_ERROR,
+        error.message,
+        error.kind === 'busy' ? { errorName: CLOUD_CHAT_BUSY_ERROR_NAME } : undefined
+      )
+    } finally {
+      this.turn = null
+    }
+  }
+}

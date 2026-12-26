@@ -1,3 +1,4 @@
+import { launchSettingsAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
@@ -44,7 +45,7 @@ export async function withSelectedCodexHomeForOtherAgent(input: {
   platform?: NodeJS.Platform
 }): Promise<{ env: Record<string, string>; inheritedEnvToDelete: readonly string[] }> {
   const platform = input.platform ?? process.platform
-  if (input.agent === 'codex' || !input.prepareSelectedCodexHomeForChat) {
+  if (launchSettingsAgent(input.agent) === 'codex' || !input.prepareSelectedCodexHomeForChat) {
     return { env: input.env, inheritedEnvToDelete: input.inheritedEnvToDelete }
   }
   const hasExplicitAgentOverride =

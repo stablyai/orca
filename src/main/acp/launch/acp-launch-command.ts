@@ -3,6 +3,7 @@
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
+import { agentWithLocalSettings } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -68,6 +69,7 @@ export function resolveAcpLaunchCommand(
   env: Readonly<Record<string, string>>,
   options: AcpCommandOptions<typeof resolveCliCommand>
 ): StructuredAgentCommand & { version?: string } {
+  const agent = agentWithLocalSettings(spec.agent)
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -78,10 +80,10 @@ export function resolveAcpLaunchCommand(
   const resolve = (searchPath: string) =>
     withCommandSettingArgs(
       spec,
-      resolveStructuredAgentCommand(spec.agent, settings, { pathEnv: searchPath, homePath }, stock)
+      resolveStructuredAgentCommand(agent, settings, { pathEnv: searchPath, homePath }, stock)
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -101,6 +103,7 @@ export async function resolveAcpLaunchCommandAsync(
   env: Readonly<Record<string, string>>,
   options: AcpCommandOptions<typeof resolveCliCommandAsync>
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  const agent = agentWithLocalSettings(spec.agent)
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -108,18 +111,13 @@ export async function resolveAcpLaunchCommandAsync(
     command: spec.command,
     ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
   }
-  const resolve = async (searchPath: string) =>
+  const resolve = async (path: string) =>
     withCommandSettingArgs(
       spec,
-      await resolveStructuredAgentCommandAsync(
-        spec.agent,
-        settings,
-        { pathEnv: searchPath, homePath },
-        stock
-      )
+      await resolveStructuredAgentCommandAsync(agent, settings, { pathEnv: path, homePath }, stock)
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -263,7 +261,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    hasExplicitTuiLaunchCommand(settings, agentWithLocalSettings(backend.spec.agent))
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {

@@ -20,6 +20,7 @@ import {
 // Launch from durable record values for the working directory, pinned account and resume session.
 
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentWithLocalSettings } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
@@ -123,7 +124,7 @@ async function readAcpLaunchInvocation(
     }
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
-  const defaultEnv = commandSettings?.agentDefaultEnv?.[spec.agent]
+  const defaultEnv = commandSettings?.agentDefaultEnv?.[agentWithLocalSettings(spec.agent)]
   const baseInvocation = {
     ...invocation,
     ...resolved,
