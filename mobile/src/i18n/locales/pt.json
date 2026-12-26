@@ -6080,6 +6080,7 @@
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",
       "chooseProject": "Selecione um projeto do GitHub",
+      "currentIteration": "Atual",
       "emptyField": "Vazio",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Item do projeto · {{repository}}{{number}}",
