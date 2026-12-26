@@ -39,6 +39,10 @@ export function migrateStoredWebSettings(
   const current = stripRetiredWebChatSettings(stored)
   return {
     ...current,
+    // The old flag stays in the browser, so it counts only until a section choice is saved.
+    ...(stored.experimentalThreadsView === true
+      ? { showThreadsSection: stored.showThreadsSection ?? true }
+      : {}),
     ...carryChatUiChoices(stored),
     ...migrateBrowserSavedAgentPermission(stored),
     ...normalizeAutoRenameBranchFromWorkDefaultOn(stored),
@@ -94,7 +98,7 @@ export function stripBrowserLocalRuntimeSettings(
   return current
 }
 
-type RetiredWebSettings = { experimentalNativeChat?: unknown }
+type RetiredWebSettings = { experimentalNativeChat?: unknown; experimentalThreadsView?: unknown }
 
 export function needsChatUiChoiceCarry(stored: Partial<GlobalSettings>): boolean {
   return (
