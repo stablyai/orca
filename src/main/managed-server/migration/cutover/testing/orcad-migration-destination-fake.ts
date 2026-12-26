@@ -7,7 +7,7 @@ import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migrati
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../../../orcad/migration/orcad-migration-destination-capabilities'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { Store } from '../../../../persistence/loading-store/store'
-import type { OrcadMigrationDestinationCatalog } from '../orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../catalog/orcad-migration-destination-catalog'
 
 type Catalog = OrcadMigrationDestinationCatalog
 
