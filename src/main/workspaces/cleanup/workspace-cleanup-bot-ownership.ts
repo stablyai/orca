@@ -4,6 +4,7 @@ import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspa
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 
 export function readLocalWorktreeMeta(
   store: RuntimeStore,
@@ -54,7 +55,7 @@ export function isWorktreeUnderBotHome(
     if (folderKey && botHomeKeys.has(folderKey)) {
       return true
     }
-    const edge = parentEdges[currentId]
+    const edge: WorktreeLineage | undefined = parentEdges[currentId]
     currentId =
       currentId === summary.worktreeId
         ? (summary.parentWorktreeId ?? edge?.parentWorktreeId ?? null)
@@ -94,7 +95,7 @@ export function hasManualNonBotParent(
   let currentId: string | null = summary.worktreeId
   for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {
     seen.add(currentId)
-    const parentEdge = parentEdges[currentId]
+    const parentEdge: WorktreeLineage | undefined = parentEdges[currentId]
     if (
       wsEdges[worktreeWorkspaceKey(currentId)]?.origin === 'manual' ||
       parentEdge?.origin === 'manual'

@@ -28,9 +28,8 @@ export function useGitStatusUpstreamRefWatch(args: {
       if (!scope || !args.executionHostId || !args.worktreeId || !args.worktreePath) {
         return
       }
-      const upstreamName = status.upstreamStatus?.hasUpstream
-        ? status.upstreamStatus.upstreamName
-        : undefined
+      // A gone upstream keeps its name, so a push that recreates the ref refreshes status.
+      const upstreamName = status.upstreamStatus?.upstreamName
       void setRuntimeGitStatusUpstreamRefWatch(
         {
           target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),

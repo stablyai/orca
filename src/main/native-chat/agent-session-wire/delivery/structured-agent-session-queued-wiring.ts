@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -10,9 +10,9 @@ import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
-  resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { resumeStructuredAgentQueue } from './structured-agent-session-queued-resume'
 import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages
@@ -69,8 +69,12 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
+      // Handing a card over after an approval mode pick would cancel the running turn.
+      const queueBoundary =
+        live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+          ? undefined
+          : ctx.deps.adapter.queueBoundaryState?.(sessionId)
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
@@ -138,8 +142,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {

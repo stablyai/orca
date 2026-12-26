@@ -1,0 +1,213 @@
+import * as fs from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { normalizeRuntimePathForComparison as normPath } from '../../../shared/file-access/cross-platform-path'
+import * as agyPaths from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { structuredAgentSessionHostRefusal } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../runtime/agent-session/records/persisted-agent-session-database-file'
+import { antigravitySessionSlotsRoot } from '../login/agy-stranded-login'
+import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
+import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
+import { stageAntigravitySessionMigration } from './antigravity-session-migration'
+
+const SLOT_CONCURRENCY = 32
+const slotTurns = new Map<string, Promise<unknown>>()
+const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
+  p.catch((e: unknown) => {
+    const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : null
+    return code === 'ENOENT' || code === 'ENOTDIR' ? null : Promise.reject(e)
+  })
+const lockKey = (dir: string) => normPath(resolve(dir))
+const withLockKey = <T>(key: string, run: () => Promise<T>): Promise<T> => {
+  const next = (slotTurns.get(key) ?? Promise.resolve()).then(run, run)
+  slotTurns.set(key, next)
+  return next.finally(() => {
+    if (slotTurns.get(key) === next) {
+      slotTurns.delete(key)
+    }
+  })
+}
+
+export const withAntigravitySlotTurn = <T>(slotDir: string, run: () => Promise<T>): Promise<T> =>
+  withLockKey(lockKey(slotDir), run)
+
+export function withAntigravitySlotTurns<T>(
+  slotDirs: readonly string[],
+  run: () => Promise<T>
+): Promise<T> {
+  const keys = [...new Set(slotDirs.map(lockKey))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const nest = (i: number): Promise<T> =>
+    i >= keys.length ? run() : withLockKey(keys[i], () => nest(i + 1))
+  return nest(0)
+}
+
+export function isAntigravityConversationOwnedByChat(convId: string, excludeId?: string): boolean {
+  const host = getStructuredAgentSessionHost()
+  return host
+    ? host.deps.store
+        .listConversations()
+        .some(
+          (r) =>
+            r.provider === 'antigravity' &&
+            r.sessionId !== excludeId &&
+            r.providerHandleChain.some((l) => l.handle.nativeId === convId)
+        )
+    : structuredAgentSessionHostRefusal() !== null
+}
+
+export async function isAntigravityConversationOwnedOrUnknown(
+  convId: string,
+  dataDir?: string | null,
+  excludeId?: string
+): Promise<boolean> {
+  return getStructuredAgentSessionHost()
+    ? isAntigravityConversationOwnedByChat(convId, excludeId)
+    : structuredAgentSessionHostRefusal() !== null ||
+        Boolean(dataDir && (await hasPersistedStructuredAgentSessionDatabaseFile(dataDir)))
+}
+
+export type AntigravitySlotRootOptions = { userHome?: string; platform?: NodeJS.Platform }
+
+export function antigravitySessionSlotRoots(
+  dataDir: string,
+  options?: AntigravitySlotRootOptions
+): string[] {
+  const primary = antigravitySessionSlotsRoot(dataDir)
+  const plat = options?.platform ?? process.platform
+  const home = options?.userHome ?? antigravityUserHome(process.env, plat)
+  if (plat !== 'win32' || !home) {
+    return [primary]
+  }
+  const geminiDir = join(home, '.gemini')
+  const fallback = join(geminiDir, 'sessions')
+  return isAbsolute(relative(resolve(geminiDir), resolve(primary))) &&
+    lockKey(fallback) !== lockKey(primary)
+    ? [primary, fallback]
+    : [primary]
+}
+
+export async function hasCommittedAntigravityConversationDb(
+  storeDir: string,
+  convId: string
+): Promise<boolean> {
+  const dbPath = join(storeDir, 'conversations', `${convId}.db`)
+  const [db, marker] = await Promise.all([
+    statSafe(fs.lstat(dbPath)),
+    statSafe(fs.lstat(`${dbPath}.migrating`))
+  ])
+  return Boolean(db?.isFile() && !marker)
+}
+
+export type SlotFindOpts = AntigravitySlotRootOptions & {
+  excludeSlotDir?: string
+  assertCurrent?: () => void
+}
+
+export async function findInAntigravitySlots<T>(
+  dataDir: string,
+  probe: (slotDir: string) => Promise<T | null>,
+  options?: SlotFindOpts
+): Promise<T | null> {
+  const excluded = options?.excludeSlotDir ? lockKey(options.excludeSlotDir) : null
+  const slots: string[] = []
+  for (const root of antigravitySessionSlotRoots(dataDir, options)) {
+    options?.assertCurrent?.()
+    for (const e of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
+      const dir = join(root, e.name)
+      if (e.isDirectory() && isNativeChatScratchFolderName(e.name) && lockKey(dir) !== excluded) {
+        slots.push(dir)
+      }
+    }
+  }
+  for (let i = 0; i < slots.length; i += SLOT_CONCURRENCY) {
+    options?.assertCurrent?.()
+    for (const hit of await Promise.all(slots.slice(i, i + SLOT_CONCURRENCY).map(probe))) {
+      if (hit !== null) {
+        return hit
+      }
+    }
+  }
+  return null
+}
+
+export const findAntigravitySlotForConversation = (
+  dataDir: string,
+  convId: string,
+  options?: SlotFindOpts
+): Promise<string | null> =>
+  isSafeAntigravityConversationId(convId)
+    ? findInAntigravitySlots(
+        dataDir,
+        async (d) => ((await hasCommittedAntigravityConversationDb(d, convId)) ? d : null),
+        options
+      )
+    : Promise.resolve(null)
+
+export async function prepareAntigravitySlotResumeForTerminal(
+  input: AntigravitySlotRootOptions & {
+    dataDirectory: string
+    filePath: string
+    sessionId?: string
+    isConversationOwned?: (convId: string) => boolean | Promise<boolean>
+  }
+): Promise<boolean> {
+  const { dataDirectory, filePath, sessionId } = input
+  const convId = agyPaths.antigravityConversationIdFromTranscriptPath(filePath)
+  const rawSlot = agyPaths.antigravityHomeDirFromTranscriptPath(filePath)
+  const isOwned =
+    input.isConversationOwned ??
+    ((id: string) => isAntigravityConversationOwnedOrUnknown(id, dataDirectory))
+  if (
+    !convId ||
+    !rawSlot ||
+    !isSafeAntigravityConversationId(convId) ||
+    (sessionId !== undefined && sessionId.trim() !== convId) ||
+    (await isOwned(convId))
+  ) {
+    return false
+  }
+  const slot = resolve(rawSlot)
+  const plat = input.platform ?? process.platform
+  const userHome = input.userHome ?? antigravityUserHome(process.env, plat)
+  if (!userHome || !isNativeChatScratchFolderName(basename(slot))) {
+    return false
+  }
+  const stat = await statSafe(fs.lstat(slot))
+  const parent =
+    stat && !stat.isSymbolicLink() && stat.isDirectory()
+      ? await statSafe(fs.realpath(dirname(slot)))
+      : null
+  const canonical = join(userHome, '.gemini', 'antigravity-cli')
+  const norm = parent ? normPath(parent) : null
+  const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
+  const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
+  if (
+    !norm ||
+    lockKey(canonical) === lockKey(slot) ||
+    !realRoots.some((r) => r && normPath(r) === norm)
+  ) {
+    return false
+  }
+  return withAntigravitySlotTurns([slot, canonical], async () => {
+    if (
+      (await isOwned(convId)) ||
+      (await hasCommittedAntigravityConversationDb(canonical, convId)) ||
+      !(await hasCommittedAntigravityConversationDb(slot, convId))
+    ) {
+      return false
+    }
+    await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
+    const staged = await stageAntigravitySessionMigration(slot, canonical, convId, true, plat)
+    if (!staged) {
+      return false
+    }
+    try {
+      await staged.commit()
+      return true
+    } catch (error) {
+      await staged.discard().catch(() => undefined)
+      throw error
+    }
+  })
+}

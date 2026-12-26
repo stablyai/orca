@@ -22,7 +22,7 @@ export type SleptLeafHandlesHost = {
   savedPaneOf(paneKey: string): { handle: string; ptyId: string } | null
   latestDispatchOf(
     paneKey: string
-  ): ReturnType<OrchestrationDb['getLatestDispatchForTerminal']> | undefined
+  ): ReturnType<OrchestrationDb['dispatchLookup']['getLatestDispatchForTerminal']> | undefined
   adoptFirstPty(leafKey: string, ptyId: string | null, ptyGeneration: number): boolean
   readonly lineCursors: {
     continueHandle(handle: string, ptyId: string): void
