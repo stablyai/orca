@@ -218,6 +218,8 @@ function isClaudePromptRecord(row: Record<string, unknown>): boolean {
       isClaudePrompt(attachment.prompt, attachment.origin)
     )
   }
+  // Claude never stamps these on command echoes or interrupts, so leading markup is the user's text.
+  const isStampedPrompt = row.turnOrigin === 'sdk' || row.turnOrigin === 'human'
   return (
     row.type === 'user' &&
     row.isMeta !== true &&
@@ -230,7 +232,10 @@ function isClaudePromptRecord(row: Record<string, unknown>): boolean {
     row.wakeupSource === undefined &&
     row.scheduledTaskId === undefined &&
     PROMPT_TURN_ORIGINS.has(row.turnOrigin) &&
-    isClaudePrompt(asRecord(row.message)?.content, row.origin)
+    isClaudePrompt(
+      asRecord(row.message)?.content,
+      row.origin ?? (isStampedPrompt ? { kind: 'human' } : undefined)
+    )
   )
 }
 
