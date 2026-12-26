@@ -14,6 +14,7 @@ import {
   type AgentBrowserPassthroughCaller
 } from '../protocol/agent-browser-passthrough-paths'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export class AgentBrowserPassthroughCommands {
   constructor(
@@ -50,6 +51,7 @@ export class AgentBrowserPassthroughCommands {
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        claimBrowserPasswordAgentScript(target.webContentsId, 'exec')
         try {
           const result = await this.executor.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.executor.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
