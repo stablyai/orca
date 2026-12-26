@@ -33,6 +33,7 @@ export type WatchdogRuntimeDeps = WatchdogEnrichDeps & {
   monotonicNow?: () => number
   renameFile?: (from: string, to: string) => Promise<void>
   captures?: ReturnType<typeof createWatchdogHangCapture>
+  syncFallback?: boolean
 }
 
 export function runWatchdog(
@@ -47,7 +48,8 @@ export function runWatchdog(
     config.markerPath,
     hangMarker.readAvailableHangDetectionMarker,
     hangMarker.writeHangDetectionMarker,
-    deps?.renameFile
+    deps?.renameFile,
+    deps?.syncFallback ?? process.platform === 'darwin'
   )
   let sequence = 0
   let activeStallId: string | null = null
@@ -192,6 +194,7 @@ export function runWatchdog(
       const resolution = captureHangSnapshot()
       const tier = recoveredTier(store.find(id), resolution, unresponsiveMs, config.timeoutMs)
       update(id, { selfRecovered: true, resolution, tier })
+      void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
       power.openReceiptWindow(id)
       reportRecovered(id, unresponsiveMs, endedAt)
     },
@@ -199,10 +202,13 @@ export function runWatchdog(
       const stall = activeStallId ? store.find(activeStallId) : undefined
       clearActive()
       // Marks the stall as ended by the machine, so next launch does not treat it as an unrecovered hang.
-      if (stall && !stall.watchdogGap) {
-        update(stall.id, {
-          watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
-        })
+      if (stall) {
+        if (!stall.watchdogGap) {
+          update(stall.id, {
+            watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
+          })
+        }
+        void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
       }
     },
     onStallMissed: (durationMs, startedAt) => {
