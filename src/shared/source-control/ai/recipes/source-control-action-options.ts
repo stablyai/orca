@@ -1,5 +1,4 @@
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import { isAgentSessionHandleProvider } from '../../../agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
@@ -8,13 +7,12 @@ import {
 } from '../../../agent-session/options/agent-session-option-catalog'
 import type { CatalogOption } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 
-/** Agents whose model an action can pick: the ones whose session catalog lists models. */
-export function sourceControlActionAgentPicksModel(
-  agent: string | null | undefined
-): agent is TuiAgent {
-  return (
-    isTuiAgent(agent) && Boolean(getAgentSessionOptionLaunchCatalog(agent)?.modelApply.launchArgs)
-  )
+/** Settings can also save DSH's chat choices, which have no dsh-tui flags. */
+export function agentSettingsModelSurface(agent: TuiAgent): 'chat' | 'terminal' | null {
+  if (agent === 'dsh') {
+    return 'chat'
+  }
+  return getAgentSessionOptionLaunchCatalog(agent)?.modelApply.launchArgs ? 'terminal' : null
 }
 
 /** The one route a saved choice reaches, for the hint under its control; null reaches both. */

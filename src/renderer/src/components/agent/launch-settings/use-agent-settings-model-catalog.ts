@@ -7,7 +7,7 @@ import {
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   withoutUnprovenNewLaunchDefault
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { sourceControlActionAgentPicksModel } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
+import { agentSettingsModelSurface } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import {
   hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,
@@ -103,7 +103,7 @@ export function useAgentSettingsModelCatalog(
       : isLocal
         ? { kind: 'local' }
         : null
-    if (!readTarget || !key || !sourceControlActionAgentPicksModel(agent)) {
+    if (!readTarget || !key || !agentSettingsModelSurface(agent)) {
       return
     }
     let stale = false
@@ -189,7 +189,7 @@ export function useAgentSettingsModelCatalog(
       !key ||
       !demandedModel ||
       !settledCatalog ||
-      !sourceControlActionAgentPicksModel(agent) ||
+      !agentSettingsModelSurface(agent) ||
       (isLocal && agentPickerListsCliModels({ agent }))
     ) {
       return
