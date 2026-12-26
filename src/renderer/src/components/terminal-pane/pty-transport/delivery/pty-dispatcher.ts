@@ -19,7 +19,7 @@ import {
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { resyncRendererPtyVisibilityClaims } from './pty-renderer-delivery-claims'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {

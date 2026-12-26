@@ -29,6 +29,7 @@ export type SelfRow = {
   fromMe: boolean
   created: number
   text: string
+  photo: boolean
 }
 
 type Snapshot = Source & { chat: number }
@@ -87,13 +88,15 @@ export function loadRows(
   const destinations = new Set([login, ...(target.destinations ?? [])])
   const { db, chat } = source
   const envelopes = db.prepare(`SELECT m.ROWID AS id, m.guid, m.account, m.destination_caller_id,
-    m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service
-    FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
-    LEFT JOIN handle h ON h.ROWID = m.handle_id
+    m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service,
+    (m.cache_has_attachments = 1 AND EXISTS (SELECT 1 FROM message_attachment_join p
+      JOIN attachment a ON a.ROWID = p.attachment_id
+      WHERE p.message_id = m.ROWID AND a.mime_type LIKE 'image/%')) AS photo FROM message m
+    JOIN chat_message_join j ON j.message_id = m.ROWID LEFT JOIN handle h ON h.ROWID = m.handle_id
     WHERE m.ROWID > ? AND m.ROWID <= ? AND j.chat_id = ?
       AND m.service = 'iMessage' AND m.is_from_me IN (0,1)
       AND m.associated_message_type = 0 AND m.item_type = 0 AND m.group_action_type = 0
-      AND m.date_edited = 0 AND m.cache_has_attachments = 0 AND m.balloon_bundle_id IS NULL
+      AND m.date_edited = 0 AND (m.cache_has_attachments = 0 OR photo) AND m.balloon_bundle_id IS NULL
       AND (SELECT count(*) FROM chat_message_join x WHERE x.message_id = m.ROWID) = 1
     ORDER BY m.ROWID`)
   envelopes.setReadBigInts(true)
@@ -137,12 +140,13 @@ export function loadRows(
       continue
     }
     const data = body.get(id, MAX_BODY_BYTES)
-    const text = decodeBody(data?.plain, data?.rich)
+    const photo = Number(row.photo) === 1
+    const text = decodeBody(data?.plain, data?.rich, photo)
     if (text === null) {
       invalid++
       continue
     }
-    rows.push({ id, key, created, fromMe, text, sender: address })
+    rows.push({ id, key, created, fromMe, text, sender: address, photo })
   }
   return { rows, invalid }
 }
@@ -274,7 +278,7 @@ export function verifySendTarget(reader: Reader): number {
 export function recoverPending(
   reader: Reader,
   now: number,
-  digest: (secret: Uint8Array, text: string) => string
+  digest: (secret: Uint8Array, text: string, photo: boolean) => string
 ): SelfRow[] {
   const { state, connection, target, path } = reader
   const secret = connectionKey(state, connection, target)
@@ -296,7 +300,7 @@ export function recoverPending(
     for (const entry of pending) {
       const id = Number(entry.source_id)
       const [row] = loadRows(source, target, id - 1, id, now - RECOVERY_MS, now, secret).rows
-      if (row && row.key === entry.key && digest(secret, row.text) === entry.digest) {
+      if (row && row.key === entry.key && digest(secret, row.text, row.photo) === entry.digest) {
         rows.push(row)
       } else {
         state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)

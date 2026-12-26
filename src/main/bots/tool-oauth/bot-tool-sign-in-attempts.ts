@@ -7,7 +7,7 @@ import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../shared/bot-tool-sign-in'
-import { readBotToolOAuth } from '../bot-tool-credentials'
+import { readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {

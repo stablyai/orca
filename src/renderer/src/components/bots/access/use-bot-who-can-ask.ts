@@ -29,7 +29,7 @@ import {
   grantAccessRequest
 } from '../../../../../shared/bots/access/bot-access-request'
 import { useConfirmBotAccess } from './bot-access-confirm'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

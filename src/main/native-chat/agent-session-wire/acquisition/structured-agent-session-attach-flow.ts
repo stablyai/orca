@@ -153,8 +153,7 @@ export async function performAttach(
     preparedItems: JournalReplacementItem[] | null
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
-    let acquisitionGeneration: string | null = null
-    let launched: Parameters<AttachFlowInput['onAttached']>[3] = {}
+    let launch: Awaited<ReturnType<typeof acquireOwner>> | undefined
     let owner: AttachedOwner = 'kept'
     let reservedRecord: AgentSessionRecord | null = null
     let unsupportedReservationSettlementAttempted = false
@@ -213,16 +212,10 @@ export async function performAttach(
         // Successful creates replay at rest after their child ends; next send starts another.
         owner = 'none'
       } else {
-        const {
-          record: acquiredRecord,
-          acquisitionGeneration: nextGeneration,
-          ...rest
-        } = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
+        launch = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
           acquireOwner(input, record)
         )
-        record = acquiredRecord
-        acquisitionGeneration = nextGeneration
-        launched = rest
+        record = launch.record
         owner = 'acquired'
       }
     } catch (error) {
@@ -259,6 +252,8 @@ export async function performAttach(
 
     let attached: AttachedJournal
     try {
+      // Once ownership is proved, even a changed selection must release the live lease.
+      launch?.checkSuccessor?.()
       const acquired = record
       attached = await lock.commit(async () => {
         await input.beforeJournalOpen?.()
@@ -271,7 +266,12 @@ export async function performAttach(
           stateDirectory: input.stateDirectory,
           logger: input.logger
         })
-        await input.onAttached(journal, acquisitionGeneration, owner, launched)
+        await input.onAttached(
+          journal,
+          launch?.acquisitionGeneration ?? null,
+          owner,
+          launch?.launched ?? {}
+        )
         return journal
       })
       await lock.wait(input.beforePublish?.(owner) ?? Promise.resolve())
