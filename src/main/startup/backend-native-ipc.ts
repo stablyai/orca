@@ -29,10 +29,15 @@ import {
 } from '../ipc/lazy-keybindings-handlers'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
 import {
+  DEVELOPER_PERMISSION_CHANNELS,
+  registerLazyDeveloperPermissionHandlers
+} from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
+import {
   CLI_IPC_CHANNELS,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
+import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
   NON_WINDOWS_ALL_CHANNELS,
   registerNonWindowsWslIpcStubs
@@ -47,6 +52,7 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
 
 export type RegisterBackendNativeIpcOptions = {
@@ -126,7 +132,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }))
   })
 
-  removeHandlers([...DIRECT_NATIVE_CHANNELS, ...KEYBINDINGS_IPC_CHANNELS, ...CLI_IPC_CHANNELS])
+  removeHandlers([
+    ...DIRECT_NATIVE_CHANNELS,
+    ...KEYBINDINGS_IPC_CHANNELS,
+    ...CLI_IPC_CHANNELS,
+    ...DEVELOPER_PERMISSION_CHANNELS
+  ])
 
   const initialSettings = nativeSettings.getSettings()
   const createKeybindings = (settings = initialSettings) =>
@@ -216,6 +227,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   let unsubscribeFloatingKeybindingSync = syncFloating()
 
   registerLazyCliHandlers()
+  registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
     registerNonWindowsWslIpcStubs()
@@ -239,6 +251,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
+  registerLazyNativeChatFrameCaptureHandler()
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -261,6 +275,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()
     for (const transferId of Array.from(downloadContext.downloadSessions.keys())) {
@@ -275,6 +290,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      'nativeChat:captureFrame',
+      ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
