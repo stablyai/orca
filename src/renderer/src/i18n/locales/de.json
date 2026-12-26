@@ -32654,6 +32654,7 @@
         "replyingTo": "Antwort auf:",
         "hideReplyingTo": "Ausblenden",
         "replyingToShow": "Antwort auf: {{question}}. Frage anzeigen",
+        "replyingToSelected": "„Antwort auf“ ausgewählt. Zum Ausblenden erneut Backspace drücken.",
         "showQuestion": "Frage anzeigen",
         "replyTo": "Antwort an {{name}}…"
       },

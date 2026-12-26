@@ -33502,6 +33502,7 @@
         "replyingTo": "En respuesta a:",
         "hideReplyingTo": "Ocultar",
         "replyingToShow": "Respondiendo a: {{question}}. Mostrar pregunta",
+        "replyingToSelected": "«En respuesta a» seleccionado. Pulsa Backspace de nuevo para ocultarlo.",
         "showQuestion": "Mostrar pregunta",
         "replyTo": "Responder a {{name}}…"
       },

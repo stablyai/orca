@@ -32955,6 +32955,7 @@
         "replyingTo": "返信先:",
         "hideReplyingTo": "非表示",
         "replyingToShow": "返信先: {{question}}。質問を表示",
+        "replyingToSelected": "「返信先」を選択しました。もう一度 Backspace を押すと非表示になります。",
         "showQuestion": "質問を表示",
         "replyTo": "{{name}} に返信…"
       },
