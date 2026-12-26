@@ -178,6 +178,8 @@ const HostOwnedSettingsSchema = z.object({
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
   experimentalSlackQuestionCards: z.boolean(),
+  // The host that owns the clone does the repacking.
+  experimentalShallowCloneRepack: z.boolean(),
   giteaApiBaseUrl: z.string().nullable(),
   ...localWebhookHostSettings.shape()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
@@ -225,6 +227,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   experimentalSlackQuestionCards: false,
+  experimentalShallowCloneRepack: false,
   giteaApiBaseUrl: null,
   ...localWebhookHostSettings.fallbacks
 }

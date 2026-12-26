@@ -46,10 +46,13 @@ import {
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
 
 export {
@@ -266,16 +269,21 @@ export function readBotsEnabled(): boolean {
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
+/** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
 export async function createBot(
   hostId: ExecutionHostId,
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+  const { bot } = await callRuntimeRpc(botHostTarget(hostId), 'bots.create', params, options)
+  // Why: "this computer" in Orca Web is its one server, and that server lists the bot.
+  const serverId =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? getPairedWebClientEnvironmentId(useAppStore.getState())
+      : null
+  const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
+  await refreshBotHost(listedHostId)
+  return stampBotHost(listedHostId, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */

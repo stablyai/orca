@@ -7,7 +7,7 @@ import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import {
   botChangeBotIds,
   type BotChangeScope
-} from '../../../../../../shared/bots/bot-change-scope'
+} from '../../../../../../shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

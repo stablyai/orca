@@ -10,9 +10,9 @@ import { readOrcadActivationTransaction } from '../activation/orcad-activation-t
 import {
   orcadSlotDir,
   slotProvenStopped,
-  stopOrcadSlotKillingStuckBun,
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
+import { stopOrcadSlotKillingStuckBun } from '../activation/orcad-slot-stop'
 import {
   moveOrcadRecordToNode,
   noteOrcadBunFailure,
