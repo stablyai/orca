@@ -59,6 +59,7 @@ export function createStructuredAgentSessionHostContexts(
       ...collaborators(),
       seal: (id: string) => read().runtimeState.sealEventSink(id),
       retireIdleChild: host.lifetime.idleSweep.retireIdleChild,
+      trackRefresh: (operation: Promise<void>) => read().tasks.trackAttach(operation),
       conversation: (sessionId: string) => read().lifetime.conversation(sessionId)
     }
   }

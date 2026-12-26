@@ -2,10 +2,41 @@
 
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
+import type { ReadContext } from './structured-agent-session-conversation-reads'
+import { refreshStructuredAgentSessionHistory } from './structured-agent-session-history-refresh'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionReveal
 } from './structured-agent-session-host-types'
+
+export function createHistoryRefreshingReveal(
+  context: () => ReadContext,
+  openForReveal: ReadContext['conversation']
+) {
+  const refreshes = new Map<string, Promise<void>>()
+  return async (id: string) => {
+    const { deps, sessions, runtimeState, trackRefresh, publishStatus } = context()
+    const result = await revealStructuredAgentSession(deps, id, openForReveal)
+    if (result.readable && !refreshes.has(id)) {
+      const session = sessions.get(id)
+      const wait = runtimeState.acquireAborts.begin(id)
+      const operation = refreshStructuredAgentSessionHistory(
+        deps,
+        id,
+        session,
+        () => sessions.get(id) === session && !runtimeState.startFlights.has(id),
+        wait.signal,
+        () => publishStatus(id)
+      ).finally(() => {
+        wait.end()
+        refreshes.delete(id)
+      })
+      refreshes.set(id, operation)
+      trackRefresh(operation)
+    }
+    return result
+  }
+}
 
 export async function revealStructuredAgentSession(
   deps: { store: Pick<StructuredAgentSessionHostDeps['store'], 'getConversation'> },

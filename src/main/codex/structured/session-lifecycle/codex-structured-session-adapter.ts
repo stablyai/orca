@@ -15,14 +15,7 @@ import { CodexStructuredSessionTeardown } from './codex-structured-session-teard
 import * as opt from '../catalog/codex-structured-session-options'
 import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import * as messageOptions from '../turns/codex-structured-message-options'
-import {
-  CodexAcquisitionRegistry,
-  requireLiveCodexSession,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredSessionAdapterDeps,
-  type CodexStructuredSessionEvent
-} from './codex-structured-session-state'
+import * as sessionState from './codex-structured-session-state'
 import * as ev from './codex-structured-provider-events'
 import { createCodexStructuredNotificationRetry } from './codex-structured-notification-retry'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
@@ -32,6 +25,7 @@ import { runCodexBackgroundWorkProbes } from '../background-work/codex-backgroun
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
+import { refreshCodexSessionHistory } from './codex-session-history-refresh'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import { codexQueueBoundaryState } from '../turns/codex-goal-turn'
@@ -46,14 +40,18 @@ import * as cliFreshness from '../launch/codex-launched-cli-freshness'
 import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
-  private readonly sessions = new Map<string, CodexSession>()
-  private readonly acquisitions = new CodexAcquisitionRegistry()
+  private readonly sessions = new Map<string, sessionState.CodexSession>()
+  private readonly acquisitions = new sessionState.CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
 
-  constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
+  constructor(private readonly deps: sessionState.CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    if (deps.providerInvocation) {
+      this.refreshHistory = (input) =>
+        refreshCodexSessionHistory(input, deps.providerInvocation, deps.logger)
+    }
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
       translate: (sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt) =>
@@ -98,7 +96,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(id)?.skillReport?.pending(includeRecovery)
   refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refreshMenu()
 
-  readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
+  readonly atRestCommands: sessionState.CodexStructuredSessionAdapterDeps['atRestCommands']
+
+  readonly refreshHistory?: NonNullable<SessionAdapter['refreshHistory']>
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
     renameCodexProviderSession({
@@ -139,7 +139,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   /** Buffers pre-publication events and drops events from superseded children. */
   private deliver(
-    acquisition: CodexAcquisitionAttempt['window'],
+    acquisition: sessionState.CodexAcquisitionAttempt['window'],
     sessionId: string,
     event: () => unknown,
     retainedBytes?: number
@@ -159,8 +159,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   /** Journal first so observers never see an event ahead of its durable row. */
   private emit(
-    session: CodexSession,
-    event: CodexStructuredSessionEvent
+    session: sessionState.CodexSession,
+    event: sessionState.CodexStructuredSessionEvent
   ): CodexJournalTranslationAdmission {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
@@ -346,5 +346,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
 
-  private session = (id: string): CodexSession => requireLiveCodexSession(this.sessions, id)
+  private session = (id: string): sessionState.CodexSession =>
+    sessionState.requireLiveCodexSession(this.sessions, id)
 }
