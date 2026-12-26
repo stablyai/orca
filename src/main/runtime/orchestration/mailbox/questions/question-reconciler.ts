@@ -22,6 +22,7 @@ import {
   readQuestionPartyFacts,
   type QuestionPartyReads
 } from './question-party-facts'
+import { QuestionTakerHolds } from './question-taker-holds'
 
 export type QuestionReconcilerDeps = {
   reads: QuestionPartyReads
@@ -30,6 +31,8 @@ export type QuestionReconcilerDeps = {
   /** The taker key of a chat or terminal agent, from a live session id or a pty. */
   sessionParty(sessionId: string): string
   terminalParty(ptyId: string): string | null
+  /** Shared replacement hold tracker so holds taken before DB open survive into start(). */
+  holds?: QuestionTakerHolds
 }
 
 type TerminalTaker = { ptyId: string; paneKeys: readonly string[]; awaitingTurn: Set<string> }
@@ -49,18 +52,25 @@ export class QuestionReconciler {
   private readonly seenSinceUnverified = new Set<string>()
   /** What changed while each running decision read its facts (`party:`, `mailbox:`, `dispatch:`). */
   private readonly changing = new Set<Set<string>>()
+  private readonly holds: QuestionTakerHolds
   private readonly chains = new Map<string, Promise<void>>()
 
   constructor(
     private readonly db: OrchestrationDb,
     private readonly deps: QuestionReconcilerDeps
-  ) {}
+  ) {
+    this.holds = deps.holds ?? new QuestionTakerHolds()
+    this.holds.attach(this.awaiting, (taker) => this.request(taker))
+  }
 
   /** Listens for the database's edges; `decide` picks the takers held from before to decide now. */
   start(decide: (taker: string) => boolean = () => true): () => void {
     const stop = listenForQuestionEdges((edge) => this.onEdge(edge))
     this.decideAll(decide)
-    return stop
+    return () => {
+      stop()
+      this.holds.detach(this.awaiting)
+    }
   }
 
   /** Every taker still awaiting: at open, when a chat host installs, and on pause or delete. */
@@ -107,7 +117,7 @@ export class QuestionReconciler {
 
   /** Decides this taker's questions, after any decision already running for it. */
   request(taker: string): void {
-    if (this.queued.has(taker)) {
+    if (this.holds.defer(taker) || this.queued.has(taker)) {
       return
     }
     this.queued.add(taker)
@@ -136,7 +146,8 @@ export class QuestionReconciler {
 
   /** Whether any question waits on an edge; false skips every lookup. */
   watching(): boolean {
-    return this.awaiting.size + this.terminalTakers.size + this.linked.size + this.changing.size > 0
+    const { awaiting, terminalTakers, linked, changing, holds } = this
+    return awaiting.size + terminalTakers.size + linked.size + changing.size + holds.size > 0
   }
 
   private changed(key: string): void {
@@ -249,6 +260,9 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
+    if (this.holds.defer(taker)) {
+      return
+    }
     const awaiting = awaitingQuestions(this.db, taker)
     const questions = awaiting.map((question) => question.messageId)
     if (questions.length === 0) {
@@ -274,6 +288,10 @@ export class QuestionReconciler {
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)
+    }
+    if (this.holds.defer(taker)) {
+      this.record(taker, parties, facts, questions)
+      return
     }
     // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
     // party that started running holds the questions until its stop; anything else decides again.

@@ -130,7 +130,7 @@ export class RestartWorkerStopReporter {
                     clearedInto(current) ||
                     [...offers.keys()].some((id) => lineageRoot(id) === lineageRoot(sessionId)) ||
                     this.host.getRestartResume().isResumingThisStart(dispatchId) ||
-                    host.agentRunning(sessionId) ||
+                    host.reads.agentRunning(sessionId) ||
                     current.currentFence !== fence
                     ? 'unverifiable'
                     : verdict
