@@ -152,13 +152,15 @@ function chunkedPastePlan(body: string): TerminalPastePlan {
 async function connectPane(
   capabilities: Record<string, 1>,
   callbacks: { onWriteUnavailable?: () => void } = {},
-  environmentId = 'env-1'
+  environmentId = 'env-1',
+  onTypingDiscardedAtReplacement?: () => void
 ) {
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
   const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
     tabId: 'tab-1',
-    leafId: 'pane:1'
+    leafId: 'pane:1',
+    onTypingDiscardedAtReplacement
   })
   onTestFinished(() => transport.destroy?.())
   transport.attach({ existingPtyId: 'remote:terminal-1', cols: 80, rows: 24, callbacks })
@@ -176,6 +178,47 @@ async function reconnect(
 ): Promise<void> {
   await vi.waitFor(() => expect(subscribeFrameCount()).toBe(attempt))
   attachStream(latestSubscribePayload().streamId, capabilities, inputLedgerId)
+}
+
+type Loss = { key: string; lost: 'input' | 'ack'; hostRestarts: boolean }
+
+const LOSSES: readonly Loss[] = [
+  { key: 'a', lost: 'input', hostRestarts: false },
+  { key: 'b', lost: 'ack', hostRestarts: false },
+  { key: 'c', lost: 'input', hostRestarts: true },
+  { key: 'd', lost: 'ack', hostRestarts: true }
+]
+
+function ordersOf<T>(items: readonly T[]): T[][] {
+  return items.length === 0
+    ? [[]]
+    : items.flatMap((first) =>
+        ordersOf(items.filter((item) => item !== first)).map((rest) => [first, ...rest])
+      )
+}
+
+/** Writes each sequence to the shell once per ledger and acks it, as the real host does. */
+function installInputHost() {
+  const host: { shell: string; ledger: number; appliedSeq: number; losing: Loss['lost'] | null } = {
+    shell: '',
+    ledger: 1,
+    appliedSeq: 0,
+    losing: null
+  }
+  subscriptionSendBinary.mockImplementation((bytes: Uint8Array) => {
+    const frame = decodeTerminalStreamFrame(bytes)
+    if (frame?.opcode !== TerminalStreamOpcode.Input || host.losing === 'input') {
+      return
+    }
+    if (frame.seq > host.appliedSeq) {
+      host.appliedSeq = frame.seq
+      host.shell += decodeTerminalStreamText(frame.payload)
+    }
+    if (host.losing !== 'ack') {
+      emitInputAck(frame.streamId, frame.seq)
+    }
+  })
+  return host
 }
 
 describe('remote pane input across a silent outage', () => {
@@ -325,6 +368,48 @@ describe('remote pane input across a silent outage', () => {
       }
       await expect(write).resolves.toBe(true)
       transport.destroy?.()
+    }
+  )
+
+  it.each(['detach', 'disconnect', 'destroy'] as const)(
+    'delivers each key once or reports it dropped in any order of losses, and keeps no timer after %s',
+    async (leave) => {
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      for (const losses of ordersOf(LOSSES)) {
+        resetRemoteRuntimeTransport()
+        const host = installInputHost()
+        const reportDropped = vi.fn()
+        const { transport } = await connectPane({ inputAck: 1 }, {}, 'env-1', reportDropped)
+        for (const [index, loss] of losses.entries()) {
+          host.losing = loss.lost
+          transport.sendInput(loss.key, 'driving')
+          await vi.advanceTimersByTimeAsync(20)
+          subscriptionCallbacks?.onClose?.()
+          host.losing = null
+          if (loss.hostRestarts) {
+            host.ledger += 1
+            host.appliedSeq = 0
+          }
+          await vi.advanceTimersByTimeAsync(1_000)
+          await reconnect({ inputAck: 1 }, index + 2, `ledger-${host.ledger}`)
+          await vi.advanceTimersByTimeAsync(20)
+        }
+        host.losing = 'ack'
+        // The first key goes out at once; leaving flushes the second.
+        transport.sendInput('x', 'driving')
+        transport.sendInput('y', 'driving')
+        transport[leave]?.()
+
+        const typed = losses.map((loss) => loss.key).join('')
+        // Only `c` is missing: it never arrived, and a restarted host must not get a replay.
+        expect(host.shell).toBe(`${typed.replace('c', '')}xy`)
+        expect(reportDropped).toHaveBeenCalledTimes(2)
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(vi.getTimerCount()).toBe(0)
+      }
     }
   )
 })
