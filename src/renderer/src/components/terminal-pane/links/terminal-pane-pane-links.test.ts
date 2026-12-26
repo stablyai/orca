@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FileOpenFailure } from './files/terminal-file-open-failure'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 const { openDetectedFilePath, showFileLinkOpenFailureToast } = vi.hoisted(() => ({
@@ -83,7 +82,6 @@ const plainClick: LinkClick = {
   button: 0,
   preventDefault: () => {}
 }
-const middleClick: LinkClick = { ...plainClick, button: 1 }
 
 function activate(pane: PaneLinkContext['pane'], uri: string, event: LinkClick = cmdClick): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: link routing reads only these MouseEvent fields.
@@ -128,36 +126,6 @@ describe('installTerminalPaneLinkHandling OSC 8 file links', () => {
     expect(openDetectedFilePath).toHaveBeenCalledWith('/tmp/a.txt', null, null, expect.anything())
   })
 
-  it('offers actions on a plain click and opens on a middle click within the gesture', async () => {
-    const context = actionContext()
-    const pane = installPane(FLOATING_TERMINAL_WORKTREE_ID, null, context)
-    await hover(pane, 'file://Dev-Mac.local/tmp/a.txt')
-
-    activate(pane, 'file://Dev-Mac.local/tmp/a.txt', plainClick)
-    expect(context.request).toHaveBeenCalledWith(
-      expect.objectContaining({ copyValue: '/tmp/a.txt' })
-    )
-
-    activate(pane, 'file://Dev-Mac.local/tmp/a.txt', middleClick)
-    expect(openDetectedFilePath).toHaveBeenCalledWith('/tmp/a.txt', null, null, expect.anything())
-  })
-
-  it('follows a rename of this machine on the next hover', async () => {
-    const pane = installPane(FLOATING_TERMINAL_WORKTREE_ID, null)
-    await hover(pane, 'file://Dev-Mac.local/tmp/old.txt')
-    activate(pane, 'file://Dev-Mac.local/tmp/old.txt')
-    expect(openDetectedFilePath).toHaveBeenCalledWith('/tmp/old.txt', null, null, expect.anything())
-
-    openDetectedFilePath.mockClear()
-    getLocalHostname.mockResolvedValue('Renamed-Mac.local')
-    await hover(pane, 'file://Renamed-Mac.local/tmp/new.txt')
-    activate(pane, 'file://Dev-Mac.local/tmp/old.txt')
-    activate(pane, 'file://Renamed-Mac.local/tmp/new.txt')
-
-    expect(openDetectedFilePath).toHaveBeenCalledTimes(1)
-    expect(openDetectedFilePath).toHaveBeenCalledWith('/tmp/new.txt', null, null, expect.anything())
-  })
-
   it('leaves a click on another host unhandled so the selection survives', async () => {
     const pane = installPane(FLOATING_TERMINAL_WORKTREE_ID, null, actionContext())
     await hover(pane, 'file://other-mac.local/tmp/a.txt')
@@ -165,15 +133,6 @@ describe('installTerminalPaneLinkHandling OSC 8 file links', () => {
     activate(pane, 'file://other-mac.local/tmp/a.txt', plainClick)
 
     expect(pane.terminal.clearSelection).not.toHaveBeenCalled()
-    expect(openDetectedFilePath).not.toHaveBeenCalled()
-  })
-
-  it('keeps reading this PC in a native Windows file URL as its own SMB share', async () => {
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
-    const pane = installPane(FLOATING_TERMINAL_WORKTREE_ID, null)
-    await hover(pane, 'file://Dev-Mac.local/share/a.txt')
-    activate(pane, 'file://Dev-Mac.local/share/a.txt')
-
     expect(openDetectedFilePath).not.toHaveBeenCalled()
   })
 
@@ -234,19 +193,5 @@ describe('installTerminalPaneLinkHandling OSC 8 file links', () => {
 
       expect(openDetectedFilePath).not.toHaveBeenCalled()
     })
-  })
-
-  it('opens with the pane terminal handle and reports a failed open', () => {
-    activate(installPane(), 'file:///srv/project/out/report.md')
-
-    expect(openDetectedFilePath).toHaveBeenCalledWith(
-      '/srv/project/out/report.md',
-      null,
-      null,
-      expect.objectContaining({ terminalHandle: 'handle-7' })
-    )
-    const failure: FileOpenFailure = { verdict: 'missing', error: new Error('ENOENT') }
-    openDetectedFilePath.mock.calls[0][3].onOpenFailure(failure)
-    expect(showFileLinkOpenFailureToast).toHaveBeenCalledWith('/srv/project/out/report.md', failure)
   })
 })

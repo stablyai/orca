@@ -34,7 +34,7 @@ export function replayAcceptedSend(
   const db = runtime.getOrchestrationDb()
   const notice = peerQuestionNotice(params, context)
   if (notice) {
-    const dispatch = db.getDispatchContextById(notice.dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(notice.dispatchId)
     if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
       return { receipt }
     }

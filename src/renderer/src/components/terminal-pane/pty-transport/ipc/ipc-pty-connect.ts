@@ -1,7 +1,9 @@
-import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { markFreshPtyDuringShutdown } from '../shutdown/pty-shutdown-data-suspension'
+import { admitTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { getHostShellForProjectRuntime } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
@@ -95,6 +97,10 @@ export async function connectIpcPty(
     // Fence before spawning: redeployed relays recycle IDs, so earlier buffered state belongs to a previous PTY lifetime.
     const priorIncarnationFence = currentPreHandlerPtySequence()
     const spawnResult = await spawnIpcPty(transportOptions, options, admittedSessionId)
+    // A remount can attach before the original transport publishes its lifetime.
+    if (!spawnResult.isReattach) {
+      markFreshPtyDuringShutdown(spawnResult.id)
+    }
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, spawnResult.id)
     // Any resolved spawn or cold restore is live under this id, even if this transport was destroyed meanwhile.
     markTerminalProviderSessionLive(spawnResult.id)
@@ -136,7 +142,11 @@ export async function connectIpcPty(
       (spawnResult.wslDistro
         ? 'wsl.exe'
         : isWindows && spawnResult.wslDistro === null
-          ? 'powershell.exe'
+          ? // Null proves only that the shell is not WSL; main forgets which one across a restart.
+            getHostShellForProjectRuntime(
+              transportOptions.shellOverride,
+              transportOptions.localEffectiveShell
+            )
           : undefined)
     if (resolvedShell) {
       context.noteEffectiveShell?.(resolvedShell)
@@ -169,6 +179,10 @@ export async function connectIpcPty(
     if (!hasPreHandlerPtyExit(spawnResult.id, spawnResult.incarnationId)) {
       admitTerminalNoticeLifetime(spawnResult.id, {
         incarnationId: spawnResult.incarnationId,
+        reattached:
+          admittedSessionId === spawnResult.id &&
+          spawnResult.isReattach === true &&
+          !spawnResult.coldRestore,
         fresh: !admittedSessionId && !spawnResult.isReattach && !spawnResult.coldRestore
       })
     }

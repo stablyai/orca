@@ -28,6 +28,7 @@ import {
   type RemoteBrowserStreamToken
 } from './remote-browser-stream-tokens'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
+import { createRemoteBrowserRecoveryTracker } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
 // Own one pane’s screencast and recovery outside React so races can be driven with injected dependencies.
 export class RemoteBrowserStreamLifecycle {
@@ -39,6 +40,7 @@ export class RemoteBrowserStreamLifecycle {
   private subscription: RemoteBrowserStreamSubscription | null = null
   private readonly viewportUpdates: RemoteBrowserViewportUpdateTracker
   private retryNotice: string | null = null
+  private readonly recovery = createRemoteBrowserRecoveryTracker()
   private readonly liveness = new RemoteBrowserStreamLiveness()
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
@@ -50,9 +52,10 @@ export class RemoteBrowserStreamLifecycle {
         this.tokens.isCurrentStreamToken(token) &&
         void this.deps.syncViewport(token.remotePageId).catch(() => {})
     )
-    this.restartScheduler = new RemoteBrowserStreamRestartScheduler((notice) =>
+    this.restartScheduler = new RemoteBrowserStreamRestartScheduler((notice) => {
+      this.recovery.onBudgetExhausted()
       this.deps.setStatus(remoteBrowserStreamStopped(notice))
-    )
+    })
   }
 
   contactRegained(): void {
@@ -120,6 +123,7 @@ export class RemoteBrowserStreamLifecycle {
     retry: (() => Promise<void>) | null = () => this.attach(token, true, true, phase)
   ): void {
     if (isRemoteBrowserPageMissingError(error)) {
+      this.recovery.onPageMissing()
       this.deps.closeMissingRemotePage(token.remotePageId)
       return
     }
@@ -128,6 +132,7 @@ export class RemoteBrowserStreamLifecycle {
       console.warn('[browser-pane] remote stream failed:', error)
     }
     if (!retry || !failure.shouldRetry) {
+      this.recovery.onStopped(error)
       this.deps.clearFrame()
       this.deps.setStatus(remoteBrowserStreamStopped(failure.message))
       return
@@ -183,6 +188,7 @@ export class RemoteBrowserStreamLifecycle {
     this.tokens.retireAll()
     this.viewportUpdates.clearPending()
     this.liveness.clear()
+    this.recovery.reset()
     const previous = this.subscription
     this.subscription = null
     this.retryNotice = null
@@ -251,6 +257,7 @@ export class RemoteBrowserStreamLifecycle {
           onReady: (event) => {
             this.retryNotice = null
             this.liveness.markReady()
+            this.recovery.onReady(event.browserPageId)
             this.deps.setStatus(REMOTE_BROWSER_STREAM_LIVE)
             admitsTabInfo.apply(event.tab)
             void deps.syncViewport(event.browserPageId).catch(() => {})
@@ -292,6 +299,7 @@ export class RemoteBrowserStreamLifecycle {
     if (!this.tokens.isCurrentStreamToken(token)) {
       return
     }
+    this.recovery.onDrop()
     if (this.liveness.settle()) {
       this.restartScheduler.reset()
     }

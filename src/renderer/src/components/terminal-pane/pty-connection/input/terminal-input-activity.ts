@@ -4,10 +4,16 @@ import {
   type TerminalInputEchoDelay
 } from '../output/terminal-input-echo-delay'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { WritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
-import { isTerminalHoverOrWheelReportOnly } from '../../../../../../shared/terminal/input/terminal-untyped-input'
+import { recordTerminalUntypedInput } from '../../input/terminal-typed-input'
+import {
+  isTerminalHoverOrWheelReportOnly,
+  isTerminalPointerReportOnly
+} from '../../../../../../shared/terminal/input/terminal-untyped-input'
 
 export type TerminalInputActivity = {
   lastTerminalInputAt: number
@@ -22,13 +28,20 @@ export type TerminalInputActivity = {
   markAcceptedTerminalInputSent: () => void
 }
 
-export function initializeTerminalInputActivityState(session: ConnectPanePtySession): void {
+export function initializeTerminalInputActivityState(
+  session: Pick<
+    ConnectPanePtySession,
+    'lastTerminalInputAt' | 'lastInteractiveRedrawInputAt' | 'inputEchoDelay'
+  >
+): void {
   session.lastTerminalInputAt = Number.NEGATIVE_INFINITY
   session.lastInteractiveRedrawInputAt = Number.NEGATIVE_INFINITY
   session.inputEchoDelay = createTerminalInputEchoDelay()
 }
 
-export function installTerminalInputActivity(session: ConnectPanePtySession): void {
+type TerminalInputActivitySession = PaneSessionBase & TerminalInputActivity & WritePtyOutputToXterm
+
+export function installTerminalInputActivity(session: TerminalInputActivitySession): void {
   session.markTerminalInputSent = (): void => {
     session.lastTerminalInputAt = performance.now()
     session.markInteractiveRedrawInput()
@@ -59,9 +72,14 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
       }
       // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
       queueMicrotask(() => {
-        if (!session.disposed) {
-          session.recordRealUserTerminalInput()
+        if (session.disposed) {
+          return
         }
+        if (isTerminalPointerReportOnly(data)) {
+          recordTerminalUntypedInput(session.deps.tabId, session.pane.leafId, session.transport)
+          return
+        }
+        session.recordRealUserTerminalInput()
       })
     }
   )
@@ -72,7 +90,17 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
   }
 }
 
-export function bindAcceptedTerminalInputActivity(session: ConnectPanePtySession): void {
+type AcceptedTerminalInputActivitySession = Pick<
+  ConnectPanePtySession,
+  | 'markAcceptedTerminalInputSent'
+  | 'markTerminalInputSent'
+  | 'agentCompletionCoordinator'
+  | 'recordTerminalInputForHibernationFallback'
+>
+
+export function bindAcceptedTerminalInputActivity(
+  session: AcceptedTerminalInputActivitySession
+): void {
   session.markAcceptedTerminalInputSent = (): void => {
     session.markTerminalInputSent()
     session.agentCompletionCoordinator.observeInputActivity()

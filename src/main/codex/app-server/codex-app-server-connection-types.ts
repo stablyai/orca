@@ -18,6 +18,8 @@ export type CodexAppServerExit = {
   code?: number | null
   signal?: NodeJS.Signals | null
   ownerLost?: true
+  inputAtExit?: ProviderInputAtExit
+  inputFailed?: true
   relayStop?: ProviderRelayStopReason
 }
 
@@ -25,6 +27,8 @@ export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
+  /** Called from `notify('initialized')` on a live connection, before any kept-server return. */
+  onInitialized?: () => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
@@ -100,6 +104,7 @@ export type CodexAppServerConnection = {
     claimHelper?: (threadId: string) => boolean
     /** Whether another chat on the shared server owns this thread. */
     heldByOther?: (threadId: string) => boolean
+    heldThreads?: () => ReadonlySet<string>
     /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
      *  on the server; it never changes once Codex starts the thread. */
     spawnSources?: CodexThreadSpawnSources
@@ -120,6 +125,7 @@ export type CodexAppServerConnection = {
     settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
+import type { ProviderInputAtExit } from '../../provider-process/provider-child'
 import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 

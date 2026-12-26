@@ -37,12 +37,12 @@ export function receivePeerQuestionNotice(
   const { caller, questionId } = notice
   const { runtime, recordMutationReceipt } = context
   const db = runtime.getOrchestrationDb()
-  const committed = db.commitMessageMutation(() => {
-    const question = db.getQuestionRaw(questionId)
+  const committed = db.messages.commitMessageMutation(() => {
+    const question = db.questions.getQuestionRaw(questionId)
     const dispatchId =
       question?.dispatch_id ?? readMessageSenderDispatch(db, questionId)?.dispatchId
-    const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
-    const original = db.getMessageById(questionId)
+    const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
+    const original = db.inbox.getMessageById(questionId)
     if (
       original?.type !== 'question' ||
       original.run_id !== caller.peerRun.run_id ||
@@ -57,7 +57,7 @@ export function receivePeerQuestionNotice(
       return { receipt: expired, nudge: undefined }
     }
     const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatch.id)
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id: generateId(peerQuestionNoticeIdPrefix(dispatch.id)),
       from: caller.address,
       to: runBound?.to ?? `dispatch:${dispatch.id}`,
