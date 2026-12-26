@@ -271,17 +271,17 @@ it('shows the new folder also after a crash right behind the commit', async () =
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
 })
 
-it('goes on with the store that failed at the next start', async () => {
+it('leaves only the store that failed for the next start', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   await nextStart((id) => {
-    if (id === 'orchestration-history') {
+    if (id === 'terminal-history') {
       throw new Error('locked')
     }
   })
-  expect(journal()?.rewrittenStores).toEqual(['terminal-history', 'shell-history'])
+  expect(journal()?.rewrittenStores).toEqual(STORES.slice(1))
   const ran: string[] = []
   await nextStart((id) => ran.push(id))
-  expect(ran).toEqual(['orchestration-history', 'chat-journal'])
+  expect(ran).toEqual(['terminal-history'])
 })
 
 it('settles Git first, and changes nothing saved when that can not be done', async () => {

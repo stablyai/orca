@@ -74,7 +74,7 @@ export function wslDriveUncConversionStores(
   ]
 }
 
-/** Each store not in the ledger yet; stops at the first that fails, for the next startup. */
+/** Each store not in the ledger yet, none needs another; what fails is left for the next startup. */
 export async function runRekeyStores(
   deps: { stores: readonly WslDriveUncConversionStore[]; onProgress?: () => void },
   record: {
@@ -86,6 +86,7 @@ export async function runRekeyStores(
 ): Promise<{ store: string; detail: string } | null> {
   const worktreeIds = new Map(record.worktreeIds)
   const rewritten = [...record.rewrittenStores]
+  const failed: { store: string; detail: string }[] = []
   for (const store of deps.stores) {
     if (rewritten.includes(store.id)) {
       continue
@@ -94,12 +95,18 @@ export async function runRekeyStores(
     try {
       await store.run(worktreeIds, record.movedFolders)
     } catch (error) {
-      return { store: store.id, detail: errorMessage(error) }
+      failed.push({ store: store.id, detail: errorMessage(error) })
+      continue
     }
     rewritten.push(store.id)
     save([...rewritten])
   }
-  return null
+  return failed.length > 0
+    ? {
+        store: failed.map(({ store }) => store).join(', '),
+        detail: failed.map(({ detail }) => detail).join('; ')
+      }
+    : null
 }
 
 /**

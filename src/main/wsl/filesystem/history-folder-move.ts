@@ -37,6 +37,8 @@ export async function moveHistoryFolders(moves: readonly HistoryFolderMove[]): P
       try {
         edit(from)
         await renameFileWithWindowsRetryAsync(from, to, undefined, retry)
+        // A copy that an earlier start didn't finish.
+        await rm(`${to}.partial`, { recursive: true, force: true }).catch(() => {})
       } catch (error) {
         blocked++
         console.warn('[wsl-move] Copying history that can not be renamed:', errorMessage(error))
