@@ -21553,7 +21553,9 @@
           "historyUnavailable_one": "L’historique d’exécution est indisponible pour {{count}} automatisation. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_other": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_many": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
-          "searchLabel": "Rechercher des exécutions"
+          "searchLabel": "Rechercher des exécutions",
+          "noLoadedMatches": "Aucun résultat dans les exécutions chargées",
+          "loadMore": "Charger plus d'exécutions"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Fil d'Ariane des automatisations"

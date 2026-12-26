@@ -21709,7 +21709,9 @@
           "remote": "Entfernt",
           "historyUnavailable_one": "Für {{count}} Automatisierung ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
           "historyUnavailable_other": "Für {{count}} Automatisierungen ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
-          "searchLabel": "Ausführungen durchsuchen"
+          "searchLabel": "Ausführungen durchsuchen",
+          "noLoadedMatches": "Keine Treffer in den geladenen Ausführungen",
+          "loadMore": "Weitere Ausführungen laden"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Navigationspfad für Automatisierungen"

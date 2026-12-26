@@ -20136,6 +20136,8 @@
           "remote": "リモート",
           "historyUnavailable_other": "{{count}} 件のオートメーションで実行履歴を利用できません。集計には利用可能な履歴のみが含まれます。",
           "searchLabel": "実行を検索",
+          "noLoadedMatches": "読み込んだ実行に一致するものはありません",
+          "loadMore": "実行をさらに読み込む",
           "historyUnavailable_one": "{{count}} 件のオートメーションの実行履歴を利用できません。件数には利用可能な履歴のみが含まれます。"
         },
         "AutomationsPageBreadcrumb": {
