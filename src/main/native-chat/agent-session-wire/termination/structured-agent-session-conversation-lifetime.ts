@@ -34,6 +34,7 @@ import type {
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
+import { chatHasNoTab } from './structured-agent-session-idle-window'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -180,9 +181,9 @@ export function createStructuredAgentSessionConversationLifetime(
     deliveryActive: host.deliveryActive,
     childWorkOpen: host.childWorkOpen,
     viewed: host.viewed,
-    store: {
-      getConversation: (sessionId) => deps().store.getConversation(sessionId),
-      replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
+    inBackground: (sessionId) => chatHasNoTab(deps(), sessionId),
+    get store() {
+      return deps().store
     },
     hasOpenDispatch: (id) => {
       const record = deps().store.getConversation(id)
@@ -193,8 +194,7 @@ export function createStructuredAgentSessionConversationLifetime(
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
-    reconcileStaleChildWork: (sessionId) =>
-      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.

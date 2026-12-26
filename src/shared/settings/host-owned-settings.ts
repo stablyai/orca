@@ -157,6 +157,7 @@ const HostOwnedSettingsSchema = z.object({
   antigravityChatNaming: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
+  nativeChatBackgroundIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
   nativeChatBackgroundCompaction: z.boolean(),
   nativeChatClaudeArtifactTool: z.boolean(),
@@ -210,6 +211,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   antigravityChatNaming: false,
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+  // DEFAULT_NATIVE_CHAT_BACKGROUND_IDLE_STOP_MINUTES (native-chat-idle-stop.ts); inline for max-lines.
+  nativeChatBackgroundIdleStopMinutes: 15,
   nativeChatIdleCompaction: true,
   nativeChatBackgroundCompaction: false,
   nativeChatClaudeArtifactTool: false,

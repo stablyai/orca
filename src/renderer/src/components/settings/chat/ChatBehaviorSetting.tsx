@@ -66,6 +66,7 @@ export function ChatBehaviorSetting({
       : []),
     entries.resumeOnRestart,
     entries.idleStop,
+    entries.backgroundIdleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.backgroundCompaction,
@@ -121,20 +122,21 @@ export function ChatBehaviorSetting({
           )}
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.idleStop}
-        id={entries.idleStop.targetSectionId}
+      <NativeChatIdleStopSetting
+        entry={entries.idleStop}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <NativeChatIdleStopSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          hostScope={hostScope}
-          title={entries.idleStop.title}
-          description={entries.idleStop.description}
-        />
-      </SearchableSetting>
+        settings={settings}
+        updateSettings={updateSettings}
+        hostScope={hostScope}
+      />
+      <NativeChatIdleStopSetting
+        entry={entries.backgroundIdleStop}
+        settingKey="nativeChatBackgroundIdleStopMinutes"
+        forceVisible={forceVisible}
+        settings={settings}
+        updateSettings={updateSettings}
+        hostScope={hostScope}
+      />
       {hostContinuesUsageLimits ? (
         <SearchableSetting
           {...entries.autoContinueAfterUsageLimit}

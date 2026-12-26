@@ -6,7 +6,7 @@ import type * as usageLimitAccounts from '../recovery/structured-agent-session-u
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type * as modelCatalogs from '../../agent-model-catalog/agent-model-catalog-service-contract'
-import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleSweepHostDeps } from '../termination/structured-agent-session-idle-window'
 import type * as IdleRefresh from './structured-agent-session-idle-child-history-refresh'
 import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -223,7 +223,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
+  idleSweep?: StructuredAgentSessionIdleSweepHostDeps
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {

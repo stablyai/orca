@@ -47,12 +47,27 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),
     description: translate(
       'components.settings.nativeChat.idleStopCopy',
-      'Free memory until your next message restarts the agent. Choose Never for agents that work between turns.'
+      'Free memory until your next message restarts the agent. For agents that work between turns, choose Never here and in the background setting below.'
     ),
     keywords: searchKeywords([
       ['components.settings.nativeChat.idleStopSearchIdle', 'idle'],
       ['components.settings.nativeChat.idleStopSearchTimeout', 'timeout'],
       ['components.settings.nativeChat.idleStopSearchKeepAlive', 'keep alive']
+    ])
+  },
+  backgroundIdleStop: {
+    targetSectionId: 'chat-background-idle-stop',
+    title: translate(
+      'components.settings.nativeChat.backgroundIdleStopTitle',
+      'Stop idle background agents after'
+    ),
+    description: translate(
+      'components.settings.nativeChat.backgroundIdleStopCopy',
+      "Ends the agent of a chat with no tab, such as a bot's background run or a worker, once it has been idle this long. Home Chats, and chats that are working or waiting on a reply, keep theirs. The chat stays, and the next message starts the agent again. Choose Never to use the setting above."
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.backgroundIdleStopSearchMemory', 'memory'],
+      ['components.settings.nativeChat.backgroundIdleStopSearchBackground', 'background']
     ])
   },
   ...getChatBehaviorCompactionEntries(),

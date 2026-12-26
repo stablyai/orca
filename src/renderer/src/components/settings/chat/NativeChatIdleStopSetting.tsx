@@ -11,6 +11,8 @@ import { formatMinutesDuration } from '@/i18n/ui-intl-formatters'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -34,16 +36,18 @@ type NativeChatIdleStopSettingProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   /** The host whose idle sweep stops its chats' agents. */
   hostScope: SettingsHostScope
-  title: string
-  description: string
+  settingKey?: 'nativeChatIdleStopMinutes' | 'nativeChatBackgroundIdleStopMinutes'
+  entry: SettingsSearchEntry
+  forceVisible?: boolean
 }
 
 export function NativeChatIdleStopSetting({
   settings,
   updateSettings,
   hostScope,
-  title,
-  description
+  settingKey = 'nativeChatIdleStopMinutes',
+  entry,
+  forceVisible
 }: NativeChatIdleStopSettingProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -51,7 +55,7 @@ export function NativeChatIdleStopSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
-    settingKey: 'nativeChatIdleStopMinutes',
+    settingKey,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
@@ -63,30 +67,39 @@ export function NativeChatIdleStopSetting({
       ? NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES
       : [minutes, ...NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES]
   return (
-    <SettingsRow
-      label={title}
-      description={
-        setting.state === 'unsupported' ? getHostSettingUnsupportedNote(hostLabel, t) : description
-      }
-      labelId={labelId}
-      control={
-        <Select
-          value={minutes === null ? '' : String(minutes)}
-          disabled={minutes === null || !hostScope.available}
-          onValueChange={(value) => void update(Number(value))}
-        >
-          <SelectTrigger size="sm" className="min-w-32" aria-labelledby={labelId}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((choice) => (
-              <SelectItem key={choice} value={String(choice)}>
-                {formatIdleStopMinutes(choice, t, intlLocale)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    />
+    <SearchableSetting
+      {...entry}
+      id={entry.targetSectionId}
+      forceVisible={forceVisible}
+      className="max-w-none"
+    >
+      <SettingsRow
+        label={entry.title}
+        description={
+          setting.state === 'unsupported'
+            ? getHostSettingUnsupportedNote(hostLabel, t)
+            : entry.description
+        }
+        labelId={labelId}
+        control={
+          <Select
+            value={minutes === null ? '' : String(minutes)}
+            disabled={minutes === null || !hostScope.available}
+            onValueChange={(value) => void update(Number(value))}
+          >
+            <SelectTrigger size="sm" className="min-w-32" aria-labelledby={labelId}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((choice) => (
+                <SelectItem key={choice} value={String(choice)}>
+                  {formatIdleStopMinutes(choice, t, intlLocale)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+    </SearchableSetting>
   )
 }
