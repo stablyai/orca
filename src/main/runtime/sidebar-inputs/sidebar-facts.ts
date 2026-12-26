@@ -229,7 +229,7 @@ export class SidebarFacts {
         isLocalWorkspace: (worktreeId) =>
           !!store && isLocalExecutionHost(this.workspaceHostId(worktreeId)),
         terminalPtyIds: (worktreeId) => {
-          const session = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+          const session = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
           const ptyIds = new Set<string>()
           for (const tab of session?.tabsByWorktree?.[worktreeId] ?? []) {
             if (tab.ptyId) {
