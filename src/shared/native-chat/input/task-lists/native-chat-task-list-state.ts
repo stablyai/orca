@@ -84,7 +84,8 @@ function newestSnapshot(
     const message = messages[index]!
     if (askedTurns < STALE_AFTER_ASKED_TURNS && opensLaterTurn(message, index, keys)) {
       afterLaterTurn = true
-      if (!message.restartContinuation && !opensWithoutAsking(message)) {
+      // Terminal transcripts have no journal position, nor a way to tell steers or typed mail apart.
+      if (message.journalPosition && !message.restartContinuation && !opensWithoutAsking(message)) {
         askedTurns++
       }
       continue
