@@ -117,33 +117,7 @@ export class TerminalUsageLimit {
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     if (held) {
-      const session =
-        eligibleRow?.providerSession?.id ??
-        eligibleRow?.launchToken ??
-        paneIdentityKey(change.paneKey)
-      if (
-        switchingEnabled &&
-        change.workspace &&
-        !change.workspace.sshHostId &&
-        eligibleRow?.agentType === 'claude' &&
-        eligibleRow.state === 'working' &&
-        eligibleRow.mainAgent?.state === 'done' &&
-        !eligibleRow.claudeTaskWakeupPending &&
-        eligibleRow.mainAgent.stateStartedAt >= this.startedAt &&
-        this.childStops.get(session) !== eligibleRow.mainAgent.stateStartedAt &&
-        detectClaudeTerminalUsageLimit(eligibleRow, change.at)
-      ) {
-        this.childStops.set(session, eligibleRow.mainAgent.stateStartedAt)
-        trackAutomaticAccountSwitchAttempt({
-          provider: 'claude',
-          surface: 'terminal',
-          runtime: 'local',
-          outcome: 'skipped',
-          skip_reason: 'child_work_active',
-          hop: 0,
-          onward: false
-        })
-      }
+      this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
       return
     }
     const entry = this.outcomeByPane.get(change.paneKey)
@@ -230,6 +204,37 @@ export class TerminalUsageLimit {
         },
         true
       )
+    }
+  }
+
+  private noteChildWorkActive(
+    change: AgentPaneChange,
+    row: AgentStatusIpcPayload | null,
+    switchingEnabled: boolean
+  ): void {
+    const session = row?.providerSession?.id ?? row?.launchToken ?? paneIdentityKey(change.paneKey)
+    if (
+      switchingEnabled &&
+      change.workspace &&
+      !change.workspace.sshHostId &&
+      row?.agentType === 'claude' &&
+      row.state === 'working' &&
+      row.mainAgent?.state === 'done' &&
+      !row.claudeTaskWakeupPending &&
+      row.mainAgent.stateStartedAt >= this.startedAt &&
+      this.childStops.get(session) !== row.mainAgent.stateStartedAt &&
+      detectClaudeTerminalUsageLimit(row, change.at)
+    ) {
+      this.childStops.set(session, row.mainAgent.stateStartedAt)
+      trackAutomaticAccountSwitchAttempt({
+        provider: 'claude',
+        surface: 'terminal',
+        runtime: 'local',
+        outcome: 'skipped',
+        skip_reason: 'child_work_active',
+        hop: 0,
+        onward: false
+      })
     }
   }
 

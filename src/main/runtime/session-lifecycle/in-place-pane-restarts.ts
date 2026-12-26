@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
@@ -75,11 +76,11 @@ export class InPlacePaneRestarts {
         return { ok: false, reason: 'no_resume_command' }
       }
       if (!attempt.claimConversation()) {
-        session.onHold?.('shared_session')
+        noteHold(session, 'shared_session')
         return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       if (await attempt.isLiveElsewhere()) {
-        session.onHold?.('shared_session')
+        noteHold(session, 'shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
@@ -93,13 +94,13 @@ export class InPlacePaneRestarts {
       }
       const history = await this.restartHistory(ptyId, !!manual)
       if (history.busy) {
-        session.onHold?.('history_timeout')
+        noteHold(session, 'history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
         .catch(() => {
-          session.onHold?.('move_error')
+          noteHold(session, 'move_error')
           return false
         })
       if (!isCurrent) {
@@ -107,7 +108,7 @@ export class InPlacePaneRestarts {
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {
-        session.onHold?.('shared_session')
+        noteHold(session, 'shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const finishSave =
@@ -216,6 +217,10 @@ export class InPlacePaneRestarts {
       .then(() => screens.captureAgentRestartHistorySeed(ptyId))
       .catch(() => ({ busy: true as const }))
   }
+}
+
+function noteHold(session: PaneRestartSession, reason: TerminalHoldReason): void {
+  session.onHold?.(reason)
 }
 
 function warnRestartFailed(ptyId: string, error: unknown): void {
