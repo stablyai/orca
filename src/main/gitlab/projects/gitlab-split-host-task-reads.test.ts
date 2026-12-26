@@ -289,22 +289,26 @@ it.each([
   }
 )
 
-it('keeps the single verified host while another mapped host is unreachable, and checks again after 15 seconds', async () => {
+it('does not write to a verified host until every other mapped host has answered', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  addRemote('origin', remote('demo/sample'))
+  addRemote('upstream', remote('demo/sample'))
+  addRemote('origin', remote('fork/sample'))
   const fixture: GlabFixture = {
     sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
-    projects: { [apiHost]: ['demo/sample'] },
+    projects: { [apiHost]: ['demo/sample', 'fork/sample'] },
     unreachableHosts: [otherApiHost]
   }
   mockGlab(fixture)
 
-  expect((await listIssues(repoPath)).items.map(({ number }) => number)).toEqual([42])
+  expect((await createIssue(repoPath, 'Sample issue', 'Body')).ok).toBe(false)
+  expect(calls.filter((call) => call.includes('POST'))).toEqual([])
 
   fixture.unreachableHosts = []
-  fixture.projects[otherApiHost] = ['demo/sample']
   vi.setSystemTime(Date.now() + 15_000)
-  expect((await listIssues(repoPath)).error?.type).toBe('not_found')
+  expect((await createIssue(repoPath, 'Sample issue', 'Body')).ok).toBe(true)
+  expect(calls.filter((call) => call.includes('POST'))).toEqual([
+    `api POST projects/demo%2Fsample/issues @${apiHost}`
+  ])
 })
 
 it('treats a mapping that two hosts verify as no match, keeping the cwd merge request fallback', async () => {

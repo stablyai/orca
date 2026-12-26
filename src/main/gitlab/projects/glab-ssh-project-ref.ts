@@ -43,7 +43,7 @@ export async function resolveSshProject(
   })
 }
 
-/** Accept a mapped API host only when it alone confirms the project. */
+/** Accept a mapped API host only when every one answered and it alone confirms the project. */
 async function confirmSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
@@ -54,17 +54,15 @@ async function confirmSshProject(
     mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host)))
   )
   const settled = probes.every((probe) => probe.status === 'fulfilled')
+  if (!settled) {
+    // A silent host may serve the project too; a sole host has no rival, so its own request reports the failure.
+    const project = mappedHosts.length === 1 ? { ...candidate, host: mappedHosts[0] } : null
+    return { project, settled }
+  }
   const confirmed = probes.flatMap((probe) =>
     probe.status === 'fulfilled' && probe.value ? [probe.value] : []
   )
-  if (confirmed.length > 0) {
-    return { project: confirmed.length === 1 ? confirmed[0] : null, settled }
-  }
-  // An unreachable sole host still identifies the instance, so the caller's own request reports the failure.
-  return {
-    project: !settled && mappedHosts.length === 1 ? { ...candidate, host: mappedHosts[0] } : null,
-    settled
-  }
+  return { project: confirmed.length === 1 ? confirmed[0] : null, settled }
 }
 
 async function probeSshProject(
