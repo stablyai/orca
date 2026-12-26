@@ -1,5 +1,6 @@
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
+import * as telemetry from '../../../telemetry/client'
 import * as routes from '../launch/structured-agent-account-route'
 import { manualSwitch, watchSelectionReceipts } from './manual-switch-offer'
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
@@ -48,6 +49,7 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
 })
 
 it('does not report a chat closed since the question as left behind', async () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { select, list, answer, runtime, home } = await fixture()
   try {
     await select('other')
@@ -67,6 +69,10 @@ it('does not report a chat closed since the question as left behind', async () =
         done: true,
         skipped: {}
       })
+    )
+    expect(track).toHaveBeenLastCalledWith(
+      'account_session_move',
+      expect.objectContaining({ stage: 'finished', offered: 1, moved: 0, gone: 1 })
     )
   } finally {
     rmSync(home, { force: true, recursive: true })
