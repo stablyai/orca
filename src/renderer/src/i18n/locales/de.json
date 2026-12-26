@@ -15302,7 +15302,7 @@
           "resolvedDefaultBranch": "Kein Versions-Tag gefunden, daher wird der neueste Commit {{value0}} installiert."
         },
         "PluginKeybindingConsentPreview": {
-          "worktree": "Wird nur ausgeführt, wenn ein Arbeitsbereich aktiv ist."
+          "worktree": "Nur in einem Arbeitsbereich"
         },
         "PluginMarketplaceBrowser": {
           "loadFailed": "Marktplatz-Plugins konnten nicht geladen werden.",
@@ -15374,16 +15374,16 @@
           "settingsUpdateFailed": "Plugin-Einstellungen konnten nicht gespeichert werden.",
           "install": "Plugin installieren",
           "title": "Plugins",
-          "description": "Orca-Plugins installieren und verwalten. Plugins laufen auf diesem Computer, auch für SSH-Arbeitsbereiche.",
+          "description": "Designs, Sprachen, Befehle und mehr.",
           "logsFailed": "Plugin-Protokolle konnten nicht geladen werden.",
-          "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden. Möglicherweise ist keine vorherige unveränderliche Version verfügbar.",
+          "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden.",
           "fileTypeSuggestionsLabel": "Plugins für unbekannte Dateien vorschlagen",
           "restartFailed": "{{value0}} konnte nicht neu gestartet werden."
         },
         "PluginSettingsRow": {
           "loadingLogs": "Protokolle werden geladen…",
-          "noLogs": "Keine Protokollzeilen aufgezeichnet.",
-          "logCount": "Letzte {{value0}} von bis zu 200 gespeicherten Zeilen",
+          "noLogs": "Noch keine Protokolle",
+          "logCount": "Letzte Zeilen ({{value0}})",
           "bundled": "Mitgeliefert",
           "killListMessage": "Die Sicherheitsliste von Orca hat dieses Plugin deaktiviert: {{value0}}",
           "moreActions": "Weitere Aktionen für {{value0}}",
