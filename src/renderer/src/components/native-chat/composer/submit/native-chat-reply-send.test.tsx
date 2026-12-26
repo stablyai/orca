@@ -1,25 +1,25 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
-import { hydrateNativeChatComposerDrafts } from '../../drafts/native-chat-composer-draft-load'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
-import { getNativeChatAnnotationsStore } from '../../annotations/native-chat-annotations-store'
-import { restoreNativeChatPtyAnnotationMessage } from '../../annotations/native-chat-pty-annotation-retry'
+import { getNativeChatAnnotationsStore } from '@/store/native-chat/annotations/native-chat-annotations-store'
+import { restoreNativeChatPtyAnnotationMessage } from '@/store/native-chat/annotations/native-chat-pty-annotation-retry'
 import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   dispatchNativeChatStructuredComposerText,
   structuredDeliveryCallbacks
 } from './native-chat-structured-composer-dispatch'
-import { prepareNativeChatAnnotatedMessage } from '../../annotations/native-chat-annotation-delivery'
+import { prepareNativeChatAnnotatedMessage } from '@/store/native-chat/annotations/native-chat-annotation-delivery'
 import type { NativeChatResolvedTarget } from './native-chat-composer-target'
-vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
+vi.mock('@/lib/agent-session/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
 }))
 

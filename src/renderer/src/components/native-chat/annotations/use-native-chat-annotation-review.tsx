@@ -9,9 +9,9 @@ import {
   useNativeChatAnnotationLocate,
   type NativeChatAnnotationNavigation
 } from './use-native-chat-annotation-locate'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { nativeChatAnnotationCopy } from './native-chat-annotation-copy'
-import type { NativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
+import type { NativeChatAnnotationAnchor } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import {
   useNativeChatAnnotations,
   useNativeChatAnnotationHighlights,

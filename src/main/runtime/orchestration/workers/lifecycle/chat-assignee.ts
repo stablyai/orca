@@ -108,8 +108,9 @@ export function closedChatWorkersForSession(
     }
   }
   const worker = resolveStructuredWorkerIdentityForSession(hiddenSessionId, db)
-  const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
-  const state = dispatch ? db.getWorkerDispatch(dispatch.id)?.state : undefined
+  const dispatch =
+    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+  const state = dispatch ? db.workerDispatches.getWorkerDispatch(dispatch.id)?.state : undefined
   if (
     worker &&
     // A start still being decided reports its own outcome, and its teardown closes the chat.

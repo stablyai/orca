@@ -6,8 +6,9 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionMessageText } from '../session/structured/delivery/structured-agent-session-message-hand-back'
-import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
+import { structuredAgentSessionMessageText } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
+import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
+import { getNativeChatAnnotationsStore } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import {
   currentNativeChatAnnotationTabBoot,
   STALE_CROSS_TAB_DELIVERY_MS,
@@ -15,22 +16,25 @@ import {
   isUnconfirmedPriorNativeChatAnnotationDelivery,
   nativeChatAnnotationDeliveryStorage,
   type NativeChatAnnotationDelivery
-} from './native-chat-annotation-delivery'
+} from '@/store/native-chat/annotations/native-chat-annotation-delivery'
 
 type DeliveryCard = { messageId: string; state: 'waiting' | 'returned'; text?: string }
 
 export function structuredChatAnnotationSurface({
   tabId,
   target,
-  sessionId
-}: {
-  tabId: string
-  target: RuntimeClientTarget
-  sessionId: string
-}) {
+  sessionId,
+  isVisible,
+  isFocusedGroup
+}: Pick<
+  NativeChatStructuredViewProps,
+  'tabId' | 'target' | 'sessionId' | 'isVisible' | 'isFocusedGroup'
+>) {
   return {
     tabId,
     sessionId,
+    isVisible,
+    isFocusedGroup,
     annotationScopeKey: JSON.stringify(['structured', target, sessionId]),
     withdrawUnrecordedSend: (id: string) => withdrawAnnotationSend(target, sessionId, id)
   }

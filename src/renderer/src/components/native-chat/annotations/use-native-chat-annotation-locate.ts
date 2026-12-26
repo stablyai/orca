@@ -6,9 +6,9 @@ import {
 } from '../viewport/find/native-chat-find-visibility'
 import {
   hasNativeChatAnnotationMessage,
-  resolveNativeChatAnnotationRange,
-  type NativeChatAnnotationAnchor
+  resolveNativeChatAnnotationRange
 } from './native-chat-annotation-anchor'
+import type { NativeChatAnnotationAnchor } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
 
 export type NativeChatAnnotationNavigation = Partial<

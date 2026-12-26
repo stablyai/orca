@@ -7,7 +7,7 @@ import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { readNativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
 import { useNativeChatAnnotationLocate } from './use-native-chat-annotation-locate'
 import { useNativeChatAnnotationReview } from './use-native-chat-annotation-review'
-import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
+import { getNativeChatAnnotationsStore } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import { useNativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
 

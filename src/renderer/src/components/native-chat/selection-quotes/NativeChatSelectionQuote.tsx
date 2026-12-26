@@ -1,11 +1,9 @@
-import {
-  readNativeChatAnnotationAnchor,
-  type NativeChatAnnotationAnchor
-} from '../annotations/native-chat-annotation-anchor'
+import { readNativeChatAnnotationAnchor } from '../annotations/native-chat-annotation-anchor'
+import type { NativeChatAnnotationAnchor } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import type { RefObject } from 'react'
 import { copySelectedTextFromUserInput } from '@/lib/clipboard/copy-selected-text-from-user-input'
 import { useAppStore } from '../../../store/index'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   formatNativeChatQuote,
   readNativeChatQuotableSelection

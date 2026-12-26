@@ -28,13 +28,7 @@ import {
   type AnnotationSourceEntry
 } from './native-chat-annotation-anchor-match'
 
-export type NativeChatAnnotationAnchor = {
-  quote: string
-  messageId: string
-  startOffset: number
-  endOffset?: number
-  detailsIndex?: number
-}
+import type { NativeChatAnnotationAnchor } from '@/store/native-chat/annotations/native-chat-annotations-store'
 
 const SOURCE_SELECTOR = '[data-native-chat-quote-source]'
 const MESSAGE_SELECTOR = '[data-native-chat-annotation-message-id], [data-native-chat-message-id]'

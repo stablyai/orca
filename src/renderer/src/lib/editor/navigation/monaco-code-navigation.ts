@@ -1,7 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
@@ -15,7 +15,6 @@ import {
   registerNavigationModelContext,
   rememberCrossFileTarget,
   resolveModelNavContext,
-  type NavigationModelContext,
   type PendingCrossFileTarget
 } from './monaco-navigation-context'
 import {
@@ -39,7 +38,7 @@ import {
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+export { getNavigationModelContext, registerNavigationModelContext }
 
 function cachedDefinitionPreview(
   model: Monaco.editor.ITextModel,

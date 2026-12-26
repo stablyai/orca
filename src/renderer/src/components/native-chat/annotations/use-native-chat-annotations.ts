@@ -4,13 +4,13 @@ import { resolveNativeChatAnnotationRange } from './native-chat-annotation-ancho
 import {
   getNativeChatAnnotationsStore,
   type NativeChatAnnotation
-} from './native-chat-annotations-store'
+} from '@/store/native-chat/annotations/native-chat-annotations-store'
 
 export type {
   NativeChatAnnotation,
   NativeChatAnnotationAnchor,
   NativeChatAnnotationEditor
-} from './native-chat-annotations-store'
+} from '@/store/native-chat/annotations/native-chat-annotations-store'
 
 export function useNativeChatAnnotations(scopeKey: string | undefined) {
   const store = getNativeChatAnnotationsStore(scopeKey)

@@ -126,7 +126,7 @@ describe('native chat annotation hooks', () => {
     })
     expect(remount.result.current.persistenceError).toBeUndefined()
     vi.resetModules()
-    const fresh = await import('./native-chat-annotations-store')
+    const fresh = await import('@/store/native-chat/annotations/native-chat-annotations-store')
     expect(fresh.getNativeChatAnnotationsStore('editor-hook-unsaved').getSnapshot()).toEqual({
       notes,
       editor: savedDraft

@@ -10,7 +10,7 @@ import { resolveNativeChatAnnotationRange } from './native-chat-annotation-ancho
 import type {
   NativeChatAnnotation,
   NativeChatAnnotationEditor
-} from './native-chat-annotations-store'
+} from '@/store/native-chat/annotations/native-chat-annotations-store'
 import { nativeChatAnnotationCopy } from './native-chat-annotation-copy'
 
 export function NativeChatAnnotationOverlay({

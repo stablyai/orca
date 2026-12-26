@@ -24,11 +24,13 @@ afterEach(() => vi.restoreAllMocks())
 
 async function open() {
   const { getNativeChatAnnotationsStore, prepareNativeChatAnnotatedMessage } =
-    await import('./native-chat-annotations-store')
+    await import('@/store/native-chat/annotations/native-chat-annotations-store')
   const { reconcileNativeChatAnnotationDeliveries, useNativeChatAnnotationDelivery } =
     await import('./use-native-chat-annotation-delivery')
-  const { nativeChatAnnotationStorage } = await import('./native-chat-annotation-storage')
-  const { restoreNativeChatAnnotationMessage } = await import('./native-chat-annotation-delivery')
+  const { nativeChatAnnotationStorage } =
+    await import('@/store/native-chat/annotations/native-chat-annotation-storage')
+  const { restoreNativeChatAnnotationMessage } =
+    await import('@/store/native-chat/annotations/native-chat-annotation-delivery')
   return {
     store: getNativeChatAnnotationsStore(scope),
     prepare: (text = '') => prepareNativeChatAnnotatedMessage(scope, text),

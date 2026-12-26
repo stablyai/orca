@@ -38,6 +38,7 @@ export type LocalCreateName = {
 export async function assertNoPendingRemovalOfLocalCreate(
   create: LocalWorktreeCreate,
   username: string,
+  branchSettings: LocalWorktreeCreate['settings'],
   workspaceRoot: string
 ): Promise<void> {
   const { args, repo } = create
@@ -55,7 +56,7 @@ export async function assertNoPendingRemovalOfLocalCreate(
         repo.path,
         undefined,
         create.branchSafeName,
-        create.settings,
+        branchSettings,
         username,
         create.gitOptions
       ))
@@ -71,11 +72,13 @@ export async function resolveLocalCreateName(
   create: LocalWorktreeCreate,
   {
     username,
+    branchSettings,
     base,
     reusedBranch,
     claimPath
   }: {
     username: string
+    branchSettings: LocalWorktreeCreate['settings']
     base: LocalCreateBase
     reusedBranch: ReusedBranch | null
     /** Synchronous, so no other create can take the path between its check and its claim. */
@@ -141,18 +144,24 @@ export async function resolveLocalCreateName(
       }
       taken.reviewNumber = null
 
-      branchName = await resolveCreateBranchName(
-        repo.path,
-        adoptedBranch ?? getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
-        shouldRetireGeneratedName ? candidate : getWorktreeCreateCandidate(branchSafeName, suffix),
-        settings,
-        username,
-        gitOptions
-      )
+      const spellBranchName = (prefixSettings: LocalWorktreeCreate['settings']) =>
+        resolveCreateBranchName(
+          repo.path,
+          adoptedBranch ?? getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
+          shouldRetireGeneratedName
+            ? candidate
+            : getWorktreeCreateCandidate(branchSafeName, suffix),
+          prefixSettings,
+          username,
+          gitOptions
+        )
+      branchName = await spellBranchName(branchSettings)
       // Explicit branch selections retain the adoption-first path.
       const resolvedBranch = await resolveCandidateBranchConflict({
         repoPath: repo.path,
         branchName,
+        configuredBranchName:
+          branchSettings === settings ? branchName : await spellBranchName(settings),
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),

@@ -12,7 +12,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../..
 import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export async function setStructuredSessionStagedTarget(args: {
   target: RuntimeClientTarget

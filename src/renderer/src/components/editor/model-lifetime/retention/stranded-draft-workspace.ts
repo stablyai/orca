@@ -8,11 +8,16 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { splitWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../../shared/worktree/id'
+import {
+  awaitsListing,
+  isOfferedInNotice
+} from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
+import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
@@ -20,6 +25,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
@@ -48,24 +54,36 @@ export function noteDraftsFromBeforeWindowChange(
 export function strandedDraftWorkspace(
   state: AppState,
   worktreeId: string,
-  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>,
+  validWorktrees = () => buildValidWorktreeIdsForSessionHydration(state, [worktreeId])
 ): StrandedDraftWorkspace {
-  if (fromBeforeWindowChange.has(draft)) {
+  if (fromBeforeWindowChange.has(draft) || awaitsListing(worktreeId, draft)) {
     return 'wait'
   }
   const isFloating = isFloatingWorkspaceId(worktreeId)
   const environmentId = isFloating ? undefined : draft.runtimeEnvironmentId?.trim()
   const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
   if (!state.getKnownWorktreeById(worktreeId, draftHostId)) {
+    if (isOfferedInNotice(draft) || isArchivedWorkspace(state, worktreeId)) {
+      return 'wait'
+    }
     // A catalog still loading, or a paired server's while it is away, proves no workspace gone.
     const mayExist =
       environmentId && draftHostId
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating ||
-          buildValidWorktreeIdsForSessionHydration(state, [worktreeId]).has(worktreeId)
-    return mayExist ? 'wait' : 'active'
+        : isFloating || validWorktrees().has(worktreeId)
+    if (mayExist) {
+      return 'wait'
+    }
+    const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
+    const siblingHost = parseExecutionHostId(sibling?.executionHostId)
+    // Its text would stay unseen until that server is back.
+    return sibling &&
+      (siblingHost?.kind !== 'runtime' || isRuntimeConnected(state, siblingHost.environmentId))
+      ? sibling
+      : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
@@ -77,6 +95,11 @@ export function strandedDraftWorkspace(
   return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
+}
+
+function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
+  const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
+  return listing?.archivedInOrca?.includes(worktreeId) === true
 }
 
 function isRemovedServer(state: AppState, environmentId: string): boolean {
