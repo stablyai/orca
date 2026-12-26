@@ -6975,6 +6975,7 @@
       "none": "None",
       "readFailed": "Couldn’t load",
       "usingChatDefault": "Using your chat default.",
+      "workerModelDefaults": "Workers use the defaults for their agent and computer unless a model is chosen for them. Change these defaults in desktop Settings → Agents.",
       "tidyEveryDayLine": "Every day after {{time}}",
       "tidyEveryWeekLine": "Every 7 days after {{time}}",
       "backToChat": "Back to chat"
