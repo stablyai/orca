@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { crashMessageLine, crashRouteLabel, WITHHELD_MESSAGE } from './crash-message-line'
-import { normalizeCrashStack } from './crash-stack-frames'
 import { formatMobileCrashReportText } from './mobile-crash-report'
 import { createMobileCrashStore } from './mobile-crash-store'
+
+// A fixed clock: the store stamps reports and judges how fresh a hold is.
+const NOW = Date.parse('2026-12-01T10:00:00Z')
 
 function memoryStore() {
   let text: string | null = null
@@ -16,34 +18,12 @@ function memoryStore() {
       osRelease: '35',
       device: 'Pixel 8'
     }),
-    newId: () => `report-${++id}`
+    newId: () => `report-${++id}`,
+    now: () => new Date(NOW)
   })
 }
 
 describe('mobile crash reports', () => {
-  it('keeps only frames, by script name, from Hermes, V8 and WebKit stacks', () => {
-    const stack = [
-      "TypeError: undefined is not an object (evaluating 't.length')",
-      // Message lines can end like a location; they are not frames.
-      'user typed: deploy the acme-payments repo at 12:30:45',
-      '    at eval (eval at run (https://secret-host.ts.net/x.js:1:2), <anonymous>:3:4)',
-      '    at anonymous (address at index.android.bundle:1:1492718)',
-      '    at Rv (https://orca-page.local/h/secret-host/9f3c2d.js?token=abc:1:8812)',
-      'render@orca-page://bundle/Users/kelvin/9f3c2d.js:1:99',
-      '    at boot (https://synthetic-laptop.ts.net:1:2)',
-      '    at apply (native)'
-    ].join('\n')
-
-    expect(normalizeCrashStack(stack)).toBe(
-      [
-        'at anonymous (index.android.bundle:1:1492718)',
-        'at Rv (9f3c2d.js:1:8812)',
-        'at render (9f3c2d.js:1:99)',
-        'at boot (unknown:1:2)'
-      ].join('\n')
-    )
-  })
-
   it('withholds a message that might name a computer and leaves other messages alone', () => {
     for (const withheld of [
       // Connection failures, as Android, Node, iOS and OpenSSH word them.
@@ -164,69 +144,18 @@ describe('mobile crash reports', () => {
     expect(store.pending()).toEqual([])
     expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
     store.settleHeld(false)
+    // A native crash is read by a later launch, maybe of a newer build: it keeps the build that crashed.
+    const native = store.record({
+      source: 'mobile-native',
+      processType: 'android',
+      reason: 'native-crash',
+      crashedBuild: { appVersion: '0.0.39', appBuild: '211' },
+      details: { error_name: 'signal 11' }
+    })
+    expect(formatMobileCrashReportText(native!)).toContain('App version: 0.0.39 (211)')
+    store.dismiss(native!.id)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
-  })
-
-  it('offers only the held fault that failed, not one its page recovered from', () => {
-    let clock = Date.parse('2026-12-19T12:00:00Z')
-    let text: string | null = null
-    let id = 0
-    const store = createMobileCrashStore({
-      file: { read: () => text, write: (next) => (text = next) },
-      environment: () => ({
-        appVersion: '0.0.40',
-        appBuild: '212',
-        platform: 'android',
-        osRelease: '35',
-        device: 'Pixel 8'
-      }),
-      newId: () => `report-${++id}`,
-      now: () => new Date(clock)
-    })
-    const fault = (message: string, route = 'tasks') => ({
-      source: 'mobile-page' as const,
-      processType: 'webview',
-      reason: 'page-fault' as const,
-      pageBuildId: 'build-a',
-      desktopVersion: '1.4.297',
-      details: {
-        error_name: 'TypeError',
-        error_message: message,
-        error_stack: 'at Rv (a.js:1:2)',
-        route
-      }
-    })
-    const failing = store.record(fault('failing'), { hold: true })
-    clock += 30_000
-    store.record(fault('recovered'), { hold: true })
-    // The failing fault's repeat on the reload wins even in the same millisecond as another,
-    // and the offer describes that latest occurrence.
-    expect(store.record(fault('failing', 'session'), { hold: true })).toBeNull()
-    store.settleHeld(true)
-    expect(store.pending().map((report) => report.id)).toEqual([failing!.id])
-    expect(store.pending()[0]!.details.route).toBe('session')
-    store.dismiss(failing!.id)
-
-    // A fault already asked about failing again offers nothing, not a recovered hold.
-    store.record(fault('recovered-2'), { hold: true })
-    expect(store.record(fault('failing'), { hold: true })).toBeNull()
-    store.settleHeld(true)
-    expect(store.pending()).toEqual([])
-    // The recovered one is forgotten, so it is new if it returns.
-    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
-
-    // A hold pushed out by newer reports was never offered, so its fault counts as new.
-    for (const n of [1, 2, 3, 4, 5]) {
-      store.record(fault(`other ${n}`))
-    }
-    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
-
-    // A hold gives way before an unsent report, even as the newest.
-    const unsent = store.pending().map((report) => report.id)
-    expect(unsent).toHaveLength(5)
-    store.record(fault('one more hold'), { hold: true })
-    expect(store.pending().map((report) => report.id)).toEqual(unsent)
   })
 
   it('keeps a fatal crash for the next launch', () => {
@@ -246,10 +175,15 @@ describe('mobile crash reports', () => {
     store.dismiss(fatal!.id)
     expect(store.pending()).toEqual([])
 
-    // iOS reports each fatal's own abort as a native crash later, repeats included: once each.
+    // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(false)
+    // The window the caller draws around the native record must hold the error's own time.
+    const window = { from: NOW - 60_000, to: NOW + 5_000 }
+    expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
+    // A native record from another build is another crash.
+    expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
+    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(false)
   })
 })

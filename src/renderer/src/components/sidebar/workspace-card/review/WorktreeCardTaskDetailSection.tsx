@@ -11,7 +11,7 @@ import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-actions'
 import {
   getIssueTaskState,
@@ -32,7 +32,7 @@ type CardTask = {
 }
 
 // Why: expressing the card's tasks as attachments shares labels, sources and menus with linked rows.
-function getCardTasks(
+export function getCardTasks(
   issue: WorktreeCardIssueDisplay | null | undefined,
   linearIssue: WorktreeCardLinearIssueDisplay | null | undefined,
   jiraIssue: WorktreeCardJiraIssueDisplay | null | undefined,

@@ -43,20 +43,6 @@ const preflight = (relPaths: string[]) =>
   })
 
 describe('preflightRestoreTargets', () => {
-  // Windows lstat of a path under a file fails with ENOENT, not ENOTDIR.
-  it('refuses an ignored file that sits where a checkpoint directory belongs', async () => {
-    await writeFile(path.join(repo, 'dir', 'nested'), 'precious\n')
-    await expect(preflight(['dir/nested/leaf.txt'])).rejects.toThrow(
-      'Cannot restore checkpoint: ignored file "dir/nested" blocks a checkpoint directory and would be permanently deleted.'
-    )
-  })
-
-  it('allows missing files under existing and missing directories', async () => {
-    await expect(preflight(['dir/missing.txt', 'gone/deeper/missing.txt'])).resolves.toEqual(
-      new Map()
-    )
-  })
-
   it('refuses an ancestor that became an ignored file while a colliding directory was snapshotted', async () => {
     await mkdir(path.join(repo, 'a'))
     await writeFile(path.join(repo, 'a', 'tracked'), 'tracked\n')

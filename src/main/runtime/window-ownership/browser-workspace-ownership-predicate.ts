@@ -101,7 +101,7 @@ export function buildGroupIdByBrowserWorkspaceId(
  * Resolve ownership of `browserPagesByWorkspace` keys (`BrowserWorkspace.id`, not `worktreeId`).
  * Stored ownership wins so a sender cannot hijack an existing foreign browser workspace; new entries
  * absent from `stored` must attribute every page to a workspace/group owned by the sender.
- * When `splitShare` is provided, split workspaces resolve ownership per group share (§3.3).
+ * When `splitShare` is provided, split workspaces resolve ownership per group share.
  */
 export function createBrowserWorkspaceOwnershipPredicate(
   stored: WorkspaceSessionState,

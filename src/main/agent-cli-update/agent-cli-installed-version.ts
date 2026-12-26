@@ -1,3 +1,5 @@
+import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { latestReleaseFor } from './agent-cli-update-plan'
 import { homedir } from 'node:os'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -6,6 +8,7 @@ import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
 import { fileIdentity } from '../native-chat/agent-model-catalog/agent-command-paths'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 // An unread version (e.g. a slow first start) is asked again after this, not on every check.
 const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
@@ -25,7 +28,7 @@ export async function installedVersion(
     program: cli.program,
     prefixArgs: cli.version.prefixArgs,
     cwd: homedir(),
-    env: cli.version.env
+    env: { ...cli.version.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
   }
   const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,
@@ -58,4 +61,18 @@ export async function installedVersion(
 
 export function forgetInstalledVersion(cli: OwnAgentCli): void {
   versions.delete(cli.program)
+}
+
+export async function cliRelease(
+  agent: AgentCliUpdateAgent,
+  cli: OwnAgentCli,
+  recheck: boolean
+): Promise<{ version: string; latest: string; behind: boolean } | null> {
+  const version = await installedVersion(agent, cli, recheck)
+  // Which release line is latest can depend on the installed major and installation channel.
+  const latest = version ? await latestReleaseFor(agent, cli, version) : null
+  if (!version || !latest) {
+    return null
+  }
+  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
 }

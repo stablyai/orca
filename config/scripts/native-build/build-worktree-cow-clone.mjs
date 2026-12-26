@@ -15,6 +15,17 @@ const LINUX_HARDENING = [
   '-pie',
   '-Wl,-z,relro,-z,now'
 ]
+const LINUX_STATIC_HARDENING = [
+  ...LINUX_HARDENING.filter((flag) => flag !== '-fPIE' && flag !== '-pie'),
+  '-static'
+]
+
+// Server slots run on glibc 2.28; a newer build host must link statically to stay loadable there.
+function exceedsServerGlibcFloor() {
+  const version = process.report?.getReport()?.header?.glibcVersionRuntime
+  const [major, minor] = typeof version === 'string' ? version.split('.').map(Number) : []
+  return major > 2 || (major === 2 && minor > 28)
+}
 
 export function desktopWorktreeCowCloneFingerprint(root, arch) {
   const hash = createHash('sha256').update(arch)
@@ -91,6 +102,11 @@ export function buildWorktreeCowClone(
     return output
   }
 
+  if (linux && glibcFloor === 'server' && arch !== process.arch) {
+    throw new Error('worktree-cow-clone needs a target-native Linux builder')
+  }
+  const linuxHardening =
+    glibcFloor === 'server' && exceedsServerGlibcFloor() ? LINUX_STATIC_HARDENING : LINUX_HARDENING
   const args = [
     '-O2',
     '-std=c11',
@@ -98,7 +114,7 @@ export function buildWorktreeCowClone(
     '-Wextra',
     '-Werror',
     '-pthread',
-    ...(linux ? LINUX_HARDENING : []),
+    ...(linux ? linuxHardening : []),
     ...(process.platform === 'darwin'
       ? [
           '-arch',

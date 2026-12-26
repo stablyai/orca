@@ -1,6 +1,6 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
-import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
+import { installedVersion, forgetInstalledVersion, cliRelease } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
 import {
   getActiveAgentCliPolicy,
@@ -45,12 +45,10 @@ import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
+import { errorMessage } from '../../shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
-export {
-  announceAgentCliUpdatesFinished,
-  onAgentCliUpdateFinished
-} from './agent-cli-update-events'
+export { onAgentCliUpdateFinished } from './agent-cli-update-events'
 
 // Each update installs a whole CLI (often through npm); the host's own bound, since a desktop and phones
 // each start up to AGENT_CLI_UPDATES_AT_ONCE.
@@ -73,20 +71,6 @@ const answering = new Set<{
   updated: Set<AgentCliUpdateAgent>
 }>()
 
-async function readReleaseState(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
-  recheck: boolean
-): Promise<{ version: string; latest: string; behind: boolean } | null> {
-  const version = await installedVersion(agent, cli, recheck)
-  // Which release line is latest can depend on the installed major and installation channel.
-  const latest = version ? await latestReleaseFor(agent, cli, version) : null
-  if (!version || !latest) {
-    return null
-  }
-  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
-}
-
 async function readAgentCliUpdate(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings,
@@ -96,9 +80,9 @@ async function readAgentCliUpdate(
   if (!cli) {
     return null
   }
-  let release = await readReleaseState(agent, cli, false)
+  let release = await cliRelease(agent, cli, false)
   if (release?.behind && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
-    release = await readReleaseState(agent, cli, true)
+    release = await cliRelease(agent, cli, true)
   }
   if (!release) {
     return null
@@ -252,7 +236,7 @@ async function updateAgentCli(
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
       })
     } catch (error) {
-      return { ok: false, output: error instanceof Error ? error.message : String(error), command }
+      return { ok: false, output: errorMessage(error), command }
     } finally {
       release()
       if (run.started) {

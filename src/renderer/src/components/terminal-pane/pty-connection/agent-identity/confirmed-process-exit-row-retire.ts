@@ -4,10 +4,21 @@ import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/age
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+export type ConfirmedProcessExitRowRetireSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'deferredCommandFinishedStatusDrop'
+    | 'dropCommandFinishedStatusIfSameTurn'
+    | 'deferredConfirmedShellReconcile'
+    | 'reconcileEndedProcessIfPaneQuiet'
+    | 'settleDeferredCommandFinishedStatusDrop'
+  >
 
 /** Retire confirmed process exits even without OSC command marks, as in cmd.exe/Git Bash, which cannot arm a 133;D drop. */
 export function retireLiveAgentRowOnConfirmedProcessExit(
-  session: ConnectPanePtySession,
+  session: ConfirmedProcessExitRowRetireSession,
   exited: RecognizedAgentProcess
 ): void {
   const ptyId = session.transport.getPtyId()
