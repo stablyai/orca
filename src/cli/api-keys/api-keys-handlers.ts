@@ -16,12 +16,12 @@ import type {
   ApiKeyListResult,
   ApiKeyRunLeaseResult,
   ApiKeyRunStartResult
-} from '../../shared/api-keys/api-key-call-types'
+} from '#shared/api-keys/api-key-call-types'
 import {
   API_KEY_CALL_RPC_TIMEOUT_MS,
   API_KEY_HTTP_MAX_REQUEST_BYTES
-} from '../../shared/api-keys/api-key-call-types'
-import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/api-keys/api-key-call-types'
+import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
@@ -31,7 +31,7 @@ import {
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { trailingCommand } from '../arguments/trailing-command'
 import { printResult } from '../output/command-result-output'
-import { withLoopbackNoProxy } from '../../shared/network/loopback-no-proxy'
+import { withLoopbackNoProxy } from '#shared/network/loopback-no-proxy'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 function assertLocalRuntime({ client }: HandlerContext): void {
