@@ -94,10 +94,12 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
     </span>
   ),
   AgentMarkStack: () => (
-    <span className="flex h-4 items-center gap-1 px-0.5">
-      <AgentMarkIcon agentType={AGENT} active={false} />
-      <ChevronDown className="size-2.5 -rotate-90 text-muted-foreground opacity-85" />
-    </span>
+    <>
+      <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+        <AgentMarkIcon agentType={AGENT} active={false} />
+      </span>
+      <ChevronDown className="mr-0.5 ml-auto size-2.5 shrink-0 -rotate-90 text-muted-foreground opacity-85" />
+    </>
   ),
   Agents: ({ tight }, _children, { foldsAgents, agentState, agentMessage }) =>
     foldsAgents ? null : (

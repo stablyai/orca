@@ -41,10 +41,10 @@ const BOX_PROPS = [
   'align',
   'justify',
   'fill',
+  'flatten',
   'grow',
   'keep',
   'push',
-  'yield',
   'inset',
   'overflow',
   'hoverGroup',
@@ -63,19 +63,16 @@ function boxAttrs(
   const marker = pick(MARKERS, props.marker)
   return {
     className: cn(
-      'flex',
+      // Flattened, the children size themselves in the parent row alongside its other items.
+      props.flatten === true ? 'contents' : 'flex',
       // A box that keeps its size never needs to shrink below its content.
-      props.keep !== true && props.yield !== true && 'min-w-0',
+      props.keep !== true && 'min-w-0',
       column && 'flex-col',
       pick(GAP, props.gap),
       pick(ALIGN, props.align),
       pick(JUSTIFY, props.justify),
       props.fill === true && 'w-full',
       props.grow === true && 'flex-1',
-      // Unlike `true`, claims its content's width before sharing the rest.
-      props.grow === 'content' && 'flex-auto',
-      // Shrinks to its smallest content before any sibling loses a pixel.
-      props.yield === true && 'shrink-[1000000]',
       props.keep === true && 'shrink-0',
       props.push === true && 'ml-auto',
       props.push === true &&

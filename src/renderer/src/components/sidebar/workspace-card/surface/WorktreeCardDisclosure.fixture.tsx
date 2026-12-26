@@ -110,7 +110,17 @@ export const childAgents = defineFixture({
 const REMOTE_REPO = { ...FIXTURE_REPO, executionHostId: 'runtime:env-sample' as const }
 
 /** Every item the details row can hold; `project` adds the name badge Pinned and ungrouped cards show. */
-function crowdedCard({ width, project, host }: { width: number; project?: string; host?: string }) {
+function crowdedCard({
+  width,
+  project,
+  host,
+  label = true
+}: {
+  width: number
+  project?: string
+  host?: string
+  label?: boolean
+}) {
   const repo = { ...(host ? REMOTE_REPO : FIXTURE_REPO), ...(project && { displayName: project }) }
   return defineFixture({
     // ComponentFixtureFrame adds p-4 (32px) around the rendered sidebar slice.
@@ -119,7 +129,13 @@ function crowdedCard({ width, project, host }: { width: number; project?: string
       seedWorkspaces(seeds, now)
       useAppStore.setState({
         repos: [repo],
-        worktreeCardProperties: ['status', 'inline-agents', 'branch', 'host', 'pr']
+        worktreeCardProperties: [
+          'status',
+          'inline-agents',
+          'host',
+          'pr',
+          ...(label ? (['branch'] as const) : [])
+        ]
       })
     },
     render: () => (
@@ -149,6 +165,8 @@ export const pinnedRemote320 = crowdedCard({
   project: 'garden-planner',
   host: 'windows-high-spec'
 })
+
+export const noLabel220 = crowdedCard({ width: 220, label: false })
 
 export const sendTargetPicker = defineFixture({
   ...collapsed,
