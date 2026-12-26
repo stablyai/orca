@@ -119,7 +119,9 @@ function MobileNativeChatAntigravityUpdateCard({
         : failed
           ? t('host.updates.tryAgain', 'Try again')
           : t('host.updates.update', 'Update')
-  const note = explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)
+  const note = state.unknown.antigravity
+    ? t('host.updates.outcomeUnknown', 'Update outcome unknown')
+    : (explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null))
   return (
     <MobileNativeChatNoticeCard
       icon={updated ? CircleCheck : AlertTriangle}

@@ -3538,10 +3538,17 @@
       "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
     },
     "updates": {
+      "outcomeUnknown": "Resultado da atualização desconhecido",
+      "checkVersion": "Verificar versão",
+      "dismiss": "Dispensar",
+      "installedVersion": "Versão instalada: {{version}}",
+      "installCurrent": "A instalação atual está em dia.",
+      "versionUnavailable": "Não foi possível verificar a versão instalada.",
       "cliFailedTitle": "Falha ao atualizar {{product}}",
       "copyCommand": "Copiar {{command}}",
       "printedNothing": "O comando não exibiu nada.",
-      "cliFailedHelp": "Execute o comando você mesmo no computador ou corrija o problema indicado na saída e tente novamente.",
+      "cliManualHelp": "Estes detalhes são da atualização que falhou. Para a instalação atual, siga as instruções em Atualizações.",
+      "cliFailedHelp": "Estes detalhes são da atualização que falhou. Selecione “Tentar novamente” para atualizar a instalação atual.",
       "tryAgain": "Tentar novamente",
       "updatedTo": "Atualizado para {{version}}",
       "updated": "Atualizado",

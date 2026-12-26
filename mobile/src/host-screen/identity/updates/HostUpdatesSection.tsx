@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
+  agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
@@ -27,7 +28,7 @@ import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-co
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
+import { HostAgentCliUpdateRow, HostAgentCliUnknownOutcome } from './HostAgentCliUpdateRow'
 import {
   HostAgentCliUpdateFailureSheet,
   type HostAgentCliUpdateFailure
@@ -150,6 +151,15 @@ export function HostUpdatesSection(props: {
     ? AGENT_CLI_UPDATE_AGENTS.flatMap((agent): ListedCli[] => {
         const row = rows.find((entry) => entry.agent === agent)
         if (row) {
+          // A late failure and the current manual action can belong to different installations.
+          const manual =
+            row.run?.phase === 'failed' && row.update && agentCliManualUpdate(row.update)
+          if (manual && !('message' in manual)) {
+            return [
+              { row: { ...row, update: null }, updatedTo: undefined },
+              { row: { ...row, run: null }, updatedTo: undefined }
+            ]
+          }
           return [{ row, updatedTo: undefined }]
         }
         const updatedTo = state.done[agent]
@@ -158,6 +168,8 @@ export function HostUpdatesSection(props: {
           : [{ row: { agent, update: null, run: null }, updatedTo }]
       })
     : []
+  const unknown = cliUpdates ? AGENT_CLI_UPDATE_AGENTS.filter((agent) => state.unknown[agent]) : []
+  const hasClis = listed.length > 0 || unknown.length > 0
   const anyDone = listed.some((entry) => entry.updatedTo !== undefined)
   const doneNote = t(
     'host.updates.doneNote',
@@ -193,7 +205,7 @@ export function HostUpdatesSection(props: {
           agent: failureRow.agent,
           output: failureRow.run.output,
           ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
-          retryable: failureRow.update?.runnable === true
+          recovery: !failureRow.update ? null : failureRow.update.runnable ? 'retry' : 'manual'
         }
       : null
 
@@ -241,7 +253,7 @@ export function HostUpdatesSection(props: {
     }
   })
 
-  if (!installed && listed.length === 0 && !servers.anyDue) {
+  if (!installed && !hasClis && !servers.anyDue) {
     return null
   }
   const updateSteps =
@@ -253,7 +265,7 @@ export function HostUpdatesSection(props: {
         ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
         : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
-  if (listed.length === 0 && !orcaDue && !servers.anyDue) {
+  if (!hasClis && !orcaDue && !servers.anyDue) {
     const snapshotStatus = orca.snapshot?.status
     const upToDate =
       snapshotStatus?.state === 'not-available' &&
@@ -337,9 +349,18 @@ export function HostUpdatesSection(props: {
           />
         ) : null}
         {servers.rows}
+        {unknown.map((agent) => (
+          <HostAgentCliUnknownOutcome
+            key={`${hostId}:${agent}`}
+            agent={agent}
+            state={state}
+            hostId={hostId}
+            client={online ? client : null}
+          />
+        ))}
         {listed.map(({ row, updatedTo }) => (
           <HostAgentCliUpdateRow
-            key={row.agent}
+            key={row.run?.phase === 'failed' ? `${row.agent}:failure` : row.agent}
             row={row}
             updatedTo={updatedTo}
             online={online}

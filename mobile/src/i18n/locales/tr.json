@@ -3268,10 +3268,17 @@
       "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
     "updates": {
+      "outcomeUnknown": "Güncelleme sonucu bilinmiyor",
+      "checkVersion": "Sürümü kontrol et",
+      "dismiss": "Kapat",
+      "installedVersion": "Yüklü sürüm: {{version}}",
+      "installCurrent": "Şu anda yüklü olan sürüm güncel.",
+      "versionUnavailable": "Yüklü sürüm doğrulanamadı.",
       "cliFailedTitle": "{{product}} güncellenemedi",
       "copyCommand": "{{command}} komutunu kopyala",
       "printedNothing": "Komut çıktı vermedi.",
-      "cliFailedHelp": "Komutu bilgisayarda kendiniz çalıştırın veya çıktıda belirtilen sorunu giderip yeniden deneyin.",
+      "cliManualHelp": "Bu ayrıntılar başarısız olan güncellemeye aittir. Mevcut kurulum için Güncellemeler bölümündeki talimatları izleyin.",
+      "cliFailedHelp": "Bu ayrıntılar başarısız olan güncellemeye aittir. Mevcut kurulumu güncellemek için “Yeniden dene” seçeneğini seçin.",
       "tryAgain": "Yeniden dene",
       "updatedTo": "{{version}} sürümüne güncellendi",
       "updated": "Güncellendi",
