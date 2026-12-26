@@ -95,7 +95,7 @@ export class HostTerminalLedger {
   private readonly now: () => number
   private readonly isAlive: (pid: number) => boolean
   private dirReady = false
-  private dirFailed = false
+  private dirRetryAt = 0
   private published: HostTerminalShare | null = null
   private publishPending = false
   private refreshTimer: ReturnType<typeof setInterval> | null = null
@@ -181,15 +181,16 @@ export class HostTerminalLedger {
 
   private usableDir(): string | null {
     const dir = this.options.dir
-    if (dir === null || this.dirFailed) {
+    if (dir === null || this.now() < this.dirRetryAt) {
       return null
     }
     if (!this.dirReady) {
       try {
         ;(this.options.createDir ?? ensureLedgerDir)(dir)
         this.dirReady = true
+        this.dirRetryAt = 0
       } catch (error) {
-        this.dirFailed = true
+        this.dirRetryAt = this.now() + REFRESH_INTERVAL_MS
         this.options.log('host-terminal-ledger-unavailable', {
           error: errorMessage(error)
         })
@@ -206,6 +207,7 @@ export class HostTerminalLedger {
     }
     const dir = this.usableDir()
     if (dir === null) {
+      this.publishPending = this.options.dir !== null
       return
     }
     const path = join(dir, `${this.pid}.json`)
@@ -233,15 +235,24 @@ export class HostTerminalLedger {
   }
 
   readOthers(claim?: { pid: number; key: string }): OtherDaemonsShare {
+    return this.readShares(false, claim) ?? NO_OTHER_DAEMONS
+  }
+
+  /** Status must distinguish an unreadable share from zero occupancy. */
+  readOthersForStatus(): OtherDaemonsShare | null {
+    return this.readShares(true)
+  }
+
+  private readShares(requireComplete: boolean, claim?: { pid: number; key: string }): OtherDaemonsShare | null {
     const dir = this.usableDir()
     if (dir === null) {
-      return NO_OTHER_DAEMONS
+      return null
     }
     let names: string[]
     try {
       names = claim ? [`${claim.pid}.json`] : readdirSync(dir)
     } catch {
-      return NO_OTHER_DAEMONS
+      return null
     }
     const now = this.now()
     const admits: number[] = []
@@ -262,10 +273,20 @@ export class HostTerminalLedger {
           }
         }
         entry = parseHostTerminalLedgerEntry(raw)
-      } catch {
+      } catch (error) {
+        // A service can remove its own entry after the directory was listed.
+        if (
+          requireComplete &&
+          !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+        ) {
+          return null
+        }
         continue
       }
       if (!entry || entry.pid !== Number(match[1])) {
+        if (requireComplete) {
+          return null
+        }
         continue
       }
       if (claim || !this.isAlive(entry.pid)) {
