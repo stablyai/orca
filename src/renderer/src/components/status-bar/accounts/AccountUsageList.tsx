@@ -1,0 +1,110 @@
+import React, { useContext } from 'react'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import {
+  getUsageWindowSections,
+  hasUsageData
+} from '#shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { ProviderPanel } from '../usage/provider-usage-panel'
+import {
+  UsageListContext,
+  UsageListExpiryContext,
+  UsageListTimeContext
+} from '../usage/UsageLimitLines'
+import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
+import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+
+// A blocked limit counts down to its blocker's reset instead of its own.
+function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
+  const blocked = getBlockedUsageWindows(p)
+  return getUsageWindowSections(p).map(
+    ({ window }) => window && (blocked.get(window)?.resetsAt ?? window.resetsAt)
+  )
+}
+
+/** One column set and one pair of clocks for every account's limits. */
+export function AccountUsageList({
+  readings,
+  display,
+  children
+}: {
+  /** What the rows show, one entry per reading. */
+  readings: readonly (ProviderRateLimits | null | undefined)[]
+  display: UsagePercentageDisplay
+  children: React.ReactNode
+}): React.JSX.Element {
+  // Exact, apart from the countdowns: a limit drops to 0% the moment it resets.
+  const resetNow = useResetExpiryClock(readings.flatMap((p) => (p ? usageResetTimes(p) : [])))
+  const countdownNow = useResetCountdownClock(
+    readings
+      .flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
+      // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
+      .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
+  )
+  return (
+    <UsageListContext value={display}>
+      <UsageListExpiryContext value={resetNow}>
+        <UsageListTimeContext value={Math.max(countdownNow, resetNow)}>
+          <div className="@container max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek">
+            {/* Too narrow for name and limits side by side: the limits move under the name. */}
+            <div className="grid grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
+              {children}
+            </div>
+          </div>
+        </UsageListTimeContext>
+      </UsageListExpiryContext>
+    </UsageListContext>
+  )
+}
+
+/** The provider's live reading inside the row of the account it belongs to: limits, spend, credits, errors. */
+export function LiveAccountUsage({
+  limits,
+  usageSignInHint,
+  showResetCredits = false
+}: {
+  limits: ProviderRateLimits
+  usageSignInHint?: string
+  showResetCredits?: boolean
+}): React.JSX.Element {
+  const display = useContext(UsageListContext) ?? undefined
+  const refresh = useContext(UsageProviderRefreshContext)
+  if (limits.status === 'fetching' && !hasUsageData(limits)) {
+    return (
+      <div className="w-32">
+        <InlineUsageSkeleton />
+      </div>
+    )
+  }
+  return (
+    <ProviderPanel
+      p={limits}
+      embedded
+      showResetCredits={showResetCredits}
+      usageSignInHint={usageSignInHint}
+      usagePercentageDisplay={display}
+      className={
+        refresh?.isProviderRefreshing(limits.provider)
+          ? 'animate-pulse motion-reduce:animate-none'
+          : undefined
+      }
+    />
+  )
+}
+
+/** The live reading of an agent without account switching. */
+export function UnlistedAccountUsage(
+  usage: React.ComponentProps<typeof LiveAccountUsage>
+): React.JSX.Element {
+  return (
+    <div className="space-y-2 px-2.5 py-1 text-xs">
+      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto **:data-usage-label:text-left">
+        <LiveAccountUsage {...usage} />
+      </div>
+    </div>
+  )
+}
