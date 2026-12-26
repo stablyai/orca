@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Pin, PinOff, type LucideIcon } from 'lucide-react-native'
+import { ArrowDown, ArrowUp, Pin, PinOff, Settings, type LucideIcon } from 'lucide-react-native'
 import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeBotFolders, type HomeBotFolderSource } from './home-bot-folders'
+import { homeBotRowSettings, homeBotTakesSettings } from './home-bot-row-settings'
 import * as store from './home-bot-pins'
 import type { HomeBotRow, HomeBots } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
@@ -19,9 +20,26 @@ export type HomeBotPinHandlers = {
   run: (key: string, action: string) => void
 }
 /** What a row or folder that can be pinned takes. */
-export type PinnableProps = { place?: store.HomeBotPlace; onPin: HomeBotPinHandlers }
+export type PinnableProps = {
+  place?: store.HomeBotPlace
+  onPin: HomeBotPinHandlers
+  /** A bot whose sheet also opens its settings. */
+  settings?: boolean
+}
 
-/** What a row's sheet offers, moves dimmed at the ends and gone for a lone pin. */
+/** What a row's sheet offers: a bot's settings, then its pin choices. */
+function sheetChoices(
+  place: store.HomeBotPlace | undefined,
+  settings: boolean | undefined,
+  t: Translate
+): Choice[] {
+  const choices = pinChoices(place, t)
+  return settings
+    ? [['settings', t('bots.sheet.settings', 'Settings'), Settings], ...choices]
+    : choices
+}
+
+/** The pin choices, moves dimmed at the ends and gone for a lone pin. */
 function pinChoices(place: store.HomeBotPlace | undefined, t: Translate): Choice[] {
   if (!place) {
     return [['pin', t('hostScreen.hostScreenOverlays.pin', 'Pin'), Pin]]
@@ -39,12 +57,16 @@ export const pinPlaceLabel = (place: store.HomeBotPlace | undefined, t: Translat
   place && t('home.bots.pinPlace', 'Pinned, {{position}} of {{count}}', place)
 
 /** A row's hold, and as screen reader actions the choices that aren't dimmed. */
-export const pinRowProps = (key: string, { place, onPin }: PinnableProps, t: Translate) => ({
+export const pinRowProps = (
+  key: string,
+  { place, onPin, settings }: PinnableProps,
+  t: Translate
+) => ({
   onLongPress: () => {
     triggerMediumImpact()
     onPin.open(key)
   },
-  accessibilityActions: pinChoices(place, t).flatMap(([name, label, , disabled]) =>
+  accessibilityActions: sheetChoices(place, settings, t).flatMap(([name, label, , disabled]) =>
     disabled ? [] : [{ name, label }]
   ),
   onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) =>
@@ -55,7 +77,8 @@ export const pinRowProps = (key: string, { place, onPin }: PinnableProps, t: Tra
 export function useHomeBotPins(
   rows: readonly HomeBotRow[],
   source: HomeBotFolderSource,
-  bottomInset: number
+  bottomInset: number,
+  home: { onOpenBot: (row: HomeBotRow, paneKey?: string) => void }
 ) {
   const t = useMobileTranslation()
   const { keys, folded: pinsFolded } = store.useHomeBotPinState()
@@ -74,7 +97,17 @@ export function useHomeBotPins(
   // Its own message: the other holds a plain one back while Retry shows.
   const problem = useTransientToast()
 
+  // Found among the rows as they are now: none once the bot is gone or its computer is down.
+  const settingsOf = (key: string) => {
+    const row = rows.find((entry) => entry.key === key)
+    return row && homeBotRowSettings(row, true, home.onOpenBot)
+  }
+
   const run: HomeBotPinHandlers['run'] = (key, action) => {
+    if (action === 'settings') {
+      settingsOf(key)?.()
+      return
+    }
     if (!pinChoices(places.get(key), t).some(([id, , , off]) => id === action && !off)) {
       return
     }
@@ -132,6 +165,8 @@ export function useHomeBotPins(
   // A Retry goes once its pin is saved some other way.
   const noticed = notice.action && !menu.failed ? null : notice.message
   const place = useWhileActive(places.get(menu.key), menu.visible)
+  const pressed = rows.find((entry) => entry.key === menu.key)
+  const settings = useWhileActive(!!pressed && homeBotTakesSettings(pressed), menu.visible)
   const overlay = (
     <>
       <ActionSheetModal
@@ -139,14 +174,17 @@ export function useHomeBotPins(
         title={titles.get(menu.key)}
         centeredTitle
         message={(menu.failed === menu.key && problem.message) || pinPlaceLabel(place, t)}
-        actions={pinChoices(place, t).map(([id, label, icon, disabled]) => ({
+        actions={sheetChoices(place, settings, t).map(([id, label, icon, disabled]) => ({
           id,
           label,
           icon,
           disabled,
-          group: id === 'unpin' ? 'unpin' : 'place',
+          group: id === 'unpin' || id === 'settings' ? id : 'place',
           skipAutoClose: id === 'up' || id === 'down',
-          onPress: () => run(menu.key, id)
+          // Settings open on another screen, so they wait for this sheet's native modal to unmount.
+          closeBeforePress: id === 'settings',
+          // Read as it runs: the sheet has slid away by then.
+          onPress: () => latest.current(menu.key, id)
         }))}
         onClose={() => setMenu((was) => ({ ...was, visible: false }))}
       />

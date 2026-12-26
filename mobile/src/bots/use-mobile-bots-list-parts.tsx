@@ -1,7 +1,19 @@
-import { useCallback, useEffect, type ReactElement, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  type RefObject
+} from 'react'
 import type { HostInstance } from 'react-native'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
+import { isConnectionOutage } from '../transport/connection/connection-health'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type {
   Section,
@@ -16,11 +28,14 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
+import { hostBotTakesSettings } from './host-bot-listing'
+import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './items/bot-items-page-host'
 import { ensureBotHomeChat } from './core/host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './chat-tree/MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import { useBotSettingsMenu } from './settings/use-bot-settings-menu'
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
 export function useMobileBotsListParts(
@@ -32,6 +47,7 @@ export function useMobileBotsListParts(
     hostId,
     client,
     hostCapabilities,
+    bots,
     actions: { openWorktreeSession, navigationSeqRef }
   } = controller
   useEffect(
@@ -40,29 +56,109 @@ export function useMobileBotsListParts(
     },
     [navigationSeqRef]
   )
-  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat. */
+  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat.
+   *  BOT_SETTINGS_OPEN_PANE_KEY opens the bot's settings over that chat. */
   const openBotChat = useCallback(
     (home: Worktree, paneKey?: string, botId?: string) => {
       const seq = ++navigationSeqRef.current
-      if (paneKey || !botId || !client) {
+      const settings = paneKey === BOT_SETTINGS_OPEN_PANE_KEY
+      if ((paneKey && !settings) || !botId || !client) {
         openWorktreeSession(home, paneKey)
         return
       }
       const rowClient = rpcClientForExecutionHost(client, hostCapabilities, home.hostId)
       if (!rowClient) {
-        openWorktreeSession(home)
+        openWorktreeSession(home, paneKey)
         return
       }
       void ensureBotHomeChat(rowClient, botId, { failWhenDisconnected: true }).then(
         ({ sessionId }) => {
           if (navigationSeqRef.current === seq) {
-            openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+            const chatPane = sessionId ? chatPaneKey(sessionId) : undefined
+            openWorktreeSession(home, settings ? botSettingsPaneKey(chatPane) : chatPane)
           }
         }
       )
     },
     [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
   )
+  // Offline, or refused by the paired computer: no bot row opens its settings.
+  const offline = isConnectionOutage(controller.connectionVerdict) || controller.isReadOnly
+  /** The listed bot whose settings open from its row now, by the one rule its long press and its
+   *  screen reader action share: its computer's list is up and serves them, and the paired computer
+   *  is reached, accepts this phone, and passes a server's on. */
+  const settingsBot = (botHostId: ExecutionHostId, botId: string) => {
+    const listing = bots.find((entry) => entry.hostId === botHostId)
+    return listing?.kind === 'listed' &&
+      listing.offline === undefined &&
+      !offline &&
+      hostBotTakesSettings(bots, hostCapabilities, botHostId)
+      ? listing.bots.find((each) => each.id === botId)
+      : undefined
+  }
+  // Read again as a row's action runs: a memoized row holds the action from an earlier render.
+  const latest = useRef({ settingsBot, openBotChat })
+  useLayoutEffect(() => {
+    latest.current = { settingsBot, openBotChat }
+  })
+  // One settings action per bot, kept, as its long press is.
+  const settingsActions = useRef(
+    new Map<string, (item: Worktree, paneKey: string, botId: string) => void>()
+  )
+  /** A bot row's settings (its screen reader action), where they open now; none until known. */
+  const botSettings = (view: WorktreeRowView) => {
+    const facts = view.botFacts
+    const botHostId = facts?.host?.id ?? LOCAL_EXECUTION_HOST_ID
+    if (!facts || !settingsBot(botHostId, facts.botId)) {
+      return undefined
+    }
+    const key = `${botHostId}\0${facts.botId}`
+    let action = settingsActions.current.get(key)
+    if (!action) {
+      action = (item: Worktree, paneKey: string, botId: string) => {
+        const now = latest.current
+        if (now.settingsBot(botHostId, botId)) {
+          now.openBotChat(item, paneKey, botId)
+        }
+      }
+      settingsActions.current.set(key, action)
+    }
+    return action
+  }
+  // The list's one menu for a long-pressed bot, found again in its computer's listing as it is now:
+  // its name and Home Chat are the listing's now, not the row's when it was pressed.
+  const settingsMenu = useBotSettingsMenu(
+    (pressed: { item: Worktree; hostId: ExecutionHostId; botId: string }) => {
+      const bot = settingsBot(pressed.hostId, pressed.botId)
+      // Gone, a computer down, refusing or older, or the screen hidden: no menu, never another's.
+      if (!bot || controller.hidden) {
+        return undefined
+      }
+      const chatPane = bot.chatSessionId ? chatPaneKey(bot.chatSessionId) : undefined
+      return {
+        title: bot.name,
+        open: () => openBotChat(pressed.item, botSettingsPaneKey(chatPane), bot.id)
+      }
+    }
+  )
+  // One long press per bot, kept, so a memoized row that holds it doesn't redraw with the list.
+  const menus = useRef(new Map<string, (item: Worktree) => void>())
+  /** A bot row's long press: the menu with its settings, where they open now. */
+  const botMenu = (view: WorktreeRowView) => {
+    const facts = view.botFacts
+    if (!facts || !botSettings(view)) {
+      return undefined
+    }
+    const botHostId = facts.host?.id ?? LOCAL_EXECUTION_HOST_ID
+    const key = `${botHostId}\0${facts.botId}`
+    let menu = menus.current.get(key)
+    if (!menu) {
+      const { botId } = facts
+      menu = (item: Worktree) => settingsMenu.show({ item, hostId: botHostId, botId })
+      menus.current.set(key, menu)
+    }
+    return menu
+  }
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
     ({ view }: WorkspaceListItem) => {
@@ -158,5 +254,13 @@ export function useMobileBotsListParts(
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot }
+  return {
+    header,
+    footer,
+    groupRow,
+    toggleBot,
+    botSettings,
+    botMenu,
+    botMenuSheet: settingsMenu.sheet
+  }
 }

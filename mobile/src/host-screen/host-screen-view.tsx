@@ -58,7 +58,8 @@ function HostNoticeToast({
   return <TransientToast message={notice} bottomInset={bottomBarHeight} />
 }
 
-// Skip workspace-list reconciliation while an embedded sidebar stays mounted off-screen.
+// Skip workspace-list reconciliation while an embedded sidebar stays mounted off-screen; the render
+// that hides it still runs, so what it holds open (a bot's menu) sees it hidden and closes.
 const HostWorkspaceListWhenVisible = memo(
   ({
     hidden: _hidden,
@@ -66,7 +67,7 @@ const HostWorkspaceListWhenVisible = memo(
   }: ComponentProps<typeof HostWorkspaceList> & { hidden: boolean }) => (
     <HostWorkspaceList {...props} />
   ),
-  (_prev, next) => next.hidden
+  (prev, next) => prev.hidden && next.hidden
 )
 
 export function HostScreenView({ controller }: { controller: HostScreenController }) {

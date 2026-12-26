@@ -9,6 +9,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { readHostStatusReply, hostConnectionEpoch } from '../../query/host-status-query'
 import { readProbedHostStatus } from '../../transport/connection/host-status-probe-operations'
 import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
@@ -148,6 +149,8 @@ export async function readBotComputerAnswers(
   const bindPeer =
     status?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
   const scoped = (id: ExecutionHostId) => scopeRpcClientToExecutionHost(client, id)
+  // A server's settings open through this computer, so it must pass the server's items on too.
+  const relaysItems = status?.capabilities?.includes(BOTS_ITEMS_RUNTIME_CAPABILITY) === true
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
@@ -157,7 +160,10 @@ export async function readBotComputerAnswers(
       }
       const answer: BotComputerRead =
         server.relay === 'ready'
-          ? await readHostBots(scoped(server.hostId), key, options, undefined, relay)
+          ? relayedRead(
+              await readHostBots(scoped(server.hostId), key, options, undefined, relay),
+              relaysItems
+            )
           : server.relay === 'update-needed'
             ? { kind: 'no-capability' }
             : { kind: 'unreachable' }
@@ -175,6 +181,15 @@ export async function readBotComputerAnswers(
   )
   options?.beforeSend?.()
   return [own, ...answers]
+}
+
+/** A relayed server's read as its paired computer passes it on: no items where it can't. */
+function relayedRead(read: HostBotsRead, relaysItems: boolean): HostBotsRead {
+  if (read.kind !== 'bots' || !read.takesItems || relaysItems) {
+    return read
+  }
+  const { takesItems: _takesItems, ...passed } = read
+  return passed
 }
 
 // A copied store can have the same installation ID on two running computers.

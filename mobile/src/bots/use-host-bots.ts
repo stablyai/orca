@@ -140,10 +140,21 @@ export function useHostBots(args: {
         confirmedServerHosts: confirmed,
         hydratedServerIds,
         failedHostIds: new Set(failed),
+        liveHostIds: new Set(lastLive?.map((listing) => listing.hostId)),
         relaysCreate,
         localHostLabel: hostLabel
       }),
-    [listings, serverHosts, t, confirmed, hydratedServerIds, failed, hostLabel, relaysCreate]
+    [
+      listings,
+      serverHosts,
+      t,
+      confirmed,
+      hydratedServerIds,
+      failed,
+      lastLive,
+      hostLabel,
+      relaysCreate
+    ]
   )
 
   const localListing = live.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)

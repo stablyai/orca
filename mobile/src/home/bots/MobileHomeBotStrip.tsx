@@ -8,14 +8,17 @@ import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { duplicateHomeBotTitles, normalizeHomeBotTitle } from './home-bot-duplicate-names'
 import { sameAvatarSource, sameGroupFaces, type HomeBotGroupFace } from './home-bot-row-stability'
+import { homeBotRowSettings, homeBotTakesSettings } from './home-bot-row-settings'
 import type { HomeBotRow } from './home-bot-row-views'
 import { botFaceState } from './MobileHomeBotFace'
 
@@ -44,6 +47,7 @@ type BotTileItem = {
   hostLabel: string | null
   state: BotFaceState
   offline: boolean
+  takesSettings: boolean
   face: BotTileFace
   /** Fast-path identity markers for bot rows so unchanged bots skip avatar re-parsing. */
   sourceBot?: PhoneBot
@@ -119,6 +123,7 @@ function makeBotTileItem(
     hostLabel,
     state,
     offline: Boolean(row.offline),
+    takesSettings: homeBotTakesSettings(row),
     face,
     ...(row.kind === 'bot' ? { sourceBot: row.bot, sourceComputerKey: row.computerKey } : {})
   }
@@ -164,6 +169,7 @@ function reconcileStripItems(
       prior.hostLabel === hostLabel &&
       prior.state === state &&
       prior.offline === offline &&
+      prior.takesSettings === homeBotTakesSettings(row) &&
       sameTileFace(prior, row) !== null
         ? prior
         : makeBotTileItem(row, state, hostLabel)
@@ -191,7 +197,9 @@ function reconcileStripItems(
 /** Feed's top strip: every bot and room, asks first as Home sorts them, each with its state on its avatar. */
 export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   rows: readonly HomeBotRow[]
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows Feed's menu with a bot's settings. */
+  onLongPress?: (row: HomeBotRow) => void
   /** Bots not read yet: grey circles keep the strip's room. */
   placeholders: number
   /** Keeps their room without drawing them, so a quick read never flashes them. */
@@ -204,6 +212,7 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   const prevStateRef = useRef<StripState>(EMPTY_STRIP_STATE)
   const rowsByKeyRef = useRef<ReadonlyMap<string, HomeBotRow>>(new Map())
   const onOpenRef = useRef(props.onOpen)
+  const onLongPressRef = useRef(props.onLongPress)
 
   const strip = useMemo(
     () =>
@@ -231,12 +240,26 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
 
   useLayoutEffect(() => {
     onOpenRef.current = props.onOpen
-  }, [props.onOpen])
+    onLongPressRef.current = props.onLongPress
+  }, [props.onOpen, props.onLongPress])
 
   const openByKey = useCallback((key: string) => {
     const row = rowsByKeyRef.current.get(key)
     if (row) {
       onOpenRef.current(row)
+    }
+  }, [])
+  const openSettingsByKey = useCallback((key: string) => {
+    const row = rowsByKeyRef.current.get(key)
+    if (row) {
+      homeBotRowSettings(row, true, onOpenRef.current)?.()
+    }
+  }, [])
+  const longPressByKey = useCallback((key: string) => {
+    const row = rowsByKeyRef.current.get(key)
+    if (row && onLongPressRef.current) {
+      triggerMediumImpact()
+      onLongPressRef.current(row)
     }
   }, [])
 
@@ -245,9 +268,14 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       item.kind === 'placeholder' ? (
         <PlaceholderTile hidden={item.hidden} />
       ) : (
-        <BotTile item={item} onOpenKey={openByKey} />
+        <BotTile
+          item={item}
+          onOpenKey={openByKey}
+          onSettingsKey={openSettingsByKey}
+          onLongPressKey={longPressByKey}
+        />
       ),
-    [openByKey]
+    [openByKey, openSettingsByKey, longPressByKey]
   )
 
   if (strip.items.length === 0) {
@@ -312,11 +340,13 @@ const PlaceholderTile = memo(function PlaceholderTile(props: { hidden: boolean }
 const BotTile = memo(function BotTile(props: {
   item: BotTileItem
   onOpenKey: (key: string) => void
+  onSettingsKey: (key: string) => void
+  onLongPressKey: (key: string) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { item, onOpenKey } = props
+  const { item, onOpenKey, onSettingsKey, onLongPressKey } = props
   const { state } = item
   const stateWord = {
     ask: t('agents.sections.needsYou', 'Needs you'),
@@ -330,7 +360,15 @@ const BotTile = memo(function BotTile(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[item.title, item.hostLabel, stateWord].filter(Boolean).join(', ')}
+      // As the Bots tab's rows: its settings in Feed's menu, and as a screen reader action.
+      {...mobileBotRowActions(
+        undefined,
+        `${item.title}, ${t('bots.sheet.settings', 'Settings')}`,
+        item.takesSettings ? () => onSettingsKey(item.key) : undefined
+      )}
       onPress={handlePress}
+      onLongPress={item.takesSettings ? () => onLongPressKey(item.key) : undefined}
+      delayLongPress={400}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >
       <BotFace state={state} size="strip" visibilityKey={item.key}>
