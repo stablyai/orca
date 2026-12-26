@@ -1,4 +1,5 @@
-import { lstat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { lstat, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -11,7 +12,11 @@ import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/ho
 
 // People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
 const MAX_FLAGGED_FILES = 500
+// A non-collapsed sparse index can list many skipped files that do not exist on disk.
+const MAX_LISTED_FOR_REMOVAL = 10_000
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
+
+type FlaggedEntry = { mode: string; oid: string }
 
 // `ls-files -v --stage`: skip-worktree (S) or assume-unchanged (lowercase), excluding gitlinks and sparse directories.
 export function isHiddenTrackedFile(record: string): boolean {
@@ -38,8 +43,9 @@ export async function listHiddenTrackedEdits(
     signal
   } as const
   const read = async (): Promise<string[]> => {
-    const listFlagged = async (args: string[]): Promise<Map<string, string> | null> => {
-      const flagged = new Map<string, string>()
+    const listFlagged = async (args: string[]): Promise<Map<string, FlaggedEntry> | null> => {
+      const flagged = new Map<string, FlaggedEntry>()
+      const limit = required ? MAX_LISTED_FOR_REMOVAL : MAX_FLAGGED_FILES
       let carry = ''
       const { stoppedEarly } = await gitStreamStdout(args, {
         ...execution,
@@ -51,15 +57,18 @@ export async function listHiddenTrackedEdits(
               continue
             }
             // --stdin-paths cannot take a raw newline or leading quote.
-            const match = /^. \d{6} ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
-            if (required && (!match || match[2].includes('\uFFFD'))) {
+            const match = /^. (\d{6}) ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
+            if (required && (!match || match[3].includes('\uFFFD'))) {
               throw new Error('Cannot verify a hidden submodule path')
             }
             if (match) {
-              flagged.set(match[2], match[1])
+              flagged.set(match[3], { mode: match[1], oid: match[2] })
+              if (flagged.size > limit) {
+                return true
+              }
             }
           }
-          return flagged.size > MAX_FLAGGED_FILES
+          return false
         }
       })
       return stoppedEarly || carry ? null : flagged
@@ -76,11 +85,22 @@ export async function listHiddenTrackedEdits(
     if (!flagged) {
       throw new Error('Incomplete hidden file listing')
     }
+    const enabled = async (key: string) => {
+      const { stdout } = await gitExecFileAsync(
+        ['config', '--bool', '--get', '--default=true', key],
+        execution
+      )
+      return stdout.trim() !== 'false'
+    }
+    let fileMode: boolean | undefined
+    let symlinks: boolean | undefined
+    let present = 0
     let bytes = 0
     let edited: string[] = []
-    for (const path of flagged.keys()) {
+    for (const [path, entry] of flagged) {
       signal.throwIfAborted()
-      const info = await lstat(join(worktreePath, path)).catch((error: unknown) => {
+      const fullPath = join(worktreePath, path)
+      const info = await lstat(fullPath).catch((error: unknown) => {
         if (required && !isDefinitiveAbsence(error)) {
           throw error
         }
@@ -89,11 +109,38 @@ export async function listHiddenTrackedEdits(
       if (!info) {
         continue
       }
+      if (required) {
+        if (++present > MAX_FLAGGED_FILES || bytes + info.size > MAX_HASHED_BYTES) {
+          throw new Error('Cannot verify hidden files within removal limits')
+        }
+        if (info.isSymbolicLink() && entry.mode === '120000') {
+          // Hash the link text Git stores, even for a dangling link. Never open its target.
+          const target = await readlink(fullPath, { encoding: 'buffer' })
+          const hash = createHash(entry.oid.length === 64 ? 'sha256' : 'sha1')
+          if (hash.update(`blob ${target.length}\0`).update(target).digest('hex') !== entry.oid) {
+            return [path]
+          }
+          bytes += target.length
+          continue
+        }
+        if (!info.isFile()) {
+          return [path]
+        }
+        if (entry.mode === '120000') {
+          symlinks ??= await enabled('core.symlinks')
+          if (symlinks) {
+            return [path]
+          }
+        } else if (Boolean(info.mode & 0o100) !== (entry.mode === '100755')) {
+          fileMode ??= await enabled('core.fileMode')
+          if (fileMode) {
+            return [path]
+          }
+        }
+      }
       if (info.isFile() && bytes + info.size <= MAX_HASHED_BYTES) {
         bytes += info.size
         edited.push(path)
-      } else if (required) {
-        throw new Error('Cannot verify hidden file within removal limits')
       }
     }
     // Files stored unnormalized (CRLF) match only without filters.
@@ -110,7 +157,7 @@ export async function listHiddenTrackedEdits(
       if (oids.length !== edited.length) {
         throw new Error('Incomplete hidden file comparison')
       }
-      edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path))
+      edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path)?.oid)
     }
     return edited
   }
