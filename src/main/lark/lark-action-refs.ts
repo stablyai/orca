@@ -91,7 +91,8 @@ const LARK_CODE_OR_AT_TAG_RE =
 export function resolveLarkCardMentions(
   text: string,
   mentions: readonly { openId?: string; name?: string }[],
-  names?: ReadonlyMap<string, string>
+  names?: ReadonlyMap<string, string>,
+  formatName?: (name: string, offset: number) => string
 ): string {
   const isAll = (id: string) => id.toLowerCase() === 'all'
   const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , id]) =>
@@ -101,17 +102,21 @@ export function resolveLarkCardMentions(
     ids.length === mentions.length &&
     ids.every((id, index) => mentions[ids.indexOf(id)]?.openId === mentions[index]?.openId)
   let place = 0
-  return text.replace(LARK_CODE_OR_AT_TAG_RE, (match, _ticks, id: string | undefined, inner) => {
-    if (!id) {
-      return match
+  return text.replace(
+    LARK_CODE_OR_AT_TAG_RE,
+    (match, _ticks, id: string | undefined, inner, offset) => {
+      if (!id) {
+        return match
+      }
+      if (isAll(id)) {
+        return '@all'
+      }
+      const mention = aligned ? mentions[place++] : undefined
+      const resolved = (mention?.name || names?.get(id))?.trim()
+      const name = resolved ? (formatName?.(resolved, offset) ?? resolved) : inner.trim()
+      return name ? `@${name}` : match
     }
-    if (isAll(id)) {
-      return '@all'
-    }
-    const mention = aligned ? mentions[place++] : undefined
-    const name = (mention?.name || names?.get(id))?.trim() || inner.trim()
-    return name ? `@${name}` : match
-  })
+  )
 }
 
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */

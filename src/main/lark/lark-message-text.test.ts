@@ -149,6 +149,46 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     )
   })
 
+  it('escapes a pipe in a resolved name only inside the table', () => {
+    const tag = '<at id=ou_sender></at>'
+    const table = {
+      tag: 'table',
+      columns: [
+        { name: 'owner', display_name: 'Owner', data_type: 'markdown' },
+        { name: 'score', display_name: 'Score', data_type: 'number' }
+      ],
+      rows: [{ owner: tag, score: 92 }]
+    }
+    const body = { elements: [{ tag: 'markdown', content: tag }, table] }
+    const bodyContent = JSON.stringify({ schema: '2.0', body })
+    const mentions = [1, 2].map((i) => ({
+      key: `@_user_${i}`,
+      openId: 'ou_reader',
+      name: 'Maya | Ops'
+    }))
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent, mentions })).toBe(
+      '@Maya | Ops\nOwner | Score\n@Maya \\| Ops | 92'
+    )
+  })
+
+  it('removes the receiving bot tag without erasing a literal mention key in a table', () => {
+    const body = {
+      elements: [
+        { tag: 'markdown', content: '<at id=ou_sender mention_key=@_user_1></at> Compare' },
+        {
+          tag: 'table',
+          columns: [{ name: 'sample', data_type: 'text' }],
+          rows: [{ sample: '@_user_1' }]
+        }
+      ]
+    }
+    const content = JSON.stringify({ user_dsl: JSON.stringify({ schema: '2.0', body }) })
+    const mentions = [{ key: '@_user_1', openId: 'ou_scout', name: 'Scout' }]
+    expect(extractLarkMessageText('interactive', content, mentions, 'ou_scout')).toBe(
+      'Compare\n@_user_1'
+    )
+  })
+
   it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {
     const bodyContent = JSON.stringify({
       title: 'Release',
