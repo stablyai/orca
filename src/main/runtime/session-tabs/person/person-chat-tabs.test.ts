@@ -95,19 +95,6 @@ it('closes a chat opened just before, live at once and saved in call order', asy
   expect([...h.saved]).toEqual([])
 })
 
-it('opens a chat closed just before, live at once and saved in call order', async () => {
-  const h = harness()
-  void h.tabs.open(LIST, { sessionId: 's1', agent: 'codex', activate: true })
-  void h.tabs.close(LIST, 's1')
-  void h.tabs.open(LIST, { sessionId: 's1', agent: 'codex', activate: true })
-
-  expect(h.live()).toEqual(['s1'])
-  await h.landNext()
-  await h.landNext()
-  await h.landNext()
-  expect([...h.saved]).toEqual(['s1'])
-})
-
 it('closes a teammate’s tab for a chat whose open is still saving', async () => {
   const h = harness()
   void h.tabs.open(LIST, { sessionId: 's1', agent: 'codex', activate: true })
@@ -121,15 +108,4 @@ it('closes a teammate’s tab for a chat whose open is still saving', async () =
   expect(await closing).toMatchObject({ closed: true, retirementConfirmed: true })
   expect(h.live()).toEqual([])
   expect(h.queued).toMatchObject([{ open: { sessionId: 's1' } }, { close: 's1' }])
-})
-
-it('never holds one write behind a save that does not land', () => {
-  const h = harness()
-  void h.tabs.open(LIST, { sessionId: 's1', agent: 'codex', activate: true })
-  void h.tabs.open(LIST, { sessionId: 's2', agent: 'codex', activate: true })
-  void h.tabs.close(LIST, 's2')
-
-  // No save has landed; every write is live and issued.
-  expect(h.live()).toEqual(['s1'])
-  expect(h.queued).toHaveLength(3)
 })

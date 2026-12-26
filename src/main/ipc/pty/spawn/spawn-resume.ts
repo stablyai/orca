@@ -9,7 +9,7 @@ import {
   resumeSpawnRefusal,
   type ResumeSpawnAdmission,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
+} from '../../../pty/host-env/saved-resume-admission'
 
 /** Capture the acquired pane's source once; only the physical-fresh branch judges its launch. */
 export async function prepareSavedPtyResume(

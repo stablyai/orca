@@ -16,8 +16,7 @@ export {
   clearSlotTimers,
   isPtyRendererWindowLive,
   isPtyWindowSlotLive,
-  type PtyWindowDeliverySlot,
-  type PtyWindowLifecycleCallbacks
+  type PtyWindowDeliverySlot
 } from './pty-window-slot'
 
 /**
@@ -286,14 +285,11 @@ export class PtyWindowHolderRegistry {
 }
 
 export {
-  appendMainHeldPtyInput,
   clearPtyWindowHolder,
   disposeActivePtyWindowHolders,
   movePtyToWindow,
   resolvePtyHolderWindow,
   setActivePtyWindowHolderBridges,
-  setDefaultPtyHolderWindow,
-  settleHeldPtyInput,
   type HeldInputRefusalReason,
   type HeldInputRefusedNotice,
   type MainHeldPtyInputSegment,

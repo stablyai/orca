@@ -163,7 +163,7 @@ export function renderMobileTasksGitHubProjectList(
               <Text style={styles.projectGroupTitle} numberOfLines={1}>
                 {entry.group.label || t('tasks.githubProjectList.items', 'Items')}
               </Text>
-              <Text style={styles.projectGroupMeta}>{projectGroupMeta(entry.group)}</Text>
+              <Text style={styles.projectGroupMeta}>{projectGroupMeta(t, entry.group)}</Text>
               <ChevronDown
                 size={14}
                 color={colors.textMuted}

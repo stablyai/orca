@@ -29,6 +29,8 @@ import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
 const LOCALIZATION_FUNCTION_NAMES = new Set(['t', 'translate', 'translateMain'])
+// Every translator, hook, alias import and searchKeywords() call spells one of these names.
+const LOCALIZATION_NAME_RE = /\bt\b|[tT]ranslat|searchKeywords/
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
 export const LOCALIZATION_SOURCE_ROOTS = LOCALIZATION_SURFACES.desktop.sourceRoots
 
@@ -107,6 +109,9 @@ export function collectLocalizationKeyReferences(
   rawElementViolations
 ) {
   const references = []
+  if (!LOCALIZATION_NAME_RE.test(sourceText)) {
+    return references
+  }
   const searchKeywordNames = createSearchKeywordNames()
 
   rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {

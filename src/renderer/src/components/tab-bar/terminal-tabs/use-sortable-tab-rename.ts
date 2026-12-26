@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   RENAME_TERMINAL_TAB_EVENT,
   type RenameTerminalTabDetail
-} from './terminal-tab-rename-request'
+} from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 
 /** Snapshot rename text once, commit at most once, and handle only events addressed to this tab. */

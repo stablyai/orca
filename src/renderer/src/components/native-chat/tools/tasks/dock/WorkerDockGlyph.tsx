@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { SquareTerminal } from 'lucide-react'
+import { Check, SquareTerminal, Workflow, X } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { handleDotWaveAnimationStart } from '@/components/ui/shared-animation-clock'
@@ -23,24 +23,32 @@ function WorkerDockDotGrid() {
       className="worker-dock-dot-grid grid grid-cols-[repeat(3,2px)] gap-px"
     >
       {DOT_GRID_CELLS.map((style, index) => (
-        <span key={index} style={style} className="block size-0.5 rounded-[1px] bg-agent-working" />
+        <span
+          key={index}
+          style={style}
+          className="block size-0.5 rounded-[1px] bg-agent-working-text"
+        />
       ))}
     </span>
   )
 }
 
-/** One 12px status mark: amber question, red dot, yellow spinner, grey ring or green dot. The row's
- *  label carries the state for assistive technology, so the mark itself is decorative. `chip`
- *  draws running as a quiet dot grid instead of the spinner, for the always-visible chip. */
+export type WorkerDockChipMark = 'terminal' | 'workflow'
+
+const ENDED_MARK_CLASS = 'flex size-2.5 items-center justify-center rounded-full text-chat-pane'
+
+/** One 12px status mark. Each state has its own shape, not only its color; running turns on the
+ *  app's one spinner clock, so a long list moves as one. The row's label carries the state for
+ *  assistive technology. `chip` draws running as the chip's own mark. */
 export function WorkerDockGlyph({
   glyph,
   chip = false,
-  terminal = false
+  mark
 }: {
   glyph: Glyph
   chip?: boolean
-  /** The chip lists only background commands: running draws a terminal instead of the worker grid. */
-  terminal?: boolean
+  /** The chip lists only commands or only workflows: running draws that instead of the grid. */
+  mark?: WorkerDockChipMark
 }) {
   return (
     <span
@@ -50,21 +58,24 @@ export function WorkerDockGlyph({
     >
       {glyph === 'ask' ? (
         <AgentQuestionIcon className="size-3" />
-      ) : glyph === 'running' && chip && terminal ? (
-        <SquareTerminal data-worker-dock-terminal="" className="size-3 text-agent-working" />
+      ) : glyph === 'running' && chip && mark === 'terminal' ? (
+        <SquareTerminal data-worker-dock-terminal="" className="size-3 text-agent-working-text" />
+      ) : glyph === 'running' && chip && mark === 'workflow' ? (
+        <Workflow data-worker-dock-workflow-mark="" className="size-3 text-agent-working-text" />
       ) : glyph === 'running' && chip ? (
         <WorkerDockDotGrid />
       ) : glyph === 'running' ? (
         <AgentWorkingSpinner size={10} />
+      ) : glyph === 'failed' ? (
+        <span className={cn(ENDED_MARK_CLASS, 'bg-destructive')}>
+          <X className="size-2" strokeWidth={4} />
+        </span>
+      ) : glyph === 'done' ? (
+        <span className={cn(ENDED_MARK_CLASS, 'bg-status-success')}>
+          <Check className="size-2" strokeWidth={4} />
+        </span>
       ) : (
-        <span
-          className={cn(
-            'block size-2 rounded-full',
-            glyph === 'failed' && 'bg-destructive',
-            glyph === 'done' && 'bg-status-success',
-            glyph === 'queued' && 'border-[1.5px] border-muted-foreground'
-          )}
-        />
+        <span className="size-2 rounded-full border-[1.5px] border-muted-foreground" />
       )}
     </span>
   )

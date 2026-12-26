@@ -38,7 +38,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
 import { appStoreActions } from '@/store/actions'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 

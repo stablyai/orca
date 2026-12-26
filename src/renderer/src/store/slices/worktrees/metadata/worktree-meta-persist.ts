@@ -213,7 +213,7 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc(
+  await callRuntimeRpc<unknown>(
     target,
     'worktree.set',
     {
