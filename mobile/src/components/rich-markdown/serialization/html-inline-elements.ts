@@ -22,6 +22,8 @@ import {
   renderInline
 } from './markdown-inline-render'
 
+export { holdSpelledAngle } from './markdown-spelled-angles'
+
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
 
@@ -134,7 +136,7 @@ export function protectUrl(
   laterClose: boolean
 ): void {
   // Extra punctuation typed after an auto-link can be a separate text node.
-  while (kinds[index] === PART_PLAIN && !/[\s<>]|:\/\/|\]\(/.test(parts[index]!)) {
+  while (kinds[index] === PART_PLAIN && !/[\s<>]|&\0|:\/\/|\]\(/.test(parts[index]!)) {
     index--
   }
   const value = parts[index] ?? ''

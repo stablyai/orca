@@ -122,7 +122,7 @@ export class CoordinatorPaneRetirement {
 
   private retireOrAwaitChat(db: OrchestrationDb, paneKey: string): void {
     const replacement = this.replacementOf(paneKey)
-    if (replacement && db.runsBoundToPane(paneKey).length > 0) {
+    if (replacement && db.runs.runsBoundToPane(paneKey).length > 0) {
       // Unbinding now would drop its workers' open questions before the chat can take them.
       replacement.deadline ??= setTimeout(
         () => this.settleReplacement(replacement, retireCoordinatorPaneRuns),

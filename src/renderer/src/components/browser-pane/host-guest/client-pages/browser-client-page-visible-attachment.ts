@@ -1,5 +1,5 @@
-import { registerWebviewDragPassthroughSurface } from '../drag/webview-drag-passthrough'
-import { retainWebviewDragListeners } from '../webview-registry'
+import { registerWebviewDragPassthroughSurface } from '@/lib/browser/guest/webview-drag-passthrough'
+import { retainWebviewDragListeners } from '@/lib/browser/guest/webview-registry'
 import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import { syncBrowserClientPagePaintRetention } from './browser-client-page-paint-retention'
 import type { BrowserClientPageRendererIdentity as RendererPageIdentity } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'

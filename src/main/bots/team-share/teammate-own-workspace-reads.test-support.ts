@@ -16,7 +16,7 @@ export function teammateOwnWorkspaceReads(
     listOf,
     /** The chats in a teammate's own workspace, live, and its active tab. */
     mine: (teammate?: Teammate) => {
-      const snapshot = opened.runtime['mobileSessionTabsByWorktree'].get(listOf(teammate))
+      const snapshot = opened.runtime.parts.tabs.mobileSessionTabsByWorktree.get(listOf(teammate))
       const chatOf = (id: string) => snapshot?.tabs.find((tab) => tab.id === id)
       return {
         chats: (snapshot?.tabs ?? []).flatMap((tab) =>
