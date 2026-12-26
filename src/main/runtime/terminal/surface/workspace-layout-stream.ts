@@ -154,8 +154,10 @@ export class WorkspaceLayoutStream {
   }
 
   invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
-  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void =>
+  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void => {
+    this.projection.invalidateRoutes()
     this.markDirty(hostId)
+  }
   markLiveTitlesDirty(ref: string): void {
     if (this.projecting) {
       this.liveRefs.add(ref)
