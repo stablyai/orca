@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN } from '../../runtime/client/settings/client-readable-settings'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
@@ -40,11 +41,10 @@ export function sanitizeRendererSettingsUpdate(
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
-  if (
-    'nativeChatLinkBareGitHubReferences' in sanitizedArgs &&
-    typeof sanitizedArgs.nativeChatLinkBareGitHubReferences !== 'boolean'
-  ) {
-    delete sanitizedArgs.nativeChatLinkBareGitHubReferences
+  for (const key of SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN) {
+    if (key in sanitizedArgs && typeof sanitizedArgs[key] !== 'boolean') {
+      delete sanitizedArgs[key]
+    }
   }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {
