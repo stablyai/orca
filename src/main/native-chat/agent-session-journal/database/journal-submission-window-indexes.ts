@@ -28,9 +28,6 @@ export const JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX = `CREATE INDEX IF NOT EXIST
   WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};`
 
 export const JOURNAL_TURN_WORK_KIND_SQL = `kind IN ('message','tool-call','diff')`
-export const JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_turn_work_position
-  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal)
-  WHERE hidden=0 AND turn_item_id IS NOT NULL AND ${JOURNAL_TURN_WORK_KIND_SQL};`
 
 /** Matches an Antigravity status row marked at classification time as an exact prediction permission denial. */
 export const JOURNAL_PREDICTION_DENIED_STATUS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)='${ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND}'`
@@ -77,7 +74,6 @@ ${JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX}
 ${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
 ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 ${JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX}
-${JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX}
 ${JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};

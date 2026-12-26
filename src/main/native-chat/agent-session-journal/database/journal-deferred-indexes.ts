@@ -11,7 +11,7 @@ import {
 
 // Built after the host is serving, when the writer is idle and WAL-admitted: sync table scans over
 // populated upgrades can exceed the chat-host startup deadline on slower disks (#53792, #57489).
-const JOURNAL_DEFERRED_INDEX_SPECS = [
+const JOURNAL_DEFERRED_INDEX_SPECS: { name: string; sql: string; retired?: true }[] = [
   {
     name: 'journal_queue_agent_cards',
     sql: `CREATE INDEX IF NOT EXISTS journal_queue_agent_cards
@@ -32,8 +32,14 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
   {
     name: 'journal_items_prediction_denied_status',
     sql: JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX
+  },
+  {
+    // Every new message, tool call and diff wrote this index, for one rare read that does without it.
+    name: 'journal_items_turn_work_position',
+    sql: 'DROP INDEX IF EXISTS journal_items_turn_work_position;',
+    retired: true
   }
-] as const
+]
 
 const FIRST_TRY_MS = 30_000
 const BETWEEN_INDEXES_MS = 1_000
@@ -83,7 +89,8 @@ export function startJournalDeferredIndexes(
       try {
         while (
           next < JOURNAL_DEFERRED_INDEX_SPECS.length &&
-          hasIndex(db, JOURNAL_DEFERRED_INDEX_SPECS[next]!.name)
+          hasIndex(db, JOURNAL_DEFERRED_INDEX_SPECS[next]!.name) !==
+            Boolean(JOURNAL_DEFERRED_INDEX_SPECS[next]!.retired)
         ) {
           next += 1
         }

@@ -125,16 +125,6 @@ export function readTerminalUsageLimitStatus(
       return null
     }
   }
-  const findIndexedWork = () => {
-    if (!hasJournalLookupIndex(scope.db, 'journal_items_turn_work_position')) {
-      return false
-    }
-    work = latest('journal_items_turn_work_position', JOURNAL_TURN_WORK_KIND_SQL, '')
-    return true
-  }
-  if (refusal && findIndexedWork()) {
-    return result()
-  }
 
   const targetRefusal = `turn_item_id=? AND ${REFUSAL}`
   const targetWork = `turn_item_id=? AND ${JOURNAL_TURN_WORK_KIND_SQL}`
@@ -169,7 +159,7 @@ export function readTerminalUsageLimitStatus(
     const statuses = probe('journal_items_kind', `AND kind='status' LIMIT ${PROBE_LIMIT}`, [])
     if (statuses.length < PROBE_LIMIT) {
       fold(statuses)
-      if (!refusal || findIndexedWork()) {
+      if (!refusal) {
         return result()
       }
     }
