@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
+import { readBrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import { LOCAL_CLI_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import {
   approveBrowserPasswordAgentUse,

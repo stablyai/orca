@@ -4,13 +4,14 @@
  * agent-secret-approval.ts, worded for a saved login (caller, site, account).
  */
 import type { MessageBoxOptions } from 'electron'
-import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import { decideAgentSecretUse } from '../agent-secrets/agent-secret-approval'
 import {
   describeAgentSecretCaller,
-  type AgentSecretDecision
+  type AgentSecretDecision,
+  type RpcCallerIdentity
 } from '../agent-secrets/agent-secret-caller'
 import { translateMain } from '../i18n/main-i18n'
+import { browserPasswordReauthMethod } from './browser-password-reauth'
 
 export type BrowserPasswordAgentUse = {
   caller: RpcCallerIdentity | undefined
@@ -63,18 +64,21 @@ export function decideBrowserPasswordAgentUse(
   use: BrowserPasswordAgentUse
 ): Promise<BrowserPasswordAgentDecision> {
   const who = describeAgentSecretCaller(use, translateMain)
-  return decideAgentSecretUse({
-    touchIdReason: use.username
-      ? translateMain(
-          'browserPasswords.agentApproval.touchId',
-          'let {{caller}} sign in to {{site}} as {{account}}',
-          { caller: who.middle, site: use.origin, account: use.username }
-        )
-      : translateMain(
-          'browserPasswords.agentApproval.touchIdNoAccount',
-          'let {{caller}} sign in to {{site}} as a saved account',
-          { caller: who.middle, site: use.origin }
-        ),
-    dialog: browserPasswordAgentDialogOptions(use)
-  })
+  return decideAgentSecretUse(
+    {
+      touchIdReason: use.username
+        ? translateMain(
+            'browserPasswords.agentApproval.touchId',
+            'let {{caller}} sign in to {{site}} as {{account}}',
+            { caller: who.middle, site: use.origin, account: use.username }
+          )
+        : translateMain(
+            'browserPasswords.agentApproval.touchIdNoAccount',
+            'let {{caller}} sign in to {{site}} as a saved account',
+            { caller: who.middle, site: use.origin }
+          ),
+      dialog: browserPasswordAgentDialogOptions(use)
+    },
+    browserPasswordReauthMethod
+  )
 }

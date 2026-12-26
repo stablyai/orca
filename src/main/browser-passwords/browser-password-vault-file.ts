@@ -1,5 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs'
-import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
+import { readBrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
