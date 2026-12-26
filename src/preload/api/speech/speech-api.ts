@@ -11,6 +11,11 @@ import type {
   SpeechPendingEvent,
   SpeechTranscriptEvent
 } from '../../../shared/speech/speech-types'
+import type {
+  ReadAloudServerInput,
+  ReadAloudServerSetResult,
+  ReadAloudServerStatus
+} from '../../../shared/speech/read-aloud/read-aloud-params'
 
 export type SpeechApi = {
   getCatalog: () => Promise<SpeechModelManifest[]>
@@ -26,6 +31,11 @@ export type SpeechApi = {
   /** A blank key keeps the saved one while the base URL is unchanged. */
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider) => Promise<void>
   clearOpenAiCompatibleProvider: () => Promise<void>
+  /** The voice server paired phones read replies aloud with. Never returns the saved key. */
+  getReadAloudServer: () => Promise<ReadAloudServerStatus>
+  /** Says a test phrase first; refuses an error or non-mp3 audio, saves a server that doesn't answer. */
+  saveReadAloudServer: (input: ReadAloudServerInput) => Promise<ReadAloudServerSetResult>
+  clearReadAloudServer: () => Promise<ReadAloudServerStatus>
   downloadModel: (modelId: string) => Promise<void>
   cancelDownload: (modelId: string) => Promise<void>
   deleteModel: (modelId: string) => Promise<void>
