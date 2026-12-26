@@ -1,8 +1,5 @@
+import { parseOrchestrationTaskDepsFlag } from '../../../../../../orchestration/coordinator/dispatch/task-deps-flag'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import {
-  INVALID_ORCHESTRATION_TASK_DEPS_ERROR,
-  parseOrchestrationTaskDepsFlag
-} from '#shared/orchestration/orchestration-task-deps-flag'
 
 /** Parses the `--deps` JSON argument shared by the local and federated start paths. */
 export function parseTaskDeps(value: string | undefined): string[] | undefined {
@@ -12,6 +9,9 @@ export function parseTaskDeps(value: string | undefined): string[] | undefined {
   try {
     return parseOrchestrationTaskDepsFlag(value)
   } catch {
-    throw new OrchestrationError('invalid_argument', INVALID_ORCHESTRATION_TASK_DEPS_ERROR)
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Invalid --deps: must be a JSON array of task IDs'
+    )
   }
 }

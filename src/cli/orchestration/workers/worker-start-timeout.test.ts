@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
@@ -137,74 +137,6 @@ test('a paired server completed receipt is not returned as a local start', async
   await expect(
     reconcileWorkerStartTimeout(client, new Map([['on', 'paired-server']]), error)
   ).resolves.toBeUndefined()
-})
-
-const INVALID_DEPS_MESSAGE =
-  'Invalid --deps: must be a JSON array of task IDs, e.g. \'["task_..."]\''
-
-async function runWorkerStartWithDeps(deps: string) {
-  const calls: { method: string; params?: unknown }[] = []
-  const call = vi.fn(async (method: string, params?: unknown) => {
-    calls.push({ method, params })
-    return {
-      id: 'start',
-      ok: true,
-      result: { dispatchId: 'dispatch_x', taskId: 'task_x', state: 'ready' },
-      _meta: { runtimeId: 'test' }
-    }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-start reads only isRemote and call().
-  const client = { isRemote: false, call } as unknown as RuntimeClient
-  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
-  try {
-    const outcome = await Promise.resolve(
-      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
-        flags: new Map<string, string | boolean>([
-          ['task', 'task_1234567890ab'],
-          ['from', 'term_fixture'],
-          ['deps', deps]
-        ]),
-        client,
-        cwd: tmpdir(),
-        json: true
-      })
-    ).then(
-      () => 'ran',
-      (error: unknown) => error
-    )
-    return { outcome, calls }
-  } finally {
-    output.mockRestore()
-  }
-}
-
-describe('orchestration worker-start --deps validation', () => {
-  it.each([
-    ['a bare task ID', 'task_1234567890ab'],
-    ['malformed JSON', '["task_1234567890ab"'],
-    ['non-string entries', '["task_1234567890ab", 42]']
-  ])('rejects %s before any RPC', async (_name, deps) => {
-    const { outcome, calls } = await runWorkerStartWithDeps(deps)
-
-    expect(outcome).toBeInstanceOf(RuntimeClientError)
-    expect(outcome).toMatchObject({ code: 'invalid_argument', message: INVALID_DEPS_MESSAGE })
-    expect(calls).toEqual([])
-  })
-
-  it.each([
-    ['a JSON array', '["task_1234567890ab"]'],
-    ['a PowerShell 5.1 quote-stripped array', '[task_1234567890ab]']
-  ])('forwards %s after local validation', async (_name, deps) => {
-    const { outcome, calls } = await runWorkerStartWithDeps(deps)
-
-    expect(outcome).toBe('ran')
-    expect(calls).toEqual([
-      {
-        method: 'orchestration.workerStart',
-        params: expect.objectContaining({ deps })
-      }
-    ])
-  })
 })
 
 const LOST = ['remote_runtime_unavailable', 'Remote Orca runtime stopped responding.'] as const
