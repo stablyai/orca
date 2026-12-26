@@ -847,7 +847,7 @@ function Find-OrcaProcess([string]$Query) {
     $matchers = @(
         { $_.ProcessName -ieq $processNeedle -or "$($_.ProcessName).exe" -ieq $needle },
         { $_.MainWindowTitle -ieq $needle },
-        { $_.MainWindowTitle.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }
+        { ([string]$_.MainWindowTitle).IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }
     )
     foreach ($matcher in $matchers) {
         $match = $processes | Where-Object $matcher | Select-Object -First 1

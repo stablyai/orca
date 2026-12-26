@@ -43,10 +43,10 @@ class AppMatchTest(unittest.TestCase):
 
         with patch.multiple(
             runtime,
-            desktop_apps=lambda: iter([service, browser, notes, sheets, player]),
-            name_of=lambda item: item.name,
+            desktop_apps=lambda _read=None: iter([service, browser, notes, sheets, player]),
+            name_of=lambda item, _read=None: item.name,
             pid_of=lambda item: item.pid,
-            windows_for=lambda app: list(enumerate(app.windows)),
+            windows_for=lambda app, _read=None: list(enumerate(app.windows)),
         ):
             self.assertIs(runtime.find_app("notes"), notes)
             self.assertIs(runtime.find_app("budget"), sheets)
