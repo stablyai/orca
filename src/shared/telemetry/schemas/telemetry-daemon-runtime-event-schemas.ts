@@ -244,12 +244,19 @@ export const profileStateAuthoritySelectedSchema = lazyZodSchema(() =>
 const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
 export type HookInstallAgent = z.infer<typeof hookInstallAgentSchema>
 
+const hookInstallFailureStepSchema = lazyZodSchema(() =>
+  z.enum(['read_only', 'folder', 'temp', 'backup', 'replace', 'other'])
+)
+export type HookInstallFailureStep = z.infer<typeof hookInstallFailureStepSchema>
+
 // Why (#21492): field name kept for dashboards, but it holds an errno code or 'unknown', never the raw message (home-dir paths).
 export const agentHookInstallFailedSchema = lazyZodSchema(() =>
   z
     .object({
       agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
+      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)]),
+      target: z.enum(['settings', 'script', 'other']).optional(),
+      step: hookInstallFailureStepSchema.optional()
     })
     .strict()
 )
@@ -267,6 +274,16 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
 
 export const agentHookEventSchemas = {
   agent_hook_install_failed: agentHookInstallFailedSchema,
+  agent_hook_save_retried: lazyZodSchema(() =>
+    z
+      .object({
+        agent: hookInstallAgentSchema,
+        step: hookInstallFailureStepSchema,
+        outcome: z.enum(['saved', 'refused', 'stopped']),
+        tries: z.number().int().nonnegative()
+      })
+      .strict()
+  ),
   agent_hook_unattributed: agentHookUnattributedSchema,
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
   windows_claude_hook_helper_checked: lazyZodSchema(() =>

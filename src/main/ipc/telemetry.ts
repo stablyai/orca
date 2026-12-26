@@ -76,7 +76,8 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_hook_setup_ended',
   'agent_hook_first_heard',
   'agent_hook_setting_changed',
-  'agent_hook_failed'
+  'agent_hook_failed',
+  'agent_hook_save_retried'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */

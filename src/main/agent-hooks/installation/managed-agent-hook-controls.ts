@@ -23,12 +23,12 @@ import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   selectedInstallers,
-  runInstaller,
   MANAGED_AGENT_HOOK_REMOVERS,
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
+import * as refusedSaveRetry from './refused-hook-save-retry'
 import { observeRemoveStatus, reportAgentHookFailure } from './agent-hook-failure-sink'
 import {
   pluginAgents,
@@ -183,6 +183,8 @@ async function installHooks(
 
   const { shouldContinue } = options
   const results = installPluginAgents(plugins, shouldContinue)
+  const ran = new Set<AgentHookTarget>()
+  const serialize = (work: () => Promise<void>) => serializeManagedAgentHookWork(settings, work)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -196,13 +198,8 @@ async function installHooks(
     }
     const presence = presenceByAgent[agent]
     if (presence?.state !== 'found' && !options.skipCliCheck) {
-      results.push(
-        skippedStatus(
-          agent,
-          presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found',
-          'CLI not found; managed hook install skipped.'
-        )
-      )
+      const reason = presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found'
+      results.push(skippedStatus(agent, reason, 'CLI not found; managed hook install skipped.'))
       continue
     }
     const cliVersion =
@@ -210,15 +207,16 @@ async function installHooks(
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
-    results.push(
-      await runInstaller(entry, options.onInstallError, {
-        ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-        ...(cliVersion ? { cliVersion } : {}),
-        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
-        ...(settings ? { launchSettings: settings } : {})
-      })
-    )
+    ran.add(agent)
+    const opts = {
+      ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
+      ...(cliVersion ? { cliVersion } : {}),
+      ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
+      ...(settings ? { launchSettings: settings } : {})
+    }
+    results.push(await refusedSaveRetry.run(entry, options.onInstallError, opts, serialize))
   }
+  refusedSaveRetry.cancel(requested.map(([agent]) => agent).filter((agent) => !ran.has(agent)))
   recordManagedAgentHookOutcomes(results)
   return results
 }
@@ -232,6 +230,7 @@ export function removeManagedAgentHooks(
 }
 
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
+  refusedSaveRetry.cancel(options.agents?.filter(isManagedAgentHookTarget))
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
@@ -303,6 +302,7 @@ async function applyHooks(
   const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
+    refusedSaveRetry.cancel(options.agents?.filter(isManagedAgentHookTarget))
     return (await keepSharedEntries())
       ? await getManagedAgentHookStatuses()
       : await removeHooks({ agents: options.agents, launchSettings })
@@ -314,6 +314,7 @@ async function applyHooks(
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
+  refusedSaveRetry.cancel(disabledToRemove)
   if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
     return installed
   }

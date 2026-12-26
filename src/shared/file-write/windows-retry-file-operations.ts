@@ -1,9 +1,13 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
 import { copyFile, readFile, rename } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
 // Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms by default) cover typical scans without hiding persistent permission errors (#1507).
 const DEFAULT_ATTEMPTS = 6
+const syncRetryDisabled = new AsyncLocalStorage<boolean>()
+
+export const withoutSyncWindowsRetry = <T>(run: () => T): T => syncRetryDisabled.run(true, run)
 
 export function renameFileWithWindowsRetry(
   source: string,
@@ -19,7 +23,7 @@ export function renameFileWithWindowsRetry(
       renameSync(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt, attempts)) {
+      if (syncRetryDisabled.getStore() || !shouldRetryFileOperation(error, attempt, attempts)) {
         throw error
       }
       sleepSync(attempt * 50)
@@ -111,7 +115,7 @@ function runFileOperationWithWindowsRetry(operation: () => void): void {
       operation()
       return
     } catch (error) {
-      if (shouldRetryFileOperation(error, attempt)) {
+      if (!syncRetryDisabled.getStore() && shouldRetryFileOperation(error, attempt)) {
         sleepSync(attempt * 50)
         continue
       }
