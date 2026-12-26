@@ -7,7 +7,7 @@ import type { AutomationOwnerPrecondition } from '../../shared/automations/owner
 import { getAutomationLegacyRepoId } from '../../shared/automations/history/automation-run-identity'
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
-import { SCHEDULED_START_WINDOW_MS } from '../../shared/automations/scheduling/automation-schedule-spread'
+import { SCHEDULED_START_WINDOW_MS } from '#shared/automations/scheduling/automation-schedule-spread'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import {
   describeAutomationEventTrigger,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { formatAutomationShow } from './automation-format'
 import { formatAutomationRuns } from './automation-runs-format'
 
