@@ -3,6 +3,7 @@
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
+  AccountSessionMoveProps,
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedResult,
   AutomaticAccountSwitchFailureClass,
@@ -58,6 +59,14 @@ export function bucketAutomaticSwitchRecoverMs(
     return '5-30m'
   }
   return '>30m'
+}
+
+export function trackAccountSessionMove(props: AccountSessionMoveProps): void {
+  try {
+    track('account_session_move', props)
+  } catch {
+    // Telemetry must never affect a move.
+  }
 }
 
 export function trackIdleAccountReplacement(
