@@ -12,11 +12,11 @@ import { parseGitLabProjectRefCandidate, type ProjectRef } from './project-ref-p
 export async function resolveSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
-  execOptions: GlabExecOptions
+  execOptionsForHost: (host: string) => GlabExecOptions
 ): Promise<{ project: ProjectRef | null; settled: boolean }> {
   // GITLAB_SSH_HOST and CI_SERVER_SHELL_SSH_HOST map every host, so only the project read tells them apart.
   const probes = await Promise.allSettled(
-    mappedHosts.map((host) => probeSshProject(host, candidate, execOptions))
+    mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host)))
   )
   const settled = probes.every((probe) => probe.status === 'fulfilled')
   const confirmed = probes.flatMap((probe) =>
@@ -40,8 +40,9 @@ async function probeSshProject(
   await acquire()
   let stdout: string
   try {
+    // The host is pinned through GITLAB_HOST, because glab rejects a port in --hostname.
     ;({ stdout } = await glabExecFileAsync(
-      ['api', '--hostname', host, `projects/${encodedProject(candidate.path)}`],
+      ['api', `projects/${encodedProject(candidate.path)}`],
       execOptions
     ))
   } catch (error) {

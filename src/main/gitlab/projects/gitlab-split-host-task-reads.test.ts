@@ -76,24 +76,27 @@ function mockGlab(fixture: GlabFixture): void {
           .join('\n')
       )
     }
-    if (args[0] === 'api' && args[1] === '--hostname') {
-      const [, , host, endpoint] = args
-      calls.push(`probe ${host}`)
-      if (fixture.unreachableHosts?.includes(host)) {
-        throw new Error(`dial tcp ${host}: i/o timeout`)
-      }
-      const path = decodeURIComponent(endpoint.replace(/^projects\//, ''))
-      if (!fixture.projects[host]?.includes(path)) {
-        throw new Error('glab: 404 Project Not Found (HTTP 404)')
-      }
-      return reply(JSON.stringify({ path_with_namespace: path, ssh_url_to_repo: remote(path) }))
-    }
     const target = options?.env?.GITLAB_HOST ?? 'cwd'
     const endpoint = args.find((arg) => arg.startsWith('projects/')) ?? args.at(-1) ?? ''
     const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : ''
-    calls.push(`api ${method}${endpoint.split('?')[0]} @${target}`)
+    const projectPath = endpoint.match(/^projects\/([^/?:]+)$/)?.[1]
+    calls.push(
+      projectPath ? `project @${target}` : `api ${method}${endpoint.split('?')[0]} @${target}`
+    )
+    if (target !== 'cwd' && !hosts.includes(target)) {
+      throw new Error('glab: 401 Unauthorized (HTTP 401)')
+    }
     if (fixture.unreachableHosts?.includes(target)) {
       throw new Error(`dial tcp ${target}: i/o timeout`)
+    }
+    if (projectPath) {
+      const path = decodeURIComponent(projectPath)
+      if (!fixture.projects[target]?.includes(path)) {
+        throw new Error('glab: 404 Project Not Found (HTTP 404)')
+      }
+      return reply(
+        JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: remote(path) })
+      )
     }
     if (method === 'POST ' && endpoint.endsWith('/issues')) {
       return reply(JSON.stringify({ iid: 44, web_url: 'https://gitlab.example.test/issues/44' }))
@@ -101,9 +104,6 @@ function mockGlab(fixture: GlabFixture): void {
     if (/\/issues(\?|\/42$)/.test(endpoint)) {
       const issue = { iid: 42, title: 'Sample issue', state: 'opened' }
       return reply(JSON.stringify(endpoint.endsWith('/42') ? issue : [issue]))
-    }
-    if (endpoint === 'projects/demo%2Fsample') {
-      return reply(JSON.stringify({ id: 5, path_with_namespace: 'demo/sample' }))
     }
     if (endpoint.includes('/merge_requests?')) {
       return reply(JSON.stringify([{ iid: 43, title: 'Sample merge request', state: 'opened' }]))
@@ -150,7 +150,7 @@ it('writes issues to the verified API host when every host shares the SSH host',
   ]
 
   expect(results.map(({ ok }) => ok)).toEqual([true, true, true])
-  expect(calls.filter((call) => !call.startsWith('probe'))).toEqual([
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
     `api POST projects/demo%2Fsample/issues @${apiHost}`,
     `api POST projects/demo%2Fsample/issues/42/notes @${apiHost}`,
     `api PUT projects/demo%2Fsample/issues/42 @${apiHost}`
@@ -182,22 +182,20 @@ it('sends merge request review reads and writes to the verified API host', async
 
   expect(results.map(({ ok }) => ok)).toEqual([true, true, true])
   expect(source).toEqual({ project: projectRef, id: 5 })
-  expect(calls.filter((call) => !call.startsWith('probe'))).toEqual([
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
     `api POST projects/demo%2Fsample/merge_requests/43/notes @${apiHost}`,
     `api PUT projects/demo%2Fsample/merge_requests/43 @${apiHost}`,
     `api POST projects/demo%2Fsample/jobs/7/retry @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/reviewers @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/approvals @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
-    `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`,
-    `api projects/demo%2Fsample @${apiHost}`
+    `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
   ])
 })
 
-it('reads tasks from a same-host instance on a custom port', async () => {
-  const portHost = `${apiHost}:8080`
-  addRemote('origin', `http://${portHost}/demo/sample.git`)
-  mockGlab({ sshHosts: { [portHost]: '' }, projects: {} })
+it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {
+  addRemote('origin', `http://${apiHost}:8080/demo/sample.git`)
+  mockGlab({ sshHosts: { [apiHost]: '' }, projects: {} })
 
   const issues = await listIssues(repoPath)
   const details = await getWorkItemDetails(repoPath, 42, 'issue')
@@ -205,7 +203,22 @@ it('reads tasks from a same-host instance on a custom port', async () => {
   expect(issues.error).toBeUndefined()
   expect(issues.items.map(({ number }) => number)).toEqual([42])
   expect(details?.item).toMatchObject({ number: 42 })
-  expect(calls).toContain(`api projects/demo%2Fsample/issues @${portHost}`)
+  expect(calls).toContain('api projects/demo%2Fsample/issues @cwd')
+})
+
+it('confirms a mapped API host with a port once', async () => {
+  const portHost = `${apiHost}:8443`
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts: { [portHost]: sshHost }, projects: { [portHost]: ['demo/sample'] } })
+
+  const reads = [await listIssues(repoPath), await listIssues(repoPath)]
+
+  expect(reads.map(({ items }) => items.map(({ number }) => number))).toEqual([[42], [42]])
+  expect(calls).toEqual([
+    `project @${portHost}`,
+    `api projects/demo%2Fsample/issues @${portHost}`,
+    `api projects/demo%2Fsample/issues @${portHost}`
+  ])
 })
 
 it('keeps the single verified host while another mapped host is unreachable, without caching it', async () => {
@@ -238,7 +251,7 @@ it('treats a mapping that two hosts verify as no match, keeping the cwd merge re
 
   expect(issues.error?.type).toBe('not_found')
   expect(mergeRequests.error).toBeUndefined()
-  expect(calls.filter((call) => !call.startsWith('probe'))).toEqual([
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
     'api projects/:fullpath/merge_requests @cwd'
   ])
 })

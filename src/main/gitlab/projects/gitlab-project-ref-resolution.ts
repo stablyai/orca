@@ -160,10 +160,8 @@ async function resolveProjectRefForRemote(
         ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
         : []
     if (remoteCandidate && mappedHosts.length > 0) {
-      const { project, settled } = await resolveSshProject(
-        remoteCandidate,
-        mappedHosts,
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      const { project, settled } = await resolveSshProject(remoteCandidate, mappedHosts, (host) =>
+        glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
       )
       if (project && settled) {
         publish(project)
@@ -262,7 +260,7 @@ export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null |
   return { env }
 }
 
-/** Pins glab to the resolved API host: cwd inference can pick another host when ssh_host maps several. */
+/** Pins only ssh_host mappings, where cwd inference can pick another host; pinning a web port that is no glab host key drops the login. */
 export function glabProjectExecOptions(
   repoPath: string,
   projectRef: Pick<ProjectRef, 'host'> | null | undefined,
@@ -271,7 +269,10 @@ export function glabProjectExecOptions(
 ): ReturnType<typeof glabRepoExecOptions> & { env?: NodeJS.ProcessEnv } {
   return {
     ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-    ...glabHostEnvOptions(projectRef)
+    ...(projectRef &&
+    getGlabHostWebLocation(projectRef.host, connectionId, localGitOptions)?.sshHost
+      ? glabHostEnvOptions(projectRef)
+      : {})
   }
 }
 

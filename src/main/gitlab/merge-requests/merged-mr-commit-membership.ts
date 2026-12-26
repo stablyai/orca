@@ -8,8 +8,8 @@ import { codeHostReadExecutionScope } from '../../source-control/code-host-read-
 import { consumeGitLabPages } from '../requests/gitlab-paginated-list'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import {
-  glabHostEnvOptions,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
@@ -97,10 +97,15 @@ export async function mrCommitsIncludeHead(args: MRCommitMembershipArgs): Promis
     digest([args.project.host.toLowerCase(), scope]),
     async () => {
       try {
-        const data = await readGlabViewer(glabHostnameArgs(args.project, args.connectionId), {
-          ...options,
-          ...glabHostEnvOptions(args.project)
-        })
+        const data = await readGlabViewer(
+          glabHostnameArgs(args.project, args.connectionId),
+          glabProjectExecOptions(
+            args.repoPath,
+            args.project,
+            args.connectionId,
+            args.localGitOptions
+          )
+        )
         return typeof data.id === 'number' && Number.isSafeInteger(data.id) && data.id > 0
           ? data.id
           : null
