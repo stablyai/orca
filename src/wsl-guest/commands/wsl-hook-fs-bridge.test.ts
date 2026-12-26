@@ -278,6 +278,58 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(readdirSync(dotfilesDir)).toEqual(['settings.json'])
   })
 
+  it('keeps the Windows hook wrapper on retry when a competing Claude settings link appears', async () => {
+    const claudeDir = posix.join(home, '.claude')
+    const windowsDir = posix.join(home, 'automount', 'c', 'Users', 'dev', '.claude')
+    mkdirSync(claudeDir)
+    mkdirSync(windowsDir, { recursive: true })
+    const windowsSettings = posix.join(windowsDir, 'settings.json')
+    const settingsLink = posix.join(claudeDir, 'settings.json')
+    writeFileSync(
+      windowsSettings,
+      `${JSON.stringify(
+        {
+          sharedWithWindows: true,
+          hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo windows-user-hook' }] }] }
+        },
+        null,
+        2
+      )}\n`
+    )
+
+    let injected = false
+    const sftp = createBridgeSftp(home, async (method, params, next) => {
+      if (
+        !injected &&
+        method === WSL_HOOK_FS_METHODS.rename &&
+        params.dst === settingsLink &&
+        params.overwrite === false
+      ) {
+        injected = true
+        symlinkSync(windowsSettings, settingsLink)
+      }
+      return await next()
+    })
+
+    const status = await claudeHookService.installRemote(sftp, home)
+
+    expect(injected).toBe(true)
+    expect(status.state).toBe('installed')
+    expect(lstatSync(settingsLink).isSymbolicLink()).toBe(true)
+    const saved: {
+      sharedWithWindows?: boolean
+      hooks?: { Stop?: { hooks?: { command?: string }[] }[] }
+    } = JSON.parse(readFileSync(windowsSettings, 'utf8'))
+    expect(saved.sharedWithWindows).toBe(true)
+    const stopCommands = (saved.hooks?.Stop ?? []).flatMap((row) =>
+      (row.hooks ?? []).map((hook) => hook.command ?? '')
+    )
+    expect(stopCommands).toContain('echo windows-user-hook')
+    expect(stopCommands.some((command) => command.includes('powershell.exe'))).toBe(true)
+    expect(readdirSync(claudeDir)).toEqual(['settings.json'])
+    expect(readdirSync(windowsDir)).toEqual(['settings.json'])
+  })
+
   it('stops with an agent error when Claude settings keep changing across all retries', async () => {
     const claudeDir = posix.join(home, '.claude')
     mkdirSync(claudeDir)

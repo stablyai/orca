@@ -251,7 +251,6 @@ export class ClaudeHookService {
     const plan = this.managedHookPlan(options)
     const remoteError = (detail: string) => hooksJsonErrorStatus(agent, configPath, detail)
     try {
-      const posixOnly = await isPosixOnlyRemoteHook(agent, sftp, configPath)
       for (let attempt = 0; attempt < MAX_REMOTE_INSTALL_CAS_ATTEMPTS; attempt++) {
         const snapshot = await readHooksJsonRemoteWithRaw(sftp, configPath)
         if (!snapshot.config) {
@@ -262,6 +261,7 @@ export class ClaudeHookService {
           const script = this.managedScript('posix', options.spoolClaudeToolEvents)
           await writeManagedScriptRemote(sftp, scriptPath, script)
         }
+        const posixOnly = await isPosixOnlyRemoteHook(agent, sftp, configPath)
         // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
         const nextConfig = applyManagedHooks(
           snapshot.config,
