@@ -116,16 +116,25 @@ export function windowSelection({ state }: ActiveStateContext) {
 
 /** The selection that matches the tab the group shows once the frame is applied. */
 export function selectionOfShownTab(context: ActiveStateContext, activeGroupId: string | null) {
+  const {
+    state,
+    worktreeId,
+    nextOpenFiles: openFiles,
+    nextTabsByWorktree: tabsByWorktree,
+    nextBrowserTabsByWorktree: browserTabsByWorktree,
+    nextGroupsByWorktree: groupsByWorktree,
+    nextUnifiedTabsByWorktree: unifiedTabsByWorktree
+  } = context
   const surface = deriveActiveSurfaceForWorktree(
     {
-      ...context.state,
-      openFiles: context.nextOpenFiles,
-      tabsByWorktree: context.nextTabsByWorktree,
-      browserTabsByWorktree: context.nextBrowserTabsByWorktree,
-      groupsByWorktree: context.nextGroupsByWorktree,
-      unifiedTabsByWorktree: context.nextUnifiedTabsByWorktree
+      ...state,
+      openFiles,
+      tabsByWorktree,
+      browserTabsByWorktree,
+      groupsByWorktree,
+      unifiedTabsByWorktree
     },
-    context.worktreeId,
+    worktreeId,
     activeGroupId
   )
   return {
