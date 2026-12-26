@@ -167,31 +167,37 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
     sockets.add(socket)
     const lost = (): void => {
       socket.open = false
+      sockets.delete(socket)
       takeFromIdle(environmentId, socket)
     }
-    socket.handle = await subscribeRemoteRuntimeTransport<TResult>(
-      connection,
-      method,
-      params,
-      timeoutMs,
-      {
-        onResponse: (response) => answer(socket, response),
-        onBinary: (bytes) => !ended && callbacks.onBinary?.(bytes),
-        onError: (error) => {
-          lost()
-          if (!ended) {
-            callbacks.onError(error)
+    try {
+      socket.handle = await subscribeRemoteRuntimeTransport<TResult>(
+        connection,
+        method,
+        params,
+        timeoutMs,
+        {
+          onResponse: (response) => answer(socket, response),
+          onBinary: (bytes) => !ended && callbacks.onBinary?.(bytes),
+          onError: (error) => {
+            lost()
+            if (!ended && sockets.size === 0) {
+              callbacks.onError(error)
+            }
+          },
+          onClose: (...reason) => {
+            lost()
+            if (sockets.size === 0 && end()) {
+              callbacks.onClose?.(...reason)
+            }
           }
         },
-        onClose: (...reason) => {
-          lost()
-          if (end()) {
-            callbacks.onClose?.(...reason)
-          }
-        }
-      },
-      { ...options, signal: socket.closer.signal }
-    )
+        { ...options, signal: socket.closer.signal }
+      )
+    } catch (error) {
+      lost()
+      throw error
+    }
     return socket.handle
   }
 
@@ -205,31 +211,48 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
       throw error
     }
   }
+  const { handle } = reused
   sockets.add(reused)
   const redial = (): Promise<unknown> => (redialed ??= ended ? Promise.resolve() : dial())
-  const failed = (error: Error & { code: string }): void => {
-    if (!ended) {
+  const failUnlessReading = (error: Error & { code: string }): void => {
+    if (!ended && sockets.size === 0) {
       callbacks.onError(error)
-    }
-    if (end()) {
-      callbacks.onClose?.()
+      if (end()) {
+        callbacks.onClose?.()
+      }
     }
   }
   // Without a deadline of its own: `timeoutMs` bounds opening a read, and its caller bounds the answer.
-  void reused.handle.sendRequest!(method, params, MAX_TIMER_DELAY_MS, options.idlePassive)
-    .then((response) => answer(reused, response as RuntimeRpcResponse<TResult>))
-    .catch(() => redial().then(undefined, failed))
-  quietTimer = setTimeout(() => {
-    quietTimer = setTimeout(() => {
-      closeIdleReadSockets(environmentId)
-      // The quiet socket stays in the race: it may only be busy with a large answer.
-      redial().catch(() => {})
-    }, SIGN_OF_LIFE_MS)
+  void handle.sendRequest!(method, params, MAX_TIMER_DELAY_MS, options.idlePassive).then(
+    (response) => answer(reused, response as RuntimeRpcResponse<TResult>),
+    (error) => {
+      clearTimeout(quietTimer)
+      sockets.delete(reused)
+      return redial().then(() => failUnlessReading(error), failUnlessReading)
+    }
+  )
+  const askForSignOfLife = (): void => {
+    const received = handle.bytesReceived?.()
+    let replied = false
     // Its own timeout would close the socket.
-    reused.handle.sendRequest!('status.get', undefined, MAX_TIMER_DELAY_MS, true).then(
-      () => clearTimeout(quietTimer),
+    handle.sendRequest!('status.get', undefined, MAX_TIMER_DELAY_MS, true).then(
+      () => (replied = true),
       () => {}
     )
-  }, QUIET_READ_MS)
-  return { ...reused.handle, close }
+    quietTimer = setTimeout(() => {
+      if (replied || handle.bytesReceived?.() !== received) {
+        askForSignOfLife()
+        return
+      }
+      closeIdleReadSockets(environmentId)
+      // The quiet socket stays in the race while the new one opens.
+      redial().catch((error) => {
+        sockets.forEach((socket) => socket.closer.abort())
+        sockets.clear()
+        failUnlessReading(error)
+      })
+    }, SIGN_OF_LIFE_MS)
+  }
+  quietTimer = setTimeout(askForSignOfLife, QUIET_READ_MS)
+  return { ...handle, close }
 }
