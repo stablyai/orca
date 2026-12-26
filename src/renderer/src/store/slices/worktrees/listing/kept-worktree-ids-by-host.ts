@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { AppState, AppStoreSet } from '../../../types'
 
 type KeptWorktrees = Pick<DetectedWorktreeListResult, 'keptWorktreeIds' | 'keptWorktreeIdsByHost'>
 
@@ -19,4 +22,31 @@ export function replaceKeptWorktreeIdsOfHost(
   return all.length > 0
     ? { keptWorktreeIds: all, keptWorktreeIdsByHost: byHost }
     : { keptWorktreeIds: undefined, keptWorktreeIdsByHost: undefined }
+}
+
+/** Nothing opens or saves in a kept worktree, so its project's next workspace takes over; tabs and terminals stay. */
+export function leaveKeptActiveWorktree(
+  set: AppStoreSet,
+  state: AppState,
+  hostId: ExecutionHostId,
+  listing: DetectedWorktreeListResult
+): void {
+  const id = state.activeWorktreeId
+  if (!id || !listing.authoritative || !listing.keptWorktreeIds?.includes(id)) {
+    return
+  }
+  const selectedHostId = state.activeWorkspaceExecutionHostId
+  // Another host can list the same id.
+  const isOnAnotherHost = selectedHostId
+    ? selectedHostId !== hostId
+    : selectWorktreesByRepo(state)[listing.repoId]?.some((worktree) => worktree.id === id)
+  if (!isOnAnotherHost) {
+    runAsAutomaticDeselection(() =>
+      set({
+        activeWorktreeId: null,
+        activeWorkspaceKey: null,
+        activeWorkspaceExecutionHostId: null
+      })
+    )
+  }
 }

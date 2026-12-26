@@ -1,6 +1,6 @@
 // Deciding wrongly here deletes the tabs, terminal output and workspace links of a worktree that still exists.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -102,6 +102,16 @@ it('keeps worktrees named by a relative link, wherever the distro mounts the dri
     id(DISTRO),
     id('E:/qamix/away')
   ])
+})
+
+it('counts the steps of a relative link from the real folder of a repo opened through a junction', async () => {
+  const depth = join(repo.path, '.git', 'worktrees', 'in-distro').split('/').length - 1
+  record('in-distro', `${'../'.repeat(depth + 1)}home/u/qamix/uc-in`)
+  const deeper = join(root, 'a', 'b', 'c')
+  mkdirSync(deeper, { recursive: true })
+  symlinkSync(repo.path, join(deeper, 'link'), 'junction')
+  repo.path = join(deeper, 'link')
+  await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
 })
 
 it('keeps what a damaged record may have named', async () => {

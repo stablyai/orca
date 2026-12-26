@@ -1,6 +1,7 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
-import { dirname, join, win32 } from 'node:path'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { basename, dirname, join, win32 } from 'node:path'
 import { parseWslUncPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   readGitAdminFile,
@@ -9,6 +10,8 @@ import {
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+
+const REALPATH_TIMEOUT_MS = 2_000
 
 /** What a record says when Windows can't tell where its path starts. */
 type PartialPlace = { tail: string[]; fromRoot: boolean }
@@ -43,12 +46,17 @@ export async function readWorktreeRecordPlaces(
     }
     const places = new Set<string>()
     const partial: PartialPlace[] = []
-    for (const { entry, path } of await readRecords(commonDir)) {
+    for (const { entry, path } of await readRecords(await realFolder(commonDir))) {
       const place = placeOfRecord(entry, path)
       if (typeof place === 'string') {
         places.add(place)
       } else {
         partial.push(place)
+      }
+      // Git for Windows spells it as opened, for example on a substituted drive.
+      const asOpened = placeOfRecord(join(commonDir, 'worktrees', basename(entry)), path)
+      if (typeof asOpened === 'string') {
+        places.add(asOpened)
       }
     }
     return {
@@ -58,6 +66,15 @@ export async function readWorktreeRecordPlaces(
     console.warn('[worktrees] Could not read worktree records; keeping unlisted ones:', error)
     return null
   }
+}
+
+/** Git counts a relative link's `..` from the real folder, not from a junction to it. */
+async function realFolder(path: string): Promise<string> {
+  const real = await withTimeoutResult(realpath(path), REALPATH_TIMEOUT_MS)
+  if (!real.ok || isWslBackedPath(real.value)) {
+    throw new Error(`Could not resolve the Git folder: ${path}`)
+  }
+  return real.value
 }
 
 async function readRecords(commonDir: string): Promise<{ entry: string; path: string }[]> {
@@ -94,8 +111,8 @@ function placeOfRecord(entry: string, path: string): string | PartialPlace {
   }
   const steps = parts(path)
   const up = steps.filter((step) => step === '..').length
-  // At or above the drive's root, the path goes on in the distro, below an unknown mount point.
-  return up >= parts(entry.slice(win32.parse(entry).root.length)).length
+  // Above the drive's root, the path goes on in the distro, below an unknown mount point.
+  return up > parts(entry.slice(win32.parse(entry).root.length)).length
     ? { tail: steps.slice(up), fromRoot: false }
     : placeOf(win32.resolve(entry, path))
 }

@@ -50,9 +50,7 @@ async function copyTexts(): Promise<void> {
   const state = useAppStore.getState()
   const waiting = new Map<ClosedUnsavedFile, PersistedOpenFile>()
   for (const draft of unsavedTextsOfWorkspaces(state, new Set(keptIds))) {
-    const known = copied.get(fileKey(draft))
-    // One copy while the user still types there; leaving it brings the rest.
-    if (known && (known === textKey(draft) || draft.worktreeId === state.activeWorktreeId)) {
+    if (copied.get(fileKey(draft)) === textKey(draft)) {
       continue
     }
     const sibling = siblingOfGoneWorkspace(state, draft.worktreeId, undefined)

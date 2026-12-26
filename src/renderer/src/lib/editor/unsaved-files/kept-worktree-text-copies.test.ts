@@ -31,7 +31,7 @@ const kept = `${repoId}::/away`
 const file = '/away/a.txt'
 
 /** A new start of the window, with the session as saved. */
-async function start(text: string, activeWorktreeId: string) {
+async function start(text: string) {
   vi.resetModules()
   const { useAppStore } = await import('@/store/index')
   const { copyUnsavedTextsOfKeptWorktrees } = await import('./kept-worktree-text-copies')
@@ -48,7 +48,7 @@ async function start(text: string, activeWorktreeId: string) {
         keptWorktreeIds: [kept]
       }
     },
-    activeWorktreeId,
+    activeWorktreeId: main.id,
     openFiles: [
       {
         id: file,
@@ -67,20 +67,17 @@ async function start(text: string, activeWorktreeId: string) {
 
 it('copies each unsaved text once, also across a restart, and leaves the original', async () => {
   localStorage.clear()
-  const { useAppStore, copy } = await start('typed', kept)
+  const { useAppStore, copy } = await start('typed')
   await copy()
   await copy()
   expect(opened).toEqual([`${main.id} from away: typed`])
 
   useAppStore.setState({ editorDrafts: { [file]: 'typed more' } })
   await copy()
-  expect(opened).toHaveLength(1)
-  useAppStore.setState({ activeWorktreeId: main.id })
-  await copy()
   expect(opened[1]).toBe(`${main.id} from away: typed more`)
   expect(useAppStore.getState().editorDrafts[file]).toBe('typed more')
 
-  const restarted = await start('typed more', main.id)
+  const restarted = await start('typed more')
   await restarted.copy()
   expect(opened).toHaveLength(2)
 })

@@ -17,7 +17,6 @@ import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-st
 import { createTerminalWorktreeTopologyProjection } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { isMainTerminalSideEffectAuthorityForPty } from '../../terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import {
-  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -26,11 +25,10 @@ import { folderWorkspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalo
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '#shared/worktree/id'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '../../../store/types'
 
-/** Activation admits detected rows the sidebar hides, and a kept worktree can lose its row while active; without a surface the active workspace renders blank. */
+/** Activation admits detected rows the sidebar hides; without a surface the active workspace renders blank. */
 function selectUnlistedActiveWorktreePath(state: AppState): string | null {
   const worktreeId = state.activeWorktreeId
   if (
@@ -41,15 +39,7 @@ function selectUnlistedActiveWorktreePath(state: AppState): string | null {
   ) {
     return null
   }
-  const row = selectKnownWorktreeById(state, worktreeId)
-  if (row) {
-    return row.path
-  }
-  const parsed = splitWorktreeId(worktreeId)
-  return parsed &&
-    selectDetectedWorktreesByRepo(state)[parsed.repoId]?.keptWorktreeIds?.includes(worktreeId)
-    ? parsed.worktreePath
-    : null
+  return selectKnownWorktreeById(state, worktreeId)?.path ?? null
 }
 
 const AWAITED_FOLDER_FIELDS = [
