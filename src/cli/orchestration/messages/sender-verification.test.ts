@@ -47,6 +47,32 @@ describe('sender not verified in command output', () => {
     expect(text).not.toMatch(/^msg_9/m)
   })
 
+  it('keeps the recipient on one line in the check --full reply line', () => {
+    const text = formatOrchestrationCheckText(
+      { messages: [{ ...unknown, to_handle: forged }], count: 1 },
+      'term_b'
+    )
+    expect(text).toContain('--from nightly-job msg_9')
+  })
+
+  it('keeps the recipient on one line in the full inbox heading', async () => {
+    const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await ORCHESTRATION_INBOX_HANDLERS['orchestration inbox']!({
+      flags: new Map([['full', true]]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inbox only calls `call`.
+      client: {
+        call: async () => ({
+          id: '1',
+          ok: true,
+          result: { messages: [{ ...unknown, to_handle: forged }], count: 1 }
+        })
+      } as unknown as RuntimeClient,
+      cwd: '/',
+      json: false
+    })
+    expect(String(printed.mock.calls[0]?.[0])).toContain('-> nightly-job msg_9')
+  })
+
   it('keeps the name and subject on one line in the full inbox', async () => {
     const message = {
       ...unknown,
@@ -75,7 +101,8 @@ describe('sender not verified in command output', () => {
       from_handle: wiping,
       subject: wiping,
       to_handle: wiping,
-      body: `${wiping}\r\nnext`
+      body: `${wiping}\r\nnext`,
+      payload: JSON.stringify({ note: 'n' }) + wiping
     }
     const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
     await ORCHESTRATION_INBOX_HANDLERS['orchestration inbox']!({
@@ -89,10 +116,9 @@ describe('sender not verified in command output', () => {
     })
     const full = String(printed.mock.calls[0]?.[0])
     expect(full).not.toContain('\u001b')
-    expect(full).toMatch(/\\x1b\[2K\nnext$/)
+    expect(full).toMatch(/\\x1b\[2K\nnext\n\[payload\] /)
     expect(formatMessageViewText(toMessageView(message))).not.toContain('\u001b')
-    // The reply line under it names the recipient, so this one has a plain recipient.
-    const checked = { ...message, to_handle: 'term_b', body: 'b' }
+    const checked = { ...message, body: 'b', payload: undefined }
     expect(formatOrchestrationCheckText({ messages: [checked], count: 1 }, 'term_b')).not.toContain(
       '\u001b'
     )
@@ -105,12 +131,19 @@ describe('sender not verified in command output', () => {
       sender_unverified: 1,
       answer: `yes\r\n${wiping}`,
       out: `[sender not verified]\nyes\nnightly-job\\x1b[1G\\x1b[2K`
+    },
+    {
+      sender_unverified: 1,
+      full: false,
+      answer: `yes\r\n${wiping}`,
+      out: `[sender not verified]\nyes\nnightly-job\\x1b[1G\\x1b[2K`
     }
-  ])('marks the full ask text: $sender_unverified', async ({ sender_unverified, answer, out }) => {
+  ])('marks the ask text: $sender_unverified', async (row) => {
+    const { sender_unverified, answer, out, full = true } = row
     const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
     await ORCHESTRATION_QUESTION_HANDLER['orchestration ask']!({
       flags: new Map<string, string | boolean>([
-        ['full', true],
+        ...(full ? ([['full', true]] as const) : []),
         ['to', 'term_b'],
         ['question', 'q'],
         ['from', 'term_a']

@@ -13,8 +13,10 @@ import type { OrchestrationMailContent } from '../../../../../shared/agent-sessi
 import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   isSenderUnverified,
+  onOneLine,
   SENDER_NOT_VERIFIED
 } from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
@@ -137,6 +139,15 @@ function appendLegacyGuidance(
   }
 }
 
+// An agent reads this in its terminal. Line breaks and tabs stay, and a CRLF keeps both
+// characters, so ordinary mail arrives as it was written.
+function withoutControlCharacters(value: string): string {
+  return value
+    .split('\r\n')
+    .map((line) => escapeTerminalControlCharacters(line))
+    .join('\r\n')
+}
+
 export function formatMessageBanner(msg: MessageRow, options: MessageFormattingOptions): string
 export function formatMessageBanner(msg: MessageRow): string
 export function formatMessageBanner(
@@ -171,8 +182,8 @@ export function formatMessageBannerWithContent(
 
   // Orca's own words, ahead of the name, so neither a name nor a subject can stand in for them.
   const header = isSenderUnverified(msg)
-    ? `──── [${SENDER_NOT_VERIFIED}] From: ${from.replace(/[\r\n\u2028\u2029]+/g, ' ')}${priorityTag}${authorityTag} (${msg.type}) ────`
-    : `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
+    ? `──── [${SENDER_NOT_VERIFIED}] From: ${withoutControlCharacters(onOneLine(from))}${priorityTag}${authorityTag} (${msg.type}) ────`
+    : `──── From: ${withoutControlCharacters(from)}${priorityTag}${authorityTag} (${msg.type}) ────`
 
   const lines: string[] = [header]
   const appendField = (value: string, prefix = '', suffix = ''): readonly [number, number] => {
@@ -180,13 +191,15 @@ export function formatMessageBannerWithContent(
     lines.push(prefix + value + suffix)
     return [start, start + value.length]
   }
-  const subject = appendField(msg.subject, 'Subject: ')
+  const subject = appendField(withoutControlCharacters(msg.subject), 'Subject: ')
   if (authority !== 'current') {
     appendLegacyGuidance(lines, authority, options.supportedActionHints ?? [])
   }
 
-  const body = msg.body ? appendField(msg.body) : undefined
-  const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
+  const body = msg.body ? appendField(withoutControlCharacters(msg.body)) : undefined
+  const payload = msg.payload
+    ? appendField(withoutControlCharacters(msg.payload), '[Payload: ', ']')
+    : undefined
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
@@ -194,7 +207,7 @@ export function formatMessageBannerWithContent(
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
-        : ` --from ${msg.to_handle}`
+        : ` --from ${withoutControlCharacters(onOneLine(msg.to_handle))}`
     lines.push(
       `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )

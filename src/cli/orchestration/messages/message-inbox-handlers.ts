@@ -123,7 +123,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       return value.messages
         .map((message) => {
           const status = message.question_status ? ` [${message.question_status}]` : ''
-          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${escapeTerminalControlCharacters(message.to_handle ?? '?')}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${escapeTerminalControlCharacters(onOneLine(message.to_handle ?? '?'))}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
           if (!full) {
             return head
           }
@@ -133,7 +133,9 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
             parts.push(escapeTerminalControlCharacters(message.body.replaceAll('\r\n', '\n')))
           }
           if (message.payload) {
-            parts.push(`[payload] ${message.payload}`)
+            parts.push(
+              `[payload] ${escapeTerminalControlCharacters(message.payload.replaceAll('\r\n', '\n'))}`
+            )
           }
           return parts.join('\n')
         })

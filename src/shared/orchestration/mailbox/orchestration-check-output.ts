@@ -215,7 +215,7 @@ function formatLegacyAwareCheckMessages(
         const replyFrom =
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')
             ? ''
-            : ` --from ${replyTarget}`
+            : ` --from ${escapeTerminalControlCharacters(onOneLine(replyTarget))}`
         lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body '...']`)
       }
       if (!legacyReadOnly && message.for_item) {

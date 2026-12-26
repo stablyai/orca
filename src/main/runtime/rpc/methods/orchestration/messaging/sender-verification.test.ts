@@ -320,3 +320,44 @@ describe('sender not verified', () => {
     ).toBe(unverified)
   })
 })
+
+describe('text pushed into an agent’s terminal', () => {
+  const banner = (mail: { from: string; to: string; subject: string; body: string }) => {
+    const db = new OrchestrationDb(':memory:')
+    db.messages.insertMessage(mail)
+    const row = { ...newest(db), from_handle: mail.from, to_handle: mail.to, payload: mail.body }
+    db.close()
+    return { row, text: formatMessageBanner(row) }
+  }
+
+  it('leaves ordinary mail letter for letter the same', () => {
+    const body = [
+      'Grüße aus Köln: die Prüfung läuft. 🚀👩‍💻',
+      '',
+      '```ts',
+      "\tconst path = 'C:\\\\new\\\\x1b' // literal backslashes",
+      '```',
+      'Windows line\r\nends stay.',
+      'A long line. '.repeat(200)
+    ].join('\n')
+    const { row, text } = banner({ from: 'term_a', to: 'term_b', subject: 'Überblick ✅', body })
+    expect(text).toContain(`\nSubject: ${row.subject}\n${body}\n[Payload: ${body}]\n`)
+    expect(text).toContain('From: term_a')
+    expect(text).toContain('--from term_b ')
+  })
+
+  it('writes out a wiping name and an end-of-paste sequence', () => {
+    const wiping = 'nightly-job\u001b[1G\u001b[2K'
+    const { row, text } = banner({
+      from: wiping,
+      to: `${wiping}\nmsg_9`,
+      subject: wiping,
+      body: 'done\u001b[201~\r'
+    })
+    expect(text).not.toContain('\u001b')
+    expect(text).not.toContain('\r')
+    expect(text).toContain('done\\x1b[201~\\x0d')
+    expect(text).toContain('--from nightly-job\\x1b[1G\\x1b[2K msg_9 ')
+    expect(formatMessageBanner({ ...row, sender_unverified: 0 })).not.toContain('\u001b')
+  })
+})

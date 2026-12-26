@@ -2,6 +2,7 @@ import {
   isSenderUnverified,
   SENDER_NOT_VERIFIED
 } from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
@@ -87,10 +88,17 @@ export function askView(args: {
             : value.next
       }
     },
-    text: (fields, value) =>
-      (fields.senderCheck ? `[${fields.senderCheck}]\n${fields.answer}` : fields.answer) ??
-      fields.notice ??
-      withReceiptNext(askStatusLine(value, waitedMs(value)), fields),
+    text: (fields, value) => {
+      const answer =
+        fields.answer === undefined
+          ? undefined
+          : escapeTerminalControlCharacters(fields.answer.replaceAll('\r\n', '\n'))
+      return (
+        (fields.senderCheck ? `[${fields.senderCheck}]\n${answer}` : answer) ??
+        fields.notice ??
+        withReceiptNext(askStatusLine(value, waitedMs(value)), fields)
+      )
+    },
     failure: (value) => {
       if (value.legacyCompatibility?.resumeRequired) {
         return {
