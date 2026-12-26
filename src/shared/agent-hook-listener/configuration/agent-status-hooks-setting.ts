@@ -56,6 +56,13 @@ export function isAgentStatusHooksEnabledForAgent(
   )
 }
 
+// Why: a custom agent self-reports with no managed hooks or per-agent toggle, so only the global switch and admission phase apply.
+export function isCustomAgentStatusHooksEnabled(settings: AgentStatusHooksSettings): boolean {
+  return (
+    readAgentHookAdmission(settings)?.phase !== 'waiting' && isAgentStatusHooksEnabled(settings)
+  )
+}
+
 export function hasAgentHooksOnDisk(status: AgentHookInstallStatus): boolean {
   return status.state === 'installed' || (status.hasManagedEntries ?? status.managedHooksPresent)
 }
