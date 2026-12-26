@@ -1,15 +1,18 @@
 // Move chat: a chat's whole /clear lineage moves to another project in one store commit; its transcript stays.
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type {
   OrcaChatMoveRefusal,
   OrcaChatMoveResult
 } from '../../../shared/agent-session/chat-move/orca-chat-move'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { JournalIndeterminateWriteError } from '../agent-session-journal/journal-sql-owner'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   type ChatHost,
   chatLineage,
@@ -74,7 +77,7 @@ export async function moveOrcaChat(
   if (chat.records.some((record) => record.sessionId === home)) {
     return refused('home')
   }
-  const target = await runtime.resolveChatMoveLocation(worktreeSelector)
+  const target = await runtime.parts.chatHost.structuredSessionLocations.resolve(worktreeSelector)
   if (isFloatingWorkspaceId(target.workspaceId)) {
     return refused('floating')
   }
@@ -105,16 +108,16 @@ export async function moveOrcaChat(
       return refused('open')
     }
     // A tab whose session isn't loaded can't be proven idle, so nothing is stopped.
-    if (sessionIds.some((id) => host.isSessionTabVisible(id) && !host.hasSession(id))) {
+    if (sessionIds.some((id) => host.tabs.isSessionTabVisible(id) && !host.hasSession(id))) {
       return refused('not-loaded')
     }
   }
-  const wasOpen = sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))
+  const wasOpen = sessionIds.some((id) => host.hasSession(id) || host.tabs.isSessionTabVisible(id))
   // A refusal after the stop says so, so the caller can put the chat's tab back.
   const refusedAfterStop = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult =>
     refused(
       reason,
-      wasOpen && !sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))
+      wasOpen && !sessionIds.some((id) => host.hasSession(id) || host.tabs.isSessionTabVisible(id))
         ? true
         : undefined
     )
@@ -210,7 +213,7 @@ async function moveInLanes(
   chat: {
     sessionId: string
     sessionIds: readonly string[]
-    target: Awaited<ReturnType<OrcaRuntimeService['resolveChatMoveLocation']>>
+    target: AgentSessionExecutionLocation
     worktreeSelector: string
     closeOpen: boolean
   }
@@ -222,7 +225,7 @@ async function moveInLanes(
   if (sessionIds.some((id) => runtime.chatTabPeople(id).length > 1)) {
     return refused('open')
   }
-  if (sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))) {
+  if (sessionIds.some((id) => host.hasSession(id) || host.tabs.isSessionTabVisible(id))) {
     return stillOpen()
   }
   const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
@@ -274,7 +277,9 @@ async function commitMove(
 ): Promise<OrcaChatMoveResult> {
   const { sessionIds, target, worktreeSelector } = chat
   // A destination removed or rerouted while the checks above awaited must not receive the chat.
-  const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
+  const still = await runtime.parts.chatHost.structuredSessionLocations
+    .resolve(worktreeSelector)
+    .catch(() => null)
   if (
     still?.workspaceId !== target.workspaceId ||
     still.executionHostId !== target.executionHostId ||

@@ -41,7 +41,6 @@ import {
   rowConversationOwners,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
-import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
   bestOwnership,
   listStructuredProviderSessionOwnership,
