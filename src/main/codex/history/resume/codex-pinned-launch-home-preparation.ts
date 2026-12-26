@@ -5,9 +5,36 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { createCodexConfigMirrorOnce } from '../../hooks/installation/codex-hook-launch-preparation'
+import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
+import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
+import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
+
+/** One settings copy: later runs return its first result or rethrow its error. */
+function createCodexConfigMirrorOnce(
+  homes: CodexSettingsPromotionHomes
+): CodexLaunchConfigPreparation {
+  let result: { value: boolean } | { error: unknown } | undefined
+  return {
+    pendingMirror: () => (result ? null : homes),
+    settle: (settled) => (result ??= settled),
+    run: () => {
+      if (!result) {
+        try {
+          result = { value: syncSystemConfigIntoManagedCodexHome(homes) }
+        } catch (error) {
+          result = { error }
+        }
+      }
+      if ('error' in result) {
+        throw result.error
+      }
+      return result.value
+    },
+    complete: () => {}
+  }
+}
 
 type PinnedHomeDeps = {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> | null

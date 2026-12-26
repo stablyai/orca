@@ -35,7 +35,7 @@ export class CodexLaunchPreparationCache {
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>,
     refresh?: { config: CodexLaunchConfigPreparation; mirrorKey: string }
   ): Promise<AgentHookInstallStatus> {
-    const scope = refresh ? 'refresh' : context === 'mirror' ? 'mirror' : 'install'
+    const scope = context === 'refresh' ? 'refresh' : context === 'mirror' ? 'mirror' : 'install'
     const before = await readCodexLaunchPreparationInputs(homePath, scope)
     if (readContext() !== context) {
       this.entries.delete(key)

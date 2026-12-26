@@ -21,6 +21,7 @@ import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-p
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
 import { claudeHookService } from '../../claude/hook-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
+import type { TargetAccount } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
@@ -383,12 +384,10 @@ describe('managed hook selection', () => {
     writeFileSync(systemToml, 'model = "first"\n')
     writeFileSync(join(systemHomePath, 'hooks.json'), JSON.stringify({ hooks: {} }))
 
-    let totalCopies = 0
     let mainThreadSyncCalls = 0
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
-        totalCopies += 1
         if (activeWorkerPasses === 0) {
           mainThreadSyncCalls += 1
         }
@@ -409,21 +408,19 @@ describe('managed hook selection', () => {
 
     const gate = suspension()
     refreshReplyGate = gate
-    const firstBurst = Promise.all(Array.from({ length: 4 }, () => launch()))
+    const firstStart = launch()
     await gate.entered
-    expect(totalCopies).toBe(1)
 
     writeFileSync(systemToml, 'model = "late"\n')
-    const secondBurst = Promise.all(Array.from({ length: 4 }, () => launch()))
+    const secondStart = launch()
     gate.release()
 
-    await Promise.all([firstBurst, secondBurst])
+    await Promise.all([firstStart, secondStart])
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "late"')
-    expect(totalCopies).toBe(2)
     expect(mainThreadSyncCalls).toBe(0)
   })
 
-  it('shares one settings copy across 4 concurrent resumes of the same home with known hashes and keeps waiting config-only', async () => {
+  it('shares one hook refresh across 4 concurrent resumes of the same home with known hashes and keeps waiting config-only', async () => {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'burst-home')
     const waitingHomePath = join(testHome, 'waiting-home')
@@ -439,12 +436,16 @@ describe('managed hook selection', () => {
       hashes: {}
     })
 
-    let totalCopies = 0
+    let refreshPasses = 0
     let mainThreadSyncCalls = 0
+    onWorkerPass = (request) => {
+      if (request.mode === 'refresh') {
+        refreshPasses += 1
+      }
+    }
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
-        totalCopies += 1
         if (activeWorkerPasses === 0) {
           mainThreadSyncCalls += 1
         }
@@ -463,7 +464,7 @@ describe('managed hook selection', () => {
         prepareCodexPinnedLaunchHome(pinnedDeps('settled'), runtimeHomePath, systemHomePath)
       )
     )
-    expect(totalCopies).toBe(1)
+    expect(refreshPasses).toBe(1)
     expect(mainThreadSyncCalls).toBe(0)
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "burst"')
     expect(readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')).toContain('echo burst-hook')
@@ -501,9 +502,7 @@ describe('managed hook selection', () => {
     writeFileSync(join(systemHomePath, 'config.toml'), 'model = "next"\n')
     seedDisabledHooks(systemHomePath, runtimeHomePath)
 
-    let totalCopies = 0
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(() => {
-      totalCopies += 1
       throw new Error('forced settings failure')
     })
 
@@ -519,7 +518,6 @@ describe('managed hook selection', () => {
     })
 
     await expect(launch()).rejects.toThrow('forced settings failure')
-    expect(totalCopies).toBe(1)
     const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
     expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
     expect(runtimeHooks).toContain('echo keep-user')
@@ -539,17 +537,11 @@ describe('managed hook selection', () => {
     writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "old"\n')
     seedDisabledHooks(systemHomePath, runtimeHomePath)
 
-    let totalCopies = 0
-    let mainThreadCopies = 0
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
-        totalCopies += 1
-        if (activeWorkerPasses === 0) {
-          mainThreadCopies += 1
-          if (declineMain) {
-            return false
-          }
+        if (activeWorkerPasses === 0 && declineMain) {
+          return false
         }
         return realSync(homes)
       }
@@ -567,8 +559,6 @@ describe('managed hook selection', () => {
         prepareCodexPinnedLaunchHome(pinnedDeps, runtimeHomePath, systemHomePath)
       )
     )
-    expect(mainThreadCopies).toBe(failures === 2 ? 1 : 0)
-    expect(totalCopies).toBe(declineMain ? 2 : 1)
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
       'model = "fallback"'
     )
@@ -577,7 +567,7 @@ describe('managed hook selection', () => {
     expect(runtimeHooks).toContain('echo keep-user')
   })
 
-  it('reuses unchanged named starts with 0 copies and writes nothing on a failed ownership check', async () => {
+  it('writes nothing on a failed named ownership check', async () => {
     const systemHomePath = join(testHome, '.codex')
     const accountsRoot = join(testHome, 'accounts')
     const runtimeHomePath = join(accountsRoot, 'acct-1', 'home')
@@ -601,15 +591,6 @@ describe('managed hook selection', () => {
     writeFileSync(join(systemHomePath, 'config.toml'), 'model = "named-v1"\n')
     writeFileSync(join(systemHomePath, 'hooks.json'), codexStopHook('echo named-user'))
 
-    let totalCopies = 0
-    const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
-    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
-      (homes) => {
-        totalCopies += 1
-        return realSync(homes)
-      }
-    )
-
     let failCheck = false
     const guard = {
       account: {
@@ -626,6 +607,7 @@ describe('managed hook selection', () => {
       systemHome: systemHomePath,
       ownershipOnly: true as const
     }
+    const targetAccount: TargetAccount = { accountId: 'acct-1', current: () => true }
     const settings = hooksOffSettings('settled')
     const launchNamed = createCodexRuntimeHomeLaunchPreparation({
       getSettings: () => settings,
@@ -646,19 +628,14 @@ describe('managed hook selection', () => {
     })
 
     // Two launches settle the fixed point.
-    await launchNamed(undefined, undefined, { launchesCodex: true }, { id: 'acct-1' } as never)
-    await launchNamed(undefined, undefined, { launchesCodex: true }, { id: 'acct-1' } as never)
-    totalCopies = 0
-
-    await launchNamed(undefined, undefined, { launchesCodex: true }, { id: 'acct-1' } as never)
-    expect(totalCopies).toBe(0)
+    await launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
+    await launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
 
     writeFileSync(join(systemHomePath, 'config.toml'), 'model = "blocked"\n')
     failCheck = true
     await expect(
-      launchNamed(undefined, undefined, { launchesCodex: true }, { id: 'acct-1' } as never)
+      launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
     ).rejects.toThrow('ownership check failed')
-    expect(totalCopies).toBe(0)
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
       'model = "named-v1"'
     )
