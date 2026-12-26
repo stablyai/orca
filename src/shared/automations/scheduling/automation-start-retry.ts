@@ -1,7 +1,13 @@
 // Retries for automation runs whose agent failed to start, decided from saved runs alone.
 import type { AutomationRun } from '../history/automation-run'
 
-const START_RETRY_DELAYS_MS: readonly number[] = [2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
+export const FIRST_START_RETRY_DELAY_MS = 2 * 60_000
+const START_RETRY_DELAYS_MS: readonly number[] = [
+  FIRST_START_RETRY_DELAY_MS,
+  5 * 60_000,
+  15 * 60_000,
+  30 * 60_000
+]
 
 /** The first attempt plus its retries. */
 export const MAX_START_ATTEMPTS = START_RETRY_DELAYS_MS.length + 1

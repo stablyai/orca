@@ -27,7 +27,9 @@ import {
   canDispatchTo,
   describeOfflineWslRefusal,
   describeScheduledRefusal,
-  describeStoppedWslDistroRefusal
+  describeStoppedWslDistroRefusal,
+  missedBeyondGrace,
+  SCHEDULER_TICK_MS
 } from './dispatch-refusal'
 import { describeExistingWorkspaceIndexLockRefusal } from './existing-workspace-index-lock'
 import {
@@ -39,6 +41,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { FIRST_START_RETRY_DELAY_MS } from '#shared/automations/scheduling/automation-start-retry'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -74,6 +77,30 @@ function destination(target: RunTarget) {
     host: getRepoExecutionHostId(target.repo),
     setupId: target.setup?.id
   }
+}
+
+/** Whether no retry can follow a refusal: an event has none, nor does a first attempt whose Grace ends sooner. */
+function refusalLosesRun(store: Store, automation: Automation, run: AutomationRun): boolean {
+  if (run.trigger !== 'scheduled' || automation.once) {
+    return run.trigger === 'event'
+  }
+  const { scheduledFor } = run
+  const attemptedBefore = store
+    .listAutomationRuns(automation.id)
+    .some(
+      (entry) =>
+        entry.id !== run.id && entry.trigger === 'scheduled' && entry.scheduledFor === scheduledFor
+    )
+  return (
+    !attemptedBefore &&
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now: Date.now() + FIRST_START_RETRY_DELAY_MS + SCHEDULER_TICK_MS,
+      wakeGateDelayMs: 0,
+      spreadMs: store.parts.automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  )
 }
 
 /** Claim durably, then recheck everything that an acknowledgement wait can invalidate. */
@@ -222,8 +249,8 @@ export async function requestAutomationDispatch(
           }
           return latest
         }
-        // An event has no later retry, so a refusal would lose it for good.
-        if ('repo' in launchTarget && run.trigger !== 'event') {
+        // Without a later retry, a refusal would lose the run for good.
+        if ('repo' in launchTarget && !refusalLosesRun(ctx.store, automation, run)) {
           const lock = await describeExistingWorkspaceIndexLockRefusal(
             ctx.store,
             automation,

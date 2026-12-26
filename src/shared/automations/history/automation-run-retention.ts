@@ -1,8 +1,8 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
-// Why: a polling precheck records a skipped row every tick; this share of the limit keeps those from evicting real runs.
-const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
+// Why: a polling precheck or a held Git lock records skipped rows repeatedly; this share of the limit keeps those from evicting real runs.
+const MAX_REPEATED_SKIP_RUNS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
@@ -53,8 +53,11 @@ export function pruneAutomationRuns(
       if (nonProtectedKept >= remaining) {
         break
       }
-      if (run.status === 'skipped_precheck') {
-        if (skippedKept >= MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION) {
+      if (
+        run.status === 'skipped_precheck' ||
+        (run.status === 'skipped_unavailable' && run.retryableStartFailure === true)
+      ) {
+        if (skippedKept >= MAX_REPEATED_SKIP_RUNS_PER_AUTOMATION) {
           continue
         }
         skippedKept += 1
