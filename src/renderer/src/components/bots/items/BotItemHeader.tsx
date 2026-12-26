@@ -1,8 +1,8 @@
 // The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { useState } from 'react'
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlarmClock, Check, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -33,10 +33,15 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { useBotItemOffline } from './bot-item-offline-context'
+import type { BotItemChatTarget } from './bot-item-chat-target'
+import { useOpenBotItemChat } from './use-open-bot-item-chat'
+
+const BOT_ITEM_TITLE_CLAMP = 'line-clamp-2 break-words [@media(max-height:620px)]:line-clamp-1'
 
 export function BotItemHeader({
   bot,
   item,
+  chat,
   chatTitle,
   deleted,
   onStatus,
@@ -45,6 +50,8 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
+  /** Where the title opens; with no session, the title is plain text. */
+  chat: BotItemChatTarget
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -57,6 +64,17 @@ export function BotItemHeader({
   const offline = useBotItemOffline()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const openItemChat = useOpenBotItemChat(bot, item, chat)
+  const openChat = offline ? null : openItemChat
+  const selectedAtPress = useRef('')
+  const title = (
+    <>
+      <span className="font-normal tabular-nums text-muted-foreground">
+        {formatBotItemNumber(item.number)}
+      </span>{' '}
+      {item.title}
+    </>
+  )
   return (
     <div
       ref={headerRef}
@@ -69,13 +87,52 @@ export function BotItemHeader({
         <div>
           <h2
             data-bot-item-title=""
-            title={item.title}
-            className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+            title={
+              chat.gone && openChat
+                ? t('bots.items.chatDeletedFallback', 'Original chat was deleted. Opens Home Chat.')
+                : item.title
+            }
+            className="text-[15px] font-semibold leading-[21px] text-foreground"
           >
-            <span className="font-normal tabular-nums text-muted-foreground">
-              {formatBotItemNumber(item.number)}
-            </span>{' '}
-            {item.title}
+            {openChat ? (
+              // The icon sits outside the clamped text so a two-line title never cuts it off.
+              <span
+                role="link"
+                tabIndex={0}
+                className="group/title inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                onMouseDown={() => {
+                  selectedAtPress.current = window.getSelection()?.toString() ?? ''
+                }}
+                onClick={() => {
+                  // A drag selects the title. A click on text already selected still opens the chat.
+                  const selected = window.getSelection()?.toString()
+                  if (!selected || selected === selectedAtPress.current) {
+                    openChat()
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    openChat()
+                  }
+                }}
+              >
+                <span
+                  className={cn(
+                    BOT_ITEM_TITLE_CLAMP,
+                    'min-w-0 underline-offset-2 group-hover/title:underline group-focus-visible/title:underline'
+                  )}
+                >
+                  {title}
+                </span>
+                <ExternalLink
+                  aria-hidden
+                  className="mt-[4.5px] size-3 shrink-0 text-muted-foreground"
+                />
+              </span>
+            ) : (
+              <span className={BOT_ITEM_TITLE_CLAMP}>{title}</span>
+            )}
           </h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu

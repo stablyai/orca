@@ -296,6 +296,7 @@ export function BotItemBody(
                         <BotItemHeader
                           bot={bot}
                           item={item}
+                          chat={chat}
                           chatTitle={chatTitle}
                           deleted={deleted}
                           onStatus={(to) => notes.move([item], to)}
