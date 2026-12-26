@@ -9,24 +9,27 @@ import {
   type BotItem,
   type BotItemCommentSkill,
   type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
-import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+} from '../../../../../shared/bots/items/bot-items'
+import {
+  botItemsWhoseParams,
+  type BotItemsWhose
+} from '../../../../../shared/bots/chats/bot-chat-people'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import {
   loadBotItemsList,
   type BotItemsListCall
-} from '../../../../../shared/bots/bot-items-list-load'
-import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
-import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
-import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-failed'
-import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../bot-host-read-asks'
+} from '../../../../../shared/bots/items/bot-items-list-load'
+import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-scope'
+import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
+import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
+import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../hosts/bot-host-read-asks'
 import {
   createBotHostRead,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
-} from '../use-bot-host-read'
-import { useBotHostReadState } from '../use-bot-host-read-state'
+} from '../hosts/use-bot-host-read'
+import { useBotHostReadPending, useBotHostReadState } from '../hosts/use-bot-host-read-state'
 import {
   acquireActiveScopedBotItemsRead,
   compactBotItemsForKeep,
@@ -36,7 +39,6 @@ import {
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
 
-export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
@@ -112,22 +114,8 @@ export function useBotItems(
   retry: () => void
 } {
   const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
-  return { read, ...useBotHostReadState(itemsRead, bot) }
-}
-
-/**
- * Whether `read` is the bot's list as of now, without subscribing: it is the one held, a read landed since its
- * surfaces opened, the latest read didn't fail, and none is due, running or deferred. A surface's report of it can
- * lag a frame behind the store; this can't.
- */
-export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean {
-  const key = botRefKey(bot)
-  return (
-    itemsRead.snapshot(key) === read &&
-    itemsRead.landed(key) &&
-    !itemsRead.pending(key) &&
-    !itemsRead.refreshFailed(key)
-  )
+  const pending = useBotHostReadPending(itemsRead, bot)
+  return { read, ...useBotHostReadState(itemsRead, bot), pending }
 }
 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
@@ -152,7 +140,7 @@ function chatScope(chatIds: readonly string[] | null): { chatId?: string; chatId
 }
 
 /** The filter's chats, kept as long as they are the same chats: a new array of them reads nothing again. */
-export function useStableBotItemChats(chatIds: readonly string[] | null): readonly string[] | null {
+function useStableBotItemChats(chatIds: readonly string[] | null): readonly string[] | null {
   // Session ids hold no line breaks.
   const key = chatIds ? chatIds.join('\n') : null
   return useMemo(() => (key === null ? null : key === '' ? [] : key.split('\n')), [key])

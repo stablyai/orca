@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
@@ -17,14 +17,17 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
-import { readSharedBotActivity } from '../../../bots/bot-activity-host'
-import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
-import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
-import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
+import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
+import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/chats/bot-chat-session'
+import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
+import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import {
+  openEmptyBotChat,
+  runtimeBotChatTreeHost
+} from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
@@ -37,12 +40,13 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
+import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
-import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
-import { botOwnSkillsView } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
+import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
+import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -81,7 +85,9 @@ export const BOT_METHODS = [
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       const caller = sid ? botOfSession(runtime.bots, sid) : null
-      const records = runtime.bots.list()
+      const records = params.withoutChats
+        ? null
+        : new Map(runtime.bots.list().map((bot) => [bot.id, bot]))
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
@@ -91,17 +97,14 @@ export const BOT_METHODS = [
             })
           : null
       const roster = await runtime.bots.roster()
-      if (
-        !params.withoutChats &&
-        roster.some((rosterEntry) => records.some((record) => record.id === rosterEntry.id))
-      ) {
+      if (records && roster.some((entry) => records.has(entry.id))) {
         await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
       const own: BotRosterEntry[] = []
       for (const rosterEntry of roster) {
-        const bot = records.find((record) => record.id === rosterEntry.id)
+        const bot = records?.get(rosterEntry.id)
         let chats: BotRosterEntry['chats'] | null = null
-        if (bot && !params.withoutChats) {
+        if (bot) {
           await yieldToEventLoop()
           // Unreadable chats leave the list printing, without that line.
           try {
@@ -212,7 +215,10 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
+    handler: (params, context) => {
+      ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      return deleteBotHandler(params, context.runtime)
+    }
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

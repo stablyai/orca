@@ -8,9 +8,15 @@ import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
-import { botAccessHost } from '../bots/bot-access-host'
-import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
-import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import { botAccessHost } from '../bots/access/bot-access-host'
+import {
+  botAccessSeenFile,
+  createBotAccessRequestWatch
+} from '../bots/access/bot-access-request-watch'
+import {
+  notifyBotCouldNotFinish,
+  runtimeBotOwnerNotice
+} from '../bots/automations/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -19,11 +25,15 @@ import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
-import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
+import { localLinkThreadMute } from './connector-thread-mute-saves'
+import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
+import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { onOrcaCloudSessionInvalidated } from '../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 
 const LINEAR_LOGIN_REFRESH_DELAY_MS = 30_000
 
@@ -42,6 +52,8 @@ export type ConnectorHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   /** Refreshes Connect Linear's logins that are near their end, e.g. once the computer wakes. */
   refreshLinearLogins: () => void
+  /** Phones signed in to this account may open this computer, once the network is ready. */
+  startPhoneAccess: () => void
   /** Stops the host work's timers, for a host that stops without exiting. */
   stop: () => void
 }
@@ -129,6 +141,9 @@ export function installConnectorHost({
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
+  const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
+  runtime.phoneAccess = phoneAccess
+  stops.push(() => phoneAccess?.stop())
   if (connector) {
     runtime.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
@@ -137,6 +152,8 @@ export function installConnectorHost({
       () => composio.stop(),
       // A sign-in or sign-out writes an account; Google on, its accounts or a share is a bot write.
       onGoogleAccountWritten(() => void google.refresh()),
+      // A revoked sign-in runs no account hook, so clients would keep showing this host signed in.
+      onOrcaCloudSessionInvalidated(() => runtime.notifyConnectorStatusChanged()),
       onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
         connector.helloInputsChanged()
         runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
@@ -221,6 +238,13 @@ export function installConnectorHost({
       runtime.imessageHost = null
     })
   }
+  for (const source of ['telegram', 'lark'] as const) {
+    installLocalThreadMute(source, localLinkThreadMute(store, source))
+  }
+  stops.push(() => {
+    installLocalThreadMute('telegram', null)
+    installLocalThreadMute('lark', null)
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
@@ -286,6 +310,7 @@ export function installConnectorHost({
   return {
     gitHubInstallations,
     refreshLinearLogins,
+    startPhoneAccess: () => phoneAccess?.start(),
     stop: () => {
       stopped = true
       stops.splice(0).forEach((stop) => stop())

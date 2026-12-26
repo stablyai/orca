@@ -6,7 +6,6 @@ import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
@@ -303,7 +302,7 @@ export class WorkspaceLayoutStream {
         remotePool: this.remotePool,
         localCount: this.listeners.size,
         nextSeq: () => ++this.seq,
-        deliverLocal: (event) => this.deliver(event),
+        deliverLocal: this.deliver,
         logFailure: this.logFailure
       })
     ) {
@@ -319,6 +318,6 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private deliver = (event: WorkspaceLayoutStreamEvent): void =>
-    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure)
+  private deliver: LayoutListener = (event, closes) =>
+    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure, closes)
 }

@@ -47,19 +47,27 @@ export class CellInventoryHoldSamples {
   private timeouts = 0
 
   record(holdMs: number, site: CellLockHoldSite = 'inventory'): void {
-    if (!Number.isFinite(holdMs) || holdMs < 0) return
-    if (this.samples.length === MAX_SAMPLES) this.samples.shift()
+    if (!Number.isFinite(holdMs) || holdMs < 0) {
+      return
+    }
+    if (this.samples.length === MAX_SAMPLES) {
+      this.samples.shift()
+    }
     this.samples.push({ holdMs, site })
   }
 
   // Counted, not sampled: a failed acquisition has no duration to record.
   recordUnavailable(count = 1): void {
-    if (!Number.isFinite(count) || count <= 0) return
+    if (!Number.isFinite(count) || count <= 0) {
+      return
+    }
     this.unavailable += count
   }
 
   recordLockTimeout(count = 1): void {
-    if (!Number.isFinite(count) || count <= 0) return
+    if (!Number.isFinite(count) || count <= 0) {
+      return
+    }
     this.timeouts += count
   }
 
@@ -76,9 +84,11 @@ export class CellInventoryHoldSamples {
       cellInventoryLockUnavailable: this.unavailable,
       cellInventoryLockTimeouts: this.timeouts
     }
-    if (this.samples.length === 0) return { ...emptyCellInventoryHoldCounts(), ...failures }
+    if (this.samples.length === 0) {
+      return { ...emptyCellInventoryHoldCounts(), ...failures }
+    }
     const sorted = [...this.samples].sort((left, right) => left.holdMs - right.holdMs)
-    const max = sorted[sorted.length - 1]!
+    const max = sorted.at(-1)!
     const site = (name: CellLockHoldSite) => sorted.filter((sample) => sample.site === name)
     const rehome = site('rehome-target-row')
     const isolated = site('isolated-replacement')
@@ -87,7 +97,7 @@ export class CellInventoryHoldSamples {
       cellInventoryHoldMsP95: nearestRank(sorted, 0.95),
       cellInventoryHolds: sorted.length,
       cellInventoryHoldMaxSite: max.site,
-      rehomeTargetRowHoldMsMax: round(rehome[rehome.length - 1]?.holdMs ?? 0),
+      rehomeTargetRowHoldMsMax: round(rehome.at(-1)?.holdMs ?? 0),
       rehomeTargetRowHolds: rehome.length,
       inventoryHoldMsP99: nearestRank(site('inventory'), 0.99),
       rehomeTargetRowHoldMsP99: nearestRank(rehome, 0.99),

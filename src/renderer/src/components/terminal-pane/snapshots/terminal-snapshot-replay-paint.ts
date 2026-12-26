@@ -4,7 +4,10 @@ import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
 } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { splitAtAlternateScreenEntry } from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import {
+  splitAtAlternateScreenEntry,
+  dropLeadingAlternateScreenEntry
+} from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
 import { CURSOR_SHOW_SEQUENCE } from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
@@ -113,10 +116,13 @@ export function buildMainModelSnapshotReplayWrites(
     return [normalPreamble, withGroundedCursorVisibility(snapshot.data)]
   }
   // Older producers lack a mode/frame boundary; retain composed data so skipping frame cannot discard modes.
+  // The prologue owns the alt entry; a repeated ?1049h copies the app's Kitty flags into the shell's slot (#25852).
   const altFrame = withGroundedCursorVisibility(
-    options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
-      ? snapshot.frameRestoreAnsi
-      : snapshot.data
+    dropLeadingAlternateScreenEntry(
+      options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
+        ? snapshot.frameRestoreAnsi
+        : snapshot.data
+    )
   )
   if (snapshot.scrollbackAnsi !== undefined) {
     // Reset each separately serialized buffer before its baseline-diffed payload can inherit gap state (STA-4042).

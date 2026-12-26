@@ -1,6 +1,7 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type TabStartupCommand = TerminalSlice['pendingStartupByTabId'][string]
 
@@ -16,8 +17,8 @@ export function normalizeTabStartupCommand(startup: TabStartupCommand): TabStart
 }
 
 export function createTerminalStartupQueueActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'queueTabStartupCommand'

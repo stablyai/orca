@@ -3,7 +3,7 @@ import {
   buildTaskPageGitHubWorkItemMutationPatch,
   type TaskPageGitHubMutationIntent
 } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-patches'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
@@ -25,7 +25,7 @@ import {
   getTaskPageGitHubSoftHiddenItemKeys,
   subscribeTaskPageGitHubMutationRegistry,
   setTaskPageGitHubMutationQueryKey
-} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -238,5 +238,9 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
     [query, queryKey, viewerLogin, mountedRef, patchWorkItem]
   )
 
-  return { run, isIntentPending, softHiddenItemKeys }
+  // Every pending-op change notifies the registry and replaces softHiddenItemKeys, so rows still re-read isIntentPending.
+  return useMemo(
+    () => ({ run, isIntentPending, softHiddenItemKeys }),
+    [run, isIntentPending, softHiddenItemKeys]
+  )
 }

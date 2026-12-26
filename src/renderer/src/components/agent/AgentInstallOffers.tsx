@@ -21,7 +21,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/exec
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
