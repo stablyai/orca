@@ -191,11 +191,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const liveTool = useWorkerDockLiveTool(row)
   const doing = row?.activity ?? liveTool
   const subagentModel = workerDockSubagentModel(row?.kind, row?.model)
-  const facts =
-    row?.facts ||
-    (row?.kind === 'worker' && row.model
-      ? workerDockAgentFacts({ model: row.model })
-      : subagentModel)
+  const facts = subagentModel
+    ? [subagentModel, row?.facts === subagentModel ? '' : row?.facts].filter(Boolean).join(' · ')
+    : row?.facts ||
+      (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const failure =
     !workflow && !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
@@ -229,6 +228,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           note: progress,
           failure: failure || (workflow && row.reason) || '',
           facts,
+          hasSubagentModel: Boolean(subagentModel),
           run: treeOpen ? undefined : workflow
         }
       : null
