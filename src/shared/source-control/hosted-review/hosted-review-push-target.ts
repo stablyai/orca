@@ -19,10 +19,12 @@ export function hasUsableHostedReviewPushTarget(args: {
   }
   if (args.hasResolvableHostedReviewPushTargetLink) {
     // Before hydration, same-repo heads may match the upstream branch leaf; forks stay blocked until strict remote/branch matching is possible.
+    // A deleted upstream keeps its name beside its configured push target, so Push recreates the review branch.
+    const upstream = args.upstreamStatus
     return (
-      args.upstreamStatus?.hasUpstream === true &&
+      (upstream?.hasUpstream === true || upstream?.hasConfiguredPushTarget === true) &&
       args.branchName !== undefined &&
-      gitRefTargetsBranchName(args.upstreamStatus.upstreamName, args.branchName)
+      gitRefTargetsBranchName(upstream.upstreamName, args.branchName)
     )
   }
   return args.upstreamStatus?.hasConfiguredPushTarget === true

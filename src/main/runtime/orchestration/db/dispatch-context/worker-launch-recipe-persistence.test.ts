@@ -97,9 +97,11 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
         receivedAt: 1,
         stateStartedAt: 1
       })
-      const worker = database.getWorkerTerminalResourceByOwner(dispatchId)!
+      const worker = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
       captureWorkerResumeSession(runtime, database, worker, 0)
-      const saved = readWorkerResumeSession(database.getWorkerTerminalResource(worker.id))
+      const saved = readWorkerResumeSession(
+        database.workerTerminals.getWorkerTerminalResource(worker.id)
+      )
       expect(saved?.providerSession.id).toBe(conversation)
       return saved?.launchConfig?.agentArgs
     }

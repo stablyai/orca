@@ -11,6 +11,9 @@ import {
 type Linkify = MarkdownIt['linkify']
 type Link = NonNullable<ReturnType<Linkify['matchAtStart']>>
 
+// A scheme, email, or fuzzy host needs one of these markers. Skip linkify-it's full regex on prose.
+const LINK_MARKER = /[:@]|\/\/|localhost|www\.|\.\S/i
+
 const MAX_URL_MARKERS = 64
 
 function trimWebLink(link: Link): Link | null {
@@ -38,6 +41,8 @@ function trimWebLink(link: Link): Link | null {
   ) {
     end += 2
   }
+  // Only the last underscore run can close emphasis in a URL like /file_?_.
+  end += /^[?!.,_]*_[?!.,]+(?=_)/.exec(raw.slice(end))?.[0].length ?? 0
   const removed = raw.length - end
   if (!removed) {
     return link
@@ -84,12 +89,7 @@ export function keepUrlSuffix(
   previous: PhrasingContent | undefined,
   text: string
 ): string {
-  if (
-    text[0] !== '_' ||
-    !previous ||
-    previous.type === 'text' ||
-    !bordersUrl(tokens, end - 1, -1, '_')
-  ) {
+  if (!previous || previous.type === 'text' || !bordersUrl(tokens, end - 1, -1, '_')) {
     return text
   }
   let link: PhrasingContent | undefined = previous
@@ -106,7 +106,14 @@ export function keepUrlSuffix(
   ) {
     return text
   }
-  const suffix = /^_+/.exec(text)![0]
+  const suffix = /^[?!.,_]*_/.exec(text)?.[0]
+  if (
+    !suffix ||
+    /[\p{L}\p{N}]/u.test(text[suffix.length] ?? '') ||
+    (suffix[0] !== '?' && /^https?:\/\/[^/?#]+$/i.test(link.url))
+  ) {
+    return text
+  }
   link.url += suffix
   label.value += suffix
   return text.slice(suffix.length)
@@ -129,19 +136,21 @@ export function appendLiteralPath(
     return false
   }
   const startsInUrl = bordersUrl(tokens, opening + 1, 1, '_')
-  const pathContinues =
-    (/[\\/]/.test(before) && /^_*\.?[a-zA-Z0-9\\/]/.test(after)) ||
-    (/^[\\/]/.test(after) &&
-      inner.nodes[0]?.type === 'link' &&
-      /^www\./i.test(plainText(inner.nodes[0])))
+  const marker = tokens[opening]!.markup
+  if (/[\\/]/.test(before) || (startsInUrl && /^[\\/]/.test(after))) {
+    const literal = inner.nodes.map(plainText).join('')
+    if (!/\s|https?:\/\//i.test(literal)) {
+      pushText(nodes, marker + literal + marker)
+      return true
+    }
+  }
   if (
-    (startsInUrl && !pathContinues) ||
+    (startsInUrl && !(/[\\/]/.test(before) && /^[_+.-]*[\p{L}\p{N}\\/]/u.test(after))) ||
     (!PATH_FLANK.test(before) && after[0] === '_' && bordersUrl(tokens, inner.next - 1, -1))
   ) {
     return false
   }
   const endsInUrl = !startsInUrl && bordersUrl(tokens, inner.next - 1, -1, '_')
-  const marker = tokens[opening]!.markup
   pushText(nodes, marker)
   for (const child of inner.nodes) {
     if (endsInUrl && child.type !== 'text') {
@@ -187,7 +196,11 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
     let previousEnd = 0
     for (const name of link.raw.matchAll(WWW_NAME)) {
       // The raw match can run past inline markup into unrelated bold text. Let Markdown decide then.
-      if (/[*`\\]|~~|\[|_[.#=&-]|&[#\w]{1,32};/.test(link.raw.slice(previousEnd, name.index + 1))) {
+      const before = link.raw.slice(previousEnd, name.index + 1)
+      if (
+        /[*`\\]|~~|\[|_[.#=&-]|&[#\w]{1,32};/.test(before) ||
+        (source[link.index - 1] === '~' && /~[./#=&-]/.test(before))
+      ) {
         break
       }
       names.set(link.index + name.index + 1, name[0].slice(1))
@@ -197,7 +210,7 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
   return names
 }
 
-export function boundLinkifyUrls(markdown: MarkdownIt): void {
+export function configureProseLinkify(markdown: MarkdownIt): void {
   const { linkify } = markdown
   // An underscore at the end of a URL may close emphasis but cannot start it between links.
   markdown.inline.ruler2.before('balance_pairs', 'url-underscore', (state) => {
@@ -252,10 +265,15 @@ export function boundLinkifyUrls(markdown: MarkdownIt): void {
     return true
   })
 
-  // Split prose punctuation first so suffixes like ）。 stay outside URL paths.
+  const pretest = linkify.pretest.bind(linkify)
+  const test = linkify.test.bind(linkify)
   const match = linkify.match.bind(linkify)
   const matchAtStart = linkify.matchAtStart.bind(linkify)
 
+  linkify.pretest = (text) => LINK_MARKER.test(text) && pretest(text)
+  linkify.test = (text) => LINK_MARKER.test(text) && test(text)
+
+  // Split at prose punctuation first so non-ASCII suffixes like ）。 stay outside the URL.
   linkify.match = (text) => {
     const links: NonNullable<ReturnType<Linkify['match']>> = []
     let offset = 0

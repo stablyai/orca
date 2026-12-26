@@ -14,7 +14,7 @@ import {
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { ProviderSession } from '../../../../shared/rpc-contract/terminal/agent-session-params'
-import { codexDatedRolloutRelativePath } from '../../../codex/history/resume/codex-session-resume-home'
+import { codexHomeRolloutRelativePath } from '../../../codex/history/resume/codex-rollout-layout'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostEffect as effect } from './plugin-host-runtime-call'
@@ -50,11 +50,8 @@ export function preparedResumeTranscript(
   if (!session.codexHome || !prepared.codexHome || prepared.codexHome === session.codexHome) {
     return session.filePath
   }
-  const rollout = codexDatedRolloutRelativePath(
-    join(session.codexHome, 'sessions'),
-    resolve(session.filePath)
-  )
-  return rollout ? join(prepared.codexHome, 'sessions', rollout) : session.filePath
+  const rollout = codexHomeRolloutRelativePath(session.codexHome, resolve(session.filePath))
+  return rollout ? join(prepared.codexHome, rollout) : session.filePath
 }
 
 async function findPastSession(

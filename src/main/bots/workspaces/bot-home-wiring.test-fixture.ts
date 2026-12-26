@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { BotController } from '../bot-controller'
+import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
-import { botStructuredSessionWiring } from '../bot-structured-session-wiring'
+import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
 
 /** A real BotController and session wiring over one saved bot; the caller removes `tempDirs`. */

@@ -46,7 +46,11 @@ export function parseGmailRef(ref: string): GmailRef {
   }
   if (trimmed.startsWith(GMAIL_LINK)) {
     // #inbox/<id>, #label/Work/<id>, #search/query/<id>?projector=1: the id is the last segment.
-    const last = new URL(trimmed).hash.replace(/\?.*$/, '').split('/').at(-1) ?? ''
+    const segments = new URL(trimmed).hash.replace(/\?.*$/, '').split('/')
+    if ((segments[0] === '#search' || segments[0] === '#label') && segments.length < 3) {
+      throw new GoogleToolError(UNREADABLE_LINK)
+    }
+    const last = segments.at(-1) ?? ''
     if (HEX_ID.test(last)) {
       return { kind: 'thread', id: last.toLowerCase() }
     }

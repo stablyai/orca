@@ -224,7 +224,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../workspaces/creation/worktree-root-preparation', () => ({
       prepareLocalWorktreeRootsForRepos: vi.fn(async () => {})
     }))
-    vi.doMock('../worktrees/creation/worktree-base-directory-watcher', () => ({
+    vi.doMock('../../workspaces/watchers/base-directory/worktree-base-directory-watcher', () => ({
       scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn()
     }))
   })
