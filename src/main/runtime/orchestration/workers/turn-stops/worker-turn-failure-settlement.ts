@@ -75,11 +75,11 @@ export async function settleCurrentChatWorkerTurn(
     if (!current || (undeliveredId && undeliveredId !== workerTurnStopDispatchId(current))) {
       return
     }
-    // While the row is 'starting', the start call still waits on this task message and fails the worker itself.
+    // A start call still waiting on this task message settles it itself; a plain dispatch has no row to show it stopped waiting.
     const startOwnsFailure =
       undeliveredId !== undefined &&
       current.kind === 'local' &&
-      db.workerDispatches.getWorkerDispatch(undeliveredId)?.state === 'starting'
+      (db.workerDispatches.getWorkerDispatch(undeliveredId)?.state ?? 'starting') === 'starting'
     if (
       startOwnsFailure ||
       (!undeliveredId && !endsWorkerAttempt(failure.requestError)) ||
