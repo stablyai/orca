@@ -3230,6 +3230,14 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor"
+    },
+    "botWidget": {
+      "updated": "Güncellendi: {{time}}",
+      "neededYou": "Size ihtiyacı vardı",
+      "wasWorking": "Çalışıyordu",
+      "wasIdle": "Boştaydı",
+      "automatic": "Otomatik",
+      "empty": "Botlarınızı yüklemek için Orca’yı açın."
     }
   },
   "hooks": {

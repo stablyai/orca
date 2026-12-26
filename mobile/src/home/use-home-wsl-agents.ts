@@ -12,7 +12,12 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
+import {
+  pickHomeWslHosts,
+  withUnreadRelayedHosts,
+  withWslHostAgents,
+  type HomeWslHostRows
+} from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
 type HomeHost = { hostId: string; client: RpcClient | null }
@@ -123,7 +128,13 @@ export function useHomeWslAgents(
   const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
   const pairings = useDirectPairingInstallations()
   return useMemo(
-    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
-    [worktreeInfo, picks, rows, pairings, hostStates]
+    () =>
+      withUnreadRelayedHosts(
+        withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
+        reads,
+        picks,
+        rows
+      ),
+    [worktreeInfo, reads, picks, rows, pairings, hostStates]
   )
 }
