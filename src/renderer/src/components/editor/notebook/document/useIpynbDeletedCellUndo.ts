@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { takesTyping } from '@/lib/text-input/focus/takes-typing'
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
 import type { DeletedIpynbCell } from './ipynb-cell-mutations'
 
 const MAX_DELETED_CELLS = 50
