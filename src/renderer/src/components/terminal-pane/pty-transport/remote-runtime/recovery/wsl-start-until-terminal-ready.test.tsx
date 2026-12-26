@@ -2,8 +2,10 @@
 // A line typed between Start and the pane's own reconnect went nowhere while the pane looked ready.
 import { useState } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import type { WslHostStatus } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useTerminalPaneRecoveryCallback } from '../../recovery/use-terminal-pane-recovery-callback'
 import type { PtyTransportRecoveryState } from '../../pty-transport-types'
@@ -41,7 +43,13 @@ function pane(id: number) {
   return { id, container, settle, transport, shows }
 }
 
-function Panes({ panes }: { panes: ReturnType<typeof pane>[] }): React.JSX.Element {
+function Panes({
+  panes,
+  isPaneInView = true
+}: {
+  panes: ReturnType<typeof pane>[]
+  isPaneInView?: boolean
+}): React.JSX.Element {
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState({})
   const [wslStartWaitingPaneIds, setWslStartWaitingPaneIds] = useState<ReadonlySet<number>>(
     new Set()
@@ -61,6 +69,7 @@ function Panes({ panes }: { panes: ReturnType<typeof pane>[] }): React.JSX.Eleme
     ...paneProcess,
     worktreeId: WORKTREE,
     isVisible: true,
+    isPaneInView: () => isPaneInView,
     isolatedPaneKey: null,
     paneTransportsRef: { current: new Map(panes.map(({ id, transport }) => [id, transport])) },
     setTerminalError: () => {},
@@ -71,13 +80,18 @@ function Panes({ panes }: { panes: ReturnType<typeof pane>[] }): React.JSX.Eleme
   return <TerminalPaneRecoveryPortals controller={controller} />
 }
 
-async function host(status: Pick<WslHostStatus, 'state' | 'startingForUser'>): Promise<void> {
+async function host(
+  status: Pick<
+    WslHostStatus,
+    'state' | 'startingForUser' | 'startFailedForUser' | 'leftoverServerFiles'
+  >
+): Promise<void> {
   act(() =>
     useAppStore
       .getState()
       .applyWslHostStatus({ environmentId: ENV, distro: 'Ubuntu', detail: null, ...status })
   )
-  if (status.state === 'distro-stopped') {
+  if (status.state === 'distro-stopped' || status.startFailedForUser) {
     // Only this card loads lazily: the starting one must be there at once.
     await act(async () => void (await import('../../recovery/wsl/WslHostStoppedCard')))
   }
@@ -131,4 +145,37 @@ it('shows no start for a connect nobody asked for', async () => {
   await host({ state: 'connecting' })
   await host({ state: 'ready' })
   expect(only.shows()).toBe('nothing')
+})
+
+it('offers Start in every pane from a failed start on, until the host is ready after all', async () => {
+  const [left, right] = [pane(1), pane(2)]
+  render(<Panes panes={[left, right]} />)
+  const shown = (): string[] => [left.shows(), right.shows()]
+  await host({ state: 'distro-stopped' })
+  await host({ state: 'connecting', startingForUser: true })
+  for (const state of ['failed', 'reconnecting', 'distro-stopped'] as const) {
+    await host({ state, startFailedForUser: true })
+    expect(shown()).toEqual(['stopped', 'stopped'])
+    expect(right.container.querySelector('button')?.textContent).toBe('Start')
+  }
+  await host({ state: 'ready' })
+  act(() => [left, right].forEach((one) => one.settle('connected')))
+  expect(shown()).toEqual(['nothing', 'nothing'])
+})
+
+it.each([
+  ['drops the notice of a failed start when a pane in view says it', true, {}, 0],
+  ['keeps the notice when no such pane is in view', false, {}, 1],
+  ['keeps the set-aside notice', true, { leftoverServerFiles: true }, 1]
+] as const)('%s', async (_, isPaneInView, extra, notices) => {
+  const error = vi.spyOn(toast, 'error').mockReturnValue('')
+  vi.stubGlobal('api', {
+    runtimeEnvironments: { connect: () => Promise.reject(new Error('gone')) }
+  })
+  render(<Panes panes={[pane(1)]} isPaneInView={isPaneInView} />)
+  await host({ state: 'failed', startFailedForUser: true, ...extra })
+  await act(async () => void (await connectRuntimeHostAndReloadProjects(ENV, 'Couldn’t start')))
+  expect(error).toHaveBeenCalledTimes(notices)
+  error.mockRestore()
+  vi.unstubAllGlobals()
 })

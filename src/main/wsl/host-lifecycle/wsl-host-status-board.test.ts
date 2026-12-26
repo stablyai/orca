@@ -38,6 +38,34 @@ it("tells every window that a person's start is under way, and takes it back whe
   ])
 })
 
+it("keeps a person's failed start until their next one, or until the host is ready after all", async () => {
+  const board = new WslHostStatusBoard(() => {})
+  const failStart = () =>
+    board.duringUserStart(ENV, async () => {
+      board.set(status('connecting'))
+      throw new Error('gone')
+    })
+  const failed = () => board.get(ENV)?.startFailedForUser === true
+  board.set(status('distro-stopped'))
+  await expect(failStart()).rejects.toThrow('gone')
+  expect(failed()).toBe(true)
+  // The failed status is saved first, so it can come after the refusal.
+  for (const state of ['failed', 'distro-stopped', 'reconnecting'] as const) {
+    board.set(status(state))
+    expect(failed()).toBe(true)
+  }
+  // Also from a state other than stopped, the next try shows as a start again.
+  const retry = board.duringUserStart(ENV, async () => {})
+  expect(board.get(ENV)).toMatchObject({ state: 'reconnecting', startingForUser: true })
+  expect(failed()).toBe(false)
+  await retry
+  await expect(failStart()).rejects.toThrow('gone')
+  board.set(status('ready'))
+  expect(failed()).toBe(false)
+  board.set(status('failed'))
+  expect(failed()).toBe(false)
+})
+
 it.each([
   ["a person's connect", {}, true],
   ['a background connect', { background: true }, undefined],

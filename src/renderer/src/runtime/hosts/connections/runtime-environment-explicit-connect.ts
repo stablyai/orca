@@ -4,6 +4,7 @@ import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runt
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toastSetAsideOffer } from '@/runtime/hosts/wsl/wsl-host-set-aside-toast'
+import { failedStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
 import { useAppStore } from '@/store/index'
 
 export async function connectRuntimeEnvironmentAndRecordStatus(
@@ -37,7 +38,11 @@ export async function connectRuntimeHostAndReloadProjects(
   const reachable = await connectRuntimeEnvironmentAndRecordStatus(environmentId, 5_000)
   if (reachable) {
     await refreshRuntimeSidebar(environmentId)
-  } else if (failureMessage !== null && !toastSetAsideOffer(environmentId)) {
+  } else if (
+    failureMessage !== null &&
+    !failedStartCardInView(environmentId) &&
+    !toastSetAsideOffer(environmentId)
+  ) {
     toast.error(
       failureMessage ??
         translate(
