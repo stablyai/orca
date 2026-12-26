@@ -1,7 +1,59 @@
 {
   "account": {
+    "title": "Compte",
+    "signIn": {
+      "title": "Se connecter à Orca",
+      "apple": "Continuer avec Apple",
+      "google": "Continuer avec Google",
+      "github": "Continuer avec GitHub",
+      "email": "Continuer par e-mail",
+      "company": "Se connecter avec le SSO de l’entreprise",
+      "companyRequired": "Votre entreprise n’autorise la connexion que par SSO.",
+      "unreachable": "Impossible de joindre Orca. Vérifiez votre connexion Internet.",
+      "failed": "Connexion impossible. Réessayez."
+    },
     "delete": {
-      "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai."
+      "confirmEmail": "Saisissez votre e-mail pour confirmer",
+      "title": "Supprimer votre compte Orca ?",
+      "message": "Cette action supprime définitivement {{email}} et ses données cloud. Les projets et fichiers sur vos ordinateurs sont conservés.",
+      "action": "Supprimer le compte",
+      "manualTitle": "Nous ne pouvons pas supprimer ce compte automatiquement",
+      "manualMessage": "Envoyez un e-mail à help@stably.ai et nous le supprimerons.",
+      "unnamedTeam": "l’équipe",
+      "ownerTitle": "Vous êtes propriétaire de {{name}}",
+      "ownerMessage": "Désignez quelqu’un d’autre comme propriétaire et demandez-lui de vous retirer, ou supprimez l’équipe.",
+      "memberTitle": "Vous êtes membre de {{name}}",
+      "memberMessage": "Demandez à un administrateur de l’équipe de vous en retirer, puis supprimez votre compte.",
+      "startedTitle": "Suppression lancée, mais un problème est survenu",
+      "startedMessage": "Envoyez un e-mail à help@stably.ai si vous avez besoin d’aide.",
+      "unsureTitle": "Impossible de confirmer la suppression",
+      "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai.",
+      "failedTitle": "Impossible de supprimer votre compte",
+      "failedMessage": "Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai.",
+      "failed": "Impossible de supprimer votre compte. Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Connectez-vous-y en tant que {{email}} et votre ordinateur apparaîtra ici.",
+      "title": "Ouvrez Orca sur\nvotre ordinateur",
+      "scan": "Scanner plutôt un QR code",
+      "waiting": "En attente de votre ordinateur"
+    },
+    "signOut": {
+      "title": "Se déconnecter d’Orca ?",
+      "message": "Les ordinateurs appairés avec un QR code restent sur ce téléphone.",
+      "action": "Se déconnecter"
+    },
+    "signedInAs": "Connecté en tant que",
+    "start": {
+      "scan": "Scanner le QR code",
+      "or": "ou",
+      "title": "Vos agents,\nsur votre téléphone",
+      "message": "Scannez le code dans Orca sur votre ordinateur, ou connectez-vous."
+    },
+    "workEmail": {
+      "placeholder": "E-mail",
+      "title": "Saisissez votre e-mail professionnel",
+      "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
     }
   },
   "accounts": {
