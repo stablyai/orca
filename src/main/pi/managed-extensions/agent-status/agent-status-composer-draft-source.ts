@@ -33,7 +33,7 @@ export function getPiAgentStatusComposerDraftSourceLines(kind: PiAgentKind): str
     // Why: compare only with what Orca received; a post in flight can still fail or never settle.
     '    if (next === undefined || next === composerDraftState.acked) return',
     // A queued post reads the box when it is sent, so it already carries this reading.
-    "    if (!hasQueuedPost()) post('composer_draft')",
+    "    if (!hasQueuedPost()) enqueueStatusPost('composer_draft')",
     '  }, delayMs)',
     "  if (typeof composerDraftCheck.unref === 'function') composerDraftCheck.unref()",
     '}',

@@ -5,7 +5,6 @@ import type {
   BridgeHostDiagnostic,
   BridgeNavigateBackOutcome
 } from '../../host-bridge/bridge-host-contract'
-import { BRIDGE_MAX_PENDING_REQUESTS } from '../protocol/bridge-caps'
 import type { BridgeHapticsKind } from '../native-capabilities/bridge-haptics-notify'
 import { MOBILE_WEB_SHELL_GRANTS } from '../../routing/page-route-policy'
 import { readBridgeClientMessage, readBridgeHostMessage } from '../protocol/bridge-envelope'
@@ -20,7 +19,7 @@ import type { BridgePortPair, BridgePortPairOptions } from './bridge-port-pair-c
 
 import { createLane, readAll, defaultVerbAnswer, neutralObservation } from './bridge-port-lane'
 
-export const PORT_PAIR_CLIENT_IDENTITY = 'device-token-a'
+const PORT_PAIR_CLIENT_IDENTITY = 'device-token-a'
 
 export function createBridgePortPair<TRpc extends RpcClient>(
   options: BridgePortPairOptions<TRpc>
@@ -107,6 +106,8 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     onPageBackClaim: (claimed) => backClaims.push(claimed),
     onPageLocation: () => {},
     onTerminalKeyRailClaim: (claimed) => terminalKeyRailClaims.push(claimed),
+    onConnectorReturnClaim: options.onConnectorReturnClaim,
+    onChatDismissZone: options.onChatDismissZone,
     onRouteParamClear: (param, value) => routeParamClears.push({ param, value }),
     onRouteRefused: (issue) => routeRefusals.push(issue),
     onDiagnostic: (diagnostic) => hostDiagnostics.push(diagnostic)
@@ -196,22 +197,6 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     readToShell: () => readAll(toShell.sent, readBridgeClientMessage),
     readToPage: () => readAll(toPage.sent, readBridgeHostMessage)
   }
-}
-
-// Send desktop calls until one is refused, by whichever side refuses first; resolves to how many were admitted.
-export async function fillFreeDesktopSlots(pair: BridgePortPair): Promise<number> {
-  for (let admitted = 0; admitted <= BRIDGE_MAX_PENDING_REQUESTS; admitted += 1) {
-    let refused = false
-    const pending = pair.client.sendRequest('worktree.list').catch(() => {
-      refused = true
-    })
-    await pair.flush()
-    if (refused) {
-      await pending
-      return admitted
-    }
-  }
-  return BRIDGE_MAX_PENDING_REQUESTS + 1
 }
 
 export function createFakeBridgePortPair(

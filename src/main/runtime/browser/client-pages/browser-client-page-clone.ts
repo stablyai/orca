@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
 import {
@@ -15,7 +16,13 @@ export async function cloneBrowserClientPage(
 ): Promise<{ browserPageId: string }> {
   let lease: BrowserHostLease
   try {
-    lease = host.getBrowserHostLeaseRegistry().select(source.placement.browserHostClientId)
+    lease = host
+      .getBrowserHostLeaseRegistry()
+      .select(
+        source.placement.browserHostClientId,
+        [],
+        source.pairedDeviceId ? { ofDevice: source.pairedDeviceId } : undefined
+      )
   } catch (error) {
     if (error instanceof Error && error.message === 'browser_host_unavailable') {
       throw new BrowserError('browser_host_unavailable', BROWSER_HOST_UNAVAILABLE_MESSAGE)
@@ -30,7 +37,7 @@ export async function cloneBrowserClientPage(
       placement: { kind: 'client', browserHostClientId: lease.browserHostClientId }
     },
     {
-      worktree: await host.resolveBrowserWorkspace(`id:${source.workspaceId}`),
+      worktree: await host.resolveBrowserWorkspace(`id:${toWireWorkspaceId(source.workspaceId)}`),
       browserProfileId,
       caller: { pairedDeviceId: lease.pairedDeviceId, clientKind: 'runtime' }
     }

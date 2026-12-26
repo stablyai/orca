@@ -1,4 +1,5 @@
-import { withRemoteRuntimeTailscaleHint } from '../../../../../shared/remote-runtime/remote-runtime-tailscale-hint'
+import { withRemoteRuntimeConnectionHint } from '../../../../../shared/remote-runtime/remote-runtime-connection-hint'
+import { createWebRuntimeTransportError } from './web-runtime-client-error'
 import type { WebRuntimeConnectionState } from './web-runtime-connection-frame-router'
 
 type WebRuntimeConnectionWaiterOptions = {
@@ -6,7 +7,6 @@ type WebRuntimeConnectionWaiterOptions = {
   getState: () => WebRuntimeConnectionState
   getAuthError: () => Error
   isIntentionallyClosed: () => boolean
-  getSetupFailure?: () => { error: unknown } | undefined
 }
 
 export class WebRuntimeConnectionWaiters {
@@ -17,10 +17,6 @@ export class WebRuntimeConnectionWaiters {
   wait(timeoutMs = 30_000, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason)
-    }
-    const failure = this.options.getSetupFailure?.()
-    if (failure) {
-      return Promise.reject(failure.error)
     }
     if (this.options.getState() === 'connected') {
       return Promise.resolve()
@@ -47,8 +43,9 @@ export class WebRuntimeConnectionWaiters {
       const timeout = window.setTimeout(() => {
         cleanup()
         reject(
-          new Error(
-            withRemoteRuntimeTailscaleHint(
+          createWebRuntimeTransportError(
+            'remote_runtime_unavailable',
+            withRemoteRuntimeConnectionHint(
               'Timed out while connecting to the remote Orca runtime.',
               this.options.endpoint
             )
@@ -79,7 +76,7 @@ export class WebRuntimeConnectionWaiters {
   rejectUnavailable(): void {
     this.rejectAll(
       new Error(
-        withRemoteRuntimeTailscaleHint(
+        withRemoteRuntimeConnectionHint(
           'Could not connect to the remote Orca runtime.',
           this.options.endpoint
         )

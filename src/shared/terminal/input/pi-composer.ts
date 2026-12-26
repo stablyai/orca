@@ -1,3 +1,4 @@
+import { terminalDisplayWidth } from '../display-width/terminal-display-width'
 import type { TerminalCursorContext } from './terminal-composer-draft'
 
 // Why: Pi draws no prompt glyph. Its editor is the rows between two full-width `─` rules. Text can sit
@@ -9,52 +10,69 @@ function isPiEditorRule(row: string | undefined): boolean {
   return trimmed.startsWith('─') && trimmed.endsWith('─')
 }
 
-// An extension's own editor (pi-zentui's `| ` rail, a `│ … │` box) can put status rows, such as the
-// model, between the rules. Its layout is unknown here; Orca's Pi extension reports that box's draft.
-// Such a box draws an empty padding row that is only its gutter beside at least one other row; a
-// lone `|` typed into Pi's own box is one row, and longer text starting with `|` is not padding.
-const EXTENSION_EDITOR_GUTTERS = ['|', '│', '┃', '▎', '▌', '▏']
-
-function isGutter(char: string | undefined): boolean {
-  return char !== undefined && EXTENSION_EDITOR_GUTTERS.includes(char)
-}
-
-function isExtensionPaddingRow(row: string): boolean {
-  const trimmed = row.trim()
-  if (!isGutter(trimmed[0])) {
-    return false
+/** The rows between a Pi-style editor's rules, cursor-anchored. A draft row can look like a rule (`intro`,
+ *  `──────`, `rest`), so only a rule as wide as the one closing the editor from below bounds it. */
+export function ruledEditorSpan(
+  context: TerminalCursorContext,
+  isRule: (row: string | undefined) => boolean
+): { top: number; bottom: number } | null {
+  const bottom = context.rowsBelow.findIndex(isRule)
+  if (bottom === -1) {
+    return null
   }
-  const inner = isGutter(trimmed.at(-1)) ? trimmed.slice(1, -1) : trimmed.slice(1)
-  return inner.trim() === ''
-}
-
-function isExtensionEditor(rows: string[]): boolean {
-  const drawn = rows.filter((row) => row.trim() !== '')
-  return (
-    drawn.length > 1 &&
-    drawn.some(isExtensionPaddingRow) &&
-    drawn.every((row) => isGutter(row.trim()[0]))
-  )
-}
-
-/** Whether Pi's built-in editor shows a typed draft, so mail must wait. False when the cursor is not
- *  between two of Pi's editor rules or an extension draws the box. Callers check that Pi is the pane's agent. */
-export function piComposerHoldsDraft(context: TerminalCursorContext): boolean {
+  const width = terminalDisplayWidth((context.rowsBelow[bottom] ?? '').trimEnd())
   const cursorIndex = context.rows.length - 1
   let top = cursorIndex
-  while (top >= 0 && !isPiEditorRule(context.rows[top])) {
+  while (
+    top >= 0 &&
+    !(
+      isRule(context.rows[top]) &&
+      terminalDisplayWidth((context.rows[top] ?? '').trimEnd()) >= width
+    )
+  ) {
     top -= 1
   }
-  const bottom = context.rowsBelow.findIndex(isPiEditorRule)
-  if (top === -1 || top === cursorIndex || bottom === -1) {
+  return top === -1 || top === cursorIndex ? null : { top, bottom }
+}
+
+/** Pi's composer text: the typed rows between its editor rules, '' when empty and null outside Pi's editor. */
+export function readPiComposerDraft(
+  context: TerminalCursorContext | null | undefined
+): string | null {
+  if (!context) {
+    return null
+  }
+  const span = ruledEditorSpan(context, isPiEditorRule)
+  if (!span) {
+    return null
+  }
+  return [...context.typedRows.slice(span.top + 1), ...context.typedRowsBelow.slice(0, span.bottom)]
+    .map((row) => row.trim())
+    .join('\n')
+    .trim()
+}
+
+const EXTENSION_BOX_SIDES = ['|', '│', '┃', '▎', '▌', '▏']
+
+/** Whether a Pi extension framed the editor between Pi's rules: each row has a side line, so a row
+ *  such as the model can look typed. */
+export function isPiComposerFramedByExtension(context: TerminalCursorContext): boolean {
+  const span = ruledEditorSpan(context, isPiEditorRule)
+  if (!span) {
     return false
   }
-  if (isExtensionEditor([...context.rows.slice(top + 1), ...context.rowsBelow.slice(0, bottom)])) {
-    return false
-  }
-  const hasText = (row: string): boolean => row.trim() !== ''
+  const drawnRows = [
+    ...context.rows.slice(span.top + 1),
+    ...context.rowsBelow.slice(0, span.bottom)
+  ].filter((row) => row.trim() !== '')
   return (
-    context.typedRows.slice(top + 1).some(hasText) ||
-    context.typedRowsBelow.slice(0, bottom).some(hasText)
+    drawnRows.length > 0 &&
+    drawnRows.every((row) => EXTENSION_BOX_SIDES.includes(row.trimStart().charAt(0)))
   )
+}
+
+/** Whether Pi's editor shows a typed draft, so mail must wait. False when the cursor is not between
+ *  two of Pi's editor rules. Callers check that Pi is the pane's agent. */
+export function piComposerHoldsDraft(context: TerminalCursorContext): boolean {
+  return Boolean(readPiComposerDraft(context))
 }

@@ -22,6 +22,10 @@ export type WslOrcadConnection = {
   fullVersion: string
   /** orcad's pid inside the distro, from its pid file; null when unreadable. */
   pid: number | null
+  /** The Linux account orcad runs as; null when the launch couldn't read it. */
+  linuxUser: string | null
+  /** The distro's default account when it differs from `linuxUser`. */
+  defaultLinuxUser: string | null
   /** orcad's pairing code, with its endpoint rewritten to `ws://127.0.0.1:<localPort>`. */
   pairingOffer: string
   /** An app update the incumbent `fullVersion` is waiting to take (live terminals). */
@@ -34,6 +38,8 @@ export type WslOrcadConnectionDependencies = {
   getPairingOffer?: (environmentId: string) => PairingOffer | null | Promise<PairingOffer | null>
   /** The bridge port the host's record saved: rebinding it keeps the pairing across app restarts. */
   recordedLocalPort?: (environmentId: string) => number | null | Promise<number | null>
+  /** The registry id the host's record was paired under. */
+  recordedDistroId?: (environmentId: string) => Promise<string | null>
   deployAndLaunch?: (distro: string, options: WslOrcadDeployOptions) => Promise<WslOrcadLaunch>
   createTransport?: (target: WslOrcadHostTarget) => OrcadHostTransport
   listen?: (

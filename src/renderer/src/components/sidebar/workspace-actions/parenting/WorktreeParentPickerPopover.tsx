@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAllWorktrees,
   useWorktreeMap
@@ -20,6 +20,7 @@ import {
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { useWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
 import { WorktreeParentPickerRow } from './WorktreeParentPickerRow'
 import { getEligibleWorktreeParents } from './worktree-parent-candidates'
@@ -46,6 +47,7 @@ import {
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type WorktreeParentPickerPopoverProps = {
   open: boolean
@@ -89,7 +91,7 @@ export function handleWorktreeParentPickerKeyDown<Candidate>({
   moveHighlight,
   selectParent
 }: WorktreeParentPickerKeyboardArgs<Candidate>): void {
-  if (isImeCompositionKeyDown(event) || candidates.length === 0) {
+  if (isImeCompositionKeyDown(event) || candidates.length === 0 || isCommandInputCaretKey(event)) {
     return
   }
   const navigate = (nextIndex: number): void => {
@@ -125,10 +127,10 @@ export function WorktreeParentPickerPopover({
   const worktrees = useAllWorktrees()
   const worktreeMap = useWorktreeMap()
   const repoMap = useRepoMap()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const lineageById = useAppStore((s) => s.worktreeLineageById)
-  const assignWorktreeParent = useAppStore((s) => s.assignWorktreeParent)
-  const assignCrossStoreWorktreeParent = useAppStore((s) => s.assignCrossStoreWorktreeParent)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const lineageById = useAppStoreKey('worktreeLineageById')
+  const assignWorktreeParent = appStoreActions.assignWorktreeParent
+  const assignCrossStoreWorktreeParent = appStoreActions.assignCrossStoreWorktreeParent
   const parentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const suppressInitialOutsideCloseRef = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -168,7 +170,17 @@ export function WorktreeParentPickerPopover({
       return
     }
     const updateAnchorRect = (): void => {
-      setAnchorRect(getAnchorRect(anchorElement))
+      const next = getAnchorRect(anchorElement)
+      setAnchorRect((prev) =>
+        prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next
+      )
       setViewportHeight(window.innerHeight)
     }
     updateAnchorRect()
@@ -233,12 +245,17 @@ export function WorktreeParentPickerPopover({
   )
   const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length)
 
+  const getItemKey = useCallback(
+    (index: number) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    [filtered]
+  )
+
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => listRef.current,
     estimateSize: () => PICKER_ROW_HEIGHT,
     overscan: PICKER_ROW_OVERSCAN,
-    getItemKey: (index) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    getItemKey,
     // Seed viewport height because the popover measures next frame and would otherwise paint blank.
     initialRect: { width: 0, height: PICKER_LIST_MAX_HEIGHT }
   })

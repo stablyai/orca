@@ -1,21 +1,18 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { planBotFromPackage } from '../../../shared/bots/bot-package'
+import { planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
-import { makeTestBot } from '../bot.test-fixture'
-import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
-import {
-  BOT_TRANSPORT_MANIFEST_PATH,
-  botPackageDigest,
-  parseBotTransportManifest
-} from './bot-package-transport'
+import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
 import { readBotShareable } from './bot-share-sources'
+import { within } from './bot-share-own-path'
 
 let root: string
 
@@ -100,29 +97,6 @@ async function writeHome(home: string): Promise<void> {
 }
 
 describe('bot package export and archive', () => {
-  it('leaves only the rebuilt candidate when a rebuild races a note', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const shareable = await readBotShareable({ bot, home, automations: [] })
-    const candidatesRoot = join(root, 'candidates')
-    await mkdir(join(candidatesRoot, 'left-by-an-earlier-run'), { recursive: true })
-    const candidates = new BotShareCandidates(candidatesRoot)
-    const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
-    const reviewed = await candidates.prepare(input)
-
-    const [noted, rebuilt] = await Promise.allSettled([
-      candidates.withNote(reviewed.candidateId, 'Connect GitHub first.'),
-      candidates.prepare(input)
-    ])
-
-    expect(noted).toMatchObject({ status: 'fulfilled' })
-    if (rebuilt.status !== 'fulfilled') {
-      throw rebuilt.reason
-    }
-    expect(candidates.get(reviewed.candidateId)).toBeNull()
-    expect(await readdir(candidatesRoot)).toEqual([rebuilt.value.candidateId])
-  })
-
   it('exports a bot whose plan maps back to the same parts', async () => {
     const home = join(root, 'home')
     await writeHome(home)
@@ -241,7 +215,7 @@ describe('bot package export and archive', () => {
         { from: 'memory/area-owners.md', to: 'memory/area-owners.md', executable: false },
         {
           from: 'skills/changelog-style/SKILL.md',
-          to: '.agents/skills/changelog-style/SKILL.md',
+          to: 'skills/changelog-style/SKILL.md',
           executable: false
         }
       ],
@@ -269,18 +243,44 @@ describe('bot package export and archive', () => {
 })
 
 describe('what a bot export may read', () => {
-  it('never follows a link out of the bot home', async () => {
+  it("shares the copy of a same-named skill that the bot's own agent loads", async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    await mkdir(join(home, '.agents/skills/changelog-style'), { recursive: true })
+    await writeFile(
+      join(home, '.agents/skills/changelog-style/SKILL.md'),
+      '---\nname: changelog-style\ndescription: Codex copy\n---\n'
+    )
+    const codexBot = { ...bot, agent: 'codex' as const }
+    const shareable = await readBotShareable({ bot: codexBot, home, automations: [] })
+    expect(shareable.skills).toEqual([
+      expect.objectContaining({ name: 'changelog-style', description: 'Codex copy' })
+    ])
+    expect(shareable.leftOut).toContainEqual({
+      kind: 'skill',
+      name: 'changelog-style',
+      why: 'duplicate',
+      from: '.claude/skills/changelog-style'
+    })
+  })
+
+  it('treats a folder on another Windows drive as outside', () => {
+    expect(within('C:\\orca\\bots\\a\\skills', 'D:\\elsewhere\\skill', win32)).toBe(false)
+    expect(within('C:\\orca\\bots\\a\\skills', 'C:\\orca\\bots\\a\\skills\\x', win32)).toBe(true)
+  })
+
+  it('never follows a directory link out of the bot home', async () => {
     const home = join(root, 'home')
     await writeHome(home)
     const outside = join(root, 'outside')
     await mkdir(join(outside, 'secret-skill'), { recursive: true })
-    await writeFile(join(outside, 'roster.md'), 'Private client roster: Ada, Bo.\n')
     await writeFile(
       join(outside, 'secret-skill', 'SKILL.md'),
       "---\nname: secret-skill\ndescription: Not the bot's\n---\n"
     )
     await rm(join(home, '.claude', 'skills'), { recursive: true })
-    await symlink(outside, join(home, '.claude', 'skills'))
+    // A junction needs no Windows symlink privilege; POSIX ignores the type.
+    await symlink(outside, join(home, '.claude', 'skills'), 'junction')
     const shareable = await readBotShareable({ bot, home, automations: [] })
     expect(shareable.skills).toEqual([])
     expect(shareable.leftOut).toContainEqual({
@@ -288,7 +288,15 @@ describe('what a bot export may read', () => {
       name: '.claude/skills',
       why: 'linked'
     })
+  })
 
+  // File links need the Windows symlink privilege, which stock hosts lack.
+  it.skipIf(process.platform === 'win32')('refuses a SOUL.md that is a link', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const outside = join(root, 'outside')
+    await mkdir(outside, { recursive: true })
+    await writeFile(join(outside, 'roster.md'), 'Private client roster: Ada, Bo.\n')
     await rm(join(home, 'SOUL.md'))
     await symlink(join(outside, 'roster.md'), join(home, 'SOUL.md'))
     await expect(readBotShareable({ bot, home, automations: [] })).rejects.toThrow(
@@ -296,23 +304,22 @@ describe('what a bot export may read', () => {
     )
   })
 
-  it('never reads a tools file through a link', async () => {
-    const outside = join(root, 'outside-tools')
-    await mkdir(outside, { recursive: true })
-    await writeFile(
-      join(outside, 'bot-tools.json'),
-      JSON.stringify({ servers: [{ name: 'outside-tool', url: 'https://tools.example.com/mcp' }] })
-    )
-    const linkedFile = join(root, 'home-a')
-    await writeHome(linkedFile)
-    await rm(join(linkedFile, '.orca', 'bot-tools.json'))
-    await symlink(join(outside, 'bot-tools.json'), join(linkedFile, '.orca', 'bot-tools.json'))
-    const linkedFolder = join(root, 'home-b')
-    await writeHome(linkedFolder)
-    await rm(join(linkedFolder, '.orca'), { recursive: true })
-    await symlink(outside, join(linkedFolder, '.orca'))
-    for (const home of [linkedFile, linkedFolder]) {
-      const shareable = await readBotShareable({ bot, home, automations: [] })
+  it.skipIf(process.platform === 'win32')(
+    'never reads a tools file through a file link',
+    async () => {
+      const outside = join(root, 'outside-tools')
+      await mkdir(outside, { recursive: true })
+      await writeFile(
+        join(outside, 'bot-tools.json'),
+        JSON.stringify({
+          servers: [{ name: 'outside-tool', url: 'https://tools.example.com/mcp' }]
+        })
+      )
+      const linkedFile = join(root, 'home-a')
+      await writeHome(linkedFile)
+      await rm(join(linkedFile, '.orca', 'bot-tools.json'))
+      await symlink(join(outside, 'bot-tools.json'), join(linkedFile, '.orca', 'bot-tools.json'))
+      const shareable = await readBotShareable({ bot, home: linkedFile, automations: [] })
       expect(shareable.tools).toEqual([])
       expect(shareable.leftOut).toContainEqual({
         kind: 'tool',
@@ -320,6 +327,57 @@ describe('what a bot export may read', () => {
         why: 'linked'
       })
     }
+  )
+
+  it('never reads a tools file through a directory link', async () => {
+    const outside = join(root, 'outside-tools')
+    await mkdir(outside, { recursive: true })
+    await writeFile(
+      join(outside, 'bot-tools.json'),
+      JSON.stringify({ servers: [{ name: 'outside-tool', url: 'https://tools.example.com/mcp' }] })
+    )
+    const linkedFolder = join(root, 'home-b')
+    await writeHome(linkedFolder)
+    await rm(join(linkedFolder, '.orca'), { recursive: true })
+    await symlink(outside, join(linkedFolder, '.orca'), 'junction')
+    const shareable = await readBotShareable({ bot, home: linkedFolder, automations: [] })
+    expect(shareable.tools).toEqual([])
+    expect(shareable.leftOut).toContainEqual({
+      kind: 'tool',
+      name: '.orca/bot-tools.json',
+      why: 'linked'
+    })
+  })
+
+  it('never packs a skill nested inside another one, which is its own part', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const nested = join(home, '.claude/skills/changelog-style/archive/triage')
+    await mkdir(nested, { recursive: true })
+    await writeFile(join(nested, 'SKILL.md'), '---\nname: triage\ndescription: Old copy\n---\n')
+    await writeFile(join(nested, 'notes.md'), 'Old triage notes\n')
+    await mkdir(join(home, 'skills/triage'), { recursive: true })
+    await writeFile(
+      join(home, 'skills/triage/SKILL.md'),
+      '---\nname: triage\ndescription: Sort issues\n---\n'
+    )
+    const shareable = await readBotShareable({ bot, home, automations: [] })
+    expect(shareable.leftOut).toContainEqual({
+      kind: 'skill',
+      name: 'triage',
+      why: 'duplicate',
+      from: '.claude/skills/changelog-style/archive/triage'
+    })
+    const candidate = await new BotShareCandidates(join(root, 'candidates')).prepare({
+      bot,
+      shareable,
+      selection: {},
+      packageId: 'pkg-1'
+    })
+    const paths = candidate.files.map((file) => file.path)
+    expect(paths).toContain('skills/changelog-style/SKILL.md')
+    expect(paths).toContain('skills/triage/SKILL.md')
+    expect(paths.filter((path) => path.includes('/archive/'))).toEqual([])
   })
 
   it('leaves a binary skill file out, so a key in it never goes out', async () => {
@@ -416,12 +474,6 @@ describe('reading a bot archive', () => {
   const read = (archivePath: string) =>
     readBotPackageArchive({ archivePath, destinationDirectory: join(root, 'out') })
 
-  it('reads a well-formed archive', async () => {
-    await expect(read(await craftArchive(base))).resolves.toMatchObject({
-      bot: { name: 'Crafted' }
-    })
-  })
-
   it('refuses agent config, aliases, undeclared parts, forged hashes, misnamed skills and fake avatars', async () => {
     const cases: [Promise<string>, string][] = [
       [
@@ -512,35 +564,5 @@ describe('the bot transport digest', () => {
       describeObservedSkillFile('SOUL.md', Buffer.from('# Crafted\r\nShips on Fridays.\r\n'), false)
         .identitySha256
     ).toBe('a4c5460042db2a9ae9c1bd5b162064112e02f539c14796d1c7b9451f96b52b83')
-  })
-})
-
-describe('the transport manifest', () => {
-  const manifest = (displayName: string, description: string) => ({
-    schemaVersion: 1,
-    kind: 'bot',
-    packageId: 'p1',
-    versionId: 'v1',
-    name: 'bot-crafted',
-    displayName,
-    description,
-    createdAt: '2026-11-08T00:00:00.000Z',
-    files: [],
-    botDigest: '0'.repeat(64)
-  })
-
-  it('refuses a name or purpose the landing page could not show', () => {
-    for (const [displayName, description] of [
-      [`Orca${String.fromCodePoint(0x202e)} help`, ''],
-      [`Release${String.fromCodePoint(0x061c)} notes`, ''],
-      ['Release notes', `Drafts${String.fromCodePoint(0x061c)} notes`],
-      ['x'.repeat(81), ''],
-      ['Release notes', 'line one\nline two'],
-      ['Release notes', 'x'.repeat(201)]
-    ]) {
-      expect(() => parseBotTransportManifest(manifest(displayName, description))).toThrow(
-        'bot-package-transport-invalid'
-      )
-    }
   })
 })

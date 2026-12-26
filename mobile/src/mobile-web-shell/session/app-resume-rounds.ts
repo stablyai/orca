@@ -11,12 +11,13 @@ let unsubscribe: (() => void) | null = null
 
 function announce(confirmingHost: string | null): number {
   round += 1
+  const currentRound = round
   listeners.forEach((hostId, listener) => {
     if (confirmingHost === null || hostId === confirmingHost) {
-      listener(round, confirmingHost !== null)
+      listener(currentRound, confirmingHost !== null)
     }
   })
-  return round
+  return currentRound
 }
 
 // A return from the background (a screen back on, a switch back) starts a round; a peek at the app

@@ -3,22 +3,27 @@ import { toast } from 'sonner'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store/index'
+import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
+import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
+import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
-import { reportTerminalDropUploadSkipsAndFailures } from './terminal-drop-upload-report'
+import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
+import {
+  reportTerminalDropUploadSkipsAndFailures,
+  reportUnpastedTerminalDropUploads
+} from './terminal-drop-upload-report'
 import {
   type captureTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import {
-  getTerminalTargetShellForWorktreePath,
-  resolveTerminalDropTargetShell
-} from './terminal-drop-shell'
+import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
+import type { LocalWslDropTarget } from './terminal-drop-local-wsl'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 
@@ -26,7 +31,7 @@ export async function deliverNativeTerminalFileDrop(
   args: NativeDropFlowArgs & {
     owner: ReturnType<typeof captureTerminalDropTransportOwner>
     worktreeId: string
-    localWslDrop: boolean
+    localWslDrop: LocalWslDropTarget | null
   }
 ): Promise<void> {
   const {
@@ -37,14 +42,25 @@ export async function deliverNativeTerminalFileDrop(
     pane,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     owner,
     worktreePath,
     localWslDrop
   } = args
+  const targetShell = resolveTerminalDropTargetShell({
+    runtimeEnvironmentId: owner?.runtimeEnvironmentId,
+    worktreePath,
+    connectionId: owner?.connectionId,
+    worktreeId,
+    tabId,
+    leafId: pane.leafId,
+    transport: dropTarget.transport
+  })
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       manager,
       paneTransports,
       pane,
@@ -52,7 +68,8 @@ export async function deliverNativeTerminalFileDrop(
       worktreeId,
       worktreePath,
       ...owner,
-      runtimeEnvironmentId: owner.runtimeEnvironmentId
+      runtimeEnvironmentId: owner.runtimeEnvironmentId,
+      targetShell
     })
     return
   }
@@ -67,17 +84,13 @@ export async function deliverNativeTerminalFileDrop(
     )
     return
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: null,
-    worktreePath,
-    connectionId
-  })
   const isRemote = connectionId !== null
 
   if (!isRemote) {
     await pasteLocalDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       localWslDrop,
       manager,
       paneTransports,
@@ -95,6 +108,7 @@ export async function deliverNativeTerminalFileDrop(
     connectionId,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     manager,
     paneTransports,
     pane,
@@ -107,6 +121,7 @@ export async function deliverNativeTerminalFileDrop(
 export type NativeDropFlowArgs = {
   dataPaths: string[]
   dropTarget: ReturnType<typeof captureTerminalDropTarget>
+  typedAtDrop: number | undefined
   manager: PaneManager
   paneTransports: Map<number, PtyTransport>
   pane: { id: number; leafId: string }
@@ -122,9 +137,9 @@ async function uploadRuntimeDropPaths(
   args: NativeDropFlowArgs & {
     runtimeEnvironmentId: string
     worktreeId: string
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
-  const targetShell = getTerminalTargetShellForWorktreePath(args.worktreePath)
   const pending = toast.loading(
     translate(
       'auto.components.terminal.pane.terminal.drop.handler.uploadingFiles',
@@ -149,7 +164,7 @@ async function uploadRuntimeDropPaths(
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
-      targetShell
+      uploaded: true
     })
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
@@ -161,8 +176,8 @@ async function uploadRuntimeDropPaths(
 
 async function pasteLocalDropPaths(
   args: NativeDropFlowArgs & {
-    localWslDrop: boolean
-    targetShell: 'posix' | 'windows'
+    localWslDrop: LocalWslDropTarget | null
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   // Local WSL shells need distro-aware POSIX paths despite their Windows host.
@@ -187,9 +202,12 @@ async function pasteLocalDropPaths(
   }
 
   // Keep non-WSL local paths in place; trailing spaces separate multiple dropped paths.
+  const { localWslDrop } = args
   await pasteResolvedDropPaths({
     ...args,
-    paths: args.localWslDrop ? args.dataPaths.map(toLocalWslDropPath) : args.dataPaths,
+    paths: localWslDrop
+      ? args.dataPaths.map((path) => toLocalWslDropPath(path, localWslDrop))
+      : args.dataPaths,
     targetShell: args.targetShell,
     previewPaths: args.dataPaths
   })
@@ -198,7 +216,7 @@ async function pasteLocalDropPaths(
 async function uploadRemoteDropPaths(
   args: NativeDropFlowArgs & {
     connectionId: string
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   const pending = toast.loading(
@@ -217,7 +235,12 @@ async function uploadRemoteDropPaths(
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
     })
-    await pasteResolvedDropPaths({ ...args, paths: resolvedPaths, targetShell: args.targetShell })
+    await pasteResolvedDropPaths({
+      ...args,
+      paths: resolvedPaths,
+      uploaded: true,
+      targetShell: args.targetShell
+    })
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'upload'))
@@ -226,21 +249,31 @@ async function uploadRemoteDropPaths(
   }
 }
 
+export function reportUnpastedDropUploads(
+  { tabId, pane }: Pick<NativeDropFlowArgs, 'tabId' | 'pane'>,
+  paths: string[]
+): void {
+  const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root ?? null
+  reportUnpastedTerminalDropUploads(paths, layoutContainsLeafId(layoutRoot, pane.leafId))
+}
+
 async function pasteResolvedDropPaths(
   args: NativeDropFlowArgs & {
     paths: string[]
+    uploaded?: boolean
     previewPaths?: readonly string[]
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   args.assertCurrent?.()
-  // Upload/resolution can outlive the pane; recheck before writing to its PTY.
-  const liveTransport = getCurrentTerminalDropTransport(
-    args.manager,
-    args.paneTransports,
-    args.dropTarget
-  )
-  if (!liveTransport) {
+  // The cursor may have moved during the upload, so pasting now could split the draft.
+  if (
+    args.uploaded &&
+    args.paths.length > 0 &&
+    readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
+      args.typedAtDrop
+  ) {
+    reportUnpastedDropUploads(args, args.paths)
     return
   }
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
@@ -250,9 +283,18 @@ async function pasteResolvedDropPaths(
     paths: args.paths,
     targetShell: args.targetShell
   })
-  showTerminalDropWriteFailure(writeResult.failureReason)
-  if (writeResult.sentAnyPath) {
-    recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
+  const stale = writeResult.failureReason === 'target-stale'
+  if (args.uploaded && (stale || writeResult.skippedControlPaths)) {
+    // Staging can commit paths we cannot safely send to the terminal.
+    const written = new Set(writeResult.writtenIndices)
+    const unpasted = stale
+      ? args.paths.filter((_, index) => !written.has(index))
+      : args.paths.filter(hasControlByte)
+    reportUnpastedDropUploads(args, unpasted)
+  }
+  showTerminalDropWriteFailure(writeResult)
+  if (writeResult.writtenIndices.length > 0) {
+    recordTerminalUntypedInput(args.tabId, args.pane.leafId, args.dropTarget.transport)
     if (
       args.previewPaths &&
       getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)
@@ -261,8 +303,8 @@ async function pasteResolvedDropPaths(
         .getPanes()
         .find((candidate) => candidate.leafId === args.pane.leafId)
       if (pane) {
-        for (const path of args.previewPaths.slice(0, writeResult.pathsWritten)) {
-          recordRecentTerminalImage(pane.terminal, path)
+        for (const index of writeResult.writtenIndices) {
+          recordRecentTerminalImage(pane.terminal, args.previewPaths[index])
         }
       }
     }

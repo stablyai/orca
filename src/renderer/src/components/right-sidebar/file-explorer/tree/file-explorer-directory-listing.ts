@@ -17,14 +17,17 @@ import type {
   FileExplorerDirMore,
   FileExplorerOperationOwner,
   TreeNode
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import { shouldIncludeFileExplorerEntry } from './file-explorer-entries'
-import { parentDirForWatchPath, resolveCachedDirPath } from '../watching/file-explorer-watch-path'
+import {
+  parentDirForWatchPath,
+  resolveCachedDirPath
+} from '@/lib/files/explorer/file-explorer-watch-path'
 import {
   getFileExplorerOperationOwner,
   getFileExplorerOwnerUnresolvedMessage,
   getFileExplorerOperationRoute
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 
 /** Entries per page of a folder too big for one remote reply; smaller folders still list whole. */
 export const FILE_EXPLORER_DIR_PAGE_ENTRIES = FILE_READ_DIR_MAX_PAGE_ENTRIES
@@ -114,6 +117,27 @@ export function clearFailedOpenedDirectoryLink(
     return { ...child, isDirectory: false, isDirectoryFromOpenedLink: false }
   })
   return changed ? { ...cache, [parentPath]: { ...parent, children } } : cache
+}
+
+export function markOpenedPathAsDirectory(
+  cache: Record<string, DirCache>,
+  path: string
+): Record<string, DirCache> {
+  let changed = false
+  const next: Record<string, DirCache> = {}
+  for (const [dirPath, dir] of Object.entries(cache)) {
+    let dirChanged = false
+    const children = dir.children.map((child) => {
+      if (child.path !== path || child.isDirectory) {
+        return child
+      }
+      changed = true
+      dirChanged = true
+      return { ...child, isDirectory: true, isDirectoryFromOpenedLink: child.isSymlink === true }
+    })
+    next[dirPath] = dirChanged ? { ...dir, children } : dir
+  }
+  return changed ? next : cache
 }
 
 /** A gesture, a listed link row, or an already-outside listing may follow a project folder link; a folder that only became a link stays refused until clicked. */

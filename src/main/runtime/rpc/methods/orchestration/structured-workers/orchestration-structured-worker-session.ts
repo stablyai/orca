@@ -1,7 +1,5 @@
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOptions
-} from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
+import { closeStructuredAgentSessionChild } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 /** Create structured workers directly; attach is not readiness, so hold the preamble until the agent takes it.
  * Open dispatches retain agents through the idle sweep; settled workers rest and restart on mail. The preamble is a turn, never keystrokes. */
 
@@ -13,14 +11,12 @@ import {
   agentSessionFailureDetailText,
   quotedProviderDetail
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { ANTIGRAVITY_LEVEL_SUFFIX } from '../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
+import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -42,7 +38,9 @@ import {
   structuredWorkerProcessIncarnation,
   type StructuredWorkerIdentity
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import type { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import { createStructuredAgentSessionForWorktreeLazily } from '../../structured-sessions/creation/structured-agent-session-create-lazy'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -86,12 +84,47 @@ export function rebindReusedStructuredWorker(handle: string, db: OrchestrationDb
   }
 }
 
-/** A leveled Antigravity id names its effort, so a saved effort for the seeded model must not override it (#45701). */
-function structuredWorkerModelReplacesSavedSelection(
-  agent: TuiAgent,
-  model: string | undefined
-): boolean {
-  return agent === 'antigravity' && model !== undefined && ANTIGRAVITY_LEVEL_SUFFIX.test(model)
+/** A chat lists a leveled id's family with a level picker, so seed that row while the chat is at
+ *  rest (#46913); without a saved listing to prove the family, the id stays. */
+async function seedListedAntigravityFamily(
+  host: StructuredAgentSessionHost,
+  record: AgentSessionRecord
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const { sessionId, provider, lease, options: requested } = record
+  const listed =
+    provider === 'antigravity' ? host.deps.modelCatalog?.peek(sessionId)?.models : undefined
+  const options = requested && listed && antigravityListedFamilySelection(requested, listed)
+  if (!options) {
+    return requested
+  }
+  // agy accepts the level id too, so a refused rewrite keeps it rather than failing the start.
+  try {
+    const { options: seeded } = await host.deps.store.replaceSessionOptions({
+      sessionId,
+      fence: lease.runtimeFence,
+      options,
+      now: Date.now()
+    })
+    host.reads.publishStatus(sessionId)
+    return seeded
+  } catch (error) {
+    console.warn("[orchestration] kept a worker's Antigravity level id", sessionId, error)
+    return requested
+  }
+}
+
+/** Whom a new worker chat acts for, stamped before it is founded, once its host can tell it is new. */
+async function stampWorkerChat(
+  runtime: OrcaRuntimeService,
+  worktreeId: string,
+  sessionId: string,
+  dispatchId: string
+): Promise<void> {
+  const dispatch = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
+  if (dispatch) {
+    await runtime.ensureStructuredAgentSessionHost()
+    stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
+  }
 }
 
 export async function createStructuredWorkerSession(args: {
@@ -99,14 +132,15 @@ export async function createStructuredWorkerSession(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
-  /** The dispatch's own `--model`/`--effort`, already narrowed to the seedable string subset. */
+  /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
   host: StructuredAgentSessionHost
   /** The lease the create was admitted at. */
   fence: number
-  /** The provider options the session launches with: the dispatch's own over the seeded saved selection, or in its place for a leveled Antigravity model. */
+  /** The provider options the session launches with: the dispatch's model seed and explicit overrides replacing any other model's saved selection, or the host's new-chat seed when no model is named. */
   options?: Readonly<Record<string, string>>
 }> {
   const sessionId = randomUUID()
@@ -123,7 +157,8 @@ export async function createStructuredWorkerSession(args: {
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
-    created = await createStructuredAgentSessionForWorktree({
+    await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
         await args.runtime.ensureStructuredAgentSessionHost()
@@ -139,11 +174,11 @@ export async function createStructuredWorkerSession(args: {
       },
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
+      person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
-      ...(structuredWorkerModelReplacesSavedSelection(args.agent, args.options?.model)
-        ? { optionsMode: 'replace-model-selection' as const }
-        : {}),
+      // A named model replaces the saved selection so another model's options cannot ride along.
+      ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.
       atRest: true,
       activate: false
@@ -162,8 +197,9 @@ export async function createStructuredWorkerSession(args: {
         'A structured worker must run on the local execution host outside WSL.'
       )
     }
+    const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
-    return { identity, host, fence: created.value.fence, options: record.options }
+    return { identity, host, fence: created.value.fence, options }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)
@@ -185,13 +221,16 @@ function structuredCreateMayHaveCommitted(
  * Keep the tab reachable if close throws. Later authority/preamble failures also use this cleanup. */
 export async function discardStructuredWorkerSession(
   sessionId: string,
-  runtime: NonNullable<StructuredAgentSessionCloseOptions['runtime']>
+  runtime: OrcaRuntimeService
 ): Promise<void> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return
   }
-  const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
+  const outcome = await closeStructuredAgentSessionChild(sessionId, {
+    evictedBy: 'worker-start-failed',
+    runtime
+  })
   if (!outcome.stopped) {
     console.warn(
       '[orchestration] failed to discard a half-started structured worker',
@@ -208,6 +247,7 @@ function reasonClause(reason: string | null | undefined): string {
 
 /** What a preamble send reads of the host. */
 type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
+  reads: Pick<StructuredAgentSessionHost['reads'], 'agentStarting'>
   deps: {
     store: Pick<
       StructuredAgentSessionHost['deps']['store'],
@@ -217,7 +257,8 @@ type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
 }
 
 /** Delivers the dispatch preamble as the worker's first turn. `pending`: the worker's agent had
- *  not taken it within the wait; the host still holds it for that agent, and never re-sends it. */
+ *  not taken it within the wait; the host still holds it for that agent, and never re-sends it.
+ *  `starting`: likewise held, because that agent is still starting; names the held message. */
 export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
   sessionId: string
@@ -227,13 +268,7 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-}): Promise<'accepted' | 'pending'> {
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: args.preamble }],
-    from: args.from
-  }
+}): Promise<'accepted' | 'pending' | { state: 'starting'; clientMessageId: string }> {
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
@@ -245,20 +280,23 @@ export async function sendStructuredWorkerPreamble(args: {
     callerKey: structuredPointerCallerKey(args.dispatchId),
     ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
     turn: {
-      body,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: args.preamble }],
+        from: args.from
+      },
       delivery: 'now',
       operationId: mintAgentSessionOperationId(Date.now()),
       expectedRuntimeFence: fence
     }
   })
-  switch (outcome.kind) {
-    case 'refused':
-      throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
-    case 'queued':
-      return 'pending'
-    case 'sent':
-      return preambleDispatchState(outcome.submission)
+  if (outcome.kind === 'refused') {
+    throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
+  const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
+  const starting = state === 'pending' && args.host.reads.agentStarting(args.sessionId)
+  return starting ? { state: 'starting', clientMessageId: outcome.clientMessageId } : state
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */
@@ -269,8 +307,9 @@ export function preambleDispatchState(
     return submission.dispatchState
   }
   if (submission?.dispatchState === 'rejected') {
+    const fact = readAgentSessionFailureFact(submission.rejection)
     // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(readAgentSessionFailureFact(submission.rejection))
+    const detail = agentSessionFailureDetailText(fact)
     const quoted = detail ? quotedProviderDetail(detail) : ''
     const detailClause =
       quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
@@ -279,7 +318,14 @@ export function preambleDispatchState(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`
+      }: ${reasonClause(submission.reason)}.${detailClause}`,
+      fact
+        ? {
+            failureKind: fact.kind,
+            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
+            ...(detail ? { failureDetail: detail } : {})
+          }
+        : undefined
     )
   }
   // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.

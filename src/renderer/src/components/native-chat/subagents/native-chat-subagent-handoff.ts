@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { pairNativeChatToolResults } from '../../../../../shared/native-chat/tools/native-chat-tool-pairing'
+import { subagentHandBackReport } from '../../../../../shared/native-chat/transcript/subagents/subagent-hand-back-report'
 
 export type NativeChatSubagentHandoff = {
   prompt: string | null
@@ -40,23 +41,41 @@ function spawnRunOf(
   return undefined
 }
 
-/** Claude frames the report it hands back: a column-zero `[Subagent hand-back]` line, then every report line indented two spaces. */
-function handBackReport(output: string): string {
-  const lines = output.split('\n')
-  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
-  return frame === -1
-    ? output.trim()
-    : lines
-        .slice(frame + 1)
-        .map((line) => line.replace(/^ {2}/, ''))
-        .join('\n')
-        .trim()
-}
-
 function promptOf(input: unknown): string | null {
   const prompt =
     typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt : null
+}
+
+/** A pre-2.1.77 Claude `Agent({ resume, prompt })` carries the follow-up, not the assignment. */
+function assignmentOf(input: unknown): string | null {
+  return typeof input === 'object' && input !== null && 'resume' in input ? null : promptOf(input)
+}
+
+/** A resumed subagent's launch prompt is on the call named by its first run's rows. */
+function launchPromptOf(
+  journalItems: readonly AgentJournalRenderItem[] | undefined,
+  agentId: string
+): string | null {
+  const items = journalItems ?? []
+  const first = items.findIndex(
+    (item) =>
+      item.agentId === agentId &&
+      item.producerKind !== 'background' &&
+      (item.attempt ?? 1) === 1 &&
+      item.providerParentRef !== undefined
+  )
+  if (first === -1) {
+    return null
+  }
+  const { providerParentRef, parentAgentId } = items[first]!
+  for (let index = first - 1; index >= 0; index -= 1) {
+    const { agentId: owner, body } = items[index]!
+    if (owner === parentAgentId && body.kind === 'tool-call' && body.callId === providerParentRef) {
+      return promptOf(body.input)
+    }
+  }
+  return null
 }
 
 /** The spawn call is Claude's call named by the run, or the Codex `spawn_agent` call naming the child. */
@@ -84,9 +103,12 @@ export function nativeChatSubagentHandoff({
         }
         if (run !== undefined && block.callId === run) {
           const result = pairNativeChatToolResults(message.blocks).resultByCall.get(block)
-          const text = (result && handBackReport(result.output)) || null
+          const text = (result && subagentHandBackReport(result.output)) || null
           return {
-            prompt: promptOf(block.input),
+            prompt:
+              assignmentOf(block.input) ??
+              launchPromptOf(journalItems, agentId) ??
+              promptOf(block.input),
             reply: result?.isError ? null : text,
             error: result?.isError ? text : null
           }
@@ -97,5 +119,6 @@ export function nativeChatSubagentHandoff({
       }
     }
   }
-  return NO_HANDOFF
+  const prompt = launchPromptOf(journalItems, agentId)
+  return prompt === null ? NO_HANDOFF : { ...NO_HANDOFF, prompt }
 }

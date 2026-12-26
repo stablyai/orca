@@ -1,4 +1,5 @@
 import { wslOrcadVerifyRetryDelayMs } from './wsl-orcad-reconnect-backoff'
+import { disarmSupervised } from './wsl-orcad-liveness-state'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type {
   Supervised,
@@ -70,6 +71,14 @@ export async function probeOrcadPort(
   return entry.watch?.proving() ? 'ready' : attach(connection)
 }
 
+/** What a liveness tick's running read needs to know about why it runs and what still proves orcad. */
+export function livenessRunningTarget(
+  entry: Supervised,
+  trigger: Trigger
+): Parameters<WslOrcadLivenessDependencies['readRunning']>[0] {
+  return { distro: entry.distro, trigger, watchProving: entry.watch?.proving() === true }
+}
+
 /** While no watch proves orcad (no desktop socket open), a full verify runs this often instead. */
 export const WSL_ORCAD_IDLE_VERIFY_MS = 30_000
 
@@ -137,4 +146,29 @@ export function scheduleSupervisedVerify(
     entry.timer = null
     verify()
   })
+}
+
+/**
+ * A background arm re-proves its distro runs (a read the terminate killed returns before its stop
+ * note); a refusal leaves it without the watch it may have just attached, unless a newer connect
+ * (generation) owns that watch by now. False once a newer connect superseded the arm, which then
+ * writes nothing more to the entry.
+ */
+export async function recheckSupervisedArm(
+  entry: Supervised,
+  recheck: ((distro: string) => Promise<void>) | undefined,
+  generation: number
+): Promise<boolean> {
+  if (entry.generation !== generation) {
+    return false
+  }
+  try {
+    await recheck?.(entry.distro)
+    return entry.generation === generation
+  } catch (error) {
+    if (entry.generation === generation) {
+      disarmSupervised(entry)
+    }
+    throw error
+  }
 }

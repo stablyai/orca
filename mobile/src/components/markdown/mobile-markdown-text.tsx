@@ -1,8 +1,8 @@
-import { createElement, useContext } from 'react'
-import type { TextProps } from 'react-native'
+import { createElement, useContext, type Ref } from 'react'
+import type { HostInstance, TextProps } from 'react-native'
 import { MarkdownTextContext } from './mobile-markdown-text-setup'
 
-export function MarkdownText(props: TextProps): React.JSX.Element {
+export function MarkdownText(props: TextProps & { ref?: Ref<HostInstance> }): React.JSX.Element {
   const { TextComponent, androidTranscript, onLongPress } = useContext(MarkdownTextContext)
   if (!androidTranscript) {
     return createElement(TextComponent, props)

@@ -1,62 +1,40 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { OrcaAccountServerStatus } from '../../../shared/orca-account-server-sign-in'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 
-const mocks = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
+const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 
-import { refreshBotHostOrcaAccount, startBotHostSignIn } from './bot-host-orca-account'
+import { useBotHostOrcaAccount } from './bot-host-orca-account'
+import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 
 afterEach(() => {
-  mocks.callRuntimeRpc.mockReset()
+  cleanup()
+  callRuntimeRpc.mockReset()
 })
 
-function account(state: OrcaAccountServerStatus['state']): OrcaAccountServerStatus {
-  return {
-    state,
-    email: state === 'signed-out' ? undefined : 'ada@example.com',
-    storage: { kind: 'os-keychain' }
-  }
+const SIGNED_IN: OrcaAccountServerStatus = { state: 'signed-in', storage: { kind: 'os-keychain' } }
+const SIGNED_OUT: OrcaAccountServerStatus = {
+  state: 'signed-out',
+  storage: { kind: 'os-keychain' }
 }
 
-async function startAfter(hostId: ExecutionHostId, state: OrcaAccountServerStatus['state']) {
-  mocks.callRuntimeRpc.mockImplementation(async (_target: unknown, method: string) => {
-    if (method === 'orcaAccount.status') {
-      return account(state)
-    }
-    if (method === 'orcaAccount.signIn.start') {
-      return {
-        flowId: 'flow-1',
-        provider: 'sign-in',
-        revision: 1,
-        phase: 'failed',
-        error: 'stopped'
-      }
-    }
-    throw new Error(`unexpected ${method}`)
-  })
-  await refreshBotHostOrcaAccount(hostId)
-  mocks.callRuntimeRpc.mockClear()
-  await startBotHostSignIn(hostId)
-  const start = mocks.callRuntimeRpc.mock.calls.find(
-    (call) => call[1] === 'orcaAccount.signIn.start'
-  )
-  return start?.[2]
-}
+it('does not keep an answer sent before a change that lands during the read', async () => {
+  let answerOld = (_status: OrcaAccountServerStatus): void => {}
+  callRuntimeRpc
+    .mockReturnValueOnce(
+      new Promise<OrcaAccountServerStatus>((resolve) => {
+        answerOld = resolve
+      })
+    )
+    .mockResolvedValue(SIGNED_IN)
+  const { result } = renderHook(() => useBotHostOrcaAccount('runtime:env-mid-read'))
 
-describe('startBotHostSignIn', () => {
-  it('replaces an account that is still signed in locally', async () => {
-    await expect(startAfter('runtime:env-still-signed-in', 'signed-in')).resolves.toEqual({
-      approveInBrowser: true,
-      switchAccount: true
-    })
+  await act(async () => {
+    emitBotsChangedWindowEvent('runtime:env-mid-read')
+    answerOld(SIGNED_OUT)
   })
 
-  it('starts a plain sign-in when the host is no longer signed in', async () => {
-    await expect(startAfter('runtime:env-reconnect', 'reconnect-required')).resolves.toEqual({
-      approveInBrowser: true,
-      switchAccount: false
-    })
-  })
+  expect(result.current?.state).toBe('signed-in')
 })

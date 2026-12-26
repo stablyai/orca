@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { latestAgentTurnTimestamp } from '@/store/slices/ui/ui-slice-agent-notification-acknowledgement'
 import type {
   AgentListPublication,
   AgentPaneActivityChange
@@ -16,15 +17,32 @@ export function applyPairedClientActivityChange(
   if (!state.persistedUIReady || !threads) {
     throw new Error('agent_activity_not_ready')
   }
+  const upTo = change.upToTimestamp
+  const latestByPane = new Map(threads.map((thread) => [thread.paneKey, thread.latestTimestamp]))
+  const paneKeys =
+    upTo === undefined
+      ? change.paneKeys
+      : change.paneKeys.filter((paneKey) => {
+          const liveEntry = state.agentStatusByPaneKey.get(paneKey)
+          const latest = Math.max(
+            latestByPane.get(paneKey) ?? 0,
+            liveEntry ? latestAgentTurnTimestamp(liveEntry) : 0
+          )
+          return latest <= upTo
+        })
   if (change.kind === 'read') {
-    state.acknowledgeAgents(change.paneKeys, undefined, 'explicit')
+    if (paneKeys.length > 0) {
+      state.acknowledgeAgents(paneKeys, undefined, 'explicit')
+    }
   } else if (change.kind === 'unread') {
-    state.unacknowledgeAgents(change.paneKeys)
+    if (paneKeys.length > 0) {
+      state.unacknowledgeAgents(paneKeys)
+    }
   } else {
-    const paneKeys = new Set(change.paneKeys)
+    const selected = new Set(paneKeys)
     let cleared = 0
     for (const thread of threads) {
-      if (paneKeys.has(thread.paneKey) && clearActivityThread(thread)) {
+      if (selected.has(thread.paneKey) && clearActivityThread(thread, upTo)) {
         cleared += 1
       }
     }

@@ -9,6 +9,7 @@ import {
 } from './agent-pane-authority'
 import {
   boundRecentlyRetiredAgentStatusPaneKeys,
+  editRemoteHostRecords,
   movePaneKeyedRecord,
   removePaneKeys
 } from './agent-status-pane-keyed-records'
@@ -24,6 +25,7 @@ import {
 } from '../../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
+import { terminalInputActivityStoreFor } from '../../../keyed-subscriptions/terminal-input-activity-store'
 
 export function createAgentStatusAuthorityActions(
   runtime: AgentStatusRuntime
@@ -34,7 +36,7 @@ export function createAgentStatusAuthorityActions(
   | 'restoreAgentPaneAuthority'
   | 'transferAgentPaneAuthority'
 > {
-  const { get, set, freshness } = runtime
+  const { get, set, freshness, storeOwner } = runtime
   return {
     scheduleAgentStatusFreshness: () => freshness.schedule(),
 
@@ -75,6 +77,10 @@ export function createAgentStatusAuthorityActions(
             runtimeAgentOrchestrationByPaneKey: removePaneKeys(
               s.runtimeAgentOrchestrationByPaneKey,
               retiredPaneKeySet
+            ),
+            remoteAgentOrchestrationByHost: editRemoteHostRecords(
+              s.remoteAgentOrchestrationByHost,
+              (record) => removePaneKeys(record, retiredPaneKeySet)
             ),
             sleepingAgentSessionsByPaneKey: options?.preserveSleepingAgentSession
               ? s.sleepingAgentSessionsByPaneKey
@@ -121,6 +127,7 @@ export function createAgentStatusAuthorityActions(
           }
         })
       )
+      terminalInputActivityStoreFor(storeOwner).deleteKeys(retiredPaneKeys)
       if (hadLive) {
         freshness.scheduleDeferred()
       }
@@ -176,6 +183,9 @@ export function createAgentStatusAuthorityActions(
       rendererAgentStatusObservations.rebind(to)
       const targetTabId = getTabIdFromPaneKey(to) ?? undefined
       const targetLeafId = getLeafIdFromPaneKey(to) ?? undefined
+      // Capture live keyed input stamp before set() because baseline transition sync clears the moved source key.
+      const inputStore = terminalInputActivityStoreFor(storeOwner)
+      const liveFromInput = inputStore.get(from)
       set((s, changedPaneKeys) => {
         changedPaneKeys.add(from)
         changedPaneKeys.add(to)
@@ -200,6 +210,10 @@ export function createAgentStatusAuthorityActions(
             s.runtimeAgentOrchestrationByPaneKey,
             from,
             to
+          ),
+          remoteAgentOrchestrationByHost: editRemoteHostRecords(
+            s.remoteAgentOrchestrationByHost,
+            (record) => movePaneKeyedRecord(record, from, to)
           ),
           sleepingAgentSessionsByPaneKey:
             sleepingSession === undefined
@@ -238,6 +252,10 @@ export function createAgentStatusAuthorityActions(
           cacheTimerByKey: movePaneKeyedRecord(s.cacheTimerByKey, from, to)
         }
       })
+      if (liveFromInput !== undefined) {
+        inputStore.delete(from)
+        inputStore.set(to, liveFromInput)
+      }
       if (typeof window !== 'undefined') {
         window.api?.agentStatus?.transferPaneAuthority?.({
           fromPaneKey: from,
