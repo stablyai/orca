@@ -37,7 +37,10 @@ function foldSidebarText(text: string): string {
     return text
   }
   const lower = text.toLowerCase()
-  return isPureAscii(lower) ? lower : lower.normalize('NFD').replace(ACCENT_MARKS, '')
+  // Why: NFC joins the vowel signs that NFD split (Bengali ো), so each compares as one letter.
+  return isPureAscii(lower)
+    ? lower
+    : lower.normalize('NFD').replace(ACCENT_MARKS, '').normalize('NFC')
 }
 
 function codePointLength(code: number): number {
