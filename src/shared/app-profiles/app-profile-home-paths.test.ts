@@ -365,6 +365,69 @@ function productionFiles(dir: string): string[] {
   })
 }
 
+/** A comment that names the variable reads nothing. */
+function namesInCode(line: string, variable: string): boolean {
+  return line.replace(/\/\*.*?\*\/|\/\/.*/g, '').includes(variable)
+}
+
+const HELPERS = new Set([
+  'defaultAgentHomeDir',
+  'orcaHomeDir',
+  'defaultClaudeJsonPath',
+  'agentHomeDirIn'
+])
+
+/** `(() => orcaHomeDir())()`: the body runs where it stands. */
+function runsInPlace(node: ts.Node): boolean {
+  let outer = node
+  while (ts.isParenthesizedExpression(outer.parent)) {
+    outer = outer.parent
+  }
+  return ts.isCallExpression(outer.parent) && outer.parent.expression === outer
+}
+
+/** The helper calls that run when the module loads, as `line: call`. */
+function loadTimeCalls(text: string, file = 'module.ts'): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const names = new Set(HELPERS)
+  const namespaces = new Set<string>()
+  for (const statement of source.statements) {
+    const bindings =
+      ts.isImportDeclaration(statement) &&
+      statement.moduleSpecifier.getText().includes('app-profile-homes') &&
+      statement.importClause?.namedBindings
+    if (bindings && ts.isNamespaceImport(bindings)) {
+      namespaces.add(bindings.name.text)
+    } else if (bindings) {
+      for (const { name, propertyName } of bindings.elements) {
+        if (propertyName && HELPERS.has(propertyName.text)) {
+          names.add(name.text)
+        }
+      }
+    }
+  }
+  const callsHelper = (called: ts.Expression): boolean =>
+    ts.isIdentifier(called)
+      ? names.has(called.text)
+      : ts.isPropertyAccessExpression(called) &&
+        namespaces.has(called.expression.getText()) &&
+        HELPERS.has(called.name.text)
+  const calls: string[] = []
+  const visit = (node: ts.Node, inFunction: boolean): void => {
+    const enters =
+      (ts.isFunctionLike(node) && !runsInPlace(node)) ||
+      (ts.isPropertyDeclaration(node) &&
+        !node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword))
+    if (!inFunction && ts.isCallExpression(node) && callsHelper(node.expression)) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart())
+      calls.push(`${line + 1}: ${node.getText().slice(0, 80)}`)
+    }
+    ts.forEachChild(node, (child) => visit(child, inFunction || enters))
+  }
+  visit(source, false)
+  return calls
+}
+
 describe('paths into the home folder', () => {
   it('go through the path helpers', () => {
     const raw: string[] = []
@@ -378,7 +441,7 @@ describe('paths into the home folder', () => {
             text.indexOf('\n', match.index + match[0].length)
           )
           const variable = FOLDER_VARIABLE[match[1]]
-          if (variable && line.includes(variable)) {
+          if (variable && namesInCode(line, variable)) {
             continue
           }
           if (
@@ -396,37 +459,33 @@ describe('paths into the home folder', () => {
   })
 
   it('are not built when a module loads', () => {
-    const helpers = new Set([
-      'defaultAgentHomeDir',
-      'orcaHomeDir',
-      'defaultClaudeJsonPath',
-      'agentHomeDirIn'
-    ])
     const atLoad: string[] = []
     for (const file of productionFiles(join(ROOT, 'src'))) {
       const text = readFileSync(file, 'utf8')
       if (!text.includes('app-profile-homes')) {
         continue
       }
-      const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
-      const visit = (node: ts.Node, inFunction: boolean): void => {
-        const enters =
-          ts.isFunctionLike(node) ||
-          (ts.isPropertyDeclaration(node) &&
-            !node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword))
-        if (
-          !inFunction &&
-          ts.isCallExpression(node) &&
-          ts.isIdentifier(node.expression) &&
-          helpers.has(node.expression.text)
-        ) {
-          const { line } = source.getLineAndCharacterOfPosition(node.getStart())
-          atLoad.push(`${relative(ROOT, file)}:${line + 1}: ${node.getText().slice(0, 80)}`)
-        }
-        ts.forEachChild(node, (child) => visit(child, inFunction || enters))
+      for (const call of loadTimeCalls(text, file)) {
+        atLoad.push(`${relative(ROOT, file)}:${call}`)
       }
-      visit(source, false)
     }
     expect(atLoad).toEqual([])
+  })
+
+  it('are found under another name, in a function that runs at once, and beside a comment', () => {
+    const module = "'#shared/app-profiles/app-profile-homes'"
+    expect(loadTimeCalls(`import { orcaHomeDir as home } from ${module}\nhome()`)).toEqual([
+      '2: home()'
+    ])
+    expect(loadTimeCalls(`import * as homes from ${module}\nhomes.orcaHomeDir()`)).toEqual([
+      '2: homes.orcaHomeDir()'
+    ])
+    expect(loadTimeCalls('const root = (() => orcaHomeDir())()')).toEqual(['1: orcaHomeDir()'])
+    expect(loadTimeCalls('const root = () => orcaHomeDir()')).toEqual([])
+    const raw = "join(homedir(), '.claude')"
+    expect(namesInCode(`${raw} // CLAUDE_CONFIG_DIR is read elsewhere`, 'CLAUDE_CONFIG_DIR')).toBe(
+      false
+    )
+    expect(namesInCode(`env.CLAUDE_CONFIG_DIR || ${raw}`, 'CLAUDE_CONFIG_DIR')).toBe(true)
   })
 })
