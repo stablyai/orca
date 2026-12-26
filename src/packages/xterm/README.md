@@ -5,12 +5,12 @@ are no patch files to regenerate. `upstream.json` records the upstream commit it
 
 The folders match upstream's, so its diffs line up:
 
-| Folder                                            | Package                                       |
-| ------------------------------------------------- | --------------------------------------------- |
-| `src/`, `typings/`, `css/`                        | `@xterm/xterm`                                |
-| `headless/`                                       | `@xterm/headless`, built from the same `src/` |
-| `addons/addon-*/`                                 | one package per addon                         |
-| `variants/`, `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
+| Folder                               | Package                                       |
+| ------------------------------------ | --------------------------------------------- |
+| `src/`, `typings/`, `css/`           | `@xterm/xterm`                                |
+| `headless/`                          | `@xterm/headless`, built from the same `src/` |
+| `addons/addon-*/`                    | one package per addon                         |
+| `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
 
 Each package is a pnpm workspace member, and the root `package.json` links to it with `workspace:*`. The mobile app has
 its own npm copy and patch under `mobile/patches`.
@@ -39,13 +39,7 @@ Do not add a pnpm patch for these packages. `pnpm install` stops with a message 
 
 Upstream's code style stays as it is, so Orca's linters and formatter skip `src/`, `addons/` and `typings/`.
 
-## Variants
-
-Two small patches in `variants/` are applied to a temporary copy during the build. `headless-core.patch` and
-`addons-core.patch` hold back core edits that `@xterm/headless` and the addons did not have when xterm was still patched
-through npm. To ship those edits there too, delete the matching hunks.
-
-If an edit makes a patch fail to apply, the build stops and names it. Fix the patch by hand.
+Desktop, headless and the addons all build from the same `src/`.
 
 ## Fast path
 

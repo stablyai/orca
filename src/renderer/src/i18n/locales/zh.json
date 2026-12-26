@@ -2994,7 +2994,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "手机模拟器"
+            "372d21d428": "手机模拟器",
+            "shuttingDown": "正在关闭…"
           }
         }
       },
@@ -6505,7 +6506,7 @@
             "codexSignInFailedOnRuntime": "在 {{runtime}} 上登录 Codex 失败。",
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
-            "zcodeUsageMenu": "Z代码使用",
+            "zcodeUsageMenu": "ZCode 用量",
             "rateLimitResetsUnsupportedWsl_other": "可重置速率限制 {{count}} 次 · WSL 暂不支持",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "staleCodexSessions_other": "{{count}} 个 Codex 会话仍在使用旧账户",
@@ -11730,9 +11731,9 @@
             "18b4c4c30b": "在标题栏中显示 Orca",
             "c1bca1885a": "文件浏览器",
             "9f2df826ac": "被忽略",
-            "08c86bf58e": "吉蒂诺尔",
+            "08c86bf58e": "gitignore",
             "bce3ac317a": "git",
-            "7164edf71a": "文件资源管理器中与 .gitignore 匹配的暗淡文件",
+            "7164edf71a": "在文件资源管理器中调暗与 .gitignore 匹配的文件",
             "2f12e1aa3a": "用户界面",
             "5095258df2": "界面",
             "fab91464dd": "IDE",
@@ -11740,7 +11741,7 @@
             "a0e09aed9c": "字体",
             "24094af355": "字体",
             "07c7c38fac": "选择 Orca 界面使用的字体",
-            "0c83659f48": "捷径",
+            "0c83659f48": "快捷键",
             "0952091186": "比例",
             "3ae5de6101": "缩放",
             "adddb91a3d": "缩放整个应用程序界面",
@@ -11761,11 +11762,11 @@
             "96b4fb0064": "终端",
             "4ddbde4999": "CPU",
             "4355f18ac6": "内存",
-            "9c4d5f0894": "经理",
+            "9c4d5f0894": "管理器",
             "c690a15849": "资源",
             "81ef5abc2f": "从状态栏查看 CPU、内存、终端和工作区磁盘用量。",
             "fe192b060e": "主机",
-            "f4997e0f8a": "联系",
+            "f4997e0f8a": "连接",
             "a278406ed5": "远程",
             "6ecad74eb3": "SSH",
             "f17d66d0d2": "在状态栏显示远程主机连接状态",
@@ -11783,7 +11784,7 @@
             "d77537b580": "opencode-go",
             "a9d56852eb": "opencode",
             "7f72de7cbe": "在状态栏中显示 OpenCode Go Token 和成本使用情况",
-            "97957e374e": "开放伊",
+            "97957e374e": "openai",
             "8dfd676c28": "codex",
             "e9e4412545": "在状态栏中显示 Codex Token 和成本使用情况",
             "dea0a9a665": "anthropic",
@@ -11846,14 +11847,14 @@
               "34f2b8c539": "Cursor 用量"
             },
             "zcodeUsageDescription": "在状态栏中显示 ZCode 编码计划配额使用情况",
-            "zcode": "零码",
-            "zai": "在",
-            "glm": "格鲁姆",
+            "zcode": "zcode",
+            "zai": "zai",
+            "glm": "glm",
             "matchTerminal": "匹配终端",
             "37e6b58b0e": "用户界面缩放",
             "931c53cd16": "Claude 使用情况",
             "1b404ee6ad": "显示 Orca Mobile 按钮",
-            "183e6b8ef9": "Z代码使用",
+            "183e6b8ef9": "ZCode 用量",
             "d408ece868": "关闭时最小化到托盘",
             "585be839e9": "Gemini 使用情况",
             "20e7d30150": "OpenCode Go 使用情况",
@@ -12791,7 +12792,7 @@
               "f58b92a48f": "项目",
               "8bf43c2dad": "全局",
               "a26ecdb77b": "片段",
-              "d07d130849": "捷径",
+              "d07d130849": "快捷键",
               "0073cf8ce9": "终端",
               "cfffa6cdb6": "命令",
               "fecb031823": "命令",
@@ -12972,7 +12973,7 @@
         },
         "shortcuts": {
           "search": {
-            "ca6a0c2df7": "捷径",
+            "ca6a0c2df7": "快捷键",
             "4811a8264a": "终端优先",
             "afda131738": "Orca 优先",
             "0ecfc47434": "冲突",
@@ -12989,7 +12990,7 @@
         "ssh": {
           "search": {
             "d41f296f64": "平",
-            "237b391f7c": "联系",
+            "237b391f7c": "连接",
             "8cb870b109": "测试",
             "7efd17e816": "SSH",
             "96ca5d9a0b": "测试与 SSH 目标的连接",
@@ -13336,15 +13337,15 @@
             "search": {
               "f6e0dfa61c": "云",
               "2d206de105": "API密钥",
-              "04c25a6fb0": "开放伊",
+              "04c25a6fb0": "openai",
               "b9dee49cd7": "下载",
-              "10d45a9fce": "时间",
-              "3d8b853963": "演讲",
+              "10d45a9fce": "stt",
+              "3d8b853963": "语音",
               "080202facb": "模型",
               "7640ed9848": "语音",
               "56defcd6c3": "选择用于听写的本地或云语音转文本模型",
               "931b1a9e53": "即按即说",
-              "064a9bd94a": "保持",
+              "064a9bd94a": "按住",
               "6fa48bcd41": "切换",
               "d86f5600da": "模式",
               "089d31a45b": "听写",
@@ -17820,6 +17821,7 @@
             "listLabel": "项目",
             "noProjects": "尚无项目",
             "projectDetail": "项目",
+            "hostsConfigured": "已配置 {{count}} 台主机",
             "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
@@ -20715,7 +20717,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "保存的运行主机与此项目配置不再匹配",
-          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。"
+          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。",
+          "missingProject": "目标项目已不可用",
+          "missingWorkspace": "目标工作区已不可用",
+          "connectSshHost": "请先连接此 SSH 主机，再手动运行",
+          "sshHostConnecting": "此 SSH 主机仍在连接中",
+          "checkingRemoteServer": "手动运行前，正在检查所选远程服务器",
+          "reconnectRemoteServer": "请先重新连接此远程服务器，再手动运行",
+          "remoteServerNotReady": "所选远程服务器尚未准备好运行自动化"
         },
         "launchSettings": {
           "needsFreshSession": "智能体启动设置要求每次运行都使用新会话"
@@ -22945,7 +22954,6 @@
         "prompt": "提示词",
         "result": "结果",
         "close": "关闭",
-        "needsYou": "需要你",
         "agentNeedsYou": "{{name}} 需要你",
         "mainNeedsYou": "主智能体需要你",
         "show": "查看",
@@ -22956,7 +22964,9 @@
         },
         "loadingSteps": "正在加载步骤…",
         "earlierSteps": "未显示更早的步骤",
-        "stepsUnread": "无法读取其步骤"
+        "stepsUnread": "无法读取其步骤",
+        "readOnly": "只读",
+        "readOnlyReason": "无法向子智能体发送消息"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -30652,7 +30662,8 @@
       "openSome": "打开 {{n}} 处",
       "open": "打开",
       "later": "稍后",
-      "hide": "不再显示"
+      "hide": "不再显示",
+      "handedOver_other": "{{count}} 处编辑现已位于 WSL 主机上其所属的工作区中。如果在那里看不到，请重启 Orca"
     },
     "leftOut": {
       "remove": "从此电脑移除",
@@ -30676,6 +30687,17 @@
       "changeSettingToo": "仅更改“工作树位置”还不够：上面列出的其他文件夹也不在 {{distro}} 中",
       "changeSetting": "请在项目设置中将“工作树位置”改为 {{distro}} 内的文件夹，或将其清空。然后重新检查",
       "openSettings": "打开项目设置"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "部分标签页和未保存的编辑保留在此电脑上。此文件夹可用时，它们会回来",
+      "folderMissing": "部分标签页保留在此电脑上。此文件夹可用时，它们会回来",
+      "hostOutdated": "在 {{distro}} 主机更新之前，部分标签页保留在此电脑上",
+      "notTaken": "部分标签页保留在此电脑上",
+      "textAtNextStart": "此工作区中未保存的编辑会在下次启动 Orca 时打开",
+      "outputKept": "其终端标签页会以新的 shell 打开。之前的输出保留在此电脑上",
+      "chatsKept": "其聊天位于侧边栏的“已移至 WSL 主机”下",
+      "close": "关闭",
+      "hostHasTabs": "部分标签页保留在此电脑上，因为此工作区已有自己的标签页。要将其终端和浏览器标签页带过来，请关闭此处的所有标签页，然后重启 Orca"
     }
   },
   "automations": {

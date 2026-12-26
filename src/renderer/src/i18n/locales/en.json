@@ -1265,6 +1265,7 @@
         "restartAdministrator": "Restart as administrator",
         "administratorLabel": "Administrator mode",
         "administratorScope": "Permissions for the Orca app. Existing terminals may differ.",
+        "wslHostNote": "To work in WSL, use a project on a WSL host.",
         "administratorDialogScope": "This changes permissions for the whole app. SSH and WSL keep their own permissions.",
         "closeLocalSessions": "Save your work, close all local terminal sessions, then exit Orca.",
         "launchStandard": "Open Orca normally from the Windows Start menu.",
@@ -3500,6 +3501,16 @@
           "items": "items"
         }
       },
+      "shallowCloneRepack": {
+        "title": "Tidy Git storage in shallow clones",
+        "description": "Combine Git’s pack files when a clone with partial history collects too many, so Git stays fast. Orca already does this for full clones. Needs Git 2.56 or later.",
+        "kw": {
+          "git": "git",
+          "repack": "repack",
+          "maintenance": "maintenance",
+          "disk": "disk"
+        }
+      },
       "macTerminalHostIdentity": {
         "title": "Keep local network access in terminals",
         "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
@@ -4129,7 +4140,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobile Emulator"
+            "372d21d428": "Mobile Emulator",
+            "shuttingDown": "Shutting down…"
           }
         }
       },
@@ -8407,7 +8419,8 @@
               "33d38e2177": "Output",
               "c2d7b23d57": "Input",
               "9d166247ee": "Cache write",
-              "cc28cb965e": "Cache read"
+              "cc28cb965e": "Cache read",
+              "throughDate": "Through {{date}}"
             }
           }
         },
@@ -17751,6 +17764,11 @@
                 "sendComment": "Send",
                 "commentingRequiresGitHubPrTarget": "Commenting requires a GitHub PR repository target.",
                 "selectWorkspaceBeforeAiAction": "Select a workspace before launching an AI action.",
+                "commentLaunchStillFinishing": "Still finishing the previous comment launch.",
+                "commentsStillLoading": "Comments are still loading.",
+                "openReviewBeforeAiAction": "Open a PR or MR before launching an AI action.",
+                "openGitHubPrBeforeResolvingComments": "Open a GitHub PR before resolving comments.",
+                "openGitLabMrBeforeResolvingComments": "Open a GitLab MR before resolving comments.",
                 "operation": {
                   "rebase": "Rebase",
                   "merge": "Merge",
@@ -18985,6 +19003,7 @@
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
             "projectDetail": "Project",
+            "hostsConfigured": "{{count}} hosts configured",
             "manageProjects": "Manage projects"
           },
           "RunTargetCombobox": {
@@ -21863,8 +21882,15 @@
           "partialFailureOfHosts_other": "{{failed}} of {{count}} hosts could not be loaded"
         },
         "automationTargetAvailability": {
+          "missingProject": "The target project is no longer available.",
           "hostMismatch": "The saved run host no longer matches this project setup.",
-          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}."
+          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}.",
+          "missingWorkspace": "The target workspace is no longer available.",
+          "connectSshHost": "Connect this SSH host before running manually.",
+          "sshHostConnecting": "This SSH host is still connecting.",
+          "checkingRemoteServer": "Checking the selected remote server before running manually.",
+          "reconnectRemoteServer": "Reconnect this remote server before running manually.",
+          "remoteServerNotReady": "The selected remote server is not ready to run automations yet."
         },
         "launchSettings": {
           "needsFreshSession": "Agent launch settings require a fresh session for every run."
@@ -24187,7 +24213,6 @@
         "prompt": "Prompt",
         "result": "Result",
         "close": "Close",
-        "needsYou": "Needs you",
         "agentNeedsYou": "{{name}} needs you",
         "mainNeedsYou": "Main agent needs you",
         "show": "Show",
@@ -24197,7 +24222,9 @@
         },
         "loadingSteps": "Loading its steps…",
         "earlierSteps": "Earlier steps aren’t shown",
-        "stepsUnread": "Its steps couldn’t be read"
+        "stepsUnread": "Its steps couldn’t be read",
+        "readOnly": "Read-only",
+        "readOnlyReason": "You can’t message a subagent"
       },
       "rewind": {
         "unsupported": "This chat can't go back to an earlier message.",
@@ -24445,7 +24472,11 @@
         "moreRows": "+{{value0}} more",
         "tooLongToSave": "Too long to save. Shorten it.",
         "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote.",
-        "switchesTo": "Switches to {{agent}}"
+        "switchesTo": "Switches to {{agent}}",
+        "stopCommands": "Stop all commands to switch harness to {{agent}}",
+        "stopCommandsTitle": "Stop all {{from}} background commands so this chat can switch harness to {{agent}}?",
+        "stopCommandsWarning": "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued.",
+        "stopCommandsConfirm": "Stop all commands"
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -29601,6 +29632,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "recordsUnreadable": "Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.",
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
@@ -30466,7 +30498,8 @@
       "notWindowsDrive": "A folder of this project is not on a Windows drive.",
       "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then try again.",
       "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
-      "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first."
+      "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first.",
+      "worktreeLinksUnreadable": "Orca could not read this repository’s worktree records at {{path}}, so it did not convert. Check that the folder is reachable, then try again."
     }
   },
   "wslDriveRuntimeAsk": {
