@@ -63,12 +63,11 @@
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
-1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker checks for both the marker and home before resuming deferred hooks.
-12 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
+11 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 3 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/hook-service.ts
@@ -386,7 +385,7 @@
 1 src/main/runtime/orchestration/db/orchestration-database.ts
 3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/rpc/methods/bots-tools.ts
+1 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts
 1 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # one read at pairing-identity load (startup), beside the device registry; writes are async
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
