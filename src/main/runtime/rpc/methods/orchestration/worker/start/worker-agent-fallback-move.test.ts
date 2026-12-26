@@ -22,7 +22,7 @@ const usageLimit: Pick<WorkerTurnStop, 'reason' | 'requestError'> = {
 function workerHandles(fixture: ReturnType<typeof createWorkerReleaseFixture>) {
   const { runtime } = fixture
   let seq = 0
-  vi.mocked(runtime.createTerminal).mockImplementation(async () => {
+  vi.mocked(runtime.parts.launches.createTerminal).mockImplementation(async () => {
     seq += 1
     return { handle: `term_worker_${seq}`, worktreeId: 'repo::worktree', title: 'worker' }
   })
@@ -38,23 +38,25 @@ function workerHandles(fixture: ReturnType<typeof createWorkerReleaseFixture>) {
       ? `pty-worker-${match[1]}:11111111-1111-4111-8111-${match[1].padStart(12, '0')}`
       : null
   }
-  vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+  vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
     handle === 'term_coord' ? 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' : pane(handle)
   )
-  vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation(incarnation)
-  vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) => {
-    const paneKey = pane(handle)
-    const processIncarnation = incarnation(handle)
-    return paneKey && processIncarnation
-      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only these authority fields.
-        ({
-          terminalHandle: handle,
-          paneKey,
-          processIncarnation,
-          hostScope: { kind: 'local', hostId: 'local' }
-        } as never)
-      : null
-  })
+  vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation(incarnation)
+  vi.mocked(runtime.parts.orchestration.getOrchestrationDispatchAuthority).mockImplementation(
+    (handle) => {
+      const paneKey = pane(handle)
+      const processIncarnation = incarnation(handle)
+      return paneKey && processIncarnation
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only these authority fields.
+          ({
+            terminalHandle: handle,
+            paneKey,
+            processIncarnation,
+            hostScope: { kind: 'local', hostId: 'local' }
+          } as never)
+        : null
+    }
+  )
 }
 
 async function startWithFallback(
@@ -201,7 +203,7 @@ describe('worker fallback agents', () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
-    vi.spyOn(fixture.runtime, 'getSharedFallbackAgents').mockReturnValue([
+    vi.spyOn(fixture.runtime.parts.catalog, 'getSharedFallbackAgents').mockReturnValue([
       { agent: 'codex' },
       { agent: 'claude' },
       { agent: 'gemini' }
@@ -316,7 +318,7 @@ describe('worker fallback agents', () => {
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude', 'gemini'] })
     const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
-    const terminals = vi.mocked(fixture.runtime.createTerminal)
+    const terminals = vi.mocked(fixture.runtime.parts.launches.createTerminal)
     const startsBefore = terminals.mock.calls.length
     terminals.mockRejectedValueOnce(new Error('terminal could not open'))
     await moveWorkerToFallbackAgent(fixture.runtime, {
@@ -349,7 +351,9 @@ describe('worker fallback agents', () => {
       .run(first.dispatchId)
     const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
-    vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
+    vi.mocked(fixture.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+      new Error('no terminal')
+    )
     await moveWorkerToFallbackAgent(fixture.runtime, {
       ...plan,
       report: () => true,
@@ -372,7 +376,9 @@ describe('worker fallback agents', () => {
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
     const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
-    vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
+    vi.mocked(fixture.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+      new Error('no terminal')
+    )
     const id = stopReportId(first.dispatchId, 'agent-fallback-failed')
     const insertMessage = fixture.db.messages.insertMessage.bind(fixture.db.messages)
     const insert = vi.spyOn(fixture.db.messages, 'insertMessage').mockImplementation((message) => {
