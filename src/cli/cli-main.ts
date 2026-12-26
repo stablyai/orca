@@ -27,7 +27,9 @@ import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
+import { takeAppProfileArgs } from './app-profiles/app-profile-arguments'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
+import { runsOnCallersOrca } from './orchestration/identity/callers-orca-commands'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
 import {
   adoptSessionToolCaller,
@@ -57,6 +59,13 @@ export async function runCliMain(
   cwd: string,
   configureExecutable?: (commandPath: readonly string[]) => void
 ): Promise<void> {
+  // Recovery commands repeat these args, so a retry selects the same profile.
+  const invokedArgv = argv
+  const profileArgs = takeAppProfileArgs(argv)
+  if (!profileArgs) {
+    return
+  }
+  argv = profileArgs
   // Why: version audits use the bundled launcher; Electron intercepts direct binary version flags.
   if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
     const version = readOrcaCliVersion()
@@ -215,7 +224,7 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv,
+          invokedArgv,
           storeEnvironment !== null
         )
         return client
@@ -271,19 +280,6 @@ export function runCliExecutable(argv: string[], cwd: string): Promise<void> {
       useInlineEnvironmentStoreForCli()
     }
   }).finally(closeAdmittedEnvironmentStore)
-}
-
-const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
-
-function runsOnCallersOrca(
-  commandPath: readonly string[],
-  flags: ReadonlyMap<string, string | boolean>
-): boolean {
-  return (
-    commandPath[0] === 'orchestration' &&
-    ON_CALLERS_ORCA_COMMANDS.has(commandPath[1] ?? '') &&
-    flags.has('on')
-  )
 }
 
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {

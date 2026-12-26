@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { getAppProfile } from '../../app-profiles/app-profile'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -28,6 +29,11 @@ function optionsForVariant(variant: UpdateCheckVariant): UpdateCheckOptions {
     case 'default':
       return { includePrerelease: false }
   }
+}
+
+/** A profile app runs the default app's code through its links, so it has no updater. */
+export function canUpdate(): boolean {
+  return app.isPackaged && getAppProfile() === null
 }
 
 /** Starts the checks Orca runs by itself and the ones a person or paired client asks for. */
@@ -89,7 +95,7 @@ export class UpdateChecks {
     if (!feed.isRoutine && !teamRules.hold(status.pendingInstallVersion(), false)) {
       return false
     }
-    if (!app.isPackaged) {
+    if (!canUpdate()) {
       status.send({ state: 'not-available' })
       return false
     }
@@ -164,7 +170,7 @@ export class UpdateChecks {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    if (!canUpdate()) {
       status.send({ state: 'not-available', userInitiated: true })
       return
     }

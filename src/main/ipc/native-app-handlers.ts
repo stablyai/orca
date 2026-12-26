@@ -9,6 +9,7 @@ import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinato
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
+import { getAppProfile } from '../app-profiles/app-profile'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -131,7 +132,7 @@ export function registerNativeAppHandlers(
   )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
-    const identity = getDevInstanceIdentity(!app.isPackaged)
+    const identity = getDevInstanceIdentity(!app.isPackaged, getAppProfile())
     return {
       name: identity.name,
       isDev: identity.isDev,

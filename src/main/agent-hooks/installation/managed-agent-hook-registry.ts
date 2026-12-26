@@ -1,4 +1,5 @@
 import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAppProfileRuntime } from '../../app-profiles/app-profile'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
@@ -67,65 +68,72 @@ export type ManagedAgentHookStatusReader = readonly [
   () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 
-export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
+// An app profile manages no hooks: the hook commands use the `.orca` folder in HOME, not ORCA_HOME_DIR.
+const unlessAppProfile = <T>(entries: readonly T[]): readonly T[] =>
+  isAppProfileRuntime() ? [] : entries
+
+export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = unlessAppProfile(
   [
-    'claude',
-    (options) =>
-      claudeHookService.install({
-        claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
-      })
-  ],
-  ['openclaude', () => openClaudeHookService.install()],
-  ['codex', () => codexHookService.reconcileHooks()],
-  ['gemini', () => geminiHookService.install()],
-  ['qoder', () => qoderHookService.install()],
-  ['qoder-cn', () => qoderCnHookService.install()],
-  ['qwen-code', () => qwenCodeHookService.install()],
-  ['codebuddy', () => codebuddyHookService.install()],
-  ['antigravity', (options) => antigravityHookService.install(options)],
-  ['amp', (options) => ampHookService.install(options)],
-  ['cursor', () => cursorHookService.install()],
-  ['droid', () => droidHookService.install()],
-  ['command-code', () => commandCodeHookService.install()],
-  ['grok', (options) => grokHookService.install(options)],
-  ['copilot', () => copilotHookService.install()],
-  ['hermes', (options) => hermesHookService.install(options)],
-  ['devin', () => devinHookService.install()],
-  ['kimi', () => kimiHookService.install()],
-  ['muse', () => museHookService.install()],
-  ['zcode', () => zcodeHookService.install()],
-  ['dsh', (options) => dshHookService.install(options)],
-  ['jcode', () => jcodeHookService.install()],
-  ['kiro', () => kiroHookService.install()]
-]
+    [
+      'claude',
+      (options) =>
+        claudeHookService.install({
+          claudeVersion: options?.cliVersion,
+          shouldContinue: options?.shouldContinue
+        })
+    ],
+    ['openclaude', () => openClaudeHookService.install()],
+    ['codex', () => codexHookService.reconcileHooks()],
+    ['gemini', () => geminiHookService.install()],
+    ['qoder', () => qoderHookService.install()],
+    ['qoder-cn', () => qoderCnHookService.install()],
+    ['qwen-code', () => qwenCodeHookService.install()],
+    ['codebuddy', () => codebuddyHookService.install()],
+    ['antigravity', (options) => antigravityHookService.install(options)],
+    ['amp', (options) => ampHookService.install(options)],
+    ['cursor', () => cursorHookService.install()],
+    ['droid', () => droidHookService.install()],
+    ['command-code', () => commandCodeHookService.install()],
+    ['grok', (options) => grokHookService.install(options)],
+    ['copilot', () => copilotHookService.install()],
+    ['hermes', (options) => hermesHookService.install(options)],
+    ['devin', () => devinHookService.install()],
+    ['kimi', () => kimiHookService.install()],
+    ['muse', () => museHookService.install()],
+    ['zcode', () => zcodeHookService.install()],
+    ['dsh', (options) => dshHookService.install(options)],
+    ['jcode', () => jcodeHookService.install()],
+    ['kiro', () => kiroHookService.install()]
+  ]
+)
 
 // Refresh shared launchers even after CLI removal; Amp/Hermes manage provider-native plugins separately.
-export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] = [
-  ['claude', () => claudeHookService.refreshManagedScripts()],
-  ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
-  ['codex', () => codexHookService.refreshManagedScripts()],
-  ['gemini', () => geminiHookService.refreshManagedScripts()],
-  ['qoder', () => qoderHookService.refreshManagedScripts()],
-  ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
-  ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
-  ['codebuddy', () => codebuddyHookService.refreshManagedScripts()],
-  ['antigravity', (options) => antigravityHookService.refreshManagedScripts(options)],
-  ['cursor', () => cursorHookService.refreshManagedScripts()],
-  ['droid', () => droidHookService.refreshManagedScripts()],
-  ['command-code', () => commandCodeHookService.refreshManagedScripts()],
-  ['grok', () => grokHookService.refreshManagedScripts()],
-  ['copilot', () => copilotHookService.refreshManagedScripts()],
-  ['devin', () => devinHookService.refreshManagedScripts()],
-  ['kimi', () => kimiHookService.refreshManagedScripts()],
-  ['muse', () => museHookService.refreshManagedScripts()],
-  ['zcode', () => zcodeHookService.refreshManagedScripts()],
-  ['dsh', () => dshHookService.refreshManagedScripts()],
-  ['jcode', () => jcodeHookService.refreshManagedScripts()],
-  ['kiro', () => kiroHookService.refreshManagedScripts()]
-]
+export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] =
+  unlessAppProfile([
+    ['claude', () => claudeHookService.refreshManagedScripts()],
+    ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
+    ['codex', () => codexHookService.refreshManagedScripts()],
+    ['gemini', () => geminiHookService.refreshManagedScripts()],
+    ['qoder', () => qoderHookService.refreshManagedScripts()],
+    ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
+    ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
+    ['codebuddy', () => codebuddyHookService.refreshManagedScripts()],
+    ['antigravity', (options) => antigravityHookService.refreshManagedScripts(options)],
+    ['cursor', () => cursorHookService.refreshManagedScripts()],
+    ['droid', () => droidHookService.refreshManagedScripts()],
+    ['command-code', () => commandCodeHookService.refreshManagedScripts()],
+    ['grok', () => grokHookService.refreshManagedScripts()],
+    ['copilot', () => copilotHookService.refreshManagedScripts()],
+    ['devin', () => devinHookService.refreshManagedScripts()],
+    ['kimi', () => kimiHookService.refreshManagedScripts()],
+    ['muse', () => museHookService.refreshManagedScripts()],
+    ['zcode', () => zcodeHookService.refreshManagedScripts()],
+    ['dsh', () => dshHookService.refreshManagedScripts()],
+    ['jcode', () => jcodeHookService.refreshManagedScripts()],
+    ['kiro', () => kiroHookService.refreshManagedScripts()]
+  ])
 
-export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
+export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = unlessAppProfile([
   ['claude', () => claudeHookService.remove()],
   ['openclaude', () => openClaudeHookService.remove()],
   ['codex', () => codexHookService.remove()],
@@ -149,11 +157,10 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['dsh', () => dshHookService.remove()],
   ['jcode', () => jcodeHookService.remove()],
   ['kiro', () => kiroHookService.remove()]
-]
+])
 
-export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
-  ['grok', () => grokHookService.removeAsync()]
-]
+export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] =
+  unlessAppProfile([['grok', () => grokHookService.removeAsync()]])
 
 export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusReader[] = [
   ['claude', () => claudeHookService.getStatus()],

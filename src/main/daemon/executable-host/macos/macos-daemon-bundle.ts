@@ -8,6 +8,7 @@ import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-int
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import { getAppProfile } from '../../../app-profiles/app-profile'
 import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
 /** Both helpers share this name; only the Node one ships inside the app. */
@@ -135,8 +136,10 @@ async function readCodesignField(
     maxOutputBytes: 64 * 1024,
     signal
   })
+  // codesign marks an implicit requirement (an ad-hoc signature) with `# `.
   const line = `${result.stderr}\n${result.stdout}`
     .split(/\r?\n/)
+    .map((candidate) => candidate.replace(/^# /, ''))
     .find((candidate) => candidate.startsWith(prefix))
   if (result.code !== 0 || result.timedOut || result.outputTruncated || !line) {
     throw new Error(`Could not read ${prefix.trim()} from codesign`)
@@ -239,7 +242,19 @@ export async function materializeMacDaemonBundle(
   entryFileName: DaemonEntryFileName = 'daemon-entry.js'
 ): Promise<MacDaemonBundle> {
   const appBundle = await resolveRunningMacAppBundle()
-  const source = join(appBundle, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
+  // A profile app has no host of its own: it uses the default app's release host. Its
+  // app.asar.unpacked link points into the default app (not app.asar: Electron 45 reads no asar
+  // through a link). A real path, so that the copy is not a link back into it.
+  const profile = getAppProfile() !== null
+  const hostApp = profile
+    ? resolve(
+        await realpath(join(appBundle, 'Contents', 'Resources', 'app.asar.unpacked')),
+        '..',
+        '..',
+        '..'
+      )
+    : appBundle
+  const source = join(hostApp, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
   const name = `${MAC_DAEMON_COPY_PREFIX}${await readMacBundleCdHash(source, signal)}`
   const resolvedEntry =
     entryFileName !== 'daemon-entry.js'
@@ -260,7 +275,8 @@ export async function materializeMacDaemonBundle(
     const stagedBundle = macDaemonCopyBundlePath(staging)
     await mkdir(dirname(stagedBundle))
     await cloneMacTree(source, stagedBundle, signal)
-    await verifyMacDaemonCopy(stagedBundle, appBundle, signal)
+    // An ad-hoc profile app has no such requirement, so its copy must match the host itself.
+    await verifyMacDaemonCopy(stagedBundle, profile ? source : appBundle, signal)
     await publishMacDaemonCopy(root, staging, copy, signal)
     return copy
   } finally {

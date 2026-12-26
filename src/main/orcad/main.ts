@@ -1,3 +1,5 @@
+// Before any module reads a path, so it reads an app profile's own folders.
+import './host-runtime/orcad-app-profile-env'
 import {
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,

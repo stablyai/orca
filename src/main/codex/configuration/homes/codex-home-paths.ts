@@ -12,6 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { homedir } from 'node:os'
+import { agentHomeDirIn } from '../../../../shared/app-profiles/app-profile-homes'
 import { basename, dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,
@@ -46,7 +47,7 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
 ] as const
 
 export function getSystemCodexHomePath(): string {
-  return join(homedir(), '.codex')
+  return agentHomeDirIn(homedir(), 'CODEX_HOME', '.codex')
 }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
@@ -68,7 +69,7 @@ export function getLocalCodexTrustConfigFiles(
   agentHome: string,
   launchCodexHome?: string | null
 ): string[] {
-  const systemHome = join(agentHome, '.codex')
+  const systemHome = agentHomeDirIn(agentHome, 'CODEX_HOME', '.codex')
   // A launch without an Orca-selected home runs on ~/.codex, never on the shared managed home.
   return [...new Set([launchCodexHome || systemHome, systemHome])].map((home) =>
     join(home, 'config.toml')

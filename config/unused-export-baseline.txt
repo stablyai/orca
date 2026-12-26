@@ -15,9 +15,6 @@ agent-session-context-usage-schema.ts CanonicalContextUsageIsAdmissible
 agent-session-journal-schemas.ts CanonicalJournalTypesAreAdmissible
 agent-session-journal-submission-schema.ts CanonicalJournalSubmissionIsAdmissible
 agent-session-record-store-test-harness.ts ensureTestStructuredAgentSessionHost
-agy-non-google-auth.ts agyAdminSettingsUsesGateway
-agy-non-google-auth.ts agySettingsUseNonGoogleAuth
-agy-non-google-auth.ts agyUserConfigUsesGateway
 antigravity-orca-context-prefix.ts isAntigravityOrcaContextPrefix
 antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics

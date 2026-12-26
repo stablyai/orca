@@ -1,3 +1,4 @@
+import { isAppProfileRuntime } from '../../../app-profiles/app-profile'
 import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
@@ -193,6 +194,10 @@ async function runUntilSettled(): Promise<HookResult> {
 }
 
 async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Promise<HookStatus> {
+  // A profile installs no managed hooks: the hook commands use the `.orca` folder in HOME.
+  if (isAppProfileRuntime()) {
+    return previous
+  }
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()

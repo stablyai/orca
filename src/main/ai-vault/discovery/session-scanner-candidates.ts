@@ -13,7 +13,7 @@ import {
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { codexHomeForSessionsDir } from '../scanners/codex/session-scanner-codex-paths'
-import { DEFAULT_CODEX_HOME_DIR } from './session-scanner-agent-sources'
+import { defaultCodexHomeDir } from './session-scanner-agent-sources'
 import type {
   AiVaultScanOptions,
   FileWithMtime,
@@ -31,7 +31,7 @@ export function discoveryFileCandidates(
     discovery.agent === 'codex' && !discovery.orcaJournal
       ? codexHomeForSessionsDir(
           discovery.rootDir,
-          options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
+          options.defaultCodexHomeDir ?? defaultCodexHomeDir()
         )
       : null
   const fallbackAntigravityHistoryPath =

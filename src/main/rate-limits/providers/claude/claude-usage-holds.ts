@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { homedir } from 'node:os'
 import path from 'node:path'
+import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type {
   ProviderRateLimits,
@@ -82,7 +82,9 @@ export function clearUnsharedClaudeHomeHolds<T>(
 }
 const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
 export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
-  const raw = i?.configDir?.trim() ? i.configDir : path.join(homedir(), '.claude')
+  const raw = i?.configDir?.trim()
+    ? i.configDir
+    : defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude')
   const wsl = raw.match(WSL_UNC)
   if (wsl) {
     const [d, g] = [wsl[1].toLowerCase(), normP((wsl[2] ?? '/').replace(/\\/g, '/'))]

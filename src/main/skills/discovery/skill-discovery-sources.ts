@@ -20,6 +20,7 @@ import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/
 import { stablePathId } from './skill-discovery-classification'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
+  codexHomePath,
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
@@ -178,7 +179,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-codex',
       'Codex home',
-      pathApi.join(home, '.codex', 'skills'),
+      codexHomePath(home, args.pathApi, 'skills'),
       'home',
       ['codex'],
       'codex'
@@ -194,7 +195,7 @@ export function buildSkillDiscoverySources(
     source(
       'codex-plugin-cache',
       'Codex plugin cache',
-      pathApi.join(home, '.codex', 'plugins', 'cache'),
+      codexHomePath(home, args.pathApi, 'plugins', 'cache'),
       'plugin',
       ['codex', 'agent-skills'],
       'codex'

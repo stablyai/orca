@@ -1,9 +1,8 @@
 import { mkdir, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { orcaHomeDir } from '../../shared/app-profiles/app-profile-homes'
 
 export function orcaUserDir(): string {
-  return join(homedir(), '.orca')
+  return orcaHomeDir()
 }
 
 export async function ensureOrcaUserDir(): Promise<void> {

@@ -12,7 +12,8 @@ type ParseWarpThemeTimeoutOptions = {
 
 function getParserWorkerPath(): string {
   if (app.isPackaged) {
-    return join(process.resourcesPath, 'app.asar', 'out', 'main', 'warp-theme-parser-worker.js')
+    // The app path: a profile app's loader runs the default app's app.asar.
+    return join(app.getAppPath(), 'out', 'main', 'warp-theme-parser-worker.js')
   }
   return join(resolveMainBundleDir(__dirname), 'warp-theme-parser-worker.js')
 }
