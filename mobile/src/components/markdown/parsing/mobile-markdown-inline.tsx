@@ -3,7 +3,9 @@ import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
+import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import {
+  detectedFilePathLinks,
   detectFilePathSegments,
   isFilePathCodeSpan,
   resolveFilePathCodeSpan
@@ -28,6 +30,8 @@ export type MarkdownInlineContext = {
   onOpenAnchor?: (anchor: string) => void
   /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
+  /** Whether a path the phone detects here exists; without it every detected path links. */
+  detectedFileExists?: FileLinkExists
   tone: MarkdownTone
   styles: MarkdownStyles
   textScale: number
@@ -123,7 +127,7 @@ function renderTextRun(
   /** Where the text starts in the drawing, when it reaches into the fade. */
   fadeStart: number | undefined
 ): ReactNode {
-  const { onOpenFile, filePathsLinkedInTree, fade } = ctx
+  const { onOpenFile, filePathsLinkedInTree, detectedFileExists, fade } = ctx
   const segments = onOpenFile && !filePathsLinkedInTree ? detectFilePathSegments(text) : null
   if (!segments || (segments.length === 1 && segments[0]!.type === 'text')) {
     return fade && fadeStart !== undefined ? fadingSteps(text, fadeStart, fade, key) : text
@@ -132,7 +136,10 @@ function renderTextRun(
   return segments.map((segment, segmentIndex) => {
     const start = end
     end += segment.value.length
-    if (segment.type === 'file') {
+    if (
+      segment.type === 'file' &&
+      detectedFilePathLinks(segment.value, segment.path, detectedFileExists)
+    ) {
       const link = (
         <MarkdownText
           key={`${key}:${segmentIndex}`}
@@ -241,7 +248,7 @@ function renderPhrasing(
       const fades = start !== undefined && start >= ctx.fade!.steps[0]!
       const target =
         ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
-      return target
+      return target && detectedFilePathLinks(node.value, target, ctx.detectedFileExists)
         ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target), fades)
         : renderInlineCode(key, node.value, ctx, outer, undefined, fades)
     }
