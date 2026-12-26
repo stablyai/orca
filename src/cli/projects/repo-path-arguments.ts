@@ -15,7 +15,8 @@ export function resolveRepoPathArgument(
   inputPath: string,
   cwd: string,
   isRemote: boolean,
-  remotePathSubject = 'Remote repo path'
+  remotePathSubject = 'Remote repo path',
+  flagName = '--path'
 ): string {
   if (!isRemote) {
     return resolveCallerLocalPath(inputPath, cwd, getWslCallerDistro(cwd))
@@ -24,7 +25,7 @@ export function resolveRepoPathArgument(
   if (!isAbsoluteServerPath(inputPath)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `${remotePathSubject} requires --path to be an absolute path on the remote server.`
+      `${remotePathSubject} requires ${flagName} to be an absolute path on the remote server.`
     )
   }
   return inputPath
