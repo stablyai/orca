@@ -1,4 +1,5 @@
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatAutomationRunWaiting } from './automation-run-waiting-format'
@@ -13,9 +14,9 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
     return 'none'
   }
   const outcome = result.timedOut
-    ? 'timed out'
+    ? `timed out after ${formatAutomationPrecheckTimeout(Math.max(1, Math.round(result.durationMs / 1000)))}`
     : result.error
-      ? 'error'
+      ? `error: ${columnField(result.error)}`
       : `exit ${result.exitCode ?? 'unknown'}`
   const output = result.stderr.trim() || result.stdout.trim()
   return output ? `${outcome}; ${output}` : outcome
@@ -26,10 +27,10 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
-    )
+    .map((run) => {
+      const hidePrecheckError = run.status === 'skipped_precheck' && Boolean(run.precheckResult)
+      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error && !hidePrecheckError ? `\nerror: ${run.error}` : ''}`
+    })
     .join('\n\n')
 }
 
