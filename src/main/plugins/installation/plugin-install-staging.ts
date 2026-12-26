@@ -153,7 +153,7 @@ export async function installStagedPluginTree(input: {
   blockedPluginReason?: (pluginKey: string) => string | null
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
-  /** Runs inside the install lock only after all validation succeeds, right before publication. */
+  /** Passed to publication, which runs it after its policy checks and before the pointer write. */
   beforePublish?: () => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
@@ -294,8 +294,12 @@ export async function installStagedPluginTree(input: {
         ?.installedAt ?? Date.now()
   }
   try {
-    await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    await publishPluginInstall({
+      pluginsDir: input.pluginsDir,
+      pluginDir,
+      entry,
+      beforePublish: input.beforePublish
+    })
   } catch (error) {
     if (addedVersion) {
       await discardUnpublishedPluginVersion(pluginDir, entry.contentHash).catch(() => undefined)
