@@ -204,7 +204,9 @@ export function structuredMessageSteeringOptionsDiffer(
     active,
     input.compiler.active
   )
-  return CODEX_MESSAGE_CONTROL_KEYS.some(
-    (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
+  return CODEX_MESSAGE_CONTROL_KEYS.some((key) =>
+    key === 'cyberAccessProgram'
+      ? next[key] !== undefined && next[key] !== active[key]
+      : active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }

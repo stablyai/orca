@@ -152,7 +152,10 @@ export async function readStructuredAgentSessionOptionsAtRest(
   )
   // The tier the chat's own model runs; the record keeps the saved one for a model that offers it.
   const serviceTier = savedEffectiveServiceTier(saved, models)
-  const cyberAccessProgram = savedEffectiveCyberAccessProgram(saved, models)
+  const cyberAccessProgram = savedEffectiveCyberAccessProgram(
+    { ...saved, ...(model ? { model } : {}) },
+    models
+  )
   return {
     inventory: catalog,
     fallback: catalog.origin === 'unknown' ? models : [],
