@@ -1,6 +1,15 @@
 // Global pnpm store shares addon dirs: compile in private scratch, probe fresh process, then publish immutable per-ABI build/<entry>.
 // Never replace usable published entry, even for forced rebuild, or running worktrees lose their binary.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -164,6 +173,7 @@ function compileInScratchCopy({ moduleName, physicalDir, sourceDir, arch, nodeGy
     stageNodeAddonApi(physicalDir, sourceDir)
     if (process.platform === 'win32') {
       assertNodePtySourceDeniesMsysBreakaway({ nodePtyDir: sourceDir })
+      dependOnStagedNodeAddonApi(sourceDir)
     }
   } else if (moduleName === '@vscode/windows-process-tree') {
     // Repairs land in the private copy: the shared slot's source stays exactly as pnpm wrote it.
@@ -194,6 +204,20 @@ function compileInScratchCopy({ moduleName, physicalDir, sourceDir, arch, nodeGy
     })
   }
   return join(sourceDir, 'build', 'Release')
+}
+
+// gyp copies an absolute dependency path into binding.sln, where MSBuild misreads a non-ASCII profile name.
+function dependOnStagedNodeAddonApi(sourceDir) {
+  const bindingPath = join(sourceDir, 'binding.gyp')
+  const absolutePath = String.raw`<!(node -p \"require.resolve('node-addon-api/node_addon_api.gyp')\")`
+  const binding = readFileSync(bindingPath, 'utf8')
+  if (!binding.includes(absolutePath)) {
+    throw new Error(`${bindingPath} does not resolve node-addon-api as config/patches expects`)
+  }
+  writeFileSync(
+    bindingPath,
+    binding.replace(absolutePath, 'node_modules/node-addon-api/node_addon_api.gyp')
+  )
 }
 
 function runOrThrow(label, options) {
