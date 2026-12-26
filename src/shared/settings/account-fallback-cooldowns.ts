@@ -73,7 +73,10 @@ export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) =
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
   // Marks saved by older versions have no refusal time, and every reading held is newer than those.
   const since = (fb ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
-  return isActive(cd, now) && !showsRoomAfter(r, since, now, decodeKey(p, k)?.bucket)
+  const bucket = decodeKey(p, k)?.bucket
+  // Paid usage says nothing about a dated limit without a meter, such as an Opus week.
+  const unmetered = cd !== fb && r && bucket && bucket !== 'all' && !cooldownBucketWindow(r, bucket)
+  return isActive(cd, now) && (Boolean(unmetered) || !showsRoomAfter(r, since, now, bucket))
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
@@ -205,7 +208,8 @@ export function applyManagedCooldownUpdates(
       const end = replace ? u : prior
       const stamp = Math.max(nextM[k] ?? 0, refusedAt[k] + DEFAULT_ACCOUNT_COOLDOWN_MS)
       const mark = isGuess && wasGuess ? end : stamp === end ? stamp + 1 : stamp
-      if (prior === end && nextM[k] === mark) {
+      // Antigravity saves no refusal time, so an unchanged end changes nothing.
+      if (prior === end && (nextM[k] === mark || p === 'antigravity')) {
         continue
       }
       nextC[k] = end

@@ -30,8 +30,13 @@ export function standingRefusals(
     if (turnEndedAt <= after || resetsAt <= now) {
       continue
     }
-    // Never let a fresh meter or selection receipt bounce one message between accounts.
-    if (history.some((o) => o.id === id && o.turnEndedAt > after && o.turnEndedAt < turnEndedAt)) {
+    // One early return per message: a second refusal inside the first one's block stands.
+    const again = (o: (typeof history)[number]) =>
+      o.id === id &&
+      o.turnEndedAt > after &&
+      o.turnEndedAt < turnEndedAt &&
+      codec.effectiveCutCooldownResetAt(o, now) > turnEndedAt
+    if (history.some(again)) {
       result.add(id)
       continue
     }

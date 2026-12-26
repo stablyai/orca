@@ -394,12 +394,27 @@ describe('provider-dated marks after an early reset', () => {
   const claude = { ...fresh, provider: 'claude' as const }
   const live = { ...fresh.usageMetadata, source: 'live-session' as const }
   const full = reading(100)
+  const paid: ProviderRateLimits = {
+    ...claude,
+    extraUsage: {
+      unit: 'currency',
+      currencyCode: 'USD',
+      enabled: true,
+      disabledReason: null,
+      balance: null,
+      spent: 1,
+      spendLimit: 100,
+      spentPercent: 10,
+      resetsAt: null
+    }
+  }
   type Case = [string, string, number, ProviderRateLimits, number?]
   const kept: Case[] = [
     ['a Claude refusal as recent as the reading', all, NOW + 5 * DAY, claude, NOW + 5 * HOUR],
     ['a later reset read before refusal', week, d2, reading(98, d2 + 10 * MIN), NOW + 5 * HOUR + 1],
     ['a Claude model without a meter', 'v1:m:a:c.ordinaryWeekly', d2, claude],
     ['a full Fable week', 'v1:m:a:c.fableWeekly', d2, { ...claude, fableWeekly: full.weekly }],
+    ['a Claude model without a meter beside paid usage', 'v1:m:a:c.ordinaryWeekly', d2, paid],
     ['a credit limit', 'v1:m:a:x.credits', d2, fresh],
     ['a failed reading', week, d2, { ...fresh, status: 'error', error: 'network' }],
     ['a live-session reading', week, d2, { ...fresh, usageMetadata: live }],
@@ -583,6 +598,9 @@ it.each([
           !releases || usedPercent === undefined || usedPercent === 99
         )
         expect(excluded([cut, { ...cut, turnEndedAt: NOW - 2 }])).toBe(true)
+        // An earlier refusal that had already ended does not use up the early return.
+        const ended = { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }
+        expect(excluded([cut, ended])).toBe(excluded([cut]))
       }
     }
   }
