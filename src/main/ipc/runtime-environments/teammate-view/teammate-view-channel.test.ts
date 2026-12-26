@@ -29,8 +29,8 @@ import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/insta
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { structuredAgentSessionCreateFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'

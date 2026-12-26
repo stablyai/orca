@@ -2,7 +2,7 @@ import {
   requestDesktopBrowserBridgeReconcile,
   resetDesktopBrowserBridgeEnvironment
 } from '../../browser/desktop-browser-bridge-reconcile'
-import { pairedTeammateViewHost } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 export const RUNTIME_MANUALLY_DISCONNECTED_MESSAGE = 'Runtime environment is manually disconnected.'
 

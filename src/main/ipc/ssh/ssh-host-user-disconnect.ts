@@ -6,7 +6,7 @@ import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { pairedTeammateViewsOn } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { pairedTeammateViewsOn } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   clearSshUserDisconnected,

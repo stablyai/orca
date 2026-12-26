@@ -6,10 +6,10 @@ import type {
   RuntimeEnvironmentSubscribeArgs
 } from '../subscriptions/runtime-environment-subscription-setup'
 import { openTeammateViewStream, refusal } from './teammate-view-channel'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeEnvironmentStoreError } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
-import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 
 type ViewSubscribeArgs = RuntimeEnvironmentSubscribeArgs & { subscriptionId: string }
 
