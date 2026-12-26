@@ -252,6 +252,9 @@ importers:
       expo-dev-client:
         specifier: ~58.0.23
         version: 58.0.23(expo@58.1.3)(react-native@0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
+      expo-device:
+        specifier: ~58.0.5
+        version: 58.0.5(expo@58.1.3)
       expo-document-picker:
         specifier: ~58.0.5
         version: 58.0.5(expo@58.1.3)
@@ -4611,6 +4614,15 @@ packages:
       '@types/react-native':
         optional: true
 
+  expo-device@58.0.5:
+    resolution: {integrity: sha512-GNyaHPwoiI/z2SGR14R6d9J7hFSW2JabZieJtC3l6/LO2mJYVCbhEsQ7/1ljGBeTUnFFWHcFLccdaWEhOWtaQQ==}
+    peerDependencies:
+      '@types/expo': '*'
+      expo: '*'
+    peerDependenciesMeta:
+      '@types/expo':
+        optional: true
+
   expo-document-picker@58.0.5:
     resolution: {integrity: sha512-DHv8GhjDwu2BbDWhV2j52iaqwWsA9P7n5nAwreiKRGQSxv0wpF/C0Cqpqj1B72io8E2KXddwxxKPWVPlV/kgtA==}
     peerDependencies:
@@ -7509,6 +7521,10 @@ packages:
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
+    hasBin: true
+
+  ua-parser-js@0.7.42:
+    resolution: {integrity: sha512-ul+kFKZWeI3tW5+h4OQdzAOtNh8U8da1AHgoh4BC7u0vPm8dA5RRm1+Wk6Rz0jLXme7E5xgYkJNtOQWj5+szrg==}
     hasBin: true
 
   ua-parser-js@1.0.41:
@@ -12141,6 +12157,11 @@ snapshots:
       expo-dev-menu-interface: 58.0.2(expo@58.1.3)
       react-native: 0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
 
+  expo-device@58.0.5(expo@58.1.3):
+    dependencies:
+      expo: 58.1.3(0664416b6d2b8de66a8167b62a0fedba)
+      ua-parser-js: 0.7.42
+
   expo-document-picker@58.0.5(expo@58.1.3):
     dependencies:
       expo: 58.1.3(0664416b6d2b8de66a8167b62a0fedba)
@@ -15453,6 +15474,8 @@ snapshots:
       '@typescript/typescript-sunos-x64': 7.0.2
       '@typescript/typescript-win32-arm64': 7.0.2
       '@typescript/typescript-win32-x64': 7.0.2
+
+  ua-parser-js@0.7.42: {}
 
   ua-parser-js@1.0.41: {}
 

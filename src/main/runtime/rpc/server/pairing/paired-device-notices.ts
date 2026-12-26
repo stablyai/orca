@@ -2,7 +2,7 @@ import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import { usesLegacyE2EE } from './device-sighting'
 
 export type PairedDevicesChange = {
-  /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
+  /** True when only paired mobile display names or identity claims changed; skips browser-row and relay-roster rebuilds. */
   labelOnly: boolean
 }
 
@@ -41,7 +41,7 @@ export class PairedDeviceNotices {
   }
 }
 
-// Leaves out lastSeenAt and mobile labels: structural changes govern browser rows and relay rosters.
+// Leaves out lastSeenAt, mobile labels and identity claims: structural changes govern browser rows and relay rosters.
 function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
   return JSON.stringify(
     devices
@@ -58,6 +58,6 @@ function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
   return JSON.stringify(
     devices
       .filter((device) => isPairedMobileDevice(device))
-      .map((device) => [device.deviceId, device.name])
+      .map((device) => [device.deviceId, device.name, device.mobileIdentity])
   )
 }

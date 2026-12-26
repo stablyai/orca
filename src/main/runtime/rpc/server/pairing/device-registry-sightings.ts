@@ -6,6 +6,10 @@ import type { PairedDeviceNotices } from './paired-device-notices'
 import type { UnsavedDeviceChanges } from './unsaved-device-changes'
 import type { DeviceEntry } from './device-entry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import {
+  sameMobileDeviceIdentity,
+  type MobileDeviceIdentity
+} from '../../../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runtime/pairing/mobile-device-label'
 
@@ -28,6 +32,28 @@ export class DeviceRegistrySightings {
     >,
     private readonly notices: Pick<PairedDeviceNotices, 'publish'>
   ) {}
+
+  /** A phone's claimed model and app build, sent on each connect; display only, the name is left alone. */
+  setMobileIdentity(deviceId: string, identity: MobileDeviceIdentity): boolean {
+    const current = this.store.getDevice(deviceId)
+    if (current?.scope !== 'mobile') {
+      return false
+    }
+    if (sameMobileDeviceIdentity(current.mobileIdentity, identity)) {
+      return true
+    }
+    // Held in memory and written by the coalesced flush, like a label refresh: a phone that keeps
+    // changing its claim cannot force a synchronous registry save per call.
+    this.store.showUnsaved(
+      this.store.devices.map((device) =>
+        device.deviceId === deviceId ? { ...device, mobileIdentity: identity } : device
+      )
+    )
+    this.unsaved.addRetried()
+    this.flush.scheduleSoon()
+    this.notices.publish(this.store.devices)
+    return true
+  }
 
   get seenDeviceIds(): ReadonlySet<string> {
     return this.seen

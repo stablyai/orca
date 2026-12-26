@@ -35,6 +35,18 @@ export default defineConfig({
         )
       },
       {
+        find: 'expo-constants',
+        replacement: fileURLToPath(
+          new URL('./src/test-support/expo-constants-node.ts', import.meta.url)
+        )
+      },
+      {
+        find: 'expo-device',
+        replacement: fileURLToPath(
+          new URL('./src/test-support/expo-device-node.ts', import.meta.url)
+        )
+      },
+      {
         find: 'expo-haptics',
         replacement: fileURLToPath(
           new URL('./src/test-support/expo-haptics-node.ts', import.meta.url)

@@ -91,6 +91,9 @@ export class DeviceRegistry {
   refreshMobileDeviceLabel: Sightings['refreshMobileDeviceLabel'] = (...args) =>
     this.sightings.refreshMobileDeviceLabel(...args)
 
+  setMobileIdentity: Sightings['setMobileIdentity'] = (...args) =>
+    this.sightings.setMobileIdentity(...args)
+
   flushPendingLastSeen(): void {
     this.flush.flushNow()
   }
