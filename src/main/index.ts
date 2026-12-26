@@ -147,7 +147,7 @@ function requestDesktopActivation(
   }
   const plainReopen =
     origin === 'activate' || (!origin && argv.length === 1 && argv[0] === process.execPath)
-  if (plainReopen && checkMacWindowReopen()) {
+  if (plainReopen && checkMacWindowReopen(launchKind === 'user')) {
     return
   }
   const background = argvRequestsBackgroundOpen(argv)
