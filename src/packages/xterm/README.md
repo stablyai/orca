@@ -41,14 +41,27 @@ Upstream's code style stays as it is, so Orca's linters and formatter skip `src/
 
 ## Variants
 
-Three small patches in `variants/` are applied to a temporary copy during the build:
-
-- `headless-core.patch` and `addons-core.patch` hold back core edits that `@xterm/headless` and the addons did not have
-  when xterm was still patched through npm. To ship those edits there too, delete the matching hunks.
-- `bun-aot.patch` is the typed parser for the Bun AOT builds, which compile `headless/source/` through the `orca-source`
-  export condition. Node loads `lib-headless/`, which never contains it.
+Two small patches in `variants/` are applied to a temporary copy during the build. `headless-core.patch` and
+`addons-core.patch` hold back core edits that `@xterm/headless` and the addons did not have when xterm was still patched
+through npm. To ship those edits there too, delete the matching hunks.
 
 If an edit makes a patch fail to apply, the build stops and names it. Fix the patch by hand.
+
+## Fast path
+
+`src/common/fast/` handles plain text and common sequences in one loop for terminals without a screen: the headless
+build that Node loads, and `headless/source/`, which the Bun AOT builds compile through the `orca-source` export
+condition. `Terminal.setFastPath(on)` switches it for every terminal in the process, open ones included. Bun always has
+it on. Node follows Orca's remote switch (`src/main/runtime/node-terminal-fast-path.ts`) and is off by default.
+
+Desktop and the addons must not contain it. Use it in shared files only behind `__HEADLESS_FAST_PATH__`, which those
+builds replace with `false`; the build fails if any of it remains.
+
+- Keep edits to upstream's files to one line where possible and put the logic in `src/common/fast/`.
+- With the switch off, each function called from those files must leave the work to xterm's own loop.
+- `test` runs the core tests a second time with the fast path on.
+- Bun AOT speed depends on types. Pass typed arrays and integers (`x | 0`) to loops, and use xterm's own types rather
+  than look-alike interfaces. Count instructions before and after a change; timings are too noisy to show a few percent.
 
 ## Merging upstream
 

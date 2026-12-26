@@ -959,6 +959,7 @@
         "cookieCount_one": "{{count}} Cookie",
         "cookieCount_other": "{{count}} Cookies"
       },
+      "detectFailed": "Installierte Browser konnten nicht gesucht werden.",
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
@@ -6940,6 +6941,9 @@
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
+            "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
+            "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
+            "dismiss": "Ausblenden",
             "close": "Schließen",
             "restart": "Neu starten"
           },
@@ -7910,6 +7914,11 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
+            "copilot": {
+              "cached": {
+                "label": "Zwischengespeicherte Nutzung"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe zum Aktualisieren starten",
@@ -8562,7 +8571,7 @@
           "updateAction_other": "{{count}} Skills aktualisieren"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Durch die Kopie von Orca ersetzen (Sicherungskopie wird beibehalten)"
+          "replaceWithOrca": "Durch die Kopie dieser Orca-Version ersetzen (Sicherungskopie wird beibehalten)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Aktualisierung verfügbar",
@@ -15742,8 +15751,8 @@
           "updateServerDefaults": "Diesen Server aktualisieren, um Sichtbarkeitsvorgaben zu konfigurieren."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Bereinigung stoppen?",
-          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Die Bereinigung kann später erneut versucht werden.",
+          "title": "Bereinigung von {{name}} stoppen?",
+          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Du kannst es später erneut versuchen.",
           "cancel": "Bereinigung fortsetzen",
           "stopping": "Wird gestoppt…",
           "confirm": "Bereinigung stoppen"
@@ -16229,7 +16238,10 @@
           "title": "Entfernte Hosts wiederherstellen?",
           "description": "Entfernte Hosts aus ~/.ssh/config in den Einstellungen und allen Host-Auswahllisten wiederherstellen.",
           "none": "Keine entfernten Hosts aus ~/.ssh/config.",
-          "confirm": "Wiederherstellen"
+          "confirm": "Wiederherstellen",
+          "showHosts": "Hosts anzeigen",
+          "titleCount_one": "{{count}} entfernten Host wiederherstellen?",
+          "titleCount_other": "{{count}} entfernte Hosts wiederherstellen?"
         },
         "SshTargetList": {
           "addedInOrca": "In Orca hinzugefügt",
@@ -26065,6 +26077,8 @@
         "promptSuggestionsPredictorCopy": "Welcher aktivierte Agent bei Verfügbarkeit über eine zusätzliche Anfrage Vorschläge erstellt. Claude- und Codex-Chats verwenden immer ihre eigenen Vorschläge.",
         "promptSuggestionsPredictorAuto": "Automatisch (schnellster verfügbarer Agent)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (deaktiviert)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} ist deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} ist auf {{host}} deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
@@ -28190,6 +28204,10 @@
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
       "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
     },
+    "manualRecoveryBanner": {
+      "title": "Dieses Terminal reagiert nicht mehr",
+      "body": "Orca hat es in den letzten Minuten bereits mehrmals erneut verbunden."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Dieses Terminal konnte nicht erneut geöffnet werden",
       "title": "Dieses Terminal wurde in einer neueren Version von Orca geöffnet",
@@ -29536,7 +29554,8 @@
       "changed": "Zuvor verschoben, dann hier durch eine ältere Version von Orca geändert. Es wird nicht erneut verschoben.",
       "chatsStay": "Bestehende Chats bleiben auf diesem Computer. Neue Chats in diesem Projekt starten auf dem WSL-Host.",
       "browserLoginsConflict": "Browser-Anmeldungen werden nicht übernommen, da das Browser-Profil des Hosts bereits verwendet wird. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
-      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden."
+      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
+      "relayedPhones": "Smartphones, die über einen anderen Computer verbunden sind, sehen diese Projekte nach dem Verschieben nicht mehr."
     },
     "cancel": "Abbrechen",
     "progress": {
@@ -29682,6 +29701,13 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Es wurde nichts verschoben. Prüfe in jedem Fenster die nicht gespeicherten Änderungen und bewahre eine Kopie jeder Version auf, bevor du erneut „Auf Host verschieben“ wählst.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt ({{names}}) blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte ({{names}}) blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_one": "Auch {{count}} weiteres Projekt blieb auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_other": "Auch {{count}} weitere Projekte blieben auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
       "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
       "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
@@ -32675,6 +32701,7 @@
         "replyingTo": "Antwort auf:",
         "hideReplyingTo": "Ausblenden",
         "replyingToShow": "Antwort auf: {{question}}. Frage anzeigen",
+        "replyingToSelected": "„Antwort auf“ ausgewählt. Zum Ausblenden erneut Backspace drücken.",
         "showQuestion": "Frage anzeigen",
         "replyTo": "Antwort an {{name}}…"
       },
@@ -32705,6 +32732,7 @@
       "group": {
         "closed": "Geschlossen",
         "new": "{{count}} neu",
+        "showFewer": "Weniger anzeigen",
         "showMore": "{{count}} weitere anzeigen",
         "stale": "Veraltet",
         "snoozed": "Zurückgestellt"
