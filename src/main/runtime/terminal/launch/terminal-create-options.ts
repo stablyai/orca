@@ -16,10 +16,13 @@ import type { TerminalOscColorQueryReplyColors } from '../../../../shared/termin
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { ColorDevice } from '../view/terminal-view-attribute-store'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 
 export type TerminalCreateOptions = {
   command?: string
+  /** Raw RPC command, checked against the chat store only when the resolved host runs it here. */
+  checkResume?: 'command' | 'saved'
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string
@@ -47,6 +50,8 @@ export type TerminalCreateOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
   startupFollowup?: WorktreeStartupFollowup & {
+    manualContinuation?: { signal: AbortSignal; unconfirmed: () => void }
+    workerBound?: Promise<boolean>
     assertBeforePromptWrite?: () => void
     onSettled?: (accepted: boolean) => void
   }
@@ -69,6 +74,8 @@ export type TerminalCreateOptions = {
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   /** Unvalidated wire value: the creator's palette and cursor, pinned with its colours on a windowed host. */
   terminalViewAttributes?: unknown
+  /** The paired device those came from; the terminal follows its later theme changes. */
+  colorDevice?: ColorDevice
   viewMode?: 'terminal' | 'chat'
   /** The tab group a background create joins; defaults to the first group. */
   targetGroupId?: string
@@ -89,7 +96,7 @@ export type TerminalCreateOptions = {
   agentLaunchViewer?: () => AgentLaunchTabViewerRule
   tabId?: string
   leafId?: string
-  /** Layout-owner build: a pane this create writes stays when its start fails, showing why. */
+  /** A pane this create writes stays when its start fails, showing why. */
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error
@@ -122,6 +129,7 @@ export type TerminalCreateOptions = {
   onPtySpawnCommitted?: () => void
   /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
+  assertManualResume?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig

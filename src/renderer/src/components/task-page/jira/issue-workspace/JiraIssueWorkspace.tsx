@@ -13,6 +13,7 @@ import {
   type TaskSourceContext
 } from '../../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraIssueMetadataBar, JiraIssueWorkspaceHeader } from './jira-issue-workspace-chrome'
 import { JiraIssueCommentComposer, JiraIssueWorkspaceContent } from './jira-issue-workspace-content'
@@ -65,6 +66,7 @@ export default function JiraIssueWorkspace({
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
     optimisticCommentsRef,
     pendingField,
     priorities,
@@ -75,6 +77,7 @@ export default function JiraIssueWorkspace({
     setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
+    setLabelsSource,
     setPendingField,
     setTitleDraft,
     titleDraft
@@ -105,6 +108,7 @@ export default function JiraIssueWorkspace({
     setFullIssue,
     setTitleDraft,
     setLabelsDraft,
+    setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
     onCommentsChanged: () => displayed && void loadComments(displayed, requestIdRef.current)
   })
@@ -147,12 +151,8 @@ export default function JiraIssueWorkspace({
         return { ok: true }
       } catch (error) {
         const message =
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.JiraIssueWorkspace.ea21952aa3',
-                'Failed to update Jira issue.'
-              )
+          readIpcErrorDetail(error) ??
+          translate('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
         if (field !== 'transition') {
           toast.error(message)
         }
@@ -181,7 +181,10 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
+    labelsSource,
     setTitleDraft,
+    setLabelsDraft,
+    setLabelsSource,
     mutateIssue
   })
 

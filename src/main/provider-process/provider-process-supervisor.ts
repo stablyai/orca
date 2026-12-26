@@ -205,6 +205,8 @@ export type ProviderSupervisorOptions = {
   ownerDeathFd?: number
   /** The native owner's path, for a host that cannot resolve app resources itself. */
   ownerExecutable?: string
+  /** Supervise with the inline script, for a host without the native owner, such as a WSL guest. */
+  scriptOwner?: boolean
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
 }
@@ -293,14 +295,17 @@ export function createProviderSpawnSpec(
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
     sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
-    ownerExecutable
+    ownerExecutable,
+    scriptOwner = false
   }: ProviderSupervisorOptions = {}
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
+  const owner = (): string =>
+    scriptOwner ? process.execPath : (ownerExecutable ?? resolveProviderExecPath(platform))
   return {
-    program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
+    program: supervised ? owner() : launch.command,
     args: supervised
       ? [
           '--cli-input-fd7',
@@ -318,6 +323,7 @@ export function createProviderSpawnSpec(
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,
+    scriptOwner,
     lifetime,
     closeRequest,
     stdinEndGraceMs,

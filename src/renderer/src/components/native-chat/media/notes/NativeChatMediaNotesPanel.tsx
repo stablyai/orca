@@ -7,7 +7,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 /** The panel's error line, focused when a hand-off fails. */
 export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -53,7 +53,8 @@ export function NativeChatMediaNotesPanel({
   const { notes, pending, editing, confirm, status, removedCount: count } = editor
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
   const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
-  const closeHint = notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext) : null
+  const closeHint =
+    notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext, status) : null
   const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>

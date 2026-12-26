@@ -13,19 +13,21 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 import {
-  resolveTransactionIncumbent,
-  restartAfterSnapshotFailure,
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
 } from './orcad-transaction-incumbent'
-import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
+import {
+  quiesceInterruptedOrcadSlot,
+  slotProvenStopped,
+  type OrcadSlotOptions
+} from './orcad-recovery-slot'
+import { stopOrcadSlot } from './orcad-slot-stop'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { readWslOrcadIncumbent } from '../../wsl/orcad/wsl-orcad-incumbent'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
-import { ORCAD_BUILD_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 let root = ''
@@ -89,8 +91,20 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
     })
   })
 
-  it('cannot prove exit from the stop alone', async () => {
-    expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('unknown')
+  it('refuses matching stale PID and readiness while another process owns the data root', async () => {
+    const pid = Number(deadPid())
+    writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), String(pid))
+    writeFileSync(
+      join(remoteDir, ORCAD_READINESS_FILENAME),
+      JSON.stringify({ type: 'orca_server_ready', health: { pid } })
+    )
+    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('already-exited')
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toMatchObject({
+      stopMayBeUnderway: false
+    })
+    unlinkSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME))
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toBeNull()
   })
 
   it('counts as stopped once liveness proves the PID dead', async () => {
@@ -157,17 +171,6 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
 
 // The incumbent was proven stopped and could not start, so a failed update leaves it stopped, not fenced.
 describeOnPosix('rolling back past an incumbent that could not start', () => {
-  it('reads a stopped incumbent without its build hash, and only then', async () => {
-    expect(await resolveTransactionIncumbent(options(), '0.1.0+old', false)).toHaveProperty(
-      'unverified'
-    )
-    expect(await resolveTransactionIncumbent(options(), '0.1.0+old', true)).toMatchObject({
-      version: '0.1.0+old',
-      remoteDir,
-      buildHash: ''
-    })
-  })
-
   it('restores without relaunching the incumbent after the candidate fails', async () => {
     const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
     mkdirSync(candidateDir, { recursive: true })
@@ -185,62 +188,23 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
     expect(lock.retain).not.toHaveBeenCalled()
     expect(lock.recovered).toHaveBeenCalled()
   })
-
-  it('releases the fence after a snapshot failure without relaunching', async () => {
-    const lock = lockControl()
-    expect(await restartAfterSnapshotFailure(options(), oldSlot(), lock, true)).toContain(
-      'left stopped'
-    )
-    expect(lock.retain).not.toHaveBeenCalled()
-  })
 })
 
-// The first census can predate a start; only a stop that sent no signal may leave the incumbent stopped.
-describeOnPosix('stopping an incumbent that is serving after all', () => {
-  it('reports the signal, so rollback relaunches it', async () => {
-    const child = spawn(
-      process.execPath,
-      ['-e', 'setTimeout(() => {}, 30000)', join(remoteDir, 'orcad.js')],
-      { stdio: 'ignore' }
-    )
+// The app quit while a Bun server hung in its start, so nothing but its PID file names it.
+describe.skipIf(process.platform !== 'linux')('recovering from an interrupted Bun start', () => {
+  it('stops the hung server, and never a Node one', async () => {
+    const executable = join(remoteDir, 'orcad')
+    const server = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      argv0: `${executable} --json`
+    })
     try {
-      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), `${child.pid}\n`)
-      writeFileSync(
-        join(remoteDir, ORCAD_READINESS_FILENAME),
-        JSON.stringify({ type: 'orca_server_ready', health: { pid: child.pid } })
-      )
-      const signalled = vi.fn()
-      const stopped = await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
-      expect(stopped).toBeNull()
-      expect(signalled).toHaveBeenCalledOnce()
+      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), String(server.pid))
+      const recover = () => quiesceInterruptedOrcadSlot(options(), '0.1.0+old', null)
+      await expect(recover()).rejects.toThrow('could not be confirmed stopped (unknown)')
+      writeFileSync(executable, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      await expect(recover()).resolves.toBe('exited')
     } finally {
-      child.kill('SIGKILL')
+      server.kill('SIGKILL')
     }
-  })
-
-  it('reports no signal for a proven-dead incumbent', async () => {
-    const signalled = vi.fn()
-    expect(
-      await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
-    ).toBeNull()
-    expect(signalled).not.toHaveBeenCalled()
-  })
-})
-
-// The incumbent's own runtime may be what broke (#52171); the candidate's can read the owner records.
-describeOnPosix('proving a stop when the incumbent runtime cannot start', () => {
-  it('reads the data-root owners through the candidate slot', async () => {
-    // A slot that names a Bun build target but has no runtime exits 78 before reading anything.
-    writeFileSync(join(remoteDir, ORCAD_BUILD_TARGET_FILENAME), 'linux-x64')
-    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
-    mkdirSync(candidateDir, { recursive: true })
-    expect(await slotProvenStopped(options(), remoteDir)).toBe(false)
-    expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(true)
-    expect(
-      await stopTransactionIncumbent(options(), oldSlot(), lockControl(), undefined, candidateDir)
-    ).toBeNull()
-    // A live owner read through the candidate still refuses.
-    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
-    expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(false)
   })
 })

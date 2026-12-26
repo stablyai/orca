@@ -3,12 +3,13 @@
 import type {
   LayoutEffects,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutStoppedPty
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
-import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import {
   clearPaneSleeping,
   markPaneSleeping,
@@ -69,7 +70,7 @@ export function stopReplacedTerminals(
 }
 
 export type OrphanPtyStopHost = {
-  owner: WeakKey
+  mainSurfaces: Pick<MainSurfaces, 'started'>
   ptysById: ReadonlyMap<
     string,
     Pick<RuntimePtyWorktreeRecord, 'connected' | 'worktreeId' | 'incarnationId'>
@@ -102,7 +103,7 @@ export function stopUnownedPtyOnce(host: OrphanPtyStopHost, target: OrphanPtySto
   if (!incarnationMatches) {
     return false
   }
-  const surfaces = startedMainTerminalSurfaces(host.owner)
+  const surfaces = host.mainSurfaces.started
   if (surfaces ? surfaces.findPaneForPty(ptyId) !== null : host.getLeavesForPty(ptyId).length > 0) {
     return false
   }
@@ -137,8 +138,8 @@ export function withClosedTabPtyCleanup(
   const previous = run?.onEffects
   return {
     ...run,
-    onEffects: (effects: LayoutEffects) => {
-      previous?.(effects)
+    onEffects: (effects: LayoutEffects, result: LayoutCommandResult) => {
+      previous?.(effects, result)
       const targets: readonly LayoutStoppedPty[] =
         effects.stoppedPtys ??
         effects.stopPtyIds.map((ptyId) => ({ ptyId, worktreeId: command.workspace }))
@@ -156,7 +157,7 @@ export function runLayoutPaneStarts(
   start: LayoutPaneStart,
   paneStartStatuses?: PaneStartStatuses
 ): void {
-  if (!startsPanes(command)) {
+  if (effects.heldPaneStart || !startsPanes(command)) {
     return
   }
   if (command.type === 'startPane' && effects.startPaneKeys.length === 0 && command.paneKey) {

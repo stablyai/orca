@@ -13,15 +13,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import {
+  sameBotItemSearchMatch,
+  type BotItemSearchMatch
+} from '../../../../../shared/bots/items/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { BotRowHoverCard } from '../BotPanelRow'
+import { BotRowHoverCard } from '../panel/BotPanelRow'
+import { BotSearchMarkedText } from '../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
+import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
@@ -51,6 +56,10 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Highlight ranges while searching the Items list. */
+  searchMatch?: BotItemSearchMatch
+  /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
+  enterTarget?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -79,6 +88,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
+  commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>
@@ -119,7 +129,11 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
+      key === 'item'
+        ? sameItem(prev.item, next.item, next.now)
+        : key === 'searchMatch'
+          ? sameBotItemSearchMatch(prev.searchMatch, next.searchMatch)
+          : Object.is(before[key], after[key])
     )
   )
 }
@@ -142,11 +156,15 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  searchMatch,
+  enterTarget = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  // Done here would discard the unanswered question; the item's own view can still close it.
+  const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
@@ -178,6 +196,9 @@ function BotItemRowView({
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING,
+        enterTarget &&
+          '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -215,11 +236,11 @@ function BotItemRowView({
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
           aria-describedby={descriptionText ? questionId : undefined}
-          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
-            <BotItemNumberColumn number={item.number} />
+            <BotItemNumberColumn number={item.number} ranges={searchMatch?.numberRanges} />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-2">
                 <span
@@ -228,7 +249,11 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {item.title}
+                  {searchMatch && searchMatch.titleRanges.length > 0 ? (
+                    <BotSearchMarkedText text={item.title} ranges={searchMatch.titleRanges} />
+                  ) : (
+                    item.title
+                  )}
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span
@@ -282,22 +307,24 @@ function BotItemRowView({
             'pointer-events-none flex gap-0.5 opacity-0 group-has-[:focus-visible]/item:pointer-events-auto group-has-[:focus-visible]/item:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100'
           )}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                aria-label={doneLabel}
-                tabIndex={tabbable ? undefined : -1}
-                onClick={() => onAction(item, { kind: 'done' })}
-              >
-                <Check className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {doneLabel}
-            </TooltipContent>
-          </Tooltip>
+          {asksOwner ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-on-accent"
+                  size="icon-xs"
+                  aria-label={doneLabel}
+                  tabIndex={tabbable ? undefined : -1}
+                  onClick={() => onAction(item, { kind: 'done' })}
+                >
+                  <Check className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {doneLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>
