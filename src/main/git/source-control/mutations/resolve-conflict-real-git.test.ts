@@ -159,4 +159,83 @@ describe('resolveConflict on a real merge conflict', () => {
       expect(git('ls-files', '--unmerged', '--', entry.path)).toBe('')
     }
   })
+
+  it('handles encoded file named -, legacy UTF-16 stage markers, and diffs past 10 MiB', async () => {
+    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+    const encodeUtf16LeBom = (text: string): Buffer =>
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])
+    const ownText = '<<<<<<< yours\r\nold\r\n=======\r\nnew\r\n>>>>>>> theirs\r\n'
+    const base = git('merge-base', 'main', 'feature').trim()
+
+    // Legacy stage blobs created before working-tree-encoding was enabled hold raw UTF-16 bytes.
+    git('checkout', '--quiet', '-b', 'legacy-base', base)
+    writeFileSync(join(repoPath, 'legacy.ps1'), encodeUtf16LeBom(`base\r\n${ownText}base\r\n`))
+    git('add', 'legacy.ps1')
+    git('commit', '--quiet', '-m', 'legacy base')
+    for (const branch of ['legacy-main', 'legacy-feature'] as const) {
+      git('checkout', '--quiet', '-b', branch, 'legacy-base')
+      writeFileSync(
+        join(repoPath, 'legacy.ps1'),
+        encodeUtf16LeBom(`${branch}\r\n${ownText}${branch}\r\n`)
+      )
+      git('add', 'legacy.ps1')
+      git('commit', '--quiet', '-m', branch)
+    }
+    expect(() => git('merge', 'legacy-main')).toThrow()
+    write('.gitattributes', '* text working-tree-encoding=UTF-16 eol=crlf -diff\n')
+    const hunk =
+      '<<<<<<< HEAD\r\nlegacy-feature\r\n=======\r\nlegacy-main\r\n>>>>>>> legacy-main\r\n'
+    writeFileSync(join(repoPath, 'legacy.ps1'), encodeUtf16LeBom(`both\r\n${ownText}${hunk}`))
+    await expect(resolveConflict(repoPath, 'legacy.ps1', 'mark_resolved')).rejects.toThrow(
+      'legacy.ps1 still has conflict markers (lines 7, 11).'
+    )
+    writeFileSync(join(repoPath, 'legacy.ps1'), encodeUtf16LeBom(`both\r\n${ownText}both\r\n`))
+    await resolveConflict(repoPath, 'legacy.ps1', 'mark_resolved')
+    expect(git('ls-files', '--unmerged', '--', 'legacy.ps1')).toBe('')
+
+    // A worktree file literally named `-` must not be interpreted as stdin by diff --no-index.
+    const edge = createConflictingRebaseRepo(tempPaths)
+    const edgeBase = edge.git('merge-base', 'main', 'feature').trim()
+    edge.git('checkout', '--quiet', '-b', 'edge-base', edgeBase)
+    edge.write(
+      '.gitattributes',
+      '- text working-tree-encoding=UTF-16 eol=crlf -diff\n*.ps1 text working-tree-encoding=UTF-16 eol=crlf -diff\n'
+    )
+    writeFileSync(join(edge.repoPath, '-'), encodeUtf16LeBom('param()\r\n$x = "base"\r\nend\r\n'))
+    writeFileSync(join(edge.repoPath, 'large.ps1'), encodeUtf16LeBom('base\n'))
+    edge.git('add', '.gitattributes', '--', '-', 'large.ps1')
+    edge.git('commit', '--quiet', '-m', 'edge base')
+    for (const branch of ['edge-main', 'edge-feature'] as const) {
+      edge.git('checkout', '--quiet', '-b', branch, 'edge-base')
+      writeFileSync(
+        join(edge.repoPath, '-'),
+        encodeUtf16LeBom(`param()\r\n$x = "${branch}"\r\nend\r\n`)
+      )
+      writeFileSync(join(edge.repoPath, 'large.ps1'), encodeUtf16LeBom(`${branch}\n`))
+      edge.git('add', '--', '-', 'large.ps1')
+      edge.git('commit', '--quiet', '-m', branch)
+    }
+    expect(() => edge.git('merge', 'edge-main')).toThrow()
+
+    await expect(resolveConflict(edge.repoPath, '-', 'mark_resolved')).rejects.toThrow(
+      '- still has conflict markers (lines 2, 6).'
+    )
+    expect(edge.git('ls-files', '--unmerged', '--', '-')).not.toBe('')
+    writeFileSync(
+      join(edge.repoPath, '-'),
+      encodeUtf16LeBom('param()\r\n$x = "resolved"\r\nend\r\n')
+    )
+    await resolveConflict(edge.repoPath, '-', 'mark_resolved')
+    expect(edge.git('ls-files', '--unmerged', '--', '-')).toBe('')
+
+    // A large encoded file past the 10 MiB stdout buffer cap detects late markers and resolves when clean.
+    const largeClean = `${'a'.repeat(1023)}\n`.repeat(11_000)
+    writeFileSync(join(edge.repoPath, 'large.ps1'), encodeUtf16LeBom(`${largeClean}<<<<<<< HEAD\n`))
+    await expect(resolveConflict(edge.repoPath, 'large.ps1', 'mark_resolved')).rejects.toThrow(
+      'large.ps1 still has conflict markers (line 11001).'
+    )
+    writeFileSync(join(edge.repoPath, 'large.ps1'), encodeUtf16LeBom(largeClean))
+    await resolveConflict(edge.repoPath, 'large.ps1', 'mark_resolved')
+    expect(edge.git('ls-files', '--unmerged', '--', 'large.ps1')).toBe('')
+  })
 })
