@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { endNormally } from './history.mjs'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
@@ -27,7 +28,7 @@ export async function make(tag, w, { host = false, never = false, extra = null }
   if (host) await step('add host', () => q.addHost('qarun'), 300)
   if (extra) await extra(P)
   for (const k of ['plain', 'drive', 'worktree', 'distro']) { const o = await openIt(P[k]); if (!o?.id) throw new Error('SETUP: not listed ' + k); log(`terminal ${k} ` + short(await terminal())); await keys(`echo OLDTERM${k}`); const W = await q.win(); await W.press('Enter', 13); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); await sleep(1500); if (k !== 'plain') { await keys('seq 60'); await W.press('Enter', 13); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }) } W.close(); await sleep(2500); const f = o.path + (o.path.includes('/') ? '/a.txt' : '\\a.txt'); log(`text ${k} ` + short(await step('text ' + k, () => edit(f, o.id, 'a.txt', `TEXT${k}${w}`)), 600)) }
-  for (let i = 0; i < 30 && !['plain', 'drive', 'worktree', 'distro'].every((k) => stored(tag, `TEXT${k}${w}`).length); i++) await sleep(2000); log('texts on disk ' + short(['plain', 'drive', 'worktree', 'distro'].map((k) => [k, stored(tag, `TEXT${k}${w}`)]))); await sleep(8000); const s = await look(tag, w, 'v1.4.323 before it is closed'); log('ended by force ' + String(await q.killApp().catch(String)).slice(0, 60)); await sleep(3000)
+  for (let i = 0; i < 30 && !['plain', 'drive', 'worktree', 'distro'].every((k) => stored(tag, `TEXT${k}${w}`).length); i++) await sleep(2000); log('texts on disk ' + short(['plain', 'drive', 'worktree', 'distro'].map((k) => [k, stored(tag, `TEXT${k}${w}`)]))); await sleep(8000); const s = await look(tag, w, 'v1.4.323 before it is closed'); if (globalThis.NORMAL_QUIT) await endNormally(); else log('ended by force ' + String(await q.killApp().catch(String)).slice(0, 60)); await sleep(3000)
   for (const d of FOLDERS) { rmSync(at(tag, d, true), { recursive: true, force: true }); cpSync(at(tag, d), at(tag, d, true), { recursive: true, filter: (p) => !/Singleton|lockfile$/i.test(p) }) } log('profile copied'); return { P, before: s }
 }
 export function back(tag) { for (const d of FOLDERS) { rmSync(at(tag, d), { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 }); cpSync(at(tag, d, true), at(tag, d), { recursive: true }) } log('v1.4.323 profile put back') }
