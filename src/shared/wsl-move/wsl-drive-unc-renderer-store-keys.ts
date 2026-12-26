@@ -7,7 +7,7 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import type { PythonEnvironment } from '../editor/notebooks/notebook-kernel-types'
 import { wslUncDrivePathToWindows } from '../file-access/wsl-paths'
-import { movedFolderPath, type MovedFolder } from './moved-folder-path'
+import { movedFolderPath, type MovedFolders } from './moved-folder-path'
 
 /** A converted conversion's renderer half, as main lists it. */
 export type WslDriveUncPendingRendererRewrite = {
@@ -17,7 +17,7 @@ export type WslDriveUncPendingRendererRewrite = {
   /** The converted projects' folders, as UNC paths. */
   rootPaths: string[]
   /** Set when these folders moved elsewhere instead; `rootPaths` then plays no part. */
-  movedFolders?: MovedFolder[]
+  movedFolders?: MovedFolders
   /** Renderer stores still to record. */
   storeIds: string[]
 }
@@ -38,13 +38,7 @@ export function wslDriveUncRendererKeys(
   const worktreeId = (value: string): string | null => ids.get(value) ?? null
   const { distro, movedFolders } = conversion
   if (movedFolders) {
-    return {
-      worktreeId,
-      path: (value) =>
-        movedFolders
-          .map((folder) => movedFolderPath(value, folder))
-          .find((path) => path !== null) ?? null
-    }
+    return { worktreeId, path: (value) => movedFolderPath(value, movedFolders) }
   }
   const roots = conversion.rootPaths.flatMap((root) => {
     const drive = wslUncDrivePathToWindows(root, distro)

@@ -5,7 +5,8 @@ import {
   movedFolderInDistro,
   movedFolderPath,
   movedFolderUrl,
-  type MovedFolder
+  movedWorktreePath,
+  type MovedFolders
 } from '../../../shared/wsl-move/moved-folder-path'
 import type { OrcadMigrationPathRewriter } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 
@@ -87,25 +88,17 @@ export function windowsDrivePathMap(distro: string, folders: readonly string[]):
 }
 
 /** Folders that moved elsewhere; every other path stays. */
-export function movedFolderPathMap(folders: readonly MovedFolder[]): RekeyPathMap {
-  const first = (value: string, map: typeof movedFolderPath): string => {
-    for (const folder of folders) {
-      const mapped = map(value, folder)
-      if (mapped !== null) {
-        return mapped
-      }
-    }
-    return value
-  }
+export function movedFolderPathMap(folders: MovedFolders): RekeyPathMap {
+  const path = (value: string): string => movedFolderPath(value, folders) ?? value
+  const url = (value: string): string => movedFolderUrl(value, folders) ?? value
   return {
     owned: {
       path: (value, form) =>
-        form === 'relative'
-          ? value
-          : first(value, form === 'url' ? movedFolderUrl : movedFolderPath)
+        form === 'relative' ? value : form === 'url' ? url(value) : path(value),
+      worktree: (value) => movedWorktreePath(value, folders) ?? value
     },
-    inDistro: (value) => first(value, movedFolderInDistro),
-    bare: (value) => first(value, /^file:/i.test(value) ? movedFolderUrl : movedFolderPath)
+    inDistro: (value) => movedFolderInDistro(value, folders) ?? value,
+    bare: (value) => (/^file:/i.test(value) ? url(value) : path(value))
   }
 }
 
