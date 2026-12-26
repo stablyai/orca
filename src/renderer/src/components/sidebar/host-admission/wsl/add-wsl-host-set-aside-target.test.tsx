@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -35,23 +35,26 @@ it('closes the set-aside question when a list refresh takes its distro away', as
       </DialogContent>
     </Dialog>
   )
-  // The button is there but disabled until the distro list arrives; a click before that does nothing.
-  const addHost = await screen.findByRole<HTMLButtonElement>('button', { name: 'Add host' })
-  await waitFor(() => expect(addHost.disabled).toBe(false))
-  fireEvent.click(addHost)
-  fireEvent.click(await screen.findByRole('button', { name: /Set aside old server files/ }))
-  await screen.findByRole('button', { name: 'Set aside and connect' })
+  // act() settles each step, so no wait has a time limit a busy machine can miss.
+  await act(async () => {})
+  await press('Add host')
+  await press('Set aside old server files in Ubuntu…')
+  expect(screen.queryByRole('button', { name: 'Set aside and connect' })).not.toBeNull()
 
   distros = [distro('Debian')]
   await act(async () => {
     window.dispatchEvent(new Event('focus'))
   })
 
-  await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'Set aside and connect' })).toBeNull()
-  )
+  expect(screen.queryByRole('button', { name: 'Set aside and connect' })).toBeNull()
   expect(add).toHaveBeenCalledTimes(1)
 })
+
+async function press(name: string): Promise<void> {
+  const button = screen.getByRole<HTMLButtonElement>('button', { name })
+  expect(button.disabled).toBe(false)
+  await act(async () => void fireEvent.click(button))
+}
 
 function distro(name: string): WslHostDistro {
   return { name, version: 2, state: 'running', environmentId: null }
