@@ -14,13 +14,16 @@ import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profil
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { createWindowOwnershipMoveInRehydrator } from '@/runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
 import {
   claimHostCatalogFence,
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { reopenClosedUnsavedFiles, showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
+import {
+  reopenClosedUnsavedFiles,
+  showClosedUnsavedFilesToast
+} from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])

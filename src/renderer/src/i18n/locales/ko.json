@@ -5944,12 +5944,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "고정된 탭을 닫으시겠습니까?",
-            "0d1963f4a6": "이 탭은 고정되어 있습니다. 정말 닫으시겠습니까?",
-            "dont_ask_again": "고정된 탭에 대해 다시 묻지 않기",
             "0b38ee2f86": "취소",
             "c337c9d75c": "닫기",
             "unsent_notes_title": "보내지 않은 메모를 버릴까요?",
-            "unsent_notes_description": "이 탭에 보내지 않은 메모가 있습니다. 탭을 닫으면 메모가 삭제됩니다."
+            "unsent_notes_discard": "버리기"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 인증에 실패했습니다. 이 터미널 세션을 계속하려면 다시 연결하세요.",
@@ -7745,7 +7743,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
-          "noMatches": "이 검색과 일치하는 링크가 없습니다."
+          "noMatches": "이 검색과 일치하는 링크가 없습니다.",
+          "refreshFailed": "링크를 새로고침할 수 없습니다"
         },
         "managedInstall": {
           "versionLabel": "버전",
@@ -23211,6 +23210,10 @@
         "imageCount_other": "이미지 {{count}}개",
         "queued": "대기 중",
         "clearAll": "모두 지우기",
+        "autoResumes": "자동 재개 예정",
+        "waitsForLimit": "한도 초기화 대기 중",
+        "pausedStopped": "중지됨",
+        "pausedFailed": "실패",
         "editReturned": "수정한 내용이 채팅 입력란에 있습니다.",
         "commandsUnsupported": "대기열의 메시지에는 명령을 저장할 수 없습니다.",
         "moveChanged": "이동하기 전에 대기열이 변경되었습니다. 메시지를 다시 드래그해 보세요.",
@@ -24755,6 +24758,7 @@
         "unsavedEdits": {
           "discarded_one": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
           "discarded_other": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
+          "discardedWithServer_other": "이 호스트에 있는 파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다.",
           "moreFiles": "외 {{value}}개",
           "blocked_one": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
           "blocked_other": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
@@ -30407,6 +30411,7 @@
       "hostRow": "이 배포판에서 프로젝트 이동…",
       "projectMenu": "{{distro}} 호스트로 이동…",
       "hostRowOfferMove": "프로젝트 이동…",
+      "seeWhyNot": "이동할 수 없는 이유 보기…",
       "hostRowOffer_other": "프로젝트 {{count}}개가 이 배포판의 파일을 Windows에서 열고 있습니다.",
       "hostRowOffer_one": "프로젝트 {{count}}개가 Windows에서 이 배포판의 파일을 엽니다."
     },
@@ -30659,6 +30664,12 @@
       "autoMovedNoticeBlocked_other": "프로젝트 {{count}}개는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
       "autoMovedNoticeUnlisted_one": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
       "autoMovedNoticeUnlisted_other": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "pausedStep": {
+        "exportIncomplete": "프로젝트가 여기에 남아 있는 이유를 보려면 설정의 {{distro}} 호스트 메뉴에서 ‘이 배포판에서 프로젝트 이동’을 선택하세요.",
+        "manifestTooLarge": "필요 없는 탭을 닫거나, 설정의 {{distro}} 호스트 메뉴에서 ‘이 배포판에서 프로젝트 이동’을 선택해 한 번에 더 적은 프로젝트를 이동하세요."
+      },
+      "earlierMoveWaitsForText": "{{distro}} 호스트로의 이전 이동이 저장하지 않은 변경 사항을 기다리고 있습니다. 저장하지 않은 변경 사항을 저장하거나 실행 취소하세요. 파일이 열려 있지 않으면 파일을 편집한 변경 사항 보기(예: 모든 변경 사항)를 다시 여세요.",
+      "unsavedTextNotKept": "이동하면 일부 저장하지 않은 변경 사항을 유지할 수 없어 아무것도 이동하지 않았습니다. 저장하지 않은 변경 사항을 저장하거나 실행 취소하세요. 파일이 열려 있지 않으면 파일을 편집한 변경 사항 보기(예: 모든 변경 사항)를 다시 여세요.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
       "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
     },
@@ -30718,7 +30729,10 @@
       "restart": "Orca 다시 시작",
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
-      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
+      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "wsl1CannotMove": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 메뉴를 다시 열어 호스트에서 이 프로젝트를 사용하는 방법을 확인하거나 Orca에서 제거하세요.",
+      "cannotMoveWhy": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않으며, 이 프로젝트는 현재 상태로는 {{distro}} 호스트로 옮길 수 없습니다. 이유와 할 수 있는 일을 확인하거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "triesFailed": "최근 {{distro}} 호스트로 프로젝트를 옮기려는 시도가 실패했습니다."
     },
     "typingLock": {
       "title": "프로젝트 이동을 마무리하는 중…",
@@ -30751,7 +30765,15 @@
       "addFolderConfirm": "같은 폴더를 {{distro}} 호스트에서 이곳의 그룹에 속하지 않은 새 폴더 프로젝트로 열고, {{distro}}이(가) 중지되어 있으면 시작합니다. 채팅, 기록, 자동화는 이 컴퓨터에 남으며 함께 옮겨지지 않습니다. 이곳의 사본은 제거할 때까지 남아 있습니다.",
       "removeFailed": "Orca에서 {{name}}을(를) 제거하지 못했습니다",
       "removeLeavesHistory": "{{distro}} 호스트에서는 아무것도 바뀌지 않습니다. 이 사본의 탭과 터미널 기록이 Orca에서 제거되며, 채팅은 더 이상 프로젝트 아래에 표시되지 않습니다. 자동화는 목록에 남지만 더 이상 실행되지 않습니다. 이 중 어떤 것도 호스트로 옮겨지지 않습니다.",
-      "nowInHostProject": "{{distro}} 호스트에서는 이 폴더가 {{path}}에 있는 프로젝트에서 열립니다."
+      "nowInHostProject": "{{distro}} 호스트에서는 이 폴더가 {{path}}에 있는 프로젝트에서 열립니다.",
+      "outsideFoldersStay": "{{distro}} 밖에 있는 폴더도 함께 옮겨지지 않습니다. Orca는 디스크에 있는 해당 폴더를 그대로 둡니다."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}(‘워크트리 위치’ 설정)",
+      "more": "외 {{count}}개",
+      "changeSettingToo": "‘워크트리 위치’만 변경해서는 충분하지 않습니다. 위에 있는 다른 폴더도 {{distro}} 밖에 있습니다.",
+      "changeSetting": "프로젝트 설정에서 ‘워크트리 위치’를 {{distro}} 안의 폴더로 변경하거나 비우세요. 그런 다음 다시 확인하세요.",
+      "openSettings": "프로젝트 설정 열기"
     }
   },
   "automations": {
@@ -36611,6 +36633,8 @@
       "runsOnTargetHost": "복제는 저장소가 저장될 컴퓨터에서 비대화형 모드(BatchMode=yes)로 실행되며, 이 컴퓨터가 아닌 해당 컴퓨터의 SSH 키와 에이전트를 사용합니다.",
       "sshPassphrase": "암호로 보호된 키는 해당 컴퓨터에서 암호 입력을 요청할 수 없으므로, 해당 컴퓨터의 에이전트에 키를 추가한 뒤(ssh-add) 다시 시도하세요.",
       "untrustedHostKey": "해당 컴퓨터는 아직 이 호스트 키를 신뢰하지 않습니다. 해당 컴퓨터의 셸에서 한 번 연결하여 known_hosts에 기록하세요.",
+      "destinationNotEmpty": "대상 폴더가 이미 있으며 비어 있지 않습니다. 다른 폴더 이름으로 복제하거나, 기존 폴더를 삭제하거나, 대신 기존 저장소를 추가하세요.",
+      "destinationNotEmptyAtPath": "대상 폴더가 이미 있으며 비어 있지 않습니다: {{path}}. 다른 폴더 이름으로 복제하거나, 기존 폴더를 삭제하거나, 대신 기존 저장소를 추가하세요.",
       "httpsSignIn": "이 복제 작업은 로그인을 요청할 수 없으므로, Git에는 복제를 실행하는 컴퓨터에 저장된 이 호스트의 자격 증명이 필요합니다(GitHub의 경우 gh auth login으로 로그인한 다음 gh auth setup-git을 실행하세요). 저장된 계정이 여러 개라면 URL에 사용할 계정을 지정하세요: https://<username>@<host>/<owner>/<repo>.git"
     }
   },

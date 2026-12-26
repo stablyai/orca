@@ -7030,12 +7030,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Sabitlenmiş sekme kapatılsın mı?",
-            "0d1963f4a6": "Bu sekme sabitlenmiş. Kapatmak istediğinizden emin misiniz?",
-            "dont_ask_again": "Sabitlenmiş sekmeler için tekrar sorma",
             "0b38ee2f86": "İptal",
             "c337c9d75c": "Kapat",
             "unsent_notes_title": "Gönderilmemiş notlar silinsin mi?",
-            "unsent_notes_description": "Bu sekmede göndermediğiniz notlar var. Sekmeyi kapatırsanız notlar silinir."
+            "unsent_notes_discard": "Sil"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} için kimlik doğrulama başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",

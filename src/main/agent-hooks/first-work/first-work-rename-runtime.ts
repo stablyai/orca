@@ -273,6 +273,12 @@ export function firstWorkRetryDeps(
       return meta?.createdAt ?? meta?.orcaCreatedAt
     },
     getBaseRef: (worktreeId) => localMeta(worktreeId)?.baseRef,
+    getCreatedWithAgent: (worktreeId) => {
+      const scope = parseWorkspaceKey(worktreeId)
+      return scope?.type === 'folder'
+        ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.createdWithAgent
+        : localMeta(worktreeId)?.createdWithAgent
+    },
     nativeReads: (worktreeId) => ({
       listSessions: () => runtime.workspaceChatRecords.ofWorkspace(worktreeId),
       readFirst: async (sessionId, sinceMs) =>

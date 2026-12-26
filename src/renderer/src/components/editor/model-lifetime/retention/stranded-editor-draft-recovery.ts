@@ -12,8 +12,11 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { reopenClosedUnsavedFiles, withdrawClosedUnsavedFiles } from './closed-unsaved-files-toast'
-import { isReopened, reportReopenedTexts } from './reopened-text-report'
+import {
+  reopenClosedUnsavedFiles,
+  withdrawClosedUnsavedFiles
+} from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
+import { isReopened, reportReopenedTexts } from '@/lib/editor/unsaved-files/reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot

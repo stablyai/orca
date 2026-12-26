@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
-import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
+import { FILE_REFERENCE_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
 import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
 
