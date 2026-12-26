@@ -30,7 +30,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   const { oldPath, newName, worktreeId, worktreePath, refreshDir } = args
   const parentDir = dirname(oldPath)
   const newPath = joinPath(parentDir, newName)
-  const { historyMark, end } = startFileExplorerOp()
+  const started = startFileExplorerOp()
 
   try {
     const operationGuard = captureFileExplorerOperationGuard(
@@ -56,7 +56,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       worktreePath,
       documentScoped: args.documentScoped
     })
-    commitFileExplorerOp(historyMark, {
+    commitFileExplorerOp(started, {
       undo: async () => {
         operationGuard.assertCurrent()
         await executeOpenEditorPathMove({
@@ -96,7 +96,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       )
     )
   } finally {
-    end()
+    started.end()
   }
   if (refreshDir) {
     await refreshDir(parentDir)

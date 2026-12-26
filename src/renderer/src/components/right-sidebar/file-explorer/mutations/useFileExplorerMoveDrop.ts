@@ -56,7 +56,7 @@ export function useFileExplorerMoveDrop({
       const newPath = joinPath(destDir, fileName)
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
-      const { historyMark, end } = startFileExplorerOp()
+      const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
         try {
@@ -79,7 +79,7 @@ export function useFileExplorerMoveDrop({
             worktreeId: activeWorktreeId,
             worktreePath
           })
-          commitFileExplorerOp(historyMark, {
+          commitFileExplorerOp(started, {
             undo: async () => {
               operationGuard.assertCurrent()
               await executeOpenEditorPathMove({
@@ -103,9 +103,9 @@ export function useFileExplorerMoveDrop({
               await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
             }
           })
-          end()
+          started.end()
         } catch (err) {
-          end()
+          started.end()
           toast.error(
             stripIpcInvokeWrapper(
               err,

@@ -8,18 +8,26 @@ type ExplorerOp = {
   redo: () => Promise<void>
 }
 
-type RecordedOp = ExplorerOp & { sequence: number }
+type RecordedOp = ExplorerOp & { sequence: number; started?: StartedFileExplorerOp }
+
+export type StartedFileExplorerOp = {
+  startOrder: number
+  historyMark: number
+  ended: Promise<void>
+  end: () => void
+}
 
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
 let committedOpCount = 0
+let startedOpCount = 0
 // Ops at or below this sequence were dropped or cleared, so a replay must not write them back.
 let historyFloor = 0
 // Marks below this were taken before history was last cleared, when the explorer showed another root.
 let clearedFrom = 0
 let replaying = false
 // Started and not yet committed or given up, oldest first.
-let runningOps: { mark: number; ended: Promise<void> }[] = []
+let runningOps: StartedFileExplorerOp[] = []
 // The in-flight op's claim on Redo; anything that clears Redo also revokes it.
 let redoClaim: RecordedOp | null = null
 
@@ -35,34 +43,39 @@ function clearFuture(): void {
   redoClaim = null
 }
 
-/** `startMark` is the history mark from before the op touched disk. */
-export function commitFileExplorerOp(startMark: number, op: ExplorerOp): void {
+/** `start` is the started op, or the history mark from before the op touched disk. */
+export function commitFileExplorerOp(start: number | StartedFileExplorerOp, op: ExplorerOp): void {
+  const started = typeof start === 'number' ? undefined : start
+  const startMark = typeof start === 'number' ? start : start.historyMark
   // Why: an op still running when a worktree switch cleared history must not land in the new worktree's Undo.
   if (startMark < clearedFrom) {
     return
   }
   committedOpCount += 1
-  insertPast({ ...op, sequence: committedOpCount })
+  insertPast({ ...op, sequence: committedOpCount, started })
   clearFuture()
 }
 
 /** Until `end`, Undo waits for this op instead of reversing an older one. */
-export function startFileExplorerOp(): { historyMark: number; end: () => void } {
+export function startFileExplorerOp(): StartedFileExplorerOp {
   const { promise, resolve } = Promise.withResolvers<void>()
-  const op = { mark: committedOpCount, ended: promise }
-  runningOps.push(op)
-  return {
-    historyMark: op.mark,
+  startedOpCount += 1
+  const op: StartedFileExplorerOp = {
+    startOrder: startedOpCount,
+    historyMark: committedOpCount,
+    ended: promise,
     end: () => {
       runningOps = runningOps.filter((running) => running !== op)
       resolve()
     }
   }
+  runningOps.push(op)
+  return op
 }
 
 /** Ops at or below this are older than the newest running op; 0 when none runs. */
 export function getRunningFileExplorerOpMark(): number {
-  return runningOps.at(-1)?.mark ?? 0
+  return runningOps.at(-1)?.historyMark ?? 0
 }
 
 export function getFileExplorerHistoryMark(): number {
@@ -138,14 +151,20 @@ async function replay(direction: keyof ExplorerOp): Promise<boolean> {
 /** Reverses the newest op only if it was committed after `mark`. */
 export async function undoFileExplorer(mark = 0): Promise<boolean> {
   const running = runningOps.at(-1)
-  if (running) {
+  if (running && !wasStartedAfter(past.at(-1), running)) {
     await running.ended
-    // The op ran in a worktree the explorer has left.
-    if (running.mark < clearedFrom) {
-      return false
-    }
+    // This press meant the awaited op, so an op the user did since stays.
+    return past.at(-1)?.started === running ? replay('undo') : false
   }
-  return hasOpAfter(Math.max(mark, running?.mark ?? 0)) ? replay('undo') : false
+  return hasOpAfter(mark) ? replay('undo') : false
+}
+
+// Finishing later does not make an op the user's latest one; creates have no start to compare.
+function wasStartedAfter(op: RecordedOp | undefined, running: StartedFileExplorerOp): boolean {
+  if (!op) {
+    return false
+  }
+  return op.started ? op.started.startOrder > running.startOrder : op.sequence > running.historyMark
 }
 
 function hasOpAfter(mark: number): boolean {

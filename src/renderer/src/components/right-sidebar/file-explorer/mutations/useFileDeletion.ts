@@ -24,7 +24,8 @@ import {
 import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
-  startFileExplorerOp
+  startFileExplorerOp,
+  type StartedFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
@@ -57,7 +58,7 @@ type UseFileDeletionParams = {
 }
 
 type RunDeleteOptions = {
-  historyMark: number
+  started: StartedFileExplorerOp
   /** Undo of a single delete need not wait for the refresh after it. */
   onRecorded?: () => void
   skipConfirmation?: boolean
@@ -164,7 +165,7 @@ export function useFileDeletion({
                   connectionId: currentRoute.connectionId
                 }
               }
-              commitFileExplorerOp(options.historyMark, {
+              commitFileExplorerOp(options.started, {
                 undo: async () => {
                   // Undo must not overwrite a path recreated since deletion.
                   assertFileWriteApplied(
@@ -198,7 +199,7 @@ export function useFileDeletion({
                 }
               })
             } else {
-              dropFileExplorerHistoryThrough(options.historyMark)
+              dropFileExplorerHistoryThrough(options.started.historyMark)
             }
             options.onRecorded?.()
 
@@ -232,17 +233,17 @@ export function useFileDeletion({
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
-      const { historyMark, end } = startFileExplorerOp()
+      const started = startFileExplorerOp()
       const editors = openFiles ?? useAppStore.getState().openFiles
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { historyMark, onRecorded: end, editors })
+      void runDelete(node, { started, onRecorded: started.end, editors })
         .then((deleted) => {
           if (deleted) {
             setSelectedPaths(new Set())
           }
         })
-        .finally(end)
+        .finally(started.end)
     },
     [openFiles, runDelete, setSelectedPaths]
   )
@@ -260,7 +261,7 @@ export function useFileDeletion({
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
-      const { historyMark, end } = startFileExplorerOp()
+      const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
@@ -300,7 +301,7 @@ export function useFileDeletion({
               ),
               confirmVariant: 'destructive'
             }),
-          deleteNode: (node) => runDelete(node, { historyMark, editors, skipConfirmation: true })
+          deleteNode: (node) => runDelete(node, { started, editors, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
@@ -315,7 +316,7 @@ export function useFileDeletion({
               .map((node) => node.path)
           )
         )
-      })().finally(end)
+      })().finally(started.end)
     },
     [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
   )
