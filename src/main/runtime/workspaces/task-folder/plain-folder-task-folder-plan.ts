@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import {
   getBranchConflictKind,
   resolveBranchConflictOrFlatten
@@ -14,6 +15,10 @@ import {
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
 import { computeValidatedBranchName } from '../../../workspaces/creation/worktree-branch-name'
+import {
+  getWorktreeCreateCandidate,
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+} from '../../../workspaces/creation/worktree-create-candidates'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
@@ -58,40 +63,50 @@ async function resolveMemberGitUsername(
   })
 }
 
+type MemberBases = { baseBranch?: string; memberBaseBranches?: Record<string, string> }
+
 /** Each repo can store the prefix in another case, or hold a branch that blocks it as a folder. */
-async function resolveMemberBranchName(
-  repoPath: string,
-  configuredBranchName: string,
-  nameWithPrefix: (settings: PlainFolderTaskSettings) => string,
+async function createMemberBranchResolver(
+  { memberId, sourcePath }: ResolvedWorktreeMember,
   settings: PlainFolderTaskSettings,
-  gitUsername: string | null
-): Promise<string> {
-  const wslDistro = parseWslUncPath(repoPath)?.distro
+  gitUsername: string | null,
+  bases: MemberBases
+) {
+  const wslDistro = parseWslUncPath(sourcePath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
-  const { branchName } = await resolveBranchConflictOrFlatten({
-    branchName: nameWithPrefix(
-      await withStoredBranchPrefixCase(repoPath, gitOptions, settings, gitUsername)
-    ),
-    configuredBranchName,
-    checkConflict: (candidate, configured) =>
-      getBranchConflictKind(repoPath, candidate, undefined, gitOptions, undefined, [
-        candidate,
-        configured
-      ])
+  const memberSettings = await withStoredBranchPrefixCase(
+    sourcePath,
+    gitOptions,
+    settings,
+    gitUsername
+  )
+  const baseBranch = bases.memberBaseBranches?.[memberId] || bases.baseBranch
+  return async (nameWithPrefix: (settings: PlainFolderTaskSettings) => string) => ({
+    memberId,
+    ...(await resolveBranchConflictOrFlatten({
+      branchName: nameWithPrefix(memberSettings),
+      configuredBranchName: nameWithPrefix(settings),
+      checkConflict: (candidate, configured) =>
+        getBranchConflictKind(sourcePath, candidate, baseBranch, gitOptions, undefined, [
+          candidate,
+          configured
+        ])
+    }))
   })
-  return branchName
 }
 
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
-export async function resolvePlainFolderTaskRootPath(args: {
-  repo: Repo
-  settings: PlainFolderTaskSettings
-  requestedName?: string
-  branchNameOverride?: string
-  gitUsername?: string
-  companions?: readonly ResolvedWorktreeMember[]
-  fallbackId: string
-}): Promise<{
+export async function resolvePlainFolderTaskRootPath(
+  args: {
+    repo: Repo
+    settings: PlainFolderTaskSettings
+    requestedName?: string
+    branchNameOverride?: string
+    gitUsername?: string
+    companions?: readonly ResolvedWorktreeMember[]
+    fallbackId: string
+  } & MemberBases
+): Promise<{
   taskRootPath: string
   branchName: string
   /** Set only when a prefix applies; other members use `branchName`. */
@@ -112,29 +127,23 @@ export async function resolvePlainFolderTaskRootPath(args: {
   const gitUsername = args.gitUsername ?? null
   // Git members share the workspace root's filesystem.
   const gitPlatform = getWorktreeNameGitPlatform(workspaceRoot, {})
-  const nameWithPrefix = (settings: PlainFolderTaskSettings): string =>
-    computeValidatedBranchName(baseBranchName, settings, gitUsername, gitPlatform)
-  const configuredBranchName = args.branchNameOverride
-    ? baseBranchName
-    : nameWithPrefix(args.settings)
+  const nameWithPrefix = (settings: PlainFolderTaskSettings, suffix: number): string => {
+    const name = getWorktreeCreateCandidate(baseBranchName, suffix)
+    return args.branchNameOverride
+      ? name
+      : computeValidatedBranchName(name, settings, gitUsername, gitPlatform)
+  }
   const prefixedMembers =
-    configuredBranchName === baseBranchName
+    nameWithPrefix(args.settings, 1) === baseBranchName
       ? []
       : (args.companions ?? []).filter((companion) => companion.kind === 'git')
-  const memberBranches = await Promise.all(
-    prefixedMembers.map(async ({ memberId, sourcePath }) => ({
-      memberId,
-      branchName: await resolveMemberBranchName(
-        sourcePath,
-        configuredBranchName,
-        nameWithPrefix,
-        args.settings,
-        gitUsername
-      )
-    }))
+  const memberBranchResolvers = await Promise.all(
+    prefixedMembers.map((member) =>
+      createMemberBranchResolver(member, args.settings, gitUsername, args)
+    )
   )
   // Why: deriving the folder from the branch means two names that share a branch also share a folder,
-  // so the EEXIST suffix below keeps the branch unique in every Git member too.
+  // so the shared suffix below keeps the branch unique in every Git member too.
   const baseSegment =
     finishWorktreeNameSegment(
       clampTaskNameSegment(baseBranchName.replaceAll('/', '-').toLowerCase()),
@@ -142,20 +151,12 @@ export async function resolvePlainFolderTaskRootPath(args: {
     ) || fallbackName
 
   await fs.mkdir(workspaceRoot, { recursive: true })
-  let candidate = path.join(workspaceRoot, baseSegment)
-  let branchSuffix = ''
-  let suffix = 2
-  while (true) {
+  let branchConflicts = 0
+  for (let suffix = 1; ; suffix += 1) {
+    const taskRootPath = path.join(workspaceRoot, getWorktreeCreateCandidate(baseSegment, suffix))
     try {
       // Exclusive mkdir atomically claims the directory so concurrent creates cannot share a root.
-      await fs.mkdir(candidate)
-      return {
-        taskRootPath: candidate,
-        branchName: `${memberBranches[0]?.branchName ?? configuredBranchName}${branchSuffix}`,
-        memberBranchNames: new Map(
-          memberBranches.map((member) => [member.memberId, `${member.branchName}${branchSuffix}`])
-        )
-      }
+      await fs.mkdir(taskRootPath)
     } catch (error) {
       if (
         error &&
@@ -164,12 +165,35 @@ export async function resolvePlainFolderTaskRootPath(args: {
         error.code === 'EEXIST' &&
         suffix < 10_000
       ) {
-        branchSuffix = `-${suffix}`
-        candidate = path.join(workspaceRoot, `${baseSegment}${branchSuffix}`)
-        suffix += 1
         continue
       }
       throw error
+    }
+    const releaseClaim = () => fs.rmdir(taskRootPath).catch(() => undefined)
+    const memberBranches = await Promise.all(
+      memberBranchResolvers.map((resolve) =>
+        resolve((settings) => nameWithPrefix(settings, suffix))
+      )
+    ).catch(async (error: unknown) => {
+      await releaseClaim()
+      throw error
+    })
+    const taken = memberBranches.find((member) => member.conflict)
+    if (!taken) {
+      return {
+        taskRootPath,
+        branchName: memberBranches[0]?.branchName ?? nameWithPrefix(args.settings, suffix),
+        memberBranchNames: new Map(
+          memberBranches.map((member) => [member.memberId, member.branchName])
+        )
+      }
+    }
+    await releaseClaim()
+    branchConflicts += 1
+    if (branchConflicts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
+      throw new WorktreeCreateCollisionError(
+        `Branch "${taken.branchName}" already exists ${taken.conflict === 'local' ? 'locally' : 'on a remote'}.`
+      )
     }
   }
 }
@@ -213,6 +237,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     branchNameOverride: args.branchNameOverride,
     gitUsername,
     companions: plan.companions,
+    baseBranch: args.baseBranch,
+    memberBaseBranches: args.memberBaseBranches,
     fallbackId: args.fallbackId
   })
   return materializePlainFolderTaskFolder({

@@ -213,7 +213,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(parentCompose).toBe('version: "3.9"\n')
   })
 
-  it("creates each member's branch in the prefix case its repo already stores", async () => {
+  it("suffixes every member past one member's remote-only branch, in each repo's prefix case", async () => {
     const parentRoot = await createTempDir('orca-plain-parent-prefix-')
     const workspaceDir = await createTempDir('orca-plain-task-prefix-')
     const apiPath = path.join(parentRoot, 'api')
@@ -224,6 +224,10 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     }
     execFileSync('git', ['config', 'core.ignorecase', 'true'], { cwd: webPath })
     execFileSync('git', ['branch', 'neil/old'], { cwd: webPath })
+    execFileSync('git', ['remote', 'add', 'origin', webPath], { cwd: webPath })
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/neil/ui-tweaks', 'HEAD'], {
+      cwd: webPath
+    })
     const repo: Repo = {
       id: 'parent',
       path: parentRoot,
@@ -285,11 +289,12 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         .split(/\r?\n/)
 
     expect(materialized?.members.map((member) => member.branch)).toEqual([
-      'Neil/ui-tweaks',
-      'neil/ui-tweaks'
+      'Neil/ui-tweaks-2',
+      'neil/ui-tweaks-2'
     ])
-    expect(listBranches(apiPath)).toEqual(['Neil/ui-tweaks', 'main'])
-    expect(listBranches(webPath)).toEqual(['main', 'neil/old', 'neil/ui-tweaks'])
+    expect(await fs.readdir(workspaceDir)).toEqual(['ui-tweaks-2'])
+    expect(listBranches(apiPath)).toEqual(['Neil/ui-tweaks-2', 'main'])
+    expect(listBranches(webPath)).toEqual(['main', 'neil/old', 'neil/ui-tweaks-2'])
   })
 
   it('preserves user files in .orca after the last checkout is removed', async () => {
