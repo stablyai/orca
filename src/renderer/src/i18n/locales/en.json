@@ -331,7 +331,14 @@
       "savedUnderAnotherPath": "This folder is already a project here as {{path}}, which can't move to the {{distro}} host yet. Remove that project, then add the folder again to move it.",
       "existingTitle": "Add on the {{distro}} host (recommended)",
       "existingWhy": "{{distro}} already runs as a host, so Git, files and terminals run natively in Linux instead of across the Windows file share.",
-      "existingAccept": "Add on host"
+      "existingAccept": "Add on host",
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added",
+      "foldersNotAddedWhy": "Add them one at a time. Orca then offers the host for each.",
+      "hostOnlyExistingTitle": "Add this folder on the {{distro}} host",
+      "hostOnlyExistingWhy": "Orca no longer opens WSL folders from Windows.",
+      "hostOnlyTitle": "Run {{distro}} as a host to add this folder",
+      "hostOnlyWhy": "Orca no longer opens WSL folders from Windows. On a host, Git, files and terminals run in Linux."
     },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",

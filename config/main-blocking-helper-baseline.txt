@@ -1348,7 +1348,7 @@
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
 1 src/main/runtime/repositories/runtime-repository-issue-command.ts
-2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
+1 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts

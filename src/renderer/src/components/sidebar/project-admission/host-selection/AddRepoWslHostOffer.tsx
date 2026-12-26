@@ -11,19 +11,24 @@ import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-t
 import {
   acceptWslHostOffer,
   declineWslHostOffer,
+  runWslDistroAsHost,
   type WslHostOffer
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Inline in the add-project flow: run the `\\wsl.localhost` path's distro as a host instead. */
 export function AddRepoWslHostOffer({
   offer,
+  addOnNewHost,
   onSettled,
   addLocalPath
 }: {
   offer: WslHostOffer
+  /** Set while the WSL bridge is offline: adds the folder on the new host, never on this computer. */
+  addOnNewHost: (() => Promise<void>) | null
   onSettled: () => void
   addLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 }): React.JSX.Element {
@@ -38,18 +43,26 @@ export function AddRepoWslHostOffer({
     await runWithFinally(
       async () => {
         try {
-          const refusal = await acceptWslHostOffer(offer, {
+          const hostDeps = {
             readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
-            updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
-            addWslHost: addWslHostDistro,
-            addLocalPath: (path, source) => {
-              onSettled()
-              return addLocalPath(path, source)
-            },
-            moveAddedProject: moveWslHostOfferProject
-          })
+            updateSettings: (updates: Partial<GlobalSettings>) =>
+              useAppStore.getState().updateSettingsOrThrow(updates),
+            addWslHost: addWslHostDistro
+          }
+          const refusal = addOnNewHost
+            ? await runWslDistroAsHost(distro, hostDeps)
+            : await acceptWslHostOffer(offer, {
+                ...hostDeps,
+                addLocalPath: (path, source) => {
+                  onSettled()
+                  return addLocalPath(path, source)
+                },
+                moveAddedProject: moveWslHostOfferProject
+              })
           if (refusal) {
             setError(wslHostAddRefusalMessage(refusal))
+          } else {
+            await addOnNewHost?.()
           }
         } catch (cause) {
           setError(readIpcErrorDetail(cause) ?? String(cause))
@@ -73,15 +86,22 @@ export function AddRepoWslHostOffer({
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
       <p className="text-xs font-medium">
-        {t('sidebar.wslHostOffer.title', 'Run {{distro}} as a host (recommended)', {
-          distro
-        })}
+        {addOnNewHost
+          ? t('sidebar.wslHostOffer.hostOnlyTitle', 'Run {{distro}} as a host to add this folder', {
+              distro
+            })
+          : t('sidebar.wslHostOffer.title', 'Run {{distro}} as a host (recommended)', { distro })}
       </p>
       <p className="text-2xs text-muted-foreground">
-        {t(
-          'sidebar.wslHostOffer.why',
-          'Git, files and terminals then run natively in Linux instead of across the Windows file share.'
-        )}
+        {addOnNewHost
+          ? t(
+              'sidebar.wslHostOffer.hostOnlyWhy',
+              'Orca no longer opens WSL folders from Windows. On a host, Git, files and terminals run in Linux.'
+            )
+          : t(
+              'sidebar.wslHostOffer.why',
+              'Git, files and terminals then run natively in Linux instead of across the Windows file share.'
+            )}
       </p>
       {busy === 'accept' ? (
         <p className="text-2xs text-muted-foreground" aria-live="polite">
@@ -103,9 +123,11 @@ export function AddRepoWslHostOffer({
             ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
             : t('sidebar.wslHostOffer.accept', 'Run as host')}
         </Button>
-        <Button size="sm" variant="secondary" onClick={decline} disabled={busy !== null}>
-          {addOnThisComputerLabel(t)}
-        </Button>
+        {addOnNewHost ? null : (
+          <Button size="sm" variant="secondary" onClick={decline} disabled={busy !== null}>
+            {addOnThisComputerLabel(t)}
+          </Button>
+        )}
       </div>
     </div>
   )

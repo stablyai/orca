@@ -14,6 +14,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
+import { withWslProjectHostNextStep } from './wsl-project-host-next-step'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
@@ -64,7 +65,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
         ...(kind === undefined ? {} : { kind })
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (
           error instanceof RuntimeClientError &&
           kind !== 'folder' &&
@@ -77,7 +78,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
             ]
           })
         }
-        throw error
+        throw await withWslProjectHostNextStep(error, client)
       })
     printResult(result, json, formatRepoShow)
   },

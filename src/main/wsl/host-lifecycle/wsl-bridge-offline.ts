@@ -125,6 +125,11 @@ function taskFolderRootOf(meta: unknown): string | null {
 // the bridge one last time, so work inside them passes. It ends with the move.
 const moveScope = new AsyncLocalStorage<true>()
 
+/** True while offline, outside a move: no local project may be saved inside a distro. */
+export function wslBridgeRefusesNewProjects(): boolean {
+  return wslBridgeOffline() && !moveScope.getStore()
+}
+
 /** Runs a WSL move's preview or run, which may read the offline project it is moving. */
 export function runAsWslBridgeMove<T>(work: () => Promise<T>): Promise<T> {
   return moveScope.run(true, work)
@@ -155,16 +160,18 @@ export type WslBridgeOfflineSubject = WslUncPathSubject & { driveProject?: true 
  * through WSL too), or a drive letter whose last known answer maps into the distro's own filesystem
  * (never read here).
  */
-function bridgeDistroOf(path: string): (WslBridgeOfflineSubject & { key: string }) | null {
+export function bridgeDistroOf(
+  path: string
+): (WslBridgeOfflineSubject & { key: string; sharePath: string }) | null {
   const unc = wslUncPathSubject(path)
   if (unc) {
-    return { ...unc, key: pathKey(path) }
+    return { ...unc, key: pathKey(path), sharePath: path }
   }
   const letter = /^([A-Za-z]):[\\/]/.exec(path)?.[1]
   const share = letter ? wslMappedDriveLastKnownWslShare(letter) : null
   const shared = letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
   const distro = shared ? wslHostMovableDistroOfPath(shared) : null
-  return distro && shared ? { distro, drive: false, key: pathKey(shared) } : null
+  return distro && shared ? { distro, drive: false, key: pathKey(shared), sharePath: shared } : null
 }
 
 type RootKey = { key: string; drive: boolean; driveProject: boolean }
