@@ -3261,6 +3261,11 @@
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
       "invites": "招待",
+      "listedElsewhere": "個別に表示: {{names}}",
+      "pinPlace": "ピン留め済み、{{count}} 件中 {{position}} 番目",
+      "pinnedOne": "{{name}} をピン留めしました",
+      "pinsNotSaved": "ピン留めを保存できませんでした",
+      "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
       "allBots": "すべてのボット"
     },

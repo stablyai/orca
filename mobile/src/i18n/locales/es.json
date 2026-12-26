@@ -3352,6 +3352,11 @@
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
       "invites": "Invitaciones",
+      "listedElsewhere": "Se muestran aparte: {{names}}",
+      "pinPlace": "Fijado, {{position}} de {{count}}",
+      "pinnedOne": "{{name}} fijado",
+      "pinsNotSaved": "No se pudieron guardar los elementos fijados",
+      "unpinnedOne": "{{name}} desanclado",
       "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
       "allBots": "Todos los bots"
     },
