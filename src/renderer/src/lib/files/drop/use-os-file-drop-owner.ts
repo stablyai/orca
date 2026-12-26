@@ -10,7 +10,7 @@ import {
   type PreparedDroppedPaths
 } from '../../../../../shared/file-import/native-file-drop-preparation'
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
-import { hasOsFileDragTypes, markOsFileDragEventClaimed } from './os-file-drop-cancellation-guard'
+import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
 import {
   holdBrowserAttachmentFiles,
   releaseBrowserAttachmentFiles
@@ -103,11 +103,8 @@ export function useOsFileDropOwner<Destination = undefined>(
         if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
           return
         }
-        // Cancel dragenter and publish dropEffect without stopping propagation so
-        // React bubble onDragEnter handlers (e.g. hover counters) still run while
-        // the document unclaimed guard preserves this dropEffect.
+        // Not stopped: the sidebar, explorer and composer count enters for their highlight.
         event.preventDefault()
-        markOsFileDragEventClaimed(event)
         if (event.dataTransfer) {
           event.dataTransfer.dropEffect = canAccept(event) ? 'copy' : 'none'
         }
