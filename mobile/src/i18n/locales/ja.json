@@ -7084,7 +7084,7 @@
         "unsupported": "選択したオートメーションのホストは、このプロジェクトをサポートしていません。"
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行ではディストリビューションを起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。稼働中は以降の実行が行われます。",
-      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先に変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
