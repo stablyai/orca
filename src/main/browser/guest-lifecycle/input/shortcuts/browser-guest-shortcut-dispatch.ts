@@ -165,6 +165,10 @@ function sendOrcaAction(
     renderer.reloadIgnoringCache()
     return true
   }
+  if (action?.type === 'jumpToBotIndex') {
+    renderer.send('ui:jumpToBotIndex', action.index)
+    return true
+  }
   if (action?.type === 'jumpToWorktreeIndex' || action?.type === 'jumpToTabIndex') {
     if (isFloatingGuest) {
       renderer.send('ui:selectFloatingIndex', { index: action.index })
@@ -263,7 +267,11 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     // Why: Orca claims a held chord on every repeat but acts once, so repeats never reach the page.
-    const claimsRepeat = dictates || action?.type === 'toggleLeftSidebar' || replaysInRenderer()
+    const claimsRepeat =
+      dictates ||
+      action?.type === 'toggleLeftSidebar' ||
+      action?.type === 'jumpToBotIndex' ||
+      replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()
     }

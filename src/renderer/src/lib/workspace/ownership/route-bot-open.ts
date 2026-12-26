@@ -2,6 +2,7 @@ import { structuredAgentSessionTabId } from '../../../../../shared/agent-session
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { deliver } from './review-bot-open'
 import {
   hasWindowOwnershipSnapshotHydrated,
   isCurrentTabWindowWorkspace,
@@ -176,7 +177,11 @@ export async function routeBotHomeTabToOwner(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null },
   resolveSessionId: () => Promise<string | null>,
   isCurrent?: () => boolean,
-  options?: { readonly draft?: string; readonly itemId?: string }
+  options?: {
+    readonly draft?: string
+    readonly itemId?: string
+    readonly confirmation?: AbortSignal
+  }
 ): Promise<boolean | null> {
   if (isBotHomeTabOwnedLocally(bot)) {
     return null
@@ -186,18 +191,34 @@ export async function routeBotHomeTabToOwner(
   if (isCurrent?.() === false) {
     return false
   }
-  const draft = options?.draft && options.draft.length > 0 ? options.draft : undefined
-  const itemId = options?.itemId && options.itemId.length > 0 ? options.itemId : undefined
-  if (
-    chatSessionId &&
-    routeBotOpen(bot, {
+  const home = { ...bot, chatSessionId }
+  if (isBotHomeTabOwnedLocally(home)) {
+    return null
+  }
+  if (chatSessionId) {
+    const target: BotOpenTarget = {
       kind: 'chat',
       sessionId: chatSessionId,
-      ...(draft ? { draft } : {}),
-      ...(itemId ? { itemId } : {})
-    })
-  ) {
-    return true
+      ...(options?.draft ? { draft: options.draft } : {}),
+      ...(options?.itemId ? { itemId: options.itemId } : {})
+    }
+    if (options?.confirmation) {
+      let nowLocal = false
+      const activated = await deliver(
+        bot,
+        { ...target, confirmActivation: true },
+        options.confirmation,
+        async () => {
+          nowLocal = isBotHomeTabOwnedLocally(home)
+          return false
+        },
+        isCurrent
+      )
+      return nowLocal ? null : activated
+    }
+    if (routeBotOpen(bot, target)) {
+      return true
+    }
   }
-  return routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  return !options?.confirmation && routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
 }

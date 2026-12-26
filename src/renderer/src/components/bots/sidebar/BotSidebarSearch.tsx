@@ -24,6 +24,7 @@ import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
+import { useBotSearchShortcutTargets } from '../BotShortcutModel'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -84,12 +85,14 @@ export function BotSidebarSearchHost({
   isDragArmed,
   panel,
   fillHeight = false,
+  shortcutTargetsVisible = true,
   children
 }: {
   search: BotSidebarSearchState
   isDragArmed: () => boolean
   panel: SearchPanelProps
   fillHeight?: boolean
+  shortcutTargetsVisible?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
@@ -147,6 +150,7 @@ export function BotSidebarSearchHost({
           onSelect={select}
           onSupersede={supersede}
           menuActions={menuActions}
+          shortcutTargetsVisible={shortcutTargetsVisible}
           onHasQueryChange={setHasQuery}
         />
       ) : null}
@@ -170,12 +174,14 @@ function BotSidebarSearchPanel({
   onSelect,
   onSupersede,
   menuActions,
+  shortcutTargetsVisible,
   onHasQueryChange
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
   bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
   menuActions: BotSearchResultMenuActions
+  shortcutTargetsVisible: boolean
   onHasQueryChange: (hasQuery: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -232,6 +238,7 @@ function BotSidebarSearchPanel({
     [readRowPurpose, rosterPurposes, memberNames]
   )
   const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
+  useBotSearchShortcutTargets(hasQuery && shortcutTargetsVisible, result.matches, onSelect)
   // Before the first paint, so the open field never shows at a height typing would then change.
   useLayoutEffect(() => {
     const input = inputRef.current

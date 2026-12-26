@@ -67,6 +67,9 @@ export function sendResolvedWindowShortcutAction(
     case 'jumpToTabIndex':
       mainWindow.webContents.send('ui:jumpToTabIndex', action.index)
       return
+    case 'jumpToBotIndex':
+      mainWindow.webContents.send('ui:jumpToBotIndex', action.index)
+      return
     case 'worktreeHistoryNavigate':
       mainWindow.webContents.send('ui:worktreeHistoryNavigate', action.direction)
   }
