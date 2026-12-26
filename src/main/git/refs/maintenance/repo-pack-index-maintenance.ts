@@ -23,6 +23,7 @@ import {
   isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
 } from './repo-pack-repack-store'
+import { writePackIndexUnderHeldLock } from './repo-pack-index-held-lock'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
@@ -166,12 +167,7 @@ export async function maintainRepoPackIndex(
     ) {
       return outcome('unchanged')
     }
-    if (
-      signal.aborted ||
-      !args.canWrite() ||
-      isRepoPackRepackActive(commonDir) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (signal.aborted || !args.canWrite() || isRepoPackRepackActive(commonDir)) {
       return outcome('deferred')
     }
     const probe = await probeRepoPackIndexDirectoryCached(
@@ -181,12 +177,7 @@ export async function maintainRepoPackIndex(
       signal
     )
     span.setAttribute('git.pack_index_pack_count_floor', probe.packCountFloor)
-    if (
-      signal.aborted ||
-      !args.canWrite() ||
-      isRepoPackRepackActive(commonDir) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (signal.aborted || !args.canWrite() || isRepoPackRepackActive(commonDir)) {
       return outcome('deferred')
     }
     if (probe.timedOut) {
@@ -198,6 +189,21 @@ export async function maintainRepoPackIndex(
     }
     if (!needsPromisorRepair && probe.packCountFloor < PACK_INDEX_THRESHOLD) {
       return outcome('below_threshold')
+    }
+    if (await hasActiveMaintenanceLock(commonDir)) {
+      span.setAttribute('git.pack_index_lock_held', true)
+      if (args.wslDistro || probe.hasPackBitmap) {
+        return outcome('deferred')
+      }
+      return outcome(
+        await writePackIndexUnderHeldLock({
+          repoPath: args.repoPath,
+          commonDir,
+          env: offlineEnv,
+          signal,
+          canWrite: () => args.canWrite() && !isRepoPackRepackActive(commonDir)
+        })
+      )
     }
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
