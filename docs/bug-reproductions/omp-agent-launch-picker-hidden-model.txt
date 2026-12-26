@@ -1,0 +1,20 @@
+Scenario: OMP discovery reports a model outside the workspace enabledModels scope.
+
+Input catalog model:
+{
+  "id": "provider/model",
+  "label": "Model",
+  "hidden": true,
+  "options": []
+}
+
+Before the fix:
+agentPickerModelFromCatalogModel(input).hidden === undefined
+The Agent Launch picker could render the model as selectable.
+
+After the fix:
+agentPickerModelFromCatalogModel(input).hidden === true
+The picker preserves the discovery result and keeps the model hidden.
+
+Regression command:
+pnpm test src/shared/agent-launch/picker/agent-launch-picker-catalog.test.ts --maxWorkers=2
