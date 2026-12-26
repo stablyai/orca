@@ -1,5 +1,6 @@
 import { useMobileStructuredOptionState } from './use-mobile-structured-option-state'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { isAgentSessionHandleProvider } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentAcceptsImages } from '../../../../../../src/shared/agent-session/options/structured-agent-image-support'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
@@ -119,6 +120,7 @@ export function useMobileStructuredAgentOptions(args: {
     client,
     enabled &&
       agent !== null &&
+      !isAgentSessionHandleProvider(agent) &&
       reportedImages === undefined &&
       hostSupport?.registeredAgents === true,
     agent
