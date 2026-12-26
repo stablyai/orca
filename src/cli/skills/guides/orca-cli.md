@@ -115,6 +115,11 @@ ORCA terminal close --terminal <handle> --json
 - `terminal switch` changes what the user sees, so run it only when asked. It is a request: with `navigated: false`, or no answer, do not say the screen changed.
 - In `terminal split`, `--direction vertical` puts panes side by side and `horizontal` stacks them.
 
+## Files
+
+- `orca file open <path> --json` opens a file as a tab without moving the user; add `--focus` only when the user asked to see it.
+- To show the user rendered HTML or Markdown rather than its source, add `--preview`. Other file types, previews the workspace cannot show, and older hosts open the source.
+
 <!-- host-capability: artifact-publishing -->
 
 ## Artifacts

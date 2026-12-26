@@ -1,5 +1,6 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -72,7 +73,8 @@ export class RuntimeFileAccess {
     relativePath: string,
     navigation?: RuntimeNavigationTarget,
     position?: RuntimeFileOpenPosition,
-    allowTaskFolderMembers = false
+    allowTaskFolderMembers = false,
+    preview = false
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
@@ -90,13 +92,20 @@ export class RuntimeFileAccess {
     const filePath = editorFilePath(worktree, relativePath, allowTaskFolderMembers)
     // Reject missing paths/directories before clients treat opened:true as success.
     await this.assertOpenTargetIsFile(filePath, target)
+    // Other kinds have no preview, so they open as source like an unflagged open.
+    const openPreview = preview && (kind === 'markdown' || isHtmlFilePath(relativePath))
+    const trailing: [RuntimeFileOpenPosition?, boolean?] = openPreview
+      ? [position, true]
+      : position
+        ? [position]
+        : []
     await this.host.openFile(
       worktree.id,
       filePath,
       relativePath,
       runtimeOwnerForTarget(target),
       navigation,
-      ...(position ? [position] : [])
+      ...trailing
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
   }
