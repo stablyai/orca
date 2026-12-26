@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
+import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
+import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -32,14 +32,13 @@ import { useIsFoldedComment } from './use-is-folded-comment'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
+import { PrCommentRows } from './PrCommentRows'
+import { useOwnPostsInView } from './use-own-posts-in-view'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
-import { shownRowCount, visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 
 type CommentsFilter = 'unresolved' | 'all'
-// Each row parses Markdown; page so a long timeline cannot stall the JS thread.
-const COMMENT_PAGE = 12
 
 export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: ScreenProps) {
   const styles = useThemedStyles(stylesSheet)
@@ -59,13 +58,13 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
   const [showResolved, setShowResolved] = useState(false)
-  const [resolvedLimit, setResolvedLimit] = useState(COMMENT_PAGE)
+  const [resolvedPages, setResolvedPages] = useState(1)
   // A thread or comment pushes over the list like every drill-in; it keeps its id while it slides away.
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
   const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
-  const [limit, setLimit] = useState(COMMENT_PAGE)
+  const [pages, setPages] = useState(1)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
   const { forget } = threadPager
@@ -86,14 +85,18 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const notBot = (group: PRCommentGroup) =>
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
-  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isFolded(g)))
-    .filter(notBot)
+  const { commentActions } = tab
+  const { scrollRef, isOwn, rowRef } = useOwnPostsInView(commentActions.postedIds)
+  // A comment just posted shows whatever the filter, or it would look unsent.
+  const justPosted = (group: PRCommentGroup) =>
+    isOwn(getPRCommentGroupRoot(group).id) && !isFolded(group)
+  const inFilter = (group: PRCommentGroup) =>
+    notBot(group) && (filter === 'unresolved' ? isUnresolvedThread(group) : !isFolded(group))
+  const open = groups
+    .filter((group) => justPosted(group) || inFilter(group))
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
   const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
-  const openPage = visibleWithOverflow(open, limit)
-  const resolvedPage = visibleWithOverflow(resolved, resolvedLimit)
-  const { commentActions } = tab
   const provider = data?.provider ?? tab.provider ?? 'github'
   const isGitLab = provider === 'gitlab'
   const isPr = details?.item.type === 'pr'
@@ -144,7 +147,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       : (groups.find((group) => getPRCommentGroupId(group) === openThreadId) ?? null)
   const row = (group: PRCommentGroup) => (
     <PrThreadRow
-      key={getPRCommentGroupId(group)}
       group={group}
       actions={rowActions}
       botAuthorOverrides={tab.botAuthorOverrides}
@@ -159,7 +161,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     />
   )
   const pickFilter = (value: CommentsFilter) => {
-    setLimit(COMMENT_PAGE)
+    setPages(1)
     setFilter(value)
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
@@ -257,7 +259,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           )}
           onRetry={() => tab.refetch({ includeDetails: true })}
         />
-      ) : openPage.visible.length === 0 && resolved.length === 0 ? (
+      ) : open.length === 0 && resolved.length === 0 ? (
         <MobileStateView
           icon={MessageCircle}
           title={
@@ -276,17 +278,19 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         />
       ) : (
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
-          {openPage.visible.map(row)}
-          {openPage.hiddenCount > 0 ? (
-            <ShowMore
-              count={shownRowCount(openPage.hiddenCount, COMMENT_PAGE)}
-              onPress={() => setLimit((value) => value + COMMENT_PAGE)}
-            />
-          ) : null}
+          <PrCommentRows
+            groups={open}
+            row={row}
+            pages={pages}
+            onMore={() => setPages((value) => value + 1)}
+            keep={justPosted}
+            rowRef={(group) => rowRef(getPRCommentGroupRoot(group).id)}
+          />
           {resolved.length > 0 ? (
             <View>
               <SectionHeader
@@ -295,11 +299,12 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 expanded={showResolved}
                 onToggle={() => setShowResolved((value) => !value)}
               />
-              {showResolved ? resolvedPage.visible.map(row) : null}
-              {showResolved && resolvedPage.hiddenCount > 0 ? (
-                <ShowMore
-                  count={shownRowCount(resolvedPage.hiddenCount, COMMENT_PAGE)}
-                  onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
+              {showResolved ? (
+                <PrCommentRows
+                  groups={resolved}
+                  row={row}
+                  pages={resolvedPages}
+                  onMore={() => setResolvedPages((value) => value + 1)}
                 />
               ) : null}
             </View>
@@ -377,22 +382,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
 }
 
-function ShowMore({ count, onPress }: { count: number; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.showMoreButton, pressed && pressedStyle]}
-    >
-      <Text style={styles.showMore}>
-        {t('pullRequest.commentsSection.showMore', 'Show {{count}} more', { count })}
-      </Text>
-    </Pressable>
-  )
-}
-
 function isUnresolvedThread(group: PRCommentGroup): boolean {
   return group.kind === 'thread' && group.root.isResolved !== true
 }
@@ -403,9 +392,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   error: { ...type.footnote, color: colors.statusRed },
   // A host that can't start agents: a quiet fact at the list's end, not an error.
   footnote: { ...type.footnote, color: colors.textMuted },
-  showMoreButton: { minHeight: 44, justifyContent: 'center' },
   notice: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  showMore: { ...type.buttonCompact, color: colors.textPrimary, textAlign: 'center' },
   composerBar: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
