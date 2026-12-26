@@ -15,6 +15,12 @@ import {
   nativeChatTidyCommand
 } from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
 import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
+import {
+  NativeChatCommandLogChatContext,
+  type NativeChatCommandLogChat
+} from './native-chat-command-log-chat'
+import { useBackgroundTaskOutput } from './dock/use-background-task-output'
+import { WorkerDockCommandOutput } from './dock/WorkerDockCommandOutput'
 
 /** Mounted only while open, so collapsed rows never lay out captured output. */
 function CommandOutputPanel({
@@ -62,6 +68,28 @@ function CommandOutputPanel({
   )
 }
 
+/** Mounted only while open, so a collapsed row never reads a log. */
+function CommandLog({
+  taskId,
+  running,
+  chat
+}: {
+  taskId: string
+  running: boolean
+  chat: NativeChatCommandLogChat
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const output = useBackgroundTaskOutput(taskId, running, chat.sessionId, chat.target)
+  if (output?.text) {
+    return <WorkerDockCommandOutput text={output.text} truncated={output.truncated} />
+  }
+  return running ? (
+    <p className="py-1 text-xs">
+      {t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')}
+    </p>
+  ) : null
+}
+
 export function NativeChatBackgroundTaskRun({
   block,
   showsCommand = true
@@ -86,14 +114,18 @@ export function NativeChatBackgroundTaskRun({
   const settledSentence =
     isCommand && showsCommand && !failed && row.exitCode === null ? row.sentence : null
   const panelOutput = commandOutput ?? settledSentence
-  const discloses = showsCommand && (panelOutput !== null || outputFile !== null)
-  const open = !showsCommand || disclosure.open
-  // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open panel.
-  const label =
-    isCommand && nativeChatLooksLikeCommand(row.label)
-      ? nativeChatTidyCommand(row.label)
-      : row.label
   const isWorking = row.dotState === 'working'
+  // The details dialog, which shows the command itself, reads no log.
+  const mayHaveLog =
+    showsCommand && isCommand && commandOutput === null && (isWorking || outputFile !== null)
+  const logChat = useContext(NativeChatCommandLogChatContext)
+  const log = mayHaveLog ? logChat : null
+  const hasPanelText = panelOutput !== null || outputFile !== null
+  const discloses = showsCommand && (hasPanelText || log !== null)
+  const open = !showsCommand || disclosure.open
+  const namesCommand = isCommand && nativeChatLooksLikeCommand(row.label)
+  // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open panel.
+  const label = namesCommand ? nativeChatTidyCommand(row.label) : row.label
   const header = (
     <>
       {/* The status mark holds the transcript's 14px icon column, so the title meets the text column. */}
@@ -168,15 +200,21 @@ export function NativeChatBackgroundTaskRun({
           {row.sentence}
         </p>
       )}
-      {panelOutput === null && outputFile === null ? null : (
+      {!hasPanelText && log === null ? null : (
         <div className="pl-5">
           <NativeChatExpandable open={open}>
-            <CommandOutputPanel
-              command={showsCommand ? row.label : null}
-              output={panelOutput}
-              outputFile={outputFile}
-              failed={failed}
-            />
+            {/* A running command's label can be its description, which is no command to repeat. */}
+            {!hasPanelText && !namesCommand ? null : (
+              <CommandOutputPanel
+                command={showsCommand ? row.label : null}
+                output={panelOutput}
+                outputFile={outputFile}
+                failed={failed}
+              />
+            )}
+            {log === null ? null : (
+              <CommandLog taskId={block.taskId} running={isWorking} chat={log} />
+            )}
           </NativeChatExpandable>
         </div>
       )}

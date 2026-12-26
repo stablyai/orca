@@ -69,6 +69,13 @@ export const BackgroundCommandParams = lazyZodSchema(() =>
 )
 
 /** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+export const BackgroundTaskOutputParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    taskId: z.string().min(1).max(128),
+    revision: z.string().max(64).optional()
+  }).strict()
+)
+
 export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
   OptionsParams.extend({
     agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),

@@ -123,6 +123,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'agentSession.backgroundTaskOutput': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'agentSession.cancel': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
