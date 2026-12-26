@@ -53,7 +53,7 @@ export type MobileStructuredQueuedMessageControls = {
   sendAll?: QueueBatchControl
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
-  /** What Delete all deletes and holds: every message the host holds, waiting agent mail included. */
+  /** What Delete all deletes and holds: every message the host holds, except other agents' mail. */
   clearIds: readonly string[]
   edit?: MobileQueuedMessageEdit
   editor?: MobileQueuedMessageInlineEditor

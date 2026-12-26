@@ -32,7 +32,7 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import {
   markLimitHeld,
   queueBatchCompatibility
-} from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'

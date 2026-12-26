@@ -79,7 +79,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
-  /** What Delete all deletes and holds, waiting agent mail included; the cards when omitted. */
+  /** What Delete all deletes and holds, never another agent's mail; the cards when omitted. */
   clearIds?: readonly string[]
   /** Offers Clear all while the queue still sends on its own; otherwise only a paused queue does. */
   clearable?: boolean
