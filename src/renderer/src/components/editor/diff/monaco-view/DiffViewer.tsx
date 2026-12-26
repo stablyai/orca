@@ -183,6 +183,7 @@ export default function DiffViewer({
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.
   useDiffCommentDecorator({
+    draftKey: modelOwnerKey,
     captureCreateComment: !onAddLineComment,
     commentOwner,
     editor: hasLineCommentAction ? modifiedEditor : null,
