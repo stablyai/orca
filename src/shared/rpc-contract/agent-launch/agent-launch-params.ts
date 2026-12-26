@@ -21,6 +21,13 @@ const LaunchAgent = lazyZodSchema(() =>
   z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown TUI agent' })
 )
 
+const CreateWorktreeTarget = lazyZodSchema(() =>
+  z.object({
+    kind: z.literal('create-worktree'),
+    create: WorktreeCreate
+  })
+)
+
 /** A layout id the caller may get wrong without failing the launch: anything but a string is dropped. */
 const tolerantTabLayoutId = lazyZodSchema(() =>
   z
@@ -47,11 +54,7 @@ export const AgentLaunch = lazyZodSchema(() =>
         /** Any selector the runtime resolves, the same as every other worktree-addressed method. */
         worktree: z.string().min(1, 'Missing worktree selector')
       }),
-      z.object({
-        kind: z.literal('create-worktree'),
-        /** Preserve the worktree.create payload while stripping its migrated agent fields. */
-        create: WorktreeCreate
-      }),
+      CreateWorktreeTarget,
       z.object({
         kind: z.literal('create-folder-workspace'),
         /** The `folderWorkspace.create` request verbatim; its `createdWithAgent` is the launch's own. */
@@ -120,4 +123,19 @@ export const AgentLaunch = lazyZodSchema(() =>
 export type AgentLaunchParams = z.infer<typeof AgentLaunch>
 
 // A distinct method prevents an older receiver from silently dropping the replay requirement.
-export const AgentLaunchReplay = lazyZodSchema(() => AgentLaunch.required({ operationId: true }))
+export const AgentLaunchReplay = lazyZodSchema(() => {
+  const launch = AgentLaunch.required({ operationId: true })
+  // Only an unprompted worktree chat may defer agent selection to the host.
+  return launch.or(
+    z.strictObject({
+      agent: z.literal('default'),
+      target: CreateWorktreeTarget,
+      surface: z.literal('chat'),
+      launchSource: z.literal('cli'),
+      operationId: launch.shape.operationId,
+      presentation: launch.shape.presentation
+    })
+  )
+})
+
+export type AgentLaunchReplayParams = z.infer<typeof AgentLaunchReplay>

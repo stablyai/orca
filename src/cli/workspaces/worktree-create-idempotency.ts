@@ -31,7 +31,7 @@ export function readWorktreeCreateRetryRequestFlag(
   if (retryRequestId && hasStartupAgent) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--retry-request cannot be used with --agent; use --retry-launch <operationId> instead.'
+      '--retry-request cannot be used with --agent or --surface chat. Use --retry-launch <operationId> instead.'
     )
   }
   return retryRequestId
