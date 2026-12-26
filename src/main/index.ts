@@ -127,6 +127,10 @@ function requestDesktopActivation(
     sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
+  // An automated launch must leave a window closed to the tray alone.
+  if (launchKind === 'background') {
+    return
+  }
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
@@ -134,7 +138,7 @@ function requestDesktopActivation(
   if (takeOpenForDesktopApp(origin)) {
     return
   }
-  const background = launchKind === 'background' || argvRequestsBackgroundOpen(argv)
+  const background = argvRequestsBackgroundOpen(argv)
   state.desktopActivationGate?.requestActivation({
     background,
     userLaunch: launchKind === 'user' && !background

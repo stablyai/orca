@@ -57,7 +57,7 @@ const isWindowRevealBlocked = (): boolean =>
   isNativeUpdateInstallUnderWay() || quitTeardownStartGate.hasStarted()
 
 export function focusExistingWindow(request: DesktopActivationRequest = {}): void {
-  if (request.userLaunch) {
+  if (request.userLaunch && !isWindowRevealBlocked()) {
     acceptUserForegroundRequest()
   }
   focusExistingMainWindow({
