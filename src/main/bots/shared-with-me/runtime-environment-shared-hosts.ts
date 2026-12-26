@@ -1,6 +1,6 @@
 // A shared agent's host is reached as a paired server (shared-host-keys.ts). Two things stay with the
 // desktop's shared-agents owner: a call its share answers here before the paired path sends it, and
-// this computer's phones' keys to those hosts (bots-share-phone.ts).
+// this computer's phones' keys to those hosts (rpc/methods/bots/sharing/share-phone.ts).
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import type { SharedBotHosts } from './shared-bot-hosts'

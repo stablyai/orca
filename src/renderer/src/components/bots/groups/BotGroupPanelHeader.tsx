@@ -52,7 +52,7 @@ const LazyBotGroupMembersDialog = lazy(() =>
 )
 import { BotPanelHostLine } from '../panel/BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
-import { BotItemsFilterChip } from '../items/BotItemsFilter'
+import { BotItemsFilterChip } from '../items/list/BotItemsFilter'
 import { useBotGroupDelete } from './use-bot-group-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */
