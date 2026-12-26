@@ -1,4 +1,3 @@
-import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
@@ -88,13 +87,6 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     const { claude, hasNoWindow } = this.paneMoves
     // A pick restarts nothing by itself; a host without a window still answers older clients.
     return hasNoWindow() ? claude.move(change) : Promise.resolve(undefined)
-  }
-
-  moveRunningClaudePanes(
-    change: ClaudeHostSelectionChange,
-    heldPtyIds?: ReadonlySet<string>
-  ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    return this.paneMoves.claude.move(change, heldPtyIds)
   }
 
   onAntigravityAccountSwitched(

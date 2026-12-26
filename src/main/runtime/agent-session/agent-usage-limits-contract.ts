@@ -58,7 +58,6 @@ export const AGENT_USAGE_LIMITS_API = [
   'getAutomaticSwitchRuntime',
   'getAutomaticWorkStatus',
   'mcpStaleTerminals',
-  'moveRunningClaudePanes',
   'moveUnheldAntigravityTerminals',
   'noteAntigravityTerminalLaunched',
   'onAntigravityAccountSwitched',
