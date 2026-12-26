@@ -17,6 +17,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type * as RequestSocket from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { RuntimeClient } from '../client'
+import { RuntimeConnectionLostError } from '../connection/types'
 import type * as ProfileMetadata from '../profile/metadata'
 
 const RECONNECT = 'runtimeEnvironment.reconnectWslHost'
@@ -180,7 +181,12 @@ it('never sends a command again once the host answered the handshake', async () 
     world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
       pairingStage
     })
-    await expect(cli().call('repo.list')).rejects.toMatchObject({ message: 'lost' })
+    const error = await cli()
+      .call('repo.list')
+      .catch((failure: unknown) => failure)
+    expect(error).toMatchObject({ message: 'lost' })
+    // Callers advise "it may still be running" on this class, so only a sent request may get it.
+    expect(error instanceof RuntimeConnectionLostError).toBe(pairingStage === 'runtime')
   }
   expect(world.dials).toHaveLength(3)
   expect(world.asked).toEqual([])
