@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
@@ -18,6 +19,7 @@ import {
   spawnSupervisedAgent
 } from './source-control-supervised-agent-spawn'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 import type {
   SourceControlAgentSpawnInput,
   SpawnedSourceControlAgentProcess,
@@ -180,10 +182,47 @@ function spawnWindowsAgent(
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   const childEnv = withCliRuntimeOnPath(resolvedBinary, spawnEnv)
   boundWindowsPathEnv(childEnv)
-  return spawnProcess({
+  const spec = {
     program: resolvedBinary,
     args: input.args,
     env: childEnv,
     ...(input.useCwdForNative ? { cwd: input.cwd } : {})
-  })
+  }
+  const job = input.mayStartLastingProcess ? null : WindowsKillOnCloseJob.create()
+  if (!job) {
+    return spawnProcess(spec)
+  }
+  let child: SpawnedSourceControlAgentProcess
+  try {
+    try {
+      child = job.spawnContained(spec)
+    } catch (error) {
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        throw error
+      }
+      child = job.spawn(spec)
+    }
+  } catch (error) {
+    job.terminate()
+    throw error
+  }
+  // Terminate the job on root exit too so orphaned grandchildren cannot survive and pin the cwd.
+  const terminateJob = (): void => {
+    job.terminate()
+  }
+  child.once('exit', terminateJob)
+  child.once('close', terminateJob)
+  child.once('error', terminateJob)
+  const originalKill = child.kill.bind(child)
+  child.kill = (signal?: NodeJS.Signals | number): boolean => {
+    if (signal === 0) {
+      return originalKill(signal)
+    }
+    const rootKilled = originalKill(signal)
+    return job.terminate() || rootKilled
+  }
+  // A root assigned after it started may have children outside the job; those need the tree walk.
+  return job.assignedBeforeRun
+    ? Object.assign(child, { terminateProcessTree: () => job.terminate() })
+    : child
 }

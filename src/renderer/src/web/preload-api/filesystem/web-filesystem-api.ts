@@ -71,6 +71,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     readPreviewRange: async () => {
       throw new Error('Preview ranges are not available in the web client')
     },
+    forgetPreviewRevision: async () => {},
     readFile: async ({ filePath }) => {
       const file = await resolveRuntimeFilePath(filePath)
       return callRuntimeResult('files.readPreview', {
