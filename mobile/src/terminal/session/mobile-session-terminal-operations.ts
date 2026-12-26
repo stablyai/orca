@@ -1,6 +1,9 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import {
+  terminalAgentRestartSchema,
+  terminalAgentRunningSchema,
+  terminalChatSavedHistorySchema,
   terminalComposerDraftSchema,
   terminalSendAcceptedSchema
 } from '../host-operations/terminal-reply-schema'
@@ -14,6 +17,50 @@ export const nativeChatTerminalDraftRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('terminal-composer-draft', terminalComposerDraftSchema)
+  })
+)
+
+// The host's own answer to whether an agent, not a bare shell, runs in a chat's terminal.
+export const nativeChatTerminalAgentRunningRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-running',
+    method: 'terminal.agentStatus',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-agent-running', terminalAgentRunningSchema)
+  })
+)
+
+// The host's window restarts the pane's agent in place; the phone never types the command.
+export const nativeChatTerminalAgentRestart = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-restart',
+    method: 'terminal.restartAgent',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-agent-restart', terminalAgentRestartSchema)
+  })
+)
+
+// Stop retrying: the host's watchdog makes no further automatic resume; its reply is read again by presence.
+export const nativeChatAgentRestartsStop = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-restarts-stop',
+    method: 'terminal.chatAgentState',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-chat-agent-state', sessionWriteUnreadReplySchema)
+  })
+)
+
+// Restart with history after the session file is gone: also stops automatic resumes, like Stop retrying.
+export const nativeChatAgentSavedHistoryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-saved-history',
+    method: 'terminal.chatAgentState',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-chat-saved-history', terminalChatSavedHistorySchema)
   })
 )
 

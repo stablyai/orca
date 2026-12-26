@@ -63,9 +63,11 @@ export function NativeChatInteractiveCard({
         />
       )
     }
+    const askKey = nativeChatAskDismissKey(card.prompt) ?? undefined
     return (
       <NativeChatQuestionCard
-        key={nativeChatAskDismissKey(card.prompt)}
+        key={askKey}
+        memoryKey={askKey}
         prompt={card.prompt}
         isSubmitting={submitting}
         isCancelling={cancelling}

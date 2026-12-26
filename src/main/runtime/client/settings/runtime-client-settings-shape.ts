@@ -54,6 +54,7 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'nativeChatAgentAutoRestart'
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'

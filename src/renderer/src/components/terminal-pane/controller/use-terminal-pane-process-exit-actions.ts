@@ -1,3 +1,6 @@
+import { useCallback, useEffect } from 'react'
+import { registerPaneAgentRestartExecutor } from '@/lib/agent-session/resume/pane-agent-restart'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { usePaneAccountRestartStartup } from '../account-restart/use-pane-account-restart-startup'
 import { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import { useExitedPaneActions } from '../process-exit/use-exited-pane-actions'
@@ -28,6 +31,46 @@ export function useTerminalPaneProcessExitActions(
   const { handleRestartPane } = usePaneProcessRestart(groups)
   const processExitActions = useExitedPaneActions({ ...groups, handleRestartPane })
   const { panePtyLayoutBindings } = useSavedPanePtyBindings(groups)
+  const { tabId } = groups.tabSurface
+  const { managerRef, paneTransportsRef } = groups.paneHost
+
+  const findPane = useCallback(
+    (leafId: string) =>
+      managerRef.current?.getPanes().find((candidate) => candidate.leafId === leafId),
+    [managerRef]
+  )
+  const livePtyId = useCallback(
+    (leafId: string) => {
+      const pane = findPane(leafId)
+      const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+      return transport?.isConnected() ? transport.getPtyId() : null
+    },
+    [findPane, paneTransportsRef]
+  )
+  // A chat's Resume or Start new session restarts its pane in place, as an account switch does.
+  useEffect(
+    () =>
+      registerPaneAgentRestartExecutor(tabId, {
+        run: (leafId, startup) => {
+          const pane = findPane(leafId)
+          if (!pane) {
+            return false
+          }
+          handleRestartPane(pane.id, startup, { focus: false })
+          return true
+        },
+        ptyId: livePtyId,
+        // An ended host terminal has no shell left to stop; the local restart creates a new one.
+        hostTerminal: (leafId) => {
+          const ptyId = livePtyId(leafId)
+          const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
+          return remote?.environmentId
+            ? { environmentId: remote.environmentId, handle: remote.handle }
+            : null
+        }
+      }),
+    [findPane, handleRestartPane, livePtyId, tabId]
+  )
 
   useReadyPaneAccountRestarts({
     ...groups,

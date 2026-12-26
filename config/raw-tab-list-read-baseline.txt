@@ -21,6 +21,7 @@
 1 src/main/runtime/repositories/runtime-projects-part.ts # census: a repo's terminals not known exited, before removing it
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
 3 src/main/runtime/session-graph/windowless-terminal-handoff.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
+1 src/main/runtime/session-lifecycle/chat-agent-watchdog/chat-agent-watchdog-runtime.ts # census: workspaces with a live unattached terminal whose headless tab list needs hydrating
 1 src/main/runtime/session-lifecycle/close/main-handle-close-wiring.ts # lookup by tab: a tab's live terminals, checked before a close by handle
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login

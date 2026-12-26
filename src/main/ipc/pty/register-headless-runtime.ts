@@ -36,5 +36,10 @@ export function registerHeadlessPtyRuntime(
     }
   })
   lifecycle?.onInstalled?.(session)
-  return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
+  if (!store) {
+    return Promise.resolve()
+  }
+  return hydrateLocalPtyRegistryAtBoot(store).then(() => {
+    runtime.parts.restarts.startChatAgentWatchdog()
+  })
 }

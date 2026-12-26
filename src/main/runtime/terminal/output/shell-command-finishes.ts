@@ -57,7 +57,7 @@ export class ShellCommandFinishes {
   }
 
   private finish(ptyId: string, exitCode: number | null, startedAt: number | undefined): void {
-    const { orchestration, records, output, agents, input, workers } = this.deps
+    const { orchestration, records, output, agents, input, workers, restarts } = this.deps
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
         orchestration.retireHookAuthority(paneKey, { userEnded: startedAt ?? 0 })
@@ -73,5 +73,7 @@ export class ShellCommandFinishes {
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
+    // A chat's watchdog reads it as its agent's exit.
+    restarts.noteShellCommandFinished(ptyId, exitCode)
   }
 }

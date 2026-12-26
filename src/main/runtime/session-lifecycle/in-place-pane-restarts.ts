@@ -80,7 +80,8 @@ export class InPlacePaneRestarts {
       if (await attempt.isLiveElsewhere()) {
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
-      const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
+      // A chat stays a chat: the new terminal keeps the pane's view.
+      const shownTab = this.paneRows.shownTab(pty.worktreeId, paneRef.tabId, paneRef.leafId)
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await resume.sleepResumeRecords
@@ -141,9 +142,12 @@ export class InPlacePaneRestarts {
         const followup = attempt.followup(stop.keptOldAccount)
         const created = await mobileTerminals.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
-          wasActive,
+          shownTab?.isActive === true,
           undefined,
-          attempt.createOptions(command, history.historySeed, followup)
+          {
+            ...attempt.createOptions(command, history.historySeed, followup),
+            ...(shownTab?.type === 'terminal' && { viewMode: shownTab.viewMode })
+          }
         )
         const { status, ptyId: newPtyId } = created.tab
         if (newPtyId && attempt.isRunning(newPtyId) && status === 'ready') {

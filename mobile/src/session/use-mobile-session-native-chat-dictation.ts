@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { readListedHostBots, subscribeHostBots } from '../bots/core/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
-import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import { useRouteShown } from '../navigation/route-shown'
 import { visibleSessionTerminals } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useMobileSessionTerminalSubscriptionFoundation } from '../terminal/session/streaming/use-mobile-session-terminal-subscription-foundation'
@@ -24,6 +24,9 @@ import { useMobileNativeChatSendError } from './native-chat/composer/delivery/us
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
+import { useMobileNativeChatTrackedAgent } from './native-chat/status/use-mobile-native-chat-agent-restart'
+import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
+import { withMobileNativeChatAgentPresence } from './native-chat/status/mobile-native-chat-agent-exit-controller'
 
 export function useMobileSessionNativeChatDictation(
   scope: Pick<
@@ -91,7 +94,7 @@ export function useMobileSessionNativeChatDictation(
       readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
     () => false
   )
-  const nativeChatController = useMobileNativeChatController({
+  const baseNativeChatController = useMobileNativeChatController({
     botChat,
     itemLink,
     client,
@@ -114,13 +117,27 @@ export function useMobileSessionNativeChatDictation(
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
   })
-  const { toggleTabChatView, showNativeChat, showNativeChatRef } = nativeChatController
+  const { toggleTabChatView, showNativeChat, showNativeChatRef } = baseNativeChatController
+  const agentStatus = activeSessionTab?.type === 'terminal' ? activeSessionTab.agentStatus : null
+  const nativeChatAgentPresence = useMobileNativeChatTrackedAgent({
+    client,
+    agent: baseNativeChatController.nativeChatAgent,
+    terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
+    active: showNativeChat && connState === 'connected',
+    statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
+    sessionId: resolveMobileNativeChatSessionId(activeSessionTab)
+  })
+  const nativeChatController = useMemo(
+    () => withMobileNativeChatAgentPresence(baseNativeChatController, nativeChatAgentPresence),
+    [baseNativeChatController, nativeChatAgentPresence]
+  )
   nativeChatSendError.bannerMountedRef.current = showNativeChat
   nativeChatSendError.keepWhile(nativeChatController.nativeChatCommandRefusalCauses)
   const nativeChatOverlayInputLockReason = mobileNativeChatOverlayInputLockReason(
     activeSessionTab,
     connState,
-    nativeChatInputLockReason
+    nativeChatInputLockReason,
+    nativeChatAgentPresence.presence.exit !== null
   )
   const routeKey = nativeChatScopeKey ?? `${hostId}\0${worktreeId}`
   const getSendCompletionGeneration = useMobileSendCompletionGeneration({

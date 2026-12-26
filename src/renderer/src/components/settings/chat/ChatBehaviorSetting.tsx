@@ -11,6 +11,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { NativeChatAgentAutoRestartSetting } from './NativeChatAgentAutoRestartSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
@@ -22,6 +23,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { ChatBehaviorSwitchSetting } from './ChatBehaviorSwitchSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -65,6 +67,7 @@ export function ChatBehaviorSetting({
       ? [getChatPermissionSearchEntry(typedPermissions)]
       : []),
     entries.resumeOnRestart,
+    entries.agentAutoRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
@@ -121,6 +124,12 @@ export function ChatBehaviorSetting({
           )}
         />
       </SearchableSetting>
+      <NativeChatAgentAutoRestartSetting
+        settings={settings}
+        hostScope={hostScope}
+        entry={entries.agentAutoRestart}
+        forceVisible={forceVisible}
+      />
       <SearchableSetting
         {...entries.idleStop}
         id={entries.idleStop.targetSectionId}
@@ -302,22 +311,14 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.bareGitHubReferences}
-        id={entries.bareGitHubReferences.targetSectionId}
+      <ChatBehaviorSwitchSetting
+        entry={entries.bareGitHubReferences}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.bareGitHubReferences.title}
-          description={entries.bareGitHubReferences.description}
-          checked={linksBareGitHubReferences}
-          ariaLabel={entries.bareGitHubReferences.title}
-          onChange={() =>
-            updateSettings({ nativeChatLinkBareGitHubReferences: !linksBareGitHubReferences })
-          }
-        />
-      </SearchableSetting>
+        checked={linksBareGitHubReferences}
+        onChange={() =>
+          updateSettings({ nativeChatLinkBareGitHubReferences: !linksBareGitHubReferences })
+        }
+      />
       <SearchableSetting
         {...entries.composerSpellcheck}
         id={entries.composerSpellcheck.targetSectionId}

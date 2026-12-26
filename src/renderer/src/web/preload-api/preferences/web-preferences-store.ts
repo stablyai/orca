@@ -172,7 +172,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     }
     Object.assign(
       runtimeSettings,
-      prefNorm.runtimeChatPermissionSetting(result.settings),
+      prefNorm.runtimeChatHostSettings(result.settings),
       prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
         ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
         : {}

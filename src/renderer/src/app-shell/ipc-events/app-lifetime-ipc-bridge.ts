@@ -74,7 +74,7 @@ import { registerTerminalTabMountIpcBridge } from '@/app-shell/ipc-events/termin
 import { registerPtySourceDisownedIpcBridge } from '@/app-shell/ipc-events/terminal/pty-source-disowned-ipc-bridge'
 import { registerTerminalRequestIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-request-ipc-bridge'
 import { registerAgentLaunchTabIpcBridge } from '@/lib/agent-session/launch/pane/agent-launch-tab-ipc-bridge'
-import { registerTerminalPaneRevealIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-pane-reveal-ipc-bridge'
+import { registerTerminalPaneIpcBridges } from '@/app-shell/ipc-events/terminal/terminal-pane-ipc-bridges'
 import { registerAgentPaneActivityIpcBridge } from '@/components/activity/paired-clients/agent-pane-activity-ipc-bridge'
 import { registerTerminalUiRoutingIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-ui-routing-ipc-bridge'
 import { registerUpdaterStatusIpcBridge } from '@/app-shell/ipc-events/native-app/updater-status-ipc-bridge'
@@ -227,7 +227,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerAgentLaunchTabIpcBridge(unsubs)
   registerPtySourceDisownedIpcBridge(unsubs)
   registerTerminalUiRoutingIpcBridge(unsubs)
-  registerTerminalPaneRevealIpcBridge(unsubs)
+  registerTerminalPaneIpcBridges(unsubs)
   registerAgentPaneActivityIpcBridge(unsubs)
   registerSessionTabIpcBridge(unsubs)
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)

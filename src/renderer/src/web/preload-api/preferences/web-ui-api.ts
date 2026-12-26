@@ -6,6 +6,7 @@ import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-
 import { sendNewHostUiKeysApart, type UIUpdates } from './web-new-host-ui-keys'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
+import { WEB_TERMINAL_PANE_REQUEST_API } from './web-terminal-pane-request-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
@@ -280,10 +281,7 @@ export function createWebUiApi(): WebUiApi {
     onStartupDraftNotPasted: () => noopUnsubscribe,
     onLaunchRecipe: () => noopUnsubscribe,
     replyAgentLaunchTabPublish: () => {},
-    onRevealTerminalPane: () => noopUnsubscribe,
-    replyTerminalPaneReveal: () => {},
-    onApplyAgentPaneActivity: () => noopUnsubscribe,
-    replyAgentPaneActivity: () => {},
+    ...WEB_TERMINAL_PANE_REQUEST_API,
     onSplitTerminal: () => noopUnsubscribe,
     onRenameTerminal: () => noopUnsubscribe,
     onSetPaneTitle: () => noopUnsubscribe,

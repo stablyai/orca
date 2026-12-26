@@ -23,6 +23,9 @@ import type {
 } from './projection/restart-agent-pane-types'
 import type { AgentPaneRestarts, RunningAgentPanes } from './projection/running-agent-panes'
 import type { RestoredPanes } from './restored-panes-contract'
+import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
+import type { ChatAgentWatchdogHost } from './chat-agent-watchdog/chat-agent-watchdog-runtime'
+import type { PaneAgentClientRestarts } from './projection/pane-agent-restart-for-client'
 
 /** Restarts an agent in the pane it already has. */
 export type PaneRestarts = {
@@ -52,9 +55,21 @@ export type PaneRestarts = {
   ): Promise<string | null> | undefined
   markReplacedPaneStop(command: WindowLayoutCommand, ptyId: string): (stopped: boolean) => void
   movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void
+
+  restartPaneAgentOnHost: PaneAgentClientRestarts['restartOnHost']
+  /** A pane registered or the host booted: the chat watchdog's heartbeat runs while any chat exists. */
+  startChatAgentWatchdog(): void
+  noteShellCommandFinished: ChatAgentWatchdogHost['noteShellCommandFinished']
+  chatAgentStateForPaneKey: ChatAgentWatchdogHost['chatAgentStateForPaneKey']
+  chatAgentStateForHandle: ChatAgentWatchdogHost['chatAgentStateForHandle']
+  chatAgentSavedHistory: ChatAgentWatchdogHost['chatAgentSavedHistory']
+  chatAgentResumeRecord: ChatAgentWatchdogHost['chatAgentResumeRecord']
+  chatSendRefusal: ChatAgentWatchdogHost['chatSendRefusal']
+  cancelChatAgentAutoRestart: ChatAgentWatchdogHost['cancelChatAgentAutoRestart']
 }
 
 export type PaneRestartsDeps = {
+  window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
