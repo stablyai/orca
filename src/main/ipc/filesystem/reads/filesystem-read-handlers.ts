@@ -31,6 +31,7 @@ import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
+import { forgetPreviewRevision } from '../../../media/preview-grant-registry'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
@@ -158,6 +159,10 @@ export function registerFilesystemReadHandlers(
     'fs:readPreviewRange',
     (event, args: { url: string; offset: number; length: number }) =>
       readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
+  )
+
+  ipc.handle('fs:forgetPreviewRevision', (event, args: { url: string }) =>
+    forgetPreviewRevision(String(args?.url), event.sender.id)
   )
 
   ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
