@@ -1,6 +1,6 @@
 import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
 import { defineMethod, type RpcContext, notShared } from '../../core'
-import * as params from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import * as params from '#shared/rpc-contract/accounts/accounts-params'
 export function desktop({ caller, callerScope, clientKind, plugin }: RpcContext) {
   if (
     plugin ||

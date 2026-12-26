@@ -34,7 +34,7 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
-import { shownQueuedMessages } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
+import { shownQueuedMessages } from '#shared/agent-session/view/kept-chat-account-hooks'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'

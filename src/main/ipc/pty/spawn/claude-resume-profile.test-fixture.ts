@@ -3,7 +3,7 @@ import { prepareClaudeTerminal } from './claude-kept-resume'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -86,7 +86,11 @@ export async function checkRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only status rows and the terminal identity reader are used in preflight.
   deps.runtime = {
     getAgentRowsForProviderSession: () => rows,
-    getAutomaticSwitchRuntime: () => ({ adapters: new Map([['claude', { terminal }]]) })
+    parts: {
+      usageLimits: {
+        getAutomaticSwitchRuntime: () => ({ adapters: new Map([['claude', { terminal }]]) })
+      }
+    }
   } as unknown as OrcaRuntimeService
   const check = async (extra: object = {}, wsl = false) => {
     const ctx = createRuntimePtySpawnState(deps, {

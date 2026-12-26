@@ -1,6 +1,6 @@
-import { getManagedAccountDisplayName } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claudeLoginState,
   type ClaudeChatAccount
