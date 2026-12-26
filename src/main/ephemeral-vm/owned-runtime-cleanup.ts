@@ -9,7 +9,7 @@ import type {
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmFailureFromError } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
-import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
+import { invalidateRuntimeEnvironmentTransport } from '../runtime/environments/saved-runtime-environments'
 import { retireRemovedRuntimeEnvironment } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { releaseEphemeralVmRuntimeEnvironments } from './runtime-environment-release'
 import { cleanupEphemeralVmRuntime } from './runtime-service'

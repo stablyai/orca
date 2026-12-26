@@ -1,5 +1,5 @@
 import type { Store } from '../../../persistence/loading-store/store'
-import { forgetPortForwardsOfRemovedEnvironments } from '../../../ipc/runtime-environments/port-forwarding/runtime-environment-port-forward-handlers'
+import { forgetPortForwardsOfRemovedEnvironments } from '../port-forwarding/runtime-environment-port-forwards'
 import { getRuntimeEnvironmentRegistryRoot } from './runtime-environment-registry-root'
 import { forgetRemovedRuntimeEnvironments } from './runtime-environment-removal-hooks'
 import { reconcileOrphanedRuntimeSessions } from './runtime-environment-session-reconcile'

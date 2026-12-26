@@ -55,10 +55,10 @@ import {
   scopeSharedHostWindowResponse
 } from '../../../runtime/environments/shared-host-folder-scope'
 import { getRuntimeEnvironmentStatus } from '../../../runtime/environments/status/runtime-environment-status-probe'
+import { isHostWindowDocument } from '../host-window-document'
 import {
   answerTeammateViewCall,
-  answerTeammateViewStatus,
-  isHostWindowDocument
+  answerTeammateViewStatus
 } from '../../../runtime/environments/teammate-view/teammate-view-channel'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { noteRuntimeEnvironmentConnectRequested } from '../../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'

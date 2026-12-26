@@ -5,7 +5,7 @@ import {
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies
 } from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
-import { isHostWindowDocument } from '../../../runtime/environments/teammate-view/teammate-view-channel'
+import { isHostWindowDocument } from '../host-window-document'
 import {
   openTeammateViewSubscription,
   refuseEndedTeammateView

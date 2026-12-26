@@ -57,6 +57,7 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/runtime/browser/',
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/runtime/environments/browser-hosting/',
   '/src/main/ipc/doc-preview-grant-ipc.ts'
 ] as const
 

@@ -3,7 +3,6 @@
 // socket: each stream is a connection of its own, its terminal bytes routed both ways as the RPC
 // server routes a socket's.
 import { randomUUID } from 'node:crypto'
-import { BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
@@ -97,19 +96,6 @@ function endViewsWithoutShare(current: TeammateViewHost): void {
   for (const listener of retentionListeners) {
     listener(isActive)
   }
-}
-
-/** Whether an invoke came from a window's own document: no guest view, no subframe, no destroyed frame. */
-export function isHostWindowDocument(
-  event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>
-): boolean {
-  return (
-    !event.sender.isDestroyed() &&
-    event.senderFrame !== null &&
-    event.senderFrame === event.sender.mainFrame &&
-    event.sender.getType() === 'window' &&
-    BrowserWindow.fromWebContents(event.sender)?.webContents === event.sender
-  )
 }
 
 type ViewCall = { key: PersonWorkspaceKey; caller: TeammateViewCaller; current: TeammateViewHost }

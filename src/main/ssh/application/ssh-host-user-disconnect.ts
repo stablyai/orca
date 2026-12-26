@@ -71,10 +71,10 @@ export async function disconnectSshHostForUser(
   )
   environments.forEach((environment) => markRuntimeEnvironmentManuallyDisconnected(environment.id))
   if (environments.length > 0) {
-    // Import lazily because runtime-environments wires handlers and imports this SSH layer.
+    // Import lazily because saved-runtime-environments imports this SSH layer.
     const invalidateTransport =
       runtimeLayer?.invalidateTransport ??
-      (await import('../../ipc/runtime-environments/runtime-environments'))
+      (await import('../../runtime/environments/saved-runtime-environments'))
         .invalidateRuntimeEnvironmentTransport
     for (const environment of environments) {
       // A Connect during the import already lifted this server; tearing it down would undo that.
