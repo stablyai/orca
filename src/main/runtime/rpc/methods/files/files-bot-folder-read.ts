@@ -48,6 +48,10 @@ export async function confinedFolderWatch(
   context.signal?.addEventListener('abort', () => ended.abort(context.signal?.reason), {
     once: true
   })
+  // An abort during the awaits above has already fired, so the listener never hears it.
+  if (context.signal?.aborted) {
+    ended.abort(context.signal.reason)
+  }
   if (!confined || !started) {
     end()
   }
