@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import {
+  getDefaultSettings,
+  getDefaultWorkspaceSession
+} from '../../../../shared/orca-profiles/constants'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -251,4 +254,51 @@ it('does not stop a new process registered on the same terminal during checks', 
   )
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
+})
+
+it("continues another organization's Claude chat only on a consented move to the selected account", async () => {
+  const launches: { env?: string; onCommand: boolean }[] = []
+  for (const [allowed, useSelectedAccount] of [
+    [false, true],
+    [true, false],
+    [true, true]
+  ]) {
+    const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const settings = {
+      ...getDefaultSettings(tmpdir()),
+      claudeAccountSwitchAcrossOrganizations: allowed
+    }
+    Object.assign(store, { getSettings: () => settings })
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude',
+      stopAndWait: async (id) => {
+        await runtime.onPtyExit(id, 0, undefined, {
+          providerExitObserved: true,
+          hostExitConfirmed: true
+        })
+        return true
+      },
+      spawn: committingSpawn(runtime, async (args) => {
+        launches.push({
+          env: args.env?.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG,
+          onCommand: Boolean(args.command?.includes('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG'))
+        })
+        return { id: 'replacement' }
+      })
+    })
+    await runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession,
+      ...(useSelectedAccount && { useSelectedAccount: true as const })
+    })
+    rmSync(folder, { recursive: true, force: true })
+  }
+  // On the launched command only: in the shell's env it would outlive the restart (and miss WSL).
+  expect(launches).toEqual([
+    { env: undefined, onCommand: false },
+    { env: undefined, onCommand: false },
+    { env: undefined, onCommand: true }
+  ])
 })

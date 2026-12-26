@@ -57,7 +57,13 @@ export class PaneRestartCommands {
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
-              launchConfig: pty.launchConfig ?? undefined
+              launchConfig: pty.launchConfig ?? undefined,
+              // Only a move onto the selected account, and only with the person's consent, may
+              // continue a chat another organization started; owner-account restarts never do.
+              claudeAllowAccountSwitch:
+                session.agent === 'claude' &&
+                session.useSelectedAccount === true &&
+                store?.getSettings().claudeAccountSwitchAcrossOrganizations === true
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(
