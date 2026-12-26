@@ -27,9 +27,11 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
   let openedDestination: ReturnType<typeof questionOpenedDestination> = null
   const twinOptions = question
     ? {
-        hostId: bot.hostId,
-        onFocused: (workspaceId: string, hostId: BotHome['hostId'], tabId: string) => {
-          openedDestination = { workspaceId, hostId, tabId }
+        question: {
+          hostId: bot.hostId,
+          onFocused: (workspaceId: string, hostId: BotHome['hostId'], tabId: string) => {
+            openedDestination = { workspaceId, hostId, tabId }
+          }
         }
       }
     : undefined

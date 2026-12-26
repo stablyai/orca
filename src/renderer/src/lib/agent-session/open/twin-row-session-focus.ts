@@ -10,14 +10,21 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 
-/** Switches to and focuses `sessionId` if it is already open in a paired/share twin of `targetWorkspaceId`. */
-export function focusOpenSessionInTwinRow(
-  targetWorkspaceId: string,
-  sessionId: string,
+type TwinRowFocusOptions = {
+  /** Only answer whether a twin has it open. */
+  checkOnly?: boolean
+  /** Accept only a tab this window draws on the question's host, and report the one focused. */
   question?: {
     hostId: ExecutionHostId
     onFocused: (workspaceId: string, hostId: ExecutionHostId, tabId: string) => void
   }
+}
+
+/** Switches to and focuses `sessionId` if it is already open in a paired/share twin of `targetWorkspaceId`. */
+export function focusOpenSessionInTwinRow(
+  targetWorkspaceId: string,
+  sessionId: string,
+  { checkOnly, question }: TwinRowFocusOptions = {}
 ): boolean {
   const targetScope = parseWorkspaceKey(targetWorkspaceId)
   if (targetScope?.type !== 'folder') {
@@ -53,16 +60,16 @@ export function focusOpenSessionInTwinRow(
     if (!existing) {
       continue
     }
-    const hostId = question?.hostId
+    if (checkOnly) {
+      return true
+    }
     state.setActiveView('terminal')
     state.setActiveWorktree(worktreeId, question?.hostId ?? existing.executionHostId ?? undefined)
     state.focusGroup(worktreeId, existing.groupId)
     state.activateTab(existing.id, { worktreeId })
     state.setActiveTabType('agent-session', worktreeId)
     requestNativeChatComposerFocus(existing.id, { revealDraft: true })
-    if (question && hostId) {
-      question.onFocused(worktreeId, hostId, existing.id)
-    }
+    question?.onFocused(worktreeId, question.hostId, existing.id)
     return true
   }
   return false
