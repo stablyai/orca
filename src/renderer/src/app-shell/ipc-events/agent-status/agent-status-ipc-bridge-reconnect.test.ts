@@ -566,14 +566,29 @@ describe('agent-status-ipc-bridge missed panes', () => {
     try {
       await flushMicro()
       const chatId = 'dismissed-chat-1'
+      const evictedChatId = 'dismissed-chat-2'
       const pChat = chatPaneKey(chatId)
+      const pEvictedChat = chatPaneKey(evictedChatId)
+      const bgKeys = Array.from({ length: 505 }, (_, i) => makePaneKey(`dc-bg-${i}`, leaf(10 + i)))
       useAppStore.setState({
-        activeWorktreeId: 'wt-other',
+        activeWorktreeId: 'wt-bg',
+        tabsByWorktree: {
+          'wt-bg': bgKeys.map((_, i) => makeTab({ id: `dc-bg-${i}`, worktreeId: 'wt-bg' }))
+        },
         unifiedTabsByWorktree: {
           'wt-open': [
             makeUnifiedTab({
               id: 'dismissed-chat-tab',
               entityId: chatId,
+              groupId: 'g-open',
+              worktreeId: 'wt-open',
+              executionHostId: LOCAL_EXECUTION_HOST_ID,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            }),
+            makeUnifiedTab({
+              id: 'dismissed-evicted-chat-tab',
+              entityId: evictedChatId,
               groupId: 'g-open',
               worktreeId: 'wt-open',
               executionHostId: LOCAL_EXECUTION_HOST_ID,
@@ -595,17 +610,42 @@ describe('agent-status-ipc-bridge missed panes', () => {
             latestPrompt: 'done prompt',
             updatedAt: T,
             hostExecutionOwned: true
+          },
+          {
+            sessionId: evictedChatId,
+            agent: 'claude',
+            status: 'idle',
+            turnOutcome: 'failure',
+            latestPrompt: 'failed prompt',
+            updatedAt: T + 1,
+            hostExecutionOwned: true
           }
         ]
       })
       expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(true)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(true)
 
       useAppStore.getState().dropAgentStatus(pChat)
       expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
 
+      useAppStore.getState().transactAgentStatuses((tx) => {
+        bgKeys.forEach((key, i) => {
+          tx.apply({
+            paneKey: key,
+            payload: { state: 'done', agentType: 'claude', prompt: 'bg' },
+            timing: { updatedAt: T + 100 + i, stateStartedAt: T + 100 + i },
+            routing: { tabId: `dc-bg-${i}`, worktreeId: 'wt-bg' }
+          })
+        })
+      })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(false)
+
+      useAppStore.getState().dropAgentStatus(pEvictedChat)
+
       useAppStore.setState({ activeWorktreeId: 'wt-open' })
       await flushMicro()
       expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(false)
     } finally {
       stopChat()
       resetStructuredAgentSessionStatusFeedsForTests()
