@@ -109,11 +109,10 @@ async function prepareKept(
       return
     }
     const configDir = prepared.home
-    const envPatch = router.terminalEnv()
     return {
       configDir,
       provenance: terminalOwner === null ? 'system' : `profile:${terminalOwner}`,
-      envPatch,
+      envPatch: router.terminalEnv(),
       validateResume: () => {
         const next = chats.claudeChatAccount(source)
         if (!next || next.selected) {
@@ -200,33 +199,47 @@ export function pinClaudeResume(
   if (!command) {
     throw new Error(RESUME_COMMAND_REQUIRED)
   }
-  env.ORCA_CLAUDE_RESUME_HOME = home ?? ''
-  const remove = 'ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_INJECTED_CONFIG_DIR'
+  const managed = auth.provenance !== 'system'
+  env.ORCA_CLAUDE_RESUME_HOME = home ?? '-'
+  if (env[sequence]) {
+    shell = process.platform === 'win32' ? 'powershell' : 'posix'
+  }
   let line: string
   if (shell === 'cmd') {
-    const setHome = home
-      ? 'set "CLAUDE_CODE_OAUTH_TOKEN=" & set "CLAUDE_CONFIG_DIR=!ORCA_CLAUDE_RESUME_HOME!"'
-      : 'set "CLAUDE_CONFIG_DIR="'
-    line = `cmd.exe /d /v:on /s /c "${setHome} & ${command}"`
+    // A nested cmd parses metacharacters twice, even inside quoted arguments.
+    const unsafe = /[^a-zA-Z0-9_ .:/\\="-]|\\"/
+    if (unsafe.test(command) || command.length > 3700) {
+      throw new ClaudeResumeAccountError('cannot_check')
+    }
+    const token = managed ? 'set "CLAUDE_CODE_OAUTH_TOKEN=" & ' : ''
+    const dir = home ? '!ORCA_CLAUDE_RESUME_HOME!' : ''
+    line = `if defined ORCA_CLAUDE_RESUME_HOME (cmd.exe /d /v:on /s /c "${token}set "CLAUDE_CONFIG_DIR=${dir}" & set "ORCA_CLAUDE_INJECTED_CONFIG_DIR=${dir}" & ${command}" & set "ORCA_CLAUDE_RESUME_HOME=") else (${command})`
   } else if (shell === 'powershell') {
-    const token = home ? '$env:CLAUDE_CODE_OAUTH_TOKEN=$null;' : ''
-    line = `& { $names='CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ORCA_CLAUDE_PROFILE_POINTER','ORCA_CLAUDE_INJECTED_CONFIG_DIR'; $old=@{}; foreach($n in $names){$old[$n]=[Environment]::GetEnvironmentVariable($n)}; try { $env:ORCA_CLAUDE_PROFILE_POINTER=$null; $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR=$null; ${token} $env:CLAUDE_CONFIG_DIR=${home ? '$env:ORCA_CLAUDE_RESUME_HOME' : '$null'}; ${command} } finally { foreach($n in $names){[Environment]::SetEnvironmentVariable($n,$old[$n])} } }`
+    const token = managed ? '$env:CLAUDE_CODE_OAUTH_TOKEN=$null;' : ''
+    line = `& { $names='CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ORCA_CLAUDE_PROFILE_POINTER','ORCA_CLAUDE_INJECTED_CONFIG_DIR'; $old=@{}; foreach($n in $names){$old[$n]=[Environment]::GetEnvironmentVariable($n)}; try { if($env:ORCA_CLAUDE_RESUME_HOME){ $env:ORCA_CLAUDE_PROFILE_POINTER=$null; ${token} $env:CLAUDE_CONFIG_DIR=${home ? '$env:ORCA_CLAUDE_RESUME_HOME' : '$null'}; $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR=$env:CLAUDE_CONFIG_DIR; Remove-Item Env:ORCA_CLAUDE_RESUME_HOME -ea 0 }; ${command} } finally { foreach($n in $names){ if($null -eq $old[$n]){Remove-Item -LiteralPath "Env:$n" -ea 0}else{[Environment]::SetEnvironmentVariable($n,$old[$n])} } } }`
   } else {
-    const name = nameLocalTypedLineShell({
-      isRemote: false,
-      shellOverride: options.shellOverride,
-      defaultShellSetting
-    })
+    const shellOverride = options.shellOverride
+    const name =
+      env[sequence] || process.platform === 'win32'
+        ? 'bash'
+        : nameLocalTypedLineShell({
+            isRemote: false,
+            shellOverride,
+            defaultShellSetting
+          })
     if (name === 'fish') {
       const setup = home
-        ? 'set -lx ORCA_CLAUDE_PROFILE_POINTER ""; set -lx CLAUDE_CONFIG_DIR "$ORCA_CLAUDE_RESUME_HOME"; set -lx CLAUDE_CODE_OAUTH_TOKEN'
-        : 'set -lx ORCA_CLAUDE_PROFILE_POINTER /dev/null; set -lx CLAUDE_CONFIG_DIR ""; set -lx ORCA_CLAUDE_USER_CONFIG_DIR ""'
-      line = `begin; ${setup}; ${command}; end`
+        ? `set -lx ORCA_CLAUDE_PROFILE_POINTER ""; set -lx CLAUDE_CONFIG_DIR "$ORCA_CLAUDE_RESUME_HOME"; set -lx ORCA_CLAUDE_INJECTED_CONFIG_DIR "$CLAUDE_CONFIG_DIR"; ${managed ? 'set -lx CLAUDE_CODE_OAUTH_TOKEN;' : ''}`
+        : 'set -lx ORCA_CLAUDE_PROFILE_POINTER /dev/null; set -lx CLAUDE_CONFIG_DIR ""; set -lx ORCA_CLAUDE_USER_CONFIG_DIR "";'
+      line = `if test -n "$ORCA_CLAUDE_RESUME_HOME"; ${setup} set -e ORCA_CLAUDE_RESUME_HOME; ${command}; else; ${command}; end`
     } else {
+      if (!name || !['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(name)) {
+        throw new ClaudeResumeAccountError('cannot_check')
+      }
       const setup = home
-        ? 'unset CLAUDE_CODE_OAUTH_TOKEN; export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_RESUME_HOME"'
-        : 'unset CLAUDE_CONFIG_DIR'
-      line = `(unset ${remove}; ${setup}; ${command})`
+        ? `${managed ? 'unset CLAUDE_CODE_OAUTH_TOKEN; ' : ''}export CLAUDE_CONFIG_DIR="$__orca_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_home"`
+        : 'unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR'
+      line = `__orca_home="\${ORCA_CLAUDE_RESUME_HOME:-}"; unset ORCA_CLAUDE_RESUME_HOME; (if [ -n "$__orca_home" ]; then unset ORCA_CLAUDE_PROFILE_POINTER; ${setup}; fi; ${command})`
     }
   }
   if (env[sequence]) {
