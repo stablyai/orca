@@ -69,9 +69,13 @@ export class StatusPorcelainParser {
 
   /** `? dir/` rows a configured-mode (non `-uall`) scan collapsed; nested repositories also end in `/`. */
   untrackedDirectoryPaths(): string[] {
-    return this.entries
-      .filter((entry) => entry.area === 'untracked' && entry.path.endsWith('/'))
-      .map((entry) => entry.path)
+    const paths: string[] = []
+    for (const entry of this.entries) {
+      if (entry.area === 'untracked' && entry.path.endsWith('/')) {
+        paths.push(entry.path)
+      }
+    }
+    return paths
   }
 
   /** Splice listed files over their `? dir/` rows, then reapply the cap as `-uall` streaming would. Returns true past the limit. */
@@ -80,7 +84,11 @@ export class StatusPorcelainParser {
     limit: number
   ): boolean {
     const records: StatusPorcelainRecord[] = []
+    const cap = limit === 0 ? Infinity : limit + 1
     for (const record of this.statusRecords) {
+      if (records.length >= cap) {
+        break
+      }
       const files =
         record.type === 'entry' && record.entry.area === 'untracked'
           ? filesByDirectory.get(record.entry.path)
@@ -89,15 +97,14 @@ export class StatusPorcelainParser {
         records.push(record)
         continue
       }
-      for (const path of files) {
-        records.push({ type: 'entry', entry: { path, status: 'untracked', area: 'untracked' } })
+      const take = Math.min(files.length, cap - records.length)
+      for (let i = 0; i < take; i++) {
+        const entry = { path: files[i], status: 'untracked', area: 'untracked' } as const
+        records.push({ type: 'entry', entry })
       }
     }
     // Untracked rows follow every changed row and count one each, so -uall stops at exactly limit + 1.
     const exceeded = limit !== 0 && records.length > limit
-    if (exceeded) {
-      records.length = limit + 1
-    }
     this.statusRecords.length = 0
     this.entries.length = 0
     for (const record of records) {
@@ -174,27 +181,36 @@ export class StatusPorcelainParser {
   private parseChangedEntry(line: string): void {
     // Changed entries: "1 XY sub mH mI mW hH hI path" or
     // "2 XY sub mH mI mW hH hI X<score> path\torigPath"
-    const parts = line.split(' ')
-    const xy = parts[1]
-    const indexStatus = xy[0]
-    const worktreeStatus = xy[1]
-    const indexOid = parts[7]
+    const indexStatus = line[2]
+    const worktreeStatus = line[3]
+    const submoduleEnd = line.indexOf(' ', 5)
+    const submodule = line.slice(5, submoduleEnd)
+    const headModeEnd = line.indexOf(' ', submoduleEnd + 1)
+    const headMode = line.slice(submoduleEnd + 1, headModeEnd)
+    const indexModeEnd = line.indexOf(' ', headModeEnd + 1)
+    const indexMode = line.slice(headModeEnd + 1, indexModeEnd)
+    const worktreeModeEnd = line.indexOf(' ', indexModeEnd + 1)
+    let start = line.indexOf(' ', worktreeModeEnd + 1) + 1
+    const oidEnd = line.indexOf(' ', start)
+    const indexOid = line.slice(start, oidEnd)
+    start = oidEnd + 1
 
     if (line.startsWith('2 ')) {
       // Type-2 paths follow nine fixed fields, with oldPath after TAB; retain spaces for row actions and numstat keys.
-      const tabParts = line.split('\t')
-      const path = decodeGitCQuotedPath(tabParts[0].split(' ').slice(9).join(' '))
-      const oldPath = decodeGitCQuotedPath(tabParts.slice(1).join('\t'))
+      const tab = line.indexOf('\t', start)
+      start = line.indexOf(' ', start) + 1
+      const path = decodeGitCQuotedPath(line.slice(start, tab < 0 ? undefined : tab))
+      const oldPath = tab < 0 ? '' : decodeGitCQuotedPath(line.slice(tab + 1))
       if (indexStatus !== '.') {
         this.push({
           path,
           status: parseStatusChar(indexStatus),
           area: 'staged',
-          ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
+          ...(indexMode !== '100644' ? { indexMode } : {}),
           oldPath,
           indexOid,
-          ...gitExecutableBitChange(parts[3], parts[4]),
-          ...submoduleStatusField(parts[2], indexStatus)
+          ...gitExecutableBitChange(headMode, indexMode),
+          ...submoduleStatusField(submodule, indexStatus)
         })
       }
       if (worktreeStatus !== '.') {
@@ -204,22 +220,22 @@ export class StatusPorcelainParser {
           area: 'unstaged',
           oldPath,
           indexOid,
-          ...submoduleStatusField(parts[2], worktreeStatus)
+          ...submoduleStatusField(submodule, worktreeStatus)
         })
       }
       return
     }
 
-    const path = decodeGitCQuotedPath(parts.slice(8).join(' '))
+    const path = decodeGitCQuotedPath(line.slice(start))
     if (indexStatus !== '.') {
       this.push({
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
-        ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
+        ...(indexMode !== '100644' ? { indexMode } : {}),
         indexOid,
-        ...gitExecutableBitChange(parts[3], parts[4]),
-        ...submoduleStatusField(parts[2], indexStatus)
+        ...gitExecutableBitChange(headMode, indexMode),
+        ...submoduleStatusField(submodule, indexStatus)
       })
     }
     if (worktreeStatus !== '.') {
@@ -228,7 +244,7 @@ export class StatusPorcelainParser {
         status: parseStatusChar(worktreeStatus),
         area: 'unstaged',
         indexOid,
-        ...submoduleStatusField(parts[2], worktreeStatus)
+        ...submoduleStatusField(submodule, worktreeStatus)
       })
     }
   }
