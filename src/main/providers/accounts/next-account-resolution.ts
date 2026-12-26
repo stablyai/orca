@@ -1,4 +1,3 @@
-import { refusalUntil, type Refusals } from './account-refusals'
 import { join } from 'node:path'
 import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
@@ -134,7 +133,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  refused?: Refusals
+  refused?: (id: string | null) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
@@ -278,7 +277,7 @@ export async function resolveNextHostAccount(input: {
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    if (usage === 'spent' || refusalUntil(input.refused, account.id, now, login.covered)) {
+    if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
       skip(account, 'coolingDown')
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue

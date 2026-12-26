@@ -186,8 +186,8 @@ export class UsageLimitAccountHolds {
       savedMove,
       selected,
       group: demand ?? group,
-      refused:
-        adapter && (limited.turnEndedAt ?? 0) > adapter.after() ? limited.refused : undefined,
+      refused: limited.refused,
+      source: hit.route === 'system' ? null : hitAccountId,
       targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })

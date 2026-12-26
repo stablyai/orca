@@ -21,6 +21,7 @@ vi.mock('../../telemetry/client', async (original) => ({
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
 }))
 
+const limitHits = () => tracked.filter((e) => e.event === 'automatic_account_switch_limit_reached')
 const DAY = 24 * HOUR
 const UNTIL = NOW + DAY
 const RENEWED_UNTIL = UNTIL + 48 * HOUR
@@ -422,24 +423,102 @@ describe('provider-dated marks after an early reset', () => {
   })
 })
 
-it('waits after both accounts refuse the same chat and returns once at the first reset', async () => {
-  const t = await start('claude', ['a', 'b'], 'a', {})
+it.each([
+  ['claude', 'both refuse', 99, 2],
+  ['codex', 'new period', 99, 2],
+  ['claude', 'new period', 8, 2],
+  ['codex', 'person picked', 99, 2],
+  ['codex', 'host moved', 99, 3],
+  ['codex', 'fresh chat joins', 99, 2],
+  ['codex', 'upgrade', 50, 2]
+] as const)('continues the right %s chat when %s', async (provider, scenario, used, count) => {
+  const batch = scenario === 'fresh chat joins'
+  const hand = scenario === 'person picked'
+  const t = await start(provider, ['a', 'b', 'c'].slice(0, count), 'a', {})
+  const end = NOW + 3 * HOUR
   t.readInactive('b', 99, UNTIL)
-  await t.stop(SESSION, NOW + 3 * HOUR, NOW, true)
+  if (count === 3) {
+    t.readInactive('c', 8, UNTIL)
+  }
+  await t.stop(SESSION, end, NOW, true)
   t.enable()
   await t.sweep()
   await eventually(() => expect(t.sends()).toBe(1))
   await t.acceptLast(SESSION)
   t.setClock(NOW + 5000)
-  t.readInactive('a', 99, UNTIL)
+  if (batch) {
+    await t.attachOn('session-b', 'b')
+  }
+  t.updateSettings({ automaticAccountSwitching: false })
   await t.stop(SESSION, NOW + 4.5 * HOUR, NOW + 4000, true, 'second', true)
+  if (batch) {
+    await t.stop('session-b', NOW + 4.5 * HOUR, NOW + 4000, true)
+  }
+  const follow = hand || scenario === 'host moved' || scenario === 'upgrade'
+  t.updateSettings({
+    automaticAccountSwitching: true,
+    ...(batch || follow ? { accountCooldowns: {} } : {}),
+    ...(follow && {
+      activeCodexManagedAccountId: 'a',
+      activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+    }),
+    ...(hand && { automaticAccountSwitchFloors: { codex: NOW + 2000 } })
+  })
+  if (follow) {
+    t.readLive(used, end)
+  } else {
+    t.readInactive(
+      'a',
+      used,
+      scenario === 'new period' ? RENEWED_UNTIL : scenario === 'both refuse' ? UNTIL : end,
+      scenario === 'both refuse' ? NOW : t.now()
+    )
+  }
   await t.sweep()
-  expect(t.moves).toEqual(['b'])
-  expect(t.sends()).toBe(1)
-  t.setClock(NOW + 3 * HOUR + 1000)
-  await t.sweep()
+  if (batch) {
+    await eventually(() => expect(t.sends('session-b')).toBe(1))
+    expect(t.active()).toBe('a')
+    await t.sweep()
+    expect(t.sends()).toBe(1)
+    return
+  }
+  if (scenario === 'both refuse') {
+    expect(t.moves).toEqual(['b'])
+    expect(t.sends()).toBe(1)
+    t.setClock(end + 1000)
+    await t.sweep()
+  }
   await eventually(() => expect(t.sends()).toBe(2))
   await t.sweep()
-  expect(t.moves).toEqual(['b', 'a'])
+  expect(t.active()).toBe('a')
   expect(t.sends()).toBe(2)
+  if (scenario === 'host moved') {
+    await t.acceptLast(SESSION)
+    t.setClock(NOW + 10_000)
+    await t.stop(SESSION, end, NOW + 9000, true, 'third', true)
+    await t.sweep()
+    expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
+  }
 })
+
+it.each(['codex', 'claude'] as const)(
+  'excludes a refused early %s retry on its own account from repeat switches',
+  async (provider) => {
+    const t = await start(provider, ['a', 'b'], 'a', { 'v1:m:b:all': UNTIL })
+    t.enable()
+    await t.stop(SESSION, UNTIL, NOW, true)
+    t.setClock(NOW + 60_000)
+    t.readLive(8, UNTIL)
+    await t.sweep()
+    t.setClock(NOW + 80_000)
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.acceptLast(SESSION)
+    expect(limitHits()).toHaveLength(0)
+    t.setClock(NOW + 85_000)
+    await t.stop(SESSION, UNTIL, NOW + 84_000, true, 'second', true)
+    await t.sweep()
+    expect(limitHits()).toHaveLength(1)
+    expect(limitHits()[0].props).not.toHaveProperty('repeat_account')
+  }
+)

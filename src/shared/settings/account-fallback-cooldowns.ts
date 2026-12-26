@@ -42,7 +42,7 @@ const bucketRoom = (r: ProviderRateLimits, b?: string) => {
 }
 const winOk = (w: ProviderRateLimits['session'] | undefined, u: number, now: number) =>
   Boolean(w && w.usedPercent < 100 && fin(w.resetsAt) && w.resetsAt > Math.max(now, u + MARGIN_MS))
-const isRenewed = (s: CS, p: MP, k: string, u: number, r: Reading, now: number) => {
+export const isRenewed = (s: CS, p: MP, k: string, u: number, r: Reading, now: number) => {
   const d = decodeKey(p, k)
   const ok = d && r?.status === 'ok' && r.provider === p && r.usageMetadata?.readingAccount
   if (!ok || r.usageMetadata?.source === 'live-session') {

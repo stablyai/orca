@@ -50,6 +50,7 @@ export function noteAccountMove(
     savedMove: UsageLimitSavedAccountMove | null
     selected?: string
     group: string | AccountQuotaDemand
+    source?: string | null
     refused?: HostUsageLimitCut['refused']
     targetHold?: AutomaticSwitchAdapter['targetHold']
     label: (account: string) => UsageLimitAccountLabel | undefined
@@ -66,7 +67,9 @@ export function noteAccountMove(
     at: savedMove?.limitedUntil ?? now,
     ...savedMove,
     account: selected,
-    targetHold: targetHold ? (time) => targetHold(selected, group, time, args.refused) : undefined
+    targetHold: targetHold
+      ? (time) => targetHold(selected, group, time, args.refused, args.source)
+      : undefined
   }
   const prior = moves.get(id)
   if (

@@ -5,8 +5,8 @@ import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import { refusalUntil } from '../providers/accounts/account-refusals'
 import type {
+  AutomaticSwitchAdapter,
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -232,7 +232,8 @@ export function noteChatUsageLimitReached(
     hostId: string
     getRecord(id: string): AgentSessionRecord | null
   },
-  switchingOn: () => boolean
+  switchingOn: () => boolean,
+  adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
 ): void {
   const record = store.getRecord(id)
   if (!record || record.location.executionHostId !== store.hostId) {
@@ -250,7 +251,10 @@ export function noteChatUsageLimitReached(
   deduper.emitOnce(`chat:${id}:${cut.turnItemId}`, {
     resetAt,
     external: hit.accountId?.startsWith('auth:'),
-    repeatAccount: record.provider !== 'antigravity' && !!refusalUntil(cut.refused, payer, now),
+    repeatAccount:
+      payer !== undefined &&
+      cut.refused?.[0]?.id !== payer &&
+      adapters?.get(record.provider)?.targetHold?.standing(cut.refused, now).has(payer),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',

@@ -377,9 +377,10 @@ async function setup(o: {
 
 const staggerTwo = async (
   h: Awaited<ReturnType<typeof setup>>,
-  gate: PromiseWithResolvers<void>
+  gate: PromiseWithResolvers<void>,
+  turn = 0
 ) => {
-  const p1 = h.stop(0)
+  const p1 = h.stop(0, turn)
   await tick()
   const p2 = h.stop(1)
   await tick()
@@ -435,17 +436,43 @@ describe('terminal limit when host is already on a spent account', () => {
   })
 })
 
-it('does not send a continued pane back when the first account reports room again', async () => {
+it.each([
+  ['both refuse', 'b'],
+  ['fresh pane joins', 'b'],
+  ['host moved', 'c'],
+  ['person picked', 'a']
+] as const)('keeps pane refusals local when %s', async (scenario, expected) => {
+  const joined = scenario === 'fresh pane joins'
+  const moved = scenario === 'host moved' || scenario === 'person picked'
+  let gate: PromiseWithResolvers<void> | undefined
   const h = await setup({
     provider: 'codex',
     host: 'a',
-    order: ['a', 'b'],
+    order: moved ? ['a', 'b', 'c'] : ['a', 'b'],
     spent: [],
     noReset: true,
-    room: true
+    room: true,
+    paneCount: joined ? 2 : 1,
+    accounts: ['a', 'b'],
+    onSwitchStart: () => gate?.promise
   })
   expect(await h.stop()).toEqual(MOVED)
   expect(h.paneAccount()).toBe('b')
-  expect(await h.stop(0, 1)).toMatchObject({ outcome: 'unmoved' })
-  expect(h.hostAccount()).toBe('b')
+  if (moved) {
+    h.setSettings({
+      ...activePatch('codex', 'a'),
+      ...(scenario === 'person picked' && { automaticAccountSwitchFloors: { codex: NOW - 995 } })
+    })
+  }
+  if (joined) {
+    gate = Promise.withResolvers<void>()
+    const [first, second] = await staggerTwo(h, gate, 10)
+    expect(first).toMatchObject({ outcome: 'unmoved' })
+    expect(second).toEqual(MOVED)
+    expect(h.paneAccount(1)).toBe('a')
+  } else {
+    expect(await h.stop(0, 10)).toMatchObject(moved ? MOVED : { outcome: 'unmoved' })
+    expect(h.hostAccount()).toBe(expected)
+  }
+  expect(h.paneAccount()).toBe(expected)
 })

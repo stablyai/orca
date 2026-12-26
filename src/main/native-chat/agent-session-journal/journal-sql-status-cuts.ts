@@ -1,4 +1,3 @@
-import { accountRefusal } from '../../providers/accounts/account-refusals'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -188,7 +187,9 @@ export function readUsageLimitChain(
     const launch = state.itemLaunchAccount(item.itemId)
     const id = launch?.route === 'system' ? null : launch?.accountId
     const end = readAgentJournalTurn(item.body)?.completedAt ?? item.recoveredAt
-    refused.push(...accountRefusal(id, limit.resetsAt, end))
+    if (id !== undefined && end) {
+      refused.push({ ...limit, id, turnEndedAt: end })
+    }
   }
   let current = state.displayed(turnItemId)
   if (root && current) {

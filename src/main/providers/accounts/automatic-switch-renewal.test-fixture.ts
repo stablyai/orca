@@ -243,11 +243,8 @@ export async function createRenewalRig(
     refuse: (refuse = true) => void (refusing = refuse),
     setClock: (at: number) => void (clock = at),
     /** A usage reading of another account. */
-    readInactive: (id: string, usedPercent: number, resetsAt: number) =>
-      void cache.set(
-        id,
-        makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt: NOW })
-      ),
+    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = NOW) =>
+      void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
       readings.set(

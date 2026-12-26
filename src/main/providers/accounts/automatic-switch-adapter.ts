@@ -3,7 +3,7 @@ import type {
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
-import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
+import type { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -165,6 +165,9 @@ export type AutomaticAccountSwitchCut = {
   }
 }
 
+export const recoverySubject = ({ record, home, subject }: AutomaticAccountSwitchCut) =>
+  record ? { record } : { accountHome: home, model: subject?.model }
+
 export type AutomaticSwitchStop =
   | AutomaticAccountSwitchReason
   | 'waiting'
@@ -265,12 +268,7 @@ export type AutomaticSwitchTerminalAdapter = {
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
   /** Undefined when available, null when spent with no known reset. */
-  targetHold?(
-    account: string | null | undefined,
-    group: string | AccountQuotaDemand | undefined,
-    now: number,
-    refused?: HostUsageLimitCut['refused']
-  ): number | null | undefined
+  targetHold?: ReturnType<typeof switchTargetHold>
   label: string
   after(): number
   idle(): boolean

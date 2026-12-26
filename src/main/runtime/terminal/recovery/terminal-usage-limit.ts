@@ -2,7 +2,6 @@ import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
-import { refusalUntil } from '../../../providers/accounts/account-refusals'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalLimit
@@ -129,7 +128,9 @@ export class TerminalUsageLimit {
         limit,
         this.startedAt,
         isTurnEnd,
-        !!onward && !!refusalUntil(onward.originalCut.refused, onward.accountId, now)
+        !!onward &&
+          onward.originalCut.refused?.[0]?.id !== onward.accountId &&
+          adapter?.targetHold?.standing(onward.originalCut.refused, now).has(onward.accountId)
       )
     }
     if (eligibleRow && adapter?.terminal && (onward || limit)) {
