@@ -111,6 +111,7 @@ export async function handOffGroupMentions(
               text: `${turn.botName} asked ${woken.botName}`,
               createdAt: Date.now(),
               requester: { id: turn.botId, name: turn.botName },
+              parentOperationIds: [turn.operationId],
               mentioned: true,
               turns: [woken]
             },
