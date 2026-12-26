@@ -165,6 +165,27 @@ export async function saveFolders(
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
+function findEntryFolder(
+  folders: readonly BotFolder[],
+  entryId: string,
+  folderId?: string
+): BotFolder | undefined {
+  return folders.find(
+    ({ id, keys }) => (folderId === undefined || id === folderId) && keys.includes(entryId)
+  )
+}
+
+function isFolded(folder: BotFolder): boolean {
+  return isSecondaryAppWindow()
+    ? useAppStore.getState().collapsedGroups.has(botFolderFoldKey(folder.id))
+    : folder.folded
+}
+
+export function readBotFolderEntryFolded(entryId: string, folderId: string): boolean | undefined {
+  const folder = findEntryFolder(readBotFolders(), entryId, folderId)
+  return folder && isFolded(folder)
+}
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
@@ -181,7 +202,14 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   void saveFolders(edit).then((saved) => saved || mirror(read().layout))
 }
 
-export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
+export function unfoldBotFolder(
+  entryId: string,
+  current: () => boolean,
+  expectedFolder?: { id: string; onFailure: () => void }
+): boolean {
+  if (expectedFolder) {
+    return unfoldAvatarFolder(entryId, current, expectedFolder)
+  }
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
     const folder = read().layout.folders.find(
@@ -215,6 +243,50 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
     return {
       ...layout,
       folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
+    }
+  })
+  return true
+}
+
+function unfoldAvatarFolder(
+  entryId: string,
+  current: () => boolean,
+  expectedFolder: { id: string; onFailure: () => void }
+): boolean {
+  const original = findEntryFolder(readBotFolders(), entryId, expectedFolder.id)
+  if (!original || !current()) {
+    expectedFolder.onFailure()
+    return false
+  }
+  if (!isFolded(original)) {
+    return false
+  }
+  if (isSecondaryAppWindow()) {
+    toggleBotFolder(original)
+    return true
+  }
+  let failureReported = false
+  void saveFolders((layout) => {
+    const folder = findEntryFolder(layout.folders, entryId, original.id)
+    if (!folder || !current()) {
+      failureReported = true
+      expectedFolder.onFailure()
+      return layout
+    }
+    if (!folder.folded) {
+      return layout
+    }
+    return {
+      ...layout,
+      folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
+    }
+  }).then((saved) => {
+    if (
+      !saved &&
+      !failureReported &&
+      readBotFolderEntryFolded(entryId, expectedFolder.id) !== false
+    ) {
+      expectedFolder.onFailure()
     }
   })
   return true

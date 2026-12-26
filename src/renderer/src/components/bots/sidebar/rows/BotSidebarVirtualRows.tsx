@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefCallback
 } from 'react'
@@ -29,6 +30,13 @@ import {
 } from './bot-sidebar-virtual-scroll'
 import type { BotListDrag } from '../ordering/use-bot-multi-drag'
 import { findBotsRevealElement } from '../bots-sidebar-reveal-dom'
+import {
+  BotSidebarTreeContext,
+  useBotSidebarTree,
+  type BotSidebarTreeInputs
+} from '../../use-bot-sidebar-tree'
+import { BotSidebarTreeRails } from '../../BotSidebarTreeRails'
+import '../../bot-sidebar-tree.css'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
 const PINNED_GAP = 12
@@ -80,7 +88,7 @@ type RenderEntry<Entry> = (
   entry: Entry,
   index: number,
   fallback: ReactNode,
-  previewRef?: RefCallback<HTMLDivElement>
+  rowRef?: RefCallback<HTMLDivElement>
 ) => ReactNode
 
 // Keep the entry's handlers and menus when only the virtual window moves.
@@ -89,19 +97,19 @@ function VirtualEntry<Entry>({
   index,
   renderEntry,
   placeholderRef,
-  previewRef
+  rowRef
 }: {
   entry: Entry
   index: number
   renderEntry: RenderEntry<Entry>
   placeholderRef: RefCallback<HTMLDivElement>
-  previewRef?: RefCallback<HTMLDivElement>
+  rowRef?: RefCallback<HTMLDivElement>
 }) {
   return renderEntry(
     entry,
     index,
     <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-    previewRef
+    rowRef
   )
 }
 
@@ -115,7 +123,8 @@ export function BotSidebarVirtualRows<
   revealId,
   previewId,
   gapBefore,
-  renderEntry
+  renderEntry,
+  appearance
 }: {
   entries: readonly Entry[]
   /** The first row after Pinned. */
@@ -127,6 +136,7 @@ export function BotSidebarVirtualRows<
   revealId: string | undefined
   previewId?: string
   renderEntry: RenderEntry<Entry>
+  appearance?: BotSidebarTreeInputs
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -134,11 +144,20 @@ export function BotSidebarVirtualRows<
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
   const getList = useCallback(() => sidebarList(rowsRef.current), [])
+  const tree = useBotSidebarTree(appearance, previewId, getList)
+  const focusRequest = tree?.focusRequest
+  const focusRequestId = focusRequest?.entryId
   const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
   const rangeExtractor = useCallback(
     (range: Range) =>
-      getBotSidebarVirtualIndexes(range, indexById, { draggingId, revealId, focusedId, previewId }),
-    [indexById, draggingId, revealId, focusedId, previewId]
+      getBotSidebarVirtualIndexes(range, indexById, {
+        draggingId,
+        revealId,
+        focusedId,
+        previewId,
+        focusRequestId
+      }),
+    [indexById, draggingId, revealId, focusedId, previewId, focusRequestId]
   )
   const lifted = drag?.lifted ?? NO_LIFTED_ROWS
   const getItemKey = useCallback(
@@ -219,66 +238,93 @@ export function BotSidebarVirtualRows<
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
   const gap =
     drag && draggingId !== null ? findDropGap(virtualizer, indexById, draggingId, drag) : null
+  const treeStyle: (CSSProperties & { '--bot-tree-max-depth': number }) | undefined = tree
+    ? { '--bot-tree-max-depth': tree.maxDepth }
+    : undefined
   return (
-    <div ref={rowsRef} data-bot-rows="" className={cn('shrink-0', drag && 'relative')}>
-      {gap ? (
-        <WorktreeSidebarDropIndicator
-          y={gap.top + 2}
-          className={drag?.indented ? 'left-6' : undefined}
-        />
-      ) : null}
-      {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
-      {virtualRows.flatMap(({ key, index }, position) => {
-        const entry = entries[index]!
-        const spacer = gaps[position]!
-        const inHand = isLiftedRowKey(key)
-        if (inHand && entry.id !== draggingId) {
-          return spacer > 0 ? (
-            <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} />
-          ) : null
-        }
-        const shift = gap?.shiftOf(index) ?? 0
-        const transform = shift ? `translateY(${shift}px)` : undefined
-        const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
-        return [
-          spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
-          <div
-            key={entry.id}
-            ref={virtualizer.measureElement}
-            data-index={index}
-            data-bot-row={entry.id}
-            className={
-              cn(
-                // The grabbed row stays mounted: it holds the pointer capture.
-                inHand && 'h-0 overflow-hidden',
-                drag && 'transition-transform duration-150 ease-out'
-              ) || undefined
-            }
-            // Inline, so a drag can leave the gap out without asking for layout.
-            style={transform || paddingTop ? { paddingTop, transform } : undefined}
-            onFocus={(event) => {
-              if (event.currentTarget.contains(event.target)) {
-                setFocusedId(entry.id)
+    <BotSidebarTreeContext value={tree}>
+      <div
+        ref={rowsRef}
+        data-bot-rows=""
+        className={cn('shrink-0', drag && 'relative')}
+        data-bot-sidebar-tree={tree ? '' : undefined}
+        style={treeStyle}
+      >
+        {gap ? (
+          <WorktreeSidebarDropIndicator
+            y={gap.top + 2}
+            className={drag?.indented ? 'left-6' : undefined}
+          />
+        ) : null}
+        {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
+        {virtualRows.flatMap(({ key, index }, position) => {
+          const entry = entries[index]!
+          const spacer = gaps[position]!
+          const inHand = isLiftedRowKey(key)
+          if (inHand && entry.id !== draggingId) {
+            return spacer > 0 ? (
+              <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} />
+            ) : null
+          }
+          const shift = gap?.shiftOf(index) ?? 0
+          const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
+          const branch = tree?.branches.get(entry.id)
+          const rowRef =
+            focusRequest?.entryId === entry.id
+              ? focusRequest.onMount
+              : entry.id === previewId
+                ? revealOnMount
+                : undefined
+          const rowStyle: (CSSProperties & { '--bot-tree-depth'?: number }) | undefined =
+            shift || paddingTop || branch
+              ? {
+                  paddingTop,
+                  transform: shift ? `translateY(${shift}px)` : undefined,
+                  '--bot-tree-depth': branch?.depth
+                }
+              : undefined
+          return [
+            spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
+            <div
+              key={entry.id}
+              ref={virtualizer.measureElement}
+              data-index={index}
+              data-bot-row={entry.id}
+              data-bot-tree-branch={branch ? entry.kind : undefined}
+              className={
+                cn(
+                  // The grabbed row stays mounted: it holds the pointer capture.
+                  inHand && 'h-0 overflow-hidden',
+                  drag && 'transition-transform duration-150 ease-out'
+                ) || undefined
               }
-            }}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                setFocusedId((current) => (current === entry.id ? null : current))
-              }
-            }}
-          >
-            <VirtualEntry
-              entry={entry}
-              index={index}
-              renderEntry={renderEntry}
-              placeholderRef={placeholderRef}
-              previewRef={entry.id === previewId ? revealOnMount : undefined}
-            />
-          </div>
-        ]
-      })}
-      {tail > 0 ? <div aria-hidden style={{ height: tail }} /> : null}
-    </div>
+              // Inline, so a drag can leave the gap out without asking for layout.
+              style={rowStyle}
+              onFocus={(event) => {
+                if (event.currentTarget.contains(event.target)) {
+                  setFocusedId(entry.id)
+                }
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setFocusedId((current) => (current === entry.id ? null : current))
+                }
+              }}
+            >
+              {branch && <BotSidebarTreeRails branch={branch} />}
+              <VirtualEntry
+                entry={entry}
+                index={index}
+                renderEntry={renderEntry}
+                placeholderRef={placeholderRef}
+                rowRef={rowRef}
+              />
+            </div>
+          ]
+        })}
+        {tail > 0 ? <div aria-hidden style={{ height: tail }} /> : null}
+      </div>
+    </BotSidebarTreeContext>
   )
 }
 

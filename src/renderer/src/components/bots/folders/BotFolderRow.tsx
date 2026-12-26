@@ -41,6 +41,9 @@ import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from '../sidebar/rows/BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../sidebar/rows/BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
+import { BotSidebarTreeContext, useBotTreeFolderHeaderPress } from '../use-bot-sidebar-tree'
+import { BotTreeFolderHeading } from '../BotTreeFolderHeading'
+import { botFolderSizeLabel } from '../bot-folder-size-label'
 
 function FolderActions({ row, context = false }: { row: FolderRow<Entry>; context?: boolean }) {
   const t = useTranslate()
@@ -109,15 +112,8 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
 }
 
 function FolderSize({ members }: { members: Entry[] }) {
-  const count = members.length
   const t = useTranslate()
-  return (
-    <span className="truncate">
-      {members.some((entry) => entry.kind === 'group')
-        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
-        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
-    </span>
-  )
+  return <span className="truncate">{botFolderSizeLabel(members, t)}</span>
 }
 
 function PinnedNeedsYou({
@@ -197,8 +193,40 @@ export function BotFolderRow({
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
   // Open or folded, so its controls keep their place as it folds.
   const attention = useFolderAttention(asking, permissions)
+  const needsYou = attention.count ? (
+    <BotFolderNeedsYou
+      name={folder.name}
+      count={attention.count}
+      onPress={() => onReview(attention.waiting())}
+    />
+  ) : null
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
+  const dragMembers =
+    elsewhere.size > 0 ? members.filter(({ id }) => !elsewhere.has(id)) : undefined
   const unread = folder.folded && members.some((e) => e.home.isUnread)
+  const tree = useContext(BotSidebarTreeContext)
+  const headerPress = useBotTreeFolderHeaderPress(tree !== null, onPointerDown)
+  const options = (
+    <div
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={t('bots.folders.options', 'Options for {{name}}', { name: folder.name })}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <FolderActions row={row} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
   return (
     <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
       <ContextMenu>
@@ -208,101 +236,94 @@ export function BotFolderRow({
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
               BOT_ROW_END_CLASS_NAME.card,
-              'worktree-sidebar-card-hover'
+              tree
+                ? 'group/bot-tree-folder @container/bot-tree-folder ml-0 min-h-10 gap-1 py-0.5 ps-1'
+                : 'worktree-sidebar-card-hover'
             )}
             data-bot-folder-header=""
+            data-bot-folder-tree-header={tree ? '' : undefined}
+            data-bot-folder-tree-root={tree && !tree.branches.has(row.id) ? '' : undefined}
+            data-bot-folder-active-path={tree?.activePath.has(row.id) || undefined}
+            data-bot-folder-folded={tree && folder.folded ? '' : undefined}
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
-            onPointerDown={onPointerDown}
-            onClick={() => toggleBotFolder(folder)}
+            onPointerDownCapture={headerPress.onPointerDownCapture}
+            onPointerDown={headerPress.onPointerDown}
+            onClick={(event) => {
+              if (headerPress.allowsClick(event.detail)) {
+                toggleBotFolder(folder)
+              }
+            }}
           >
-            <span
-              className={cn(
-                'mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md',
-                !(typeof folder.icon !== 'string' && folder.icon.type === 'image') &&
-                  'bg-foreground/[0.06]'
-              )}
-              style={typeof folder.icon === 'string' ? folderTint(folder.color) : undefined}
-            >
-              <FolderGlyph
-                folder={folder}
-                className={
-                  typeof folder.icon === 'string'
-                    ? undefined
-                    : folder.icon.type === 'emoji'
-                      ? 'size-5 text-lg'
-                      : 'size-8 text-sm'
-                }
-              />
-            </span>
-            <BotRowText
-              fold={{ open: !folder.folded }}
-              secondLine={
-                <>
-                  {elsewhere.size > 0 && (
-                    // Only the floating copy of a drag shows this: what will really move.
-                    <div className="hidden min-w-0 text-xs leading-4 text-muted-foreground in-data-[worktree-sidebar-drag-preview]:flex">
-                      <FolderSize members={members.filter(({ id }) => !elsewhere.has(id))} />
-                    </div>
-                  )}
-                  <div
-                    className={cn(
-                      'flex min-w-0 text-xs leading-4 text-muted-foreground',
-                      elsewhere.size > 0 && 'in-data-[worktree-sidebar-drag-preview]:hidden'
-                    )}
-                  >
-                    <FolderSize members={members} />
-                  </div>
-                </>
-              }
-              badge={
-                attention.count ? (
-                  <BotFolderNeedsYou
-                    name={folder.name}
-                    count={attention.count}
-                    onPress={() => onReview(attention.waiting())}
-                  />
-                ) : null
-              }
-              menu={
-                // Menu clicks bubble here through the portal; they must not fold the folder.
-                <div
-                  onClick={(event) => event.stopPropagation()}
-                  onPointerDown={(event) => event.stopPropagation()}
-                >
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost-muted"
-                        size="icon-xs"
-                        aria-label={t('bots.folders.options', 'Options for {{name}}', {
-                          name: folder.name
-                        })}
-                      >
-                        <Ellipsis />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <FolderActions row={row} />
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              }
-            >
-              <button
-                type="button"
-                className={cn(
-                  // Pointer events fall to the row, so a drag can start on the name.
-                  'pointer-events-none min-w-0 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  // A read bot's grey, and an unread one's weight.
-                  unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
-                )}
-                aria-expanded={!folder.folded}
+            {tree ? (
+              <BotTreeFolderHeading
+                row={row}
+                tree={tree}
+                unread={unread}
+                asking={asking}
+                needsYou={needsYou}
                 onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
-              >
-                {folder.name}
-                {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
-              </button>
-            </BotRowText>
+                menu={options}
+                dragMemberCount={dragMembers?.length}
+              />
+            ) : (
+              <>
+                <span
+                  className={cn(
+                    'mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md',
+                    !(typeof folder.icon !== 'string' && folder.icon.type === 'image') &&
+                      'bg-foreground/[0.06]'
+                  )}
+                  style={typeof folder.icon === 'string' ? folderTint(folder.color) : undefined}
+                >
+                  <FolderGlyph
+                    folder={folder}
+                    className={
+                      typeof folder.icon === 'string'
+                        ? undefined
+                        : folder.icon.type === 'emoji'
+                          ? 'size-5 text-lg'
+                          : 'size-8 text-sm'
+                    }
+                  />
+                </span>
+                <BotRowText
+                  fold={{ open: !folder.folded }}
+                  secondLine={
+                    <>
+                      {dragMembers && (
+                        // Only the floating copy of a drag shows this: what will really move.
+                        <div className="hidden min-w-0 text-xs leading-4 text-muted-foreground in-data-[worktree-sidebar-drag-preview]:flex">
+                          <FolderSize members={dragMembers} />
+                        </div>
+                      )}
+                      <div
+                        className={cn(
+                          'flex min-w-0 text-xs leading-4 text-muted-foreground',
+                          dragMembers && 'in-data-[worktree-sidebar-drag-preview]:hidden'
+                        )}
+                      >
+                        <FolderSize members={members} />
+                      </div>
+                    </>
+                  }
+                  badge={needsYou}
+                  menu={options}
+                >
+                  <button
+                    type="button"
+                    className={cn(
+                      'pointer-events-none min-w-0 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                      unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
+                    )}
+                    aria-expanded={!folder.folded}
+                    onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
+                  >
+                    {folder.name}
+                    {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
+                  </button>
+                </BotRowText>
+              </>
+            )}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>

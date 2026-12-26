@@ -39,6 +39,7 @@ import {
 } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { BOT_SORT_LABELS } from './ordering/bot-manual-sort-switch'
 import { appStoreActions } from '@/store/actions'
+import { BotSidebarAppearanceChoice } from '../BotSidebarAppearanceChoice'
 
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
   manual: (t) =>
@@ -147,6 +148,7 @@ export function BotSidebarOptionsMenu({
           />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
+      <BotSidebarAppearanceChoice />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
