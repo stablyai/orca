@@ -27957,11 +27957,11 @@
   },
   "notifications": {
     "agentStatus": {
-      "needsInput": "Eingabe erforderlich",
-      "working": "Arbeitet",
-      "stopped": "Gestoppt",
-      "failed": "Fehlgeschlagen",
-      "finished": "Abgeschlossen"
+      "needsInput": "benötigt Eingabe",
+      "working": "arbeitet",
+      "stopped": "wurde gestoppt",
+      "failed": "ist fehlgeschlagen",
+      "finished": "ist fertig"
     },
     "bell": {
       "attentionRequested": "Aufmerksamkeit angefordert",
