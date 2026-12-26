@@ -143,13 +143,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource)
   })
 
-  const usage = useStructuredAgentSessionContextUsage(
-    transportState,
-    options.contextUsage,
-    state.epoch
-  )
+  const { contextUsage } = options
+  const usage = useStructuredAgentSessionContextUsage(transportState, contextUsage, state.epoch)
 
-  const contextFloor = options.contextUsage?.contextFloor ?? options.threadGoal?.contextFloor
+  const contextFloor = contextUsage?.contextFloor ?? options.threadGoal?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({
     sessionId,
     target,
@@ -207,12 +204,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   })
   const monitoring = transportState.backgroundTasks.isMonitoring
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
+  const nextWhileMonitoring = liveQueue && monitoring ? state.nextQueuedMessageId : null
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     // A running turn no longer blocks Send all; background monitoring alone still does.
     batchCurrent: readCurrent && !sending && !monitoring,
-    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
+    nextWhileMonitoring,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
@@ -308,6 +306,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     }),
     stopPressed: stopControl.pressed,
     queuedMessages: queuedController,
+    reviewRoster: nextWhileMonitoring && !state.queuePause ? state.backgroundTasks : null,
     capturePresentation,
     /** A plain send would queue: the host takes it, the setting or a waiting command asks, and no unanswerable prompt blocks it. */
     sendsQueue: structuredAgentSessionSendQueues(queue),

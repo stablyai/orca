@@ -1,3 +1,4 @@
+import { QueuedTaskDockContext, useQueuedTaskDock } from './tools/tasks/dock/queued-task-dock'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
@@ -84,12 +85,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
-  const { stagedTargetSelection: staged } = hostExecution
+  const { stagedTargetSelection: staged, startingMcpServers } = hostExecution
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
-  const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
+  const phase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
   const { composerError, reportComposerError } = useNativeChatComposerError(
@@ -97,18 +98,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     props.sessionId,
     hostNotice?.text
   )
-  const session = useStructuredChatLiveSession(
-    controller,
-    historyPhase,
-    props.sessionId,
-    activeAgent,
-    hostOutage === null
-  )
+  const { sessionId } = props
+  const online = hostOutage === null
+  const session = useStructuredChatLiveSession(controller, phase, sessionId, activeAgent, online)
   const agentLabel = structuredAgentLabel(activeAgent)
-  const startingActivity = useNativeChatStartingActivity(
-    hostExecution.startingMcpServers,
-    agentLabel
-  )
+  const startingActivity = useNativeChatStartingActivity(startingMcpServers, agentLabel)
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
@@ -118,7 +112,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller.submissions.some(
       (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
     )
-  const pairedAsks = { bot: chatBot, sessionId: props.sessionId, session: controller }
+  const pairedAsks = { bot: chatBot, sessionId, session: controller }
   const startFailures = useStructuredAgentSessionStartFailureFacts(
     controller.journalItems,
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
@@ -151,7 +145,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerRef,
     rewind: controller.rewind.surface
   })
-  const prompt = useBotLinkPrompt(props.sessionId, controller.prompts)
+  const prompt = useBotLinkPrompt(sessionId, controller.prompts)
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
@@ -159,13 +153,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
-  const hidePreWorkSwitchUi = isPreWorkEmptyStructuredChat(historyPhase, viewState, controller)
+  const hidePreWorkSwitchUi = isPreWorkEmptyStructuredChat(phase, viewState, controller)
   const { harnessSwitch, switchScope } = useBotChatHarnessSwitch(ownerWorktreeId, {
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
     fence: controller.fence,
-    stagedTargetSelection: hostExecution.stagedTargetSelection,
+    stagedTargetSelection: staged,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
     queuedCards: submits.queuedMessages.cards,
@@ -256,7 +250,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       focusComposer
     }
   }
-  return (
+  const taskDock = useQueuedTaskDock(online && activeAgent, controller, submits.queuedMessages)
+  const content = (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
         <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
@@ -282,7 +277,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     <NativeChatHistoryPlaceholder
                       kind={viewState.kind}
                       readFailure={readFailure}
-                      cue={historyPhase !== 'unread'}
+                      cue={phase !== 'unread'}
                       pane={{ slot: install.slot, agent: install.agent, home }}
                     />
                   ) : (
@@ -405,4 +400,5 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       </NativeChatSlackMirrorContext.Provider>
     </NativeChatAntigravityAuthProvider>
   )
+  return <QueuedTaskDockContext.Provider value={taskDock}>{content}</QueuedTaskDockContext.Provider>
 }

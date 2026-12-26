@@ -143,7 +143,8 @@ export function useWorkerDockOutsidePress(
       // Another pane's Jump is just outside.
       const pane = root.current?.closest('[data-native-chat-root]')
       const ownJump = Boolean(
-        pane?.contains(target) && target.closest('[data-native-chat-jump-latest]')
+        pane?.contains(target) &&
+        target.closest('[data-native-chat-jump-latest],[data-queued-task-review]')
       )
       // A dialog in another pane's chat (its subagent sheet) is outside too.
       const keeper = target.closest(KEEPS_CARD_OPEN)

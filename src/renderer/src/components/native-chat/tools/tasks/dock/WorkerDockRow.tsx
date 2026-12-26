@@ -1,3 +1,4 @@
+import { ReviewingTasks } from './queued-task-dock'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
@@ -5,7 +6,7 @@ import {
   workerDockSpokenTitle,
   workerDockStateLabel
 } from './worker-dock-labels'
-import { memo, useId, useState } from 'react'
+import { memo, useContext, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
@@ -143,6 +144,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   if (expandedDetail && !wasExpanded) {
     setWasExpanded(true)
   }
+  const reviewing = useContext(ReviewingTasks)
+  const showAction =
+    pending ||
+    (row && row.kind !== 'worker' && !row.ended && row.stoppable && reviewing?.has(row.dispatchId))
   const rowId = row?.id ?? id ?? ''
   const workflow = row?.workflow
   const treeOpen = workflow !== undefined && opened?.get(rowId) === true
@@ -343,7 +348,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             }
             // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
             metaClassName={
-              pending
+              showAction
                 ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
                 : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
             }
@@ -359,7 +364,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
             // Centered, so a touch-sized action stays inside the row.
             'top-1/2 -translate-y-1/2',
-            pending
+            showAction
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
                 // hover: none with a mouse attached, and the action would then be focus-only.

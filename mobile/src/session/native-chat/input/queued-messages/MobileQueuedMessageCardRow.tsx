@@ -15,7 +15,10 @@ import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/age
 import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import {
+  taskReviewWords,
+  type MobileQueuedMessageCard
+} from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
@@ -29,6 +32,7 @@ import {
 } from '../../transcript/messages/MobileNativeChatUserMessageMarks'
 import {
   QUEUE_ICON_SIZE,
+  QUEUE_ICON_COLUMN,
   QUEUE_SEND_HIT_SLOP,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
@@ -43,6 +47,7 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { useMobileNativeChatOpenLiveSheet } from '../live-rail/mobile-native-chat-live-sheet-context'
 import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -199,6 +204,12 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
+  const openTasks = useMobileNativeChatOpenLiveSheet(card.taskReview?.ids)
+  const review =
+    openTasks && card.taskReview && card.switchesTo && !returned && !stopCommands
+      ? { ...taskReviewWords(card.taskReview, card.switchesTo, t), open: openTasks }
+      : null
+  const caption = review ? review.caption : card.caption
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
@@ -274,7 +285,7 @@ function QueuedMessageCardContents({
             expanded={expanded}
             onToggle={onToggleExpanded}
           />
-          {card.caption && !returned ? (
+          {caption && !returned ? (
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
                 <MobileAgentIcon agentId={card.switchesTo} size={12} />
@@ -282,14 +293,32 @@ function QueuedMessageCardContents({
                   style={styles.caption}
                   numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
                 >
-                  {card.caption}
+                  {caption}
                 </Text>
               </View>
             ) : (
               <Text style={styles.caption} numberOfLines={2}>
-                {card.caption}
+                {caption}
               </Text>
             )
+          ) : null}
+          {review && card.switchesTo ? (
+            <MobilePendingButton
+              label={review.label}
+              numberOfLines={0}
+              icon={
+                !review.caption && isTuiAgent(card.switchesTo) ? (
+                  <MobileAgentIcon agentId={card.switchesTo} size={14} />
+                ) : undefined
+              }
+              style={[
+                styles.steerPill,
+                { minHeight: QUEUE_ICON_COLUMN, maxWidth: '100%', alignSelf: 'flex-start' }
+              ]}
+              labelStyle={[styles.steerLabel, { flexShrink: 1 }]}
+              spinnerColor={colors.textPrimary}
+              onPress={review.open}
+            />
           ) : null}
         </View>
         <View style={styles.iconColumns}>

@@ -1,3 +1,4 @@
+import type { QueuedTaskReview } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
@@ -30,6 +31,7 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   line: string
   /** Orca or an automation, above the line; empty when the line itself says it. */
   sender?: string
+  taskReview?: QueuedTaskReview
   needsAttention: boolean
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
@@ -153,4 +155,38 @@ export function createStatedFailureFacts() {
     last = structuralValuesEqual(next, last) ? last : next
     return last
   }
+}
+
+/** The button's words, and the grey line above it when some of the work can't be stopped here. */
+export function taskReviewWords(
+  { canStop, single }: NonNullable<MobileQueuedMessageCard['taskReview']>,
+  switchesTo: string,
+  t: Translate
+): { label: string; caption: string | null } {
+  const name = { agent: mobileTuiAgentLabel(switchesTo) }
+  if (canStop) {
+    return {
+      label: single
+        ? t('chat.queuedMessages.stopTaskToSend', 'Stop task to send with {{agent}}…', name)
+        : t('chat.queuedMessages.stopTasksToSend', 'Stop tasks to send with {{agent}}…', name),
+      caption: null
+    }
+  }
+  return single
+    ? {
+        label: t('chat.queuedMessages.viewTask', 'View task'),
+        caption: t(
+          'chat.queuedMessages.finishTaskToSend',
+          'Let the task finish to send with {{agent}}',
+          name
+        )
+      }
+    : {
+        label: t('chat.queuedMessages.viewTasks', 'View tasks'),
+        caption: t(
+          'chat.queuedMessages.finishTasksToSend',
+          'Let tasks finish to send with {{agent}}',
+          name
+        )
+      }
 }

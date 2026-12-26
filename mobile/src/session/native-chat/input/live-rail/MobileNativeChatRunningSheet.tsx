@@ -1,3 +1,4 @@
+import { useRunningTaskFocus, type FocusTitle } from './mobile-native-chat-live-sheet-context'
 import { createContext, use, useContext, useMemo, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -92,25 +93,19 @@ export function MobileNativeChatRunningSheet(props: Props): React.JSX.Element {
 }
 
 function RunningSheetContent(): React.JSX.Element {
-  const {
-    onClose,
-    work,
-    stoppingTasks,
-    stoppingAll,
-    onStopTask,
-    offersStopAll,
-    supportsTaskStop,
-    onOpenWorker
-  } = useRunningSheet()
+  const sheet = useRunningSheet()
+  const { work, stoppingTasks, onStopTask, supportsTaskStop, onOpenWorker } = sheet
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const say = mobileBackgroundTaskSay(t)
   const failed = work.workers.filter(liveRailWorkerFailed)
   const workers = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const focus = useRunningTaskFocus(work.tasks)
   const taskRow = (task: LiveRailTask, depth: number): ReactNode[] => [
     <TaskRow
       key={task.row.id}
+      titleRef={task === focus.first ? focus.title : undefined}
       task={task}
       depth={depth}
       stopping={task.stopId !== null && stoppingTasks.has(task.stopId)}
@@ -133,9 +128,9 @@ function RunningSheetContent(): React.JSX.Element {
             ? t('chat.liveRail.endedTitle', 'Finished')
             : t('chat.liveRail.title', 'Running now')
         }
-        onClose={onClose}
+        onClose={sheet.onClose}
       />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView ref={focus.scroll} style={styles.scroll} contentContainerStyle={styles.content}>
         {failed.length ? (
           <>
             <SectionHeader first title={t('chat.liveRail.failedSection', 'Failed')} />
@@ -213,13 +208,13 @@ function RunningSheetContent(): React.JSX.Element {
             </ListGroup>
           </>
         ) : null}
-        {offersStopAll ? (
+        {sheet.offersStopAll ? (
           <MobilePendingButton
             label={t('chat.liveRail.stopAll', 'Stop all')}
             style={styles.stopAll}
             labelStyle={styles.stopAllLabel}
             spinnerColor={colors.statusRed}
-            pending={stoppingAll}
+            pending={sheet.stoppingAll}
             onPress={() => onStopTask()}
           />
         ) : null}
@@ -229,11 +224,12 @@ function RunningSheetContent(): React.JSX.Element {
 }
 
 function TaskRow({
+  titleRef,
   task,
   depth,
   stopping,
   onStopTask
-}: {
+}: FocusTitle & {
   task: LiveRailTask
   depth: number
   stopping: boolean
@@ -249,6 +245,7 @@ function TaskRow({
   return (
     <Row
       glyph={<BackgroundTaskKindIcon kind={row.kind} size={18} color={colors.textMuted} />}
+      titleRef={titleRef}
       title={name}
       detail={trail || null}
       time={taskClock(row.firstObservedAt, row.settled, row.settledAt)}
@@ -307,6 +304,7 @@ function taskClock(
 
 /** One line of the sheet: glyph, name over detail, time, then the button column every row keeps. */
 function Row({
+  titleRef,
   glyph,
   title,
   detail,
@@ -315,7 +313,7 @@ function Row({
   button,
   indent = 0,
   onPress
-}: {
+}: FocusTitle & {
   glyph: ReactNode
   title: string
   detail: string | null
@@ -327,7 +325,12 @@ function Row({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const words = (
-    <View style={styles.words}>
+    <View
+      ref={titleRef}
+      accessible={titleRef && true}
+      tabIndex={titleRef && -1}
+      style={styles.words}
+    >
       <Text style={styles.title} numberOfLines={2}>
         {title}
       </Text>
