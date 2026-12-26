@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useOptimistic } from 'react'
+import { useCallback, useMemo, useOptimistic, useState } from 'react'
 import { usePublishedPendingBots } from '../needs-you/bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -28,6 +28,7 @@ import {
 } from './ordering/use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { botSidebarSortKey } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 
 const emptyIds: ReadonlySet<string> = new Set()
 export function useBotSidebarList(
@@ -72,7 +73,14 @@ export function useBotSidebarList(
       hidesPoppedOut ? withoutFoldersElsewhere(layout, savedEntries, poppedOutEntryKeys) : layout,
     [hidesPoppedOut, layout, savedEntries, poppedOutEntryKeys]
   )
-  const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
+  const sortKey = useAppStoreKey('botSidebarView', botSidebarSortKey)
+  const sortBy = sortKey === 'recent-oldest-first' ? 'recent' : sortKey
+  const [rememberedSort, setRememberedSort] = useState({ key: sortKey })
+  // A preview belongs to one selection, not just its value: changing away and back retires it.
+  const selection = rememberedSort.key === sortKey ? rememberedSort : { key: sortKey }
+  if (selection !== rememberedSort) {
+    setRememberedSort(selection)
+  }
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
   const pending = usePublishedPendingBots(hideSleeping)
@@ -117,19 +125,19 @@ export function useBotSidebarList(
   )
   const [preview, setPreview] = useOptimistic<{
     ids: readonly string[]
-    sortBy: typeof sortBy
+    selection: typeof selection
   } | null>(null)
   const showOrder = useCallback(
-    (ids: readonly string[]) => setPreview({ ids, sortBy }),
-    [setPreview, sortBy]
+    (ids: readonly string[]) => setPreview({ ids, selection }),
+    [setPreview, selection]
   )
   const arranged = useMemo(() => {
-    if (!preview || preview.sortBy !== sortBy) {
+    if (!preview || preview.selection !== selection) {
       return sorted
     }
     const rank = new Map(preview.ids.map((id, index) => [id, index]))
     return sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
-  }, [preview, sorted, sortBy])
+  }, [preview, sorted, selection])
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length

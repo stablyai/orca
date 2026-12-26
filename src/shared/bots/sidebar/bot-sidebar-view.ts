@@ -79,6 +79,13 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   }
 }
 
+/** The effective sort choice; a remembered direction matters only in Recent. */
+export function botSidebarSortKey(
+  view: Pick<BotSidebarView, 'sortBy' | 'oldestFirst'>
+): BotSidebarSortBy | 'recent-oldest-first' {
+  return view.sortBy === 'recent' && view.oldestFirst === true ? 'recent-oldest-first' : view.sortBy
+}
+
 /** How many filters are on, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
