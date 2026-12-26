@@ -61,19 +61,23 @@ export function readConfigBeforeProbe(
         return undefined
       }
       const checkDistro = wslStopTripwireForPath(repo.path)
-      const beforeTouch = (): void => {
+      const beforeTouch = (path = repo.path): void => {
         deadline.throwIfAborted()
         checkDistro()
+        if (wslDistroForPath(path) !== distro) {
+          throw new Error('Git metadata points outside the checked WSL distro')
+        }
       }
       const common = await resolveGitCommonDirectory(repo.path, {
         beforeTouch,
         wslDistro: distro ?? undefined
       })
-      if (!common || wslDistroForPath(common) !== distro) {
+      if (!common) {
         return undefined
       }
-      beforeTouch()
-      return readStamp(join(common, 'config'))
+      const config = join(common, 'config')
+      beforeTouch(config)
+      return readStamp(config)
     },
     configSlot(repo, deadline)
   )

@@ -17,7 +17,6 @@ import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orch
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   getRepoLocationKey,
-  isConfigWatchPaused,
   missingRemoteConfigs,
   pauseMissingRemoteConfig,
   rememberMissingRemoteConfig
@@ -50,6 +49,7 @@ type EnrichmentOptions = {
 type InFlightProbe = {
   controller: AbortController
   promise: Promise<boolean>
+  recheckRequested?: boolean
 }
 
 const inFlightProbesByLocation = new Map<string, InFlightProbe>()
@@ -132,8 +132,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     return false
   }
   const locationKey = getRepoLocationKey(repo)
-  const retryAfter = probeRetryAfterByLocation.get(locationKey) ?? 0
-  if (retryAfter > Date.now()) {
+  if ((probeRetryAfterByLocation.get(locationKey) ?? 0) > Date.now()) {
     return false
   }
   const inFlight = inFlightProbesByLocation.get(locationKey)
@@ -180,7 +179,10 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
     if (!identity) {
-      probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
+      // A config event during this read already queued a sweep. Don't delay its fresh probe.
+      if (!inFlightProbesByLocation.get(locationKey)?.recheckRequested) {
+        probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
+      }
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
       const changed = result.status === 'no-remote' && writeIdentity(store, repo, null)
       if (stamp && result.status === 'no-remote') {
@@ -213,30 +215,27 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   return dueAt <= now
 }
 
-function invalidateProbe(locationKey: string): void {
-  probeRetryAfterByLocation.delete(locationKey)
-  inFlightProbesByLocation.get(locationKey)?.controller.abort()
-  inFlightProbesByLocation.delete(locationKey)
-}
-
 // A row on an unreachable host can share the id; its hold stays.
-function invalidateMisses(allRepos: Repo[], repoId: string): boolean {
+function requestRechecks(allRepos: Repo[], repoId: string): boolean {
   const missing = allRepos.filter(
     (repo) =>
       repo.id === repoId &&
       repo.kind !== 'folder' &&
       !repo.gitRemoteIdentity &&
-      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-      !isConfigWatchPaused(missingRemoteConfigs.get(getRepoLocationKey(repo)))
+      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
-  missing.map(getRepoLocationKey).forEach(invalidateProbe)
+  for (const key of missing.map(getRepoLocationKey)) {
+    probeRetryAfterByLocation.delete(key)
+    const active = inFlightProbesByLocation.get(key)
+    if (active) {
+      active.recheckRequested = true
+    }
+  }
   return missing.length > 0
 }
 
-function retireRemovedLocations(allRepos: Repo[]): void {
-  const liveKeys = new Set(
-    allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
-  )
+function retireRemovedLocations(repos: Repo[]): void {
+  const liveKeys = new Set(repos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey))
   // A wedged probe may never reach finally; retire it before this location can be re-added.
   for (const locationKey of [
     ...probeRetryAfterByLocation.keys(),
@@ -245,7 +244,9 @@ function retireRemovedLocations(allRepos: Repo[]): void {
   ]) {
     if (!liveKeys.has(locationKey)) {
       missingRemoteConfigs.delete(locationKey)
-      invalidateProbe(locationKey)
+      probeRetryAfterByLocation.delete(locationKey)
+      inFlightProbesByLocation.get(locationKey)?.controller.abort()
+      inFlightProbesByLocation.delete(locationKey)
     }
   }
 }
@@ -311,7 +312,7 @@ export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
 ): void {
-  if (options.recheckRepoId && !invalidateMisses(store.getRepos(), options.recheckRepoId)) {
+  if (options.recheckRepoId && !requestRechecks(store.getRepos(), options.recheckRepoId)) {
     return
   }
   // Retire even during a stuck sweep so removed repos do not retain probes.

@@ -8,7 +8,7 @@ import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 export type GitAdminReadOptions = GitMetadataPathOptions & {
   signal?: AbortSignal
   /** Runs before each filesystem touch and may throw to end the read (a WSL share whose distro stopped). */
-  beforeTouch?: () => void
+  beforeTouch?: (path?: string) => void
 }
 
 type GitLayoutStat = { isDirectory(): boolean; isFile(): boolean }
@@ -42,11 +42,11 @@ export async function resolveGitCommonDirectory(
   options: GitAdminReadOptions = {},
   reader: GitCommonDirectoryReader = {
     statPath: async (file) => {
-      options.beforeTouch?.()
+      options.beforeTouch?.(file)
       return waitForPromiseWithSignal(stat(file), options.signal)
     },
     readPath: async (file) => {
-      options.beforeTouch?.()
+      options.beforeTouch?.(file)
       return readGitAdminFile(file, options.signal)
     },
     join: path.join,
