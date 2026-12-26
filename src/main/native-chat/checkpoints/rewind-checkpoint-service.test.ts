@@ -252,6 +252,29 @@ describe('RewindCheckpointService', () => {
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('active-edit\n')
   })
 
+  it('removes kept capture indexes from submodule git dirs on session delete', async () => {
+    const source = await createRepo()
+    const repo = await createRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'lib'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    await writeFile(path.join(repo, 'lib', 'tracked.txt'), 'dirty\n', 'utf8')
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+
+    await service.captureTurnBaseline({
+      sessionId: 'sess-sub',
+      itemId: 'orca:send:s1',
+      cwd: repo,
+      wslDistro: null
+    })
+    const indexRoot = captureIndexStoreRoot(path.join(repo, '.git', 'modules', 'lib'))
+    expect(await readdir(indexRoot)).toHaveLength(1)
+
+    await service.deleteSessionCheckpoints('sess-sub')
+
+    expect(await readdir(indexRoot)).toEqual([])
+  })
+
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()
     const { db, storage } = createSqliteStorage()

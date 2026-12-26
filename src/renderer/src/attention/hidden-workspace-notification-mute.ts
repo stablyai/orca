@@ -10,9 +10,9 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
-import { computeVisibleWorktrees } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
-import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
+import { sidebarHasActiveFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import { computeVisibleWorktrees } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
+import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
 import { selectVisibleSidebarFolderWorkspaces } from '../../../shared/sidebar-list/hosts/visible-folder-workspaces'
 import {

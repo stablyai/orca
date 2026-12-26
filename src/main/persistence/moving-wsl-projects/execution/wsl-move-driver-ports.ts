@@ -81,6 +81,8 @@ export type WslMoveCatalogRows = {
   projectGroups: readonly ProjectGroup[]
   /** This computer's saved tabs, of workspaces the user can still open. */
   savedTabs: WslMoveSessionTabs
+  /** The distro whose Git makes a repo's worktrees; undefined for Git for Windows. */
+  gitDistroOf?: (repo: Repo) => string | undefined
 }
 
 export type WslMoveTerminalScope = {
@@ -181,6 +183,8 @@ export type WslMoveDriverDeps = {
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
   now: () => Date
+  /** Whether a phone connected through another computer would stop seeing moved projects. */
+  relayedPhonesLoseProjects?: () => boolean
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
   /**

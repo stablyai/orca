@@ -7,7 +7,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { queuedMessageWithEdit } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   nativeChatQueuedEditInput,
@@ -15,7 +15,7 @@ import {
   handBackNativeChatQueuedEdit,
   type NativeChatQueuedEditDraft
 } from './native-chat-queued-edit-draft'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { promptMarkersToImageReferences } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { nativeChatImageRowIds } from '../../composer/editor/native-chat-composer-image-references'
 import { useCallback, useContext, useEffect } from 'react'

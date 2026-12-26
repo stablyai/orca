@@ -7,20 +7,20 @@ import {
   reconcileRestoredImageChecks,
   retireNativeChatComposerSubmissionsWhere,
   scopeListeners
-} from './native-chat-composer-draft-memory'
-import { discardLaunchAdditions } from './native-chat-launch-draft-recovery'
-import { retirePendingCreationDraft } from './native-chat-launch-draft-checkpoint'
-import { pendingPaneDraftMoves } from './native-chat-pane-draft-moves'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { discardLaunchAdditions } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
+import { retirePendingCreationDraft } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
+import { pendingPaneDraftMoves } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import {
   deleteLoadingNativeChatComposerDraftsWhere,
   persistNativeChatComposerDraft
-} from './native-chat-composer-draft-persistence'
-import { releaseNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { releaseNativeChatStagedFiles } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { clearNativeChatReplyTargetsWhere } from '../composer/reply/native-chat-reply-target'
 import type {
   StoredNativeChatComposerDraft,
   NativeChatComposerDraftOwner
-} from './native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export function deleteNativeChatComposerDraftsWhere(
   matches: (scope: string, draft: StoredNativeChatComposerDraft | undefined) => boolean
@@ -50,12 +50,12 @@ export function deleteNativeChatComposerDraftsWhere(
   }
 }
 
-import { currentDraftScope } from './native-chat-launch-draft-source'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
   pendingCreationId,
   nativeChatDraftScopeTabId
-} from './native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 
 export function deleteNativeChatComposerDraft(scopeKey: string): void {
   scopeKey = currentDraftScope(scopeKey)

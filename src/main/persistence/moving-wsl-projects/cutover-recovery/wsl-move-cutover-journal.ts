@@ -60,6 +60,14 @@ export function scanWslMoveCutovers(userDataPath: string): readonly Readonly<Wsl
   return journals.list(userDataPath)
 }
 
+/** A distro's moves, oldest first, from the shared cache; never mutate. */
+export function scanWslMoveCutoverChain(
+  userDataPath: string,
+  journalKey: string
+): readonly Readonly<WslMoveCutover>[] {
+  return orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey)
+}
+
 /** Recompute the manifest digest to reject scope edits. */
 function parseVerifiedWslMoveCutover(value: unknown): WslMoveCutover {
   const cutover = parseWslMoveCutover(value)
@@ -102,7 +110,7 @@ export function listWslMoveCutoverChain(
   userDataPath: string,
   journalKey: string
 ): WslMoveCutover[] {
-  return orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey).map((cutover) =>
+  return scanWslMoveCutoverChain(userDataPath, journalKey).map((cutover) =>
     structuredClone(cutover)
   )
 }
