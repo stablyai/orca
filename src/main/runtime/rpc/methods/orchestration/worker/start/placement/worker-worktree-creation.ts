@@ -248,6 +248,11 @@ export async function createWorkerWorktree(args: {
   const terminalHandle = created.startupTerminal?.handle
   const { path: rootPath, baseRef: rootBaseRef } = created.worktree
   const [onlyMemberId] = params.selectedGitMemberIds ?? []
+  // Member IDs repeat across projects, so the name comes from this workspace's own project.
+  const onlyMember = runtime
+    .listProjects()
+    .find((project) => project.id === created.worktree.projectId)
+    ?.members?.find((member) => member.id === onlyMemberId)
   const repositories =
     created.worktree.taskFolderMembers
       ?.filter((member) => member.kind === 'git')
@@ -258,7 +263,15 @@ export async function createWorkerWorktree(args: {
         baseRef: checkoutPath === rootPath ? rootBaseRef : baseRef
       })) ??
     // Choosing only the root makes an ordinary worktree, with no task folder.
-    (onlyMemberId ? [{ id: onlyMemberId, name: repo.displayName, baseRef: rootBaseRef }] : [])
+    (onlyMemberId
+      ? [
+          {
+            id: onlyMemberId,
+            name: onlyMember?.displayName ?? repo.displayName,
+            baseRef: rootBaseRef
+          }
+        ]
+      : [])
   effects.push({
     kind: 'worktree',
     action,

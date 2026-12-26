@@ -42,7 +42,7 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
   }
   if (result.setupTrustMismatch) {
     console.error(
-      "warning: setup didn't run because the new worktree's setup script differs from the one that was approved; review it, then run it from the worktree."
+      "warning: setup didn't run, nor did any default-tab commands, because the new worktree's orca.yaml commands differ from the ones that were approved; review them, then run them from the worktree."
     )
   }
   // A waived archive failure must remain visible after the checkout is deleted.
