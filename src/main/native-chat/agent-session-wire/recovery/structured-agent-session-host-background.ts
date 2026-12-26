@@ -64,7 +64,7 @@ export function start(
   context: StructuredAgentSessionMutationContext,
   host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
     reconcileRestartLeases?: () => Promise<void>
-    wakeQueuedMessages: (id: string) => void
+    queued: { refresh: (id: string) => void }
   },
   {
     conversationDelivery,
@@ -132,7 +132,7 @@ export function start(
         await work.currentWork()
       )
     },
-    ...usageLimitContinueHostCalls(host, context.now),
+    ...usageLimitContinueHostCalls(host, context.now, context.deps),
     publish: delivery.publishStatus,
     accountSwitch: createAccountSwitchController(
       context,
@@ -219,7 +219,7 @@ export function start(
           const previous = queue.releasedMailTurn
           queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
           if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
-            host.wakeQueuedMessages(id)
+            host.queued.refresh(id)
             return Boolean(queue.mailRelease)
           }
           return false
@@ -246,7 +246,7 @@ export function start(
         if (resetsAt === undefined || !current(true)) {
           queue.mailRelease = undefined
           if (previous !== undefined && queue.waitingCount() !== 0) {
-            host.wakeQueuedMessages(id)
+            host.queued.refresh(id)
           }
           return undefined
         }

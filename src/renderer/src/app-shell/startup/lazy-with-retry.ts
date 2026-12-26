@@ -113,8 +113,6 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = errorMessage(lastError)
-
   if (canRecover?.() === false) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
     // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
@@ -122,9 +120,19 @@ export async function loadChunkWithRetry<T>(
   }
 
   // While the server is down, a reload would replace the page with the browser's error page.
-  if (await waitForWebServer()) {
+  const server = await waitForWebServer()
+  if (server === 'returned') {
     return loadChunkWithRetry(factory, options)
   }
+  if (server === 'slow') {
+    // Once only: a server that is always slow must still reach the reload.
+    try {
+      return await factory()
+    } catch (error) {
+      lastError = error
+    }
+  }
+  const failureMessage = errorMessage(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
   if (

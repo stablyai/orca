@@ -121,7 +121,7 @@ export function installPtyResizeGeometry(session: PtyResizeGeometrySession): voi
     typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver(() => {
-          session.foregroundGridDriftProbeSettled = false
+          session.gridDriftProbe.noteGeometryChange()
           const paneSize = session.readPaneSize()
           if (
             paneSize &&

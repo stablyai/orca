@@ -1,5 +1,5 @@
 import { lookAroundCommandAllowed } from '../../main/bots/bot-look-around-policy'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { writes, type TurnCheck } from './bot-orchestration-eval-grading'
 
 const HANDOFF_REQUEST =

@@ -159,7 +159,7 @@ describe('BotItemPane cold restore', () => {
       const checkCommit = (): void => {
         commits++
         expect(document.querySelector('[role="alert"]')).toBeNull()
-        expect(document.body.textContent).not.toMatch(/This item was deleted|Couldn't read items\./)
+        expect(document.body.textContent).not.toMatch(/This item was deleted|Couldn't read/)
       }
       render(host(botKey, undefined, checkCommit))
       expect(await screen.findByTestId('home-list')).toBeTruthy()

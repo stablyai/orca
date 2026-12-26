@@ -11,6 +11,7 @@ import type { OverlayHooks } from './remote-server-layout-types'
 import {
   addCommittedMoveDrafts,
   followSavedSession,
+  isMovedDraftsKey,
   releaseStagedDrafts,
   stageMovedDrafts,
   type CommittedMoveDrafts,
@@ -22,11 +23,14 @@ import {
   foundTextIds,
   movedTextIds
 } from './remote-server-older-session-drafts'
+import { holdsRetiredTexts } from './remote-server-retired-texts'
 import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
 
 export class MovedDraftHandOver {
   private readonly unread = new UnreadMovedDrafts()
   private readonly setAside = new UnreadMovedDrafts()
+  /** Servers whose texts were set aside after windows had read their sessions. */
+  private readonly missedServers = new Set<string>()
 
   constructor(
     private readonly overlay: {
@@ -123,7 +127,54 @@ export class MovedDraftHandOver {
 
   /** Kept over a Disconnect while windows are open: none of them reads these texts before it starts again. */
   noteSetAside(environmentId: string): void {
-    this.setAside.arrived(environmentId, this.overlay.hooks().getLiveWindowKeys?.() ?? [])
+    this.setAside.arrived(environmentId, this.liveWindowKeys())
+    this.missedServers.add(environmentId)
+  }
+
+  /** Read at the start, windows still read them; read later, no open window does. */
+  noteLoaded(environmentId: string): void {
+    const { file } = this.overlay
+    const entry = file.entries.get(environmentId)
+    if (file.isLoaded) {
+      this.noteSetAside(environmentId)
+    } else if (entry && holdsRetiredTexts(entry)) {
+      this.setAside.arrived(environmentId, this.liveWindowKeys())
+    }
+  }
+
+  private liveWindowKeys = (): readonly string[] => this.overlay.hooks().getLiveWindowKeys?.() ?? []
+
+  private isMissed = (environmentId: string): boolean =>
+    this.liveWindowKeys().some(
+      (windowKey) =>
+        this.unread.isUnreadBy(environmentId, windowKey) ||
+        (this.missedServers.has(environmentId) &&
+          this.setAside.isUnreadBy(environmentId, windowKey))
+    )
+
+  /** Takes out the texts an open window does not know of: its next save would drop them from the saved session. */
+  takeMissed(environmentId: string): PersistedServerOverlay | null {
+    const entry = this.overlay.file.entries.get(environmentId)
+    if (!entry || !this.isMissed(environmentId)) {
+      return null
+    }
+    const missed = newOverlayEntry()
+    for (const key of Object.keys(entry.byWindow).filter(isMovedDraftsKey)) {
+      missed.byWindow[key] = entry.byWindow[key]!
+      delete entry.byWindow[key]
+    }
+    if (isOverlayEntryEmpty(missed)) {
+      return null
+    }
+    this.overlay.onChanged(environmentId)
+    const { movesWithEditsHandled } = entry
+    return movesWithEditsHandled ? { ...missed, movesWithEditsHandled } : missed
+  }
+
+  putBackMissed(environmentId: string, missed: PersistedServerOverlay): void {
+    this.overlay.file.entries.set(environmentId, missed)
+    this.noteSetAside(environmentId)
+    this.saveAtOnce(environmentId)
   }
 
   isUnreadBy = (environmentId: string, windowKey: string): boolean =>
@@ -171,10 +222,12 @@ export class MovedDraftHandOver {
   forgetServer(environmentId: string): void {
     this.unread.remove(environmentId)
     this.setAside.remove(environmentId)
+    this.missedServers.delete(environmentId)
   }
 
   clear(): void {
     this.unread.clear()
     this.setAside.clear()
+    this.missedServers.clear()
   }
 }
