@@ -2,24 +2,24 @@ import {
   currentDraftScope,
   captureLaunchDraftDestination,
   retainLaunchDraftSource
-} from '../../drafts/native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 // Pending chips outlive composers in memory; completed images persist immediately in their draft.
 
 import { useCallback, useSyncExternalStore } from 'react'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
-import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { appendNativeChatAttachmentCache } from './native-chat-attachment-draft'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   nativeChatDraftScopeTabId,
   structuredAgentSessionIdOfDraftScope
-} from '../../drafts/native-chat-draft-scope'
-import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   chipScopes,
   nativeChatPendingAttachmentScope,
@@ -229,26 +229,22 @@ export function appendNativeChatAttachmentsAfterPending(
 export function settleNativeChatPendingAttachmentReferences(
   scopeKey: string,
   references: { id: string; path: string }[],
-  insertAtCaret?: (paths: string[]) => void
+  insert?: (kept: { id: string; path: string }[]) => boolean
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
   scopeKey = references.length
     ? nativeChatPendingAttachmentScope(scopeKey, references[0].id)
     : scopeKey
   const owner = pendingOwners.get(scopeKey)
-  const paths = references.flatMap(({ id, path }) =>
-    takeNativeChatPendingAttachment(scopeKey, id) ? [path] : []
-  )
-  if (paths.length === 0) {
+  const kept = references.filter(({ id }) => takeNativeChatPendingAttachment(scopeKey, id))
+  if (kept.length === 0) {
     return false
   }
-  if (insertAtCaret && scopeKey === originalScope) {
-    insertAtCaret(paths)
-  } else {
+  if (scopeKey !== originalScope || !insert?.(kept)) {
     insertNativeChatComposerDraftText(
       scopeKey,
-      paths.map(formatNativeChatFileReference).join(' '),
-      { owner }
+      kept.map(({ path }) => formatNativeChatFileReference(path)).join(' '),
+      { owner, draftOnly: true }
     )
   }
   return true

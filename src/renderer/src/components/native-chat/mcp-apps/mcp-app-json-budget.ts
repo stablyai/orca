@@ -1,8 +1,7 @@
+import { isRecord } from '#shared/validation/record'
+
 // A frame's message arrives structured-cloned, which keeps shared references; JSON writes each
 // reference out again, so a few kilobytes of graph could stringify to gigabytes on the UI thread.
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 // Keys JSON leaves out still cost a step each: optional fields left undefined, many per row.
 const MAX_OMITTED_KEYS = 4_000_000
@@ -26,7 +25,7 @@ export function jsonFitsBudget(value: unknown, maxChars: number): boolean {
       }
     } else if (ArrayBuffer.isView(next)) {
       chars += 'length' in next && typeof next.length === 'number' ? next.length * 4 : 2
-    } else if (isObject(next)) {
+    } else if (isRecord(next)) {
       chars += 2
       for (const key in next) {
         if (chars > maxChars || omitted > maxOmitted) {

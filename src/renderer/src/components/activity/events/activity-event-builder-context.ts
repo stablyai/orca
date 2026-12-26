@@ -1,4 +1,3 @@
-import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -17,21 +16,29 @@ import {
   type StructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { tabFromWorktreeAttributedStatusEntry } from '../../sidebar/workspace-card/activity/worktree-agent-row-fallback-tab'
+import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt as effectiveWorktreeAgentRowStartedAt } from '../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
 import { standaloneActivityWorktree } from './activity-standalone-worktree'
 import type { Translate } from '@/i18n/use-translate'
 
 export type ActivityTabContext = { worktreeId: string; tab: TerminalTab }
-export type ActivityEventOwner = { worktree: Worktree; repo: Repo | null; knownWorktree: boolean }
+export type ActivityEventOwner = {
+  worktree: Worktree
+  repo: Repo | null
+  knownWorktree: boolean
+  missingWorktree?: boolean
+}
 export type ActivityTabHostIndex = Map<string, Map<string, ExecutionHostId | null>>
 
 // Key derived tab context by original native tab and saved name so unchanged pane builds retain identity.
 const agentSessionTerminalTabs = new WeakMap<Tab, { name: string | null; tab: TerminalTab }>()
 const attributedTabContexts = new WeakMap<AgentStatusEntry, ActivityTabContext | null>()
 
-function terminalTabFromAgentSessionTab(tab: Tab, names: StructuredChatTabNames): TerminalTab {
+export function terminalTabFromAgentSessionTab(
+  tab: Tab,
+  names: StructuredChatTabNames
+): TerminalTab {
   // The chat's name lives on its host, so a rename changes it without changing the tab.
   const name = projectedStructuredChatTabSavedName(tab, names)
   const cached = agentSessionTerminalTabs.get(tab)
@@ -86,7 +93,19 @@ export function attributedActivityTabContext(entry: AgentStatusEntry): ActivityT
   return context
 }
 
-function activityTabHostsOf(tabs: readonly Tab[]): Map<string, ExecutionHostId | null> | null {
+const tabHostsByBucket = new WeakMap<
+  readonly Tab[],
+  { hosts: Map<string, ExecutionHostId | null> | null }
+>()
+
+/** The host each of one workspace's tabs names, or null when none does; the same map while its tabs hold. */
+export function activityTabHostsOf(
+  tabs: readonly Tab[]
+): Map<string, ExecutionHostId | null> | null {
+  const cached = tabHostsByBucket.get(tabs)
+  if (cached) {
+    return cached.hosts
+  }
   let byTabId: Map<string, ExecutionHostId | null> | null = null
   for (const tab of tabs) {
     if (
@@ -103,6 +122,7 @@ function activityTabHostsOf(tabs: readonly Tab[]): Map<string, ExecutionHostId |
       existing === undefined || existing === tab.executionHostId ? tab.executionHostId : null
     )
   }
+  tabHostsByBucket.set(tabs, { hosts: byTabId })
   return byTabId
 }
 
@@ -230,12 +250,12 @@ export function patchActivityTabIndexes(
 }
 
 export function resolveActivityExecutionHostId(
-  context: ActivityTabContext,
+  tabId: string,
   entry: AgentStatusEntry,
   terminalPtyId: string | null | undefined,
-  tabHostIndex: ActivityTabHostIndex
+  tabHosts: ReadonlyMap<string, ExecutionHostId | null> | null | undefined
 ): ExecutionHostId | undefined {
-  const tabHostId = tabHostIndex.get(context.worktreeId)?.get(context.tab.id)
+  const tabHostId = tabHosts?.get(tabId)
   if (tabHostId) {
     return tabHostId
   }
@@ -243,6 +263,10 @@ export function resolveActivityExecutionHostId(
   const runtimeEnvironmentId = getRemoteRuntimePtyEnvironmentId(terminalPtyId ?? '')
   if (runtimeEnvironmentId) {
     return toRuntimeExecutionHostId(runtimeEnvironmentId)
+  }
+  // A mirrored row's connectionId is its server's own, so it names no host here.
+  if (entry.mirroredFromHostId) {
+    return entry.mirroredFromHostId
   }
   if (entry.connectionId !== undefined) {
     return getConnectionExecutionHostId(entry.connectionId)
@@ -261,10 +285,10 @@ export function resolveActivityEventOwner(
   t?: Translate
 ): ActivityEventOwner {
   const executionHostId = resolveActivityExecutionHostId(
-    context,
+    context.tab.id,
     entry,
     terminalPtyId,
-    tabHostIndex
+    tabHostIndex.get(context.worktreeId)
   )
   // Memoize across builds by workspace/host while owner inputs hold; misses otherwise rescan detected worktrees.
   const ownerCacheKey = `${context.worktreeId}\0${executionHostId ?? ''}`
@@ -292,6 +316,10 @@ export function resolveActivityEventOwner(
   const owner: ActivityEventOwner = {
     worktree,
     repo: repo ?? args.repoMap.get(worktree.repoId) ?? null,
+    missingWorktree:
+      !resolvedWorktree &&
+      executionHostId !== undefined &&
+      args.confirmsWorktreeAbsence?.(context.worktreeId, executionHostId),
     knownWorktree: Boolean(
       resolvedWorktree || mappedWorktree || args.tabsByWorktree[context.worktreeId]
     )

@@ -38,6 +38,8 @@ export type KeptCodexTurn = {
   /** Codex's own times (seconds), when it reports them. */
   startedAt?: number | null
   completedAt?: number | null
+  /** Codex's structured turn error when `status === 'failed'`. */
+  error?: unknown
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
   /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
@@ -251,19 +253,28 @@ export function settleKeptCodexHelperTurns(
   primaryThreadId: string,
   turns: readonly KeptCodexTurn[]
 ): void {
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, error } of turns) {
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    const event = { type: 'notification', sessionId, threadId, helperSnapshot: true } as const
+    const notify = (method: string, params: unknown) =>
+      translator.handle({ ...event, method, params })
     notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
     // A background command still running was seeded as such; its end arrives live.
     for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
       notify('item/completed', { threadId, turnId, item })
     }
     const ended = typeof completedAt === 'number' ? { completedAt } : {}
-    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
+    const failed = error != null ? { error } : {}
+    translator.handle({
+      type: 'notification',
+      sessionId,
+      threadId,
+      method: 'turn/completed',
+      ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+      params: { threadId, turn: { id: turnId, status, items: [], ...ended, ...failed } }
+    })
   }
   translator.flush()
 }
@@ -311,6 +322,7 @@ export async function savedRunningCodexRows(
 ): Promise<{
   helpers: string[]
   commands: string[][]
+  running: ReadonlySet<string>
   historyRows: Map<string, AgentJournalItemIdentity>
 }> {
   const helpers = new Set<string>()
@@ -342,7 +354,8 @@ export async function savedRunningCodexRows(
       .filter(([at]) => !live.has(at))
       .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
   )
-  return { helpers: [...helpers], commands, historyRows }
+  history.forEach(([at]) => live.add(at))
+  return { helpers: [...helpers], commands, historyRows, running: live }
 }
 
 /** The saved running commands still open: on a thread Codex just read (an older row it can't

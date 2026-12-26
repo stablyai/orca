@@ -16,10 +16,12 @@ import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-n
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
+import { useMobileBareGitHubReferences } from './preferences/use-mobile-native-chat-bare-github-references'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 import { useReopenDoneWorkspaceOnChatSend } from './composer/delivery/mobile-native-chat-send-reopens-done-workspace'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */
@@ -255,6 +257,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: activeChatResolution?.agent ?? null,
+    nativeChatPreWorkAgent:
+      activeChatStructured && inputSendable && !args.botChat && placedChatPending.length === 0
+        ? structuredNativeChat.preWorkAgent
+        : null,
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,
@@ -271,6 +277,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         ? structuredNativeChat.visualSource
         : null,
     nativeChatShowsCiResultLines: showsCiResultLines,
+    nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
       : terminalTurn.turnActive,

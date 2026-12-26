@@ -26,23 +26,24 @@ const PRESET_CLASS: Record<number, string> = {
 }
 
 /** The one agent "working" mark: an arc over a faint track, rotated on the compositor (CSS) so it
- *  costs no JS input-thread work. Callers pick only the diameter; stroke and color follow from it. */
+ *  costs no JS input-thread work. Callers pick the diameter (or omit it to size via className). */
 export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   size,
   className
 }: {
-  /** Outer diameter in px at the default UI size. */
-  size: number
+  /** Outer diameter in px at the default UI size. Omit to size via className (e.g. inset ring). */
+  size?: number
   className?: string
 }): React.JSX.Element {
-  const preset = PRESET_CLASS[size]
+  const preset = size === undefined ? undefined : PRESET_CLASS[size]
   return (
     <span
       ref={observeSpinner}
+      aria-hidden="true"
       onAnimationStart={handleSpinnerAnimationStart}
       data-agent-spinner=""
       style={
-        preset === undefined
+        size !== undefined && preset === undefined
           ? { width: size, height: size, borderWidth: spinnerStrokePx(size) }
           : undefined
       }

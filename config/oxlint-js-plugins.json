@@ -12,6 +12,10 @@
   },
   "jsPlugins": [
     {
+      "name": "host-env-bootstrap-guard",
+      "specifier": "./oxlint-plugins/host-env-bootstrap-guard.mjs"
+    },
+    {
       "name": "app-store-performance",
       "specifier": "./oxlint-plugins/app-store-performance.mjs"
     },
@@ -29,6 +33,7 @@
     }
   ],
   "rules": {
+    "host-env-bootstrap-guard/host-process-bootstrap-entry-only": "error",
     "app-store-performance/require-selector": "error",
     "app-store-performance/no-identity-selector": "error",
     "app-store-performance/no-fresh-selector-result": "error",
@@ -40,16 +45,18 @@
   },
   "overrides": [
     {
-      "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
+      "files": ["**/src/{main,shared,cli}/**/*.{ts,tsx}"],
       "rules": {
-        "renderer-scrollbar-style/require-styled-vertical-scrollbar": "error",
-        "ime-enter-guard/require-ime-guard": "error"
+        "host-env-bootstrap-guard/no-top-level-process-env-mutation": "error"
       }
     },
     {
-      "files": ["**/src/renderer/src/components/sidebar/workspace-card/**/*.{ts,tsx}"],
+      "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
       "rules": {
-        "app-store-performance/prefer-key-scoped-selector": "error"
+        "renderer-scrollbar-style/require-styled-vertical-scrollbar": "error",
+        "ime-enter-guard/require-ime-guard": "error",
+        "app-store-performance/prefer-key-scoped-selector": "error",
+        "app-store-performance/no-hidden-selector-read": "error"
       }
     },
     {

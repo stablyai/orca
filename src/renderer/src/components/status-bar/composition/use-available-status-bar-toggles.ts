@@ -1,5 +1,5 @@
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -12,15 +12,23 @@ import {
 export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   toggles: readonly T[]
 ): T[] {
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const antigravity = useAppStore((s) => s.rateLimits.antigravity)
-  const antigravityTarget = useAppStore((s) => s.rateLimits.antigravityTarget)
-  const hasAntigravityAccounts = useAppStore(
-    (s) => (s.rateLimits.antigravityAccounts?.length ?? 0) > 0
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const antigravity = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.antigravity)
+  const antigravityTarget = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.antigravityTarget
   )
-  const zcodePlanApiKeyConfigured = useAppStore((s) => s.rateLimits.zcodePlanApiKeyConfigured)
+  const hasAntigravityAccounts = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => (rateLimits.antigravityAccounts?.length ?? 0) > 0
+  )
+  const zcodePlanApiKeyConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.zcodePlanApiKeyConfigured
+  )
   const webClient = isWebClientLocation()
-  const hasRemoteEnvironments = useAppStore(
+  const hasRemoteEnvironments = useAppStoreFields(
+    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId'],
     (s) =>
       !webClient &&
       (s.runtimeEnvironments ?? []).some(

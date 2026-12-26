@@ -4,10 +4,11 @@ import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotLinkResolution } from '../../../shared/bots/bot-link-resolution'
+import type { BotLinkResolution } from '../../../shared/bots/links/bot-link-resolution'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import type { BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type BotDeepLinkOutcomeLog = 'opened' | 'routed' | 'missing' | 'cancelled' | 'failed'
 
@@ -28,9 +29,7 @@ export function logBotDeepLinkOutcome(
     kind,
     outcome,
     ...detail,
-    ...(error !== undefined
-      ? { error: error instanceof Error ? error.message : String(error) }
-      : {})
+    ...(error !== undefined ? { error: errorMessage(error) } : {})
   })
 }
 

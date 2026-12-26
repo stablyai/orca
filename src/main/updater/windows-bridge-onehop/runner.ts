@@ -23,9 +23,6 @@ import {
   type WindowsBridgeOneHopOutcome
 } from './trigger'
 
-export type { OneHopRunnerDeps } from './config'
-export type { OneHopAutoUpdater, OneHopRunResult, WindowsBridgeOneHopOutcome } from './trigger'
-
 export async function runWindowsBridgeOneHop<
   TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
 >(deps: OneHopRunnerDeps<TToken>): Promise<OneHopRunResult> {
@@ -174,6 +171,10 @@ export async function runWindowsBridgeOneHop<
       )
     }
 
+    const proxyReady = await raceWithSignal(deps.prepareUpdaterProxy(), controller.signal)
+    if (abortReason || !proxyReady) {
+      return failOpen(abortReason ?? 'offline-or-unavailable')
+    }
     const updater = deps.loadAutoUpdater()
     const installDirectory = deps.resolveInstallDirectory()
     Object.assign(updater, {

@@ -6,7 +6,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { findNativeChatTabOwnerWorktreeId } from '../../pane/ownership/native-chat-tab-owner'
+import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 
 type ReopenOwner =
   | { terminalTabId: string }
