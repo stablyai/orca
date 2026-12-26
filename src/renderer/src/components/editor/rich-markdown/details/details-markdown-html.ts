@@ -4,7 +4,7 @@ import {
   isInsideMarkdownFenceRange,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { hasUnmaskedNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
+import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -69,10 +69,12 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
   }
 }
 
+const PARAGRAPH_OR_BREAK_TAG = /<p\b[^>]*>|<\/p>|<br\s*\/?>/gi
+
 export function detailsBodyHtmlToMarkdown(body: string): string {
   let markdown = ''
   let copied = 0
-  for (const tag of maskMarkdownCodeTags(body).matchAll(/<p\b[^>]*>|<\/p>|<br\s*\/?>/gi)) {
+  for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
     markdown += body.slice(copied, tag.index)
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length
@@ -311,7 +313,7 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
 
   const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
   // Opening the section would strip these tags from the nested code sample.
-  if (allowedHtmlRemoved !== bodyHtml && hasUnmaskedNestedFence(body)) {
+  if (allowedHtmlRemoved !== bodyHtml && hasTagInNestedFence(body, PARAGRAPH_OR_BREAK_TAG)) {
     return false
   }
 

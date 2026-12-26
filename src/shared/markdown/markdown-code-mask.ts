@@ -41,24 +41,41 @@ export function maskMarkdownCodeTags(content: string, inlineOnly = false): strin
 // Fences that getMarkdownFenceRanges does not see: after a quote or list marker, or indented past three spaces.
 const NESTED_FENCE = /^(?:[ \t]*(?:>|[*+-][ \t]|\d{1,9}[.)][ \t]))*[ \t]*(`{3,}|~{3,})/gm
 
-/** Whether a nested fence holds code that maskMarkdownCodeTags leaves visible. */
-export function hasUnmaskedNestedFence(content: string): boolean {
+const FENCE_CLOSE = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/gm
+
+function findNestedFenceEnd(content: string, opening: string, run: string, from: number): number {
+  const quoteDepth = opening.split('>').length
+  FENCE_CLOSE.lastIndex = from
+  for (;;) {
+    const closing = FENCE_CLOSE.exec(content)
+    if (!closing) {
+      return content.length
+    }
+    if (closing[1].startsWith(run) && closing[0].split('>').length === quoteDepth) {
+      return closing.index + closing[0].length
+    }
+  }
+}
+
+/** Whether `tag` occurs in a nested fence, whose code maskMarkdownCodeTags leaves visible. */
+export function hasTagInNestedFence(content: string, tag: RegExp): boolean {
   if (!/`{3}|~{3}/.test(content)) {
     return false
   }
   const scanner = createMarkdownCodeSpanScanner(content)
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(content))
-  let maskedEnd = 0
+  let checkedEnd = 0
   for (const match of content.matchAll(NESTED_FENCE)) {
-    const runStart = match.index + match[0].length - match[1].length
-    if (runStart < maskedEnd || isInsideFence(runStart)) {
+    const runEnd = match.index + match[0].length
+    const runStart = runEnd - match[1].length
+    if (runStart < checkedEnd || isInsideFence(runStart)) {
       continue
     }
     const spanEnd = match[1].startsWith('`') ? scanner.findSpanEnd(runStart) : null
-    if (spanEnd === null) {
+    checkedEnd = spanEnd ?? findNestedFenceEnd(content, match[0], match[1], runEnd)
+    if (spanEnd === null && content.slice(runEnd, checkedEnd).search(tag) !== -1) {
       return true
     }
-    maskedEnd = spanEnd
   }
   return false
 }
