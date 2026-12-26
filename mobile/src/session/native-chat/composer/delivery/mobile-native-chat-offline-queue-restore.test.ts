@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
 import {
+  pruneMobileNativeChatTabDrafts,
   readMobileNativeChatDraftText,
   returnMobileNativeChatInFlightSend
 } from '../drafts/mobile-native-chat-draft-store'
@@ -203,4 +204,55 @@ describe('restoring the offline queue after a restart', () => {
     expect(readMobileNativeChatDraftText(`host\0composer\0${TAB}`)).toBe('review')
     expect(queued('composer')).toEqual([['later', 'closed']])
   })
+
+  it.each(['before', 'after'] as const)(
+    "keeps a reopened chat's unsent text and queue when its new tab is listed %s the saved drafts load",
+    async (listed) => {
+      const worktreeId = `reopened-${listed}`
+      const draft = { skills: [], images: [], files: [], inFlight: [] }
+      await AsyncStorage.setItem(
+        `orca:terminalDrafts:host:${worktreeId}`,
+        JSON.stringify({
+          chatDrafts: {
+            old: { ...draft, sessionId: 'chat', text: 'unsent', queued: [queuedSend('waiting')] },
+            [TAB]: { ...draft, sessionId: 'chat', text: 'newer' },
+            gone: { ...draft, sessionId: 'closed-chat', text: 'closed' }
+          }
+        })
+      )
+      const list = () =>
+        pruneMobileNativeChatTabDrafts(
+          'host',
+          worktreeId,
+          [
+            {
+              type: 'agent-session',
+              id: TAB,
+              title: '',
+              sessionId: 'chat',
+              agent: 'codex',
+              isActive: true
+            }
+          ],
+          []
+        )
+      if (listed === 'before') {
+        list()
+      }
+      await loadMobileNativeChatDrafts('host', worktreeId)
+      if (listed === 'after') {
+        list()
+      }
+
+      await vi.waitFor(() =>
+        expect(readMobileNativeChatDraftText(`host\0${worktreeId}\0${TAB}`)).toBe('newer\n\nunsent')
+      )
+      expect(queued(worktreeId)).toEqual([['waiting', 'closed']])
+      await vi.waitFor(async () => {
+        const raw = await AsyncStorage.getItem(`orca:terminalDrafts:host:${worktreeId}`)
+        expect([...parseSavedDrafts(JSON.parse(raw ?? 'null')).keys()]).toEqual([TAB])
+      })
+      expect(await storedQueue(worktreeId)).toEqual(['waiting'])
+    }
+  )
 })

@@ -134,8 +134,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         !result.clientHostedPagesUnreconciled &&
         !result.agentSessionsUnverifiable
       ) {
-        pruneMobileNativeChatTabDrafts(hostId, worktreeId, [
-          ...[...result.tabs, ...nextTabs].map((tab) => tab.id),
+        pruneMobileNativeChatTabDrafts(hostId, worktreeId, result.tabs, [
+          ...nextTabs.map((tab) => tab.id),
           ...phoneOwnedTabIds,
           ...selectionClaims
         ])
