@@ -15,7 +15,6 @@ import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { RichMarkdownPlaceholder } from '@/components/editor/rich-markdown/schema/rich-markdown-placeholder'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
@@ -34,6 +33,8 @@ import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/ri
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
+import { createGitHubComposerExtensions } from '@/components/github/github-composer-extensions'
+import { useGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
 import {
   GitHubMarkdownComposerTabbar,
   type ComposerTab
@@ -138,7 +139,7 @@ function GitHubRichMarkdownComposer({
 
   const extensions = useMemo(
     () => [
-      ...createRichMarkdownExtensions({ codec, allowBase64Images: false, imageErrorLink: true }),
+      ...createGitHubComposerExtensions(codec),
       images.extension,
       RichMarkdownPlaceholder.configure({ placeholder })
     ],
@@ -182,6 +183,7 @@ function GitHubRichMarkdownComposer({
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
   const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(toLf(value), codec))
+  const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {
@@ -190,6 +192,9 @@ function GitHubRichMarkdownComposer({
       },
       handleClick: linkEvents.handleProseMirrorClick,
       transformPastedHTML: images.transformPastedHTML,
+      ...markdownPaste.editorProps,
+      handlePaste: (view: Editor['view'], event: ClipboardEvent) =>
+        markdownPaste.handlePaste(editorRef.current, view, event),
       attributes: {
         ...editorErrorAttributes(errorId),
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
@@ -229,6 +234,7 @@ function GitHubRichMarkdownComposer({
       images.transformPastedHTML,
       linkEvents.domEvents,
       linkEvents.handleProseMirrorClick,
+      markdownPaste,
       minHeightClassName,
       openLinkEditor,
       richMarkdownSpellcheckEnabled,
