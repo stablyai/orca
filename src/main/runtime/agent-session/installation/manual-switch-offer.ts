@@ -1,4 +1,5 @@
-import { beginProgress, progress } from './manual-switch-progress'
+import { beginProgress, progress, type Reason } from './manual-switch-progress'
+import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
@@ -93,10 +94,11 @@ async function execute(
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
       let attempted = false
-      const checked = (reason?: Parameters<Tracking['checked']>[0]) => {
+      const checked = (reason?: Reason) => {
         // A move that began can leave a session stopped, whatever account it now shows.
         const began = attempted && (reason === 'stopped' || reason === 'unconfirmed')
-        tracking.checked(began || batch.stayed?.(id) !== false ? reason : undefined)
+        const stayed = began || batch.stayed?.(id) !== false
+        tracking.checked(!reason ? 'moved' : stayed ? reason : 'gone')
       }
       try {
         await batch.prepare?.(id)
@@ -176,18 +178,24 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     const keys = new Map<string, string>()
     let liveCount = 0
+    let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
       const read = await withTimeoutResult(check(), 30_000)
       const row = read.ok && read.value
+      unread += Number(!read.ok)
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
         liveCount += Number(row.live)
       }
     }
+    if (unread && pick.current()) {
+      listFailed(receipt, unread)
+    }
     if (!keys.size || !pick.current()) {
       return none
     }
+    trackAccountSessionMove({ provider: pick.provider, stage: 'asked', offered: keys.size })
     const offerId = randomUUID()
     receipt.offer = { id: offerId, keys, running: liveCount ? undefined : batch.running }
     receipt.timer.refresh()
@@ -200,6 +208,15 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       receipt.listing = undefined
     }
   }
+}
+
+/** `unread`: sessions the question leaves out; 0 when the whole list failed. A newer pick ends a
+ *  listing too, which is no failure. */
+function listFailed({ pick }: Receipt, unread = 0) {
+  if (!pick.signal.aborted) {
+    trackAccountSessionMove({ provider: pick.provider, stage: 'list_failed', unread })
+  }
+  return none
 }
 
 export async function manualSwitch(
@@ -223,7 +240,7 @@ export async function manualSwitch(
   }
   if ('manualSwitchId' in params) {
     return receipt.pick.manualSwitchId === params.manualSwitchId
-      ? (receipt.listing ??= inspect(receipt).catch(() => none))
+      ? (receipt.listing ??= inspect(receipt).catch(() => listFailed(receipt)))
       : none
   }
   const offer = receipt.offer
@@ -233,7 +250,7 @@ export async function manualSwitch(
   receipt.offer = undefined
   if (offer.running?.(offer.keys)) {
     return (receipt.listing = inspect(receipt, offer)
-      .catch(() => none)
+      .catch(() => listFailed(receipt))
       .finally(() => {
         receipt.offer ??= offer
       }))

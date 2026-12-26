@@ -1,5 +1,6 @@
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
+import * as telemetry from '../../../telemetry/client'
 import * as moves from '../../../providers/accounts/manual-account-moves'
 import { manualSwitch, watchSelectionReceipts } from './manual-switch-offer'
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
@@ -48,10 +49,19 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
 })
 
 it('does not report a chat closed since the question as left behind', async () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { select, list, answer, runtime, home } = await fixture()
   try {
     await select('other')
-    const offer = await list((await select(null)).manualSwitchId!)
+    const { manualSwitchId } = await select(null)
+    vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
+    expect(await list(manualSwitchId!)).toEqual({ action: 'none' })
+    expect(track).toHaveBeenLastCalledWith('account_session_move', {
+      provider: 'codex',
+      stage: 'list_failed',
+      unread: 1
+    })
+    const offer = await list(manualSwitchId!)
     assert(offer.action === 'offer')
     await rig.store.setSessionTabVisibility(id, false)
     expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
@@ -67,6 +77,10 @@ it('does not report a chat closed since the question as left behind', async () =
         done: true,
         skipped: {}
       })
+    )
+    expect(track).toHaveBeenLastCalledWith(
+      'account_session_move',
+      expect.objectContaining({ stage: 'finished', offered: 1, moved: 0, gone: 1 })
     )
   } finally {
     rmSync(home, { force: true, recursive: true })
@@ -181,6 +195,7 @@ it('moves all twelve counted chats when the last turn ends while two moves are i
 })
 
 it('asks again if a sleeping chat starts before confirmation', async () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { home, select, list, answer } = await fixture()
   try {
     const h = rig.host.collaboratorsForTests()
@@ -198,6 +213,9 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     await rig.settleAccepted(rig.dispatch.mock.calls[0][0].clientMessageId, 'work')
     await sent.result
     expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
+    const asked = expect.objectContaining({ stage: 'asked', offered: 1 })
+    const counted = track.mock.calls.filter(([name]) => name === 'account_session_move')
+    expect(counted.map(([, props]) => props)).toEqual([asked, asked])
     expect(await answer(offer.offerId)).toEqual({ action: 'none' })
     expect(rig.host.reads.agentRunning(id)).toBe(true)
   } finally {
