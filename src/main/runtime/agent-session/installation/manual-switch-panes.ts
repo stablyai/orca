@@ -52,9 +52,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     const row = runtime.agentTransitions.latestRow(key)
     return !!row && !!terminal.limit?.(row, Date.now())
   }
-  const chatsRunning = batch.running
-  batch.running = (ids) =>
-    chatsRunning?.(ids) || keys.some((key) => ids.has(prefix + key) && !limited(key))
+  batch.running = (ids) => keys.some((key) => ids.has(prefix + key) && !limited(key))
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {

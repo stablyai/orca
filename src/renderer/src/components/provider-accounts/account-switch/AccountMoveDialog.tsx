@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { ClaudeAccountMovePrompt } from '@/lib/provider-accounts/claude-account-switch-prompt'
+import type { ClaudeAccountMovePrompt } from '@/lib/provider-accounts/claude-account-move-prompt'
 
 /** Asks whether the sessions left on other accounts follow the one just picked. */
 export default function AccountMoveDialog({

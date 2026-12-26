@@ -20,7 +20,6 @@ import { moveExitProved } from './structured-agent-session-account-move-exit'
 import {
   type AccountMove,
   type WorkerMove,
-  owesOutsideAnswer,
   stopWriter,
   type Result,
   verifiedSuccessor,
@@ -95,6 +94,14 @@ export async function moveAccount(
     !session?.child?.close &&
     !session?.child?.outcomeLost
   const vacant = () => quiet() && !session?.child && same(authority(read()), authority(released))
+  const otherWork = async () => {
+    const work = await host.currentWork(id)
+    const active = work?.activeTurn()
+    return active
+      ? active.item.itemId !== turn?.itemId
+      : !work || work.working() || !!input.queue?.pending || (current() && !quiet())
+  }
+  /** Delivery replaces the agent before its next turn. */
   const saveForNextStart = async (): Promise<Result> => {
     const check = () => {
       if (!current() || !same(authority(read()), authority(record))) {
@@ -112,8 +119,8 @@ export async function moveAccount(
     if (refusal) {
       return refusal
     }
-    // Stopping it could lose that answer; delivery replaces the agent before its next turn.
-    if (child && (await owesOutsideAnswer(store, id))) {
+    // A bot may be answering someone elsewhere, so its chats are never stopped.
+    if (child && (deps.isBotHome?.(record.location.workspaceId) || (await otherWork()))) {
       return saveForNextStart()
     }
     if (!quiet()) {

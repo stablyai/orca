@@ -15,7 +15,7 @@ import {
   heldBusyOrFreshNote
 } from './account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
-import { claudeAccountMovePromptStore as prompts } from './claude-account-switch-prompt'
+import { claudeAccountMovePromptStore as prompts } from './claude-account-move-prompt'
 import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
 import { restartClaudeWslSessions } from './claude-wsl-account-switch'
 
@@ -36,16 +36,10 @@ type Switched = {
   }
 
 /** Asks about the Claude sessions a pick left on other accounts. `show-confirmation`: nothing asked. */
-export async function handleRunningClaudeSessionsAfterSwitch(
+export async function askAboutClaudeSessions(
   args: Switched
 ): Promise<'show-confirmation' | 'handled'> {
   const { owner, after, manualSwitchId } = args
-  const ownerKey = owner.kind === 'local' ? 'local' : owner.environmentId
-  const pick = (picks.get(ownerKey) ?? 0) + 1
-  picks.set(ownerKey, pick)
-  const current = (): boolean => picks.get(ownerKey) === pick
-  const askToastId = `claude-account-switch-host-ask:${ownerKey}`
-  dismissHostAskToast(askToastId)
   if (owner.kind === 'local' && args.target.runtime === 'wsl') {
     const side = ({ state, accountId }: Switched['after']) => ({
       id: claudeLaunchAccountId(state, accountId),
@@ -57,6 +51,12 @@ export async function handleRunningClaudeSessionsAfterSwitch(
       to: side(after)
     })
   }
+  const ownerKey = owner.kind === 'local' ? 'local' : owner.environmentId
+  const pick = (picks.get(ownerKey) ?? 0) + 1
+  picks.set(ownerKey, pick)
+  const current = (): boolean => picks.get(ownerKey) === pick
+  const askToastId = `claude-account-switch-host-ask:${ownerKey}`
+  dismissHostAskToast(askToastId)
   if (!manualSwitchId) {
     return askOlderServer(args, current, askToastId)
   }
@@ -93,7 +93,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(
         if (move) {
           void moveAll(offer).catch((error: unknown) => {
             console.error('[claude-account-switch] could not move sessions:', error)
-            toast.error(claudeAccountSwitchCopy().updateFailed)
+            if (current()) {
+              toast.error(claudeAccountSwitchCopy().updateFailed)
+            }
           })
         }
       }
@@ -111,7 +113,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(
       return
     }
     if ('offerId' in reply) {
-      // A sleeping session started meanwhile, so the question now warns about interrupting it.
+      // A stopped terminal started again meanwhile, so the question now warns about interrupting it.
       ask(reply)
       return
     }

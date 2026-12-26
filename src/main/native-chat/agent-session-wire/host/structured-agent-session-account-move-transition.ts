@@ -123,6 +123,7 @@ export type AccountMove = {
   record: AgentSessionRecord
   child?: Child
   queue?: Awaited<ReturnType<typeof captureMoveQueue>>
+  /** The turn a person agreed to interrupt. Any other work finishes before the chat moves. */
   turn?: MoveTurn
   facts: Omit<NonNullable<Parameters<typeof structuredAgentAccountRoute>[1]>, 'attempt' | 'live'>
   accountId: string | null
@@ -184,14 +185,6 @@ export function admitMove(
     return { outcome: 'refused', reason: 'update-in-progress' }
   }
   return undefined
-}
-
-/** Someone outside, as in Slack, still waits for this chat's answer. */
-export async function owesOutsideAnswer(
-  store: Pick<Deps['store'], 'connectorReplies'>,
-  id: string
-) {
-  return (await store.connectorReplies().read(id, { unfilledOnly: true })).length > 0
 }
 
 export async function stopWriter(

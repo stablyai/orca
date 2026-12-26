@@ -1,3 +1,1 @@
-export function manualAccountMovesEnabled(provider: string): boolean {
-  return provider === 'claude'
-}
+export { manualAccountMovesEnabled } from '../../../shared/agent-accounts/manual-account-moves'
