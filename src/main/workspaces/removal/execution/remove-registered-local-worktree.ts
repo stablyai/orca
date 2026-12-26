@@ -280,6 +280,7 @@ export async function removeRegisteredLocalWorktree(
         repoPath: repo.path,
         worktree: refreshedRegisteredWorktree,
         gitdir: guard.gitdir,
+        checkoutRootId: prepared.checkoutRootId,
         deleteBranch,
         force
       },

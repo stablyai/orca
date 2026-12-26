@@ -13,7 +13,10 @@ import {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
-import { removeHostDirectoryHoldingOnlyDsStore } from '../../../filesystem/host-tree-removal'
+import {
+  readFinderCleanupRootId,
+  removeHostDirectoryHoldingOnlyDsStore
+} from '../../../filesystem/host-tree-removal'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -296,9 +299,13 @@ async function finishInterruptedLocalWorktreeRemoval(
           branch,
           // Recheck after teardown awaits in case a checkout with `.git` appeared meanwhile.
           async () => {
-            if (process.platform === 'darwin' && record.gitdir) {
+            const { checkoutRootId, worktreePath } = record
+            if (process.platform === 'darwin' && record.gitdir && checkoutRootId) {
               // The assert below reports whatever is still left.
-              await removeHostDirectoryHoldingOnlyDsStore(record.worktreePath).catch(() => {})
+              await removeHostDirectoryHoldingOnlyDsStore(
+                worktreePath,
+                async () => (await readFinderCleanupRootId(worktreePath)) === checkoutRootId
+              ).catch(() => {})
             }
             return assertUnregisteredCheckoutMarkerAbsent(record, optionsWithSignal)
           },

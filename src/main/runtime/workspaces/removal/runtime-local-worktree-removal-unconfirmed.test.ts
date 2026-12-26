@@ -139,6 +139,50 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
 
+it.skipIf(process.platform === 'win32')(
+  'leaves Finder metadata in a replacement folder when directory proof is stale or missing',
+  async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'checkout')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+    const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    await mkdir(worktreePath)
+    const file = join(worktreePath, '.DS_Store')
+    await writeFile(file, 'replacement')
+    const record = {
+      worktreeId: 'repo::feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir,
+      branch: 'feature',
+      head: '',
+      force: false,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    }
+    const { host } = removalHost(repoPath)
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    try {
+      for (const checkoutRootId of ['1:2:3', undefined]) {
+        const job = interruptedLocalWorktreeRemovalJob(
+          { ...record, checkoutRootId },
+          host,
+          'startup'
+        )
+        await expect(job.run(new AbortController().signal)).rejects.toMatchObject({
+          code: 'ENOTEMPTY'
+        })
+      }
+      expect(await readFile(file, 'utf8')).toBe('replacement')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+)
+
 it('keeps records unconfirmed when Git cannot be read after a runtime orphan cleanup trashes the checkout', async () => {
   const repoPath = join(scratchDir, 'repo')
   const worktreePath = join(scratchDir, 'checkout')

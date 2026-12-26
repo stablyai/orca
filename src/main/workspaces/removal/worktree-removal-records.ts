@@ -30,6 +30,8 @@ export type WorktreeRemovalRecord = {
   head: string
   /** Admin entry the checkout's `.git` file named when accepted; a leftover naming another is not this checkout. */
   gitdir?: string
+  /** The directory that held the accepted marker, for macOS Finder cleanup after Git unregisters it. */
+  checkoutRootId?: string
   deleteBranch: boolean
   force: boolean
   requestedAt: number
@@ -91,6 +93,9 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     force: value.force,
     requestedAt: value.requestedAt,
     ...(typeof value.gitdir === 'string' && value.gitdir ? { gitdir: value.gitdir } : {}),
+    ...(typeof value.checkoutRootId === 'string' && value.checkoutRootId
+      ? { checkoutRootId: value.checkoutRootId }
+      : {}),
     ...(failure ? { failure } : {})
   }
 }

@@ -2,8 +2,11 @@
 
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
-import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
-import { join, win32 } from 'node:path'
+import {
+  CheckoutIdentityRefusal,
+  differentCheckoutAtPathError
+} from '../../shared/worktree/removal/removal'
+import { join, resolve, win32 } from 'node:path'
 import { lstat, lstatBigInt, readUtf8File, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
@@ -324,12 +327,20 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
   }
 }
 
+// Resumed deletes can outlive an inode. Only pin real directories with a creation timestamp.
+export async function readFinderCleanupRootId(targetPath: string): Promise<string | undefined> {
+  const root = await lstatBigInt(resolve(targetPath)).catch(() => null)
+  return root?.isDirectory() && root.dev > 0n && root.ino > 0n && root.birthtimeNs > 0n
+    ? `${root.dev}:${root.ino}:${root.birthtimeNs}`
+    : undefined
+}
+
 const DS_STORE_RETRIES = 3
 
 /** Finder can write `.DS_Store` into a folder mid-delete; anything else in it still fails the rmdir. */
 export async function removeHostDirectoryHoldingOnlyDsStore(
   targetPath: string,
-  assertRoot?: () => Promise<boolean>
+  assertRoot: () => Promise<boolean>
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   for (let retries = 0; ; retries += 1) {
@@ -344,17 +355,20 @@ export async function removeHostDirectoryHoldingOnlyDsStore(
       ) {
         throw error
       }
-      if (assertRoot && !(await assertRoot())) {
+      if (!(await assertRoot())) {
         return
       }
-      if (!(await clearLoneDsStore(root))) {
+      if (!(await clearLoneDsStore(root, assertRoot))) {
         throw error
       }
     }
   }
 }
 
-async function clearLoneDsStore(root: string): Promise<boolean> {
+async function clearLoneDsStore(
+  root: string,
+  assertRoot: () => Promise<boolean>
+): Promise<boolean> {
   try {
     const names = await readdir(root)
     if (names.length === 0) {
@@ -365,12 +379,18 @@ async function clearLoneDsStore(root: string): Promise<boolean> {
     }
     const dsStorePath = join(root, '.DS_Store')
     const entry = await orNullIfMissing(lstat(dsStorePath))
-    if (entry && !entry.isFile()) {
+    if (!entry) {
+      return true
+    }
+    if (!entry.isFile() || !(await assertRoot())) {
       return false
     }
     await orNullIfMissing(unlink(dsStorePath))
     return true
-  } catch {
+  } catch (error) {
+    if (error instanceof CheckoutIdentityRefusal) {
+      throw error
+    }
     return false
   }
 }
