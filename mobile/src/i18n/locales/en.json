@@ -207,7 +207,8 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "downloadWaiting": "Another language is downloading. Wait for it to finish."
     },
     "bots": {
       "slackStatus": {

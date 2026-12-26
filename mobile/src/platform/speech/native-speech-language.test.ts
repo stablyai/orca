@@ -57,3 +57,20 @@ it('does not start the recognizer when the session is cancelled while the langua
   expect(await started).toMatchObject({ started: false })
   expect(engine.start).not.toHaveBeenCalled()
 })
+
+it('does not finish the recognizer for a claim that has not armed yet', async () => {
+  let release: (language: string) => void = () => {}
+  const engine: NativeSpeechEngine = {
+    ...fakeEngine('ca'),
+    readLanguage: () => new Promise<string>((resolve) => (release = resolve))
+  }
+  const server = createNativeSpeechServer(engine)
+
+  const started = server.serve({ action: 'start', locale: 'es-ES' })
+  const finished = await server.serve({ action: 'finish' })
+  release('ca')
+  await started
+
+  expect(finished).toEqual({ text: null, failure: 'failed' })
+  expect(engine.finish).not.toHaveBeenCalled()
+})

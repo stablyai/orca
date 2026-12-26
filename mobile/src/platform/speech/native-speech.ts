@@ -161,7 +161,8 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
 
   async function finish(): Promise<unknown> {
     const live = owned()
-    if (live === null) {
+    // Before native's start resolves, native's recognizer may still be another page's, so this claim must not finish it.
+    if (live === null || !live.armed) {
       return { text: null, failure: 'failed' }
     }
     try {

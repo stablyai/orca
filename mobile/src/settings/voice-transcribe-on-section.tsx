@@ -17,6 +17,10 @@ import type { DictationEnginePreference } from '../mobile-web-shell/bridge/nativ
 import { DICTATION_LANGUAGE_PHONE } from '../platform/speech/dictation-language-choice'
 import { dictationLanguageName } from '../platform/speech/dictation-language-names'
 import { isSpeechBusyError } from '../platform/speech/native-speech'
+import {
+  activeSpeechDownload,
+  startSpeechDownload
+} from '../platform/speech/speech-download-tracker'
 import { onDeviceSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import {
   DEFAULT_DICTATION_ENGINE_PREFERENCE,
@@ -91,8 +95,6 @@ export function VoiceTranscribeOnSection() {
   const [language, setLanguage] = useState<string | null>(null)
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [phone, setPhone] = useState<PhoneSpeech | null>(null)
-  // Progress events and the download's promise arrive apart; a late event must not reopen a finished download.
-  const downloadingRef = useRef<string | null>(null)
   // A slow answer about the language chosen before this one must not overwrite the current status.
   const readSeq = useRef(0)
   const supported = voiceTranscribeOnShown()
@@ -106,9 +108,21 @@ export function VoiceTranscribeOnSection() {
     const seq = ++readSeq.current
     try {
       const available = await speechAvailability(speechLocale)
-      if (seq === readSeq.current) {
-        setPhone({ status: available.status })
+      if (seq !== readSeq.current) {
+        return
       }
+      // A download this screen did not start (it was reopened or the language changed) still owns the row until it ends.
+      const running = activeSpeechDownload()
+      if (running !== null) {
+        void running.done.then(() =>
+          speechLocaleRef.current === speechLocale ? readPhone() : undefined
+        )
+        if (running.locale === speechLocale) {
+          setPhone({ status: 'downloading', progress: 0 })
+          return
+        }
+      }
+      setPhone({ status: available.status })
     } catch (error) {
       if (seq === readSeq.current) {
         setPhone({ status: isSpeechBusyError(error) ? 'checking' : 'unsupported' })
@@ -132,7 +146,8 @@ export function VoiceTranscribeOnSection() {
     void loadDictationEnginePreference().then(setPreference)
     void loadDictationLanguage().then((saved) => setLanguage((chosen) => chosen ?? saved))
     const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) => {
-      if (downloadingRef.current === null || downloadingRef.current !== speechLocaleRef.current) {
+      // Only one download runs app-wide, so its events are this row's exactly when it is for the language shown.
+      if (activeSpeechDownload()?.locale !== speechLocaleRef.current) {
         return
       }
       setPhone({ status: 'downloading', progress: Math.min(1, Math.max(0, event.fraction)) })
@@ -179,19 +194,23 @@ export function VoiceTranscribeOnSection() {
   const downloadTitle = t('settings.voiceTranscribeOn.download', 'Download for this phone')
   const downloadSize = downloadSizeText(t, speechLocale, intlLocale)
 
+  const otherDownloadRunning = (activeSpeechDownload()?.locale ?? speechLocale) !== speechLocale
+  const downloadSubtitle = otherDownloadRunning
+    ? t(
+        'settings.voiceTranscribeOn.downloadWaiting',
+        'Another language is downloading. Wait for it to finish.'
+      )
+    : downloadSize
+
   const download = () => {
-    // One download at a time: its progress events carry no locale, so a second one could not be told apart.
-    if (downloadingRef.current !== null) {
+    const started = startSpeechDownload(speechLocale, speechDownload)
+    if (started === null) {
       return
     }
-    downloadingRef.current = speechLocale
     setPhone({ status: 'downloading', progress: 0 })
-    void speechDownload(speechLocale)
-      .catch(() => false)
-      .then(() => {
-        downloadingRef.current = null
-        return speechLocaleRef.current === speechLocale ? readPhone() : undefined
-      })
+    void started.done.then(() =>
+      speechLocaleRef.current === speechLocale ? readPhone() : undefined
+    )
   }
 
   return (
@@ -225,10 +244,13 @@ export function VoiceTranscribeOnSection() {
           <ListRow
             key="download"
             title={downloadTitle}
-            subtitle={downloadSize}
+            subtitle={downloadSubtitle}
             // The row's default label is its title alone; screen readers need the size before the tap too.
-            accessibilityLabel={downloadSize ? `${downloadTitle}, ${downloadSize}` : downloadTitle}
+            accessibilityLabel={
+              downloadSubtitle ? `${downloadTitle}, ${downloadSubtitle}` : downloadTitle
+            }
             busy={phone.status === 'downloading'}
+            disabled={otherDownloadRunning}
             onPress={download}
           />
         ) : null}
