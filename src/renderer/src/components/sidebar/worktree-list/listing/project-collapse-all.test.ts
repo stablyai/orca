@@ -2,6 +2,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getProjectGroupDescendantCollapseKeys } from './project-collapse-all'
 
@@ -26,12 +27,13 @@ it('reaches projects that only a folded host section holds', () => {
     groupBy: 'repo',
     visibleWorkspaceHostIds: ['local', 'ssh:target-1'],
     projectGroups: [makeProjectGroup(), nested],
-    repos: [repo('local', 'nested'), repo('remote', 'group-1', 'target-1')]
+    repos: [repo('local', 'nested'), repo('remote', 'group-1', 'target-1')],
+    worktreesByRepo: { local: [makeWorktree({ id: 'local::/repo/local', repoId: 'local' })] }
   })
 
   expect(
     getProjectGroupDescendantCollapseKeys(new Set(['host:local']), 'project-group:group-1')
-  ).toEqual(['project-group:nested'])
+  ).toEqual(['project-group:nested', 'project:repo:local'])
 })
 
 it('stores no fold for a nested group with nothing under it', () => {
