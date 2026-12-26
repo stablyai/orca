@@ -1,4 +1,5 @@
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -6,7 +7,7 @@ import type {
   ArchiveHookSkipped
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
-import { botHomeFolder } from '../../bots/bot-home'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -39,9 +40,7 @@ function hasUnsavedDraft(
   ownerKey: string
 ): boolean {
   return (store.getWorkspaceSessionHostIds?.() ?? []).some((hostId) =>
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.openFilesByWorktree?.[ownerKey]?.some((file) => file.dirtyDraftContent !== undefined)
+    store.getWorkspaceSession?.(hostId)?.openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
   )
 }
 
@@ -119,9 +118,7 @@ export async function deleteFolderWorkspaceRow(
       if (!options.allowBotHome) {
         options.assertNoLiveChildWorker?.(worktreeId)
       }
-      const group = store
-        .getProjectGroups?.()
-        .find((entry) => entry.id === workspace.projectGroupId)
+      const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
       if (owner) {
         archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({

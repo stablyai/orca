@@ -1,3 +1,4 @@
+import { hasClaudeSecureStorageOverride } from '../runtime-auth/environment'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -26,8 +27,6 @@ const parsedCredentialsCache = new Map<
   { signature: string; result: ClaudeOAuthCredentialReadResult }
 >()
 const nonSubscriptionAuthCache = new Map<string, { key: string; value: boolean }>()
-
-const AUTH_ENV_KEYS = [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']
 
 function setBounded<T>(cache: Map<string, T>, key: string, value: T): void {
   cache.delete(key)
@@ -74,7 +73,7 @@ function authEnvSignature(
   shellEnv: NodeJS.ProcessEnv | null
 ): string {
   const parts: string[] = []
-  for (const name of AUTH_ENV_KEYS) {
+  for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
     parts.push(
       `${name}=${readEnvValue(processEnv, name) ?? ''}|${readEnvValue(shellEnv, name) ?? ''}`
     )
@@ -146,10 +145,7 @@ async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
 
 async function defaultHasSecureStorageOverride(): Promise<boolean> {
   const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
-  return (
-    readEnvValue(loginEnv, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined ||
-    readEnvValue(process.env, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined
-  )
+  return hasClaudeSecureStorageOverride(loginEnv) || hasClaudeSecureStorageOverride(process.env)
 }
 
 export type ClaudeSystemDefaultSignInCheckDeps = {

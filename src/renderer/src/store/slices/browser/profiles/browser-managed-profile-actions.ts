@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -9,7 +9,7 @@ import {
   type ManagedBrowserProfileOwner
 } from '../../../../../../shared/browser/profiles/browser-profile-scope'
 import { withoutKey } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 // Use an inadmissible placeholder partition: failed/quit creations must never fall back to shared Default jar.
 const placeholderProfile = (
@@ -38,8 +38,8 @@ const localProfilesUpdate = (
 })
 
 export function createBrowserManagedProfileActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'ensureManagedBrowserSessionProfile' | 'deleteManagedBrowserSessionProfile'> {
   // Placeholder ids handed out while main creates an owner's profile, so a second tab joins the first.
   const placeholderIdByOwner = new Map<string, string>()

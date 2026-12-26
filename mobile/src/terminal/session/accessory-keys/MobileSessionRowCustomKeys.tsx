@@ -1,10 +1,15 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { Pressable, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
 import type { KeyRowTouch } from './use-terminal-key-row-touch'
+
+export type MobileSessionRowCustomKeysController = Pick<
+  MobileSessionGroups,
+  'keyPreferences' | 'liveInput' | 'terminalSend'
+>
 
 /** The user's own keys at the end of the tablet's scrolling row; a long press offers to delete one. */
 export function MobileSessionRowCustomKeys({
@@ -12,13 +17,15 @@ export function MobileSessionRowCustomKeys({
   touch,
   keyStyle
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionRowCustomKeysController
   touch: KeyRowTouch
   keyStyle: (state: { pressed: boolean }) => StyleProp<ViewStyle>[]
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   const t = useMobileTranslation()
-  const { customKeys, canSend, handleAccessoryKey, setDeleteKeyTarget } = controller
+  const { customKeys, setDeleteKeyTarget } = controller.keyPreferences
+  const { canSend } = controller.liveInput
+  const { handleAccessoryKey } = controller.terminalSend
   return customKeys
     .filter((key) => key.visible !== false)
     .map((key) => (

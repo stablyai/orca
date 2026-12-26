@@ -1,4 +1,5 @@
 import { decodeTerminalStreamJson } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { TerminalMultiplexSubscribeFrame } from './stream-schemas'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
@@ -41,10 +42,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         return
       }
       state.detachStream(request.streamId, null)
-      state.sendStreamError(
-        request.streamId,
-        error instanceof Error ? error.message : String(error)
-      )
+      state.sendStreamError(request.streamId, errorMessage(error))
       state.emit({ type: 'end', streamId: request.streamId })
       return
     }
@@ -63,10 +61,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         return
       }
       state.detachStream(request.streamId, null)
-      state.sendStreamError(
-        request.streamId,
-        error instanceof Error ? error.message : String(error)
-      )
+      state.sendStreamError(request.streamId, errorMessage(error))
       state.emit({ type: 'end', streamId: request.streamId })
     }
   }

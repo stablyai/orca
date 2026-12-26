@@ -5,15 +5,15 @@ import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../shared/bots/bot-item-question-line-records'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '../../../../../shared/bots/items/bot-item-question-line-records'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
-import { botHostTakes } from '../bot-host-capability'
+import { botHostTakes } from '../hosts/bot-host-capability'
 
 const skippedLines = botItemQuestionLineRecords<{ skipped: true }>({
   format: 1,

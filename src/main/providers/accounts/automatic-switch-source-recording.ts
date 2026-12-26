@@ -22,7 +22,7 @@ import {
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
@@ -107,7 +107,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     saveState: (patch: AccountSwitchStatePatch) => void
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     skipHome?: (homePath: string) => Promise<boolean>
-    hasRecoveredAfter?: (key: string, since: number) => boolean
+    hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
 ): Promise<T> {
   const handled = readAutomaticAccountSwitchHandledCuts(deps.settings(), provider)
@@ -160,7 +160,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   const guessedEntries = Object.entries(guessedUpdates)
   if (guessedEntries.length > 0) {
     const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
-    const recovered = createProviderRecoveryCheck(provider, obs, deps.hasRecoveredAfter)
+    const recovered = createProviderRecoveryCheck(provider, obs, now, deps.hasRecoveredAfter)
     for (const [k, u] of guessedEntries) {
       if (recovered(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
         delete guessedUpdates[k]

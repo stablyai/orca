@@ -7,6 +7,7 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import {
   glabHostEnvOptions,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { resolveIssueSource } from './gitlab-issue-source-resolution'
@@ -17,6 +18,7 @@ import {
   combinedClassifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Mutate the preference-selected project so equal origin/upstream issue numbers cannot retarget edits. */
 export async function updateIssue(
@@ -56,7 +58,7 @@ export async function updateIssue(
       })
     } catch (err) {
       // glab already-state transitions exit 0; any rejected command remains a real failure.
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()
@@ -76,10 +78,10 @@ export async function updateIssue(
           '-f',
           `description=${updates.body}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+        glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
       )
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()
@@ -119,7 +121,7 @@ export async function updateIssue(
         ...glabHostEnvOptions(projectRef)
       })
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()

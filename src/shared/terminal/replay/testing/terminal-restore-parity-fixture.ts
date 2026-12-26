@@ -8,12 +8,8 @@ import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
 } from '../terminal-serialize-absolute-cursor'
-import {
-  ABORT_TRUNCATED_CONTROL_STRING,
-  buildSnapshotReplayPrologue
-} from '../../protocol/input-modes/terminal-mode-reset-profiles'
 
-export type ParityTerminal = {
+type ParityTerminal = {
   terminal: Terminal
   serializeAddon: SerializeAddon
 }
@@ -38,19 +34,6 @@ export function writeToTerminal(terminal: Terminal, data: string): Promise<void>
   return new Promise((resolve) => terminal.write(data, resolve))
 }
 
-export function writeChunksToTerminal(terminal: Terminal, chunks: string[]): Promise<void> {
-  return new Promise((resolve) => {
-    if (chunks.length === 0) {
-      resolve()
-      return
-    }
-    // The final FIFO callback also fences async parser handlers in earlier chunks.
-    for (let index = 0; index < chunks.length; index++) {
-      terminal.write(chunks[index]!, index === chunks.length - 1 ? resolve : undefined)
-    }
-  })
-}
-
 /** Bottom-anchored visible screen rows (baseY, not viewportY — scroll intent
  *  is enforced separately by the production restore path). */
 export function visibleRows(terminal: Terminal): string[] {
@@ -60,13 +43,6 @@ export function visibleRows(terminal: Terminal): string[] {
     rows.push(buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? '')
   }
   return rows
-}
-
-export function visibleRowWraps(terminal: Terminal): boolean[] {
-  const buffer = terminal.buffer.active
-  return Array.from({ length: terminal.rows }, (_, y) =>
-    Boolean(buffer.getLine(buffer.baseY + y)?.isWrapped)
-  )
 }
 
 // xterm attribute color modes (Attributes CM_* in xterm's buffer model).
@@ -132,44 +108,7 @@ export function visibleRowStyles(terminal: Terminal): string[] {
   )
 }
 
-export function cursorPosition(terminal: Terminal): { x: number; y: number } {
-  return { x: terminal.buffer.active.cursorX, y: terminal.buffer.active.cursorY }
-}
-
-/** Full normal-buffer text with trailing blank rows trimmed (SerializeAddon
- *  restores content rows; both sides may differ only in trailing blanks). */
-export function normalBufferRowsTrimmed(terminal: Terminal): string[] {
-  const buffer = terminal.buffer.normal
-  const rows: string[] = []
-  for (let y = 0; y < buffer.length; y++) {
-    rows.push(buffer.getLine(y)?.translateToString(true) ?? '')
-  }
-  while (rows.length > 0 && rows.at(-1) === '') {
-    rows.pop()
-  }
-  return rows
-}
-
-export function normalBufferStylesTrimmed(terminal: Terminal): string[] {
-  const buffer = terminal.buffer.normal
-  const rows = Array.from({ length: buffer.length }, (_, y) =>
-    effectiveRowStyles(buffer.getLine(y))
-  )
-  while (rows.length > 0 && rows.at(-1) === '') {
-    rows.pop()
-  }
-  return rows
-}
-
-// Reuse production preambles: duplicated pre-#14241 bytes invalidated fuzz/parity checks (#12101). Fresh harness terminals start on normal.
-export const SNAPSHOT_REPLAY_PREAMBLE_NORMAL = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(
-  { targetAlternateScreen: false, paneOnAlternateScreen: false }
-)}`
-export const SNAPSHOT_REPLAY_PREAMBLE_ALT = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(
-  { targetAlternateScreen: true, paneOnAlternateScreen: false }
-)}`
-
-export type ParityMainSnapshot = {
+type ParityMainSnapshot = {
   data: string
   scrollbackAnsi?: string
   cols: number
@@ -177,7 +116,7 @@ export type ParityMainSnapshot = {
   seq: number
   alternateScreen: boolean
   pendingDeliveryStartSeq?: number
-  /** Write the hidden stream’s incomplete escape last, after post-replay resets (Bug E). */
+  /** Write the hidden stream’s incomplete escape last, after post-replay resets. */
   pendingEscapeTailAnsi?: string
 }
 

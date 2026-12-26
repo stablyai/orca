@@ -1,4 +1,4 @@
-import { nativeChatComposerDestination } from './native-chat-composer-destination'
+import { nativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   useCallback,
   useEffect,
@@ -10,14 +10,15 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { registerDictationInputOwner } from '../../../dictation/dictation-insertion-target'
 import { routeNativeChatRootKeyToInput } from './native-chat-root-key-routing'
 import {
+  isNativeChatRedirectPaused,
   ownsNativeChatKeys,
   shouldFocusNativeChatPaneFromPointerTarget
-} from './native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 import {
   useNativeChatComposerRevealFocus,
   type NativeChatComposerRevealFocusArgs
 } from './use-native-chat-composer-reveal-focus'
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
 
@@ -38,7 +39,7 @@ export function useNativeChatRootInputRouting(
   onPointerDownCapture: (event: ReactPointerEvent) => void
   onKeyDownCapture: (event: ReactKeyboardEvent) => void
 } {
-  const { rootRef, composerRef, questionAnswerInputRef } = args
+  const { tabId, rootRef, composerRef, questionAnswerInputRef } = args
   useNativeChatComposerRevealFocus(args)
   const revealed = args.isVisible && args.isFocusedGroup
   useEffect(() => {
@@ -51,6 +52,7 @@ export function useNativeChatRootInputRouting(
       target instanceof Node &&
       target.contains(root) &&
       revealedChatRoots.size === 1 &&
+      !isNativeChatRedirectPaused(tabId) &&
       !hasVisibleOverlay({ ignoreDismissed: true })
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
@@ -77,7 +79,7 @@ export function useNativeChatRootInputRouting(
       root.ownerDocument.removeEventListener('keydown', onKeyDown)
       releaseDictation()
     }
-  }, [composerRef, questionAnswerInputRef, revealed, rootRef])
+  }, [composerRef, questionAnswerInputRef, revealed, rootRef, tabId])
 
   const onPointerDownCapture = useCallback(
     (event: ReactPointerEvent) => {
