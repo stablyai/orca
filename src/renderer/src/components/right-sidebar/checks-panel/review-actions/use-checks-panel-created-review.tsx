@@ -11,10 +11,12 @@ import type { ChecksPanelGroups } from '../panel/panel-groups'
 export function useChecksPanelCreatedReview({
   workspace,
   review,
+  eligibility,
   polling,
   reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'eligibility' | 'polling' | 'reviewActions'>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
+  const { confirmedFork } = eligibility
   const {
     fetchHostedReviewForBranch,
     setRightSidebarOpen,
@@ -52,7 +54,7 @@ export function useChecksPanelCreatedReview({
         setRightSidebarTab('checks')
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
+        const createdLink = resolveCreatedHostedReviewLink(result, confirmedFork, branch)
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
         }
@@ -110,6 +112,7 @@ export function useChecksPanelCreatedReview({
       fallbackGitHubPRNumber,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
+      confirmedFork,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,

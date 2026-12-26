@@ -3,6 +3,8 @@ import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
 import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { translate } from '@/i18n/i18n'
+import { pullRequestTargetRepo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 import { createCreatePrIntentRunToken } from './create-pr-intent-flow'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import type { SourceControlCommitAction } from '../commit/use-commit-action'
@@ -41,6 +43,7 @@ export function useSourceControlCreatePrIntentRun({
   generateCommitMessageForCreatePrIntent,
   getCreatePrIntentOperationTarget,
   handleCommit,
+  hostedReviewCreation,
   isExecutingBulk,
   bulkOperation,
   isGenerating,
@@ -66,6 +69,7 @@ export function useSourceControlCreatePrIntentRun({
   generateCommitMessageForCreatePrIntent: SourceControlCreatePrIntentCommitMessage['generateCommitMessageForCreatePrIntent']
   getCreatePrIntentOperationTarget: SourceControlCreatePrIntentTarget['getCreatePrIntentOperationTarget']
   handleCommit: SourceControlCommitAction['handleCommit']
+  hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   isExecutingBulk: SourceControlFileListing['isExecutingBulk']
   isGenerating: boolean
   isRemoteOperationActive: boolean
@@ -111,6 +115,7 @@ export function useSourceControlCreatePrIntentRun({
         provider: provisionalHostedReviewProvider,
         // Pin the selected base across asynchronous commit/push steps.
         baseRef: effectiveBaseRef ?? null,
+        targetRepo: pullRequestTargetRepo(hostedReviewCreation?.fork, activeRepo),
         // The run outlives navigation; its git answers stay on the copy it started from.
         pinnedCopy: resolveWorktreeGitCopyNow(activeWorktreeId, scope?.executionHostId)
       })
@@ -205,6 +210,7 @@ export function useSourceControlCreatePrIntentRun({
       generateCommitMessageForCreatePrIntent,
       getCreatePrIntentOperationTarget,
       handleCommit,
+      hostedReviewCreation?.fork,
       isExecutingBulk,
       isGenerating,
       isRemoteOperationActive,

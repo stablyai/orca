@@ -33,7 +33,7 @@ it.each([
   ],
   ['Post "https://api.github.com/graphql": net/http: TLS handshake timeout\n', 'unknown_completion']
 ])('gh: %j is %s', (stderr, code) => {
-  expect(classifyCreatePRError(cliError(stderr))).toMatchObject({ ok: false, code })
+  expect(classifyCreatePRError(cliError(stderr), 'ac/app:main')).toMatchObject({ ok: false, code })
 })
 
 it.each([

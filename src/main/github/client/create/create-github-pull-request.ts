@@ -23,6 +23,7 @@ import { getOriginGitHubApiRepository } from '../../repositories/github-api-repo
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { classifyCreatePRError, parseCreatePRPayload } from './create-pr-error-classification'
+import { resolvePullRequestTarget } from './fork-pull-request-target'
 import { findOpenPRByHeadBase } from './pull-request-template'
 
 export async function createGitHubPullRequest(
@@ -62,9 +63,6 @@ export async function createGitHubPullRequest(
           reason: 'unsupported_provider'
         }
       }
-      // The runner qualifies --repo using options.host.
-      const repoArg = `${ownerRepo.owner}/${ownerRepo.repo}`
-
       const base = normalizeHostedReviewBaseRef(input.base)
       const head = input.head ? normalizeHostedReviewHeadRef(input.head) || undefined : undefined
       const title = input.title.trim()
@@ -76,7 +74,8 @@ export async function createGitHubPullRequest(
           reason: 'base_and_title_required'
         }
       }
-      if (head && head === base) {
+      const ownRepo = `${ownerRepo.owner}/${ownerRepo.repo}`
+      if (head && head === base && (input.targetRepo || ownRepo) === ownRepo) {
         return {
           ok: false,
           code: 'validation',
@@ -84,6 +83,24 @@ export async function createGitHubPullRequest(
           reason: 'same_base_branch'
         }
       }
+
+      const localGitOptions = getHostedReviewLocalGitOptions(options)
+      const context = githubRepoContext(repoPath, connectionId, localGitOptions)
+      const ghOptions = { ...ghRepoExecOptions(context), ...githubHostExecOptions(ownerRepo) }
+      // Before acquire: the parent lookup takes its own gh slot.
+      const target = await resolvePullRequestTarget(ownerRepo, input.targetRepo, ghOptions)
+      if (!target || (target !== ownerRepo && !head)) {
+        return {
+          ok: false,
+          code: 'validation',
+          error:
+            'Create PR failed: Orca could not confirm the target repository, so nothing was created. Refresh source control and try again.',
+          reason: 'target_unconfirmed'
+        }
+      }
+      // The runner qualifies --repo using options.host.
+      const repoArg = `${target.owner}/${target.repo}`
+      const headRef = `${ownerRepo.owner}:${head}`
 
       await acquire()
       try {
@@ -109,13 +126,21 @@ export async function createGitHubPullRequest(
         if (input.draft) {
           createArgs.push('--draft')
         }
+        // `gh pr create` cannot select a fork that an organization owns; REST names its repository.
+        const parentRequest = target !== ownerRepo && {
+          title,
+          body,
+          base,
+          head: headRef,
+          draft: Boolean(input.draft),
+          head_repo: `${ownerRepo.owner}/${ownerRepo.repo}`,
+          maintainer_can_modify: true
+        }
+        const restArgs = ['api', '-XPOST', `repos/${repoArg}/pulls`, '--input=-', '--jq=.html_url']
         try {
-          const localGitOptions = getHostedReviewLocalGitOptions(options)
-          const context = githubRepoContext(repoPath, connectionId, localGitOptions)
-          const { stdout } = await ghExecFileAsync(createArgs, {
-            ...ghRepoExecOptions(context),
-            ...githubHostExecOptions(ownerRepo),
-            stdin: body,
+          const { stdout } = await ghExecFileAsync(parentRequest ? restArgs : createArgs, {
+            ...ghOptions,
+            stdin: parentRequest ? JSON.stringify(parentRequest) : body,
             timeout: 60_000,
             idempotent: false
           })
@@ -126,8 +151,8 @@ export async function createGitHubPullRequest(
           const found = head
             ? await findOpenPRByHeadBase({
                 repoPath,
-                repo: ownerRepo,
-                head,
+                repo: target,
+                head: headRef,
                 base,
                 connectionId,
                 options
@@ -143,7 +168,7 @@ export async function createGitHubPullRequest(
             reason: 'creation_unconfirmed'
           }
         } catch (error) {
-          const classified = classifyCreatePRError(error)
+          const classified = classifyCreatePRError(error, `${repoArg}:${base}`)
           if (
             !classified.ok &&
             (classified.code === 'already_exists' || classified.code === 'unknown_completion') &&
@@ -151,8 +176,8 @@ export async function createGitHubPullRequest(
           ) {
             const existing = await findOpenPRByHeadBase({
               repoPath,
-              repo: ownerRepo,
-              head,
+              repo: target,
+              head: headRef,
               base,
               connectionId,
               options

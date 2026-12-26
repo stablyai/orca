@@ -9,7 +9,11 @@ import {
   normalizeHostedReviewBaseRef as stripBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
-import { hostedReviewProviderSupportsDraft } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  hostedReviewProviderSupportsDraft,
+  opensInForkParent,
+  pullRequestTargetRepo
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { clearPullRequestGenerationRequiresPushBeforeCreate } from '@/store/slices/hosted-review/generation/pull-request-generation'
 import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
@@ -43,6 +47,7 @@ export function useChecksPanelCreateReview(
     appStoreActions
   const {
     activePullRequestGenerationKey,
+    confirmedFork,
     createComposerOpen,
     createPrPushFirst,
     hostedReviewCreateCopy,
@@ -104,7 +109,8 @@ export function useChecksPanelCreateReview(
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
+        : !baseBranch ||
+            (hostedReviewBaseMatchesHead(base, branch) && !opensInForkParent(confirmedFork, repo))
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',
@@ -150,7 +156,8 @@ export function useChecksPanelCreateReview(
           body: fields.body,
           draft: fields.draft && hostedReviewProviderSupportsDraft(hostedReviewCreateProvider),
           worktreePath,
-          useTemplate: prCreationDefaults.useTemplate
+          useTemplate: prCreationDefaults.useTemplate,
+          targetRepo: pullRequestTargetRepo(confirmedFork, repo)
         }
         if (prImageUploadPendingRef.current) {
           return
@@ -253,6 +260,7 @@ export function useChecksPanelCreateReview(
       hostedReviewCreateCopy.titleLabel,
       hostedReviewCreateProvider,
       hostedReviewCreation?.blockedReason,
+      confirmedFork,
       panel.mountedRef,
       panelContextKey,
       prBase,

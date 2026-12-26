@@ -50,7 +50,8 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     linkedGiteaPR: z.number().int().positive().nullable().optional(),
     currentHeadOid: z.string().nullable().optional(),
     /** The user's Create PR; older hosts drop it. */
-    wakeWslDistro: OptionalBoolean
+    wakeWslDistro: OptionalBoolean,
+    sendsTargetRepo: OptionalBoolean
   })
 )
 
@@ -65,6 +66,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     title: requiredString('Missing title'),
     body: z.string().optional(),
     draft: z.boolean().optional(),
-    useTemplate: z.boolean().optional()
+    useTemplate: z.boolean().optional(),
+    targetRepo: z.string().optional()
   })
 )

@@ -11,6 +11,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
 import { isStackedReviewFailureReason } from '../../../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 import { stackedFailureMessage } from './stacked-review-create-failure-copy'
+import { targetFailureDetail } from './hosted-review-target-failure-copy'
 import { authRequiredDetail } from './hosted-review-sign-in-copy'
 import {
   localizedHostedReviewCopy,
@@ -173,6 +174,9 @@ function createFailureCopy(
           vars
         )
       )
+    case 'target_unconfirmed':
+    case 'target_permission':
+      return detail(targetFailureDetail(reason, base, t))
     case 'create_failed':
       return detail(
         t(

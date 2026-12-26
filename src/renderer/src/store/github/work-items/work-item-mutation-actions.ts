@@ -79,12 +79,12 @@ export const createWorkItemMutationActions = (
     })
   },
 
-  setIssueSourcePreference: async (repoId, _repoPath, preference, hostId) => {
+  // `auto` stays a value: a paired host never receives an undefined field.
+  setIssueSourcePreference: async (repoId, _repoPath, issueSourcePreference, hostId) => {
     const repo = get().repos.find((row) => repoMatchesHostIdentity(row, repoId, hostId))
     if (!repo) {
       return
     }
-    const issueSourcePreference = preference === 'auto' ? undefined : preference
     const owner = get().githubSourceCollections
     const write = owner.begin(repo, issueSourcePreference)
     set((s) => ({

@@ -83,7 +83,8 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         {
           repo: repo?.id ?? args.repoPath,
           ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
-          ...runtimeArgs
+          ...runtimeArgs,
+          sendsTargetRepo: true
         },
         { timeoutMs: 30_000 }
       )
@@ -92,7 +93,8 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       window.api.hostedReview.getCreationEligibility({
         ...args,
         repoId: repo?.id ?? args.repoId,
-        connectionId: repo?.connectionId ?? null
+        connectionId: repo?.connectionId ?? null,
+        sendsTargetRepo: true
       })
     )
   },
