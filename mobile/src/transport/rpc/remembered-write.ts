@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import type { RpcClient } from './rpc-client-contract'
@@ -29,12 +30,23 @@ export function isWriteUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
+/** Only the host's own mark: an older host or a relay can fail the question while the write went through. */
+function isWriteRefusal(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    CLIENT_WRITE_REFUSED in data &&
+    data[CLIENT_WRITE_REFUSED] === true
+  )
+}
+
 /** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */
 export type RememberedReply = { reply: RpcResponse; recovered: boolean }
 
 /**
  * Sends a write once. After a lost reply it asks the host for that write's answer, which never writes
- * again; it rejects with the lost reply when the host cannot say, as an older or restarted one can't.
+ * again. A refusal comes back as the reply; it rejects with the lost reply when the host cannot say,
+ * as an older or restarted one can't.
  */
 export async function sendRememberedWrite(
   client: RpcClient,
@@ -66,7 +78,7 @@ export async function sendRememberedWrite(
           { method: write.method, clientWriteId },
           write.options
         )
-        if (answer.ok) {
+        if (answer.ok || isWriteRefusal(answer.error.data)) {
           return { reply: answer, recovered: true }
         }
         break
