@@ -51,20 +51,17 @@ export function getOrcaManagedCodexHomePath(): string {
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
   const systemHomePath = getSystemCodexHomePath()
-  const instructionsHome = resolveGlobalInstructionsHome(systemHomePath)
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
-    const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-    const sourceHome = isInstructions ? instructionsHome : systemHomePath
-    if (sourceHome) {
-      linkSystemCodexResource(sourceHome, targetHome, entryName, {
-        recordLink: sourceHome !== systemHomePath,
-        mirrored: isInstructions
-          ? (readCopiedResourceMarker(targetHome, entryName) ?? {
-              sourcePath: join(systemHomePath, entryName)
-            })
-          : undefined
-      })
-    }
+    linkSystemCodexResource(systemHomePath, targetHome, entryName)
+  }
+  const instructionsHome = resolveGlobalInstructionsHome(systemHomePath)
+  if (instructionsHome) {
+    linkSystemCodexResource(instructionsHome, targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
+      recordLink: instructionsHome !== systemHomePath,
+      mirrored: readCopiedResourceMarker(targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY) ?? {
+        sourcePath: join(systemHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY)
+      }
+    })
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
@@ -75,20 +72,31 @@ function resolveGlobalInstructionsHome(systemHomePath: string): string | null {
   if (!userHome) {
     return systemHomePath
   }
-  const instructions = observeResolvedPathEntry(join(userHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
-  const realHome = observe(() => realpathSync.native(userHome))
-  const markers = [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].map(
-    (name) => observe(() => lstatSync(join(userHome, name))).kind
+  const resolveLinks = (path: string) => observe(() => realpathSync.native(path))
+  const realHome = resolveLinks(userHome)
+  const realFile = resolveLinks(join(userHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
+  const realSystemFile = resolveLinks(join(systemHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
+  if (realFile.kind !== 'present' || realHome.kind !== 'present') {
+    return realFile.kind === 'absent' ? systemHomePath : null
+  }
+  // The file can itself be a link into an account, so its own folder is checked too.
+  const folders = [realHome.value, dirname(realFile.value)]
+  const markers = folders.flatMap((folder) =>
+    [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].map(
+      (name) => observe(() => lstatSync(join(folder, name))).kind
+    )
   )
+  const instructions = observeResolvedPathEntry(realFile.value)
   if (
-    instructions.kind === 'absent' ||
     (instructions.kind === 'present' && !instructions.value.isFile()) ||
-    (realHome.kind === 'present' && isOrcaCodexHome(realHome.value)) ||
-    markers.includes('present')
+    folders.some(isOrcaCodexHome) ||
+    markers.includes('present') ||
+    // Reaching the system file through an account's link would point that account at itself.
+    (realSystemFile.kind === 'present' && realSystemFile.value === realFile.value)
   ) {
     return systemHomePath
   }
-  return [instructions.kind, realHome.kind, ...markers].includes('indeterminate') ? null : userHome
+  return [instructions.kind, ...markers].includes('indeterminate') ? null : userHome
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -270,9 +278,7 @@ function discardResourceCopy(
   ownedCopy: CopiedResourceMarker | null,
   replacementPath: string | null
 ): boolean {
-  // Read regular files only; synchronous FIFO/device reads can block launch.
-  const isInstructions = basename(targetPath) === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-  if (ownedCopy && isInstructions && lstatSync(targetPath).isFile()) {
+  if (ownedCopy && basename(targetPath) === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
     const contents = observe(() => ({
       copy: readFileSync(targetPath),
       replacement: replacementPath && readFileSync(replacementPath)
@@ -297,14 +303,8 @@ function discardResourceCopy(
 }
 
 function targetPointsTo(targetPath: string, sourcePath: string): boolean {
-  try {
-    return (
-      lstatSync(targetPath).isSymbolicLink() &&
-      linkTargetsMatch(readlinkSync(targetPath), sourcePath)
-    )
-  } catch {
-    return false
-  }
+  const link = observe(() => readlinkSync(targetPath))
+  return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

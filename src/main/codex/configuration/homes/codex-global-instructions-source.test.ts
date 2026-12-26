@@ -96,6 +96,29 @@ it('allows a linked global home but rejects a link into unmarked account storage
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf8')).toBe('default instructions\n')
 })
 
+it.skipIf(process.platform === 'win32')(
+  'rejects an instructions file linked into an account, directly or through its link',
+  () => {
+    const account = join(userDataDir, 'codex-accounts', 'b', 'home')
+    const privateHome = join(userDataDir, 'relocated-account-a')
+    const customHome = join(fakeHomeDir, 'custom')
+    const customFile = join(customHome, 'AGENTS.md')
+    mkdirSync(privateHome)
+    mkdirSync(customHome)
+    writeFileSync(join(privateHome, '.orca-managed-home'), 'account-a\n')
+    writeFileSync(join(privateHome, 'AGENTS.md'), 'private instructions\n')
+    symlinkSync(join(privateHome, 'AGENTS.md'), customFile)
+    vi.stubEnv('CODEX_HOME', customHome)
+    syncSystemCodexResourcesIntoManagedHome(account)
+    expect(readFileSync(join(account, 'AGENTS.md'), 'utf8')).toBe('default instructions\n')
+
+    rmSync(customFile)
+    symlinkSync(join(account, 'AGENTS.md'), customFile)
+    syncSystemCodexResourcesIntoManagedHome(account)
+    expect(readFileSync(customFile, 'utf8')).toBe('default instructions\n')
+  }
+)
+
 it('refreshes Orca-owned instructions when the configured home changes and keeps account-owned files', () => {
   const customHome = join(userDataDir, 'codex-accounts-backup')
   const account = join(userDataDir, 'account')

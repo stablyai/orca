@@ -23,8 +23,7 @@ export const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   'profile-v2',
   'themes',
   'prompts',
-  CODEX_BUNDLED_MARKETPLACES_ENTRY,
-  CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  CODEX_BUNDLED_MARKETPLACES_ENTRY
 ] as const
 
 export function getSystemCodexHomePath(): string {
