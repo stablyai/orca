@@ -4,7 +4,7 @@
 // through an event (`itemsCleared`) is this window's own until the bot list carries it.
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
-import { botItemEventId, parseBotItemEventId } from '../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../shared/bots/items/bot-items'
 import { botRefKey, callBotRpc, type BotRef } from './bot-hosts'
 
 // Bounded: a mark matters only until the bot list's next read carries it.
@@ -153,12 +153,4 @@ export function markBotItemsSeen(bot: BotRef, seenEventId?: string): Promise<voi
       }
     })
     .catch((error: unknown) => console.warn('[bots] items: marking them seen failed', error))
-}
-
-export function resetBotItemsSeenForTest(): void {
-  marks.clear()
-  clears.clear()
-  sendingClears.clear()
-  listeners.clear()
-  version = 0
 }

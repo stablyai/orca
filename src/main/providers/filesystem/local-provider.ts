@@ -188,7 +188,7 @@ export function createLocalFilesystemProvider(
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../ripgrep/bundled-ripgrep-wsl-routing'),
         import('../../ripgrep/bundled-ripgrep-text-search'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
@@ -220,7 +220,7 @@ export function createLocalFilesystemProvider(
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../ipc/filesystem/search/markdown-documents'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(rootPath, store)
       return listMarkdownDocuments(

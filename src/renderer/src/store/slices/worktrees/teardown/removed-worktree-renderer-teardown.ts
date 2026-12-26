@@ -9,7 +9,7 @@ import {
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
-import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
@@ -45,6 +45,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   const cleanupVm = (scope = requiredExecutionHostId) =>
     cleanupEphemeralVmRuntimesForDeleted({
+      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
       paired: args.paired,
       ...(scope
         ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }

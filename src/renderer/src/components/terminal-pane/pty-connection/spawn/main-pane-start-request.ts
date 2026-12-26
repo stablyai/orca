@@ -23,7 +23,10 @@ import {
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  MainPaneStartThenAttachSession,
+  MainPaneStartSession
+} from './main-pane-start-request-session'
 
 type MainPaneStartHandlers = {
   restoring?: boolean
@@ -42,7 +45,7 @@ type MainPaneStartHandlers = {
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
 export function startPaneThroughMain(
-  session: ConnectPanePtySession,
+  session: MainPaneStartSession,
   handlers: MainPaneStartHandlers
 ): boolean {
   const { requested, exited } = handlers
@@ -126,7 +129,7 @@ export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(
-  session: ConnectPanePtySession,
+  session: MainPaneStartThenAttachSession,
   today: () => Promise<string | null>
 ): Promise<string | null> {
   if (!mainStartsPane(session)) {
@@ -247,13 +250,10 @@ export function startPaneThroughMainThenAttach(
 }
 
 /** Sessions whose sleeping startPane already replied ok without leaving sleeping: never spin. */
-const sleepingStartPaneSettled = new WeakSet<ConnectPanePtySession>()
+const sleepingStartPaneSettled = new WeakSet<object>()
 
 /** Replace window starts with main-owned starts; sleeping panes wait for first view, while held panes attach and honor refusal. */
-export function defersToMainPaneStart(
-  session: ConnectPanePtySession,
-  connect: () => void
-): boolean {
+export function defersToMainPaneStart(session: MainPaneStartSession, connect: () => void): boolean {
   if (waitsForMainPaneStart(session, connect)) {
     return true
   }

@@ -1,5 +1,6 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { confirmedStoppedDistro } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
@@ -38,10 +39,18 @@ import {
 } from './workspace-cleanup-companion-evidence'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
+const UNREADABLE_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'main-worktree',
+  'folder-repo',
+  'wsl-stopped'
+])
+
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
   lockedByGit: boolean
+  /** Its folder is in a WSL distro not known to run: nothing in it was read. */
+  wslStopped?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -78,6 +87,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (args.lockedByGit) {
     blockers.push('locked-by-git')
   }
+  if (args.wslStopped) {
+    blockers.push('wsl-stopped')
+  }
   if (worktree.isPinned) {
     blockers.push('pinned')
   }
@@ -113,6 +125,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
           ),
         { ...args, coordinatorBranch }
       )
+  const stoppedWslDistro = args.wslStopped
+    ? await confirmedStoppedDistro(worktree.path)
+    : gitEvidence.stoppedWslDistro
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
@@ -149,6 +164,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
       ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(stoppedWslDistro ? { stoppedWslDistro } : {}),
       ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
@@ -269,7 +285,7 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
   if (blockers.includes('pinned') && !forceGitCheck) {
     return false
   }
-  if (blockers.includes('main-worktree') || blockers.includes('folder-repo')) {
+  if (blockers.some((blocker) => UNREADABLE_GIT_BLOCKERS.has(blocker))) {
     return false
   }
 

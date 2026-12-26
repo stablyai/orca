@@ -15,6 +15,7 @@ import {
   COPILOT_COMPLETIONS_BUCKET_NAME
 } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
@@ -77,6 +78,10 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
+  const { limits, now } = useUsageAfterReset(copilotUsage)
+  // "Last known usage" must sit beside a number that was really read.
+  const readFailed = copilotUsage?.status === 'error'
+  const drawnUsage = readFailed ? copilotUsage : limits
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -124,7 +129,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
-  const buckets = copilotUsage?.buckets ?? []
+  const buckets = drawnUsage?.buckets ?? []
   const aicBucket = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const secondaryBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
   const planType = status?.planType ?? copilotUsage?.planType ?? null
@@ -135,7 +140,11 @@ export function CopilotAccountsSection(): React.JSX.Element {
         ? 'cli-cache'
         : (status?.source ?? null)
   const readingSource = sourceLabel(effectiveSource, t)
-  const resetDate = formatResetDate(aicBucket?.resetsAt ?? buckets[0]?.resetsAt ?? null, intlLocale)
+  const resetsAt = aicBucket?.resetsAt ?? buckets[0]?.resetsAt ?? null
+  const resetDate =
+    resetsAt !== null && (readFailed || resetsAt > now)
+      ? formatResetDate(resetsAt, intlLocale)
+      : null
   const unavailableReason =
     signedIn && buckets.length === 0
       ? copilotUsage?.status === 'unavailable' || copilotUsage?.status === 'error'

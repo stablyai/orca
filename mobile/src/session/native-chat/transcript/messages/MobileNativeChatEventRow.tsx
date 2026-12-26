@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Check, ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
+import { Check, ChevronRight, Clock, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
   workerActivityBadgeLabel,
@@ -37,7 +37,7 @@ export function MobileNativeChatEventIcon({
   top = false
 }: {
   children: ReactNode
-  badge?: MobileNativeChatEventBadge | null
+  badge?: MobileNativeChatEventBadge | 'waiting' | null
   staticWorkingBadge?: boolean
   /** At the top right, where a count badge holds the bottom. */
   top?: boolean
@@ -63,6 +63,8 @@ export function MobileNativeChatEventIcon({
             <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
             <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
+          ) : badge === 'waiting' ? (
+            <Clock size={8} color={colors.textMuted} strokeWidth={2} />
           ) : badge === 'passed' ? (
             <View style={styles.passed}>
               <Check size={6} color={colors.bgBase} strokeWidth={4} />

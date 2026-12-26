@@ -13,7 +13,7 @@ import { AlertTriangle, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { isAgentLaunchOnlyError } from '../launch-outcome/agent-launch-pane-notice-text'
+import { isAgentLaunchOnlyError } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { hasClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import {
   failedSpawnEnvironmentFooter,
@@ -192,6 +192,14 @@ export function TerminalErrorToast({
       </div>
       <div className="shrink-0 px-4 pb-4">
         <div className="whitespace-pre-wrap break-words text-sm leading-5">{displayError}</div>
+        {onRetry && !paneOwnerUnverified ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t(
+              'auto.components.terminal.pane.TerminalErrorToast.wslStartRetryHint',
+              'WSL took too long to answer. When WSL is ready, Retry starts this terminal again and runs any command still waiting for it.'
+            )}
+          </p>
+        ) : null}
         {showDaemonRestart ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {t(
@@ -219,7 +227,7 @@ export function TerminalErrorToast({
             {footer}
           </div>
         ) : null}
-        {paneOwnerUnverified && retryResult !== true ? (
+        {onRetry && retryResult !== true ? (
           <p className="mt-3 text-xs text-destructive">
             {retryResult === 'running-elsewhere'
               ? t(
@@ -239,7 +247,8 @@ export function TerminalErrorToast({
         ) : null}
         {showDaemonRestart ||
         onConnectHost ||
-        (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
+        onRetry ||
+        (paneOwnerUnverified && onOpenNewTerminal) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {onConnectHost ? (
@@ -259,7 +268,7 @@ export function TerminalErrorToast({
                 {t('auto.components.terminal.pane.TerminalErrorToast.e4aa243f8c', 'Restart daemon')}
               </Button>
             ) : null}
-            {paneOwnerUnverified && onRetry ? (
+            {onRetry ? (
               <Button size="sm" onClick={() => void handleRetry()} disabled={retrying}>
                 {retrying
                   ? t('auto.components.terminal.pane.TerminalErrorToast.retrying', 'Retrying…')

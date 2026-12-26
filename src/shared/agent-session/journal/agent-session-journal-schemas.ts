@@ -13,7 +13,7 @@ import { AgentSessionContextUsageSchema } from '../conversation-context/agent-se
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
-import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { CodexSpawn, SubagentEntry } from './agent-session-journal-subagent-schema'
 import * as StatusRowSchemas from './agent-session-status-row-schemas'
 import {
   AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
@@ -29,7 +29,7 @@ import { AgentJournalResolutionSchema } from './agent-session-journal-resolution
 import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
-import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
+import { EditPatch, toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -58,6 +58,7 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('tool-result'),
       output: z.string(),
+      incompletePrEvidence: z.literal(true).optional(),
       isError: z.boolean().optional()
     }),
     z.object({
@@ -174,7 +175,10 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional(),
-    mcpApp: JournalMcpApp.optional()
+    incompletePrEvidence: z.literal(true).optional(),
+    verifiedPushEdges: z.literal(true).optional(),
+    mcpApp: JournalMcpApp.optional(),
+    editPatch: EditPatch.optional()
   }),
   z.object({
     kind: z.literal('diff'),
@@ -228,7 +232,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       .object({
         sessionId: z.string().min(1),
         sourceForked: z.literal(true).optional(),
-        sourceMissing: z.literal(true).optional()
+        sourceMissing: z.literal(true).optional(),
+        sourceKeepsSchedules: z.literal(true).optional()
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
@@ -240,9 +245,12 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
+    endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
-    originTurnItemId: z.string().min(1).optional()
+    codexSpawnedHelpers: z.array(CodexSpawn).optional(),
+    originTurnItemId: z.string().min(1).optional(),
+    answeredTurnItemIds: z.array(z.string().min(1)).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES
 ])

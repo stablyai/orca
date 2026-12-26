@@ -4,6 +4,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { recheckHeldWslDistros } from '../../wsl/filesystem/wsl-stopped-distro-hold'
 import { isHostOwnedWorkspaceSpaceRow } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { readWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
@@ -92,6 +93,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
+  await recheckHeldWslDistros()
   const [workspaces, sizes] = await Promise.all([
     collectWorkspaceCleanupWorkspaces({
       store: args.store,

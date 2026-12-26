@@ -17,7 +17,7 @@ import {
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
   markYieldedQueriesDiscardedInFrames,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
@@ -98,7 +98,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       stream.ackPendingOutputOverflowed = false
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredStatelessQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream)) {
         return
@@ -143,6 +143,14 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         (total, pending) => total + pending.bytes.byteLength,
         0
       )
+      if (stream.exitDrainTimer && stream.ackPendingOutput.length === 0) {
+        // Detach releases shared credit and runs the scheduler again, so finish outside this round.
+        queueMicrotask(() => {
+          if (isMultiplexStreamAttached(state, stream)) {
+            state.detachStream(stream.streamId, 'exited')
+          }
+        })
+      }
     }
     releaseAckPendingHoldbackIfDrained(state, stream)
     if (
