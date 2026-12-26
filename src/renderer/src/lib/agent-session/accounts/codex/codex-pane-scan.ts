@@ -83,7 +83,7 @@ export async function scanCodexPanes(
   state: AppState,
   args: {
     ptyIdFilter: ReadonlySet<string> | null
-    isLaneInScope: (laneKey: string) => boolean
+    isLaneInScope: (laneKey: string, source: 'recorded' | 'derived', ptyId: string) => boolean
   }
 ): Promise<CodexPaneScanResult[]> {
   const panes = collectScopedCodexPanes(state, args.ptyIdFilter)
@@ -98,7 +98,7 @@ export async function scanCodexPanes(
         ptyId,
         recordedLaneKey: recordedLanes[ptyId]
       })
-      if (!args.isLaneInScope(lane.laneKey)) {
+      if (!args.isLaneInScope(lane.laneKey, lane.source, ptyId)) {
         // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
         return {
           ptyId,

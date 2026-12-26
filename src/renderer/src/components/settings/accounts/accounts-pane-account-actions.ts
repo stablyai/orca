@@ -139,6 +139,38 @@ export function createCodexAccountActionRunner(
   ): Promise<void> => {
     await syncCodexAccounts(next)
     context.recordFeatureInteraction('codex-account-switching')
+    const [target] = runtimes
+    const prior = before.activeAccountIdsByRuntime?.wsl
+    const after = next.activeAccountIdsByRuntime?.wsl
+    // A nonempty WSL selection with a null aggregate has multiple distinct accounts.
+    if (
+      action === 'select:system' &&
+      accountOwner.kind === 'local' &&
+      runtimes.length === 1 &&
+      target?.runtime === 'wsl' &&
+      !target.wslDistro &&
+      prior &&
+      after &&
+      getProviderAccountActiveIdForView(before, target) === null &&
+      Object.values(after).every((id) => id === null)
+    ) {
+      const cleared = Object.keys(prior).filter((key) => prior[key])
+      if (cleared.length > 1 && cleared.every((key) => after[key] === null)) {
+        void markLiveCodexSessionsForRestart({
+          owner: accountOwner,
+          target,
+          clearsEveryWslDistro: true,
+          clearedWslDistros: cleared,
+          previousAccountLabel: translate(
+            'auto.lib.codex.session.restart.9f0b1c2d3e',
+            'Codex account'
+          ),
+          nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, null),
+          nextAccountId: null
+        })
+        return
+      }
+    }
     const changed = runtimes.flatMap((runtime) => {
       const previousActiveAccountId = getProviderAccountActiveIdForView(before, runtime)
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, runtime)

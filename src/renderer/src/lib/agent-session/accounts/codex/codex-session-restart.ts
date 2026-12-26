@@ -1,5 +1,6 @@
 import { getManagedAccountInlineLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import {
   getCodexAccountDisplayLabel,
@@ -10,7 +11,10 @@ import {
   isForeignMachineCodexPtyId,
   isLocalCodexSelectionLaneKey
 } from '../codex-pane-selection-lane'
-import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
+import {
+  getCodexSelectionLaneKey,
+  type CodexAccountSelectionTarget
+} from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { collectScopedCodexPanes, scanCodexPanes } from './codex-pane-scan'
 import type { CodexPaneScanResult } from './codex-pane-scan'
@@ -38,6 +42,7 @@ export async function markLiveCodexSessionsForRestart(args: {
   owner: RuntimeClientTarget
   /** Set when the change cleared the selection rather than pointing it somewhere. */
   clearsEveryWslDistro?: boolean
+  clearedWslDistros?: readonly string[]
 }): Promise<void> {
   const isLaneInScope = getCodexAccountSwitchLaneMatcher({
     owner: args.owner,
@@ -47,6 +52,7 @@ export async function markLiveCodexSessionsForRestart(args: {
   const passSeq = ++nextAccountSwitchPassSeq
   inFlightAccountSwitchPasses += 1
   registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope })
+  const before = args.clearedWslDistros && useAppStore.getState().codexRestartNoticeByPtyId
   // Synchronously drop stale bulk consent and retarget unanswered notices before async inspection begins.
   useAppStore.getState().invalidateCodexNoticesForAccountChange({
     isLaneInScope,
@@ -54,7 +60,7 @@ export async function markLiveCodexSessionsForRestart(args: {
     nextAccountLabel: args.nextAccountLabel
   })
   try {
-    await publishLiveCodexSessionRestartNotices(args, isLaneInScope, passSeq)
+    await publishLiveCodexSessionRestartNotices(args, isLaneInScope, passSeq, before)
   } finally {
     inFlightAccountSwitchPasses -= 1
     if (inFlightAccountSwitchPasses === 0) {
@@ -66,12 +72,22 @@ export async function markLiveCodexSessionsForRestart(args: {
 async function publishLiveCodexSessionRestartNotices(
   args: Parameters<typeof markLiveCodexSessionsForRestart>[0],
   isLaneInScope: (laneKey: string) => boolean,
-  passSeq: number
+  passSeq: number,
+  before?: AppState['codexRestartNoticeByPtyId']
 ): Promise<void> {
   const state = useAppStore.getState()
+  const lanes = args.clearedWslDistros?.map((wslDistro) =>
+    getCodexSelectionLaneKey({ runtime: 'wsl', wslDistro })
+  )
+  const cleared = lanes && new Set(lanes)
+  const canFallback = (lane: string, id: string): boolean => {
+    const returnedToLaunch = before?.[id] && !state.codexRestartNoticeByPtyId[id]
+    return !cleared || (cleared.has(lane) && !returnedToLaunch)
+  }
   const scans = await scanCodexPanes(state, {
     ptyIdFilter: null,
-    isLaneInScope
+    isLaneInScope: (lane, source, id) =>
+      isLaneInScope(lane) && (source === 'recorded' || canFallback(lane, id))
   })
   const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
   if (liveCodexSessionPtyIds.length === 0) {
@@ -120,6 +136,9 @@ async function publishLiveCodexSessionRestartNotices(
             laneKey: scan.laneKey
           }
         ]
+      }
+      if (!canFallback(scan.laneKey, scan.ptyId)) {
+        return []
       }
       return [
         {
