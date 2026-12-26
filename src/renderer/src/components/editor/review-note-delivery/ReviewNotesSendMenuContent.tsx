@@ -3,14 +3,15 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import {
   activeAgentNotesSendFailureMessage,
   type ActiveAgentNotesSendResult
@@ -24,7 +25,7 @@ import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-a
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -173,7 +174,7 @@ export function ReviewNotesSendMenuContent({
     <>
       <DropdownMenuLabel>
         {mode === 'add-to-chat'
-          ? t('components.native-chat.addSelectionToChat', 'Add to chat')
+          ? t('components.native-chat.addSelectionToChat', 'Add to Chat')
           : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
       {placement ? (

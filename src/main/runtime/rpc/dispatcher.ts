@@ -25,6 +25,7 @@ import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/deskt
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { trackOrchestrationRequest } from '../orchestration/pending-orchestration-requests'
 import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
@@ -99,7 +100,9 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      const invocation = this.invokeUnary(admission, options)
+      const result = await trackOrchestrationRequest(request.method, invocation)
+      return successResponse(request.id, meta, result)
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -153,7 +156,8 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        const invocation = this.invokeUnary({ method, request, params, caller }, options)
+        const result = await trackOrchestrationRequest(request.method, invocation)
         reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
@@ -214,7 +218,7 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
     // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+    const clientHostedBrowser = await (runtime.browserRpcRouting?.routeToClientPages(
       request.method,
       params,
       context.caller
@@ -224,7 +228,7 @@ export class RpcDispatcher {
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+    const desktopBrowser = await (runtime.browserRpcRouting?.routeToDesktopBridge(
       request.method,
       params,
       request.orchestrationCompatibilityEvidence

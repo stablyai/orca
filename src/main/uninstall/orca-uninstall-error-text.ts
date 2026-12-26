@@ -1,8 +1,9 @@
 import { translateMain } from '../i18n/main-i18n'
+import { errorMessage } from '../../shared/errors/error-message'
 
 /** The first line of an error, for one short row detail. */
 export function orcaUninstallErrorText(error: unknown): string {
-  const line = (error instanceof Error ? error.message : String(error)).split('\n')[0]
+  const line = errorMessage(error).split('\n')[0]
   // Daemon-stop errors stay English at the throw site; some of those modules also ship in orcad.
   switch (line) {
     case 'Could not verify which terminal daemons are running.':

@@ -1,10 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  ClaudeAccountSelectResult,
-  ClaudeHostRunningSessionsMove
-} from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
@@ -99,7 +96,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
           return undefined
         }
         // Answers the Ask the server left open; it does nothing once a later switch has replaced it.
-        const reply = await callRuntimeRpc<ClaudeAccountSelectResult>(
+        const reply = await callRuntimeRpc(
           owner,
           'accounts.selectClaude',
           {

@@ -10,7 +10,7 @@ import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../../src/shared/bots/bot-item-owner'
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { stylesSheet } from './mobile-agent-message-card-styles'

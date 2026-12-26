@@ -4,8 +4,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import {
   MAX_CATALOG_ICONS_PER_READ,
-  type DeferredCatalogIcons,
-  type CatalogIconReply
+  type DeferredCatalogIcons
 } from '../../../../shared/repository/appearance/deferred-catalog-icons'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { FetchedRepoCatalog } from './repo-catalog-merge'
@@ -107,7 +106,7 @@ export async function loadCatalogIcons(
 ): Promise<void> {
   const ids = [...new Set(pending.values())]
   for (let start = 0; start < ids.length && isCurrent(); start += MAX_CATALOG_ICONS_PER_READ) {
-    const { icons } = await callRuntimeRpc<CatalogIconReply>(
+    const { icons } = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'project.readInlineIcons',
       { ids: ids.slice(start, start + MAX_CATALOG_ICONS_PER_READ) },

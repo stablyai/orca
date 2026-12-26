@@ -10,7 +10,7 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { markCensusBorrowedValues } from '@/diagnostics/memory/census-borrowed-values'
@@ -97,7 +97,6 @@ export class AgentStatusProjectionState {
   readonly candidates = new Map<string, Candidate>()
   deadCandidates = new KeyedDeadlines()
   freshCandidates = new KeyedDeadlines()
-  liveStaleCandidates = new KeyedDeadlines()
   liveDoneCandidates = new KeyedDeadlines()
   candidateExpiries = new KeyedDeadlines()
   readonly icons = new Map<string, { tabId: string; done: boolean; pane: TabAgentPane }>()

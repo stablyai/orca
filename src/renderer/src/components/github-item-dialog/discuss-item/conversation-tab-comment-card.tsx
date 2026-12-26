@@ -159,6 +159,7 @@ export function renderCommentCard(
         <CommentReactions reactions={comment.reactions} />
         {ctx.isReplying && (
           <CommentReplyForm
+            commentId={comment.id}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
               repoId: ctx.repoId,

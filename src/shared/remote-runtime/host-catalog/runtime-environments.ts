@@ -23,18 +23,13 @@ import {
 
 export {
   RuntimeAccessEndpointSchema,
-  PublicRuntimeAccessEndpointSchema,
-  RuntimeEnvironmentSourceSchema,
   RuntimeSshTunnelLinkSchema,
-  OrcadSshDeploymentLinkSchema,
-  OrcadDeploymentLinkSchema,
   RuntimeSshAccessLinkSchema,
   RuntimeSshAccessOperationSchema,
   PersistedRuntimeEnvironmentSchema,
   KnownRuntimeEnvironmentSchema,
   RuntimeEnvironmentStoreSchema,
   getPreferredLoopbackRuntimePort,
-  type PublicRuntimeAccessEndpoint,
   type RuntimeEnvironmentSource,
   type RuntimeSshTunnelLink,
   type OrcadSshDeploymentLink,
@@ -61,7 +56,7 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   peerFingerprint?: string
 }
 
-/** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
+/** `serverStop` only for a host whose owning service stops a server (a WSL host). */
 export type RuntimeEnvironmentRemoval = {
   removed: PublicKnownRuntimeEnvironment
   serverStop?: WslHostServerStop
@@ -124,7 +119,7 @@ export function isEphemeralVmRuntimeEnvironment(
   return environment.source === 'ephemeral-vm'
 }
 
-export function isUserManagedRuntimeEnvironment(
+function isUserManagedRuntimeEnvironment(
   environment: Pick<PublicKnownRuntimeEnvironment, 'source'>
 ): boolean {
   return !isEphemeralVmRuntimeEnvironment(environment)

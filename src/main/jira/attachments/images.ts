@@ -200,6 +200,13 @@ export function createMediaMarkdownResolver(
   }
 
   return (attrs: JiraAdfMediaAttrs): string | null => {
+    if (attrs.href) {
+      const image = byId.get(attrs.id ?? '')
+      if (image && stats) {
+        stats.attachmentResolvedCount += 1
+      }
+      return image ? `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})` : null
+    }
     const cached = attrs.id ? resolvedByMediaId.get(attrs.id) : undefined
     if (cached !== undefined) {
       if (stats && cached) {

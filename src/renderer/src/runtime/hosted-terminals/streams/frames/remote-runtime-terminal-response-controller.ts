@@ -13,7 +13,6 @@ import {
   rejectPendingSnapshotRequest
 } from '../../snapshots/remote-terminal-snapshot-lifecycle'
 import { disposeRemoteTerminalStreamState } from '../remote-terminal-stream-disposal'
-import { TerminalEventStreamIds } from './terminal-event-stream-ids'
 import { isTerminalDriverState } from './remote-terminal-multiplex-event'
 import type { TerminalMultiplexEvent } from './remote-terminal-multiplex-event'
 import { unwrapRuntimeRpcResult } from '../../../rpc/calls/runtime-rpc-result'
@@ -59,8 +58,6 @@ function parseSubscribedCapabilities(value: unknown): SubscribedCapabilities {
 }
 
 export abstract class RemoteRuntimeTerminalResponseController extends RemoteRuntimeTerminalFlowController {
-  private readonly eventStreamIds = new TerminalEventStreamIds()
-
   protected handleResponse(response: RuntimeRpcResponse<unknown>): void {
     if (!this.matchesCurrentEnvironmentRevision()) {
       this.closeForEnvironmentReplacement()
@@ -73,7 +70,8 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       channelEnd = readChannelTerminalStreamEnd(received)
       event = channelEnd ?? received
     } catch (error) {
-      this.failConnection(error instanceof Error ? error : new Error(String(error)))
+      // A relay answers a lost host this way; its own socket stays open.
+      this.handleConnectionError(error instanceof Error ? error : new Error(String(error)))
       return
     }
 
@@ -143,7 +141,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
         stream,
         translate('auto.runtime.remoteTerminal.streamEnded', 'Remote terminal stream ended.')
       )
-      this.streams.delete(stream.streamId)
+      this.removeStream(stream)
       if (stream.capacityRejected) {
         if (stream.callbacks.onTransportClose) {
           stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })

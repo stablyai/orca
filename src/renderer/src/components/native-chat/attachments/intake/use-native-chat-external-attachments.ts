@@ -1,5 +1,5 @@
-import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
-import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../drafts/native-chat-draft-scope'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -24,7 +24,7 @@ import {
   structuredChatTabRunsLocally,
   type NativeChatAttachmentOwner,
   type NativeChatStructuredAttachmentSession
-} from '../uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   attachNativeChatSessionAttachmentPaths,
   attachNativeChatStagedAgentPaths,
