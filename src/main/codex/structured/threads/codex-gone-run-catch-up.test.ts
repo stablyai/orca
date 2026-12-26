@@ -44,7 +44,10 @@ const row = (payload: object, time = failedAt) =>
   JSON.stringify({ type: 'event_msg', timestamp: new Date(time).toISOString(), payload })
 const token = row({
   type: 'token_count',
-  rate_limits: { limit_id: 'codex', primary: { used_percent: 100, resets_at: resetsAt / 1000 } }
+  rate_limits: {
+    limit_id: 'codex',
+    primary: { used_percent: 100, window_minutes: 300, resets_at: resetsAt / 1000 }
+  }
 })
 const end = (turnId?: string) =>
   row({
@@ -123,8 +126,36 @@ async function runningRoot(suffix?: string) {
 }
 
 it('matches the saved turn end and epoch', () => {
-  const failure = { at: failedAt, resetsAt, message: 'Quota hit' }
+  const failure = {
+    at: failedAt,
+    usageLimit: {
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }],
+      window: 'session',
+      resetsAt
+    },
+    message: 'Quota hit'
+  }
   expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root')).toEqual(failure)
+  const weeklyAt = resetsAt + 86_400_000
+  const bothToken = row({
+    type: 'token_count',
+    rate_limits: {
+      limit_id: 'codex',
+      primary: { used_percent: 100, window_minutes: 300, resets_at: resetsAt / 1000 },
+      secondary: { used_percent: 100, window_minutes: 10_080, resets_at: weeklyAt / 1000 }
+    }
+  })
+  expect(findMatchedUsageLimitEnd(`${bothToken}\n${end('root')}`, 'root')).toEqual({
+    at: failedAt,
+    usageLimit: {
+      blockers: [
+        { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: weeklyAt },
+        { provider: 'codex', scope: 'window', minutes: 300, resetsAt }
+      ],
+      resetsAt: weeklyAt
+    },
+    message: 'Quota hit'
+  })
   expect(findMatchedUsageLimitEnd(token, 'root')).toBeNull()
   expect(findMatchedUsageLimitEnd(rollout, 'different')).toBeNull()
   const newerStart = row({ type: 'task_started' }, failedAt + 1)
@@ -198,7 +229,12 @@ it('does not fall back from authoritative unsupported or missing rollouts to the
     expect(await journal.reads.usageLimitCut()).toBeNull()
     writeRollout(replacement)
     await catchUpCodexGoneRun(input)
-    expect(await journal.reads.usageLimitCut()).toMatchObject({ turnEndedAt: failedAt, resetsAt })
+    expect(await journal.reads.usageLimitCut()).toMatchObject({
+      turnEndedAt: failedAt,
+      resetsAt,
+      window: 'session',
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }]
+    })
   } finally {
     db.close()
   }

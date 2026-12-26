@@ -1,6 +1,5 @@
 /** Transport-proven identity, never request params, controls durable ledger namespaces and whose view a launch moves. */
 
-import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
 
 export type RpcCallerIdentity =
@@ -37,10 +36,12 @@ export function isPersonRpcCaller(context: {
  * The runtime socket stamps local-cli explicitly; plugin approval never trusts identity alone (it needs the approve fingerprint). */
 export function resolveRpcCallerIdentity(
   transport:
-    | Pick<
-        RpcDispatchStreamingOptions,
-        'caller' | 'clientKind' | 'pairedDeviceId' | 'clientCapabilities'
-      >
+    | {
+        caller?: RpcCallerIdentity
+        clientKind?: 'mobile' | 'runtime'
+        pairedDeviceId?: string
+        clientCapabilities?: readonly string[]
+      }
     | undefined
 ): RpcCallerIdentity | undefined {
   if (transport?.caller) {

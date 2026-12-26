@@ -5,7 +5,8 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
+import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -34,33 +35,65 @@ export type UsageLimitAccountHold = {
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 const stoppingWindowRecovered = (
-  { window }: Pick<NativeChatUsageLimitCut, 'window'>,
-  reading: ProviderRateLimits
+  cut: UsageLimitHoldCut,
+  reading: ProviderRateLimits,
+  allowUnnamed: boolean
+) => {
+  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
+  const windows = cut.window
+    ? [cut.window]
+    : !allowUnnamed
+      ? [undefined]
+      : cut.blockers?.length
+        ? cut.blockers.map(legacyBlockerWindow)
+        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
+          ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
+          : [undefined]
+  return windows.every(
+    (window) =>
+      (window === 'session' || window === 'weekly') &&
+      (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  )
+}
+
+/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
+const deadlineOnlyStopRecovered = (
+  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
+  turnEndedAt: number,
+  reading: ProviderRateLimits,
+  redeemedAt: number | undefined
 ) =>
-  (window === 'session' || window === 'weekly') &&
-  (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  !window &&
+  !blockers?.length &&
+  redeemedAt !== undefined &&
+  redeemedAt > turnEndedAt &&
+  reading.updatedAt >= redeemedAt &&
+  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+  (reading.weekly?.usedPercent ?? 100) < 100
 
 export function accountHoldVerdict({
   cut,
   movedCut,
   awaitingRoom,
   relaunched,
+  unnamedAfter = 0,
   scope,
   hold,
   demand,
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-    Pick<NativeChatUsageLimitCut, 'window'>
+  cut: UsageLimitHoldCut
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
+  unnamedAfter?: number
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
   demand?: demandEval.AccountQuotaDemand
@@ -154,7 +187,12 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading)
+    (stoppingWindowRecovered(
+      cut,
+      currentReading,
+      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+    ) ||
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -192,7 +230,10 @@ export function accountHoldVerdict({
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
-    releasedByRoom
+    releasedByRoom,
+    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
+      ? { early: cut.window ? 'named' : 'unnamed' }
+      : {})
   }
 }
 

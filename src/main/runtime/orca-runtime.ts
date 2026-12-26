@@ -3,6 +3,7 @@ import { attachAgentStatusStore } from './agent-session/status/attach-agent-stat
 import { installCommandSurfaces } from './construction/install-command-surfaces'
 import type { RuntimeConstructionDependencies } from './construction/runtime-construction-dependencies'
 import type { RuntimeInstalledCommandSurfaces } from './construction/runtime-installed-command-surfaces'
+import type { RuntimeKey } from './construction/runtime-key'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { forwardParts } from './parts/forward'
@@ -40,6 +41,7 @@ export class OrcaRuntimeService {
 }
 
 // oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: see the class.
-export interface OrcaRuntimeService extends RuntimeApi, RuntimeInstalledCommandSurfaces {}
+export interface OrcaRuntimeService
+  extends RuntimeApi, RuntimeInstalledCommandSurfaces, RuntimeKey {}
 
 installRuntimeLinearCommandSurface(OrcaRuntimeService.prototype)

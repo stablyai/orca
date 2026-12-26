@@ -6,10 +6,12 @@ import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { DEFAULT_GITLAB_HOSTS, normalizeGitLabHost } from './project-ref-parser'
 import {
+  parseGlabAuthenticatedHosts,
   parseGlabAuthStatusHostHeader,
   parseGlabHostWebLocations,
   type GlabHostWebLocation
 } from './glab-auth-status-parsing'
+import { clearSshAliasedGlabHosts } from './ssh-aliased-glab-hosts'
 import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
@@ -55,6 +57,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
+  clearSshAliasedGlabHosts()
   clearSshProjectResolutions()
 }
 
@@ -285,16 +288,6 @@ function isCompletedGlabFailure(error: unknown): boolean {
     error.outputTruncated === false &&
     error.name !== 'AbortError'
   )
-}
-
-function parseGlabAuthenticatedHosts(output: string): string[] {
-  const hosts = new Set<string>()
-  for (const match of stripAnsiEscapeSequences(output).matchAll(
-    /^[\t ]*(?:\u2713[\t ]+)?Logged in to ([a-zA-Z0-9.-]+(?::\d+)?)[\t ]+as[\t ]+[^\s(]+/gim
-  )) {
-    hosts.add(match[1].toLowerCase())
-  }
-  return Array.from(hosts)
 }
 
 function rememberKnownHostsFailure(key: string, hosts: readonly string[]): void {
