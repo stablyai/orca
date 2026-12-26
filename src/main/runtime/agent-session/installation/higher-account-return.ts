@@ -24,7 +24,7 @@ export function higherAccountReturn(
 ) {
   const timers = new Map<P, NodeJS.Timeout>()
   let disposed = false
-  function plan(p: P, now: number) {
+  function returnCandidates(p: P) {
     const s = settings(),
       current = automaticHostPick(p, s)
     if (!current || !s.automaticAccountSwitching || disposed || options.isNonSubscription?.(p)) {
@@ -37,6 +37,14 @@ export function higherAccountReturn(
     if (end < 1) {
       return
     }
+    return { s, current, rows, end }
+  }
+  function plan(p: P, now: number) {
+    const candidates = returnCandidates(p)
+    if (!candidates) {
+      return
+    }
+    const { s, current, rows, end } = candidates
     const paused = readPausedAccountIds(s, p),
       obs = options.rateLimitsSource?.usageRateLimits()?.cachedAccountUsage(p, true)
     const marks = codec.indexProviderCooldowns(p, s.accountCooldowns?.[p])
