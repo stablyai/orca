@@ -14,6 +14,7 @@ import {
   computeBranchName,
   getConfiguredBranchPrefix
 } from '../../workspaces/creation/worktree-branch-name'
+import { withStoredBranchPrefixCase } from '../../workspaces/creation/stored-branch-prefix'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -234,10 +235,15 @@ async function runAutoRename(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
       const username = (await resolveLocalGitUsername(repo)) || null
+      // Companions take this name too, and each repo may store the prefix in its own case.
+      const branchSettings =
+        companions.length > 0
+          ? settings
+          : await withStoredBranchPrefixCase(worktreePath, {}, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,
-        getConfiguredBranchPrefix(settings, username)
+        getConfiguredBranchPrefix(branchSettings, username)
       )
       if (!slug) {
         return stop('no-distinct-name', 'model produced only the configured prefix', true)
@@ -246,7 +252,7 @@ async function runAutoRename(
         [exec, ...companions.map((member) => checkoutGitExec(member.checkoutPath))],
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
-        (slugLeaf) => computeBranchName(slugLeaf, settings, username),
+        (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
         currentBranch
       )
       if (!newBranch || newBranch === currentBranch) {

@@ -23920,6 +23920,8 @@
         "showTerminal": "Terminal anzeigen"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Verschiebt die Unterhaltung in einen neuen Chat.",
+        "tooltipClose": "Wenn der Agent noch läuft, wird dieses Terminal geschlossen.",
         "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um in der Chat-Oberfläche fortzufahren.",
         "exitUnconfirmedFromTerminal": "{{agent}} führt diese Unterhaltung noch in diesem Terminal aus. {{agent}} hier beenden und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "notSavedYet": "{{agent}} hat diese Unterhaltung noch nicht gespeichert. Nach der Antwort erneut versuchen.",
@@ -24369,6 +24371,10 @@
         "imageCount_other": "{{count}} Bilder",
         "queued": "In der Warteschlange",
         "clearAll": "Warteschlange leeren",
+        "autoResumes": "wird automatisch fortgesetzt",
+        "waitsForLimit": "wartet auf Zurücksetzen des Limits",
+        "pausedStopped": "gestoppt",
+        "pausedFailed": "fehlgeschlagen",
         "editReturned": "Die bearbeitete Nachricht ist im Chat-Eingabefeld.",
         "commandsUnsupported": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
         "imageCount": "{{count}} Bilder",
@@ -25841,6 +25847,8 @@
         "unsavedEdits": {
           "discarded_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen:",
           "discarded_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen:",
+          "discardedWithServer_one": "Nicht gespeicherte Änderungen in {{count}} Datei auf diesem Host werden verworfen.",
+          "discardedWithServer_other": "Nicht gespeicherte Änderungen in {{count}} Dateien auf diesem Host werden verworfen.",
           "moreFiles": "und {{value}} weitere",
           "blocked_one": "Zuerst {{count}} nicht gespeicherte Datei in {{name}} speichern oder schließen",
           "blocked_other": "Zuerst {{count}} nicht gespeicherte Dateien in {{name}} speichern oder schließen",
@@ -29785,7 +29793,10 @@
       "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
-      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
+      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "wsl1CannotMove": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und öffne dieses Menü dann erneut, um zu sehen, wie du dieses Projekt auf seinem Host nutzen kannst, oder entferne es aus Orca.",
+      "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
