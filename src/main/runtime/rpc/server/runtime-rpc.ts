@@ -80,9 +80,11 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
 
   /** What a host's idle exit reads to know whether any client is still using this server. */
   readClientActivity(): RuntimeRpcClientActivity {
+    const localStreams = this.parts.transports.activeLocalJsonStreamCount()
     return {
       // Passive watchers (keep-awake on a WSL host) must not hold the server and its distro up.
-      openConnections: this.parts.sockets.current?.idleBlockingConnectionCount ?? 0,
+      openConnections:
+        (this.parts.sockets.current?.idleBlockingConnectionCount ?? 0) + localStreams,
       ...this.parts.admission.readRequestActivity()
     }
   }

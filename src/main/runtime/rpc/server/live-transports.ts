@@ -1,5 +1,6 @@
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
+import { UnixSocketTransport } from '../transports/unix-socket-transport'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 
 /** The listeners serving this runtime, and the endpoints published for them. */
@@ -52,5 +53,13 @@ export class LiveTransports {
     if (publishedIndex !== -1) {
       this.published.splice(publishedIndex, 1)
     }
+  }
+
+  activeLocalJsonStreamCount(): number {
+    return this.active.reduce(
+      (sum, transport) =>
+        sum + (transport instanceof UnixSocketTransport ? transport.activeJsonStreamCount() : 0),
+      0
+    )
   }
 }
