@@ -56,6 +56,7 @@ import { removeRegisteredLocalWorktree } from './remove-registered-local-worktre
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../worktree-removal-leftover'
 
+// Desktop IPC flow only; the runtime has its own in runtime/workspaces/removal/managed-worktree-removal.ts.
 export async function executeWorktreeRemoval(
   context: WorktreeRemovalContext,
   args: RemoveWorktreeArgs,

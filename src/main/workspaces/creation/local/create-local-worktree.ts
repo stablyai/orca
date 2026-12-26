@@ -62,6 +62,7 @@ type LocalCreateRun = {
   onWorkspaceCreated: ((worktreeId: string) => void) | undefined
 }
 
+// Desktop IPC flow only; the runtime has its own in runtime/workspaces/creation/runtime-local-worktree-create.ts.
 export function createLocalWorktree(
   args: LocalWorktreeCreateRequest['args'],
   repo: Repo,

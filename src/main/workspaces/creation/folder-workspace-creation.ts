@@ -20,6 +20,7 @@ import { maybeMaterializePlainFolderTaskFolder } from '../../runtime/workspaces/
 import { cleanupCompanionMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 
+// Desktop IPC flow only; the runtime has its own in runtime/workspaces/creation/runtime-folder-worktree-create.ts.
 export async function createFolderWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
