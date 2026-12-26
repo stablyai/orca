@@ -33,6 +33,7 @@ import {
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
+import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
   NON_WINDOWS_ALL_CHANNELS,
   registerNonWindowsWslIpcStubs
@@ -239,6 +240,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
+  registerLazyNativeChatFrameCaptureHandler()
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -275,6 +277,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      'nativeChat:captureFrame',
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
