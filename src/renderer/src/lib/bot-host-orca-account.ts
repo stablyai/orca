@@ -25,7 +25,7 @@ import {
   waitBotHostSignInStep
 } from './bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
-import { onBotsChanged } from './bots-changed-window-event'
+import { onBotHostSignInMayHaveChanged } from './bot-host-sign-in-changes'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
 import {
   IDLE,
@@ -125,10 +125,10 @@ onBotHostCameBack((hostId) => {
 function followBotHostOrcaAccount(hostId: ExecutionHostId): () => void {
   const entry = entryOf(hostId)
   // `fresh`: a read already out when the host changes may answer from before the change.
-  entry.stopListening ??= onBotsChanged(
-    () => void refreshBotHostOrcaAccount(hostId, { fresh: true }),
+  entry.stopListening ??= onBotHostSignInMayHaveChanged(
     hostId,
-    { kinds: ['settings', 'bot'] }
+    () => entry.status?.state === 'signed-out',
+    () => void refreshBotHostOrcaAccount(hostId, { fresh: true })
   )
   entry.viewers += 1
   if (entry.viewers === 1 || !entry.settled || entry.status === null) {

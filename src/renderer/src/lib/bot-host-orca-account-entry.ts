@@ -15,7 +15,7 @@ export type BotHostAccountEntry = {
   // A read has finished, so a null status means unknown rather than not read yet.
   settled: boolean
   reading: Promise<boolean> | null
-  // Mounted views of this host; they share one change listener.
+  // Mounted views of this host; they share one set of change listeners.
   viewers: number
   stopListening: (() => void) | null
   signIn: BotHostSignInView
