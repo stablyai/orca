@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
+import { resolveConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
@@ -353,6 +353,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     if (target) {
       expect(resolution).toEqual({ kind: 'target', ...target })
     }
-    await expect(hasConfiguredBranchPushTarget(runGit, branch)).resolves.toBe(configured)
+    expect((await resolveConfiguredBranchPushTarget(runGit, branch)) !== null).toBe(configured)
   })
 })
