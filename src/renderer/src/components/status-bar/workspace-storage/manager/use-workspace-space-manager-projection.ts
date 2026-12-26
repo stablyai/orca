@@ -281,7 +281,8 @@ function useWorkspaceSpaceGitQueue({
     const stale: string[] = []
     let current: WorkspaceSpaceWorktree | undefined
     const workers = gitWorkers.current
-    for (const [key, { checkout }] of gitStatusRequests.current) {
+    for (const [key, request] of gitStatusRequests.current) {
+      const { checkout } = request
       if (
         !checkout ||
         matchesWorkspaceCheckout(

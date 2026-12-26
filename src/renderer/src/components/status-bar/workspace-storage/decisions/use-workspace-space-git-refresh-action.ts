@@ -36,7 +36,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
     analysis,
     gitStatusByWorktreeIdentityRef,
     gitStatusScanGenerationRef,
-    gitStatusRequests,
+    gitStatusRequests: gitStatusRequestsRef,
     setGitStatusByWorktreeIdentity,
     setGitRefreshStateByWorktreeId
   } = bindings
@@ -47,7 +47,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
       const scanGeneration = analysis?.scannedAt ?? null
       const requestKey = `${String(scanGeneration)}:${identity}`
       const { repos, worktreesByRepo } = useAppStore.getState()
-      const prior = gitStatusRequests.current.get(requestKey)
+      const prior = gitStatusRequestsRef.current.get(requestKey)
       const cached = gitStatusByWorktreeIdentityRef.current.get(identity)
       if (
         (cached?.scanGeneration === scanGeneration && cached.changedFileCount !== null) ||
@@ -74,26 +74,26 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
         ? { worktree, branch: record?.branch, head: record?.head, instanceId: record?.instanceId }
         : undefined
       const request = { phase: 'pending' as const, checkout }
-      gitStatusRequests.current.set(requestKey, request)
+      gitStatusRequestsRef.current.set(requestKey, request)
       function saveStatus(status: WorkspaceSpaceGitStatus | null, error: string | null) {
         if (
           gitStatusScanGenerationRef.current !== scanGeneration ||
-          gitStatusRequests.current.get(requestKey) !== request
+          gitStatusRequestsRef.current.get(requestKey) !== request
         ) {
           return
         }
         if (status) {
           if (checkout) {
-            gitStatusRequests.current.set(requestKey, { phase: 'ready', checkout })
+            gitStatusRequestsRef.current.set(requestKey, { phase: 'ready', checkout })
           } else {
-            gitStatusRequests.current.delete(requestKey)
+            gitStatusRequestsRef.current.delete(requestKey)
           }
           const nextStatus = new Map(gitStatusByWorktreeIdentityRef.current)
           nextStatus.set(identity, status)
           gitStatusByWorktreeIdentityRef.current = nextStatus
           setGitStatusByWorktreeIdentity(nextStatus)
         } else {
-          gitStatusRequests.current.set(requestKey, {
+          gitStatusRequestsRef.current.set(requestKey, {
             phase: owner ? 'failed' : 'missing-owner',
             checkout
           })
@@ -178,7 +178,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
       analysis?.scannedAt,
       gitStatusByWorktreeIdentityRef,
       gitStatusScanGenerationRef,
-      gitStatusRequests,
+      gitStatusRequestsRef,
       setGitRefreshStateByWorktreeId,
       setGitStatusByWorktreeIdentity
     ]
