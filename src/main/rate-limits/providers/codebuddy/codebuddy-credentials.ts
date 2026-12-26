@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const AUTH_DIR_PARTS = ['CodeBuddyExtension', 'Data', 'Public', 'auth']
 export const CODEBUDDY_CREDENTIAL_FILENAME = 'Tencent-Cloud.coding-copilot.info'

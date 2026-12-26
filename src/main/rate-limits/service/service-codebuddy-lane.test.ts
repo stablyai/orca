@@ -119,41 +119,28 @@ describe('codebuddy lane rejection lock', () => {
     }
   })
 
-  it('locks the credential version the meter rejected, not a file written mid-request', async () => {
-    writeCredential('ONE')
-    const meter = holdMeterRequest()
-
-    const service = createService()
-    try {
-      const inflight = service.codebuddy.fetch()
-      await meter.started
-
-      // The CLI rewrites its own login while the old request is still in flight.
-      writeCredential('TWO')
-      meter.respond(new Response('denied', { status: 401 }))
-      await inflight
-      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
-
-      // The lock pins the version the request used, so the fresh login is read next cycle.
-      vi.setSystemTime(NOW + 6 * 60 * 1000)
-      httpFetch.mockImplementationOnce(async () => okResponse(7))
-      await service.polling.refreshDue()
-      await vi.waitFor(() => {
-        const reading = service.readings.current.codebuddy
-        expect(reading?.status).toBe('ok')
-      })
-      const secondInit = httpFetch.mock.calls[1][1]
-      expect(secondInit.headers.Authorization).toBe('Bearer SYNTHETIC-TOKEN-TWO')
-      const reading = service.readings.current.codebuddy
-      expect(
-        reading?.extraUsage && reading.extraUsage.unit === 'credits'
-          ? reading.extraUsage.balance
-          : null
-      ).toBe(7)
-    } finally {
-      service.lifecycle.stop()
+  it.each([200, 401])(
+    'discards a %i response for a replaced login and reads the new account',
+    async (status) => {
+      writeCredential('ONE')
+      const meter = holdMeterRequest()
+      const service = createService()
+      try {
+        const inflight = service.codebuddy.fetch()
+        await meter.started
+        writeCredential('TWO')
+        httpFetch.mockResolvedValueOnce(okResponse(7))
+        meter.respond(status === 200 ? okResponse(99) : new Response('denied', { status }))
+        await inflight
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { unit: 'credits', balance: 7 }
+        })
+      } finally {
+        service.lifecycle.stop()
+      }
     }
-  })
+  )
 
   it('does not unlock when an unrelated credential file appears in the same directory', async () => {
     const dir = writeCredential('ONE')
@@ -199,7 +186,6 @@ describe('codebuddy lane queued round authorization', () => {
       // A watcher-style dispatch queues an unauthorized round behind it.
       const unauthorized = service.codebuddy.fetch('watch')
 
-      writeCredential('TWO')
       httpFetch.mockResolvedValueOnce(okResponse(99))
       service.gate.setProviderUsagePolicyResolver(() => 'disabled')
       service.enablement.reconcile()
@@ -209,6 +195,35 @@ describe('codebuddy lane queued round authorization', () => {
 
       const reading = service.readings.current.codebuddy
       expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('restarts the lane when re-enabled before an aborted meter finishes', async () => {
+    writeCredential('ONE')
+    const meter = holdMeterRequest()
+    const service = createService()
+    try {
+      service.gate.viewers = 1
+      const inflight = service.codebuddy.fetch()
+      await meter.started
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      service.queue.isFetching = true
+      service.gate.setProviderUsagePolicyResolver((p) =>
+        p === 'codebuddy' ? 'enabled' : 'disabled'
+      )
+      service.enablement.reconcile()
+      httpFetch.mockResolvedValueOnce(okResponse(12))
+      meter.respond(okResponse(42))
+      await inflight
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { balance: 12 }
+        })
+      )
     } finally {
       service.lifecycle.stop()
     }

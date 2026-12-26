@@ -1,6 +1,6 @@
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { getMainHttpClient } from '../../../network/http-client'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
   readCodebuddyCredentials,
@@ -174,6 +174,12 @@ export async function fetchCodebuddyWithCredentials(
       return codebuddyReading('error', envelope.message, { authProvenance: 'host' })
     }
     const credits = parseCodebuddyPersonalSummary(envelope.data)
+    if (!credits) {
+      return codebuddyReading('error', 'CodeBuddy did not return usage data', {
+        failureKind: 'parse',
+        authProvenance: 'host'
+      })
+    }
     if (credits.hasCreditData) {
       return mapCodebuddyPersonalReading(credits, { authProvenance: 'host' })
     }

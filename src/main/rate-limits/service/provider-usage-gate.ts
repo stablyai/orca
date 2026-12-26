@@ -226,6 +226,7 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    codebuddyReEnabled: boolean
     kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
@@ -233,12 +234,15 @@ export class ProviderUsageGate {
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let codebuddyReEnabled = false
     let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'codebuddy') {
+        codebuddyReEnabled = true
       } else if (provider === 'kimi') {
         kimiReEnabled = true
       } else {
@@ -297,9 +301,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || codebuddyReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      codebuddyReEnabled,
       kimiReEnabled,
       configuredOnlyChanged
     }

@@ -125,7 +125,12 @@ export function updatePersistedUI(
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
-    ...(durableUpdates.statusBarItems !== undefined ? DEFAULT_ON_STATUS_BAR_FLAGS : {}),
+    ...(durableUpdates.statusBarItems !== undefined
+      ? {
+          ...DEFAULT_ON_STATUS_BAR_FLAGS,
+          _codebuddyStatusBarWasVisible: durableUpdates.statusBarItems.includes('codebuddy')
+        }
+      : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup

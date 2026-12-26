@@ -62,7 +62,14 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
 
 /** Adds each default-on item once; a recorded flag keeps a later removal by the user. */
 export function applyDefaultOnStatusBarItems(
-  ui: Partial<Pick<PersistedUIState, 'statusBarItems' | DefaultOnStatusBarFlag>> | undefined
+  ui:
+    | Partial<
+        Pick<
+          PersistedUIState,
+          'statusBarItems' | '_codebuddyStatusBarWasVisible' | DefaultOnStatusBarFlag
+        >
+      >
+    | undefined
 ): {
   items: StatusBarItem[]
   flags: Readonly<Record<DefaultOnStatusBarFlag, true>>
@@ -70,6 +77,10 @@ export function applyDefaultOnStatusBarItems(
 } {
   let items = migrateStatusBarItems(ui?.statusBarItems)
   let needsSave = false
+  if (ui?._codebuddyStatusBarWasVisible && !items.includes('codebuddy')) {
+    items.push('codebuddy')
+    needsSave = true
+  }
   for (const [flag, item] of DEFAULT_ON_STATUS_BAR_ITEMS) {
     if (ui?.[flag] === true) {
       continue

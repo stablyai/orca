@@ -197,6 +197,8 @@ export type PersistedUIState = {
   /** One-shot migration flag for adding the default-on DeepSeek status item. */
   _deepseekStatusBarDefaultAdded?: boolean
   _codebuddyStatusBarDefaultAdded?: boolean
+  /** Older hosts filter CodeBuddy out of RPC writes but retain unknown profile fields. */
+  _codebuddyStatusBarWasVisible?: boolean
   /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
   _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */

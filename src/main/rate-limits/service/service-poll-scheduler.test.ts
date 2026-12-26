@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { ActiveProviderState } from './service-types'
 import { collectActiveProviderStates, planActiveWindowRefresh } from './service-poll-scheduler'
 

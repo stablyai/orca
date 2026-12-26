@@ -2,8 +2,8 @@ import type {
   ExtraUsageBalance,
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseUsageNumber } from '../usage-number'
 
 /** Backend sends decimal strings ("779.21000055"); 4 decimals absorbs their float noise. */
@@ -56,22 +56,31 @@ export type CodebuddyPersonalCredits = {
 
 export function parseCodebuddyPersonalSummary(
   data: Record<string, unknown>
-): CodebuddyPersonalCredits {
+): CodebuddyPersonalCredits | null {
+  const reported = parseUsageNumber(data.TotalCredits)
+  const rollup = reported !== null && reported >= 0 ? reported : null
+  const packages = Array.isArray(data.Packages) ? data.Packages : null
+  if (
+    rollup === null &&
+    (!packages || (packages.length === 0 && data.TotalCredits !== undefined))
+  ) {
+    return null
+  }
   let total = 0
   let remaining = 0
   let used = 0
-  const packages = Array.isArray(data.Packages) ? data.Packages : []
-  for (const pkg of packages) {
-    if (!isPlainRecord(pkg)) {
-      continue
+  for (const pkg of packages ?? []) {
+    const balance = isPlainRecord(pkg) ? parseUsageNumber(pkg.CycleRemainCapacity) : null
+    if (rollup === null && (balance === null || balance < 0)) {
+      return null
     }
-    total += amount(pkg.CycleTotalCapacity)
-    remaining += amount(pkg.CycleRemainCapacity)
-    used += amount(pkg.CycleUsedCapacity)
+    if (isPlainRecord(pkg)) {
+      total += amount(pkg.CycleTotalCapacity)
+      remaining += balance ?? 0
+      used += amount(pkg.CycleUsedCapacity)
+    }
   }
-  // TotalCredits is the backend's own rollup and outranks the package sum when both exist.
-  const reportedTotal = parseUsageNumber(data.TotalCredits)
-  const creditTotal = reportedTotal !== null ? Math.max(0, reportedTotal) : remaining
+  const creditTotal = rollup ?? remaining
   const planName =
     typeof data.SubscriptionPackageName === 'string' && data.SubscriptionPackageName.trim()
       ? data.SubscriptionPackageName.trim()
@@ -82,7 +91,7 @@ export function parseCodebuddyPersonalSummary(
     used: roundCredits(used),
     planName,
     isPaidUser: data.IsPaidUser === true,
-    hasCreditData: packages.length > 0 || creditTotal > 0
+    hasCreditData: packages?.length !== 0 || creditTotal > 0
   }
 }
 

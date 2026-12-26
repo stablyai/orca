@@ -78,14 +78,14 @@ describe('parseCodebuddyEnvelope', () => {
 describe('parseCodebuddyPersonalSummary', () => {
   it('prefers the backend TotalCredits rollup over the package sum', () => {
     const credits = parseCodebuddyPersonalSummary(PERSONAL_SUMMARY_DATA)
-    expect(credits.remaining).toBe(1279.21)
-    expect(credits.total).toBe(1800)
-    expect(credits.used).toBe(520.79)
+    expect(credits?.remaining).toBe(1279.21)
+    expect(credits?.total).toBe(1800)
+    expect(credits?.used).toBe(520.79)
   })
 
   it('falls back to the package sum when TotalCredits is missing', () => {
     const { TotalCredits: _ignored, ...withoutRollup } = PERSONAL_SUMMARY_DATA
-    expect(parseCodebuddyPersonalSummary(withoutRollup).remaining).toBe(1279.21)
+    expect(parseCodebuddyPersonalSummary(withoutRollup)?.remaining).toBe(1279.21)
   })
 
   it('marks empty summaries as lacking credit data so the enterprise meter is probed', () => {
@@ -94,15 +94,23 @@ describe('parseCodebuddyPersonalSummary', () => {
       TotalCredits: '0',
       IsPaidUser: false
     })
-    expect(credits.hasCreditData).toBe(false)
-    expect(credits.remaining).toBe(0)
+    expect(credits?.hasCreditData).toBe(false)
+    expect(credits?.remaining).toBe(0)
   })
 
-  it('treats unparseable amounts as zero instead of NaN', () => {
-    const credits = parseCodebuddyPersonalSummary({
-      Packages: [{ CycleTotalCapacity: 'x', CycleRemainCapacity: null, CycleUsedCapacity: '' }]
+  it('rejects missing package balances without losing explicit zero credits', () => {
+    expect(parseCodebuddyPersonalSummary({ Packages: [null] })).toBeNull()
+    expect(parseCodebuddyPersonalSummary({ Packages: [{ CycleRemainCapacity: null }] })).toBeNull()
+    expect(
+      parseCodebuddyPersonalSummary({ Packages: [{ CycleRemainCapacity: '0' }] })
+    ).toMatchObject({
+      remaining: 0,
+      hasCreditData: true
     })
-    expect(credits).toMatchObject({ total: 0, remaining: 0, used: 0 })
+    expect(parseCodebuddyPersonalSummary({ TotalCredits: 0 })).toMatchObject({
+      remaining: 0,
+      hasCreditData: true
+    })
   })
 })
 
@@ -146,12 +154,13 @@ describe('parseCodebuddyEnterpriseUsage', () => {
 
 describe('reading mappers', () => {
   it('maps a personal summary to a credits-only ok reading', () => {
-    const reading = mapCodebuddyPersonalReading(
-      parseCodebuddyPersonalSummary(PERSONAL_SUMMARY_DATA),
-      {
-        authProvenance: 'host'
-      }
-    )
+    const credits = parseCodebuddyPersonalSummary(PERSONAL_SUMMARY_DATA)
+    if (!credits) {
+      throw new Error('Expected personal credits')
+    }
+    const reading = mapCodebuddyPersonalReading(credits, {
+      authProvenance: 'host'
+    })
     expect(reading.provider).toBe('codebuddy')
     expect(reading.status).toBe('ok')
     expect(reading.session).toBeNull()

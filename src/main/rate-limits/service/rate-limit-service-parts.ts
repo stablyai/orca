@@ -182,7 +182,7 @@ export function createRateLimitServiceParts(host: {
     lifecycle,
     cursorSignIn,
     accountRequests,
-    enablement: new ProviderEnablement({ ...shared, antigravity, queue, plan, polling }),
+    enablement: new ProviderEnablement({ ...shared, antigravity, codebuddy, queue, plan, polling }),
     selectedAccounts: new SelectedAccountRefresh(accountDeps),
     codexReset: new CodexResetCreditUse(accountDeps),
     claudeReset: new ClaudeResetGrantUse({

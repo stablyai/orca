@@ -4,6 +4,7 @@ import {
 } from '../providers/codebuddy/codebuddy-credentials'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { isWithinRefetchLimit, type FailureBackoff } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -13,7 +14,7 @@ import {
   settleSiblingProviderResult
 } from './service-sibling-provider-result'
 
-type Request = 'poll' | 'watch' | 'user'
+type Request = 'poll' | 'resume' | 'watch' | 'user'
 
 /** Keep slow meter requests off the shared usage queue. */
 export class CodebuddyLane {
@@ -45,7 +46,7 @@ export class CodebuddyLane {
         return this.running
       }
       // Only an explicit request in this batch authorizes a read while disabled.
-      if (this.queued !== 'user') {
+      if (!this.queued || (request !== 'resume' && this.queued !== 'user')) {
         this.queued = request
       }
       this.waiting ??= Promise.withResolvers<void>()
@@ -53,7 +54,7 @@ export class CodebuddyLane {
     }
     const previous = this.deps.readings.current.codebuddy
     if (
-      request === 'poll' &&
+      (request === 'poll' || request === 'resume') &&
       previous &&
       (previous.status === 'error'
         ? !this.deps.backoff.retryDue('codebuddy', Date.now())
@@ -89,7 +90,7 @@ export class CodebuddyLane {
     this.waiting = null
   }
 
-  private async read(request: Request, stopSignal: AbortSignal): Promise<void> {
+  private async read(request: Request, stopSignal: AbortSignal, retry = true): Promise<void> {
     const { gate, readings, credentialWatcher, backoff } = this.deps
     if (request !== 'user' && !gate.isEnabled('codebuddy')) {
       return
@@ -123,6 +124,23 @@ export class CodebuddyLane {
     )
     if (signal.aborted || (request !== 'user' && !gate.isEnabled('codebuddy'))) {
       return
+    }
+    if (credentials.status === 'ok') {
+      const current = await readCodebuddyCredentials()
+      if (signal.aborted || (request !== 'user' && !gate.isEnabled('codebuddy'))) {
+        return
+      }
+      if (current.status !== 'ok' || current.digest !== credentials.digest) {
+        this.account = null
+        this.lastAttempt = 0
+        gate.clearSuspendedReading('codebuddy')
+        const enabled = gate.isEnabled('codebuddy')
+        readings.set('codebuddy', enabled ? null : providerDisabledUsageSnapshot('codebuddy'))
+        if (retry && enabled && !this.queued) {
+          await this.read('watch', stopSignal, false)
+        }
+        return
+      }
     }
     const fresh = settleSiblingProviderResult('codebuddy', settled)
     this.account = account

@@ -124,6 +124,7 @@ export function normalizeLoadedUiState(
     ui.usagePercentageDisplayChangeNoticeDismissed !==
       usageDisplayNotices.usagePercentageDisplayChangeNoticeDismissed ||
     statusBarDefaultOn.needsSave ||
+    ui._codebuddyStatusBarWasVisible !== statusBarDefaultOn.items.includes('codebuddy') ||
     cleanedActivityMarkSeeds !== ui.activityMarkSeeds
   ) {
     markNeedsSave()
@@ -174,6 +175,7 @@ export function normalizeLoadedUiState(
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
+    _codebuddyStatusBarWasVisible: statusBarDefaultOn.items.includes('codebuddy'),
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : {})

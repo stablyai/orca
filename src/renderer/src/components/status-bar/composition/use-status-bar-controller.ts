@@ -124,10 +124,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   )
   const visibleGrok = getVisibleUsageProvider('grok', rateLimits.grok, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
-  const visibleCodebuddy = getVisibleUsageProvider('codebuddy', rateLimits.codebuddy, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'codebuddy',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -180,7 +179,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
       credentialUsage('deepseek', rateLimits.deepseek),
-      showCliProvider('codebuddy', visibleCodebuddy) ? visibleCodebuddy : null,
+      credentialUsage('codebuddy', rateLimits.codebuddy),
       credentialUsage('mistral-vibe', rateLimits.mistralVibe)
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
