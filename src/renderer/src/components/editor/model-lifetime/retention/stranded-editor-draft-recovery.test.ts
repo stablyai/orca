@@ -5,6 +5,7 @@ import {
   runtimeStatusEntry,
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
@@ -20,14 +21,12 @@ import {
   claimHostCatalogFence,
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
-import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
 import {
   reopenClosedUnsavedFiles,
   showClosedUnsavedFilesToast
 } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
-import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { applySshManagedServerTransition } from '@/app-shell/ipc-events/direct-ssh/ssh-managed-server-state-effects'
 import { untitledFileDeletionsSettled } from '@/store/slices/editor/tabs/untitled-file-cleanup'
 import { refreshStartupWorktrees } from '@/startup/startup-worktree-refresh'
@@ -171,24 +170,14 @@ it('keeps the text of a project missing from the list at startup out of other pr
 
 it('keeps a text without a server until the paired servers listed their projects', async () => {
   connect()
-  const { runtimeEnvironments } = useAppStore.getState()
-  serverListArrives()
-  advanceRuntimeEnvironmentConnectionGeneration('server')
   useAppStore.setState({
     startupWorktreeRefreshCompleted: false,
     startupLocalProjectsRead: true,
-    runtimeEnvironments: [],
-    runtimeEnvironmentCatalogHydrated: false,
     strandedEditorDrafts: { 'moved::/moved': [draft('moved')] }
   })
   recoverStrandedEditorDrafts()
   await settle()
-  expect(created).toEqual([])
-
-  // The list is from before the server connected again.
-  useAppStore.setState({ runtimeEnvironments, runtimeEnvironmentCatalogHydrated: true })
-  await settle()
-  expect(created).toEqual([])
+  expect(recovered()).toEqual({})
 
   useAppStore.setState(({ repos, worktreesByRepo }) => ({
     repos: [...repos, repo('moved', SERVER)],
@@ -281,7 +270,11 @@ it.each([
   async (_name, key, environmentId) => {
     connect()
     serverListArrives()
-    const frames = trackAwaitedServerFrames('server', () => true)
+    const frames = trackAwaitedServerFrames(
+      'server',
+      () => true,
+      () => true
+    )
     onTestFinished(frames.close)
     useAppStore.setState({
       detectedWorktreesByRepo: { there: scanned('there') },
@@ -764,6 +757,35 @@ it('opens a text once when its list is read again while it opens', async () => {
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   await vi.dynamicImportSettled()
   expect(created).toEqual(['/other'])
+})
+
+it('recovers a moved text whose workspace has no tabs on its server, once the server showed its layouts', async () => {
+  const hasTabs = (key: string): boolean => key === 'there::/listed'
+  const frames = trackAwaitedServerFrames('server', hasTabs, hasTabs)
+  onTestFinished(frames.close)
+  const hidden = (id: string, worktreeId: string) => ({
+    ...draft(id, 'server'),
+    id,
+    worktreeId,
+    mode: 'edit' as const,
+    isDirty: true,
+    fromProjectMove: true as const
+  })
+  connect()
+  useAppStore.setState({
+    openFiles: [hidden('unlisted', 'there::/srv'), hidden('listed', 'there::/listed')],
+    editorDrafts: { unlisted: 'typed in unlisted', listed: 'typed in listed' }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.dynamicImportSettled()
+  expect(created).toEqual([])
+
+  frames.noteDrawn([])
+  await vi.waitFor(() => expect(created).toEqual(['/srv']))
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toMatchObject({ 'typed in unlisted': 'there::/srv' })
+  const openIds = useAppStore.getState().openFiles.map(({ id }) => id)
+  expect(openIds.filter((id) => ['listed', 'unlisted'].includes(id))).toEqual(['listed'])
 })
 
 const twinOfServerWorkspace = () =>

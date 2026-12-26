@@ -95,8 +95,16 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
   }
 
   /** Repeats of a create that worked share its answer; a failed one is forgotten, so a retry starts afresh. */
-  dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
-    return this.worktreeCreateIdempotency.run(options, run)
+  dedupeWorktreeCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run, worktreeIdOf)
+  }
+
+  forgetWorktreeCreate(worktreeId: string): void {
+    this.worktreeCreateIdempotency.forgetWorktree(worktreeId)
   }
 
   finishGroupFolderCreation(

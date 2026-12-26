@@ -33,6 +33,10 @@ export class PtyOutputSequences {
     return this.sequences.get(ptyId) ?? 0
   }
 
+  has(ptyId: string): boolean {
+    return this.sequences.has(ptyId)
+  }
+
   /** Counts output just printed or lost, and returns the new position. */
   advance(ptyId: string, chars: number): number {
     const outputSequence = (this.sequences.get(ptyId) ?? 0) + chars

@@ -55,8 +55,9 @@ function executableName(command: string): string {
   return splitExecutable(command).name
 }
 
-// Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, and forward keepalives.
+// Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, forward keepalives, and no FIDO keys on managed tunnels.
 const LATER_ADDED_FORWARD_ARG_PAIRS: readonly (readonly [string, string])[] = [
+  ['-o', 'SecurityKeyProvider=none'],
   ['-o', 'LogLevel=INFO'],
   ['-S', 'none'],
   ['-o', 'ServerAliveInterval=15'],
@@ -82,7 +83,7 @@ function orcaLeadingOptionsEnd(args: readonly string[]): number {
   return end
 }
 
-// Accept historical Orca argv: ExitOnForwardFailure=yes (pre STA-10471) or missing later-added leading pairs.
+// Accept historical Orca argv: ExitOnForwardFailure=yes (pre STA-10471), BatchMode=no managed tunnels, or missing later-added leading pairs.
 function normalizeForwardArgv(args: readonly string[]): string[] {
   const normalized: string[] = []
   const leadingEnd = orcaLeadingOptionsEnd(args)
@@ -96,7 +97,7 @@ function normalizeForwardArgv(args: readonly string[]): string[] {
       continue
     }
     const arg = args[index] ?? ''
-    normalized.push(arg.replace(/^ExitOnForwardFailure=(?:yes|no)$/, 'ExitOnForwardFailure=*'))
+    normalized.push(arg.replace(/^(BatchMode|ExitOnForwardFailure)=(?:yes|no)$/, '$1=*'))
   }
   return normalized
 }

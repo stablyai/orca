@@ -18,6 +18,7 @@ import {
   type PorcelainV1Record
 } from '../git/source-control/status/porcelain-v1-records'
 import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
+import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
 import {
   findExistingWorktreeSymlinkPaths,
@@ -177,7 +178,7 @@ export async function resolveHostedReviewTrackingBaseRef(
   return resolveTrackingBaseRef(ref, remotes)
 }
 
-export type HostedReviewBaseProbe = { ref: string; onRemote: boolean }
+export type HostedReviewBaseProbe = { ref: string; onRemote: boolean | 'unknown' }
 
 /** Resolve the selector and check tracking refs on the executing host without contacting the remote. */
 export async function probeHostedReviewBaseRef(
@@ -228,7 +229,15 @@ export async function probeHostedReviewBaseRef(
       configuredRemotes,
       allowRemoteShorthand
     )
-    return { ref: baseRef, onRemote: suffixResult.refs.length > 0 || suffixResult.unknown }
+    if (suffixResult.refs.length > 0 || suffixResult.unknown) {
+      return { ref: baseRef, onRemote: true }
+    }
+    // A clone that does not fetch the base has no record of it either way.
+    const unmapped = await isUnmappedRemoteBranch((argv) => run(argv), repoPath, {
+      remoteName: 'origin',
+      branchName: base
+    })
+    return { ref: baseRef, onRemote: unmapped ? 'unknown' : false }
   } catch {
     return { ref: baseRef, onRemote: true }
   }

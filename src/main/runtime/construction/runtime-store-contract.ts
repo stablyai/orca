@@ -1,3 +1,4 @@
+import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -193,16 +194,10 @@ export type RuntimeStore = {
     floatingTerminalEnabled?: GlobalSettings['floatingTerminalEnabled']
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
-    agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
     agentHookAdmission?: GlobalSettings['agentHookAdmission']
-    claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
-    terminalCopyTrimsGutter?: GlobalSettings['terminalCopyTrimsGutter']
-    terminalScrollOnUserInput?: GlobalSettings['terminalScrollOnUserInput']
     terminalScopeHistoryByWorktree?: GlobalSettings['terminalScopeHistoryByWorktree']
-    terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
-    terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
     theme?: GlobalSettings['theme']
     terminalThemeDark?: GlobalSettings['terminalThemeDark']
     terminalThemeLight?: GlobalSettings['terminalThemeLight']
@@ -213,30 +208,7 @@ export type RuntimeStore = {
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
     antigravityServerAutoUpdateEnabled?: GlobalSettings['antigravityServerAutoUpdateEnabled']
     antigravityGoogleSignIn?: GlobalSettings['antigravityGoogleSignIn']
-    defaultTaskSource?: GlobalSettings['defaultTaskSource']
-    defaultTaskViewPreset?: GlobalSettings['defaultTaskViewPreset']
-    visibleTaskProviders?: GlobalSettings['visibleTaskProviders']
-    defaultRepoSelection?: GlobalSettings['defaultRepoSelection']
-    defaultLinearTeamSelection?: GlobalSettings['defaultLinearTeamSelection']
-    githubProjects?: GlobalSettings['githubProjects']
-    experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
-    experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
-    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
-    worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
-    worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
-    compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
-    minimaxGroupId?: GlobalSettings['minimaxGroupId']
-    minimaxUsageModels?: GlobalSettings['minimaxUsageModels']
-    minimaxEndpoint?: GlobalSettings['minimaxEndpoint']
-    zcodePlanSite?: GlobalSettings['zcodePlanSite']
-    prBotAuthorOverrides?: GlobalSettings['prBotAuthorOverrides']
-    sourceControlGroupOrder?: GlobalSettings['sourceControlGroupOrder']
-    sourceControlCompareAgainstUpstream?: GlobalSettings['sourceControlCompareAgainstUpstream']
-    prAutoRefresh?: GlobalSettings['prAutoRefresh']
-    diffShowWhitespace?: GlobalSettings['diffShowWhitespace']
-    newTabMenuLayout?: GlobalSettings['newTabMenuLayout']
-    floatingTerminalNewTabMenuLayout?: GlobalSettings['floatingTerminalNewTabMenuLayout']
     artifactSharingEnabled?: GlobalSettings['artifactSharingEnabled']
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
@@ -257,7 +229,6 @@ export type RuntimeStore = {
     workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
     hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
     activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']
-    showPinnedWorktreesInGroups?: GlobalSettings['showPinnedWorktreesInGroups']
     agentSkillSharingEnabled?: GlobalSettings['agentSkillSharingEnabled']
     nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
@@ -279,7 +250,8 @@ export type RuntimeStore = {
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & NativeChatPromptSuggestionSettingsSlice &
-    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
+    Partial<ClientReadableSettings> &
+    Pick<GlobalSettings, 'nativeChatCiResultLines'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
