@@ -1,6 +1,8 @@
 import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
 import {
+  BLANK_LINE,
   HEADING_OR_BREAK_LINE,
+  HTML_BLOCK_TAG,
   PARAGRAPH_OR_TABLE_BREAK,
   splitBlockquotePrefix
 } from './markdown/markdown-code-span-scanner'
@@ -108,7 +110,29 @@ function interruptsParagraph(content: string): boolean {
   )
 }
 
-const opensHtmlBlock = (line: string): boolean => line.startsWith('<') && /^<[/a-z]/i.test(line)
+const BLOCK_TAG = new RegExp(`^</?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$)`, 'i')
+
+// A complete tag on its own line can start a block outside a paragraph. Inline
+// markup and autolinks must leave the next Markdown heading visible to the scan.
+function htmlBlockEnd(line: string, continuation: boolean): RegExp | undefined {
+  if (!line.startsWith('<')) {
+    return undefined
+  }
+  if (line.startsWith('<!--')) {
+    return /-->/
+  }
+  const raw = /^<(pre|script|style|textarea)(?=[ \t>]|$)/i.exec(line)
+  if (raw) {
+    return new RegExp(`</${raw[1]}>`, 'i')
+  }
+  if (
+    BLOCK_TAG.test(line) ||
+    (!continuation && /^<\/?[a-z][\w-]*(?:[ \t][^<>]*)?\/?>\s*$/i.test(line))
+  ) {
+    return BLANK_LINE
+  }
+  return undefined
+}
 
 // Return the end of the last code line in a run of potential markers. A marker inside code can
 // precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
@@ -128,8 +152,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   let quoteDepth = 0
   // Whether a setext underline would turn the open paragraph into a heading.
   let canBeTitle = false
-  // An HTML block runs to the next blank line, so a quoted heading inside it is plain text.
-  let inHtml = false
+  let htmlEnd: RegExp | undefined
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
@@ -145,6 +168,22 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   for (let pos = 0; pos < limit;) {
     const end = findMarkdownLineEnd(message, pos)
     const text = message.slice(pos, end)
+    // A quote or list ending also ends its HTML. Inside it even a heading or
+    // fence is literal text. Comments and raw elements can span blank lines.
+    if (htmlEnd) {
+      const { depth, rest } = splitBlockquotePrefix(text.trimStart())
+      if (depth < quoteDepth || (text.trim() && indentWidth(text) < itemColumn())) {
+        htmlEnd = undefined
+        indentOrigin = 'block'
+      } else {
+        if (htmlEnd.test(depth === quoteDepth ? rest : text)) {
+          indentOrigin = htmlEnd === BLANK_LINE ? 'blank' : 'block'
+          htmlEnd = undefined
+        }
+        pos = skipMarkdownLineBreak(message, end)
+        continue
+      }
+    }
     if (text.trim()) {
       let indent = indentWidth(text)
       let content = text.trimStart()
@@ -192,9 +231,15 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
           // A later ordinal stays in the paragraph but prevents a setext heading.
           canBeTitle = false
         }
-        inHtml ||= !fences.insideFence && opensHtmlBlock(rest)
-        if (depth > 0 && (inHtml || !rest.trim())) {
-          indentOrigin = inHtml ? null : 'blank'
+        htmlEnd = fences.insideFence ? undefined : htmlBlockEnd(rest, continuation)
+        if (htmlEnd) {
+          canBeTitle = false
+          if (htmlEnd.test(rest)) {
+            htmlEnd = undefined
+          }
+          indentOrigin = htmlEnd ? null : 'block'
+        } else if (depth > 0 && !rest.trim()) {
+          indentOrigin = 'blank'
         } else {
           indentOrigin =
             !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
@@ -204,7 +249,6 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       }
     } else {
       indentOrigin = 'blank'
-      inHtml = false
     }
     pos = skipMarkdownLineBreak(message, end)
   }
