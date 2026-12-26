@@ -24,9 +24,9 @@ import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
 } from '@/lib/workspace/references/worktree-attachment-editing'
-import { botTaskAttachment } from '../../../../../shared/bots/bot-task-handoff'
-import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../../shared/bots/work/bot-take-over'
-import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
+import { botTaskAttachment } from '#shared/bots/bot-task-handoff'
+import { BOT_TAKE_OVER_GOAL_MAX } from '#shared/bots/work/bot-take-over'
+import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotCreateButton } from '../create/BotCreateButton'
 import { useBotPurposes } from '../create/use-bot-purposes'

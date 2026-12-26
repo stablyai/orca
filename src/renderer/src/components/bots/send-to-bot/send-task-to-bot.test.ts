@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botTaskAttachment, type BotTask } from '../../../../../shared/bots/bot-task-handoff'
+import type { Bot } from '#shared/bot-types'
+import { botTaskAttachment, type BotTask } from '#shared/bots/bot-task-handoff'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 
 const host = vi.hoisted(() => ({

@@ -1,10 +1,10 @@
 // The task Send to bot is open for. The flow is mounted once, outside the task's row or page, so a
 // list refresh never closes it.
 import { useSyncExternalStore } from 'react'
-import type { BotTask } from '../../../../../shared/bots/bot-task-handoff'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { BotTask } from '#shared/bots/bot-task-handoff'
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 
 export type SendTaskToBotTarget = {
   task: BotTask

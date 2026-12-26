@@ -1,6 +1,6 @@
 // Each bot host's state for views, apart from bot-catalog so a row reads it without loading the list.
 import { useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   readLiveBotHostIds,
