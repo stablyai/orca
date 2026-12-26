@@ -25,6 +25,7 @@ import {
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
+import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
 import {
   isSavedDraftKept,
@@ -32,6 +33,7 @@ import {
 } from './mobile-native-chat-saved-drafts'
 
 setMobileNativeChatDraftSource({
+  move: moveMobileNativeChatTabDraft,
   saved: () => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()

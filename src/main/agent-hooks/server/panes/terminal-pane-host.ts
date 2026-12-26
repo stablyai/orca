@@ -43,6 +43,6 @@ export class TerminalPaneHost {
   /** An idle agent's row outlives the TTL while its pane is placed; until placement is readable,
    *  the prune after binding decides. */
   keepsRow(row: EnrichedAgentHookEventPayload): boolean {
-    return !this.attached || this.attached.isPlaced(row) === true
+    return !this.attached || (this.attached.isPlaced(row) ?? !!row.paneSleep)
   }
 }

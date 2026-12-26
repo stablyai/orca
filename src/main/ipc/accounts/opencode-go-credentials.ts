@@ -6,7 +6,7 @@ import {
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { refreshAfterCredentialChange } from './credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../../rate-limits/service/credential-change-rate-limit-refresh'
 
 type CredentialRateLimits = Pick<
   RateLimitService,

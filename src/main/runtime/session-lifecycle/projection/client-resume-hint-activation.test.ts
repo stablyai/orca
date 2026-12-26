@@ -20,24 +20,19 @@ const HINT: PaneResumeHint = {
 const RESOLVED = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
 
 /** One host process over `store`: its terminals live only as long as it does. */
-function startHost(
-  runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'],
-  hookRows: readonly AgentStatusIpcPayload[]
-) {
+function startHost(runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime']) {
   const live = new Set<string>()
-  Object.assign(runtime, {
+  runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set(live)
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => RESOLVED,
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, RESOLVED]]),
-    refreshPtyWorktreeRecordsFromController: async () => new Set(live),
     resolveTerminalWorkspaceLaunchScope: async () => ({
       id: WORKTREE_ID,
       path: '/workspace',
       connectionId: null,
       repo: REPO,
       folderWorkspace: null
-    }),
-    getAgentProviderSessionRowsForPaneFn: (paneKey: string) =>
-      hookRows.filter((row) => row.paneKey === paneKey)
+    })
   })
   const spawn = vi.fn(
     async (_args: { worktreeId?: string; tabId?: string; leafId?: string; command?: string }) => {
@@ -59,7 +54,7 @@ function startHost(
 async function hostAfterReboot(hookRows: AgentStatusIpcPayload[] = []) {
   const { runtime: before, store } = setupLayoutOwnerRuntime()
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
-  startHost(before, [])
+  startHost(before)
   const terminal = await before.createTerminal(`id:${WORKTREE_ID}`, {})
   const { paneKey, tabId } = terminal
   if (!paneKey || !tabId) {
@@ -67,10 +62,13 @@ async function hostAfterReboot(hookRows: AgentStatusIpcPayload[] = []) {
   }
   const leafId = paneKey.slice(tabId.length + 1)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same fake store the first host ran on.
-  const after = new ProvisioningRuntime(store as never)
-  const spawn = startHost(after, hookRows)
+  const after = new ProvisioningRuntime(store as never, undefined, {
+    getAgentProviderSessionRowsForPane: (paneKey) =>
+      hookRows.filter((row) => row.paneKey === paneKey)
+  })
+  const spawn = startHost(after)
   const open = (intent: 'user' | 'automatic', resumeHint?: PaneResumeHint) =>
-    after.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
+    after.parts.tabEdits.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
       person: 'owner',
       intent,
       notifyClients: false,

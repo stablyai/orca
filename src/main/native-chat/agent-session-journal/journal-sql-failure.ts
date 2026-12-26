@@ -145,11 +145,15 @@ function restoreFailure(error: JournalSqlFailure): Error {
 }
 
 export const JOURNAL_READER_START_TIMEOUT_CODE = 'journal_reader_start_timeout'
+export const JOURNAL_READER_START_TIMEOUT_MS = 10_000
 
 export function journalReaderStartTimeoutError(): Error {
-  return Object.assign(new Error('journal SQL reader did not open within 10000 ms'), {
-    code: JOURNAL_READER_START_TIMEOUT_CODE
-  })
+  return Object.assign(
+    new Error(`journal SQL reader did not open within ${JOURNAL_READER_START_TIMEOUT_MS} ms`),
+    {
+      code: JOURNAL_READER_START_TIMEOUT_CODE
+    }
+  )
 }
 
 export type JournalWriterSettled<T = unknown> = { value: T } | { failure: JournalSqlFailure }

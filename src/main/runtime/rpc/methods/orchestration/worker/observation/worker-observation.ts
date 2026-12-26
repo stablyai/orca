@@ -69,12 +69,27 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
+  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
   const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(effectiveHandle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
+    paneKey,
+    processIncarnation
   })
   if (!exact) {
+    if (!paneKey && terminal.connected === false && processIncarnation) {
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+      if (
+        resource?.process_incarnation === processIncarnation &&
+        // Lost contact looks the same here; only the host's own answer proves the process ended.
+        (await runtime.inspectTerminalProcessIncarnationLiveness(
+          processIncarnation,
+          resource.host_scope
+        )) === 'exited'
+      ) {
+        return { terminal: null, exact, status: 'missing', terminalHandle: null }
+      }
+    }
     return { terminal, exact, status: 'identity_changed', terminalHandle: effectiveHandle }
   }
   // Dropped relays clear connected without proving death; reuse showTerminal's host verdict and prompt scan.

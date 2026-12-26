@@ -155,7 +155,7 @@ function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userData
   const devices = runtime.botShareDevices
   const server = new OrcaRuntimeRpcServer({ runtime, userDataPath })
   server['parts'].identity.load()
-  runtime.botShareDevices = devices
+  runtime.parts.host.botShareDevices = devices
   const store = server.getBotShareDevices()!
   const connect = (deviceId: string, teammateView?: { accountId: string }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.

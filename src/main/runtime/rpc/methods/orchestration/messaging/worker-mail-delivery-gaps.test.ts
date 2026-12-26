@@ -91,7 +91,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       creator: { kind: 'system' },
       maxDepth: 5
     })
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) =>
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation((h) =>
       h === 'term_coord'
         ? harness.coordinatorPaneKey
         : h === 'term_remote'
@@ -291,7 +291,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(mailCount(s, `dispatch:${unreadable.id}`)).toBe(0)
     const racing = makeWorker(s, 'racing immediate worker')
     holdSpy.mockReturnValue(null)
-    vi.spyOn(s.runtime, 'readSleepingMailHold').mockImplementation(async () => {
+    vi.spyOn(s.runtime.parts.resume, 'readSleepingMailHold').mockImplementation(async () => {
       queueMicrotask(() =>
         queueMicrotask(() => s.db.dispatchCompletion.completeDispatch(racing.id))
       )
@@ -350,8 +350,12 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       term_coord: harness.coordinatorPaneKey,
       term_worker: workerPane
     }
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-    vi.spyOn(s.runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
+    vi.spyOn(s.runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
     const worker = createRootDispatch(
       s.db,
       s.db.tasks.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,

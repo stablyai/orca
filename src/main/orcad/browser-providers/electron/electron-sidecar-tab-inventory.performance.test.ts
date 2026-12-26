@@ -17,6 +17,7 @@ import * as sidecarProfile from './electron-sidecar-profile'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
 import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
+import { withInMemorySessions } from '../../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const WORKSPACE_COUNT = 50
 const PAGES_PER_WORKSPACE = 2
@@ -135,8 +136,8 @@ async function setupFleet() {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for headless runtime.
-  const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime['workspaceSelection'], 'resolveForBrowser').mockImplementation(
+  const runtime = new OrcaRuntimeService(withInMemorySessions(store) as never)
+  vi.spyOn(runtime.parts.catalog.workspaceSelection, 'resolveForBrowser').mockImplementation(
     async (selector) => {
       const id = selector.startsWith('id:') ? selector.slice(3) : selector
       const ws = workspaceById.get(id)
@@ -147,20 +148,17 @@ async function setupFleet() {
       return ws as never
     }
   )
-  vi.spyOn(runtime, 'resolveWorkspaceSelector').mockImplementation(async (selector) => {
-    const id = selector.startsWith('id:') ? selector.slice(3) : selector
-    const ws = workspaceById.get(id)
-    if (!ws) {
-      throw new Error(`Unknown workspace: ${selector}`)
+  vi.spyOn(runtime.parts.catalog, 'resolveWorkspaceSelector').mockImplementation(
+    async (selector) => {
+      const id = selector.startsWith('id:') ? selector.slice(3) : selector
+      const ws = workspaceById.get(id)
+      if (!ws) {
+        throw new Error(`Unknown workspace: ${selector}`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
+      return ws as never
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
-    return ws as never
-  })
-  vi.spyOn(runtime, 'resolveBrowserNetworkExecutionHostForWorktree').mockResolvedValue({
-    kind: 'native',
-    runtimeId: runtime.getRuntimeId(),
-    revision: 1
-  })
+  )
 
   const pageIdsByWorkspace = new Map<string, string[]>()
   for (const ws of workspaces) {

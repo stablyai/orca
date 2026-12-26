@@ -14,6 +14,7 @@ import {
   isWslHostIdleStopped,
   noteWslHostIdleStop
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
+import { handleDesktopSharedControlRequest } from '../requests/desktop-staged-reply-policy'
 
 /** When a shared control socket may reconnect, who answers a refused token, and where closes go. */
 export function sharedControlEnvironmentPolicy(
@@ -22,6 +23,7 @@ export function sharedControlEnvironmentPolicy(
 ): Pick<
   RemoteRuntimeSharedControlConnectionOptions,
   | 'clientCapabilities'
+  | 'handleRequest'
   | 'isManuallyDisconnected'
   | 'isCapabilityPaused'
   | 'isIdleStopped'
@@ -32,6 +34,7 @@ export function sharedControlEnvironmentPolicy(
 > {
   return {
     clientCapabilities: desktopRuntimeClientCapabilities(environmentId),
+    handleRequest: handleDesktopSharedControlRequest,
     isManuallyDisconnected: () => isRuntimeEnvironmentManuallyDisconnected(environmentId),
     isCapabilityPaused: () => isRuntimeEnvironmentCapabilityPaused(environmentId),
     // Only a WSL host has a wake for its hold; any other server's idle-stop close is a plain close.

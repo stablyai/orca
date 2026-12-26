@@ -95,6 +95,9 @@ export type GoogleWrite = {
   lookup?: true
 }
 
+/** How large a file may be, and how long its body may take when longer than other requests. */
+export type GoogleDownloadLimits = { maxBytes?: number; timeoutMs?: number }
+
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
@@ -121,7 +124,8 @@ export type GoogleApi = {
   bytes: (
     service: GoogleService,
     url: string,
-    options?: { maxBytes?: number; headers?: Record<string, string> }
+    /** `maxBodyBytes`: the answer's own limit, when it holds the file encoded. */
+    options?: GoogleDownloadLimits & { maxBodyBytes?: number; headers?: Record<string, string> }
   ) => Promise<Uint8Array>
 }
 
@@ -133,6 +137,7 @@ type Request = {
   contentType?: string
   headers?: Record<string, string>
   lookup?: true
+  timeoutMs?: number
 }
 
 export async function googleApi(
@@ -173,7 +178,7 @@ export async function googleApi(
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
         ...(request.body !== undefined ? { body: request.body } : {}),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        signal: AbortSignal.timeout(request.timeoutMs ?? REQUEST_TIMEOUT_MS)
       })
     } catch {
       throwGoogleUnreachable()
@@ -252,8 +257,12 @@ export async function googleApi(
       }
       return value
     },
-    bytes: async (service, url, { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, headers } = {}) => {
-      const response = await call({ method: 'GET', url, headers })
+    bytes: async (
+      service,
+      url,
+      { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, maxBodyBytes = maxBytes, timeoutMs, headers } = {}
+    ) => {
+      const response = await call({ method: 'GET', url, headers, timeoutMs })
       if (!response.ok) {
         return fail(service, response)
       }
@@ -261,7 +270,7 @@ export async function googleApi(
         new GoogleToolError(
           `That file is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once. Open it in Google instead.`
         )
-      if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+      if (Number(response.headers.get('content-length') ?? 0) > maxBodyBytes) {
         await response.body?.cancel().catch(() => undefined)
         throw tooLarge()
       }
@@ -274,7 +283,7 @@ export async function googleApi(
           break
         }
         total += value.byteLength
-        if (total > maxBytes) {
+        if (total > maxBodyBytes) {
           await reader.cancel().catch(() => undefined)
           throw tooLarge()
         }

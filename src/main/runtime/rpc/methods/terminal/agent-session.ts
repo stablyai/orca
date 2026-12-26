@@ -5,6 +5,7 @@ import {
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -24,6 +25,7 @@ async function callerContext(
     ...((pairedDeviceId ?? clientId) !== undefined ? { clientId: pairedDeviceId ?? clientId } : {}),
     ...(clientKind !== undefined ? { clientKind } : {}),
     ...(signal ? { signal } : {}),
+    colorDevice: colorDeviceOf(context),
     ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
   }
 }
@@ -52,6 +54,10 @@ export const AGENT_SESSION_METHODS = [
     requires: ensureAgentSessionFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: EnsureAgentSessionParams,
     handler: async (params, context) =>
       context.runtime.ensureAgentSession(
@@ -64,6 +70,10 @@ export const AGENT_SESSION_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: CreateAgentSessionParams,
     handler: async (params, context) => {
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
