@@ -283,6 +283,14 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
+  },
+  {
+    id: 'freehand',
+    displayName: 'Freehand',
+    // Freehand reads $FREEHAND_HOME/skills globally, and the canonical .agents/skills in trusted folders.
+    globalSegments: ['.freehand', 'skills'],
+    workspaceSegments: null,
+    homeEnv: 'FREEHAND_HOME'
   }
 ] satisfies SkillInstallProviderEntry[])
 
