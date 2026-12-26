@@ -151,14 +151,7 @@ export function createCodexStructuredNotificationRetry<Session extends RetrySess
     const bytes = Buffer.byteLength(JSON.stringify({ method, params }), 'utf8')
     let state = states.get(sessionId)
     if (!state || state.connection !== connection) {
-      state = {
-        connection,
-        events: [],
-        bytes: 0,
-        timer: null,
-        running: false,
-        failed: false
-      }
+      state = { connection, events: [], bytes: 0, timer: null, running: false, failed: false }
       states.set(sessionId, state)
     }
     // A paused reader cannot stop the already bounded acquisition drain.
