@@ -1,4 +1,4 @@
-// LAB ONLY. node perf.mjs <minutes> <out.jsonl> <arm,arm,...>   every round starts every server afresh; see RULE.md
+// LAB ONLY. node perf.mjs <rounds> <out.jsonl> <arm,arm,...>   every round starts every server afresh; see RULE.md
 import { spawn, execFileSync } from 'node:child_process'
 import {
   mkdirSync,
@@ -14,7 +14,7 @@ import { createConnection } from 'node:net'
 import { createRequire } from 'node:module'
 const W = import.meta.dirname,
   C = createRequire(import.meta.url)('./client.cjs')
-const END = Date.now() + +process.argv[2] * 60_000,
+const ROUNDS = Number(process.argv[2]),
   OUT = process.argv[3],
   V = process.argv[4].split(',')
 // One read per call: footprint, its peak and resident size in bytes, CPU in ms.
@@ -347,8 +347,23 @@ const typing = async (s, keys) => {
   return a
 }
 const AGENT = join(W, 'agent.txt'),
-  NUMBERS = join(W, 'numbers.txt')
+  NUMBERS = join(W, 'numbers.txt'),
+  COLOUR = join(W, 'colour.txt')
 writeFileSync(NUMBERS, Array.from({ length: 6500000 }, (_, i) => `${i + 1}\n`).join(''))
+writeFileSync(
+  COLOUR,
+  Array.from(
+    { length: 100000 },
+    (_, i) => `\x1b[3${i % 8}mline ${i}\x1b[0m \x1b[1mbold\x1b[0m some text here\n`
+  ).join('')
+)
+const repeat = async (times, f) => {
+  const a = []
+  for (let i = 0; i < times; i++) {
+    a.push(await f())
+  }
+  return a
+}
 const DIALOGS = [
   [
     'Do you trust the files in this folder?',
@@ -370,15 +385,8 @@ const OPS = {
     return { a: await typing(x.t2, 10) }
   },
   output50: async (x) => ({ a: [await run(x.t1, `cat ${NUMBERS}`)] }),
-  colour: async (x) => ({
-    a: [
-      await run(
-        x.t1,
-        `awk 'BEGIN{for(i=0;i<100000;i++)printf "\\033[3%dmline %d\\033[0m \\033[1mbold\\033[0m some text here\\n",i%8,i}'`
-      )
-    ]
-  }),
-  agent: async (x) => ({ a: [await run(x.t1, `cat ${AGENT}`)] }),
+  colour: async (x) => ({ a: await repeat(9, () => run(x.t1, `cat ${COLOUR}`)) }),
+  agent: async (x) => ({ a: await repeat(9, () => run(x.t1, `cat ${AGENT}`)) }),
   typingQuiet: async (x) => ({ a: await typing(x.t2, 20) }),
   typingFlood: async (x) => {
     await flood(x)
@@ -388,7 +396,7 @@ const OPS = {
   },
   ctrlC: async (x) => {
     const a = []
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 18; i++) {
       await flood(x)
       a.push(+(await stopFlood(x)).toFixed(2))
       await sleep(100)
@@ -436,10 +444,24 @@ if (process.env.ONLY) {
 }
 const put = (o) =>
   appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...o })}\n`)
-const shuffled = () =>
-  V.map((q) => [Math.random(), q])
-    .sort((p, q) => p[0] - q[0])
-    .map((q) => q[1])
+const permutations = (a) =>
+  a.length < 2 ? [a] : a.flatMap((x, i) => permutations(a.toSpliced(i, 1)).map((q) => [x, ...q]))
+const shuffle = (a) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+// Every order once per six rounds, in random sequence, kept apart for each operation.
+const decks = {}
+const orderFor = (op) => {
+  const deck = (decks[op] ??= [])
+  if (!deck.length) {
+    deck.push(...shuffle(permutations(V)))
+  }
+  return deck.pop()
+}
 const reap = async () => {
   for (const s of Object.values(S)) {
     try {
@@ -476,21 +498,24 @@ await reap()
 let code = 0,
   r = 0,
   bad = 0
-for (; Date.now() < END && !code; r++) {
+for (; r < ROUNDS && !code; r++) {
   try {
-    for (const v of shuffled()) {
+    const startOrder = orderFor('start')
+    for (const v of startOrder) {
       const first = await boot(v, true)
       await sleep(300)
       const x = await boot(v)
-      put({ r, op: 'startFirst', v, a: [first] })
-      put({ r, op: 'startAgain', v, a: [x.start] })
+      put({ r, op: 'startFirst', v, a: [first], order: startOrder })
+      put({ r, op: 'startAgain', v, a: [x.start], order: startOrder })
     }
     await sleep(+(process.env.SETTLE_MS ?? 25000))
-    for (const v of V) {
-      put({ r, op: 'idle', v, ...S[v].mem() })
+    const idleOrder = orderFor('idle')
+    for (const v of idleOrder) {
+      put({ r, op: 'idle', v, ...S[v].mem(), order: idleOrder })
     }
     for (const [op, f] of Object.entries(OPS)) {
-      for (const v of shuffled()) {
+      const order = orderFor(op)
+      for (const v of order) {
         const x = S[v],
           c0 = x.cpu(),
           t0 = performance.now()
@@ -508,14 +533,16 @@ for (; Date.now() < END && !code; r++) {
           op,
           v,
           ...res,
+          order,
           cpu: c1[0] - c0[0],
           dcpu: c1[1] - c0[1],
           ms: Math.round(performance.now() - t0)
         })
       }
     }
-    for (const v of V) {
-      put({ r, op: 'after', v, ...S[v].mem() })
+    const afterOrder = orderFor('after')
+    for (const v of afterOrder) {
+      put({ r, op: 'after', v, ...S[v].mem(), order: afterOrder })
     }
   } catch (e) {
     console.log('ROUND FAILED', r, e.stack)

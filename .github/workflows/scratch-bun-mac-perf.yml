@@ -18,7 +18,7 @@ jobs:
         os: [macos-15, macos-15-intel]
         n: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 170
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
@@ -35,8 +35,7 @@ jobs:
         run: |
           zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"
           bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
-          cd ~/lab && node perf.mjs MINUTES "result-$JOB_N.jsonl" nodeA,nodeB,bun
-          python3 "$GITHUB_WORKSPACE/lab/perf/gate.py" "result-$JOB_N.jsonl" || true
+          cd ~/lab && node perf.mjs ROUNDS "result-$JOB_N.jsonl" nodeA,nodeB,bun
       - if: always()
         uses: actions/upload-artifact@v7
         with:

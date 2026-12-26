@@ -1,11 +1,13 @@
 # LAB ONLY. python3 gate.py <file.jsonl>...   applies RULE.md
 import json, random, sys, statistics as st
 rows = [json.loads(l) for f in sys.argv[1:] for l in open(f)]; random.seed(7)
+SHARE = .25; PLANNED = 504
 NODE = ['nodeA', 'nodeB']; ARMS = ['bun']; A = NODE + ARMS
-D, errs, why = {}, {}, {}
+D, errs, why, first = {}, {}, {}, {}
 for r in rows:
     if 'err' in r: errs.setdefault(r['v'], []).append((r['job'], r['r'], r['op'], r['err'][:110])); continue
     k = (r['job'], r['r']); D.setdefault(r['op'], {}).setdefault(k, {})[r['v']] = r['a']
+    if 'order' in r: first[(r['op'], k)] = min(NODE, key=r['order'].index)
     if r['op'] in ('output50', 'agent'):
         D.setdefault(r['op'] + ' cpu', {}).setdefault(k, {})[r['v']] = [r['cpu']]
         D.setdefault(r['op'] + ' daemon cpu', {}).setdefault(k, {})[r['v']] = [r['dcpu']]
@@ -30,7 +32,7 @@ def interval(by, kind, x, y):
         ds = {j: [st.mean(st.median(r[a]) for a in x) - st.mean(st.median(r[a]) for a in y) for r in g] for j, g in by.items()}
         f = lambda d: st.median(v for g in d.values() for v in g); draws = 4000
     else:
-        ds = by; p = lambda rs, arms: st.mean(q([v for r in rs for v in r[a]], .95) for a in arms); draws = 600
+        ds = by; p = lambda rs, arms: st.mean(q([v for r in rs for v in r[a]], .95) for a in arms); draws = 2000
         f = lambda d: (lambda rs: p(rs, x) - p(rs, y))([r for g in d.values() for r in g])
     b = sorted(f({j: random.choices(g, k=len(g)) for j, g in ds.items()}) for _ in range(draws))
     return f(ds), b[int(.025 * draws)], b[int(.975 * draws) - 1]
@@ -47,12 +49,12 @@ for name, op, kind, m, fl, ctl in ROWS:
     s = lambda t: f'{t[0]:+.2f} [{t[1]:+.2f}, {t[2]:+.2f}]'
     aa = interval(by, kind, ['nodeB'], ['nodeA']); note = ''
     if ctl:
-        good = aa[1] <= 0 <= aa[2] and max(-aa[1], aa[2]) <= margin; control &= good; note = '' if good else ' CONTROL FAILS'
+        good = max(-aa[1], aa[2]) <= SHARE * margin; control &= good; note = '' if good else ' CONTROL FAILS'
     cells = ''
     for a in ARMS:
         t = interval(by, kind, [a], NODE); v = 'info'
         if m is not None:
-            p = t[2] <= margin and (floor is None or t[1] <= floor); ok[a] &= p; v = 'ok' if p else 'FAIL'
+            p = t[2] <= (margin * (1 - SHARE) if ctl else margin) and (floor is None or t[1] <= floor); ok[a] &= p; v = 'ok' if p else 'FAIL'
         cells += f"{s(t) + ' ' + v:34}"
     print(f"{name:21}{len(allr):5} " + ' '.join(f'{med[a]:8.1f}' for a in A) + f"   {s(aa):26}{cells}{note}")
 for a, e in errs.items(): print('failed', a, len(e), e[:4])
@@ -61,4 +63,12 @@ for a in ARMS:
     extra = len(errs.get(a, [])) - max(len(errs.get(n, [])) for n in NODE); same = set(why.get(a, {})) <= set(why.get('nodeA', {})) | set(why.get('nodeB', {}))
     if extra > 0 or not same: ok[a] = False
     print(a, 'passes its rows' if ok[a] else 'DOES NOT PASS', f'(extra failed operations {max(0, extra)}, dialog answers {"same" if same else "DIFFER"})')
+starts = {}
+for (op, k), f in first.items(): starts.setdefault(op, []).append((k, f))
+print('for information, nodeB-nodeA by which Node went first')
+for op, l in starts.items():
+    d = {n: [st.median(D[op][k]['nodeB']) - st.median(D[op][k]['nodeA']) for k, f in l if f == n and all(a in D[op][k] for a in NODE)] for n in NODE}
+    print(f"  {op:12}", ' '.join(f'{n} first: {st.median(v):+.2f} (n {len(v)})' for n, v in d.items() if v))
+whole = sum(1 for k in {k for o in D.values() for k in o} if all(set(A) <= set(D.get(op, {}).get(k, {})) for op in {x[1] for x in ROWS}))
+if whole < .9 * PLANNED: control = False; print(f'only {whole} whole rounds of {PLANNED}')
 print('CONTROL', 'PASSES' if control else 'FAILS')
