@@ -1,4 +1,8 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import {
+  rawSshTransportHost,
+  userlessScpHost
+} from '../github/repositories/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
 import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
 import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
@@ -20,7 +24,12 @@ type LocalGitExecOptions = {
   wslDistro?: string
 }
 
-const repoRefProbeCache = createRemoteRefProbeCache(parseGiteaRepoRef)
+const repoRefProbeCache = createRemoteRefProbeCache((remoteUrl) => {
+  const ref = parseGiteaRepoRef(remoteUrl)
+  // Why raw: `ref.host` is lowercased, and OpenSSH matches Host patterns case-sensitively.
+  const sshHost = rawSshTransportHost(remoteUrl) ?? userlessScpHost(remoteUrl)
+  return ref && { ref, sshHost: sshHost ?? ref.host }
+})
 
 function parsePath(pathname: string): { owner: string; repo: string; basePath: string } | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
@@ -118,6 +127,7 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
 /** `git@gitea-work:owner/repo` names a `~/.ssh/config` Host; the server is its HostName. */
 async function withSshConfigHostname(
   ref: GiteaRepoRef,
+  sshHost: string,
   repoPath: string,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions
@@ -129,7 +139,7 @@ async function withSshConfigHostname(
   ) {
     return ref
   }
-  const { hostname } = await resolveSshConfigHostname(ref.host, {
+  const { hostname } = await resolveSshConfigHostname(sshHost, {
     repoPath,
     connectionId,
     wslDistro: localGitOptions.wslDistro
@@ -163,11 +173,11 @@ export async function getGiteaRepoRefForRemote(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GiteaRepoRef | null> {
-  const ref = await repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
-  if (!ref || ref.explicitHttpRemote) {
-    return ref
+  const remote = await repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  if (!remote || remote.ref.explicitHttpRemote) {
+    return remote?.ref ?? null
   }
-  return withSshConfigHostname(ref, repoPath, connectionId, localGitOptions)
+  return withSshConfigHostname(remote.ref, remote.sshHost, repoPath, connectionId, localGitOptions)
 }
 
 export async function getGiteaRepoRef(

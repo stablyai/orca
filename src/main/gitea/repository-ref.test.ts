@@ -52,6 +52,7 @@ it('treats a Windows drive-path remote as a local path, not an scp-like host', (
 
 it('reads an SSH config alias remote from the HostName it stands for', async () => {
   sshHostnames.set('gitea-work', 'gitea.example')
+  sshHostnames.set('Gitea-Home', 'gitea.example')
   sshHostnames.set('codeberg-work', 'codeberg.org')
   sshHostnames.set('github-work', 'github.com')
   sshHostnames.set('gitea.example-work', 'gitea.example')
@@ -71,6 +72,7 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
     expect(aliased).toMatchObject({ host: 'gitea.example', owner: 'team', repo: 'repo' })
     expect(await giteaApiBaseUrlForRepo(aliased!)).toBe('http://gitea.example:3000/sub/api/v1')
 
+    expect(await refFor('git@Gitea-Home:team/repo.git')).toMatchObject({ host: 'gitea.example' })
     expect(await refFor('ssh://git@codeberg-work/team/repo.git')).toMatchObject({
       host: 'codeberg.org',
       webBaseUrl: 'https://codeberg.org'
