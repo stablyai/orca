@@ -55,7 +55,7 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }

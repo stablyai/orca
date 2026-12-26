@@ -87,7 +87,7 @@ function makeCtx(
       closeFileWatchersForRemoval: asyncNoop,
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: noop,
-      publishWorktreeRemovalChange: noop,
+      parts: { workspaceRemoval: { publishWorktreeRemovalChange: noop } },
       releaseRemovedWorktreeHostSessions: noop
     }
   } as unknown as WorktreeRemovalContext
