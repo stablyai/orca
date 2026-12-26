@@ -273,27 +273,34 @@ it('reports only the exit when the provider dies after an inferred end', async (
   expect(worker.mail()).toEqual(exited)
 })
 
-it('keeps a silent turn end inferred when the initial running-turn lookup finishes after the end', async () => {
-  const worker = await startWorker()
-  const started = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const readRunningTurn = worker.journal.reads.runningTurn.bind(worker.journal.reads)
-  vi.spyOn(worker.journal.reads, 'runningTurn').mockImplementationOnce(async (options) => {
-    started.resolve()
-    const running = await readRunningTurn(options)
-    await release.promise
-    return running
-  })
+it('keeps a silent turn end inferred when the initial running-turn lookup finishes or fails after the end', async () => {
+  for (const fail of [false, true]) {
+    const worker = await startWorker()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const readRunningTurn = worker.journal.reads.runningTurn.bind(worker.journal.reads)
+    vi.spyOn(worker.journal.reads, 'runningTurn').mockImplementationOnce(async (options) => {
+      started.resolve()
+      const running = await readRunningTurn(options)
+      await release.promise
+      if (fail) {
+        throw new Error('reader start failed')
+      }
+      return running
+    })
 
-  await worker.say('Checking the result.', 'msg_1')
-  await started.promise
-  await worker.advance(20 * SECOND)
-  expect(worker.chatStatus()).toBe('idle')
-  expect(worker.mail()).toEqual([])
+    await worker.say('Checking the result.', 'msg_1')
+    await started.promise
+    await worker.advance(20 * SECOND)
+    expect(worker.chatStatus()).toBe('idle')
+    expect(worker.mail()).toEqual([])
 
-  release.resolve()
-  await worker.advance(8 * MINUTE)
-  expect(worker.mail()).toEqual([])
-  await worker.advance(3 * MINUTE)
-  expect(worker.mail()).toEqual(['Worker has made no progress'])
+    release.resolve()
+    await worker.advance(8 * MINUTE)
+    expect(worker.mail()).toEqual([])
+    await worker.advance(3 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+    await worker.advance(180 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+  }
 })
