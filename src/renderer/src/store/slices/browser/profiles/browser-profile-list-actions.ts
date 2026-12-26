@@ -15,7 +15,6 @@ import {
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
-  getBrowserSettingsRuntimeEnvironmentId,
   getDefaultBrowserProfileEpoch,
   getDefaultBrowserProfileForHost,
   hasSyncedDefaultBrowserProfile,
@@ -233,9 +232,10 @@ export function createBrowserProfileListActions(
       }
     },
 
-    deleteBrowserSessionProfile: async (profileId) => {
-      const hostId = getBrowserSettingsHostId(get())
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
+    deleteBrowserSessionProfile: async (profileId, hostId) => {
+      const parsedHostId = parseExecutionHostId(hostId)
+      const runtimeEnvironmentId =
+        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
         try {
           const result = await callRuntimeRpc(

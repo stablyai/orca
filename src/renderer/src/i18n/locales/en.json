@@ -857,6 +857,12 @@
       "failedLocal": "Couldn't clear cookies in {{profile}} on this computer. Try again.",
       "sshHostOption": "{{host}} (SSH)"
     },
+    "profileRemoval": {
+      "confirmTitle": "Remove profile \"{{profile}}\" from {{host}}?",
+      "confirmTitleLocal": "Remove profile \"{{profile}}\" from this computer?",
+      "confirmDescription": "This signs you out of every site in this profile and deletes its saved passwords, site permissions and cache. Open tabs that use it stop working. This can't be undone.",
+      "remove": "Remove"
+    },
     "grabToast": {
       "noScreenshot": "No screenshot available",
       "hoverReadFailed": "Could not read the hovered element",

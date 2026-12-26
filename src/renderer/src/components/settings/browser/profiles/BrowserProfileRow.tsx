@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { Import, Loader2, RefreshCw, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import type {
   BrowserCookieImportSummary,
   BrowserSessionProfile
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
 import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
-import { useAppStore } from '../../../../store/index'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,9 +17,13 @@ import type {
   BrowserImportDestinationRoute,
   DetectedImportBrowser
 } from '@/lib/browser/cookies/browser-data-import-model'
+import { useBrowserProfileRemoval } from './use-browser-profile-removal'
+import type { ProfileCookieClearHost } from './use-profile-cookie-clear'
 
 export type BrowserProfileRowProps = {
   profile: BrowserSessionProfile
+  /** The host this row's profile is listed for. */
+  host: ProfileCookieClearHost
   detectedBrowsers: DetectedImportBrowser[]
   importState: {
     profileId: string
@@ -39,6 +41,7 @@ export type BrowserProfileRowProps = {
 
 export function BrowserProfileRow({
   profile,
+  host,
   importState,
   isActive,
   onSelect,
@@ -48,6 +51,7 @@ export function BrowserProfileRow({
 }: BrowserProfileRowProps): React.JSX.Element {
   const t = useTranslate()
   const [importOpen, setImportOpen] = useState(false)
+  const removeProfile = useBrowserProfileRemoval(profile, host)
   const isImporting = importState?.profileId === profile.id && importState.status === 'importing'
   const {
     source: refreshSource,
@@ -171,26 +175,7 @@ export function BrowserProfileRow({
                 'auto.components.settings.BrowserProfileRow.removeProfile',
                 'Remove profile'
               )}
-              onClick={async () => {
-                const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
-                if (ok) {
-                  toast.success(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.8e636cae25',
-                      'Profile "{{value0}}" removed.',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
-                    )
-                  )
-                } else {
-                  toast.error(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.removeFailed',
-                      'Could not remove profile "{{value0}}".',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
-                    )
-                  )
-                }
-              }}
+              onClick={() => void removeProfile()}
             >
               <Trash2 className="size-3" />
             </Button>
