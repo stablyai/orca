@@ -68,7 +68,8 @@ export class WorkspaceLookupsPart implements Lookups {
   })
   readonly managedWorktreeQueries = new RuntimeManagedWorktreeQueries({
     getStore: () => this.deps.host.store,
-    listResolved: () => this.listResolvedWorktrees(),
+    listResolved: (repo) =>
+      repo ? this.worktreeCatalog.listForRepo(repo) : this.listResolvedWorktrees(),
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.

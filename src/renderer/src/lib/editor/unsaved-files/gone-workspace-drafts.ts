@@ -5,8 +5,8 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { basename } from '@/lib/path'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
 
 type DraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']>
 
