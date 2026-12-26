@@ -1,4 +1,3 @@
-import { remoteAlreadyMatchesUrl } from './worktree-push-target-setup'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   clearForkRemoteFetchRefspec,
@@ -9,10 +8,11 @@ import {
   wildcardForkFetchRefspec
 } from '../refs/fork-remotes/fork-remote-refspec'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { iterateProcessOutputLines } from '../../../shared/process-observation/process-output-field-scanner'
+import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import {
   listBranchRemoteConfig,
   remoteHasOrcaProvenance,
+  sameGitHubRemoteUrl,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from './worktree-push-target-cleanup'
@@ -21,21 +21,22 @@ const NEVER_MIGRATE_REMOTE_NAMES = new Set(['origin', 'upstream'])
 // A pr-* name alone does not prove ownership.
 const PR_REMOTE_NAME_PREFIX = 'pr-'
 
-async function listRemoteNames(execGit: GitRemoteExec, repoPath: string): Promise<string[]> {
+async function readRemoteFetchUrls(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<Map<string, string>> {
   try {
-    const { stdout } = await execGit(['remote'], repoPath)
-    return [...iterateProcessOutputLines(stdout)].map((line) => line.trim()).filter(Boolean)
+    return parseGitRemoteFetchUrls((await execGit(['remote', '-v'], repoPath)).stdout)
   } catch {
-    return []
+    return new Map()
   }
 }
 
-async function collectProvenBranchesByRemote(
-  execGit: GitRemoteExec,
-  repoPath: string,
+function collectProvenBranchesByRemote(
   store: WorktreePushTargetStore,
-  repoId: string
-): Promise<Map<string, Set<string>>> {
+  repoId: string,
+  fetchUrls: ReadonlyMap<string, string>
+): Map<string, Set<string>> {
   const branchesByRemote = new Map<string, Set<string>>()
   const provenRemotes = new Set<string>()
   for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
@@ -43,12 +44,8 @@ async function collectProvenBranchesByRemote(
       continue
     }
     const { remoteName, branchName, remoteCreated, remoteUrl } = meta.pushTarget
-    if (
-      remoteCreated === true &&
-      remoteUrl &&
-      !provenRemotes.has(remoteName) &&
-      (await remoteAlreadyMatchesUrl(execGit, repoPath, remoteName, remoteUrl))
-    ) {
+    const fetchUrl = fetchUrls.get(remoteName)
+    if (remoteCreated && remoteUrl && fetchUrl && sameGitHubRemoteUrl(fetchUrl, remoteUrl)) {
       provenRemotes.add(remoteName)
     }
     const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
@@ -70,10 +67,11 @@ export async function migrateForkRemoteRefspecsWithExec(
   store: WorktreePushTargetStore,
   execGit: GitRemoteExec
 ): Promise<string[]> {
-  const branchesByRemote = await collectProvenBranchesByRemote(execGit, repoPath, store, repoId)
+  const fetchUrls = await readRemoteFetchUrls(execGit, repoPath)
+  const branchesByRemote = collectProvenBranchesByRemote(store, repoId, fetchUrls)
   // External removal can purge every metadata trace; also discover on-disk pr-* remotes.
   const candidateNames = new Set(branchesByRemote.keys())
-  for (const remoteName of await listRemoteNames(execGit, repoPath)) {
+  for (const remoteName of fetchUrls.keys()) {
     if (
       remoteName.startsWith(PR_REMOTE_NAME_PREFIX) &&
       !candidateNames.has(remoteName) &&
