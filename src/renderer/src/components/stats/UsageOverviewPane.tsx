@@ -48,10 +48,10 @@ export function UsageOverviewPane(): React.JSX.Element {
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
-  const enableClaudeUsage = appStoreActions.enableClaudeUsage
-  const enableCodexUsage = appStoreActions.enableCodexUsage
-  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
-  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const setClaudeUsageEnabled = appStoreActions.setClaudeUsageEnabled
+  const setCodexUsageEnabled = appStoreActions.setCodexUsageEnabled
+  const setOpenCodeUsageEnabled = appStoreActions.setOpenCodeUsageEnabled
+  const setMuseUsageEnabled = appStoreActions.setMuseUsageEnabled
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
@@ -205,44 +205,60 @@ export function UsageOverviewPane(): React.JSX.Element {
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
+                    void setClaudeUsageEnabled(true)
                   }}
                   disabled={!claudeScanState}
                 >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
+                  {t(
+                    'auto.components.stats.UsageOverviewPane.trackProviderUsage',
+                    'Track {{provider}} usage',
+                    { provider: 'Claude' }
+                  )}
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
+                    void setCodexUsageEnabled(true)
                   }}
                   disabled={!codexScanState}
                 >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
+                  {t(
+                    'auto.components.stats.UsageOverviewPane.trackProviderUsage',
+                    'Track {{provider}} usage',
+                    { provider: 'Codex' }
+                  )}
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
+                    void setOpenCodeUsageEnabled(true)
                   }}
                   disabled={!openCodeScanState}
                 >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
+                  {t(
+                    'auto.components.stats.UsageOverviewPane.trackProviderUsage',
+                    'Track {{provider}} usage',
+                    { provider: 'OpenCode' }
+                  )}
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
+                    void setMuseUsageEnabled(true)
                   }}
                   disabled={!museScanState}
                 >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
+                  {t(
+                    'auto.components.stats.UsageOverviewPane.trackProviderUsage',
+                    'Track {{provider}} usage',
+                    { provider: 'Muse' }
+                  )}
                 </Button>
               </div>
             </div>
@@ -321,16 +337,16 @@ export function UsageOverviewPane(): React.JSX.Element {
               provider={provider}
               totalTokens={overview.totalTokens}
               stateKnown={!!knownProviders[provider.id]}
-              onEnable={() => {
+              onEnabledChange={(enabled) => {
                 recordFeatureInteraction('usage-tracking')
                 if (provider.id === 'claude') {
-                  void enableClaudeUsage()
+                  void setClaudeUsageEnabled(enabled)
                 } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
+                  void setCodexUsageEnabled(enabled)
                 } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
+                  void setOpenCodeUsageEnabled(enabled)
                 } else {
-                  void enableMuseUsage()
+                  void setMuseUsageEnabled(enabled)
                 }
               }}
             />

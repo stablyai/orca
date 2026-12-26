@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
-import { Button } from '../ui/button'
+import { Switch } from '../ui/switch'
 import { formatUsageCost } from './usage-overview-model'
 import { formatTokens } from './usage-formatters'
 import type {
@@ -253,12 +253,12 @@ export function DailyIntensityGrid({
 export function ProviderUsageRow({
   provider,
   totalTokens,
-  onEnable,
+  onEnabledChange,
   stateKnown = true
 }: {
   provider: UsageProviderOverview
   totalTokens: number
-  onEnable: () => void
+  onEnabledChange: (enabled: boolean) => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -285,11 +285,16 @@ export function ProviderUsageRow({
             {provider.topProject ? ` - ${provider.topProject}` : ''}
           </p>
         </div>
-        {!provider.enabled ? (
-          <Button variant="outline" size="xs" onClick={onEnable} disabled={!stateKnown}>
-            {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
-          </Button>
-        ) : null}
+        <Switch
+          checked={provider.enabled}
+          disabled={!stateKnown}
+          aria-label={t(
+            'auto.components.stats.usage.overview.sections.enableProviderAnalytics',
+            'Enable {{provider}} usage analytics',
+            { provider: provider.label }
+          )}
+          onCheckedChange={onEnabledChange}
+        />
       </div>
 
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
