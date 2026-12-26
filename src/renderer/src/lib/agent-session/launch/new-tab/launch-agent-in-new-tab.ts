@@ -25,6 +25,7 @@ import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-se
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   agentTabLaunchStore,
+  ownHostTabFacts,
   resolveAgentLaunchExecutionContext
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
@@ -247,9 +248,11 @@ function openAgentInNewTab(
       promptDeliveryResult: launched.promptDeliveryResult
     }
   }
+  const executionFacts = ownHostTabFacts(args, resolvedLaunchPlatform)
   const tab = store.createTab(worktreeId, groupId, undefined, {
     launchAgent: agent,
     quickCommandLabel,
+    ...(executionFacts ? { executionFacts } : {}),
     ...(initialCwd?.trim() ? { startupCwd: initialCwd } : {}),
     ...(pendingActivationSpawn ? { pendingActivationSpawn: true } : {}),
     ...(activate === false ? { activate: false } : {}),

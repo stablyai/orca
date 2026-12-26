@@ -9,6 +9,7 @@ import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import {
   refineLocalLaunchPlatform,
   resolveExecutionHostAgentStartupShell,
+  resolveNamedExecutionHostPlatform,
   resolveRepoExecutionHostPlatform,
   resolveWorktreeExecutionHostPlatform,
   type KnownExecutionHostPlatform
@@ -22,6 +23,9 @@ import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../.
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { terminalTabOwnHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
+import type { TerminalCreationExecutionFacts } from '@/store/terminals/terminal-contracts'
 
 export type AgentLaunchExecutionContext = {
   /** `undefined` means rival host rows disagree, which is not evidence of a remote. */
@@ -107,6 +111,15 @@ export function agentTabLaunchStore(
     : store
 }
 
+/** Creation facts for a tab that runs on another host than its workspace's; undefined for all others. */
+export function ownHostTabFacts(
+  args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId'>,
+  platform: NodeJS.Platform
+): TerminalCreationExecutionFacts | undefined {
+  const hostId = terminalTabOwnHostId(args.worktreeId, args.workspaceExecutionHostId)
+  return hostId ? { hostId, connectionId: null, platform, isRemote: true, isWsl: false } : undefined
+}
+
 /** Preparation returns facts; the launch action owns failure presentation. */
 export function resolveAgentLaunchExecutionContext(
   store: ReturnType<typeof useAppStore.getState>,
@@ -124,13 +137,21 @@ export function resolveAgentLaunchExecutionContext(
     store.allWorktrees?.().find((entry) => entry.id === args.worktreeId)
   )?.path
   // Why: the agent runs on the workspace's execution host, so its OS and shell decide quoting (#22204).
-  const fact = resolveWorktreeExecutionHostPlatform(
-    store,
-    readRuntimeStatuses(),
-    args.worktreeId,
-    workspacePath,
-    args.workspaceExecutionHostId
-  )
+  const fact =
+    args.worktreeId === FLOATING_TERMINAL_WORKTREE_ID && args.workspaceExecutionHostId
+      ? // Why: no row places the floating workspace, so only the launch can name its host.
+        resolveNamedExecutionHostPlatform(
+          store,
+          readRuntimeStatuses(),
+          args.workspaceExecutionHostId
+        )
+      : resolveWorktreeExecutionHostPlatform(
+          store,
+          readRuntimeStatuses(),
+          args.worktreeId,
+          workspacePath,
+          args.workspaceExecutionHostId
+        )
   const launch = resolveExecutionHostLaunch(fact, {
     launchPlatform: args.launchPlatform,
     workspacePath,

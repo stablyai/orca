@@ -11,6 +11,10 @@ import {
   WORKSPACE_LAYOUT_PROFILES
 } from './persistence/workspace-layout-profile.test-fixture'
 import { leaf } from './persistence/workspace-layout-session.test-fixture'
+import { asLoaded, build, testContext, WS } from './commands/workspace-layout-command.test-fixture'
+import { publishWorkspaceLayout } from './published-layout/workspace-layout-published'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
+import type { WorkspaceLayoutModel } from './workspace-layout-model'
 
 /** What reaches disk: the profile documents are JSON, so an undefined field is a missing one. */
 const onDisk = (session: WorkspaceSessionState): unknown => JSON.parse(JSON.stringify(session))
@@ -70,6 +74,31 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('keeps a floating tab on the paired server that runs it, in frames and across a restart', () => {
+    const { model } = build(testContext(), [
+      {
+        type: 'createTerminalTab',
+        workspace: FLOATING_TERMINAL_WORKTREE_ID,
+        creation: { executionHostId: 'runtime:env-1' }
+      },
+      { type: 'createTerminalTab', workspace: FLOATING_TERMINAL_WORKTREE_ID }
+    ])
+    const framedHosts = (layout: WorkspaceLayoutModel) =>
+      publishWorkspaceLayout(
+        layout.workspaces[FLOATING_TERMINAL_WORKTREE_ID]!,
+        LOCAL_EXECUTION_HOST_ID
+      ).tabs.map((tab) => tab.executionHostId)
+    expect(framedHosts(model)).toEqual(['runtime:env-1', 'local'])
+    const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, saveWorkspaceLayout(asLoaded(model)))
+    expect(framedHosts(loaded.layout)).toEqual(['runtime:env-1', 'local'])
+    // Loading keeps a tab's own host in the floating workspace only, so main refuses it anywhere else.
+    expect(() =>
+      build(testContext(), [
+        { type: 'createTerminalTab', workspace: WS, creation: { executionHostId: 'runtime:env-1' } }
+      ])
+    ).toThrow('invalid_params')
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

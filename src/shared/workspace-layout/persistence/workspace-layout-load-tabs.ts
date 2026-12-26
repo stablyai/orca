@@ -6,6 +6,7 @@ import type {
   LayoutTerminalTab
 } from '../workspace-layout-model'
 import { pickStoredFields } from './stored-record-fields'
+import { terminalTabOwnHostId } from '../editor-tabs/workspace-layout-tab-host'
 
 const TERMINAL_CREATION_FIELDS = [
   'defaultTitle',
@@ -49,6 +50,7 @@ export function loadTerminalTab(
   const base = entry
     ? contentFields(entry)
     : { id: row.id, entityId: row.id, customTitle: null, color: null }
+  const ownHostId = terminalTabOwnHostId(row.worktreeId, entry?.executionHostId)
   return {
     ...base,
     ...pickStoredFields(row, [
@@ -62,7 +64,10 @@ export function loadTerminalTab(
     customTitle: row.customTitle,
     color: row.color,
     kind: 'terminal',
-    terminal: pickStoredFields(row, TERMINAL_CREATION_FIELDS)
+    terminal: {
+      ...pickStoredFields(row, TERMINAL_CREATION_FIELDS),
+      ...(ownHostId ? { executionHostId: ownHostId } : {})
+    }
   }
 }
 

@@ -262,7 +262,9 @@ export function movePaneToNewTab(
     terminal: {
       defaultTitle: `Terminal ${ordinal}`,
       ...(startupCwd ? { startupCwd } : {}),
-      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {})
+      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {}),
+      // The pane's terminal keeps running where its tab ran it.
+      ...(tab.terminal.executionHostId ? { executionHostId: tab.terminal.executionHostId } : {})
     },
     panes: {
       root: { type: 'leaf', leafId },
