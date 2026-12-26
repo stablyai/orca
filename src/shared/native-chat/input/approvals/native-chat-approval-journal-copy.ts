@@ -33,7 +33,15 @@ type JournalCopyId = Parameters<NativeChatApprovalJournalSay>[0]
 /** An option Orca itself worded. */
 export type NativeChatApprovalOwnOption = Extract<
   JournalCopyId,
-  'allow' | 'deny' | 'allowForSession' | 'stop' | 'approvePlan' | 'keepPlanning' | 'yes' | 'no'
+  | 'allow'
+  | 'deny'
+  | 'allowForSession'
+  | 'alwaysAllow'
+  | 'stop'
+  | 'approvePlan'
+  | 'keepPlanning'
+  | 'yes'
+  | 'no'
 >
 
 const optionKey = (id: string, intent: string | undefined, label: string): string =>
