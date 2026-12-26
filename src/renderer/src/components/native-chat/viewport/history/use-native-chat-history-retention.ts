@@ -25,7 +25,7 @@ export function useNativeChatHistoryRetention({
   })
   const [history, setHistory] = useState<{
     sourceKey: string
-    mode: 'initial' | 'browsing' | 'live'
+    mode: 'initial' | 'browsing' | 'resumed' | 'live'
   }>({ sourceKey, mode: 'initial' })
   const intent = useRef(history)
   const transition = useCallback(
@@ -62,11 +62,11 @@ export function useNativeChatHistoryRetention({
     }
   }, [retainHistory, cancelTrim, transition])
   /** A turn toggle brought back the end: stop auto-loading, but hold loaded rows until the reader's own return or send. */
-  const resumeLive = useCallback(() => transition('live'), [transition])
+  const resumeLive = useCallback(() => transition('resumed'), [transition])
   const returnToEnd = useCallback(
     (reason?: 'send') => {
       const current = intent.current
-      const browsed = current.mode === 'browsing' || release.current !== null
+      const browsed = current.mode === 'browsing' || current.mode === 'resumed'
       if (reason === 'send' && (current.sourceKey !== sourceKey || !browsed)) {
         return
       }
