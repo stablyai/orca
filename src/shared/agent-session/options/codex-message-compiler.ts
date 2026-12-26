@@ -172,8 +172,8 @@ export function codexMessageInputOptions(
   return next
 }
 
-/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode or
- *  the approval mode differs: they decide what the agent may do, so they are never set aside. */
+/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode,
+ *  approval mode, or cyber access program differs: they decide what the agent may do, so they are never set aside. */
 export function codexRunningTurnOptions(
   input: StructuredMessageSteeringInputs,
   options: AgentSessionExecutionOptions | undefined
@@ -182,10 +182,15 @@ export function codexRunningTurnOptions(
     return null
   }
   const { activeInput, defaults } = input.compiler
-  return ((options ?? defaults).interactionMode ?? 'default') ===
-    (activeInput.interactionMode ?? 'default')
-    ? { ...options, ...activeInput }
-    : null
+  const requested = options ?? defaults
+  if (
+    (requested.interactionMode ?? 'default') !== (activeInput.interactionMode ?? 'default') ||
+    (requested.cyberAccessProgram !== undefined &&
+      requested.cyberAccessProgram !== activeInput.cyberAccessProgram)
+  ) {
+    return null
+  }
+  return { ...options, ...activeInput }
 }
 
 export function structuredMessageSteeringOptionsDiffer(
