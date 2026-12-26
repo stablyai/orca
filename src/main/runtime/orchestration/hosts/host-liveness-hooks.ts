@@ -1,3 +1,4 @@
+import type { LeaseSourceRuntime } from './host-lease-states'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { listOpenHostJobs } from '../db/hosts/host-job-store'
@@ -12,7 +13,7 @@ import type { FederationAwayReason } from '#shared/orchestration/federation/fede
 import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** A runtime with its liveness lease monitor. */
-export type LivenessRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'getFederationLeases'>
+export type LivenessRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & LeaseSourceRuntime
 
 const hooked = new WeakSet<object>()
 
@@ -27,7 +28,7 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
     return
   }
   hooked.add(runtime)
-  const monitor = runtime.getFederationLeases()
+  const monitor = runtime.parts.orchestration.getFederationLeases()
   const db = () => runtime.getOrchestrationDb()
   const busy = (): ReadonlySet<string> =>
     new Set(
@@ -80,13 +81,13 @@ const SLEEPING: ReadonlySet<string> = new Set(['suspending', 'suspended', 'resum
 
 /** A retired host leaves liveness for good: the monitor drops its lease and never probes it again. */
 export function forgetHostLease(runtime: LivenessRuntime, environmentId: string): void {
-  runtime.getFederationLeases().forgetServer(environmentId)
+  runtime.parts.orchestration.getFederationLeases().forgetServer(environmentId)
 }
 
 /** Liveness probes this host now (e.g. its pod reconnected, maybe recreated), so its lease's
  *  incarnation is current at once rather than at the next idle probe. */
 export function recheckHostLease(runtime: LivenessRuntime, environmentId: string): void {
-  const monitor = runtime.getFederationLeases()
+  const monitor = runtime.parts.orchestration.getFederationLeases()
   monitor.providers.recheck(environmentId)
   monitor.ensure(true)
 }
@@ -94,7 +95,7 @@ export function recheckHostLease(runtime: LivenessRuntime, environmentId: string
 /** Starts liveness's probe loop now (e.g. a job just started on a server it was not watching). */
 export function ensureHostLeases(runtime: LivenessRuntime): void {
   installHostLivenessHooks(runtime)
-  runtime.getFederationLeases().ensure()
+  runtime.parts.orchestration.getFederationLeases().ensure()
 }
 
 /** A pool pod joined, or came back on its kept volume: liveness leases it now, not at its next idle
@@ -119,6 +120,6 @@ export function leaseJoinedPoolPods(runtime: LivenessRuntime): void {
       return state === 'live' || state === 'suspect'
     })
   ) {
-    runtime.getFederationLeases().ensure(true)
+    runtime.parts.orchestration.getFederationLeases().ensure(true)
   }
 }

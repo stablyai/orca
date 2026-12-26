@@ -19,8 +19,12 @@ import { isFleetDashboardOn } from './fleet-dashboard-switch'
 
 type RecorderRuntime = Parameters<typeof isFleetDashboardOn>[0] & {
   getOrchestrationDb(): OrchestrationDb
-  getFederationLeases(): {
-    subscribe(listener: (event: FederationLeaseEvent) => void): () => void
+  readonly parts: {
+    readonly orchestration: {
+      getFederationLeases(): {
+        subscribe(listener: (event: FederationLeaseEvent) => void): () => void
+      }
+    }
   }
 }
 
@@ -140,7 +144,7 @@ export function installFleetEventRecorder(runtime: RecorderRuntime): () => void 
     }
   }
   const stops = [
-    runtime.getFederationLeases().subscribe((event) => {
+    runtime.parts.orchestration.getFederationLeases().subscribe((event) => {
       record(leaseEventToFleet(event))
       noteFleetChanged()
     }),

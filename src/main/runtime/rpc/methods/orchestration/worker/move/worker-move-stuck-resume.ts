@@ -8,7 +8,7 @@ import {
   rollBackTaskMove,
   getTaskMoveGeneration
 } from '../../../../../orchestration/db/session-archive/session-archive-records'
-import { federationLeases, releaseUnstartedResumeLease } from './worker-move-leases'
+import { federationLeases, releaseUnstartedResumeLease, type LeaseHost } from './worker-move-leases'
 
 /** How long an automatic re-placement may run before it is rolled back: past a pool's queue wait
  *  (10 min) and the start's own budget on a pod made for it. */
@@ -27,9 +27,7 @@ export const automaticReplacements = new Map<string, symbol>()
  * recorded once the next move reserved the Task elsewhere.
  */
 export function rollBackStuckReplacement(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
-    getFederationLeases?: OrcaRuntimeService['getFederationLeases']
-  },
+  runtime: LeaseHost,
   dispatchId: string,
   options: { inFlight: boolean; target?: string }
 ): boolean {

@@ -27,7 +27,13 @@ const MAX_TEXT = 1_000
 
 type SightingRuntime = {
   getOrchestrationDb(): OrchestrationDb
-  getFederationLeases(): { subscribe(listener: (event: FederationLeaseEvent) => void): () => void }
+  readonly parts: {
+    readonly orchestration: {
+      getFederationLeases(): {
+        subscribe(listener: (event: FederationLeaseEvent) => void): () => void
+      }
+    }
+  }
 }
 
 function poolOf(db: OrchestrationDb, environmentId: string): string | null {
@@ -247,7 +253,7 @@ export function installFleetTriggerSightings(runtime: SightingRuntime): () => vo
     }
   }
   const stops = [
-    runtime
+    runtime.parts.orchestration
       .getFederationLeases()
       .subscribe((event) => leaseSightings(db, event, offline, Date.now()).forEach(note)),
     onPlacementWait((wait) => note(poolFullSighting(wait, poolsSeen, Date.now()))),

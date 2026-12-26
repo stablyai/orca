@@ -90,7 +90,6 @@ export const RUNTIME_COMMANDS_API = [
   'closeFileWatchersForRemoval',
   'getCommittedTrustedOrcaHooks',
   'getUIState',
-  'hostAgentLaunchArgs',
   'hostPRCache',
   'listHostPRCacheWorktrees',
   'loadLinearCommands',

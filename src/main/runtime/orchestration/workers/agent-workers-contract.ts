@@ -101,7 +101,6 @@ export type AgentWorkersDeps = {
 /** What the runtime service offers its callers from here. */
 export const AGENT_WORKERS_API = [
   'activeWorkspaceContext',
-  'decideAttachedRest',
   'disposeChatWorkerModelWaits',
   'getExactWorkerProviderSession',
   'interruptTerminalWorkerAndNudge',

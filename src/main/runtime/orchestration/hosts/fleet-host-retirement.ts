@@ -1,3 +1,4 @@
+import type { LeaseSourceRuntime } from './host-lease-states'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   listEnvironments,
@@ -28,7 +29,7 @@ import { coordinatorWorkerTunnels } from '../worker-join/coordinator-worker-tunn
 import { forgetParkedPod } from '../worker-join/pool-manager/parked-pool-pods'
 import { forgetHostLease } from './host-liveness-hooks'
 
-export type RetireRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'getFederationLeases'>
+export type RetireRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & LeaseSourceRuntime
 
 export type FleetHostRetirement = {
   reason: HostRemovedReason

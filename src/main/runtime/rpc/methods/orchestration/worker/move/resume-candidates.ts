@@ -38,7 +38,11 @@ export type ResumeHost = LeaseHost &
     OrcaRuntimeService,
     'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer' | 'showRepo'
   > & {
-    pickWorkerTarget?: (request: WorkerTargetRequest) => Promise<unknown>
+    readonly parts?: {
+      readonly orchestration?: {
+        pickWorkerTarget?: (request: WorkerTargetRequest) => Promise<unknown>
+      }
+    }
   }
 
 const PickedTargets = lazyZodSchema(() =>
@@ -72,10 +76,11 @@ export async function resumeCandidates(
   const exclude = canResumeOnSource(runtime, event.dispatchId, event.environmentId)
     ? []
     : [event.environmentId]
-  // Called as the runtime's method: placement's chooser reads its hosts through `this`.
-  const pick = runtime.pickWorkerTarget
+  // Called as the part's method: placement's chooser reads its hosts through `this`.
+  const placement = runtime.parts?.orchestration
+  const pick = placement?.pickWorkerTarget
     ? (request: WorkerTargetRequest): Promise<unknown> =>
-        Promise.resolve().then(() => runtime.pickWorkerTarget?.(request))
+        Promise.resolve().then(() => placement.pickWorkerTarget?.(request))
     : null
   const placed = pick ? await placementTargets(runtime, pick, event, exclude) : []
   const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])

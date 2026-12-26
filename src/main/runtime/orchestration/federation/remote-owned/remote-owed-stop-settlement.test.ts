@@ -66,8 +66,12 @@ function createFixture(stopReceipt: unknown) {
     callOrchestrationWorkerServer,
     notifyMessageArrived: vi.fn(),
     readMachineName: () => 'home-a',
-    getFederationLeases: () => {
-      throw new Error('stop settlement reads no leases')
+    parts: {
+      orchestration: {
+        getFederationLeases: () => {
+          throw new Error('stop settlement reads no leases')
+        }
+      }
     },
     getPeerServerAnswerStatus: () => undefined
   }

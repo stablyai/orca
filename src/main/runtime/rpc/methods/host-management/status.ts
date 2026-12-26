@@ -65,7 +65,7 @@ export const STATUS_METHODS = [
       // Why: the status bar polls host usage; it needs ~100 bytes, not the full status.
       if (params.resources === true) {
         const hostResources = await Promise.resolve()
-          .then(() => readHostResources(runtime.readWorktreeRoot()))
+          .then(() => readHostResources(runtime.parts.host.readWorktreeRoot()))
           .catch(() => null)
         return {
           machineName: runtime.readMachineName(),
@@ -80,7 +80,7 @@ export const STATUS_METHODS = [
         warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
         // What placement may give new work here (arch §8.9); a failed read leaves it out.
         Promise.resolve()
-          .then(() => readHostResources(runtime.readWorktreeRoot()))
+          .then(() => readHostResources(runtime.parts.host.readWorktreeRoot()))
           .catch(() => null)
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())

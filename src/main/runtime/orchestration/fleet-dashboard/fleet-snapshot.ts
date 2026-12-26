@@ -58,7 +58,7 @@ async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
   const db = runtime.getOrchestrationDb()
   const listed = await listRegisteredHosts(runtime, { refresh: 'never' })
   const leases = new Map(
-    runtime
+    runtime.parts.orchestration
       .getFederationLeases()
       .list()
       .servers.map((lease) => [lease.environmentId, lease])

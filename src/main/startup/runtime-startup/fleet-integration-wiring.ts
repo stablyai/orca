@@ -84,11 +84,14 @@ export function wireFleetPieces(
   })
   // Coordinator: a host is handed the credential gateway only with its client certificate current and its address.
   installGatewayHostPreparation(async (environmentId, peerFingerprint) => {
-    const cert = await runtime.ensureGatewayClientCert(environmentId)
+    const cert = await runtime.parts.orchestration.ensureGatewayClientCert(environmentId)
     if (!cert.ok) {
       return { refused: cert.reason }
     }
-    const gatewayUrl = await runtime.gatewayUrlFor(environmentId, peerFingerprint)
+    const gatewayUrl = await runtime.parts.orchestration.gatewayUrlFor(
+      environmentId,
+      peerFingerprint
+    )
     return gatewayUrl ? { gatewayUrl } : { refused: 'No gateway address for this host.' }
   })
   // The credential gateway refuses, on every request, a host the lease says left or was lost.

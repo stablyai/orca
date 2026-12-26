@@ -24,7 +24,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     params: ServerLeaseListParams,
     access: { kind: 'localOnly', targets: {} },
     handler: async (_params, { runtime }) => {
-      const leases = runtime.getFederationLeases().list()
+      const leases = runtime.parts.orchestration.getFederationLeases().list()
       const paired = await runtime.listOrchestrationWorkerServers().catch(() => [])
       const byId = new Map(leases.servers.map((lease) => [lease.environmentId, lease]))
       const rows = [
@@ -79,7 +79,9 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     handler: async (params, { runtime }) => {
       refuseWhenWorkerFleetOff(runtime, 'Marking a host lost')
       const environmentId = await resolveEnvironmentId(runtime, params.server)
-      const lease = runtime.getFederationLeases().confirmServerLost(environmentId)
+      const lease = runtime.parts.orchestration
+        .getFederationLeases()
+        .confirmServerLost(environmentId)
       if (!lease) {
         throw new OrchestrationError(
           'lease_not_found',
@@ -101,7 +103,9 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
       refuseWhenWorkerFleetOff(runtime, 'Marking a host away')
       const environmentId = await resolveEnvironmentId(runtime, params.server)
       return {
-        lease: runtime.getFederationLeases().setAwayExpected(environmentId, params.expected)
+        lease: runtime.parts.orchestration
+          .getFederationLeases()
+          .setAwayExpected(environmentId, params.expected)
       }
     }
   }),
@@ -117,7 +121,9 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
       refuseWhenWorkerFleetOff(runtime, 'Removing a host from the fleet')
       const environmentId = await resolveEnvironmentId(runtime, params.server)
       try {
-        return { lease: runtime.getFederationLeases().markServerLeft(environmentId) }
+        return {
+          lease: runtime.parts.orchestration.getFederationLeases().markServerLeft(environmentId)
+        }
       } catch (error) {
         throw new OrchestrationError('server_has_work', errorMessage(error))
       }
@@ -144,7 +150,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
       } else {
         resolution = { kind: params.resolution, at }
       }
-      const leases = runtime.getFederationLeases()
+      const leases = runtime.parts.orchestration.getFederationLeases()
       const resolved = leases.resolve(
         params.dispatch,
         resolution,

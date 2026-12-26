@@ -41,10 +41,14 @@ function fakeRuntime(lease: { state: string }): OrcaRuntimeService {
       }
       return { environmentId: ENV, name: 'pod-1-ab12', peerFingerprint: 'fp' }
     },
-    getFederationLeases: () => ({
-      list: () => ({ servers: [{ environmentId: ENV, state: lease.state }] }),
-      forgetServer: () => undefined
-    }),
+    parts: {
+      orchestration: {
+        getFederationLeases: () => ({
+          list: () => ({ servers: [{ environmentId: ENV, state: lease.state }] }),
+          forgetServer: () => undefined
+        })
+      }
+    },
     getRuntimeId: () => 'runtime-1'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal uses only these runtime members.

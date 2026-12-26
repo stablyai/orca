@@ -54,7 +54,7 @@ export function withRestoredBranch(receipt: unknown, branch: string | undefined)
 export async function withArchiveResume<T extends WorkerStartInput>(
   runtime: Pick<
     OrcaRuntimeService,
-    'createManagedWorktree' | 'showRepo' | 'removeManagedWorktree' | 'hostAgentLaunchArgs'
+    'createManagedWorktree' | 'showRepo' | 'removeManagedWorktree' | 'parts'
   >,
   params: T
 ): Promise<T> {
@@ -84,7 +84,7 @@ export async function withArchiveResume<T extends WorkerStartInput>(
   })
   const { manifest } = restored
   const session = resumedSessionOf(manifest, restored, (agent) =>
-    runtime.hostAgentLaunchArgs(agent)
+    runtime.parts.commands.hostAgentLaunchArgs(agent)
   )
   return {
     ...params,

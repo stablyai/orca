@@ -29,29 +29,33 @@ it('keeps other destinations and only includes the source with its verified recr
       showRepo: async () => {
         throw new Error('no repo')
       },
-      getFederationLeases: () => ({
-        getDispatchLease: (id) => {
-          const stored = readDispatchLease(db, id)
-          return (
-            stored && {
-              ...stored,
-              taskId: event.taskId,
-              runId: null,
-              environmentName: null,
-              conversationId: null,
-              worktreeId: null,
-              agent: null
-            }
-          )
-        },
-        list: () => ({ servers: [], dispatches: [] }),
-        resolve: () => false,
-        subscribe: () => () => {}
-      }),
-      pickWorkerTarget: async ({ exclude }) => ({
-        ok: true,
-        targets: ['pod', 'vm', 'other-pod'].filter((target) => !exclude.includes(target))
-      })
+      parts: {
+        orchestration: {
+          getFederationLeases: () => ({
+            getDispatchLease: (id) => {
+              const stored = readDispatchLease(db, id)
+              return (
+                stored && {
+                  ...stored,
+                  taskId: event.taskId,
+                  runId: null,
+                  environmentName: null,
+                  conversationId: null,
+                  worktreeId: null,
+                  agent: null
+                }
+              )
+            },
+            list: () => ({ servers: [], dispatches: [] }),
+            resolve: () => false,
+            subscribe: () => () => {}
+          }),
+          pickWorkerTarget: async ({ exclude }) => ({
+            ok: true,
+            targets: ['pod', 'vm', 'other-pod'].filter((target) => !exclude.includes(target))
+          })
+        }
+      }
     }
     const server = emptyServerLease('pod')
     writeServerLease(db, { ...server, hostIncarnation: 'boot-a' })
@@ -102,7 +106,7 @@ it('offers every live host with the project, beyond placement, and drops hosts w
       showRepo: async () => {
         throw new Error('no project')
       },
-      pickWorkerTarget: async () => ({ ok: true, targets: ['pod'] })
+      parts: { orchestration: { pickWorkerTarget: async () => ({ ok: true, targets: ['pod'] }) } }
     }
     const event = {
       kind: 'dispatch_lost' as const,

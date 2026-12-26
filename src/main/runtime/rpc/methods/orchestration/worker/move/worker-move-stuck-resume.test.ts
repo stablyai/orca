@@ -72,7 +72,10 @@ function stuckAutoReplacement() {
     now: () => Date.parse('2026-12-01T10:00:00Z')
   })
   monitor.confirmServerLost('env-deleted-pod')
-  const host = { getOrchestrationDb: () => db, getFederationLeases: () => monitor }
+  const host = {
+    getOrchestrationDb: () => db,
+    parts: { orchestration: { getFederationLeases: () => monitor } }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: takeMove and the rollback read only these two members.
   const runtime = host as unknown as OrcaRuntimeService
   const source = { taskId: 'task-1', environmentId: 'env-deleted-pod', conversationId: null }

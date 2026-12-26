@@ -28,12 +28,16 @@ it('starts no second copy of a worker whose paired host stays suspect, and tells
   const host = {
     getOrchestrationDb: () => d,
     notifyMessageArrived: () => {},
-    getFederationLeases: () => ({
-      getDispatchLease: () => undefined,
-      list: () => ({ servers: [{ environmentId: 'vm', state: 'suspect' }], dispatches: [] }),
-      resolve: () => false,
-      subscribe: () => () => {}
-    })
+    parts: {
+      orchestration: {
+        getFederationLeases: () => ({
+          getDispatchLease: () => undefined,
+          list: () => ({ servers: [{ environmentId: 'vm', state: 'suspect' }], dispatches: [] }),
+          resolve: () => false,
+          subscribe: () => () => {}
+        })
+      }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the away path reads only these members.
   const runtime = host as unknown as WorkerAutoResumeDeps['runtime']

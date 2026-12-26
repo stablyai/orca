@@ -73,12 +73,9 @@ async function roomRefusal(
   place: WorkspaceMoveDescription,
   target: OrchestrationWorkerServer | null
 ): Promise<string | null> {
-  if (!runtime.pickWorkerTarget) {
-    return null
-  }
   const targetKey = target?.environmentId ?? null
   for (const agent of new Set(place.agents.length > 0 ? place.agents : [undefined])) {
-    const pick = await runtime
+    const pick = await runtime.parts.orchestration
       .pickWorkerTarget({ needs: 'start', weight: 'light', ...(agent ? { agent } : {}) })
       .catch(() => null)
     if (pick && !pick.ok) {

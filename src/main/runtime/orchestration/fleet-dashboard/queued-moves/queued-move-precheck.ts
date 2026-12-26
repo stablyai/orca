@@ -44,7 +44,7 @@ async function roomWarning(
   targetKey: string
 ): Promise<string | null> {
   // Without placement's chooser only paired servers are listed and nothing is foreseen.
-  if (!runtime.pickWorkerTarget) {
+  if (!runtime.parts?.orchestration?.pickWorkerTarget) {
     return null
   }
   const candidates = await resumeCandidates(runtime, {

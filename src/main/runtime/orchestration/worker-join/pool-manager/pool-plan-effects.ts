@@ -1,3 +1,4 @@
+import type { LeaseSourceRuntime } from '../../hosts/host-lease-states'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   PoolDemand,
@@ -13,11 +14,9 @@ import { closePodHosts } from './pool-pod-closing'
 
 export type ControllerRuntime = Pick<
   OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'callOrchestrationWorkerServer'
-  | 'resolveOrchestrationWorkerServer'
-  | 'getFederationLeases'
->
+  'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'resolveOrchestrationWorkerServer'
+> &
+  LeaseSourceRuntime
 
 export function podStates(
   result: PoolManagerSyncResult,

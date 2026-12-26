@@ -58,7 +58,9 @@ export function installAttachedLifecycle(runtime: OrcaRuntimeService): void {
     }
     const attachments = listWorkerAttachments(db, dispatchId)
     // Kept agents stay open, so their held idle turns are decided now; the others once stopped.
-    attachments.filter((a) => a.keep).forEach((a) => runtime.decideAttachedRest(a.dispatchId))
+    attachments
+      .filter((a) => a.keep)
+      .forEach((a) => runtime.parts.workers.decideAttachedRest(a.dispatchId))
     const running = attachments.filter((a) => {
       const state = db.workerDispatches.getWorkerDispatch(a.dispatchId)?.state
       return !a.keep && state !== undefined && !WORKER_SETTLED_STATES.includes(state)
@@ -73,7 +75,7 @@ export function installAttachedLifecycle(runtime: OrcaRuntimeService): void {
             (error: unknown) =>
               console.warn('[orchestration] stopping an attached agent failed', attached, error)
           )
-          runtime.decideAttachedRest(attached.dispatchId)
+          runtime.parts.workers.decideAttachedRest(attached.dispatchId)
         }
       }
     )

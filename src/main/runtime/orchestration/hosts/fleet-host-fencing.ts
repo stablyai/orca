@@ -67,7 +67,9 @@ export function fenceHostWork(
       } else {
         db.workerAbandonment.abandonWorkerDispatch(item.dispatchId, runtime.getRuntimeId())
       }
-      runtime.getFederationLeases().resolve(item.dispatchId, { kind: 'abandoned', at })
+      runtime.parts.orchestration
+        .getFederationLeases()
+        .resolve(item.dispatchId, { kind: 'abandoned', at })
       clearQueuedMove(db, item.dispatchId)
       fenced += 1
     } catch (error) {

@@ -38,7 +38,9 @@ export async function setFleetHostAway(
       { effectsApplied: false }
     )
   }
-  const lease = runtime.getFederationLeases().setAwayExpected(environmentId, params.expected)
+  const lease = runtime.parts.orchestration
+    .getFederationLeases()
+    .setAwayExpected(environmentId, params.expected)
   noteFleetChanged()
   return { environmentId, awayExpected: lease.awayExpected }
 }

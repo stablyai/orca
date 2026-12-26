@@ -104,7 +104,6 @@ export const RUNTIME_HOST_API = [
   'readMachineName',
   'readObservedAgentStatusPaneIdentityFn',
   'readStoreInstallationId',
-  'readWorktreeRoot',
   'requireStore',
   'servesWithoutWindow',
   'setHasPairedRemoteClients',
