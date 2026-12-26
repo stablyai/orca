@@ -5,8 +5,9 @@ const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
-const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
-const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
+const ENDS_WITH_BLOCK_OPENER_RE =
+  /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
+const ENDS_WITH_ELSE_RE = /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*else$/
 const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
 const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
 const CASE_OR_ESAC_RE =
