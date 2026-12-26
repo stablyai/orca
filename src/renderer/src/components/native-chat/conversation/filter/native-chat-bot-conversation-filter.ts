@@ -3,13 +3,13 @@
 // owner's prompts, the turns they started, anything still waiting on the owner (a pending Needs you
 // card, an unanswered question, an approval, a failure) and the bot's own words in a hidden turn,
 // which may be an owner-facing summary. Display only: the rows themselves are never changed.
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
-import { isNativeChatAskCall } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { isNativeChatAskCall } from '#shared/native-chat/input/questions/native-chat-ask-row'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatBotChatRowKind } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot

@@ -1,8 +1,9 @@
 import { useContext, useMemo } from 'react'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
-import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
+import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { useNativeChatTranscriptSlots } from '../slots/use-native-chat-transcript-slots'
+import { timedSlotMessages } from '../slots/native-chat-timed-slot-messages'
 import type { NativeChatTranscriptSlot } from '../slots/native-chat-transcript-slots'
 import { nativeChatMyConversationSlots } from './native-chat-bot-conversation-filter'
 import { useNativeChatBotConversationView } from './native-chat-bot-conversation-view'
@@ -18,15 +19,10 @@ function timedRowAnchors(
   if (!timedRows?.length) {
     return NO_ANCHORS
   }
-  const dated = slots.flatMap((slot) =>
-    slot.kind === 'message'
-      ? [slot.message, ...(slot.updates ?? [])].flatMap((message) =>
-          message.timestamp === null ? [] : [{ id: message.id, at: message.timestamp }]
-        )
-      : []
-  )
   return new Set(
-    anchorNativeChatTimedRows(dated, timedRows).flatMap(([, id]) => (id === null ? [] : [id]))
+    anchorNativeChatTimedRows(timedSlotMessages(slots), timedRows).flatMap(([, id]) =>
+      id === null ? [] : [id]
+    )
   )
 }
 
