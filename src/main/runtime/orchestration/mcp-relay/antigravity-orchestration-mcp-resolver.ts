@@ -7,13 +7,20 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { AntigravityOrchestrationMcpGrant } from './antigravity-orchestration-mcp-contract'
 import type { AntigravityOrchestrationMcpRelay } from './antigravity-orchestration-mcp-relay'
 
+export type AntigravityOrchestrationMcpResolver = {
+  resolve: (record: AgentSessionRecord) => Promise<AntigravityOrchestrationMcpGrant | null>
+  dispose: () => void
+}
+
 export function createAntigravityOrchestrationMcpResolver(deps: {
   runtime: OrcaRuntimeService | undefined
   getExistingOrchestrationDb: () => OrchestrationDb | null
   hasActiveDispatch: (sessionId: string) => boolean
   isBotHome: ((workspaceId: string) => boolean) | undefined
-}): (record: AgentSessionRecord) => Promise<AntigravityOrchestrationMcpGrant | null> {
+}): AntigravityOrchestrationMcpResolver {
   let relayPromise: Promise<AntigravityOrchestrationMcpRelay> | null = null
+  let activeRelay: AntigravityOrchestrationMcpRelay | null = null
+  let disposed = false
   const getRelay = (runtime: OrcaRuntimeService): Promise<AntigravityOrchestrationMcpRelay> => {
     relayPromise ??= (async () => {
       const [{ RpcDispatcher }, { ORCHESTRATION_METHODS }, { AntigravityOrchestrationMcpRelay }] =
@@ -23,7 +30,13 @@ export function createAntigravityOrchestrationMcpResolver(deps: {
           import('./antigravity-orchestration-mcp-relay')
         ])
       const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
-      return new AntigravityOrchestrationMcpRelay(runtime, dispatcher)
+      const relay = new AntigravityOrchestrationMcpRelay(runtime, dispatcher)
+      if (disposed) {
+        relay.close()
+        throw new Error('Antigravity orchestration MCP relay disposed.')
+      }
+      activeRelay = relay
+      return relay
     })().catch((error: unknown) => {
       relayPromise = null
       throw error
@@ -31,8 +44,10 @@ export function createAntigravityOrchestrationMcpResolver(deps: {
     return relayPromise
   }
 
-  return async (record) => {
-    if (record.provider !== 'antigravity' || !deps.runtime) {
+  const resolve = async (
+    record: AgentSessionRecord
+  ): Promise<AntigravityOrchestrationMcpGrant | null> => {
+    if (disposed || record.provider !== 'antigravity' || !deps.runtime) {
       return null
     }
     const db = deps.getExistingOrchestrationDb()
@@ -45,12 +60,42 @@ export function createAntigravityOrchestrationMcpResolver(deps: {
         return null
       }
     }
-    if (isWorker) {
-      return (await getRelay(deps.runtime)).grantForSession(record.sessionId, 'worker')
+    if (!isWorker && !deps.isBotHome?.(record.location.workspaceId)) {
+      return null
     }
-    if (deps.isBotHome?.(record.location.workspaceId)) {
-      return (await getRelay(deps.runtime)).grantForSession(record.sessionId, 'bot')
+    const role = isWorker ? 'worker' : 'bot'
+    const relay = await getRelay(deps.runtime)
+    if (disposed) {
+      return null
     }
-    return null
+    const grant = await relay.grantForSession(record.sessionId, role)
+    if (disposed) {
+      grant.release()
+      return null
+    }
+    return grant
   }
+
+  const dispose = (): void => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    const relay = activeRelay
+    activeRelay = null
+    if (relay) {
+      relay.close()
+      return
+    }
+    const pending = relayPromise
+    relayPromise = null
+    if (pending) {
+      void pending.then(
+        (resolved) => resolved.close(),
+        () => undefined
+      )
+    }
+  }
+
+  return { resolve, dispose }
 }

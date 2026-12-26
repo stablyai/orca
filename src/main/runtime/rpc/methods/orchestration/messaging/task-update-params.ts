@@ -25,6 +25,7 @@ export const TaskUpdateParams = lazyZodSchema(() =>
         )
         .optional(),
       run: OptionalString,
+      dispatch: OptionalString,
       callerTerminalHandle: OptionalString,
       senderPaneKey: OptionalString
     })
@@ -42,6 +43,12 @@ export const TaskUpdateParams = lazyZodSchema(() =>
       }
       if (hasStatus && !params.id) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Missing --id' })
+      }
+      if (hasStatus && params.dispatch !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--dispatch is for worker progress notes and cannot be combined with --status.'
+        })
       }
       if (hasNote && params.result !== undefined) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: '--result requires --status.' })

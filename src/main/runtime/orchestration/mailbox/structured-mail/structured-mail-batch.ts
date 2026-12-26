@@ -39,6 +39,7 @@ type StructuredMailBatchContext = {
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
+  nativeReportingRole?: 'worker' | 'bot' | null
   itemOwner?: BotItemOwner | null
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
@@ -103,7 +104,8 @@ export function structuredMailBatchMessage(
       cliCommand: input.cliCommand,
       followUp,
       senderRecords: input.db,
-      reportItem: reportItem ?? undefined
+      reportItem: reportItem ?? undefined,
+      nativeReportingRole: input.nativeReportingRole
     })
     const offset = text.length + 2
     text = `${text}\n\n${formatted.text}`
@@ -162,7 +164,8 @@ export function structuredMailPointerBatchMessage(
     input.cliCommand,
     undefined,
     undefined,
-    members.map((message) => message.id)
+    members.map((message) => message.id),
+    input.nativeReportingRole
   ).trim()
   const blocks = [{ type: 'text' as const, text }]
   if (structuredAgentSessionBlocksTooLarge(blocks)) {

@@ -35,6 +35,7 @@ type ToolCallContext = {
   dispatcher: Pick<RpcDispatcher, 'dispatch'>
   sessionId: string
   role: AntigravityOrchestrationMcpRole
+  isGrantActive?: () => boolean
   nextRequestId: () => string
 }
 
@@ -230,6 +231,9 @@ async function callOrchestrationRpc(
     ...(retryRequest ? { orchestrationRequestId: retryRequest } : {}),
     orchestrationCompatibilityEvidence: { agentSessionId: ctx.sessionId }
   }
+  if (ctx.isGrantActive && !ctx.isGrantActive()) {
+    throw new OrchestrationError('forbidden', 'Orca MCP grant has been revoked.')
+  }
   const response = await ctx.dispatcher.dispatch(request)
   if (!response.ok) {
     return { isError: true, payload: { error: response.error } }
@@ -310,10 +314,8 @@ async function runWorkerTool(
   }
 
   if (name === 'orca_worker_ask') {
-    const dispatchId = readOptionalString(args, 'dispatchId')
-    if (dispatchId !== undefined) {
-      assertAssignedDispatch(db, ctx.sessionId, dispatchId, { allowSettled: true })
-    }
+    const dispatchId = readRequiredString(args, 'dispatchId')
+    assertAssignedDispatch(db, ctx.sessionId, dispatchId, { allowSettled: true })
     const question = readOptionalString(args, 'question')
     const resume = readOptionalString(args, 'resume')
     const options = readOptionalStringArray(args, 'options')
@@ -331,6 +333,7 @@ async function runWorkerTool(
     }
     return callOrchestrationRpc(ctx, 'orchestration.ask', {
       from,
+      dispatch: dispatchId,
       question: hasQuestion ? question : undefined,
       resume,
       options: options?.join(','),
@@ -340,14 +343,17 @@ async function runWorkerTool(
   }
 
   if (name === 'orca_worker_progress') {
-    const dispatchId = readOptionalString(args, 'dispatchId')
-    if (dispatchId !== undefined) {
-      assertAssignedDispatch(db, ctx.sessionId, dispatchId, { allowSettled: false })
-    }
+    const dispatchId = readRequiredString(args, 'dispatchId')
+    const dispatch = assertAssignedDispatch(db, ctx.sessionId, dispatchId, { allowSettled: false })
     return callOrchestrationRpc(
       ctx,
       'orchestration.taskUpdate',
-      { note: readRequiredString(args, 'note'), callerTerminalHandle: from },
+      {
+        id: dispatch.task_id,
+        dispatch: dispatchId,
+        note: readRequiredString(args, 'note'),
+        callerTerminalHandle: from
+      },
       retryRequest
     )
   }
@@ -446,6 +452,9 @@ export async function executeAntigravityOrchestrationMcpTool(
   rawArgs: unknown
 ): Promise<AntigravityMcpToolOutcome> {
   try {
+    if (ctx.isGrantActive && !ctx.isGrantActive()) {
+      throw new OrchestrationError('forbidden', 'Orca MCP grant has been revoked.')
+    }
     const args = rawArgs === undefined ? {} : isPlainRecord(rawArgs) ? rawArgs : null
     if (!args) {
       throw new OrchestrationError('invalid_argument', 'Tool arguments must be an object.')

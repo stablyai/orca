@@ -47,7 +47,9 @@ function isAllowedWorkerTool(
   const requiresDispatch =
     toolName === 'orca_worker_done' ||
     toolName === 'orca_worker_escalate' ||
-    toolName === 'orca_worker_brief'
+    toolName === 'orca_worker_brief' ||
+    toolName === 'orca_worker_ask' ||
+    toolName === 'orca_worker_progress'
   if (requiresDispatch && args.dispatchId !== activeDispatch.dispatchId) {
     return false
   }

@@ -165,6 +165,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAntigravityOrchestrationMcp?: (
     record: AgentSessionRecord
   ) => Promise<AntigravityOrchestrationMcpGrant | null>
+  /** Closes the lazily started Antigravity orchestration MCP relay during host shutdown. */
+  disposeAntigravityOrchestrationMcp?: () => void
   /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
   autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */

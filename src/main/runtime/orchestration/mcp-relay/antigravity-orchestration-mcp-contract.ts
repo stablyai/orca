@@ -20,7 +20,7 @@ export type AntigravityMcpToolDefinition = {
   name: string
   description: string
   inputSchema: Record<string, unknown>
-  annotations?: { readOnlyHint?: true }
+  annotations?: { readOnlyHint?: boolean }
 }
 
 export const ANTIGRAVITY_ORCHESTRATION_MCP_PATH = '/mcp'
@@ -100,6 +100,7 @@ export function isValidBotSendRecipient(to: string): boolean {
 const STRING_PROP = (description: string) => ({ type: 'string', description })
 const BOOL_PROP = (description: string) => ({ type: 'boolean', description })
 const READ_ONLY = { readOnlyHint: true as const }
+const CONSUMING = { readOnlyHint: false as const }
 
 const WORKER_TOOL_DEFINITIONS: readonly AntigravityMcpToolDefinition[] = [
   {
@@ -109,8 +110,9 @@ const WORKER_TOOL_DEFINITIONS: readonly AntigravityMcpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
+      required: ['dispatchId'],
       properties: {
-        dispatchId: STRING_PROP('Optional assigned dispatch ID to verify ownership.'),
+        dispatchId: STRING_PROP('Your assigned dispatch ID.'),
         question: STRING_PROP('Question text for the coordinator (omit when using resume).'),
         resume: STRING_PROP('Existing question message ID to resume waiting on.'),
         options: {
@@ -181,9 +183,9 @@ const WORKER_TOOL_DEFINITIONS: readonly AntigravityMcpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['note'],
+      required: ['dispatchId', 'note'],
       properties: {
-        dispatchId: STRING_PROP('Optional assigned dispatch ID to verify ownership.'),
+        dispatchId: STRING_PROP('Your assigned dispatch ID.'),
         note: STRING_PROP('Short progress note (up to 500 characters).'),
         retryRequest: STRING_PROP('Optional idempotency key for safe retry.')
       }
@@ -205,8 +207,9 @@ const WORKER_TOOL_DEFINITIONS: readonly AntigravityMcpToolDefinition[] = [
   },
   {
     name: 'orca_worker_check',
-    description: 'Read messages addressed to this worker session or its assigned dispatch.',
-    annotations: READ_ONLY,
+    description:
+      'Read messages addressed to this worker session or its assigned dispatch. Default or unread: true marks unread messages read; set peek: true to inspect without consuming.',
+    annotations: CONSUMING,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -282,8 +285,9 @@ const BOT_TOOL_DEFINITIONS: readonly AntigravityMcpToolDefinition[] = [
   },
   {
     name: 'orca_bot_check_messages',
-    description: 'Check local Orca messages addressed to this bot chat session.',
-    annotations: READ_ONLY,
+    description:
+      'Check local Orca messages addressed to this bot chat session. Default or unread: true marks unread messages read; set peek: true to inspect without consuming.',
+    annotations: CONSUMING,
     inputSchema: {
       type: 'object',
       additionalProperties: false,

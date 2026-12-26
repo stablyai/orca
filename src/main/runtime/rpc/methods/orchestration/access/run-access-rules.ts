@@ -1,8 +1,10 @@
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type {
   DispatchContextRow,
   RunRow,
   TaskRow
 } from '../../../../orchestration/db/orchestration-records'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { isSelfCreatedDispatch } from '../../../../orchestration/db/dispatch-creator-evaluation'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { taskNotFoundError } from '../../../../orchestration/coordinator/dispatch/task-dispatch-refusal'
@@ -64,8 +66,43 @@ export type TaskUpdateAccessGrant =
   | { kind: 'status'; run: RunRow }
   | { kind: 'note'; dispatch: DispatchContextRow }
 
+function assertNamedTaskUpdateDispatch(
+  db: OrchestrationDb,
+  params: {
+    dispatchId: string | undefined
+    workingDispatch: DispatchContextRow
+    from: string
+    paneKey: string | undefined
+    orcaSessionId: string | undefined
+  }
+): void {
+  if (params.dispatchId === undefined || params.dispatchId === params.workingDispatch.id) {
+    return
+  }
+  const named = db.dispatches.getDispatchContextById(params.dispatchId)
+  const ownsNamed =
+    named !== undefined &&
+    (isDispatchAssignee(named, params.from, params.paneKey) ||
+      (params.orcaSessionId !== undefined &&
+        named.assignee_orca_session_id === params.orcaSessionId))
+  if (named && !ownsNamed) {
+    throw new OrchestrationError(
+      'sender_not_assignee',
+      `Worker ${params.from} owns active Dispatch ${params.workingDispatch.id}, not ${params.dispatchId}.`,
+      { effectsApplied: false }
+    )
+  }
+  throw new OrchestrationError(
+    'dispatch_inactive',
+    `Dispatch ${params.dispatchId} is not the active Dispatch (${params.workingDispatch.id}) for worker ${params.from}.`,
+    { effectsApplied: false }
+  )
+}
+
 export function taskUpdateAccess(
-  input: OrchestrationAccessRuleInput<RunScopedParams & { id?: string; note?: string }>
+  input: OrchestrationAccessRuleInput<
+    RunScopedParams & { id?: string; note?: string; dispatch?: string }
+  >
 ): TaskUpdateAccessGrant {
   const db = input.ctx.runtime.getOrchestrationDb()
   if (input.params.note === undefined) {
@@ -91,7 +128,7 @@ export function taskUpdateAccess(
     authority: input.ctx.orchestrationCompatibilityCallerAuthority,
     sessionCaller: input.ctx.orchestrationCaller,
     evidence: input.ctx.orchestrationCompatibilityEvidence,
-    candidateDispatchId: undefined
+    candidateDispatchId: input.params.dispatch
   })
   const paneKey = reporter.paneKey ?? undefined
   if (!input.ctx.orchestrationCaller) {
@@ -103,6 +140,13 @@ export function taskUpdateAccess(
   }
   const remote = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (remote && paneKey) {
+    if (input.params.dispatch && input.params.dispatch !== remote.dispatch_id) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        `Dispatch ${input.params.dispatch} is not the active Dispatch (${remote.dispatch_id}) for worker ${from}.`,
+        { effectsApplied: false }
+      )
+    }
     if (input.params.id && input.params.id !== remote.task_id) {
       throw new OrchestrationError(
         'sender_not_assignee',
@@ -151,6 +195,13 @@ export function taskUpdateAccess(
         paneKey: paneKey ?? null,
         processIncarnation: reporter.processIncarnation()
       })
+  })
+  assertNamedTaskUpdateDispatch(db, {
+    dispatchId: input.params.dispatch,
+    workingDispatch,
+    from,
+    paneKey,
+    orcaSessionId: input.ctx.orchestrationCaller?.orcaSessionId ?? undefined
   })
   if (input.params.id !== undefined && input.params.id !== workingDispatch.task_id) {
     throw new OrchestrationError(

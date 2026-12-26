@@ -122,6 +122,8 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
   /** The CLI name the recipient runs, for the reply line and the oversized-message pointer. */
   getCliCommand: () => OrchestrationCliCommand
+  /** Antigravity native orchestration MCP role for a recipient chat, when available. */
+  nativeReportingRole?: (sessionId: string, dispatchId: string | null) => 'worker' | 'bot' | null
   /** What a chat's mail offers in place of `[Reply:]`; a finished report's follow-up unless the runtime says. */
   replyFollowUp?: StructuredMailFollowUp
   /** The item a finished worker's report names, read at each delivery. */

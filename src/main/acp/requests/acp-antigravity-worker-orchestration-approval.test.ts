@@ -411,7 +411,23 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
         workerTarget
       )
     ).toBe(true)
+    expect(
+      isAllowedAntigravityOrchestrationMcpRequest(
+        mcpRequest('orca_worker_ask', { dispatchId: 'disp_1', question: 'Proceed?' }),
+        workerTarget
+      )
+    ).toBe(true)
+    expect(
+      isAllowedAntigravityOrchestrationMcpRequest(
+        mcpRequest('orca_worker_progress', { dispatchId: 'disp_1', note: 'Working' }),
+        workerTarget
+      )
+    ).toBe(true)
     for (const denied of [
+      mcpRequest('orca_worker_ask', { question: 'Missing dispatch' }),
+      mcpRequest('orca_worker_ask', { dispatchId: 'disp_superseded', question: 'Stale' }),
+      mcpRequest('orca_worker_progress', { note: 'Missing dispatch' }),
+      mcpRequest('orca_worker_progress', { dispatchId: 'disp_superseded', note: 'Stale' }),
       mcpRequest('orca_worker_done', { dispatchId: 'disp_other', taskId: 'task_1' }),
       mcpRequest('orca_worker_done', { dispatchId: 'disp_1', taskId: 'task_other' }),
       mcpRequest(

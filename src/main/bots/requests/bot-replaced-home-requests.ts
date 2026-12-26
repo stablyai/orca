@@ -205,7 +205,11 @@ function readCarriedRequests(
 }
 
 /** The handover notice's line for the ones already read. */
-export function readRequestsLine(read: readonly ReadBotRequest[], mailbox: string): string {
+export function readRequestsLine(
+  read: readonly ReadBotRequest[],
+  mailbox: string,
+  useNativeBotReply = false
+): string {
   if (read.length === 0) {
     return ''
   }
@@ -217,7 +221,10 @@ export function readRequestsLine(read: readonly ReadBotRequest[], mailbox: strin
     )
     .join(', ')
   const more = read.length > LISTED ? ` (+${read.length - LISTED} more)` : ''
-  return `Incoming requests you already read there and haven't answered: ${shown}${more}. They are not sent again: read them in full with \`orca orchestration inbox --terminal ${mailbox} --full\`. They may already be done, so check before redoing any; answer each with \`orca orchestration reply --id <msg> --body '<answer>'\`.`
+  const replyGuidance = useNativeBotReply
+    ? 'orca_bot_reply_message({ id: "<msg>", body: "<answer>" })'
+    : "`orca orchestration reply --id <msg> --body '<answer>'`"
+  return `Incoming requests you already read there and haven't answered: ${shown}${more}. They are not sent again: read them in full with \`orca orchestration inbox --terminal ${mailbox} --full\`. They may already be done, so check before redoing any; answer each with ${replyGuidance}.`
 }
 
 /** Call before the replaced Chat's Runs move, while they still name it. Requests that could not move

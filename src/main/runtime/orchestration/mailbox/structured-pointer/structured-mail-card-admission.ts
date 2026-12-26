@@ -117,6 +117,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     mailboxHandle,
     ...target,
     cliCommand: ctx.deps.getCliCommand(),
+    nativeReportingRole: ctx.deps.nativeReportingRole?.(sessionId, target.dispatchId) ?? null,
     senderSnapshot,
     provenanceCache: cache.provenance,
     ...(precomputedFrom ? { precomputedFrom } : {}),

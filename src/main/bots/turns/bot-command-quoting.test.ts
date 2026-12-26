@@ -10,7 +10,8 @@ import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
-import { botRequestView, type BotRequestRecord } from '../requests/bot-request-view'
+import { botAnswerView, botRequestView, type BotRequestRecord } from '../requests/bot-request-view'
+import { readRequestsLine } from '../requests/bot-replaced-home-requests'
 import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 // A flag value in double quotes holding a placeholder (`<words>` or `...`) the agent fills in.
@@ -88,5 +89,38 @@ describe('commands shown to a bot', () => {
 
     expect(told).toContain("bot memory forget --fact '<its words>'")
     expect(told).not.toMatch(FREE_TEXT_IN_DOUBLE_QUOTES)
+  })
+
+  it('emits native MCP reply and send guidance only for Antigravity bots', () => {
+    const nativeReq = botRequestView(request({}), 'msg_42', 'orca_session_id:scout', false, true)
+    expect(nativeReq.answer).toBe('orca_bot_reply_message({ id: "msg_42", body: "<your answer>" })')
+    const cliReq = botRequestView(request({}), 'msg_42', 'orca_session_id:scout', false, false)
+    expect(cliReq.answer).toBe("orca orchestration reply --id msg_42 --body '<your answer>'")
+
+    const nativeAnswer = botAnswerView(
+      request({ purpose: 'handoff', answersRequest: 'msg_9' }),
+      false,
+      false,
+      true
+    )
+    expect(nativeAnswer.next).toContain(
+      'orca_bot_reply_message({ id: "<original-question-id>", body: "<answer>" })'
+    )
+    expect(
+      readRequestsLine(
+        [{ id: 'msg_7', purpose: 'question', sender: 'Scout', subject: 'Check' }],
+        'orca_session_id:11111111-1111-4111-8111-111111111111',
+        true
+      )
+    ).toContain('orca_bot_reply_message({ id: "<msg>", body: "<answer>" })')
+
+    const agyRules = botRulesBlock('antigravity')
+    expect(agyRules).toContain(
+      'orca_bot_send_message({ to: "dispatch:<id>", type: "handoff", subject: "<title>", body: "..." })'
+    )
+    expect(agyRules).toContain('orca_bot_reply_message')
+    expect(botRulesBlock('claude')).toContain(
+      "`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'`"
+    )
   })
 })

@@ -267,7 +267,7 @@ export async function handOverBotChatToHome(
           : ''
         const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
         const qLine = sideChatQuestionsLine(questions)
-        const rLine = readRequestsLine(readRequests, to)
+        const rLine = readRequestsLine(readRequests, to, bot.agent === 'antigravity')
         const body = [lead, iLine, sideChatRunsLine(runs), aLine, rLine, qLine]
           .filter(Boolean)
           .join('\n')

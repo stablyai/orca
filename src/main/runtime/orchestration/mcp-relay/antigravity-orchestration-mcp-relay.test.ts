@@ -89,6 +89,37 @@ async function callTool(
   return { isError: result.isError === true, data: JSON.parse(result.content[0].text) }
 }
 
+function readListedTools(
+  json: Record<string, unknown>
+): { name: string; readOnlyHint?: boolean }[] {
+  const result = json.result
+  if (typeof result !== 'object' || result === null || !('tools' in result)) {
+    return []
+  }
+  const { tools } = result
+  if (!Array.isArray(tools)) {
+    return []
+  }
+  return tools.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null || !('name' in entry)) {
+      return []
+    }
+    const { name } = entry
+    if (typeof name !== 'string') {
+      return []
+    }
+    const annotations = 'annotations' in entry ? entry.annotations : undefined
+    const readOnlyHint =
+      typeof annotations === 'object' &&
+      annotations !== null &&
+      'readOnlyHint' in annotations &&
+      typeof annotations.readOnlyHint === 'boolean'
+        ? annotations.readOnlyHint
+        : undefined
+    return [{ name, ...(readOnlyHint !== undefined ? { readOnlyHint } : {}) }]
+  })
+}
+
 describe('AntigravityOrchestrationMcpRelay', () => {
   let harness: SessionCallerHarness
   let relay: AntigravityOrchestrationMcpRelay
@@ -196,10 +227,20 @@ describe('AntigravityOrchestrationMcpRelay', () => {
   it('runs the worker lifecycle, protects duplicate worker_done, and rejects unrelated dispatches', async () => {
     const workerA = await relay.grantForSession(WORKER_A, 'worker')
     const listed = await postMcp(workerA, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MCP tools/list response shape.
-    const tools = (listed.json.result as { tools: { name: string }[] }).tools.map((t) => t.name)
+    const toolDefs = readListedTools(listed.json)
+    const tools = toolDefs.map((t) => t.name)
     expect(tools).toContain('orca_worker_done')
     expect(tools).not.toContain('orca_bot_send_message')
+    expect(toolDefs.find((t) => t.name === 'orca_worker_brief')?.readOnlyHint).toBe(true)
+    expect(toolDefs.find((t) => t.name === 'orca_worker_check')?.readOnlyHint).toBe(false)
+
+    // Missing dispatchId must be rejected for ask and progress.
+    expect((await callTool(workerA, 'orca_worker_ask', { question: 'No dispatch?' })).isError).toBe(
+      true
+    )
+    expect((await callTool(workerA, 'orca_worker_progress', { note: 'No dispatch' })).isError).toBe(
+      true
+    )
 
     // Reject unrelated dispatch B across every worker tool without side effects.
     for (const [tool, args] of [
@@ -303,6 +344,9 @@ describe('AntigravityOrchestrationMcpRelay', () => {
 
   it('supports standalone bot routine mail and rejects worker tools, remote targets, and lifecycle types', async () => {
     const botA = await relay.grantForSession(BOT_A, 'bot')
+    const botListed = await postMcp(botA, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const botToolDefs = readListedTools(botListed.json)
+    expect(botToolDefs.find((t) => t.name === 'orca_bot_check_messages')?.readOnlyHint).toBe(false)
     const sent = await callTool(botA, 'orca_bot_send_message', {
       to: formatOrcaSessionAddress(BOT_B),
       type: 'question',
@@ -352,6 +396,127 @@ describe('AntigravityOrchestrationMcpRelay', () => {
     }
   })
 
+  it('fences superseded dispatches on successor ask/progress and revokes grants mid-body and on dispose', async () => {
+    const workerA = await relay.grantForSession(WORKER_A, 'worker')
+    const firstDone = await callTool(workerA, 'orca_worker_done', {
+      dispatchId: dispatchAId,
+      taskId: taskAId,
+      subject: 'First done',
+      body: 'Finished first.',
+      outcome: 'succeeded'
+    })
+    expect(firstDone.isError).toBe(false)
+    expect(harness.db.dispatches.getDispatchContextById(dispatchAId)?.status).toBe('completed')
+
+    const runId = harness.db.dispatches.getDispatchContextById(dispatchAId)!.run_id
+    const processIncarnation = structuredWorkerProcessIncarnation(WORKER_A)
+    const successor = harness.db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: COORD },
+      maxDepth: 2,
+      taskSpec: 'Worker A successor task',
+      taskRunId: runId,
+      startOptions: { agent: 'antigravity' },
+      runtimeEpoch: 'epoch_1'
+    })
+    harness.db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: successor.dispatch.id,
+      handle: 'structworker_aaa',
+      paneKey: 'tab_a:leaf_a',
+      processIncarnation,
+      worktreeId: 'repo_1::/work',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'created'
+    })
+    harness.db.workerDispatches.markWorkerDispatchReady(successor.dispatch.id)
+
+    // Stale dispatch A1 must be rejected for both ask and progress without mutating successor A2.
+    expect(
+      (
+        await callTool(workerA, 'orca_worker_ask', {
+          dispatchId: dispatchAId,
+          question: 'Stale dispatch ask?'
+        })
+      ).isError
+    ).toBe(true)
+    expect(
+      (
+        await callTool(workerA, 'orca_worker_progress', {
+          dispatchId: dispatchAId,
+          note: 'Stale note'
+        })
+      ).isError
+    ).toBe(true)
+    expect(harness.db.dispatches.getDispatchContextById(successor.dispatch.id)?.progress_note).toBe(
+      null
+    )
+
+    // Active successor A2 succeeds for both ask and progress.
+    expect(
+      (
+        await callTool(workerA, 'orca_worker_progress', {
+          dispatchId: successor.dispatch.id,
+          note: 'Successor note'
+        })
+      ).isError
+    ).toBe(false)
+    expect(harness.db.dispatches.getDispatchContextById(successor.dispatch.id)?.progress_note).toBe(
+      'Successor note'
+    )
+    expect(
+      (
+        await callTool(workerA, 'orca_worker_ask', {
+          dispatchId: successor.dispatch.id,
+          question: 'Successor question?'
+        })
+      ).isError
+    ).toBe(false)
+
+    // Revoking grant while request body streams must return 401 with zero side effects.
+    const url = new URL(workerA.server.url)
+    const tokenHeader = workerA.server.headers.find((h) => h.name === 'Authorization')?.value ?? ''
+    const payload = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'tools/call',
+      params: {
+        name: 'orca_worker_progress',
+        arguments: { dispatchId: successor.dispatch.id, note: 'After revoke' }
+      }
+    })
+    const midpoint = Math.floor(payload.length / 2)
+    const statusAfterMidBodyRevoke = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest(
+        {
+          hostname: '127.0.0.1',
+          port: Number(url.port),
+          path: url.pathname,
+          method: 'POST',
+          headers: {
+            host: url.host,
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(payload),
+            authorization: tokenHeader
+          }
+        },
+        (res) => {
+          res.resume()
+          res.on('end', () => resolve(res.statusCode ?? 0))
+        }
+      )
+      req.on('error', reject)
+      req.write(payload.slice(0, midpoint))
+      setTimeout(() => {
+        workerA.release()
+        req.end(payload.slice(midpoint))
+      }, 20)
+    })
+    expect(statusAfterMidBodyRevoke).toBe(401)
+    expect(harness.db.dispatches.getDispatchContextById(successor.dispatch.id)?.progress_note).toBe(
+      'Successor note'
+    )
+  })
+
   it('resolves worker, bot, plain user, non-antigravity, and fail-closed error cases', async () => {
     const botHomeWs = 'folder:bot-home-1'
     const resolver = createAntigravityOrchestrationMcpResolver({
@@ -362,31 +527,40 @@ describe('AntigravityOrchestrationMcpRelay', () => {
       isBotHome: (workspaceId) => workspaceId === botHomeWs
     })
 
-    const workerGrant = await resolver({
+    const workerGrant = await resolver.resolve({
       ...sessionRecord(WORKER_A),
       provider: 'antigravity'
     })
     expect(workerGrant?.role).toBe('worker')
     workerGrant?.release()
 
-    const botGrant = await resolver({
+    const botGrant = await resolver.resolve({
       ...sessionRecord(BOT_A, { location: { workspaceId: botHomeWs } }),
       provider: 'antigravity'
     })
     expect(botGrant?.role).toBe('bot')
-    botGrant?.release()
+    expect((await postMcp(botGrant!, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
 
-    const plainGrant = await resolver({
+    const plainGrant = await resolver.resolve({
       ...sessionRecord(BOT_B),
       provider: 'antigravity'
     })
     expect(plainGrant).toBeNull()
 
-    const otherProviderGrant = await resolver({
+    const otherProviderGrant = await resolver.resolve({
       ...sessionRecord(WORKER_A),
       provider: 'claude'
     })
     expect(otherProviderGrant).toBeNull()
+
+    resolver.dispose()
+    await expect(postMcp(botGrant!, { jsonrpc: '2.0', id: 1, method: 'ping' })).rejects.toThrow()
+    expect(
+      await resolver.resolve({
+        ...sessionRecord(BOT_A, { location: { workspaceId: botHomeWs } }),
+        provider: 'antigravity'
+      })
+    ).toBeNull()
 
     const brokenResolver = createAntigravityOrchestrationMcpResolver({
       runtime: harness.runtime,
@@ -405,10 +579,11 @@ describe('AntigravityOrchestrationMcpRelay', () => {
       isBotHome: (workspaceId) => workspaceId === botHomeWs
     })
     // Ensure a bot-home session whose worker ownership check throws fails closed (no bot grant).
-    const failedGrant = await brokenResolver({
+    const failedGrant = await brokenResolver.resolve({
       ...sessionRecord(BOT_A, { location: { workspaceId: botHomeWs } }),
       provider: 'antigravity'
     })
     expect(failedGrant).toBeNull()
+    brokenResolver.dispose()
   })
 })

@@ -1,3 +1,6 @@
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -23,13 +26,118 @@ import {
   waitForQuestionAnswer
 } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 
+function resolveNamedAskDispatch(
+  db: OrchestrationDb,
+  params: {
+    dispatchId: string | undefined
+    from: string
+    paneKey: string | undefined
+    orcaSessionId: string | undefined
+    workingDispatch: DispatchContextRow | undefined
+  }
+): DispatchContextRow | undefined {
+  if (params.dispatchId === undefined) {
+    return undefined
+  }
+  const named = db.dispatches.getDispatchContextById(params.dispatchId)
+  if (!named) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Dispatch ${params.dispatchId} was not found.`,
+      { effectsApplied: false }
+    )
+  }
+  const ownsNamed =
+    isDispatchAssignee(named, params.from, params.paneKey) ||
+    (params.orcaSessionId !== undefined && named.assignee_orca_session_id === params.orcaSessionId)
+  if (!ownsNamed) {
+    throw new OrchestrationError(
+      'forbidden',
+      `Dispatch ${params.dispatchId} does not belong to this worker.`,
+      { effectsApplied: false }
+    )
+  }
+  if (params.workingDispatch && params.workingDispatch.id !== named.id) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Dispatch ${params.dispatchId} is not the active Dispatch (${params.workingDispatch.id}) for worker ${params.from}.`,
+      { effectsApplied: false }
+    )
+  }
+  if (!params.workingDispatch) {
+    const latest = db.dispatchLookup.getLatestDispatchForTerminal(params.from, params.paneKey)
+    if (latest && latest.id !== named.id) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        `Dispatch ${params.dispatchId} has been superseded by ${latest.id}.`,
+        { effectsApplied: false }
+      )
+    }
+  }
+  return named
+}
+
+function assertAskDispatchMatches(
+  requestedDispatchId: string | undefined,
+  actualDispatchId: string,
+  from: string
+): void {
+  if (requestedDispatchId !== undefined && requestedDispatchId !== actualDispatchId) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Dispatch ${requestedDispatchId} is not the active Dispatch (${actualDispatchId}) for worker ${from}.`,
+      { effectsApplied: false }
+    )
+  }
+}
+
+function resolveAskDispatchCandidate(
+  db: OrchestrationDb,
+  dispatchId: string | undefined,
+  resumeId: string | undefined
+): string | undefined {
+  return dispatchId ?? (resumeId ? db.questions.getQuestion(resumeId)?.dispatch_id : undefined)
+}
+
+function askFinishedDispatch(
+  db: OrchestrationDb,
+  args: {
+    from: string
+    paneKey: string | undefined
+    orcaSessionId: OrcaSessionId | null
+    processIncarnation: () => string | null
+    namedDispatch: DispatchContextRow | undefined
+    runId: string | undefined
+  }
+): DispatchContextRow | undefined {
+  const routing = args.namedDispatch
+    ? {
+        run: args.runId ? db.runs.getRun(args.runId) : undefined,
+        dispatchId: args.namedDispatch.id,
+        dispatch: args.namedDispatch
+      }
+    : { run: undefined, dispatchId: undefined, dispatch: undefined }
+  return finishedWorkerDispatch(
+    db,
+    {
+      address: args.from,
+      paneKey: args.paneKey ?? null,
+      orcaSessionId: args.orcaSessionId,
+      // A restart-reissued reporter proves its process by the same recovered incarnation.
+      processIncarnation: () => args.processIncarnation() ?? undefined
+    },
+    routing,
+    'question'
+  )
+}
+
 export const ORCHESTRATION_ASK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.ask',
     access: {
       kind: 'writes',
       caller: 'from',
-      targets: { to: 'party', resume: 'message', run: 'run' }
+      targets: { to: 'party', resume: 'message', run: 'run', dispatch: 'dispatch' }
     },
     permission: 'workspace',
     share: 'not-shared',
@@ -64,9 +172,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         authority: undefined,
         sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence,
-        candidateDispatchId: params.resume
-          ? db.questions.getQuestion(params.resume)?.dispatch_id
-          : undefined
+        candidateDispatchId: resolveAskDispatchCandidate(db, params.dispatch, params.resume)
       })
       const paneKey = reporter.paneKey ?? undefined
       // A recovered asker's stale handle names no process, so each answer take re-proves the recovery.
@@ -84,6 +190,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
         : undefined
       if (remoteAttachment && paneKey) {
+        assertAskDispatchMatches(params.dispatch, remoteAttachment.dispatch_id, from)
         rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
         return askRemoteRunHome({
           params: { ...params, timeoutMs },
@@ -100,21 +207,24 @@ export const ORCHESTRATION_ASK_METHODS = [
         })
       }
       const workingDispatch = db.dispatchLookup.getActiveDispatchForIdentity(from, paneKey)
+      const namedDispatch = resolveNamedAskDispatch(db, {
+        dispatchId: params.dispatch,
+        from,
+        paneKey,
+        orcaSessionId: orchestrationCaller?.orcaSessionId ?? undefined,
+        workingDispatch
+      })
       // A finished worker still asks its coordinator; the question changes nothing about its Task.
       const askingDispatch =
         workingDispatch ??
-        finishedWorkerDispatch(
-          db,
-          {
-            address: from,
-            paneKey: paneKey ?? null,
-            orcaSessionId: orchestrationCaller?.orcaSessionId ?? null,
-            // A restart-reissued reporter proves its process by the same recovered incarnation.
-            processIncarnation: () => reporter.processIncarnation() ?? undefined
-          },
-          { run: undefined, dispatchId: undefined, dispatch: undefined },
-          'question'
-        )
+        askFinishedDispatch(db, {
+          from,
+          paneKey,
+          orcaSessionId: orchestrationCaller?.orcaSessionId ?? null,
+          processIncarnation: reporter.processIncarnation,
+          namedDispatch,
+          runId: params.run
+        })
       if (!askingDispatch) {
         refuseFinishedRemoteWorker(db, { address: from, paneKey }, undefined)
         throw new OrchestrationError(
@@ -145,7 +255,12 @@ export const ORCHESTRATION_ASK_METHODS = [
       if (params.resume) {
         // Its own question from a finished Dispatch stays resumable after a follow-up starts.
         const askedBy = question && db.dispatches.getDispatchContextById(question.dispatch_id)
-        if (!question || !askedBy || !isDispatchAssignee(askedBy, from, paneKey)) {
+        if (
+          !question ||
+          !askedBy ||
+          !isDispatchAssignee(askedBy, from, paneKey) ||
+          (params.dispatch !== undefined && question.dispatch_id !== params.dispatch)
+        ) {
           throw new OrchestrationError(
             'question_not_found',
             `Question ${params.resume} does not belong to this active Dispatch.`

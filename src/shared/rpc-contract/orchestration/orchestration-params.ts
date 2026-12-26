@@ -218,6 +218,7 @@ export const AskParams = lazyZodSchema(() =>
       wait: OptionalBoolean,
       from: OptionalString,
       run: OptionalString,
+      dispatch: OptionalString,
       compatibilityCliCommand: z.enum(['orca', 'orca-ide', 'orca-dev']).optional(),
       compatibilityWindowsCommand: z.enum(['orca', 'orca-ide']).optional()
     })

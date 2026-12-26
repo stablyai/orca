@@ -1,5 +1,7 @@
 /** Recording a bot's reply or external thread post as the answer to a request. */
 
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -65,7 +67,12 @@ export function botAnswerOf(
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
-  const view = botAnswerView(record, answer?.posted ?? false, shownInRoom)
+  const senderSessionId = parseOrcaSessionAddress(original.from_handle)
+  const useNativeBotReply =
+    senderSessionId !== null &&
+    getStructuredAgentSessionHost()?.deps.store.getRecord(senderSessionId)?.provider ===
+      'antigravity'
+  const view = botAnswerView(record, answer?.posted ?? false, shownInRoom, useNativeBotReply)
   if (answer?.supersededNotice) {
     view.correction = BOT_ANSWER_CORRECTION
   }

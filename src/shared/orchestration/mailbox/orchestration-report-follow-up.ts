@@ -31,14 +31,34 @@ export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli =
   }
 }
 
+const LOCAL_BOT_MCP_RECIPIENT_RE =
+  /^(?:bot:[^\r\n\0]+|orca_session_id:[0-9a-f-]+|dispatch:[A-Za-z0-9._-]+)$/i
+
+function formatNativeBotFollowUpCommand(action: FollowUpCommandAction): string | null {
+  if (action.kind === 'send') {
+    return `orca_bot_send_message({ to: "dispatch:${action.dispatchId}", type: "handoff", subject: "...", body: "..." })`
+  }
+  if (action.kind === 'mail_sender' && LOCAL_BOT_MCP_RECIPIENT_RE.test(action.to)) {
+    const chatPart = action.chat ? `, chat: "${action.chat}"` : ''
+    return `orca_bot_send_message({ to: "${action.to}"${chatPart}, type: "question", subject: "...", body: "..." })`
+  }
+  return null
+}
+
 /** The action line every view prints under a finished task's report, and the refusal repeats. */
-export function formatReportFollowUpLine(action: ReportFollowUpAction, cli = 'orca'): string {
+export function formatReportFollowUpLine(
+  action: ReportFollowUpAction,
+  cli = 'orca',
+  options?: { nativeBotMcp?: boolean }
+): string {
   if (action.kind === 'information') {
     return action.answer
       ? `This answers your request, so don't acknowledge it; reply to ${action.answer} only if it asks you something`
       : 'For your information: there is nothing to answer'
   }
-  const command = formatReportFollowUpCommand(action, cli)
+  const command =
+    (options?.nativeBotMcp ? formatNativeBotFollowUpCommand(action) : null) ??
+    formatReportFollowUpCommand(action, cli)
   switch (action.kind) {
     case 'send':
       return action.active

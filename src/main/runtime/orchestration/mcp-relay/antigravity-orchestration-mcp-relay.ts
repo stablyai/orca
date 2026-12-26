@@ -17,9 +17,11 @@ const MAX_BODY_BYTES = 1024 * 1024
 const DEFAULT_PROTOCOL_VERSION = '2025-11-25'
 
 type ActiveGrant = {
+  token: string
   tokenBytes: Buffer
   sessionId: string
   role: AntigravityOrchestrationMcpRole
+  revoked: boolean
 }
 
 class HttpRefusal extends Error {
@@ -102,7 +104,14 @@ export class AntigravityOrchestrationMcpRelay {
     const port = await this.listen()
     const token = randomBytes(32).toString('hex')
     const tokenBytes = Buffer.from(token, 'utf8')
-    this.grants.set(token, { tokenBytes, sessionId, role })
+    const activeGrant: ActiveGrant = {
+      token,
+      tokenBytes,
+      sessionId,
+      role,
+      revoked: false
+    }
+    this.grants.set(token, activeGrant)
     const serverName = antigravityOrchestrationMcpServerName(sessionId)
     let released = false
     return {
@@ -119,18 +128,26 @@ export class AntigravityOrchestrationMcpRelay {
           return
         }
         released = true
+        activeGrant.revoked = true
         this.grants.delete(token)
       }
     }
   }
 
   close(): void {
+    for (const grant of this.grants.values()) {
+      grant.revoked = true
+    }
     this.grants.clear()
     this.server?.closeAllConnections()
     this.server?.close()
     this.server = null
     this.port = 0
     this.listening = null
+  }
+
+  private isGrantActive(grant: ActiveGrant): boolean {
+    return !grant.revoked && this.grants.get(grant.token) === grant
   }
 
   private listen(): Promise<number> {
@@ -175,6 +192,9 @@ export class AntigravityOrchestrationMcpRelay {
         throw new HttpRefusal(405, 'Method not allowed.')
       }
       const raw = await readBoundedBody(req)
+      if (!this.isGrantActive(grant)) {
+        throw new HttpRefusal(401, 'Invalid or revoked Orca MCP token.')
+      }
       let message: unknown
       try {
         message = JSON.parse(raw)
@@ -246,6 +266,7 @@ export class AntigravityOrchestrationMcpRelay {
           dispatcher: this.dispatcher,
           sessionId: grant.sessionId,
           role: grant.role,
+          isGrantActive: () => this.isGrantActive(grant),
           nextRequestId: () => `agy-mcp-${++this.requestCounter}`
         },
         params.name,

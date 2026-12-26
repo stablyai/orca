@@ -156,7 +156,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     )
     const activeDispatchFor = (sessionId: string) =>
       structuredChatActiveDispatch(context.getExistingOrchestrationDb(), sessionId)
-    const resolveAntigravityOrchestrationMcp = createAntigravityOrchestrationMcpResolver({
+    const antigravityOrchestrationMcp = createAntigravityOrchestrationMcpResolver({
       runtime: context.antigravityMcpRuntime,
       getExistingOrchestrationDb: context.getExistingOrchestrationDb,
       hasActiveDispatch: (sessionId) => activeDispatchFor(sessionId) !== null,
@@ -170,7 +170,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...botDeps,
-      resolveAntigravityOrchestrationMcp,
+      resolveAntigravityOrchestrationMcp: antigravityOrchestrationMcp.resolve,
+      disposeAntigravityOrchestrationMcp: antigravityOrchestrationMcp.dispose,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>

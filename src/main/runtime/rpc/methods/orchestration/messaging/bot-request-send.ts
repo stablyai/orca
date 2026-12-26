@@ -11,6 +11,8 @@ import {
 } from '../../../../../bots/chats/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
+import { botSessionAgent } from '../../../../../bots/turns/bot-preamble'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
@@ -222,13 +224,21 @@ async function admitBotRequestMail(
     record.purpose === 'handoff' &&
     record.answersRequest !== undefined &&
     db.botRequests.getBotRequest(record.answersRequest)?.purpose === 'question'
+  const useNativeBotReply =
+    botSessionAgent(
+      target.agent,
+      receiving.chat
+        ? getStructuredAgentSessionHost()?.deps.store.getRecord(receiving.chat)?.provider
+        : undefined
+    ) === 'antigravity'
   const payload = botRequestPayload(
     record,
     messageId,
     args.from,
     args.images,
     questionLinked,
-    params.payload
+    params.payload,
+    useNativeBotReply
   )
   const request = {
     ...key,
