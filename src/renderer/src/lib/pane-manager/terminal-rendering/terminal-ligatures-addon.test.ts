@@ -792,3 +792,96 @@ it('wraps a contextual type-1 delta into an unsigned glyph id', async () => {
   await setImmediate()
   expect(pane.join('->>')).toEqual([[0, 3]])
 })
+
+it('preserves both rules when lookahead sequences share a prefix', async () => {
+  const { loadBuffer } = await import('@xterm/addon-ligatures')
+  const hyphen = 773
+  const gt = 850
+  const eq = 848
+  const lt = 851
+  const subHyphen = 910
+
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(hyphen, subHyphen)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+              [
+                { input: [], lookahead: [gt, eq], lookupRecords: [[0, 0]] },
+                { input: [], lookahead: [gt, lt], lookupRecords: [[0, 0]] }
+              ]
+            ])
+          ]
+        },
+        {
+          lookupType: 4,
+          subtables: [
+            buildType4Subtable(buildCoverageFormat1([subHyphen]), [
+              [
+                { ligGlyph: 920, components: [gt, eq] },
+                { ligGlyph: 921, components: [gt, lt] }
+              ]
+            ])
+          ]
+        }
+      ],
+      [1, 2]
+    )
+  )
+
+  const font = loadBuffer(await (await face.blob!()).arrayBuffer())
+  expect(font).not.toBeNull()
+  expect(font?.findLigatureRanges('->=')).toEqual([[0, 3]])
+  expect(font?.findLigatureRanges('-><')).toEqual([[0, 3]])
+  expect(font?.findLigatureRanges('->')).toEqual([])
+})
+
+it('prefers earlier subtable rules over later subtable rules within the same lookup', async () => {
+  const { loadBuffer } = await import('@xterm/addon-ligatures')
+  const hyphen = 773
+  const gt = 850
+  const xGlyph = 877
+  const firstSub = 910
+  const secondSub = 911
+
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(hyphen, firstSub)] },
+        { lookupType: 1, subtables: [buildType1Subtable(hyphen, secondSub)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+              [
+                { input: [], lookahead: [xGlyph], lookupRecords: [[0, 1]] },
+                { input: [], lookahead: [xGlyph], lookupRecords: [[0, 1]] },
+                { input: [], lookahead: [gt], lookupRecords: [[0, 0]] }
+              ]
+            ]),
+            buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+              [{ input: [], lookahead: [gt], lookupRecords: [[0, 1]] }]
+            ])
+          ]
+        },
+        {
+          lookupType: 4,
+          subtables: [
+            buildType4Subtable(buildCoverageFormat1([firstSub, secondSub]), [
+              [{ ligGlyph: 920, components: [gt, gt] }],
+              [{ ligGlyph: 921, components: [gt] }]
+            ])
+          ]
+        }
+      ],
+      [2, 3]
+    )
+  )
+
+  const font = loadBuffer(await (await face.blob!()).arrayBuffer())
+  expect(font).not.toBeNull()
+  expect(font?.findLigatureRanges('->>')).toEqual([[0, 3]])
+})
