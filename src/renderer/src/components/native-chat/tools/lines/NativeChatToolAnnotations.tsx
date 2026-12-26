@@ -1,10 +1,11 @@
+import { useEffect } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { getNativeChatMessageTimeFormatter } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-time'
+import { getNativeChatMessageTimeFormatter } from '#shared/native-chat/transcript/messages/native-chat-message-time'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import {
   type NativeChatMcpIdentity,
@@ -33,23 +34,25 @@ export function NativeChatToolName({
   )
 }
 
-// Client-clock first-sighting anchors by host start stamp: subtracting client times never imports host skew.
-const runningToolAnchors = new Map<string, number>()
+// Client-clock first-sighting anchors: mounted rows keep their anchor when the 256-entry cap evicts idle ones.
+const runningToolAnchors = new Map<string, { anchor: number; active: number }>()
 const MAX_RUNNING_TOOL_ANCHORS = 256
 
 function runningToolAnchor(key: string): number {
   const existing = runningToolAnchors.get(key)
   if (existing !== undefined) {
-    return existing
+    return existing.anchor
   }
-  const anchor = Date.now()
-  if (runningToolAnchors.size >= MAX_RUNNING_TOOL_ANCHORS) {
-    const oldest = runningToolAnchors.keys().next().value
-    if (oldest !== undefined) {
+  for (const [oldest, entry] of runningToolAnchors) {
+    if (runningToolAnchors.size < MAX_RUNNING_TOOL_ANCHORS) {
+      break
+    }
+    if (entry.active === 0) {
       runningToolAnchors.delete(oldest)
     }
   }
-  runningToolAnchors.set(key, anchor)
+  const anchor = Date.now()
+  runningToolAnchors.set(key, { anchor, active: 0 })
   return anchor
 }
 
@@ -57,6 +60,16 @@ function runningToolAnchor(key: string): number {
 function NativeChatRunningToolElapsed({ anchorKey }: { anchorKey: string }): React.JSX.Element {
   const t = useTranslate()
   const anchor = runningToolAnchor(anchorKey)
+  useEffect(() => {
+    const entry = runningToolAnchors.get(anchorKey)
+    if (!entry) {
+      return
+    }
+    entry.active += 1
+    return () => {
+      entry.active = Math.max(0, entry.active - 1)
+    }
+  }, [anchorKey])
   const elapsed = useNowSnapshot(
     1_000,
     (now) => formatNativeChatDuration(Math.max(0, now - anchor) / 1000, t),
@@ -66,9 +79,11 @@ function NativeChatRunningToolElapsed({ anchorKey }: { anchorKey: string }): Rea
 }
 
 export function NativeChatCommandMetadata({
-  block
+  block,
+  messageId
 }: {
   block: NativeChatToolCallBlock
+  messageId?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -115,7 +130,9 @@ export function NativeChatCommandMetadata({
       ) : null}
       {showDuration ? (
         liveElapsed && startedAt !== undefined ? (
-          <NativeChatRunningToolElapsed anchorKey={`${block.callId ?? block.name}:${startedAt}`} />
+          <NativeChatRunningToolElapsed
+            anchorKey={`${messageId ?? 'unknown'}:${block.callId ?? block.name}:${startedAt}`}
+          />
         ) : (
           <span>{duration}</span>
         )

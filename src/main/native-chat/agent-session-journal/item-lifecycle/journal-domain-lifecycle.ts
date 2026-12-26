@@ -20,7 +20,7 @@ import {
   journalLifecycleMutationFitsOneBatch
 } from '../writing/journal-lifecycle-batch-partition'
 import { assertJournalFence } from '../writing/journal-write-guards'
-import { keepToolCallTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { spendJournalSqlCommandCards } from '../writing/journal-sql-message-effects'
 import { writeJournalDomainLifecycleItem } from './journal-domain-lifecycle-item'

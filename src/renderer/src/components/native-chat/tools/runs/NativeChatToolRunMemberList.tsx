@@ -91,6 +91,7 @@ export function NativeChatToolRunMemberList({
               block={row.block}
               result={row.result}
               hasDiffRow={row.hasDiffRow}
+              messageId={disclosureId}
               defaultOpen={row.key === openedRowKey}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`

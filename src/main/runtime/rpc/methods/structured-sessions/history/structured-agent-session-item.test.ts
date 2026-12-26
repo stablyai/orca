@@ -5,7 +5,7 @@ import { agentJournalItemKey } from '../../../../../../shared/agent-session/jour
 import type {
   AgentJournalItemBody,
   AgentJournalToolCallItem
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { runJournalTransaction } from '../../../../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../../../../native-chat/agent-session-journal/database/journal-domain-migrations'
@@ -14,8 +14,20 @@ import { applyJournalDomainItem } from '../../../../../native-chat/agent-session
 import { journalDomainTimelineReads } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-domain-timeline-reads'
 import { applyJournalDomainLifecycle } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-domain-lifecycle'
 import { resolveJournalGuardedItem } from '../../../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
-import { AgentJournalItemBodySchema } from '../../../../../../shared/agent-session/journal/agent-session-journal-schemas'
-import { structuredAgentSessionToolCallBlock } from '../../../../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
+import { runJournalSqlSteps } from '../../../../../native-chat/agent-session-journal/writing/journal-sql-steps'
+import type { JournalWriterStep } from '../../../../../native-chat/agent-session-journal/writing/journal-writer-step'
+import { decideItem } from '../../../../../native-chat/agent-session-timeline/provider-timeline-item-decisions'
+import {
+  ProviderTimelineRows,
+  providerKey
+} from '../../../../../native-chat/agent-session-timeline/provider-timeline-rows'
+import { createLegacyProviderTimelineIdentityScheme } from '../../../../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { ProviderTimelineState } from '../../../../../native-chat/agent-session-timeline/provider-timeline-state'
+import { structuredAgentSessionJournalAppendOptions } from '../../../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-append-options'
+import type { StructuredAgentSessionEventSink } from '../../../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { writeClaudeUnseenToolResult } from '../../../../../claude/structured/journal/claude-unseen-tool-result'
+import { AgentJournalItemBodySchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import { structuredAgentSessionToolCallBlock } from '#shared/agent-session/view/messages/structured-agent-session-tool-call-block'
 import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../../sqlite/sync-database'
@@ -328,4 +340,143 @@ it('keeps lifecycle guards and batches blind to host stamps and leaves history b
     )
   )
   expect(storedToolBody(historyKey).startedAt).toBeUndefined()
+})
+
+it('commits guarded tool updates and unseen results with restored timing within admission reservations', () => {
+  const runSteps = (steps: JournalWriterStep[], savedAt: number) =>
+    runJournalTransaction(
+      db,
+      () =>
+        runJournalSqlSteps(
+          db,
+          { target: { ...target, ownerToken: 'owner' }, operation: { kind: 'steps', steps } },
+          savedAt
+        ).value
+    )
+  const context = {
+    sessionId: SESSION,
+    agent: 'claude' as const,
+    generation: 'gen-1',
+    rows: new ProviderTimelineRows({
+      scheme: createLegacyProviderTimelineIdentityScheme({
+        agent: 'claude',
+        sessionId: SESSION
+      }),
+      generation: 'gen-1',
+      namespace: 'tool-timing'
+    })
+  }
+  const decisionInput = { context, state: new ProviderTimelineState(), serial: () => 1 }
+  const openTool = (item: string) => {
+    const decision = decideItem(decisionInput, {
+      type: 'item.open',
+      item,
+      body: { kind: 'tool-call', name: 'shell', input: { command: 'cargo test' }, state: 'running' }
+    })
+    const write = decision.writes?.[0]
+    if (!write || write.resolution.kind !== 'guarded-item') {
+      throw new Error('expected guarded-item open write')
+    }
+    const result = runSteps(
+      [
+        {
+          kind: 'resolved-item',
+          reservedBytes: write.reservedBytes,
+          resolution: write.resolution,
+          options: structuredAgentSessionJournalAppendOptions(1, write.options)
+        }
+      ],
+      1_000
+    )
+    expect(result.failure?.message ?? null).toBeNull()
+    return {
+      itemId: context.rows.item('item', providerKey(item), null).itemId,
+      identity: write.resolution.identity
+    }
+  }
+
+  const first = openTool('tool-running-update')
+  expect(storedToolBody(first.itemId).startedAt).toBe(1_000)
+  const update = decideItem(decisionInput, {
+    type: 'item.update',
+    item: 'tool-running-update',
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      input: { command: 'cargo test' },
+      state: 'running',
+      output: { head: 'compiling crates', byteLength: 15, digest: 'digest-1', truncated: false }
+    }
+  })
+  const updateWrite = update.writes?.[0]
+  if (!updateWrite) {
+    throw new Error('expected guarded-item update write')
+  }
+  const updated = runSteps(
+    [
+      {
+        kind: 'resolved-item',
+        reservedBytes: updateWrite.reservedBytes,
+        resolution: updateWrite.resolution,
+        options: structuredAgentSessionJournalAppendOptions(1, updateWrite.options)
+      }
+    ],
+    2_500
+  )
+  expect(updated.failure?.message ?? null).toBeNull()
+  expect(updated.outcomes[0]?.kind).toBe('committed')
+  expect(storedToolBody(first.itemId)).toMatchObject({
+    startedAt: 1_000,
+    state: 'running',
+    output: { head: 'compiling crates' }
+  })
+  expect(storedToolBody(first.itemId).completedAt).toBeUndefined()
+
+  const second = openTool('tool-unseen-result')
+  let revisionFailure: string | undefined
+  const sink: StructuredAgentSessionEventSink = {
+    appendItem: () => {},
+    appendTombstone: () => {},
+    publish: () => {},
+    tryReviseResolvedItem: (reservedBytes, resolution, options) => {
+      const result = runSteps(
+        [
+          {
+            kind: 'resolved-item',
+            reservedBytes,
+            resolution,
+            options: structuredAgentSessionJournalAppendOptions(1, options)
+          }
+        ],
+        3_000
+      )
+      revisionFailure = result.failure?.message
+      return { accepted: true }
+    }
+  }
+  writeClaudeUnseenToolResult(
+    sink,
+    second.identity,
+    {
+      kind: 'tool-call',
+      name: 'shell',
+      input: { command: 'cargo test' },
+      state: 'completed',
+      exitCode: 0,
+      output: {
+        head: 'test result: ok. 128 passed; 0 failed; finished in 1.2s',
+        byteLength: 54,
+        digest: 'digest-2',
+        truncated: false
+      }
+    },
+    { turnScope: { kind: 'thread' } }
+  )
+  expect(revisionFailure).toBeUndefined()
+  expect(storedToolBody(second.itemId)).toMatchObject({
+    startedAt: 1_000,
+    completedAt: 3_000,
+    state: 'completed',
+    exitCode: 0
+  })
 })

@@ -20,7 +20,7 @@ import type {
 import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
-import { stampToolCallTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { stampToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'
 import { isJournalProviderActivity } from '../projection/journal-provider-activity'
 import {
