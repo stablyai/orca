@@ -118,4 +118,40 @@ describe('a message on its way to the agent when Orca quits', () => {
     expect(await rig.queuePause()).toBeNull()
     expect(rig.dispatch).not.toHaveBeenCalled()
   })
+
+  it.each([false, true])(
+    'keeps an unwritten send refused between the delivery stop and the close (Stop first: %s)',
+    async (stop) => {
+      rig = await createQueuedMessageTestRig({ restartable: true })
+      await rig.settleAccepted(await rig.workingSend(), 'warmup')
+      const written = vi.fn()
+      let stopped: ReturnType<typeof rig.stop> | undefined
+      rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+        stopped = stop ? rig.stop() : undefined
+        rig.host.stopDelivery()
+        await admitFreshInput?.(() => {
+          written()
+          return { kind: 'sent', response: Promise.resolve() }
+        })
+        return { state: 'admitted' }
+      })
+      const { id, result } = rig.send('sent as Orca quits')
+      expect(await result).toMatchObject({ ok: true })
+      await eventually(async () =>
+        expect((await rig.submission(id))?.dispatchState).toBe('rejected')
+      )
+      await stopped
+      await rig.quitRestartHostProcess()
+      rig.dispatch.mockClear()
+
+      expect(await rig.drafts()).toHaveLength(stop ? 0 : 1)
+      expect((await rig.submission(id))?.rejection?.kind === 'cancelled').toBe(stop)
+      await rig.resume()
+      await eventually(async () => {
+        expect(await rig.queuePause()).toBeNull()
+        expect(rig.dispatch).toHaveBeenCalledTimes(stop ? 0 : 1)
+      })
+      expect(written).not.toHaveBeenCalled()
+    }
+  )
 })

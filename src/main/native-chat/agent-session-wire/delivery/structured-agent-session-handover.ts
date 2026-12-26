@@ -79,6 +79,10 @@ export async function beginSubmissionHandover(
   }
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
+  // Quit closes only handovers already registered; nothing may await between this check and that.
+  if (ctx.quitting?.()) {
+    return null
+  }
   // Notify before registering handover abort/finalizer so a throwing listener cannot strand Close.
   tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
   const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
@@ -114,10 +118,6 @@ export async function beginSubmissionHandover(
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
   let ownsChild = stillCurrent
-  // Quit closes the handovers it finds; one that would begin after that is left to the next open.
-  if (ctx.quitting?.()) {
-    return null
-  }
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)

@@ -12,10 +12,10 @@ import { journalSubmissionSelected } from '../submissions/journal-submission-sel
 import { journalPendingSubmissionResolutions } from '../submissions/journal-pending-submission-recovery'
 import {
   isUnansweredHandedOverSubmission,
+  STOP_WITHDRAWAL,
   unsentSendKeptAsCard
 } from '../queued-messages/journal-unsent-send-hold'
 import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
-import { STOP_WITHDRAWAL } from '../writing/journal-domain-control-command'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
