@@ -36,8 +36,7 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel,
-  claudePinWithholdsSignIn
+  activeSignInAccountLabel
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
@@ -45,7 +44,8 @@ import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agen
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
-  'claudeAccountFolderMissing'
+  'claudeAccountFolderMissing',
+  'claudeBotAccountUnavailable'
 ])
 
 export function isNativeChatSignInFailureKind(
@@ -92,6 +92,8 @@ type NativeChatInstall = {
 
 export type NativeChatHostSetup = {
   signIn: NativeChatSignIn | null
+  /** `signIn` signs in the account this Claude chat is pinned to, not the selected one. */
+  signsInPinnedAccount?: boolean
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
@@ -204,7 +206,9 @@ function useNativeChatSignIn(
   const command = agentSessionSignInCommand(input.agent, signInOptions)
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
-  if (!accountId && claudePinWithholdsSignIn(input)) {
+  // No sign-in here serves this pin: its account was removed, isn't known yet, or is on another
+  // computer, whose sign-in terminal would use that computer's selected account.
+  if (!accountId && input.claudePin) {
     return { signIn: null }
   }
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
@@ -300,6 +304,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   ).length
   const signIns = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
   const { signIn } = signIns
+  const signsInPinnedAccount = Boolean(input.claudePin && accountId)
   const savedAccountChat = useSavedAccountChat(input, signInFailureRows, signIns.systemSignIn)
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =
@@ -315,6 +320,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   return useMemo(
     () => ({
       signIn,
+      ...(signsInPinnedAccount ? { signsInPinnedAccount } : {}),
       install,
       update,
       host: input.target,
@@ -326,6 +332,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     }),
     [
       signIn,
+      signsInPinnedAccount,
       install,
       update,
       input.target,
