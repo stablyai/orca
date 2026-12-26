@@ -3,26 +3,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nativeChatTextAttachmentParts } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { splitAtProseUrlTerminators } from '../../../shared/text/prose-url-boundary'
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
-
-/** The person's own text, without the context Orca prepended ahead of it. */
-export function ownMentionTexts(
-  blocks: AgentJournalMessageItem['blocks'],
-  prependedContext: AgentSessionPrependedContext | undefined
-): string[] {
-  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
-  const merged =
-    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
-  return blocks
-    .slice(leading)
-    .flatMap((block, index) =>
-      block.type === 'text'
-        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
-        : []
-    )
-}
 
 // The lookbehind tries each run only from its start; without it a long run costs quadratic time.
 const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]}`"'*])[.,;:!?)\]}`"'*]+$/

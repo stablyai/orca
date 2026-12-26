@@ -1,6 +1,8 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
 import { access, readFile } from 'node:fs/promises'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { jsonStringFitsByteLimit } from '#shared/json-stream/node-bounded-json-stringify'
 import { dirname, join } from 'node:path'
 import {
   MAX_RESOURCE_URI_LENGTH,
@@ -29,6 +31,7 @@ export type McpAppCaptureTarget = {
 }
 
 const SNAPSHOT_FILE = 'mcp-app'
+const DOCUMENT_SCAN_SLICE_MS = 4
 
 const isNonText = (block: unknown) => isPlainRecord(block) && block.type !== 'text'
 export function hasAppData(result: unknown) {
@@ -44,14 +47,24 @@ export function mcpAppReferenceBytes(identity?: Pick<AgentJournalMcpApp, 'server
   return 512 + paths + MAX_RESOURCE_URI_LENGTH * 6
 }
 
-/** The first app document among a `resources/read` reply's contents, bounded before decoding. */
-export function readMcpAppDocument(
+/** The first complete app document whose HTML, policy and tool call fit in one reply. */
+export async function readMcpAppDocument(
   reply: unknown,
-  uri: string
-): { html: string; meta: Record<string, unknown> } | null {
+  target: McpAppCaptureTarget
+): Promise<{ html: string; meta: Record<string, unknown>; bytes: Buffer } | null> {
   const contents = isPlainRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
+  let call: string | undefined
+  let remaining = MCP_APP_MAX_SNAPSHOT_BYTES
+  let started = performance.now()
   for (const content of contents) {
-    if (!isPlainRecord(content) || (content.uri !== undefined && content.uri !== uri)) {
+    if (performance.now() - started >= DOCUMENT_SCAN_SLICE_MS) {
+      await yieldToEventLoop()
+      started = performance.now()
+    }
+    if (
+      !isPlainRecord(content) ||
+      (content.uri !== undefined && content.uri !== target.resourceUri)
+    ) {
       continue
     }
     const mimeType = typeof content.mimeType === 'string' ? content.mimeType : ''
@@ -69,11 +82,35 @@ export function readMcpAppDocument(
           ? Buffer.from(content.blob, 'base64').toString('utf8')
           : null
     if (html === null || html.trim() === '') {
-      return null
+      continue
+    }
+    // All candidates share the same tool data, which can itself be several megabytes.
+    if (!call) {
+      call = JSON.stringify({
+        tool: target.toolDefinition,
+        input: target.input,
+        result: target.result
+      })
+      remaining -= Buffer.byteLength(call)
+      if (remaining < 3) {
+        return null
+      }
+    }
+    if (html.length + 2 > remaining) {
+      continue
     }
     const meta =
       isPlainRecord(content._meta) && isPlainRecord(content._meta.ui) ? content._meta.ui : {}
-    return { html, meta }
+    const csp = meta.csp === undefined ? undefined : await readMcpAppCsp(meta.csp)
+    const permissions = readMcpAppPermissions(meta.permissions)
+    // Prefix the policy fields in place of the tool object's opening brace, preserving file identity.
+    const policy = csp || permissions ? JSON.stringify({ csp, permissions }) : undefined
+    const policyBytes = policy ? Buffer.byteLength(policy) - 1 : 0
+    if (!jsonStringFitsByteLimit(html, remaining - policyBytes)) {
+      continue
+    }
+    const json = policy ? `${policy.slice(0, -1)},${call.slice(1)}` : call
+    return { html, meta, bytes: Buffer.from(json) }
   }
   return null
 }
@@ -112,33 +149,15 @@ export async function captureMcpAppSnapshot(
   if (!store) {
     return null
   }
-  const document = readMcpAppDocument(
+  const document = await readMcpAppDocument(
     await readResource(target.server, target.resourceUri),
-    target.resourceUri
+    target
   )
   if (!document) {
     return null
   }
-  const csp = readMcpAppCsp(document.meta.csp)
-  const permissions = readMcpAppPermissions(document.meta.permissions)
-  const call: Omit<McpAppSnapshot, 'html'> = {
-    ...(csp ? { csp } : {}),
-    ...(permissions ? { permissions } : {}),
-    ...(target.toolDefinition ? { tool: target.toolDefinition } : {}),
-    input: target.input,
-    result: target.result
-  }
-  const html = Buffer.from(document.html, 'utf8')
-  const bytes = Buffer.from(JSON.stringify(call), 'utf8')
-  // The reply carries the HTML as a JSON string, where quotes, backslashes and newlines double.
-  if (
-    Buffer.byteLength(JSON.stringify(document.html)) + bytes.length >
-    MCP_APP_MAX_SNAPSHOT_BYTES
-  ) {
-    return null
-  }
-  const documentPath = await storeMcpAppDocument(store, html)
-  const snapshotPath = store.storeContent(bytes, '.json', SNAPSHOT_FILE)
+  const documentPath = await storeMcpAppDocument(store, Buffer.from(document.html, 'utf8'))
+  const snapshotPath = store.storeContent(document.bytes, '.json', SNAPSHOT_FILE)
   await Promise.all([store.whenWritten(documentPath), store.whenWritten(snapshotPath)])
   // The store swallows a failed write; a row naming a missing file would never render.
   if (!(await exists(documentPath)) || !(await exists(snapshotPath))) {

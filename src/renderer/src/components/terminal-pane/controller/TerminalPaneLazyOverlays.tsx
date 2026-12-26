@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
+import { isPaneOwnerRecoveryError, isWslLoginCheckTimeout } from '../errors/terminal-error-display'
+import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
+import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
@@ -12,6 +14,7 @@ import {
   wslHostConnectKeys
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -124,6 +127,10 @@ export function TerminalPaneLazyOverlays({
     },
     null
   )
+  const paneError = useErrorBesideWslBridgeOfflineStrip(
+    tabSurface.worktreeId,
+    visibleTerminalError?.error ?? null
+  )
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -137,6 +144,12 @@ export function TerminalPaneLazyOverlays({
       })
     )
   }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
+  // Its remount rebuilds every split, and a tab in chat view refuses one.
+  const offersStartRetry =
+    useStartRetryOffered(tabId) &&
+    paneHost.paneCount === 1 &&
+    !activeView.showsChat &&
+    isWslLoginCheckTimeout(visibleTerminalError?.error ?? '')
   const connectHost =
     connectTarget !== null
       ? async (): Promise<boolean> => {
@@ -153,6 +166,7 @@ export function TerminalPaneLazyOverlays({
     <>
       {/* Let SSH recovery and a stopped WSL distro's Start own the pane instead of the raw error toast. */}
       {visibleTerminalError &&
+      paneError !== null &&
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
@@ -160,7 +174,7 @@ export function TerminalPaneLazyOverlays({
         ? createPortal(
             <Suspense fallback={null}>
               <TerminalErrorToast
-                error={visibleTerminalError.error}
+                error={paneError}
                 sshReconnectOwned={visibleTerminalError.sshReconnectOwned}
                 agentId={activeAgentId}
                 paneOnClient={paneOnClient}
@@ -177,7 +191,15 @@ export function TerminalPaneLazyOverlays({
                           Promise.resolve(transport?.retryRecovery?.(true) ?? false)
                         )
                       }
-                    : undefined
+                    : offersStartRetry
+                      ? () =>
+                          requestTerminalPaneRecovery({
+                            tabId,
+                            ptyId: null,
+                            reason: 'spawn-left-pane-unbound',
+                            trigger: 'user'
+                          })
+                      : undefined
                 }
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}
                 onClosePane={() => handleRequestClosePane(activePane.id)}

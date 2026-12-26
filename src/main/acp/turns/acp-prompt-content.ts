@@ -30,7 +30,7 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
-import { acpFileMentionLinks, ownMentionTexts } from './acp-file-mention-links'
+import { acpFileMentionLinks } from './acp-file-mention-links'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
 const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
@@ -122,6 +122,23 @@ async function imageBlock(
     return fallback
   }
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
+}
+
+/** The person's own text, without the context Orca prepended ahead of it. */
+function ownMentionTexts(
+  blocks: AgentJournalMessageItem['blocks'],
+  prependedContext: AgentSessionPrependedContext | undefined
+): string[] {
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  return blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
 }
 
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */

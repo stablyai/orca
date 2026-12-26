@@ -1,7 +1,13 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { DispatchContextRow } from '../../db/orchestration-records'
+import { reconcileLocalWorkerDoneMessage } from '../lifecycle/lifecycle-reconciliation'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import { reportGeminiAppResult } from './gemini-app-worker-report'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
@@ -12,8 +18,7 @@ import {
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { chatStop } from './chat-worker-stop'
-import { observeWorker } from './worker-presence-report'
+import { observeWorker, type WorkerRest } from './worker-presence-report'
 import {
   readChatWorkerPrompt,
   type ChatWorkerPromptReader
@@ -30,6 +35,34 @@ type WorkerStatus = Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMes
 
 // Defer saved-report observation until the installed host is available.
 const ADOPT_AFTER_MS = 5_000
+
+type ChatStop = {
+  sessionId: string
+  /** The turn or prompt: one rest, however often it is seen. */
+  stopKey: string
+  reason: WorkerRest['reason']
+  awaitsReply?: boolean
+  /** A prompt event's journal item id. */
+  promptId?: string
+}
+
+/** Failures already escalate as chat errors; a stopped or replaced turn is the user's own doing. */
+function chatStop(event: AgentSessionTurnCompletionEvent): ChatStop | null {
+  if (event.type === 'prompt') {
+    const { sessionId, promptId } = event.prompt
+    return { sessionId, stopKey: `prompt:${promptId}`, reason: 'needs-input', promptId }
+  }
+  if (event.type !== 'completion' || event.completion.outcome !== 'success') {
+    return null
+  }
+  const { sessionId, turnId, awaitingUser } = event.completion
+  return {
+    sessionId,
+    stopKey: `turn:${turnId}`,
+    reason: awaitingUser ? 'needs-input' : 'finished',
+    ...(awaitingUser ? { awaitsReply: true } : {})
+  }
+}
 
 /** Reports a chat worker whose turn ended (or stopped at a prompt) while its Dispatch is open.
  *  A finished turn waits out the quiet period, as a terminal's does, and while its Dispatch is still
@@ -319,5 +352,72 @@ export function observeChatWorkerWorking(sessionId: string, deps: WorkerTurnStop
     }
   } catch (error) {
     console.warn('[orchestration] chat worker presence failed', error)
+  }
+}
+
+function digest(...parts: string[]): string {
+  return createHash('sha256').update(parts.join('\0')).digest('hex')
+}
+
+// A preview, an idle window or a different Attempt's answer cannot settle a worker.
+async function reportGeminiAppResult(
+  db: OrchestrationDb,
+  session: string,
+  dispatch: DispatchContextRow,
+  turn: string,
+  current: () => boolean,
+  notify: WorkerTurnStopReportDeps['notify']
+): Promise<void> {
+  const key = digest('worker', dispatch.run_id, dispatch.task_id)
+  const path = join(getProfileUserDataPath(), 'gemini-app', `${key}.json`)
+  const record: unknown = JSON.parse(await readFile(path, 'utf8'))
+  if (
+    !record ||
+    typeof record !== 'object' ||
+    !('attempt' in record && record.attempt === digest(dispatch.id)) ||
+    !('session' in record && record.session === digest(session)) ||
+    !('turn' in record && record.turn === digest(turn)) ||
+    !('phase' in record && record.phase === 'complete') ||
+    !('reply' in record && typeof record.reply === 'string' && record.reply.trim()) ||
+    record.reply.length > 64000 ||
+    !current()
+  ) {
+    return
+  }
+  const body = record.reply
+  const id = `gemini-app:${dispatch.id}`
+  const mailbox = db.messages.commitMessageMutation(() => {
+    const active = chatWorkerDispatches(session, db)
+    if (
+      active.length !== 1 ||
+      active[0].dispatch.id !== dispatch.id ||
+      db.inbox.getMessageById(id)
+    ) {
+      return null
+    }
+    const to = dispatchReportMailbox(db, dispatch)
+    const message = db.messages.insertMessage({
+      id,
+      from: active[0].from,
+      senderPaneKey: active[0].paneKey,
+      to,
+      subject: 'Gemini App Tasks',
+      body,
+      type: 'worker_done',
+      runId: dispatch.run_id,
+      senderDispatchId: dispatch.id,
+      payload: JSON.stringify({
+        dispatchId: dispatch.id,
+        taskId: dispatch.task_id,
+        outcome: 'succeeded'
+      })
+    })
+    if (reconcileLocalWorkerDoneMessage(db, message).action !== 'completed') {
+      throw new Error('Gemini App worker is no longer current.')
+    }
+    return to
+  })
+  if (mailbox) {
+    notify(mailbox, 'worker_done', id)
   }
 }

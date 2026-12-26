@@ -2,7 +2,9 @@ import type { JSX } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
-import { discardedUnsavedFilesLabel, moreUnsavedFilesLabel } from './removal-unsaved-files'
+import type { RemovalUnsavedFile } from './other-window-unsaved-files'
+import { moreUnsavedFilesLabel } from '@/lib/editor/unsaved-files/unsaved-file-name-list'
+import { discardedUnsavedFilesLabel } from './removal-unsaved-files'
 import { useTranslate } from '@/i18n/use-translate'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
@@ -11,17 +13,23 @@ const MAX_LISTED_FILES = 5
 /** Memoize targets so the removal notice observes a stable set of affected editor files. */
 export function RemovalUnsavedFilesNotice({
   targets,
-  enabled,
-  warningId
+  enabled
 }: {
   targets: readonly WorktreePurgeTarget[]
   enabled: boolean
+}): JSX.Element | null {
+  return <RemovalUnsavedFilesWarning files={useRemovalUnsavedFiles(targets, enabled)} />
+}
+
+export function RemovalUnsavedFilesWarning({
+  files,
+  warningId
+}: {
+  files: readonly RemovalUnsavedFile[]
   /** Names the warning without its file list, for a dialog's description. */
   warningId?: string
 }): JSX.Element | null {
   const t = useTranslate()
-  const files = useRemovalUnsavedFiles(targets, enabled)
-
   if (files.length === 0) {
     return null
   }

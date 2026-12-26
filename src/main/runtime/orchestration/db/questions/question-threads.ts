@@ -4,7 +4,12 @@ import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import { everyColumnOf } from '../row-column-lists'
+
+/** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
+export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
+  `msg_question_notice_${dispatchId}`
 
 const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'message_id',
@@ -21,7 +26,65 @@ const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'told'
 ])
 
+/** Still-open asks of Run ?1 (mailbox ?2) that takers ?3 hold; one in a chat card moves with that card. */
+const heldRunQuestions = (table: string, open: string) =>
+  `SELECT q.message_id FROM ${table} q JOIN messages m ON m.id = q.message_id
+   WHERE q.run_id = ?1 AND m.to_handle = ?2 AND m.delivery_contract = 'current_delivery'
+     AND q.taken_by IN (SELECT value FROM json_each(?3)) AND ${open}
+     AND m.id NOT IN (SELECT message_id FROM structured_mail_sends WHERE mailbox_handle = ?2)`
+const HELD_LOCAL_QUESTIONS = heldRunQuestions(
+  'question_threads',
+  "q.status = 'pending' AND q.told IS NULL"
+)
+const HELD_REMOTE_QUESTIONS = heldRunQuestions(
+  'remote_owned_questions',
+  `q.ended IS NULL AND NOT EXISTS (
+     SELECT 1 FROM remote_dispatches rd WHERE rd.dispatch_id = q.dispatch_id AND (
+       COALESCE(rd.worker_state, '') IN ('succeeded', 'failed', 'stopped', 'abandoned')
+       OR (rd.worker_state IS NULL AND rd.status NOT IN ('pending', 'dispatched'))))`
+)
+// The mail first: the question rows name what is reopened until their taker is cleared.
+const REOPEN_RUN_QUESTIONS = [
+  `UPDATE messages
+   SET read = 0, delivered_at = NULL, pointer_enter_pending = 0, pointer_pty_id = NULL,
+       pointer_process_incarnation = NULL, whole_offer_operation_id = NULL
+   WHERE id IN (${HELD_LOCAL_QUESTIONS} UNION ALL ${HELD_REMOTE_QUESTIONS})`,
+  `UPDATE question_threads SET taken_by = NULL, awaiting = NULL
+   WHERE message_id IN (${HELD_LOCAL_QUESTIONS})`,
+  `UPDATE remote_owned_questions SET taken_by = NULL, awaiting = NULL
+   WHERE message_id IN (${HELD_REMOTE_QUESTIONS})`
+]
+
 export class QuestionStore extends OrchestrationStore {
+  /** Joins the caller's transaction when one is open. */
+  private inOneWrite<T>(write: () => T): T {
+    if (this.db.isTransaction) {
+      return write()
+    }
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = write()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  /** Makes the Runs' open asks these takers hold unread again, for whoever reads the Runs now. */
+  reopenRunQuestions(runIds: readonly string[], takers: readonly string[]): void {
+    this.inOneWrite(() => {
+      for (const runId of runIds) {
+        const mailbox = `run:${runId}`
+        for (const sql of REOPEN_RUN_QUESTIONS) {
+          this.db.prepare(sql).run(runId, mailbox, JSON.stringify(takers))
+        }
+        resetRunMailboxAudienceCache(this.orchestration, mailbox)
+      }
+    })
+  }
+
   createQuestion(params: {
     runId: string
     dispatchId: string
@@ -31,9 +94,8 @@ export class QuestionStore extends OrchestrationStore {
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
   }): { question: QuestionRow; message: MessageRow } {
-    return this.notifyCrewAfter('createQuestion', params, () => {
-      this.db.exec('BEGIN IMMEDIATE')
-      try {
+    return this.notifyCrewAfter('createQuestion', params, () =>
+      this.inOneWrite(() => {
         this.orchestration.runs.requireRun(params.runId)
         // A finished Dispatch still asks: its worker keeps talking to the coordinator after reporting.
         const dispatch = this.orchestration.dispatches.getDispatchContextById(params.dispatchId)
@@ -72,13 +134,9 @@ export class QuestionStore extends OrchestrationStore {
           .run(message.id, params.runId, params.dispatchId, params.askerHandle)
         const question = this.getQuestionRaw(message.id) as QuestionRow
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
-        this.db.exec('COMMIT')
         return { question: exposeQuestionTimestamps(question), message: storedMessage }
-      } catch (error) {
-        this.db.exec('ROLLBACK')
-        throw error
-      }
-    })
+      })
+    )
   }
 
   getQuestion(messageId: string): QuestionRow | undefined {
@@ -105,12 +163,11 @@ export class QuestionStore extends OrchestrationStore {
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
     )
   ): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
-    return this.notifyCrewAfter('answerQuestion', params, () => {
-      const answeredBy = 'answeredBy' in params ? params.answeredBy : null
-      const byDispatch = answeredBy?.dispatchId ?? null
-      const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
-      this.db.exec('BEGIN IMMEDIATE')
-      try {
+    return this.notifyCrewAfter('answerQuestion', params, () =>
+      this.inOneWrite(() => {
+        const answeredBy = 'answeredBy' in params ? params.answeredBy : null
+        const byDispatch = answeredBy?.dispatchId ?? null
+        const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
         if (generation !== null) {
           this.orchestration.runDeliveries.requireCurrentConsumer(params.runId, generation)
         }
@@ -155,7 +212,6 @@ export class QuestionStore extends OrchestrationStore {
           if (!message) {
             throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
           }
-          this.db.exec('COMMIT')
           return { question: exposeQuestionTimestamps(question), message, duplicate: true }
         }
 
@@ -184,17 +240,13 @@ export class QuestionStore extends OrchestrationStore {
           .run(message.id, params.body, generation, question.message_id)
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
-        this.db.exec('COMMIT')
         return {
           question: exposeQuestionTimestamps(answered),
           message: storedMessage,
           duplicate: false
         }
-      } catch (error) {
-        this.db.exec('ROLLBACK')
-        throw error
-      }
-    })
+      })
+    )
   }
 
   /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
@@ -244,6 +296,15 @@ export class QuestionStore extends OrchestrationStore {
 
   closeQuestionsForDispatch(dispatchId: string): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
+      // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
+      const { inbox } = this.orchestration
+      const notices = inbox.getUnreadMessagesByIdPrefix(peerQuestionNoticeIdPrefix(dispatchId))
+      if (notices.length > 0) {
+        inbox.markAsReadAndDelivered(
+          notices.map(({ id }) => id),
+          { kind: 'orca' }
+        )
+      }
       // Every settlement passes here, so transfer helper mail to the Run here too.
       handHelperMailToRun(this.orchestration, dispatchId)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
