@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -24,7 +24,7 @@ export function useNativeChatWorkflowAgentTranscript(input: {
   agentId: string
   working: boolean
   isVisible: boolean
-}): Read {
+}): Read & { retry: () => void } {
   const { target, sessionId, agentId, working, isVisible } = input
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const key = JSON.stringify([environmentId, sessionId, agentId])
@@ -35,6 +35,8 @@ export function useNativeChatWorkflowAgentTranscript(input: {
   useEffect(() => {
     workingRef.current = working
   }, [working])
+  const retryRef = useRef<(() => void) | null>(null)
+  const retry = useCallback(() => retryRef.current?.(), [])
   useEffect(() => {
     if (!isVisible) {
       return undefined
@@ -98,26 +100,31 @@ export function useNativeChatWorkflowAgentTranscript(input: {
         read()
       }
     }
+    const readNow = (): void => {
+      resetBackoff()
+      read()
+    }
+    retryRef.current = readNow
     // Registered before the interval, whose own focus catch-up then polls at once.
     window.addEventListener('focus', resetBackoff)
     const stop = live
       ? installWindowVisibilityInterval({
           run: poll,
-          runOnVisible: () => {
-            resetBackoff()
-            read()
-          },
+          runOnVisible: readNow,
           intervalMs: LIVE_READ_MS,
           slowWhileUnfocused: true
         })
       : read()
     return () => {
       stopped = true
+      retryRef.current = null
       window.removeEventListener('focus', resetBackoff)
       stop?.()
     }
   }, [agentId, environmentId, isVisible, key, sessionId, live])
-  return read?.key === key ? read : { key, status: 'loading', messages: [], hasMore: false }
+  return read?.key === key
+    ? { ...read, retry }
+    : { key, status: 'loading', messages: [], hasMore: false, retry }
 }
 
 /** Drops the mark a failed re-read left; the same object when there is none. */
