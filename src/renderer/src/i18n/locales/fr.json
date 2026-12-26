@@ -37316,6 +37316,9 @@
     "turnOff": "Désactiver",
     "gotIt": "Compris"
   },
+  "links": {
+    "openRequestFailed": "Orca n’a pas pu l’ouvrir. Réessayez."
+  },
   "repoClone": {
     "guidance": {
       "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",

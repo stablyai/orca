@@ -36657,6 +36657,9 @@
     "turnOff": "Deaktivieren",
     "gotIt": "Verstanden"
   },
+  "links": {
+    "openRequestFailed": "Orca konnte das nicht öffnen. Erneut versuchen."
+  },
   "repoClone": {
     "guidance": {
       "runsOnTargetHost": "Das Klonen läuft nicht interaktiv (BatchMode=yes) auf dem Rechner, auf dem das Repository gespeichert wird. Dabei werden die SSH-Schlüssel und der SSH-Agent des Zielrechners verwendet, nicht die dieses Computers.",
