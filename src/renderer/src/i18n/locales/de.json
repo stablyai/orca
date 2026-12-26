@@ -1821,7 +1821,7 @@
         "unsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung auf {{host}} konnte nicht aktualisiert werden."
       },
-      "installCliForTerminal": "Installiere die {{value0}}-CLI, um es in einem Terminal zu öffnen.",
+      "installCliForTerminal": "Installiere die {{value0}}-CLI, um den Agenten in einem Terminal zu öffnen.",
       "chatRuntime": "Chat-Laufzeit",
       "chatChoiceTitle": "Als Chat oder CLI öffnen",
       "chatChoiceDescription": "Jeden Agenten im Chat oder in seiner CLI öffnen.",
@@ -1863,7 +1863,7 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe",
+      "reasoningEffort": "Denkaufwand",
       "search": {
         "duration": "Dauer"
       }
@@ -2254,7 +2254,7 @@
       "command": "Befehl",
       "commandHelp": "Ohne Shell im Stammverzeichnis des Arbeitsbereichs auf dem Host der Datei ausführen. stdin lesen und nur formatierten Text auf stdout ausgeben. Für Pfade ${file} oder ${relativeFile} verwenden. Niemals --write verwenden. Zum Deaktivieren leer lassen.",
       "include": "Einzuschließende Glob-Muster (eines pro Zeile)",
-      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Im Editor „Beim Speichern formatieren“ aktivieren.",
+      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Unter „Editor und Diffs“ die Option „Beim Speichern formatieren“ aktivieren.",
       "saving": "Wird gespeichert…",
       "save": "Formatierer speichern",
       "710343e374": "Formatierungsbefehl",
@@ -2380,7 +2380,7 @@
       },
       "detail": {
         "commandStillRegistered": "Der Befehl ist noch registriert.",
-        "disableHooksFailed": "Agenten-Status-Hooks konnten nicht deaktiviert werden: {{detail}}",
+        "disableHooksFailed": "Agentenstatus-Hooks konnten nicht deaktiviert werden: {{detail}}",
         "hooksStillPresent": "Orca-Hooks sind noch in dieser Datei vorhanden.",
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
@@ -3131,7 +3131,7 @@
         "browserBlockGuidanceMany": "Beende die Browser-Prozesse (PIDs {{pids}}) und versuche es erneut. Ihre Server laufen weiter.",
         "blocked": "Blockiert",
         "heldNarrow": "{{version}} ab {{date}}",
-        "notes": "Notizen",
+        "notes": "Hinweise",
         "checking": "Wird geprüft…",
         "upToDate": "Aktuell",
         "heldUntil": "{{version}} zurückgestellt bis {{date}}",
@@ -4650,7 +4650,7 @@
           "registeredAt": "Registriert unter {{path}}.",
           "registeredInDistroAt": "In {{distro}} unter {{path}} registriert.",
           "registrationUnavailable": "Die CLI-Registrierung ist in diesem Build nicht verfügbar.",
-          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Registriere erneut, um das Problem zu beheben.",
+          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Führe die Registrierung erneut aus, um das Problem zu beheben.",
           "windowsLauncherMissing": "Der Windows-Orca-CLI-Launcher fehlt.",
           "windowsPathCheckFailed": "Der Orca-Launcher ist vorhanden, aber Orca konnte deinen Windows-Benutzer-PATH nicht prüfen.",
           "windowsPathTimedOut": "Der Windows-PATH-Befehl hat nach {{ms}} ms das Zeitlimit überschritten.",
@@ -15089,7 +15089,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Pair Desktop“ scannen.",
+          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Computer koppeln“ scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -15521,7 +15521,7 @@
           "differentServer": "Dieser Link ist für einen anderen Server",
           "differentServerHelp": "Dieser Kopplungslink ist für einen anderen Server. Den Link auf dem Server erstellen, der erneut gekoppelt werden soll.",
           "loopbackRecoveryTunnel": "Auf dem anderen Computer „Diesen Computer freigeben“ öffnen und einen Link für „Anderes Gerät“ mit dessen Tailscale- oder LAN-Adresse erstellen. Bei Zugriff über einen SSH-Tunnel die folgende Option aktivieren.",
-          "sshTunnelReach": "Diese Adresse über einen SSH-Tunnel erreichen",
+          "sshTunnelReach": "Ich erreiche diese Adresse über einen SSH-Tunnel",
           "addServerWithTunnel": "Per Tunnel hinzufügen",
           "addServer": "Server hinzufügen",
           "nameLabel": "Name",
@@ -15859,7 +15859,7 @@
           "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}"
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} wird unverschlüsselt gespeichert – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
+          "body": "Unverschlüsselt gespeichert: {{credential}} – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca läuft auf {{label}}. Unter „Entfernte Orca-Server“ das Menü ⋯ von {{label}} öffnen und „Stoppen…“ wählen, um Orca vom Host zu entfernen, oder „Vergessen…“, wenn der Host nicht mehr vorhanden ist. Danach lässt sich dieser SSH-Host entfernen.",
@@ -15943,7 +15943,7 @@
             "terminals": "Auf diesem Host laufen noch Terminals ({{count}}). Diese zuerst schließen.",
             "portForwards": "Gespeicherte Portweiterleitungen verbleiben beim SSH-Host.",
             "dependents": "Noch nicht verschiebbare Zustandsdaten: {{kinds}}.",
-            "unverifiable": "Orca konnte die gespeicherten {{sources}} nicht lesen und daher nicht feststellen, was verschoben würde."
+            "unverifiable": "Orca konnte gespeicherte Daten nicht lesen ({{sources}}) und daher nicht feststellen, was verschoben würde."
           },
           "kind": {
             "portForward": "Portweiterleitungen",
@@ -16440,7 +16440,7 @@
             "shortcut": "Tastenkürzel"
           },
           "helpLabel": "Über das Claude-Plugin",
-          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
+          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agentenstatus-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
           "policyTitle": "Automatisch übersprungen.",
           "policyBody": "Die Claude-Richtlinie deiner Organisation blockiert Plugins, daher startet Claude CLI normal ohne das Plugin."
         },
@@ -19059,7 +19059,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Desktop koppeln</strong> tippen und den Code scannen."
+          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Computer koppeln</strong> tippen und den Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",
@@ -19106,7 +19106,7 @@
             "005afbad3d": "jetzt",
             "04a94cadee": "40 Worktrees · 5 aktiv",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Desktop koppeln",
+            "aefd110ea5": "Computer koppeln",
             "d08ee9c466": "Neuer Arbeitsbereich",
             "aa44b4a6b2": "Deine Issues und Reviews durchsuchen",
             "eda5c8d01b": "Automatisierungen",
@@ -35608,8 +35608,8 @@
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
     "sameAsTextDefault": "Wie Standard · {{value0}}",
     "effortDefault": "Standard",
-    "chatChoicesNote": "Modell- oder Effort-Auswahlen für {{agent}} ohne CLI-Flag gelten für Chats.",
-    "composedChoicesNote": "Effort- und Geschwindigkeitsauswahlen für {{agent}} sind im Modellargument enthalten.",
+    "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
+    "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
     "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",

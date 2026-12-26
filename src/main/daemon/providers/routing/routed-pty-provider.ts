@@ -38,6 +38,9 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     this.providerFor(id).setPtyBackgrounded?.(id, background)
   }
 
+  setLaunchNote: NonNullable<IPtyProvider['setLaunchNote']> = (id, change) =>
+    this.providerFor(id).setLaunchNote?.(id, change)
+
   sendSignal(id: string, signal: string): ReturnType<IPtyProvider['sendSignal']> {
     return this.providerFor(id).sendSignal(id, signal)
   }

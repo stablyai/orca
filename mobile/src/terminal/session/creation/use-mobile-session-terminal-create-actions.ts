@@ -41,6 +41,7 @@ import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
+import { resolveHostAgentStartupShell } from '../../../../../src/shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
@@ -62,6 +63,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   // The gates name the paired host's OS, which an SSH workspace's own machine may not share.
   const terminalHostPlatform =
     scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID ? gates?.hostPlatform : undefined
+  const terminalHostShell =
+    scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID
+      ? resolveHostAgentStartupShell({
+          platform: terminalHostPlatform,
+          isRemote: true,
+          hostTerminalWindowsShell: gates?.terminalWindowsShell
+        })
+      : undefined
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -307,6 +316,12 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   return {
     handleCreateTerminal,
     launchQuickCommand: (command: TerminalQuickCommand) =>
-      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command, terminalHostPlatform)
+      launchMobileSessionQuickCommand(
+        scope,
+        handleCreateTerminal,
+        command,
+        terminalHostPlatform,
+        terminalHostShell
+      )
   }
 }
