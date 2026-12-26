@@ -8,10 +8,8 @@ import {
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import type { StoredDraft } from './remote-server-draft-origins'
-import {
-  applyOverlayPatchToEntry,
-  type OverlayHeldOutsideWindow
-} from './remote-server-desktop-overlay-mutate'
+import { applyOverlayPatchToEntry } from './remote-server-desktop-overlay-mutate'
+import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 
 type TextsByFile = Map<string, ReadonlySet<string>>
 

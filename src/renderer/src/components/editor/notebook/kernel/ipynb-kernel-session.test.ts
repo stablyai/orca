@@ -6,7 +6,7 @@ import type {
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { getSession, setEnvironment } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 const { startKernel, execute, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
