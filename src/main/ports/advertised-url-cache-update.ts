@@ -97,6 +97,24 @@ export function considerAdvertisedUrl(args: {
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
+  // A URL mentioned by another terminal cannot steal the row while the server's validated listener is intact.
+  if (
+    existing &&
+    existing.ptyId !== candidate.ptyId &&
+    !existing.pendingReprint &&
+    args.currentScanState?.kind === 'present' &&
+    existing.validatedListenerPid !== undefined &&
+    args.currentScanState.pid === existing.validatedListenerPid
+  ) {
+    return []
+  }
+  // Strict per-PTY ownership backs the check above up for slots without listener evidence yet:
+  // while the slot is occupied, only the PTY that produced the stored origin refreshes it.
+  // A URL another terminal merely printed (compose files, docs, curl output) fills an empty
+  // slot but never replaces, and teardown keeps freeing rows owned by the departing PTY.
+  if (existing && existing.ptyId !== candidate.ptyId) {
+    return []
+  }
   if (
     existing &&
     (reprint
