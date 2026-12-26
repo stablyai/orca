@@ -61,6 +61,8 @@ export type AgentSessionLaunchVerdict = Pick<
 > & {
   route: AgentLaunchRoute
   requestedSurface?: AgentLaunchSurface
+  /** A declined chat opens a terminal only if the host's latest inventory lists the agent's CLI. */
+  declinedFallbackRequiresConfirmedCli?: true
   requestId: string
   agent: TuiAgent
   worktreeId?: string

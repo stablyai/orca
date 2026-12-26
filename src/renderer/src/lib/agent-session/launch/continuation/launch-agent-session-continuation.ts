@@ -49,11 +49,18 @@ type LaunchAgentSessionContinuationArgs = {
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
-export function detectAgentSessionContinuationAgents(worktreeId: string, signal?: AbortSignal) {
+export function detectAgentSessionContinuationAgents(
+  worktreeId: string,
+  signal?: AbortSignal,
+  preferredChatAgent?: TuiAgent
+) {
   return acquireAgentLaunchChoices(
     worktreeLaunchWorkspace(worktreeId),
     () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId),
-    signal
+    signal,
+    false,
+    useAppStore.getState,
+    preferredChatAgent
   )
 }
 
@@ -81,7 +88,11 @@ async function ensureAgentAvailable(
 
   let choices: { detected: readonly TuiAgent[] | null; offered: readonly TuiAgent[] }
   try {
-    choices = await detectAgentSessionContinuationAgents(worktreeId, signal)
+    choices = await detectAgentSessionContinuationAgents(
+      worktreeId,
+      signal,
+      route === 'structured-native-chat' ? agent : undefined
+    )
   } catch (error) {
     if (error instanceof AgentLaunchChoiceCancelled) {
       return false
@@ -94,7 +105,13 @@ async function ensureAgentAvailable(
     route === 'terminal-tui'
       ? choices.detected?.includes(agent)
       : choices.offered.includes(agent) ||
-        agentChoicePending(useAppStore.getState(), agent, worktreeLaunchWorkspace(worktreeId), null)
+        agentChoicePending(
+          useAppStore.getState(),
+          agent,
+          worktreeLaunchWorkspace(worktreeId),
+          null,
+          'chat'
+        )
   ) {
     return true
   }
@@ -188,7 +205,8 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route),
+    declinedFallbackRequiresConfirmedCli: true
   })
   // A dialog closed while detection ran must not start the session the user just left.
   if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {

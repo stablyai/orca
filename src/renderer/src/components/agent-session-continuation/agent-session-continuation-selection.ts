@@ -3,6 +3,7 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export function isContinuationAgentAllowed(
   agent: TuiAgent,
@@ -14,6 +15,20 @@ export function isContinuationAgentAllowed(
     !avoidSourceAgent ||
     !sourceAgent ||
     TUI_AGENT_CONFIG[agent].expectedProcess !== TUI_AGENT_CONFIG[sourceAgent].expectedProcess
+  )
+}
+
+/** A ready chat-only agent is not offered under a terminal default, but the user can still pick it. */
+export function isContinuationAgentPickable(
+  agent: TuiAgent,
+  offered: readonly TuiAgent[],
+  rows: readonly NewTabAgentMenuRow[]
+): boolean {
+  return rows.some(
+    (row) =>
+      row.agent === agent &&
+      row.kind !== 'chat-unavailable' &&
+      (offered.includes(agent) || (row.kind === 'chat' && !row.setup))
   )
 }
 

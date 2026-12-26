@@ -71,7 +71,8 @@ export async function openTerminalForDeclinedChat(
       args.plan.agent,
       worktreeId,
       executionHostId,
-      args.declinedOpensCallerSurface
+      args.declinedOpensCallerSurface,
+      args.plan.declinedFallbackRequiresConfirmedCli
     ) ||
     settlement.kind !== 'failed' ||
     !(settlement.error instanceof StructuredAgentSessionCreateRefusalError) ||

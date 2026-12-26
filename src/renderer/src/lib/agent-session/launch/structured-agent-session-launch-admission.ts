@@ -121,7 +121,8 @@ export function declinedTerminalCanOpen(
   agent: TuiAgent,
   worktreeId: string,
   host: ExecutionHostId,
-  opensCallerSurface?: true
+  opensCallerSurface?: true,
+  requiresConfirmedCli?: true
 ): boolean {
   if (opensCallerSurface) {
     return true
@@ -135,7 +136,10 @@ export function declinedTerminalCanOpen(
         ? { kind: 'runtime', environmentId: parsed.environmentId, worktreeId }
         : { kind: 'local', worktreeId }
   )
-  return inventory.state !== 'successful' || inventory.ids?.includes(agent) !== false
+  // A pending or failed refresh keeps its old list, which confirms nothing.
+  return inventory.state === 'successful' && inventory.ids
+    ? inventory.ids.includes(agent)
+    : !requiresConfirmedCli
 }
 
 /** Ask the executing host before creating tabs/records/prompts/focus intent. Admission opens chat; refusal uses caller terminal (resume without equivalent fails); unreachable server opens nothing. Local unable-to-answer/unresolvable opens chat for its own create to report. */
@@ -230,7 +234,8 @@ export function beginHostAdmittedStructuredLaunch(args: {
           plan.agent,
           args.worktreeId,
           args.executionHostId,
-          args.declinedOpensCallerSurface
+          args.declinedOpensCallerSurface,
+          plan.declinedFallbackRequiresConfirmedCli
         )
         if (plan.resumeFrom || plan.forkFrom || plan.requestedSurface === 'chat' || noCli) {
           return failBeforeSurface(
