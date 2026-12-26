@@ -7,60 +7,74 @@ const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
 const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
 const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
-const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s.*\sin$/
+const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
+const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
-const CASE_PATTERN_RE = /^\(?[^()]*\)$/
-const FUNCTION_HEADER_RE = /^(?:function\s+[^\s()]+(?:\s*\(\))?|[^\s()'"$]+\s*\(\))$/
-const ENDS_WITH_ASSIGNMENT_RE = /(?:^|[\s;&|(])[A-Za-z_]\w*\+?=$/
+const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
+// zsh runs `function f` and a `(` below it as two commands.
+const FUNCTION_BODY_ON_NEXT_LINE_RE =
+  /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$]+\s*\(\)\n[{(])/
+// As an argument, `x=(` is text and a command substitution in fish, PowerShell or cmd.
+const BEFORE_ARRAY_RE =
+  /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 
 /** Whether each line ends inside a multi-line array, where the shell takes words and no `;`. */
-function findArrayLines(lines: string[]): boolean[] {
+function findArrayLines(lines: string[], opensCase: boolean[]): boolean[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
-  const open: ('array' | 'parens' | 'braces' | 'single' | 'double')[] = []
-  return lines.map((line) => {
+  const open: string[] = []
+  return lines.map((line, lineIndex) => {
+    const arrayStarts = new Set(
+      Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
+    )
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
-      if (inside === 'single') {
+      if (inside === "'" || inside === "$'") {
         if (char === "'") {
           open.pop()
+        } else if (char === '\\' && inside === "$'") {
+          index += 1
         }
       } else if (char === '\\') {
         index += 1
-      } else if (char === '"') {
-        if (inside === 'double') {
+      } else if (char === '"' || char === '`') {
+        if (inside === char) {
           open.pop()
         } else {
-          open.push('double')
+          open.push(char)
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
-        open.push(line[index] === '(' ? 'parens' : 'braces')
-      } else if (inside === 'double') {
+        open.push(line[index])
+      } else if (inside === '"') {
         continue
       } else if (char === "'") {
-        open.push('single')
-      } else if (inside === 'braces') {
+        open.push(line[index - 1] === '$' ? "$'" : "'")
+      } else if (inside === '{') {
         if (char === '}') {
           open.pop()
         }
       } else if (char === '(') {
-        open.push(ENDS_WITH_ASSIGNMENT_RE.test(line.slice(0, index)) ? 'array' : 'parens')
-      } else if (char === ')') {
+        open.push(arrayStarts.has(index) ? 'array' : '(')
+      } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
+    }
+    // The `)` of its patterns closes nothing, so the rest of an array around it keeps `;`.
+    if (open.at(-1) === '(' && opensCase[lineIndex]) {
+      open.push('case')
     }
     return open.at(-1) === 'array'
   })
 }
 
 /** Whether each line is only a `case` pattern, such as `a|b)`. */
-function findCasePatternLines(lines: string[]): boolean[] {
+function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] {
   let expectsPattern = false
-  return lines.map((line) => {
+  return lines.map((line, index) => {
     const isPattern = expectsPattern && CASE_PATTERN_RE.test(line.replace(QUOTED_TEXT_RE, 'x'))
-    expectsPattern = OPENS_CASE_RE.test(line) || ENDS_CASE_BRANCH_RE.test(line)
+    expectsPattern = opensCase[index] || ENDS_CASE_BRANCH_RE.test(line)
     return isPattern
   })
 }
@@ -79,10 +93,14 @@ export function joinShellLines(
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
+  const unquotedScript = script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
-  const hasThen = THEN_KEYWORD_RE.test(script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, ''))
-  const arrayLines = findArrayLines(lines)
-  const casePatternLines = findCasePatternLines(lines)
+  const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
+  // In fish, `case x in` and `function f` are complete commands.
+  const isFish = FISH_END_RE.test(unquotedScript)
+  const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
+  const arrayLines = findArrayLines(lines, opensCase)
+  const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
       if (index === lines.length - 1) {
@@ -92,10 +110,11 @@ export function joinShellLines(
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
-        OPENS_CASE_RE.test(line) ||
-        casePatternLines[index] ||
         arrayLines[index] ||
-        (FUNCTION_HEADER_RE.test(line) && /^[{(]/.test(lines[index + 1]))
+        (!isFish &&
+          (opensCase[index] ||
+            casePatternLines[index] ||
+            FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
       return `${line}${rejectsSemicolon ? ' ' : '; '}`
     })
     .join('')

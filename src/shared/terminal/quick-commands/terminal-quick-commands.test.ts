@@ -74,6 +74,31 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'hi() ( echo hi; ); hi'
   ],
   [
+    'function keyword',
+    'linux',
+    ['function f', '{', 'b', '}', 'function g', '(', 'c', ')'],
+    'function f { b; }; function g; ( c; )'
+  ],
+  [
+    'case block inside a substitution',
+    'linux',
+    ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
+    'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
+  ],
+  [
+    'array elements that run several commands',
+    'linux',
+    ['a=(', "$'\\'('", '`b', 'c`', '$(case a in', 'a)', 'd', 'e', ';;', 'esac)', ')', 'ls'],
+    "a=( $'\\'(' `b; c` $(case a in a) d; e; ;; esac); ); ls"
+  ],
+  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
+  [
+    'fish blocks',
+    'linux',
+    ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],
+    'switch x; case x in; b; end; function f; { c }; end; echo x=(; d; e; )'
+  ],
+  [
     'words that only look like syntax',
     'linux',
     ['echo then', 'echo {', 'echo then case x in', 'ls'],
