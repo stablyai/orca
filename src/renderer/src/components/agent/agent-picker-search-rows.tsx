@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { searchChatPicker } from './agent-picker-chat-search'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
@@ -40,6 +41,11 @@ const choiceCheck = (checked: boolean | undefined) =>
 
 export type AgentLaunchSetupSearch = {
   entries: readonly AgentPickerEntry[]
+  /** The pane being browsed in a running chat can differ from its committed agent. */
+  chatPane?: AgentPickerEntry['agent']
+  runningAgent?: AgentPickerEntry['agent']
+  /** Include locked agents when interpreting a name, never when selecting a result. */
+  chatScope?: readonly AgentPickerEntry[]
   /** The agent and model the form holds now, checked among the results. */
   current?: { agent: AgentPickerEntry['agent']; model?: string }
   /** `close` when Enter picked it. */
@@ -59,10 +65,21 @@ export type AgentLaunchSetupSearch = {
 /** Runs cross-agent search over entries and choices, reporting matching agents to the rail. */
 export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined, query: string) {
   const searching = Boolean(search && query.trim())
-  const results = searching && search ? searchAgentPickerModels(search.entries, query) : []
+  const chat =
+    searching && search?.chatPane
+      ? searchChatPicker(
+          search.entries,
+          search.chatPane,
+          query,
+          search.chatScope,
+          search.runningAgent
+        )
+      : undefined
+  const results =
+    chat?.results ?? (searching && search ? searchAgentPickerModels(search.entries, query) : [])
   const agentResults =
     searching && search && !search.modelsOnly
-      ? filterAgentPickerEntries(search.entries, query).filter(
+      ? filterAgentPickerEntries(chat?.entries ?? search.entries, chat?.query ?? query).filter(
           (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
@@ -73,10 +90,12 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
         choiceMatches(choice, query)
       )
     : []
-  const resultStart = results.find(
-    (setup) =>
-      setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
-  )
+  const resultStart = chat
+    ? results[0]
+    : results.find(
+        (setup) =>
+          setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
+      )
   const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
   return { searching, results, agentResults, choices, choiceResults, startKey }
 }
@@ -113,6 +132,7 @@ export function AgentPickerSearchResults({
   results,
   choices,
   current,
+  chatPane,
   disabled,
   query,
   showLegacyTag = true,
@@ -123,6 +143,7 @@ export function AgentPickerSearchResults({
   results: readonly AgentPickerSetup[]
   choices: readonly AgentPickerChoice[]
   current?: AgentLaunchSetupSearch['current']
+  chatPane?: AgentLaunchSetupSearch['chatPane']
   disabled?: boolean
   query: string
   showLegacyTag?: boolean
@@ -158,7 +179,7 @@ export function AgentPickerSearchResults({
           ) : null}
         </CommandItem>
       ))}
-      {results.map((setup) => {
+      {results.flatMap((setup, index) => {
         const checked =
           setup.entry.agent === current?.agent &&
           setup.model.id === current.model &&
@@ -166,9 +187,19 @@ export function AgentPickerSearchResults({
         const effort = setup.model.efforts.find(
           (choice) => choice.value === setup.choices.options?.effort
         )
-        return (
+        const slash = setup.model.id.indexOf('/')
+        const provider = slash > 0 ? setup.model.id.slice(0, slash) : undefined
+        const source = chatPane
+          ? [setup.entry.label, provider].filter(Boolean).join(' · ')
+          : undefined
+        const row = (
           <CommandItem
             key={setupRowKey(setup)}
+            title={
+              source
+                ? [setup.entry.label, setup.model.id, effort?.label].filter(Boolean).join(' · ')
+                : undefined
+            }
             value={setupRowKey(setup)}
             selection="palette"
             disabled={disabled}
@@ -184,6 +215,9 @@ export function AgentPickerSearchResults({
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
               ) : null}
             </span>
+            {source ? (
+              <span className="max-w-[45%] truncate text-xs text-muted-foreground">{source}</span>
+            ) : null}
             {showLegacyTag && setup.model.isLegacy ? (
               <span
                 data-legacy-tag=""
@@ -197,6 +231,22 @@ export function AgentPickerSearchResults({
             </span>
           </CommandItem>
         )
+        if (
+          chatPane &&
+          setup.entry.agent !== chatPane &&
+          (!index || results[index - 1].entry.agent === chatPane)
+        ) {
+          return [
+            <div
+              key="other-agents"
+              className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground"
+            >
+              {t('settings.agents.otherAgentsPermissions', 'Other agents')}
+            </div>,
+            row
+          ]
+        }
+        return row
       })}
       {choices.map((choice) => (
         <CommandItem
