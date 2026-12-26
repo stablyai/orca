@@ -75,10 +75,12 @@ function renderSendActions({
   }
   const saved: DiffComment[][] = []
   let actions!: SendActions
+  let replaceNotes!: (comments: DiffComment[]) => void
   function Screen() {
     const [, setActionError] = useState<string | null>(null)
     const [, dispatch] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
     const [screenState, setScreenState] = useState(readyState)
+    replaceNotes = (comments) => setScreenState((prev) => ({ ...prev, comments }))
     actions = useMobileDiffReviewSendActions({
       client,
       connState: 'connected',
@@ -103,6 +105,7 @@ function renderSendActions({
   return {
     client: host,
     saved,
+    replace: (comments: DiffComment[]) => replaceNotes(comments),
     send: (terminal: string, comments: readonly DiffComment[]) =>
       actions.sendPromptToTerminal(terminal, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
@@ -156,5 +159,27 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
   await act(async () => {
     client.requests[0].resolve(ACCEPTED)
   })
+  expect(saved.map(sentIds)).toEqual([['first']])
+})
+
+it('keeps a corrected commit context unsent when the earlier delivery settles', async () => {
+  const { client, saved, send, replace } = renderSendActions({ trackScreenState: true })
+  const original = {
+    ...note('first'),
+    reviewedCommit: { commitOid: 'a'.repeat(40), parentOid: null }
+  }
+  const corrected = { ...original, reviewedCommit: undefined }
+  await act(async () => replace([original]))
+  await act(async () => {
+    void send('t1', [original])
+  })
+  await act(async () => replace([corrected]))
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved).toEqual([])
+
+  await act(async () => {
+    void send('t1', [corrected])
+  })
+  await act(async () => client.requests[1].resolve(ACCEPTED))
   expect(saved.map(sentIds)).toEqual([['first']])
 })

@@ -51,7 +51,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'diff'
+          ? candidate.source
+          : undefined,
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -131,32 +134,6 @@ export function removeMobileDiffComments(
     return [...comments]
   }
   return comments.filter((comment) => !ids.has(comment.id))
-}
-
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
-  return (
-    comment.id === delivered.id &&
-    comment.body === delivered.body &&
-    comment.filePath === delivered.filePath &&
-    comment.lineNumber === delivered.lineNumber &&
-    comment.selectedText === delivered.selectedText &&
-    comment.source === delivered.source &&
-    comment.startLine === delivered.startLine
-  )
-}
-
-export function removeDeliveredMobileDiffComments(
-  comments: readonly DiffComment[],
-  delivered: readonly DiffComment[]
-): DiffComment[] {
-  if (delivered.length === 0) {
-    return [...comments]
-  }
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.filter((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
-  })
 }
 
 export function sendableMobileDiffComments(

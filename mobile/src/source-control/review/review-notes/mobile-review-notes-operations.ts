@@ -8,6 +8,12 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { sessionWorktreeRecordSchema } from '../../../worktree/catalog/session-worktree-record-reply-schema'
+import { normalizeMobileDiffComments } from './mobile-diff-comments'
+import {
+  createDeliveredDiffCommentMatcher,
+  filterRevisionsStillListed
+} from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { enqueueReviewNotesRequest, type ReviewNotesSync } from './mobile-review-notes-sync'
 
 // Preserve host refusal text for optimistic rollback; the reply's record carries the host's merged notes.
 export const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
@@ -41,4 +47,45 @@ export async function persistMobileDiffReview(
     () => sessionWorktreeNotesWrite.interpret(response),
     translate('session.useDiffReviewCommentActions.saveStateFailed', 'Failed to save review state')
   )
+}
+
+/** Conditional cleanup deliberately sends no list replacement, even to an older host. */
+export function persistDeliveredMobileReviewNotes(
+  client: RpcClient | null,
+  worktreeId: string,
+  sync: ReviewNotesSync,
+  delivered: readonly DiffComment[],
+  show: () => void
+): Promise<void> {
+  return enqueueReviewNotesRequest(sync, async () => {
+    if (!client) {
+      throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+    }
+    const pending = filterRevisionsStillListed(delivered, sync.host)
+    if (pending.length === 0) {
+      return
+    }
+    const fallback = translate(
+      'session.useDiffComments.saveNotesFailed',
+      'Failed to save review notes'
+    )
+    // A delivery cleanup may wait for reconnect; the host still has to compare the snapshot.
+    const response = await sessionWorktreeNotesWrite.request(
+      client,
+      { worktree: `id:${worktreeId}`, deliveredDiffCommentSnapshots: pending },
+      {}
+    )
+    const saved = interpretOrThrowRefusalMessage(
+      () => sessionWorktreeNotesWrite.interpret(response),
+      fallback
+    )
+    if (!Array.isArray(saved?.diffComments)) {
+      throw new Error(fallback)
+    }
+    sync.host = normalizeMobileDiffComments(saved.diffComments, worktreeId)
+    show()
+    if (sync.host.some(createDeliveredDiffCommentMatcher(pending))) {
+      throw new Error(fallback)
+    }
+  })
 }

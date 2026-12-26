@@ -7,7 +7,8 @@ import {
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
-import { writeDiffCommentsToHost } from './diff-comment-host-write'
+import { readDiffCommentsFromHost, writeDiffCommentsToHost } from './diff-comment-host-write'
+import { hasUnconfirmedDiffCommentWrite } from './diff-comment-failure-owners'
 import {
   diffCommentDeliveryFloor,
   enqueueDiffCommentHostWrite,
@@ -35,7 +36,11 @@ export function enqueueDeliveredDiffCommentCleanup(
     // A legacy host can strip revision metadata from the save and the cleanup command.
     // Use the acknowledged floor rather than a newer optimistic body edit.
     const expected = new Map(snapshots.map((note) => [note.id, note]))
-    for (const note of diffCommentDeliveryFloor(owner, shown)) {
+    const floor =
+      snapshots.some((note) => note.reviewedCommit) && hasUnconfirmedDiffCommentWrite(owner)
+        ? await readDiffCommentsFromHost(owner)
+        : diffCommentDeliveryFloor(owner, shown)
+    for (const note of floor) {
       const snapshot = expected.get(note.id)
       if (snapshot && !sameReviewedCommit(snapshot.reviewedCommit, note.reviewedCommit)) {
         expected.delete(note.id)

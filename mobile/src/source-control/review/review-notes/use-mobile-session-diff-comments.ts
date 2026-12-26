@@ -7,11 +7,11 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-worktree-record-operations'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
+import { useMobileDeliveredNoteCleanup } from './use-mobile-delivered-note-cleanup'
 import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
   addMobileDiffComment,
   normalizeMobileDiffComments,
-  removeDeliveredMobileDiffComments,
   removeMobileDiffComments,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
@@ -29,8 +29,6 @@ import { recomputeOn } from '../../../hooks/recompute-on'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
-// Why: delivered notes must still clear after a reconnect, or they could be sent again.
-const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
 
 export function useMobileSessionDiffComments(
   scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'diffNotes' | 'feedback'>
@@ -283,24 +281,15 @@ export function useMobileSessionDiffComments(
     []
   )
 
-  const clearDeliveredDiffComments = useCallback(
-    async (delivered: readonly DiffComment[]): Promise<void> => {
-      const previous = diffCommentsRef.current
-      const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
-        return
-      }
-      setDiffCommentBusy(true)
-      try {
-        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
-      } catch {
-        // saveDiffComments already restored the delivered notes.
-      } finally {
-        setDiffCommentBusy(false)
-      }
-    },
-    [saveDiffComments]
-  )
+  const clearDeliveredDiffComments = useMobileDeliveredNoteCleanup({
+    client: connState === 'connected' ? client : null,
+    worktreeId,
+    sync: notesSync,
+    diffCommentsRef,
+    setDiffCommentBusy,
+    showDiffComments,
+    showToast
+  })
   return {
     loadDiffComments,
     addDiffCommentForFile,

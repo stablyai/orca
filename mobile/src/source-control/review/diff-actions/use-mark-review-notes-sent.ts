@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import { filterRevisionsStillListed } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { markMobileDiffCommentsSent } from '../review-notes/mobile-diff-comment-edit'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -17,9 +18,13 @@ export function useMarkReviewNotesSent(screenState: ReviewScreenState, saveNotes
     if (current.kind !== 'ready') {
       return
     }
+    const delivered = filterRevisionsStillListed(comments, current.comments)
+    if (delivered.length === 0) {
+      return
+    }
     const next = markMobileDiffCommentsSent(
       current.comments,
-      new Set(comments.map((comment) => comment.id)),
+      new Set(delivered.map((comment) => comment.id)),
       Date.now()
     )
     // A send settling before the next render must build on this list, not drop its markers.

@@ -58,7 +58,13 @@ it('retires only the review note with the delivered commit and parent', () => {
     deliveredDiffCommentSnapshots: [wrongParent]
   })
   expect(keptDifferentParent.diffComments).toEqual([draft])
-  const cleaned = mergeWorktreeMetaForWrite(keptDifferentParent, {
+  // A legacy list writer never saw the anchor it would be deleting.
+  const keptFromLegacy = mergeWorktreeMetaForWrite(keptDifferentParent, {
+    diffCommentsBase: [unanchored],
+    diffComments: []
+  })
+  expect(keptFromLegacy.diffComments).toEqual([draft])
+  const cleaned = mergeWorktreeMetaForWrite(keptFromLegacy, {
     deliveredDiffCommentSnapshots: [{ ...draft, reviewedCommit: { ...draft.reviewedCommit! } }]
   })
   expect(cleaned.diffComments).toEqual([])

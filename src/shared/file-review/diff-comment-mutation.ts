@@ -138,7 +138,8 @@ export function mergeDiffCommentMutation(
     }
     const after = requestedById.get(comment.id)
     if (!after) {
-      return []
+      // A legacy list writer cannot retire a commit context it never received.
+      return sameReviewedCommit(before.reviewedCommit, comment.reviewedCommit) ? [] : [comment]
     }
     return [
       JSON.stringify(before) === JSON.stringify(after)
