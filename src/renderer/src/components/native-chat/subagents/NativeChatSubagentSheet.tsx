@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   closeNativeChatSubagentOnEscape,
   NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
 

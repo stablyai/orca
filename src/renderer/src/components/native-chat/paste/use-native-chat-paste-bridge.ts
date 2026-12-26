@@ -2,7 +2,7 @@ import { nativeChatComposerDestination } from '../composer/focus/native-chat-com
 import { useCallback, useEffect, type RefObject } from 'react'
 
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { NATIVE_CHAT_PASTE_REQUEST_EVENT } from '@/components/native-chat/paste/native-chat-paste-request'
+import { NATIVE_CHAT_PASTE_REQUEST_EVENT } from '@/lib/text-input/paste/native-chat-paste-request'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-paste'

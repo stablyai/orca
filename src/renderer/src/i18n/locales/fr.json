@@ -37202,5 +37202,9 @@
       "destinationNotEmptyAtPath": "La destination existe déjà et n’est pas vide : {{path}}. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
       "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} : valeur par défaut rétablie",
+    "undo": "Annuler"
   }
 }
