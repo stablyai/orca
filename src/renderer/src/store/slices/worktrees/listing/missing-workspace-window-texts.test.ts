@@ -48,3 +48,40 @@ it.each(['ssh:box', 'local'] as const)(
     ).toMatchObject([{ filePath: '/away/a.txt', dirtyDraftContent: 'typed' }])
   }
 )
+
+it('drops only the texts that waited for a missing workspace once it was removed in Orca', () => {
+  vi.stubGlobal('window', { api: { worktrees: {} } })
+  const repoId = TEST_REPO.id
+  const away = `${repoId}::/away`
+  const moved = {
+    filePath: '/away/moved.txt',
+    relativePath: 'moved.txt',
+    worktreeId: away,
+    language: 'plaintext',
+    dirtyDraftContent: 'typed before a move'
+  }
+  const waiting = { ...moved, filePath: '/away/a.txt', workspaceMissing: true as const }
+  const store = createTestStore()
+  seedStore(store, {
+    repos: [{ ...TEST_REPO, executionHostId: 'local' }],
+    strandedEditorDrafts: { [away]: [moved, waiting] }
+  })
+  mergeFetchedWorktrees(store.setState, store.getState, {
+    repoId,
+    hostId: 'local',
+    ownerWasMissingAtStart: false,
+    requestStartedWorktrees: [],
+    refresh: {
+      status: 'admitted',
+      executionHostId: 'local',
+      result: {
+        repoId,
+        authoritative: true,
+        source: 'git',
+        worktrees: [],
+        removedInOrca: [away]
+      }
+    }
+  })
+  expect(store.getState().strandedEditorDrafts).toEqual({ [away]: [moved] })
+})

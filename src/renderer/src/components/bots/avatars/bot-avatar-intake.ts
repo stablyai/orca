@@ -5,7 +5,7 @@ import {
 } from '../../../../../shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
-import { squareAvatarPng } from './bot-avatar-upload'
+import { squareAvatarPng } from '@/lib/bots/avatars/bot-avatar-upload'
 
 /** Why a pasted or dropped picture was not used. */
 export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small'

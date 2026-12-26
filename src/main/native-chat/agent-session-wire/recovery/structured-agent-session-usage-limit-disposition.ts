@@ -83,7 +83,7 @@ export function usageLimitAsleep(
 
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
-  deps: UsageLimitContinueDeps,
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   holds: UsageLimitAccountHolds,
   id: string,
   cut: HostUsageLimitCut & SwitchReset

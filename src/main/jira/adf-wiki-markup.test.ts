@@ -96,3 +96,9 @@ it.each([
 ])('still converts Markdown that only resembles wiki markup: %s', async (markdown, wiki) => {
   expect(await markdownToWikiMarkup(markdown)).toBe(wiki)
 })
+
+it('keeps the destination of links with an empty label', async () => {
+  expect(
+    await markdownToWikiMarkup('see [](https://x.y/a) and [][r] end\n\n[r]: https://x.y/b')
+  ).toBe('see [https://x.y/a] and [https://x.y/b] end')
+})

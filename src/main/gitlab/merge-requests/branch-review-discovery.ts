@@ -3,7 +3,7 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 import { isUnsupportedReviewListFilter } from '../requests/glab-error-classification'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList } from '../requests/glab-api-response'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -97,7 +97,7 @@ export function createGitLabBranchDiscovery(args: {
           ...glabHostnameArgs(args.project, args.connectionId),
           `${endpoint}?${ordered(branch)}&source_project_id=${args.sourceProjectId}&state=${state}&per_page=${limit}`
         ],
-        glabRepoExecOptions(args.repoPath, args.connectionId, args.localGitOptions)
+        glabProjectExecOptions(args.repoPath, args.project, args.connectionId, args.localGitOptions)
       ))
     } catch (error) {
       const detail = extractExecError(error)
