@@ -126,8 +126,9 @@ export function isNpmInstall(realPath: string): boolean {
 
 const DSH_NPM = npm('@deepseek-ai/dsh')
 
+// The desktop app's own launcher or its exe; Windows users choose the install folder's name.
 function isDshDesktopAppBinaryPath(realPath: string): boolean {
-  return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
+  return /\/(?:Resources\/runtime\/cli\/|DeepSeek Harness\.exe$)/i.test(
     realPath.replaceAll('\\', '/')
   )
 }

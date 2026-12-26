@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { REAL_VOLTA_CMD } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
+import {
+  npmProgNodeShim,
+  REAL_VOLTA_CMD
+} from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
 const { fetchMock, resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
   const launchEnv: Record<string, string> = { PATH: '' }
@@ -133,3 +136,42 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('sends only a standalone dsh to npm, which would overwrite the desktop app command', async () => {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-dsh-')))
+  try {
+    const install = 'D:\\Applications\\Deepseek'
+    const desktopShim = [
+      '@echo off',
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      `"${install}\\DeepSeek Harness.exe" "${install}\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js" %*`,
+      ''
+    ].join('\r\n')
+    const appLauncher = join(folder, 'Deepseek/resources/runtime/cli/bin/dsh.cmd')
+    const pathShim = join(folder, 'npm/dsh.cmd')
+    await mkdir(dirname(appLauncher), { recursive: true })
+    await mkdir(dirname(pathShim), { recursive: true })
+    await writeFile(appLauncher, '')
+    const releaseOf = async (program: string) => {
+      resolveCliCommandAsync.mockResolvedValue(program)
+      const cli = await findOwnAgentCli('dsh', {})
+      return cli && (await latestReleaseFor('dsh', cli, '0.3.0-rc.5'))
+    }
+    fetchMock.mockReset()
+    invalidateAgentCliReleaseCache()
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ version: '9.9.9' }), { status: 200 }))
+
+    expect.soft(await releaseOf(appLauncher)).toBe('0.3.0-rc.5')
+    await writeFile(pathShim, desktopShim)
+    expect.soft(await releaseOf(pathShim)).toBe('0.3.0-rc.5')
+    // The app replaces its exe on an upgrade and leaves the shim, so the exe dates the version.
+    expect
+      .soft((await findOwnAgentCli('dsh', {}))?.realPath)
+      .toBe('D:\\Applications\\Deepseek\\DeepSeek Harness.exe')
+
+    await writeFile(pathShim, npmProgNodeShim('node_modules\\@deepseek-ai\\dsh\\lib\\bin.js'))
+    expect(await releaseOf(pathShim)).toBe('9.9.9')
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})

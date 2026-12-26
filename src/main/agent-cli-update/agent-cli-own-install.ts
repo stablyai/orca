@@ -1,6 +1,6 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { access, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
@@ -77,6 +77,16 @@ function windowsNpmPrefixOf(shim: string | null, realPath: string): string | und
   return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
+// A dsh.cmd that starts DeepSeek Harness Desktop's exe on the CLI packed inside that app.
+const DSH_DESKTOP_SHIM =
+  /^\uFEFF?@echo off\s+set "ELECTRON_RUN_AS_NODE=1"\s+"(?<exe>(?<install>[^"%\r\n]+)\\DeepSeek Harness\.exe)" +"\k<install>\\resources\\app\.asar\\dsh\\[^"%\r\n]+" +%\*\s*$/i
+
+async function dshDesktopExecutable(file: string): Promise<string | undefined> {
+  return /\.cmd$/i.test(file)
+    ? DSH_DESKTOP_SHIM.exec(await readFile(file, 'utf8').catch(() => ''))?.groups?.exe
+    : undefined
+}
+
 async function installedFile(
   program: string,
   programRealPath: string | null,
@@ -135,9 +145,11 @@ export async function findOwnAgentCli(
             ...(homePath ? { homePath } : {})
           }))
   const volta = await voltaShim(agent, program, programRealPath ?? '', env)
-  const realPath =
+  const packagedFile =
     (volta && (await packagedCommandFile(volta.target))) ??
     (await installedFile(program, programRealPath, findMise, env))
+  const realPath =
+    (agent === 'dsh' && packagedFile && (await dshDesktopExecutable(packagedFile))) || packagedFile
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
