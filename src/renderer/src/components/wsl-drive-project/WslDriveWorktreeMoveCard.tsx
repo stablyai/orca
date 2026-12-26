@@ -174,6 +174,12 @@ function unknownPlanMessage(
       )
     case 'windows-git-missing':
       return wslDriveProjectBlockerMessage({ kind: 'windows-git-missing' }, t)
+    case 'windows-git-too-old':
+      return t(
+        'wslDriveWorktreeMove.card.gitTooOld',
+        'This project has workspaces inside its WSL distro. To move them to your Windows drive, Orca needs Git for Windows 2.33 or later, and this computer has {{version}}. Update Git for Windows, then check again.',
+        { version: plan.version }
+      )
     case 'records-unreadable':
       return t(
         'wslDriveWorktreeMove.card.recordsUnreadable',

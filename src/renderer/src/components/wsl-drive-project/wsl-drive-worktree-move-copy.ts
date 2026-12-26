@@ -208,6 +208,7 @@ export function worktreeMoveProblem(
     case 'distro-stopped':
     case 'distro-unverifiable':
     case 'windows-git-missing':
+    case 'windows-git-too-old':
     case 'records-unreadable':
     case 'not-applicable':
     case 'restarting':

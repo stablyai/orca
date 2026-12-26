@@ -422,6 +422,16 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       expect(await plan()).toEqual({ outcome: 'records-unreadable' })
     })
 
+    it.each([
+      ['2.32.1.windows.1', { outcome: 'windows-git-too-old', version: '2.32.1.windows.1' }],
+      ['2.33.0.windows.1', { outcome: 'checked' }]
+    ])('says before the move whether Git for Windows %s can make it', async (version, expected) => {
+      const { runWindowsGit } = planDeps
+      planDeps.runWindowsGit = async (args, cwd) =>
+        args[0] === '--version' ? `git version ${version}\n` : runWindowsGit(args, cwd)
+      expect(await plan()).toMatchObject(expected)
+    })
+
     it('stays when new worktrees of the project do not go to a Windows drive', async () => {
       planDeps.newWorktreePath = (_repo, name) => `\\\\server\\share\\${name}`
       const result = await plan()
