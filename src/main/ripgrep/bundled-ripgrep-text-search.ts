@@ -18,7 +18,10 @@ import {
   SEARCH_TIMEOUT_MS,
   type SearchOptionsLike
 } from '../../shared/file-search/text-search'
-import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
+import {
+  fileExtensionIncludes,
+  singleIncludeFolderSegments
+} from '../../shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
@@ -33,6 +36,7 @@ import {
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
+import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
 // NTFS permits POSIX-created names/types Windows rg cannot open (1/2/1920); skip them without truncating the search.
@@ -51,7 +55,7 @@ async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise
 }
 
 type BundledTextSearch = {
-  options: SearchOptions
+  options: SearchOptions & SearchOptionsLike
   rootPath: string
   resultRootPath: string
   wslDistro?: string
@@ -60,9 +64,34 @@ type BundledTextSearch = {
   onSpawn: (child: ChildProcess) => () => void
 }
 
+// Every pass shares one deadline, because callers stop waiting at SEARCH_TIMEOUT_MS.
+type TimedTextSearch = BundledTextSearch & { deadline: number }
+
+function isFinal(result: SearchResult, { deadline }: TimedTextSearch): boolean {
+  return result.totalMatches > 0 || performance.now() >= deadline
+}
+
 export async function runBundledRipgrepTextSearch(
-  search: BundledTextSearch
+  request: BundledTextSearch
 ): Promise<SearchResult> {
+  const search = { ...request, deadline: performance.now() + SEARCH_TIMEOUT_MS }
+  throwIfSignalAborted(search.signal)
+  const excludePathPrefixes = await waitForPromiseWithSignal(
+    nestedWorktreesToSkip(search),
+    search.signal
+  )
+  if (excludePathPrefixes.length > 0) {
+    const options = { ...search.options, excludePathPrefixes }
+    const result = await searchWithInclude({ ...search, options })
+    // The worktrees may hold the only content, as when the root is a bare repository's folder.
+    if (isFinal(result, search)) {
+      return result
+    }
+  }
+  return searchWithInclude(search)
+}
+
+async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult> {
   const { options, rootPath, signal } = search
   throwIfSignalAborted(signal)
   const includePattern = options.includePattern ?? ''
@@ -82,7 +111,19 @@ export async function runBundledRipgrepTextSearch(
       includePattern: undefined
     })
     // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
-    if (result.totalMatches > 0 || result.truncated || includePattern.trim().endsWith('/**')) {
+    if (isFinal(result, search) || includePattern.trim().endsWith('/**')) {
+      return result
+    }
+  }
+  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
+  if (byExtension) {
+    const { nameGlobs, negations } = byExtension
+    const result = await runRipgrepProcess(search, '.', {
+      ...options,
+      includePattern: negations,
+      includeNameGlobs: nameGlobs
+    })
+    if (isFinal(result, search)) {
       return result
     }
   }
@@ -97,8 +138,9 @@ function runRipgrepProcess(
     wslDistro,
     wslDistroForOutput,
     signal,
-    onSpawn
-  }: BundledTextSearch,
+    onSpawn,
+    deadline
+  }: TimedTextSearch,
   target: string,
   argOptions: SearchOptionsLike
 ): Promise<SearchResult> {
@@ -269,12 +311,15 @@ function runRipgrepProcess(
       onAbort()
       return
     }
-    killTimeout = setTimeout(() => {
-      acc.truncated = true
-      if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
-      }
-      resolveOnce()
-    }, SEARCH_TIMEOUT_MS)
+    killTimeout = setTimeout(
+      () => {
+        acc.truncated = true
+        if (child) {
+          stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        }
+        resolveOnce()
+      },
+      Math.max(0, deadline - performance.now())
+    )
   })
 }

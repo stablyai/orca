@@ -17,6 +17,10 @@ import {
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
+import {
+  claimSelfTakenItemUploads,
+  claimShownCommentUploads
+} from '../../../bots/items/bot-item-attachment-claims'
 import { BotItemError } from '../../../bots/items/bot-item-error'
 import { botItemListScope } from '../../../bots/items/bot-item-access'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
@@ -31,7 +35,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
-import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
+import { attendedChatOf, itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
@@ -114,6 +118,10 @@ const SHOW = defineMethod({
     const { events } = view
     const page = events.slice(0, limit)
     const last = page.at(-1)
+    const chat = attendedChatOf(context)
+    if (chat) {
+      await claimShownCommentUploads(runtime.botItems, chat, page)
+    }
     return {
       item: item!,
       events: botItemEventsForClient(page, context),
@@ -197,6 +205,7 @@ async function runReassign(
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
     runtime.botItems.numbers.saw(updated.number)
+    await claimSelfTakenItemUploads(runtime.botItems, store, writerSessionId, item, updated)
   }
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
