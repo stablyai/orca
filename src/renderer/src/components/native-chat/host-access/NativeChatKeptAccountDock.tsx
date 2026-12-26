@@ -47,7 +47,7 @@ function NamedText({
     ) : (
       <span
         key={part}
-        className={cn('whitespace-pre', place === 'chat' ? 'min-w-0 truncate' : 'shrink-0')}
+        className={cn(place === 'chat' ? 'min-w-0 truncate' : 'shrink-0', 'whitespace-pre')}
       >
         {part}
       </span>
