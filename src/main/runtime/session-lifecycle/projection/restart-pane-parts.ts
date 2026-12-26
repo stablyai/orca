@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** The pane's terminal row: whether it is the active tab now, and its view mode after the stop, which may change it. */
 export function paneTerminalView(

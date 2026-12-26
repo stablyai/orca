@@ -1,4 +1,4 @@
-import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import type { ExactWorkerProviderSession } from '#shared/orchestration/workers/orchestration-worker-output'
 import {
   INTERRUPT_UNAVAILABLE,

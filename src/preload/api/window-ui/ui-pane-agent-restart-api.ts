@@ -2,7 +2,7 @@ import { ipcRenderer } from 'electron'
 import type {
   PaneAgentRestartReply,
   PaneAgentRestartRequest
-} from '../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 /** Optional: a browser client has no panes a host relays restarts to. */
 export type PaneAgentRestartUiApi = {

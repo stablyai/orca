@@ -1,14 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import type * as HostProcessReader from '../../../agent-hooks/server/exits/windows-hook-agent-process'
-import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
-import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import { readAgentProcess } from '#shared/agent-status/process/agent-process-presence-probe'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import { agentProcessStartedBefore, stopMomentNow } from './agent-process-start-order'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))

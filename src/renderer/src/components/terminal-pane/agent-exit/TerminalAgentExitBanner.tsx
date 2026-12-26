@@ -4,13 +4,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   nativeChatAgentExitWording,
   type NativeChatAgentExit
-} from '../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
-import { terminalAgentExitOffer } from '../../../../../shared/terminal/agent-exit/terminal-agent-exit-offer'
+} from '#shared/native-chat/agent-presence/native-chat-agent-presence'
+import { terminalAgentExitOffer } from '#shared/terminal/agent-exit/terminal-agent-exit-offer'
 import { nativeChatAgentRestartFailureText } from '../../native-chat/session/status/native-chat-agent-restart-copy'
 import { PaneTopWarningBanner } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { useTerminalAgentExit, type TerminalAgentExit } from './use-terminal-agent-exit'

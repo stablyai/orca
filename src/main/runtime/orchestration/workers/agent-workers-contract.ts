@@ -4,7 +4,7 @@ import type { PaneAgents } from '../../agent-session/status/pane-agents-contract
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { Late } from '../../parts/late'
 import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
-import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'

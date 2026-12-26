@@ -7,7 +7,7 @@ import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartResult
-} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { PaneProcessExit } from './pane-process-exit'
 
 const TerminalAgentEndedOverlay = lazy(() =>

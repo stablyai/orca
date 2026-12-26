@@ -4,7 +4,7 @@ import { restartPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartResult
-} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { PaneProcessExit } from './pane-process-exit'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 
 /** When a finish mark reached noteCommandFinished, on the Linux boot clock process start times are counted on.
  *  It can trail the real stop by the stream's delay, so a same-type agent started in that gap still dates before it

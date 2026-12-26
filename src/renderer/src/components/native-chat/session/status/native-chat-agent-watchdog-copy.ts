@@ -4,7 +4,7 @@ import {
   chatAgentRestartAttemptNumber,
   CHAT_AGENT_RESTART_WINDOW_MS,
   type ChatAgentWatchdogState
-} from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+} from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 /** Why the host's watchdog says the agent left, in one sentence. */
 function causeText(state: ChatAgentWatchdogState, agent: string, t: Translate): string {

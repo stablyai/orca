@@ -2,12 +2,12 @@ import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-clie
 import type { AgentSuspensions } from './agent-suspension-runtime'
 import type { PaneAgentClientRestarts } from '../projection/pane-agent-restart-for-client'
 import type { PaneRestarts, PaneRestartsDeps } from '../pane-restarts-contract'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
 import type {
   ChatAgentRestartOutcome,

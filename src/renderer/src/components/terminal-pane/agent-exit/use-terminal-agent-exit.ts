@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { lastPaneAgentOf } from '@/lib/agent-session/resume/pane-agent-restart'
 import { useNativeChatAgentPresence } from '../../native-chat/session/status/use-native-chat-agent-presence'
 import {
   useNativeChatAgentRestart,
   type NativeChatAgentRestart
 } from '../../native-chat/session/status/use-native-chat-agent-restart'
-import type { NativeChatAgentExit } from '../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { NativeChatAgentExit } from '#shared/native-chat/agent-presence/native-chat-agent-presence'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export type TerminalAgentExit = {
   agent: TuiAgent

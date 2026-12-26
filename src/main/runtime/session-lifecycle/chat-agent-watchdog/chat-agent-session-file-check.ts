@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises'
-import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 /** A stopped agent's session whose history file is gone cannot be resumed: say so rather than fail on click. */
 export async function withSessionFileCheck(

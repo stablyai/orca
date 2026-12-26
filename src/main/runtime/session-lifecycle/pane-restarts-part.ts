@@ -16,8 +16,8 @@ import type { StopMoment } from './chat-agent-watchdog/agent-process-start-order
 import { ChatAgentWatchdogHost } from './chat-agent-watchdog/chat-agent-watchdog-runtime'
 import { PaneAgentClientRestarts } from './projection/pane-agent-restart-for-client'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
-import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export class PaneRestartsPart implements PaneRestarts {
   readonly paneRestartAdmission: PaneRestartAdmission

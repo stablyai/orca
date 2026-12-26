@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { PaneAgentRestartRefusal } from '../../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { PaneAgentRestartRefusal } from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 /** Why a Resume or Start new session did not bring the agent back. */
 export function nativeChatAgentRestartFailureText(

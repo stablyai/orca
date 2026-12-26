@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { paneAgentHostTerminal } from '@/lib/agent-session/resume/pane-agent-restart'
-import type { ChatAgentWatchdogState } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 const READ_MS = 10_000
 const READ_WHILE_DOWN_MS = 3_000

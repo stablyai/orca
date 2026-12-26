@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartRefusal,
   PaneAgentRestartResult
-} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import { nativeChatAgentRestartFailureText } from '../../native-chat/session/status/native-chat-agent-restart-copy'
 import type { TerminalEndedAgent } from './terminal-ended-agent'
 

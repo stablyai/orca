@@ -25,9 +25,9 @@ import type { AgentPaneRestarts, RunningAgentPanes } from './projection/running-
 import type { RestoredPanes } from './restored-panes-contract'
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
-import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import type { ChatAgentWatchdogHost } from './chat-agent-watchdog/chat-agent-watchdog-runtime'
-import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { StopMoment } from './chat-agent-watchdog/agent-process-start-order'
 import type { PaneAgentClientRestarts } from './projection/pane-agent-restart-for-client'
 

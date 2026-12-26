@@ -3,7 +3,7 @@ import type {
   PaneAgentRestartReply,
   PaneAgentRestartRequest,
   PaneAgentRestartResult
-} from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
 
 const WINDOW_RESTART_TIMEOUT_MS = 15_000

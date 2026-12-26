@@ -1,9 +1,9 @@
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   chatAgentHistoryExcerpt,
   type ChatAgentHistoryTurn
-} from '../../../../shared/native-chat/agent-presence/chat-agent-history-excerpt'
+} from '#shared/native-chat/agent-presence/chat-agent-history-excerpt'
 import { readNativeChatTranscript } from '../../../native-chat/transcript-reader'
 
 function historyTurn(message: NativeChatMessage): ChatAgentHistoryTurn | null {

@@ -4,7 +4,7 @@ import {
   type LocalRuntimeProjectLookup
 } from '@/runtime/hosts/preflight/local-preflight-context'
 import type { AppState } from '@/store/types'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 export type AccountRestartStartupLookupCache = {
   projectLookup: LocalRuntimeProjectLookup

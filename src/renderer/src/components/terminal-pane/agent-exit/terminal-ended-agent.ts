@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { getLastPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 /** The agent a terminal was running when the terminal itself ended, so its pane can offer it back. */
 export type TerminalEndedAgent = { paneKey: string; agent: TuiAgent; sessionId: string | null }

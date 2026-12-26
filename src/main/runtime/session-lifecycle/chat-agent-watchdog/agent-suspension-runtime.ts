@@ -1,16 +1,16 @@
 import type { PaneRestartsDeps } from '../pane-restarts-contract'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isLiveObservation } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isChatAgentSuspension } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isChatAgentSuspension } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import { readExactAgentForeground } from '../../terminal/wait/launched-agent-foreground'
 import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import {
   isSameAgentProcess,
   type AgentProcessIdentity
-} from '../../../../shared/agent-status/process/agent-process-presence'
-import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
+} from '#shared/agent-status/process/agent-process-presence'
+import { probeAgentProcessPresence } from '#shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from '../../../agent-hooks/server/exits/windows-hook-agent-process'
 import {
   agentProcessStartedBefore,

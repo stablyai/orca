@@ -4,7 +4,7 @@ import {
   isDeliberateChatAgentExit,
   nextChatAgentRestartDelay,
   recentChatAgentRestarts
-} from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+} from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type {
   ChatAgentRestartOutcome,
   ChatAgentWatchdogDeps,

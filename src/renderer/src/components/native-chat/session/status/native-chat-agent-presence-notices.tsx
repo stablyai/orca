@@ -1,13 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   isNativeChatRestartNewConversation,
   nativeChatAgentExitWording,
   type NativeChatAgentExit,
   type NativeChatAgentPresence
-} from '../../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
+} from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'

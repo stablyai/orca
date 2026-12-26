@@ -28,7 +28,7 @@ import type { AgentSessionClaimSigner } from '../agent-session/ownership/agent-s
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { WorkspaceSleepPlatform } from '../workspaces/sleep/workspace-sleep-platform'
 import type { SessionSearchSettingsApply } from '../integrations/ai-vault/runtime-session-search-settings'
-import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 
 export type RuntimeConstructionDependencies = {
   /** A host that opened the saved-chat store before construction passes the ids it used. */

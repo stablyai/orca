@@ -1,4 +1,4 @@
-import { isChatAgentSuspension } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import { isChatAgentSuspension } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 const FINISH_MAX_AGE_MS = 30_000
 

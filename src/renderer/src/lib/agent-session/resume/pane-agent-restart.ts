@@ -1,5 +1,5 @@
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { withLaunchModelArgs } from '#shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -7,19 +7,19 @@ import {
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { AppState } from '@/store/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig
-} from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import { isAiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getAiVaultAgentProviderSession } from '#shared/ai-vault/resume/ai-vault-resume-startup'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isSessionHeldByAnotherPane } from '../identity/claude-session-pane-holders'
-import { pickPaneAgentRestartSession } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
+import { pickPaneAgentRestartSession } from '#shared/native-chat/agent-presence/pane-agent-restart-session'
 import {
   buildPaneAgentFreshStartup,
   buildPaneAgentResumeStartup,
@@ -31,7 +31,7 @@ import {
   type PaneAgentRestartRequest,
   type PaneAgentRestartResult,
   type PaneAgentRestartTarget
-} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 type PaneAgentRestartSource = {
   agent: TuiAgent
