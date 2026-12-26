@@ -18,6 +18,9 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
+const SIDEBAR_HOST_HELP =
+  '--host <host>          Choose a registration on this computer or an SSH target'
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
@@ -181,6 +184,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'file open-changed': {
     focus: FILE_OPEN_FOCUS_HELP
   },
+  'repo collapse': { host: SIDEBAR_HOST_HELP },
+  'repo expand': { host: SIDEBAR_HOST_HELP },
+  'repo show': { host: SIDEBAR_HOST_HELP },
   'repo hide': {
     host: "--host <host>          Which host's copy to hide: local, ssh:<target-id>, runtime:<id>, or a host name"
   },

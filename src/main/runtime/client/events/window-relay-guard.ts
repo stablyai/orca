@@ -124,6 +124,7 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'browser:navigation-update': { kind: 'notice', fields: ['browserPageId'] },
   'browser:pane-focus': { kind: 'notice', fields: ['worktreeId', 'browserPageId'] },
   'emulator:pane-focus': { kind: 'notice', fields: ['worktreeId'] },
+  'ui:requestProjectFolds': { kind: 'act', fields: [] },
   'ui:emulatorAutoAttach': { kind: 'act', fields: ['worktreeId'] },
   'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
   'agentStatus:set': { kind: 'notice', fields: [] },
