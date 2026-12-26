@@ -28,15 +28,17 @@ const SETUP_LINE =
 // Code a path can run: a substitution, a redirect, or a bare parenthesis (PowerShell, zsh).
 const RUNS_CODE = /[`<>]|\$\(|^(?:[^"']|"[^"]*"|'[^']*')*\(/
 
+function leadingPlainCd(text: string): string | undefined {
+  const cd = LEADING_CD.exec(text)?.[0]
+  return cd && !RUNS_CODE.test(cd) ? cd : undefined
+}
+
 /** A trimmed script without its leading plain `cd`s, comments, `set` and assignment lines; empty when it is only those. */
 export function withoutLeadingSetup(script: string): string {
   let text = script
   for (;;) {
-    const cd = LEADING_CD.exec(text)?.[0]
     const skipped =
-      cd && !RUNS_CODE.test(cd)
-        ? cd
-        : (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
+      leadingPlainCd(text) ?? (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
     if (!skipped) {
       return text
     }
@@ -86,7 +88,8 @@ export function nativeChatTidyCommand(command: string): string {
   let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text
-    text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
+    const cd = leadingPlainCd(text)
+    text = withoutLeadingAssignment(cd ? text.slice(cd.length) : text)
   }
   const tidied = text.trim()
   return tidied && !NO_COMMAND_WORD.test(tidied) ? tidied : firstLine
