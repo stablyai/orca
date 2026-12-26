@@ -16,8 +16,8 @@ import { automationScheduleCalendar, type ScheduleCalendar } from './automation-
 const MINUTE_MS = 60 * 1000
 const MINUTES_PER_DAY = 24 * 60
 const DAY_MS = MINUTES_PER_DAY * MINUTE_MS
-// Why: valid cron expressions like Feb 29 can have an 8-year gap across non-leap centuries.
-const CRON_SCAN_DAYS = 9 * 366
+// Why: a valid DOM/DOW combination can repeat only after a full Gregorian cycle.
+const CRON_SCAN_DAYS = 400 * 366
 const CRON_SCAN_MINUTES = CRON_SCAN_DAYS * MINUTES_PER_DAY
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
 

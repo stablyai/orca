@@ -1,7 +1,8 @@
 import type { ParsedCron } from './automation-schedule-parsing'
 import { LOCAL_SCHEDULE_CALENDAR, type ScheduleCalendar } from './automation-schedule-calendar'
 
-const CRON_SCAN_DAYS = 9 * 366
+// Why: a valid DOM/DOW combination can repeat only after a full Gregorian cycle.
+const CRON_SCAN_DAYS = 400 * 366
 
 export function startOfLocalDay(timestamp: number): number {
   return LOCAL_SCHEDULE_CALENDAR.startOfDay(timestamp)

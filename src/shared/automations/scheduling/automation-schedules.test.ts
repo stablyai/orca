@@ -11,6 +11,7 @@ import {
   parseCronExpression,
   withoutIgnoredRruleParts
 } from './automation-schedule-parsing'
+import { cronHasPossibleOccurrence } from './automation-cron-occurrence'
 
 describe('automation schedules', () => {
   it.each([
@@ -99,6 +100,50 @@ describe('automation schedules', () => {
       new Date('2026-05-15T12:00:00').getTime()
     )
     expect(next).toBe(new Date('2028-02-29T00:00:00').getTime())
+  })
+
+  it('finds valid cron schedules with matching weekdays after long gaps (#84451)', () => {
+    const firstStart = Date.parse('2026-01-01T00:00:00Z')
+    expect(
+      cronHasPossibleOccurrence(
+        parseCronExpression('0 9 */31 6 MON', { strictInput: true }),
+        Date.parse('2026-06-02T12:00:00Z')
+      )
+    ).toBe(true)
+    expect(
+      nextAutomationOccurrenceAfter(
+        '0 9 */31 6 MON',
+        firstStart,
+        Date.parse('2026-06-01T09:01:00Z'),
+        'UTC'
+      )
+    ).toBe(Date.parse('2037-06-01T09:00:00Z'))
+    expect(
+      latestAutomationOccurrenceAtOrBefore(
+        '0 9 */31 6 MON',
+        firstStart,
+        Date.parse('2037-05-31T12:00:00Z'),
+        'UTC'
+      )
+    ).toBe(Date.parse('2026-06-01T09:00:00Z'))
+
+    const secondStart = Date.parse('2080-01-01T00:00:00Z')
+    expect(
+      nextAutomationOccurrenceAfter(
+        '0 * 29 2 */7',
+        secondStart,
+        Date.parse('2088-02-29T23:01:00Z'),
+        'UTC'
+      )
+    ).toBe(Date.parse('2128-02-29T00:00:00Z'))
+    expect(
+      latestAutomationOccurrenceAtOrBefore(
+        '0 * 29 2 */7',
+        secondStart,
+        Date.parse('2128-02-28T12:00:00Z'),
+        'UTC'
+      )
+    ).toBe(Date.parse('2088-02-29T23:00:00Z'))
   })
 })
 
