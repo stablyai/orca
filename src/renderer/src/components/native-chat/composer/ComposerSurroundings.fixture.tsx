@@ -3,6 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
+import { NativeChatPinnedPromptButtons } from './pinned-prompts/NativeChatPinnedPromptButtons'
 import { NativeChatComposerTabStrip } from './controls/NativeChatComposerTabStrip'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
@@ -37,6 +38,8 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** The person's pinned prompts, above the tray rows. */
+  pinned?: boolean
 }
 
 const mcpRow = (
@@ -45,6 +48,18 @@ const mcpRow = (
       MCP servers <span className="font-normal text-muted-foreground">· 2 connected</span>
     </span>
   </NativeChatComposerTabStrip>
+)
+
+const pinnedPrompts = (
+  <NativeChatPinnedPromptButtons
+    prompts={[
+      { id: 'log', label: 'Board Log', prompt: '/board-log' },
+      { id: 'timecard', label: 'Weekly Timecard', prompt: '/weekly-timecard' },
+      { id: 'invoice', label: 'Monthly Invoice', prompt: '/monthly-invoice' }
+    ]}
+    disabled={false}
+    onSend={() => {}}
+  />
 )
 
 const limitHit: UsageLimitFixtureState = {
@@ -159,7 +174,8 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
-    trayRows
+    trayRows,
+    pinned = false
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -187,6 +203,7 @@ function scene(
                     ? 'queue'
                     : undefined,
                 {
+                  pinnedPrompts: pinned ? pinnedPrompts : undefined,
                   goal: showGoal ? goal : undefined,
                   mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
@@ -271,3 +288,17 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+export const pinned320 = scene(320, {
+  usage: back,
+  stopped: false,
+  pinned: true,
+  trayRows: { tasks: true, queue: true }
+})
+export const pinnedBare320 = scene(320, { bare: true, usage: back, stopped: false, pinned: true })
+export const pinned720 = scene(720, {
+  usage: back,
+  stopped: false,
+  pinned: true,
+  trayRows: { tasks: true, queue: true }
+})
+export const pinnedBare720 = scene(720, { bare: true, usage: back, stopped: false, pinned: true })

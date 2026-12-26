@@ -14,6 +14,7 @@ import { Button } from '../../ui/button'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
+import { useQuickCommandPins } from './use-quick-command-pins'
 import { QuickCommandsList } from './QuickCommandsList'
 import { QuickCommandsToolbar } from './QuickCommandsToolbar'
 import { QUICK_COMMANDS_SETTINGS_TARGET_ID } from './quick-commands-search'
@@ -128,6 +129,7 @@ export function QuickCommandsPane({
 
   const hostOptions = getTerminalQuickCommandHostOptions(settings, runtimeEnvironments)
 
+  const pins = useQuickCommandPins(selectedHostId)
   const [editor, setEditor] = useState<EditorState>(null)
   const [consumedAddIntentSignal, setConsumedAddIntentSignal] = useState(0)
   // Null means sticky All so newly added repos appear automatically, matching Tasks filtering.
@@ -268,7 +270,10 @@ export function QuickCommandsPane({
     if (!confirmed) {
       return
     }
-    void useAppStore.getState().deleteTerminalQuickCommand(selectedHostId, command.id)
+    // A command its host kept keeps its pin.
+    if (await useAppStore.getState().deleteTerminalQuickCommand(selectedHostId, command.id)) {
+      pins.onPinnedChange(command, false)
+    }
   }
 
   const openAddDialog = (): void =>
@@ -372,6 +377,7 @@ export function QuickCommandsPane({
             visibleCommands={visibleCommands}
             hasQuery={query.trim().length > 0}
             repoById={repoById}
+            {...pins}
             onEdit={(command) =>
               setEditor({
                 mode: 'edit',
