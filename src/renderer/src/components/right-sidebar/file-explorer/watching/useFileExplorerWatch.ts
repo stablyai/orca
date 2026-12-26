@@ -169,6 +169,15 @@ export function useFileExplorerWatch({
   >(null)
   const consumeCoverageDebtRef = useRef<(() => void) | null>(null)
 
+  const recheckRepointedLinks = useFileExplorerSymlinkDirWatch({
+    worktreeId: activeWorktreeId,
+    localWorktreePath:
+      runtimeEnvironmentId === null && watchConnectionId === null ? worktreePath : null,
+    displayRootPath,
+    dirCache,
+    expanded
+  })
+
   // Keep setup atomic to prevent cleanup-order races dropping events on rapid switches.
   useEffect(() => {
     if (!worktreePath || !activeWorktreeId || runtimeEnvironmentId === undefined) {
@@ -188,6 +197,7 @@ export function useFileExplorerWatch({
       invalidateDirLoads,
       isDirLoadOutstanding,
       subscribeRestoreSettled,
+      recheckRepointedLinks,
       refs: {
         purgedCacheKeysRef,
         purgedStoredExpandedKeysRef,
@@ -221,17 +231,9 @@ export function useFileExplorerWatch({
     hasUnverifiedRestore,
     invalidateDirLoads,
     isDirLoadOutstanding,
-    subscribeRestoreSettled
+    subscribeRestoreSettled,
+    recheckRepointedLinks
   ])
-
-  useFileExplorerSymlinkDirWatch({
-    worktreeId: activeWorktreeId,
-    localWorktreePath:
-      runtimeEnvironmentId === null && watchConnectionId === null ? worktreePath : null,
-    displayRootPath,
-    dirCache,
-    expanded
-  })
 
   useWindowsDriveFocusRefresh({
     worktreePath,

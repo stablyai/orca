@@ -36,6 +36,7 @@ type WatchBindingParams = Pick<
   activeWorktreeId: string
   activeRuntimeEnvironmentId: string | null
   watchConnectionId: string | null
+  recheckRepointedLinks: (payload: FsChangedPayload) => void
   refs: WatchRefs
 }
 
@@ -52,6 +53,7 @@ export function bindFileExplorerWatch({
   invalidateDirLoads,
   isDirLoadOutstanding,
   subscribeRestoreSettled,
+  recheckRepointedLinks,
   refs
 }: WatchBindingParams): () => void {
   const {
@@ -231,6 +233,7 @@ export function bindFileExplorerWatch({
       }
       return
     }
+    recheckRepointedLinks(payload)
     // Defer during inline input and both drag types so reconciliation cannot shift rows.
     if (
       inlineInputRef.current !== null ||

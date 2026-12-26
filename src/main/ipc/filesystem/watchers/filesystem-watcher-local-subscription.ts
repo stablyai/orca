@@ -30,11 +30,7 @@ import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
-import {
-  noteLocalWatchErrored,
-  publishLocalWatchPause,
-  sendLocalWatchPauseTo
-} from './filesystem-watcher-pause-state'
+import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 import { observeLocalWatcherEvents } from './local-watcher-event-observers'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 
@@ -43,6 +39,14 @@ const cancelledInstallWaiters = watcherLifecycleState.cancelledLocalInstallWaite
 observeLocalWatcherEvents({
   onEvents: (reporter, events) => {
     const { key: reporterKey } = getLocalWatcherRoot(reporter.rootPath)
+    // A link further along the path can be repointed where nothing watches; the old target's deletes are the only sign.
+    if (
+      reporter.resolvedPath !== undefined &&
+      reporter.resolvedPath !== reporter.rootPath &&
+      events.some((event) => event.type === 'delete')
+    ) {
+      void rewatchIfRetargeted(reporterKey)
+    }
     if (watchedRootKeysBelow(reporterKey).length === 0) {
       return
     }
@@ -121,20 +125,22 @@ async function rewatchIfRetargeted(rootKey: string): Promise<void> {
     return
   }
   const target = await realpath(root.rootPath).catch(() => null)
+  if (target === null || target === root.resolvedPath) {
+    return
+  }
+  // Recorded before the size check, so further events for this target do not repeat it.
+  root.resolvedPath = target
+  // Too large: keep the old watch until its target is deleted, which reinstalls the root.
   if (
-    target !== null &&
-    target !== root.resolvedPath &&
+    (await canWatchLinkedFolder(root.rootPath, root.rootPath)) &&
+    root.resolvedPath === target &&
     watcherLifecycleState.watchedRoots.get(rootKey) === root
   ) {
-    reinstallLocalRoot(rootKey, root, () => canWatchLinkedFolder(root.rootPath, root.rootPath))
+    reinstallLocalRoot(rootKey, root)
   }
 }
 
-function reinstallLocalRoot(
-  rootKey: string,
-  root: WatchedRoot,
-  canWatch: () => Promise<boolean> = () => Promise.resolve(true)
-): void {
+function reinstallLocalRoot(rootKey: string, root: WatchedRoot): void {
   watcherLifecycleState.watchedRoots.delete(rootKey)
   cancelLocalBatchFlush(root)
   const detached = trackDetachedLocalUnsubscribe(rootKey, root)
@@ -144,21 +150,8 @@ function reinstallLocalRoot(
     root.listeners,
     subscribeLocalWatcher,
     (retry) => {
-      let cancelled = false
-      void detached.then(canWatch, canWatch).then((watchable) => {
-        if (watchable) {
-          void retry()
-          return
-        }
-        const pending = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
-        if (!cancelled && pending) {
-          noteLocalWatchErrored(rootKey, root.rootPath, pending.listeners)
-          clearLocalCapacityRetry(rootKey)
-        }
-      })
-      return () => {
-        cancelled = true
-      }
+      void detached.then(retry, retry)
+      return () => {}
     }
   )
 }

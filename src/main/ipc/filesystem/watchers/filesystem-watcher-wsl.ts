@@ -21,7 +21,7 @@ export type WatchedRoot = {
   batch: DebouncedBatch
   // Renderer paths must use real spelling, never folded comparison keys.
   rootPath: string
-  /** The real path a native watch was installed on; unset for WSL polls. */
+  /** Where `rootPath` led when its native watch was installed or last checked; unset for WSL polls. */
   resolvedPath?: string
 }
 

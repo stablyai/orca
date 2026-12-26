@@ -11,7 +11,8 @@ const getSnapshot = (): ExplorerLinkedFolders => linkedFolders
 
 /** Symlinked folders the File Explorer shows expanded, for one local workspace. */
 export function setExplorerLinkedFolders(worktreeId: string, paths: readonly string[]): void {
-  if (paths.length === 0 && !linkedFolders.has(worktreeId)) {
+  const current = linkedFolders.get(worktreeId) ?? []
+  if (paths.length === current.length && paths.every((path, index) => path === current[index])) {
     return
   }
   const next = new Map(linkedFolders)
