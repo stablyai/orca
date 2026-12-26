@@ -3,6 +3,7 @@ import { gitOptionsForWorktree } from '../git/command-runner/git-runtime-options
 import { createLocalGitObjectQuarantine } from '../git/objects/local-git-object-quarantine'
 import { withLocalGitCapabilityCacheForExecution } from '../git/command-runner/host-routing/git-capability-state'
 import { isUnsupportedMergeTreeWriteTreeError } from '../../shared/git/branches/git-merge-tree-capability'
+import { readTextMergeDriverArgs } from '../../shared/git/branches/git-text-merge-drivers'
 import { MergedReviewMembershipMemo } from './merged-review-membership-memo'
 import type { HostedReviewLocalGitOptions } from './hosted-review-git-options'
 
@@ -137,8 +138,15 @@ async function proveEquivalence(
         capabilities.runWithFallback(
           'merge-tree-write-tree',
           async () => {
+            const mergeArgs = [
+              ...(await readTextMergeDriverArgs((argv) => gitExecFileAsync(argv, gitOptions))),
+              'merge-tree',
+              '--write-tree',
+              base,
+              reviewHead
+            ]
             const run = (env: NodeJS.ProcessEnv | undefined) =>
-              gitExecFileAsync(['merge-tree', '--write-tree', base, reviewHead], {
+              gitExecFileAsync(mergeArgs, {
                 ...gitOptions,
                 ...(env ? { env } : {})
               })

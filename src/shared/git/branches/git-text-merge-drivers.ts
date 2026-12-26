@@ -1,19 +1,25 @@
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
-import { readOptionalGitRawStdout } from './git-optional-stdout'
+import { exitedWithCode1 } from './git-optional-stdout'
 
 /**
- * Global args that make Git merge every file as text, and throws when a driver cannot be overridden.
+ * Global args that make Git merge every file as text; throws when the drivers cannot be read or overridden.
  * A configured driver such as `merge=ours` drops the branch's edit, so unmerged work looks landed.
  */
 export async function readTextMergeDriverArgs(runGit: GitBranchCleanupExec): Promise<string[]> {
-  const configured = await readOptionalGitRawStdout(runGit, [
+  const { stdout } = await runGit([
     'config',
     '--null',
     '--name-only',
     '--get-regexp',
     String.raw`^merge\..*\.driver$`
-  ])
-  const keys = [...new Set(configured?.split('\0').filter(Boolean))]
+  ]).catch((error: unknown) => {
+    // Only exit 1 means no driver is configured.
+    if (exitedWithCode1(error)) {
+      return { stdout: '' }
+    }
+    throw error
+  })
+  const keys = [...new Set(stdout.split('\0').filter(Boolean))]
   // `-c` ends the key at its first `=`.
   if (keys.some((key) => key.includes('='))) {
     throw new Error('A configured merge driver cannot be overridden')

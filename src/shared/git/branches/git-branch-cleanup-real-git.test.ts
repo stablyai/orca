@@ -222,9 +222,17 @@ describe('branch cleanup with real Git', () => {
   })
 
   it.each([
-    ['keeps a branch whose edit a merge driver would drop', false],
-    ['still finds a squashed branch when its file has a merge driver', true]
-  ])('%s', async (_label, squashed) => {
+    ['keeps a branch whose edit a merge driver would drop', false, runGit],
+    ['still finds a squashed branch when its file has a merge driver', true, runGit],
+    [
+      'keeps a branch when the merge drivers cannot be read',
+      false,
+      ((args, options) =>
+        args[0] === 'config'
+          ? Promise.reject(new Error('git timed out.'))
+          : runGit(args, options)) satisfies GitBranchCleanupExec
+    ]
+  ])('%s', async (_label, squashed, proofGit) => {
     await writeFile(join(remote, '.gitattributes'), 'lines.txt merge=ours')
     await git(remote, ['add', '.gitattributes'])
     await commitLines(tenLines, 'lines')
@@ -240,7 +248,7 @@ describe('branch cleanup with real Git', () => {
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
-        runGit,
+        proofGit,
         'feature',
         ['refs/heads/main'],
         new GitCapabilityCache()
