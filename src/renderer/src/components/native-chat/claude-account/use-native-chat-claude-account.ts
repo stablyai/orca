@@ -37,8 +37,9 @@ function settlesPin(
 }
 
 /** The Claude account a chat runs on and holds its history in, read as soon as the chat opens.
- *  A turn running then doesn't hold that first read. Re-read after each turn, when the owning host's accounts change (this desktop's settings, or a
- *  paired host's accounts stream) and when that host's bots change. */
+ *  A turn running then doesn't hold that first read. Re-read after each turn, when the owning host's
+ *  accounts change (this desktop's settings, or a paired host's accounts stream) and when that
+ *  host's bots change. */
 export function useNativeChatClaudeAccount(args: {
   sessionId: string
   target: RuntimeClientTarget
