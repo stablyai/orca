@@ -1,5 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import { COORDINATOR_HOST_ID } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 const ACTIVE_LOCAL = `status IN ('pending', 'dispatched')`
 const ACTIVE_REMOTE = `task_settled_here = 0

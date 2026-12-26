@@ -3,7 +3,7 @@ import {
   WorkerLoginClearParams,
   WorkerLoginListParams,
   WorkerLoginSetParams
-} from '../../../../../shared/rpc-contract/accounts/worker-login-params'
+} from '#shared/rpc-contract/accounts/worker-login-params'
 import {
   clearClaudeWorkerToken,
   hasClaudeWorkerToken,

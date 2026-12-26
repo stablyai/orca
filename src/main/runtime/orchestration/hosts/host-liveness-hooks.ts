@@ -8,8 +8,8 @@ import { listJoinedWorkers } from '../worker-join/joined-worker-store'
 import { isConnected } from '../worker-join/pool-manager/pool-pod-members'
 import { isPoolManagerHost } from '../worker-join/pool-manager/pool-manager-hosts'
 import { listStoredHosts } from '../db/hosts/host-registry-store'
-import type { FederationAwayReason } from '../../../../shared/orchestration/federation/federation-lease-contract'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { FederationAwayReason } from '#shared/orchestration/federation/federation-lease-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** A runtime with its liveness lease monitor. */
 export type LivenessRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'getFederationLeases'>

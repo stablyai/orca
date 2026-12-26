@@ -4,12 +4,12 @@ import { listRecordedNeeds, readResourcePolicy } from '../db/hosts/host-work-nee
 import { listActiveHostWork } from '../db/hosts/host-load'
 import { activeHostWork, hostRepoKey, linkedCheckout } from '../db/hosts/host-repo-store'
 import { listPoolMembers } from '../db/hosts/host-pool-store'
-import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
-import type { HostFit } from '../../../../shared/orchestration/hosts/host-resource-fit'
+import type { PlacementCandidate } from '#shared/orchestration/hosts/host-placement'
+import type { HostFit } from '#shared/orchestration/hosts/host-resource-fit'
 import {
   UNRECORDED_WORK_NEEDS,
   type HostCommitments
-} from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-resources-contract'
 import { hostHolds } from './host-placement-holds'
 
 /** What the work is for, so hosts that already hold its repo or project rank first. */

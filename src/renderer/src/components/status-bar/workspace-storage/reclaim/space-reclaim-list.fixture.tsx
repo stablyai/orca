@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { SpaceReclaimCandidate } from '../../../../../../shared/workspace-disk-space/space-reclaim-types'
+import type { SpaceReclaimCandidate } from '#shared/workspace-disk-space/space-reclaim-types'
 import { SpaceReclaimDiskLine } from './space-reclaim-host-header'
 import { SpaceReclaimList } from './space-reclaim-list'
 

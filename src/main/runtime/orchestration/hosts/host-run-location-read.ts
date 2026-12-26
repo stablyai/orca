@@ -5,16 +5,16 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   executionHostIdOfPtyId,
   resolveHostRunLocation,
   type HostRunLocation,
   type HostRunRegistryFacts
-} from '../../../../shared/execution-host/host-run-location'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import { readWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+} from '#shared/execution-host/host-run-location'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getStoredHost } from '../db/hosts/host-registry-store'
 import { isWorkerFleetOn } from '../federation/worker-fleet-switch'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { JoinablePool } from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import type { PoolChartValues } from '../../../../shared/orchestration/worker-join/pool-manager-contract'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
+import type { PoolChartValues } from '#shared/orchestration/worker-join/pool-manager-contract'
 import { poolChartOwnSettings } from './pool-chart-values'
 import { poolChartDrift, renderPoolUpgradeCommand } from './pool-upgrade-command'
 

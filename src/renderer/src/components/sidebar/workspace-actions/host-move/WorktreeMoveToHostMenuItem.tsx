@@ -15,9 +15,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useWorktreeAgentRows } from '../../workspace-card/activity/useWorktreeAgentRows'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { fleetTrustChoice } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { workerMoveTargetDetail } from '../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { workerMoveTargetDetail } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 import type { WorkerDockMoveTarget } from '../../../native-chat/tools/tasks/dock/worker-dock-move'
 import {
   chatMoveTargetName,

@@ -1,5 +1,5 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { claudeLaunchAccountPin } from '../../../../shared/agent-accounts/launch-account-pin'
+import { claudeLaunchAccountPin } from '#shared/agent-accounts/launch-account-pin'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'

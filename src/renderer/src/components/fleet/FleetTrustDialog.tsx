@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import type { HostTrustTier } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   FLEET_TRUST_CHOICES,
   fleetTrustChoice
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetDialogFrame } from './FleetDialogFrame'
 import type { FleetActions } from './use-fleet-actions'
 

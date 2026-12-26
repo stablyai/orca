@@ -1,13 +1,7 @@
 import { RuntimeClientError } from '../../runtime/connection/types'
-import {
-  WORK_WEIGHTS,
-  type WorkWeight
-} from '../../../shared/orchestration/hosts/host-registry-contract'
-import {
-  formatMib,
-  parseSizeMib
-} from '../../../shared/orchestration/hosts/host-resources-contract'
-import type { HostPoolStatus } from '../../../shared/orchestration/hosts/host-pool-contract'
+import { WORK_WEIGHTS, type WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
+import { formatMib, parseSizeMib } from '#shared/orchestration/hosts/host-resources-contract'
+import type { HostPoolStatus } from '#shared/orchestration/hosts/host-pool-contract'
 
 type SizeParam = { recipeId: string; cpu: number; memoryMib: number; ephemeralMib: number }
 

@@ -1,4 +1,4 @@
-import type { FederationAwayReason } from '../../../../../shared/orchestration/federation/federation-lease-contract'
+import type { FederationAwayReason } from '#shared/orchestration/federation/federation-lease-contract'
 
 /** What other parts of the coordinator say about hosts: which are down on purpose (a suspended pool
  *  member, a quiet laptop), and which an evidence provider may judge (pods, not laptops or servers). */

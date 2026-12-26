@@ -1,7 +1,7 @@
 import {
   formatHostRunLocation,
   type WithRunLocation
-} from '../../shared/execution-host/host-run-location'
+} from '#shared/execution-host/host-run-location'
 import {
   PTY_LIVE_NOTE,
   describeUnconfirmedCloseStop

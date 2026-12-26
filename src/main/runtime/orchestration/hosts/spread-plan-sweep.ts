@@ -7,21 +7,21 @@ import {
   HostSelectorError,
   parseHostSelector,
   type HostSelector
-} from '../../../../shared/orchestration/hosts/host-selector'
-import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
-import { workerAccountAgentOf } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
-import type { PoolMemberUse } from '../../../../shared/orchestration/hosts/host-pool-limits'
-import type { WorkWeight } from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-selector'
+import { reportsLogins } from '#shared/orchestration/hosts/host-agent-fit'
+import { workerAccountAgentOf } from '#shared/orchestration/worker-accounts/worker-account-grant'
+import type { PlacementCandidate } from '#shared/orchestration/hosts/host-placement'
+import type { PoolMemberUse } from '#shared/orchestration/hosts/host-pool-limits'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   planSpread,
   type PlanPool,
   type SpreadAssignment,
   type SpreadTask
-} from '../../../../shared/orchestration/hosts/spread-planner'
-import type { PlanAccount } from '../../../../shared/orchestration/hosts/spread-accounts'
-import { spreadSelector } from '../../../../shared/orchestration/hosts/spread-presets'
-import type { SpreadPlanParams } from '../../../../shared/rpc-contract/orchestration/orchestration-spread-params'
+} from '#shared/orchestration/hosts/spread-planner'
+import type { PlanAccount } from '#shared/orchestration/hosts/spread-accounts'
+import { spreadSelector } from '#shared/orchestration/hosts/spread-presets'
+import type { SpreadPlanParams } from '#shared/rpc-contract/orchestration/orchestration-spread-params'
 import { listRegisteredHosts } from './host-registry'
 import { readLocalLogins } from './host-logins'
 import { withHostFits, withInFlight } from './host-fit-inputs'

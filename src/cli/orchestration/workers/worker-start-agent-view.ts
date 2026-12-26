@@ -1,4 +1,4 @@
-import type { PlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
+import type { PlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {

@@ -1,7 +1,7 @@
 import { MousePointerClick } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 /** Computer use the host offers its coordinator: ready, or offered but unusable now (why on hover). */
 export function FleetComputerUseBadge({ host }: { host: FleetHost }): React.JSX.Element | null {

@@ -8,7 +8,7 @@ import {
   BOOTSTRAP_PAIRING_PATH,
   encodeBootstrapPairingLink,
   type BootstrapPairing
-} from '../../shared/remote-runtime/pairing/bootstrap-pairing-link'
+} from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
 import { DeviceRegistry } from '../runtime/rpc/server/pairing/device-registry'
 import { BOOTSTRAP_MARKER_FILE } from '../runtime/rpc/server/pairing/bootstrap-pairing'
 import { withBootstrapPairingEndpoint } from '../runtime/rpc/transports/websocket/bootstrap-pairing-endpoint'

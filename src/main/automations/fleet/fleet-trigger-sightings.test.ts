@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   FederationLeaseEvent,
   FederationServerLease
-} from '../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import { leaseSightings } from './fleet-trigger-sightings'
 
 const noDb = () => {

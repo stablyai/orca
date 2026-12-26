@@ -1,18 +1,18 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { Bot } from '../../../shared/bot-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationLaunch, AutomationMainLauncher } from '../launch/automation-launch'
 import {
   effectiveRunsOn,
   type AutomationRunPlacement,
   type AutomationRunsOn
-} from '../../../shared/automations/automation-runs-on'
+} from '#shared/automations/automation-runs-on'
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import { isWorkerFleetOn } from '../../runtime/orchestration/federation/worker-fleet-switch'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { FleetRunRequest, FleetRunStarted } from './automation-fleet-start'

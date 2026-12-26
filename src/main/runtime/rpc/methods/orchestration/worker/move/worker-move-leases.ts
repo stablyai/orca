@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readServerLease } from '../../../../../orchestration/db/federation/federation-lease-store'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
   FederationDispatchLease,
   FederationLeaseResolution
-} from '../../../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import type { FederationLeaseMonitor } from '../../../../../orchestration/federation/lease/federation-lease-monitor'
 
 // The liveness side's lease monitor (`getFederationLeases`), typed by its own contract.

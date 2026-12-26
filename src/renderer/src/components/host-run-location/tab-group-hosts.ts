@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectTabExecutionHostId, useFleetSwitchOn } from './use-host-run-location'
 
 /** Tabs that run somewhere: terminals and chats (editors and browsers read this client's files). */

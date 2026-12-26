@@ -6,7 +6,7 @@ import {
   reportsLogins,
   missingOwnLoginRefusal,
   namedHostLoginRefusal
-} from '../../../../shared/orchestration/hosts/host-agent-fit'
+} from '#shared/orchestration/hosts/host-agent-fit'
 import { readHostLeaseStates } from './host-lease-states'
 import { rememberPairing } from './credential-gateway/gateway-git-mapping'
 import { listRegisteredHosts } from './host-registry'

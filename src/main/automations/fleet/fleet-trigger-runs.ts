@@ -4,9 +4,9 @@ import {
   isFleetTrigger,
   type AutomationFleetTrigger,
   type FleetTriggerFact
-} from '../../../shared/automation-fleet-triggers'
-import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
-import type { Automation } from '../../../shared/automations/automation-definition'
+} from '#shared/automation-fleet-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
 import { isAutomationFleetSessionId } from './automation-fleet-caller'
 import { onFleetTriggerSighting, type FleetTriggerSighting } from './fleet-trigger-bus'
 

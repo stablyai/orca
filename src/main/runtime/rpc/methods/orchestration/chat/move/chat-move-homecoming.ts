@@ -1,4 +1,4 @@
-import { agentSessionLeaseIsReleased } from '../../../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { clearChatMovedAway, wasChatMovedAway } from './chat-moved-away'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 

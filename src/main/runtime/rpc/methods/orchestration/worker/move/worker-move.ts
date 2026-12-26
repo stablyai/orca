@@ -1,12 +1,12 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { z } from 'zod'
-import { readRpcControlField } from '../../../../../../../shared/backend/backend-port-rpc-limits'
+import { readRpcControlField } from '#shared/backend/backend-port-rpc-limits'
 import type { RpcContext } from '../../../../core'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   WorkerMoveParams,
   WorkerMoveTargetsParams
-} from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-move-params'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-move-params'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrchestrationWorkerServer } from '../../../../../orchestration/federation/environment-transport'
 import { settleRemoteAttemptHere } from '../../../../../orchestration/db/remote-owned/remote-placements'

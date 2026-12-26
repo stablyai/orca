@@ -8,7 +8,7 @@ import {
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../../../shared/automation-google-triggers'
-import { isFleetTrigger } from '../../../../../shared/automation-fleet-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import { eventLabel } from '../../bots/automations/bot-automation-when'
 import {
   fleetTriggerPhrases,

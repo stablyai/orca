@@ -1,12 +1,12 @@
 import type {
   JoinablePool,
   WorkerChart
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import type { PoolChartValues } from '../../../../shared/orchestration/worker-join/pool-manager-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import type { PoolChartValues } from '#shared/orchestration/worker-join/pool-manager-contract'
 import { poolChartOwnSettings } from './pool-chart-values'
-import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
-import { renderHelmSets, shellWord } from '../../../../shared/orchestration/helm/helm-command-words'
-import { pinnedChartRef } from '../../../../shared/orchestration/worker-join/worker-chart-pin'
+import { poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
+import { renderHelmSets, shellWord } from '#shared/orchestration/helm/helm-command-words'
+import { pinnedChartRef } from '#shared/orchestration/worker-join/worker-chart-pin'
 
 /**
  * The chart values the pool's settings name but its manager does not run with (by values.yaml

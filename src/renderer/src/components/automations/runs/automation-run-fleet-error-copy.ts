@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
-import { AUTOMATION_RUN_FAILURE_COPY as EN } from '../../../../../shared/automations/history/automation-run-failure-copy'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { AUTOMATION_RUN_FAILURE_COPY as EN } from '#shared/automations/history/automation-run-failure-copy'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 type FleetRunFailureCode =
   | 'fleetNeedsProject'

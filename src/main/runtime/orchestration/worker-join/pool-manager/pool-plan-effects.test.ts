@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { PoolManagerSyncResult } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
-import type { PoolPodMember } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import type { PoolManagerSyncResult } from '#shared/orchestration/worker-join/pool-manager-contract'
+import type { PoolPodMember } from '#shared/orchestration/worker-join/pool-pod-plan'
 import { ownerRemovedVolumes, reusableVolumes, volumesToDelete } from './pool-plan-effects'
 
 const SIZE = { cpu: 2, memoryMib: 4096, ephemeralMib: 0 }

@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import type { FederationProbeOutcome } from './federation-lease-transitions'
 

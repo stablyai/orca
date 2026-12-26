@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   HOST_REMOVE_BUSY_CODE,
   isRemovableFleetHost
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-removal'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-removal'
 import { FleetDialogFrame } from './FleetDialogFrame'
 import type { FleetActions } from './use-fleet-actions'
 

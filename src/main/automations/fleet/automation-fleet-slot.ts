@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationSessionCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { placeWorkerStart } from '../../runtime/orchestration/hosts/host-worker-start-placement'
-import { formatPlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
+import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 
 /**
  * A run's place on a fleet host: what placement chose (with the selectors, budgets, quotas and

@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
-import { setFleetHostExpanded } from '../../../../shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
+import { setFleetHostExpanded } from '#shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
 import FleetPage from './FleetPage'
 import { pretendMacUserAgent, stubSampleFleetRuntime } from './fleet-sample-fixture-runtime'
 

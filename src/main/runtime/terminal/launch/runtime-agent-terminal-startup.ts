@@ -40,7 +40,7 @@ import {
 } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
-import { withRoleArgs } from '../../../../shared/agent-launch/permissions/attached-role-agent-args'
+import { withRoleArgs } from '#shared/agent-launch/permissions/attached-role-agent-args'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 

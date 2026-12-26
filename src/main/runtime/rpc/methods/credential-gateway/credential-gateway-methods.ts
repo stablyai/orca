@@ -2,7 +2,7 @@ import { defineMethod, type RpcContext } from '../../core'
 import {
   GatewayClientCertPutParams,
   GatewayClientCsrParams
-} from '../../../../../shared/rpc-contract/orchestration/credential-gateway-params'
+} from '#shared/rpc-contract/orchestration/credential-gateway-params'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
 /** Only a paired Orca (the coordinator that places work here) sets this host's gateway identity;

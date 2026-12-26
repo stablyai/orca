@@ -1,10 +1,10 @@
 // A bot's own repeating automations, as a package's schedules and event suggestions.
-import { isConnectorTrigger } from '../../../shared/automation-event-triggers'
-import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
-import { isFleetTrigger } from '../../../shared/automation-fleet-triggers'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
-import { botPackageResults } from '../../../shared/bots/sharing/bot-package'
+import { isConnectorTrigger } from '#shared/automation-event-triggers'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { botPackageResults } from '#shared/bots/sharing/bot-package'
 import type { BotShareable } from './bot-share-sources'
 
 export function readAutomations(

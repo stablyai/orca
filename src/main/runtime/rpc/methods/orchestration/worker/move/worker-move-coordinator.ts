@@ -1,4 +1,4 @@
-import { parseOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../../../../../orchestration/addressing/orchestration-party'
 import { readActingSessionRecord } from '../../../../orchestration/callers/orchestration-session-caller'
 import type { WorkerMoveCaller } from './worker-move'

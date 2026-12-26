@@ -4,8 +4,8 @@ import { WORKTREE_TRASH_DIR_NAME } from '../removal/worktree-trash'
 import {
   classifySpaceReclaimWorktree,
   spaceReclaimIdleDays
-} from '../../../shared/workspace-disk-space/space-reclaim-classify'
-import type { SpaceReclaimCandidate } from '../../../shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/workspace-disk-space/space-reclaim-classify'
+import type { SpaceReclaimCandidate } from '#shared/workspace-disk-space/space-reclaim-types'
 import { probeSpaceReclaimGit, readSpaceReclaimGitMarker } from './space-reclaim-git-probe'
 import { measureLocalFolderBytes } from './space-reclaim-folder-size'
 import type { SpaceReclaimPlan } from './space-reclaim-plan'

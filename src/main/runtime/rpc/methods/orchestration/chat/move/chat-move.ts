@@ -2,7 +2,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { RpcContext } from '../../../../core'
-import { ChatMoveParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-chat-move-params'
+import { ChatMoveParams } from '#shared/rpc-contract/orchestration/orchestration-chat-move-params'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { generateId } from '../../../../../orchestration/db/generated-id'
 import {

@@ -8,16 +8,16 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { HostTrustTier } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import type { WorkerJoinLinkCreateResult } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import type { WorkerJoinLinkCreateResult } from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   JOIN_LINK_TTL_CHOICES_SECONDS,
   joinLinkTtlLabel
-} from '../../../../../shared/orchestration/fleet-dashboard/worker-join-display'
+} from '#shared/orchestration/fleet-dashboard/worker-join-display'
 import { FleetDialogFrame } from '../FleetDialogFrame'
 import { WorkerJoinLinkResult } from './WorkerJoinLinkResult'
 import { trustTierLabel } from './worker-join-labels'
-import { FLEET_TRUST_CHOICES } from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { FLEET_TRUST_CHOICES } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import type { WorkerJoin } from './use-worker-join'
 
 /** Mints a single-use link for one machine; the result shows it once (masked, copy). */

@@ -12,18 +12,18 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   executionHostIdOfPtyId,
   resolveHostRunLocation,
   type HostRunLocation
-} from '../../../../shared/execution-host/host-run-location'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/execution-host/host-run-location'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 
 /** The host one tab runs on: its own recorded host, then its terminal's PTY, then its workspace's. */
 export function selectTabExecutionHostId(

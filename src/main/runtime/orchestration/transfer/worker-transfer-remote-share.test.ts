@@ -18,7 +18,7 @@ import { ORCHESTRATION_WORKER_TRANSFER_METHODS } from '../../rpc/methods/orchest
 import {
   SHARED_REF_PREFIX,
   transferLabel
-} from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
 import { queueTransferHome, runTransferHomeRequest } from './worker-transfer-home-request'
 
 const roots: string[] = []
@@ -29,7 +29,7 @@ function scratch(): string {
 }
 const userData = scratch()
 
-vi.mock('../../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => userData })
 }))
 // A worker's worktree id is its Dispatch's here; each fake host maps it to its own clone.

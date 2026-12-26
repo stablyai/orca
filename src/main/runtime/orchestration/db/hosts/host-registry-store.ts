@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteHostStateWritten } from './host-state-observers'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { COMPUTER_USE_STATES } from '../../../../../shared/orchestration/hosts/host-fleet-role-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { COMPUTER_USE_STATES } from '#shared/orchestration/hosts/host-fleet-role-contract'
 import {
   HOST_CLASSES,
   HOST_TRUST_TIERS,
@@ -10,7 +10,7 @@ import {
   defaultHostSettings,
   type HostFacts,
   type HostSettings
-} from '../../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
 
 /** One row per host this coordinator has settings or facts for; created with the tables on open.
  *  Settings are the owner's; facts are what the host last said about itself. */

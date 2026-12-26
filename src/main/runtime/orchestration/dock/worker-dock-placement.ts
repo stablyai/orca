@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { readDispatchPlacement } from '../db/hosts/host-work-needs-store'
-import type { WorkerDockPlace } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockPlace } from '#shared/orchestration/dock/worker-dock'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

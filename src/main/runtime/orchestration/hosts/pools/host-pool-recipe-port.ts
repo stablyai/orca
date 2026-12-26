@@ -1,4 +1,4 @@
-import type { HostPool } from '../../../../../shared/orchestration/hosts/host-pool-contract'
+import type { HostPool } from '#shared/orchestration/hosts/host-pool-contract'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 /** What pool steps need of the runtime: its DB and its paired servers. */

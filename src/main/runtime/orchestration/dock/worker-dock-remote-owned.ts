@@ -1,10 +1,7 @@
 // Workers a paired server owns (worker-start --on, placed there): this Orca keeps only its record
 // of them in remote_dispatches, never a worker_dispatches row, so worker_dock_facts never sees them.
 import type { OrchestrationDb } from '../db/orchestration-db'
-import {
-  WorkerDockEntry,
-  type WorkerDockSnapshot
-} from '../../../../shared/orchestration/dock/worker-dock'
+import { WorkerDockEntry, type WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import { workerTaskTitle } from '../workers/identity/worker-identity'
 import { epoch } from './worker-dock-row-values'
 import { workerDockWhereField } from './worker-dock-placement'

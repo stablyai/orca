@@ -1,8 +1,8 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   WorkerAccountGrantRef,
   type WorkerAccountGrantRefValue
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 import type { WorkerResumeSession } from '../db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { workerAccountGrantLaunchEnv } from './worker-account-grant-store'

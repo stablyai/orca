@@ -2,7 +2,7 @@ import {
   readWorkerStartMemory,
   rememberWorkerStart,
   type WorkerStartMemory
-} from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+} from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 
 // Where each chat last started a worker, so its next New worker opens on the same host and agent.
 const STORAGE_KEY = 'orca.nativeChat.workerStartChoice'

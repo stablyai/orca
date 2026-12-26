@@ -5,22 +5,22 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ShellRecipeDriver } from '../../../environment-providers/shell-recipe-driver'
 import { applyResumedRuntimePairing } from '../../../ephemeral-vm/runtime-resume-pairing'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   EphemeralVmRecipeResultSchema,
   getEphemeralVmRecipeResultConnection,
   type EphemeralVmRecipeResult
-} from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import type { EphemeralVmRecipeContext } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeContext } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
 import {
   POOL_NO_CAPACITY_EXIT_CODE,
   type HostPool
-} from '../../../../shared/orchestration/hosts/host-pool-contract'
+} from '#shared/orchestration/hosts/host-pool-contract'
 import {
   PoolCapacityError,
   type HostPoolRecipePort

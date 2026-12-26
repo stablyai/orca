@@ -7,7 +7,7 @@ import {
   updateHostJob,
   type StoredHostJob
 } from '../db/hosts/host-job-store'
-import type { HostJobState } from '../../../../shared/orchestration/hosts/host-job-contract'
+import type { HostJobState } from '#shared/orchestration/hosts/host-job-contract'
 import { readHostLeases } from './host-lease-states'
 import { recheckHostLease } from './host-liveness-hooks'
 import { noteRoomFreed } from './host-placement-wait'

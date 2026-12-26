@@ -1,5 +1,5 @@
 import type { useTranslate } from '@/i18n/use-translate'
-import type { CoordinatorInstallField } from '../../../../../shared/orchestration/coordinator-install/coordinator-install-command'
+import type { CoordinatorInstallField } from '#shared/orchestration/coordinator-install/coordinator-install-command'
 
 /** Why a field blocks the command, in the UI language. */
 export function coordinatorInstallProblemText(

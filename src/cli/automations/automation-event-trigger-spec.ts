@@ -25,7 +25,7 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
-import { isFleetTrigger } from '../../shared/automation-fleet-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import {
   describeFleetTrigger,
   formatFleetTrigger,

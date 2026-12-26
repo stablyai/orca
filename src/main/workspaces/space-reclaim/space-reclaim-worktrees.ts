@@ -1,19 +1,19 @@
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   classifySpaceReclaimWorktree,
   spaceReclaimIdleDays
-} from '../../../shared/workspace-disk-space/space-reclaim-classify'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-disk-space/space-reclaim-classify'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { probeSpaceReclaimGit } from './space-reclaim-git-probe'
 import { measureLocalFolderBytes } from './space-reclaim-folder-size'
 import type { SpaceReclaimPlan } from './space-reclaim-plan'

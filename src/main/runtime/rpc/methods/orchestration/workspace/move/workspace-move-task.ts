@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import type { WorkspaceMoveParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import type { WorkspaceMoveParams } from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
 import { NO_ANSWER_CODES } from '../../../../../orchestration/federation/remote-owned/remote-owed-actions'
 import { chatMoveRunId } from '../../chat/move/chat-move-run'
 

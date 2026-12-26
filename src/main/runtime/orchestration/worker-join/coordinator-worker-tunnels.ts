@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import { setWorkerTunnelDialer } from '../../../../shared/remote-runtime/requests/remote-runtime-tunnel-dialer'
+import { setWorkerTunnelDialer } from '#shared/remote-runtime/requests/remote-runtime-tunnel-dialer'
 import { setWebSocketUpgradeRoute } from '../../rpc/transports/websocket/ws-upgrade-routes'
 import { TunnelMux } from './worker-tunnel-mux'
 import {

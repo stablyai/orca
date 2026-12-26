@@ -1,4 +1,4 @@
-import type { FederationServerLease } from '../../../../../shared/orchestration/federation/federation-lease-contract'
+import type { FederationServerLease } from '#shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   forgetDispatchLeases,

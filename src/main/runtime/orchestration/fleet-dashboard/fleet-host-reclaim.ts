@@ -2,13 +2,13 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
 import { logSpaceReclaim } from '../../rpc/methods/workspace-space/space-reclaim-methods'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   isSpaceReclaimScanResult,
   readSpaceReclaimApplyResult,
   type FleetHostReclaimScan
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
-import type { SpaceReclaimApplyResult } from '../../../../shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
+import type { SpaceReclaimApplyResult } from '#shared/workspace-disk-space/space-reclaim-types'
 import { scanSpaceReclaim } from '../../../workspaces/space-reclaim/space-reclaim-scan'
 import {
   applySpaceReclaimCandidate,

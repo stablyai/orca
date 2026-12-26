@@ -1,6 +1,6 @@
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { parseSizeMib } from '../../../shared/orchestration/hosts/host-resources-contract'
+import { parseSizeMib } from '#shared/orchestration/hosts/host-resources-contract'
 
 /** A size flag ("6g", "1536m", plain MiB) as MiB; null for "null" (back to the default). */
 export function getOptionalSizeMibFlag(

@@ -4,7 +4,7 @@ import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-archive/session-archive-records'
 import { callRemoteOwnedServer } from '../../../../../orchestration/federation/remote-owned/remote-owned-calls'
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { noteWorkerSuperseded } from './worker-superseded-hooks'
 import {
   moveCallerForTask,

@@ -1,8 +1,8 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkerTransfer } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
-import { workerTransferText } from '../../../../shared/orchestration/transfer/worker-transfer-text'
+import type { WorkerTransfer } from '#shared/orchestration/transfer/worker-transfer-contract'
+import { workerTransferText } from '#shared/orchestration/transfer/worker-transfer-text'
 import type { FleetActions } from './use-fleet-actions'
 
 type TransfersState =

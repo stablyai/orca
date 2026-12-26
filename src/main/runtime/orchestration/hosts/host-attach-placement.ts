@@ -4,12 +4,12 @@ import { OrchestrationError } from '../orchestration-error'
 import { remoteForwardKey } from '../federation/remote-owned/remote-forward-caller'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { serverSupports } from '../federation/remote-owned/remote-owned-server-capability'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { ORCHESTRATION_WORKER_ATTACH_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
+import { ORCHESTRATION_WORKER_ATTACH_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   DEFAULT_WORKER_ATTACH_ROLE,
   WORKER_ATTACH_ROLES
-} from '../../../../shared/orchestration/workers/worker-attach-contract'
+} from '#shared/orchestration/workers/worker-attach-contract'
 import { checkStartTarget } from './host-start-target'
 import { readHostLeaseStates } from './host-lease-states'
 import { paramsFor, placeOnNamedHost, type PlacedStart } from './host-named-placement'

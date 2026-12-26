@@ -6,7 +6,7 @@ import {
   WORKER_ATTACH_ROLES,
   type WorkerAttachment,
   type WorkerAttachRole
-} from '../../../../../shared/orchestration/workers/worker-attach-contract'
+} from '#shared/orchestration/workers/worker-attach-contract'
 
 /** Agents attached to a worker (arch §10), on whichever side ran or routed their start: the host
  *  that runs them, and the coordinator that placed them on a paired server. */

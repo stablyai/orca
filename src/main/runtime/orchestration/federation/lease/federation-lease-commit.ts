@@ -2,7 +2,7 @@ import type {
   FederationAwayReason,
   FederationLeaseEvent,
   FederationLeaseEvidence
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { getJoinedWorker } from '../../worker-join/joined-worker-store'
 import {

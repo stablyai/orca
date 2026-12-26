@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import type { JoinablePool } from '../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
 import { buildPoolBundle, resolvePoolChartDir } from './pool-chart-bundle'
 
 const SECRET = 'S3cr3tJoinSecretValueThatMustOnlyBeInTheSecret_x'

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   queuedMoveAnswer,
   queuedMoveFailureToasts,
   queuedMoveToast
-} from '../../../../../../../shared/orchestration/fleet-dashboard/fleet-queued-move'
-import type { FleetTranslate } from '../../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-queued-move'
+import type { FleetTranslate } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 
 type Watch = { dispatchIds: Set<string>; stop: (() => void) | null }
 

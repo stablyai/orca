@@ -4,8 +4,8 @@ import { activePoolMembers } from '../joined-worker-store'
 import type {
   JoinablePool,
   JoinablePoolSize
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import type { ObservedPoolPod } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import type { ObservedPoolPod } from '#shared/orchestration/worker-join/pool-pod-plan'
 
 /** Records reported pod sizes, keeping gone pods whose host may come back; true on a change. */
 export function notePodSizes(

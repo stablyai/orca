@@ -1,6 +1,6 @@
 // A worker's mail a server queued for this Orca: recorded as the Run's mail, or held for a teammate.
 
-import type { RemoteOwnedWorkerMail } from '../../../../../shared/orchestration/remote-owned-wire'
+import type { RemoteOwnedWorkerMail } from '#shared/orchestration/remote-owned-wire'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { MessageType, RunRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'

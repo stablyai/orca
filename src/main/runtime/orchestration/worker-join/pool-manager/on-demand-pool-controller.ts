@@ -3,21 +3,18 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   JoinablePool,
   JoinablePoolSize
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   onDemandSettings,
   poolMode
-} from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
-import {
-  planPoolPods,
-  type PoolDemand
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+} from '#shared/orchestration/worker-join/pool-on-demand-settings'
+import { planPoolPods, type PoolDemand } from '#shared/orchestration/worker-join/pool-pod-plan'
 import type {
   PoolManagerStatus,
   PoolManagerSyncParams,
   PoolManagerSyncResult
-} from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
-import { WORKER_JOIN_METHODS } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/orchestration/worker-join/pool-manager-contract'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
 import { isWorkerFleetOn } from '../../federation/worker-fleet-switch'
 import { listJoinablePools, noteRunningImage } from '../../db/hosts/joinable-pool-store'
 import { notePodSizes } from './pool-pod-sizes'

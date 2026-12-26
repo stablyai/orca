@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import type { WorkspaceMoveParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import type { WorkspaceMoveParams } from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrchestrationWorkerServer } from '../../../../../orchestration/federation/environment-transport'
 import { readServerLease } from '../../../../../orchestration/db/federation/federation-lease-store'

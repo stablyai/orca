@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { fleetAge } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { fleetAge } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   fleetAgentActivityLabel,
   fleetAgentRows,
   fleetAgentStates,
   fleetAgentsSummary,
   type FleetAgentActivity
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-agents'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
 import type { HostAgentsState } from './use-host-agents'
 import { FleetDisclosure } from './FleetDisclosure'
 

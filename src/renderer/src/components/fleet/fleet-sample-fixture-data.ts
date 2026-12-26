@@ -3,11 +3,11 @@ import type {
   FleetHostWorker,
   FleetPool,
   FleetSnapshot
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type {
   FleetHistory,
   FleetHistoryWork
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fixtureFleetHost } from './fleet-fixture-hosts'
 
 // A made-up fleet for fixtures and screenshots: a laptop coordinating two build boxes, a GPU node and a

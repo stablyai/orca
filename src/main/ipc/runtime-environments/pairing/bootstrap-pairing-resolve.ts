@@ -1,10 +1,10 @@
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { PAIRING_OFFER_VERSION } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import {
   bootstrapPairingUrl,
   parseBootstrapPairingLink
-} from '../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
-import type { BootstrapPairingProbe } from '../../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
+} from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
+import type { BootstrapPairingProbe } from '#shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import {
   isValidBootstrapPairingProof,
   type BootstrapPairingAnswer

@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { JoinablePoolForm } from '../../../../../shared/orchestration/fleet-dashboard/joinable-pool-form'
+import type { JoinablePoolForm } from '#shared/orchestration/fleet-dashboard/joinable-pool-form'
 
 export type PoolTextField = Exclude<
   keyof JoinablePoolForm,

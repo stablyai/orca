@@ -1,19 +1,19 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
 import { notePoolMemberChange } from './host-pool-member-observers'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   POOL_MEMBER_STATES,
   type HostPool,
   type PoolMember,
   type PoolMemberState
-} from '../../../../../shared/orchestration/hosts/host-pool-contract'
+} from '#shared/orchestration/hosts/host-pool-contract'
 import {
   HOST_TRUST_TIERS,
   MAX_MEMBER_WORKERS,
   WORK_WEIGHTS,
   type WorkWeight
-} from '../../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
 
 /** Elastic pools and their members; a member's state is the step it is in, so a restart in the
  *  middle of one can finish it (create is idempotent per instance ID). */

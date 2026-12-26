@@ -13,7 +13,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
-import { isFleetTrigger } from '../../shared/automation-fleet-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger

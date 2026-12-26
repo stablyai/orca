@@ -1,6 +1,6 @@
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
-import { LAUNCH_ACCOUNT_GRANT_ENV } from '../../../../shared/agent-accounts/launch-account-pin'
+import { LAUNCH_ACCOUNT_GRANT_ENV } from '#shared/agent-accounts/launch-account-pin'
 import {
   ensureClaudeAgentTeamsShimDir,
   resolveClaudeAgentTeamsShimBin

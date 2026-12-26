@@ -7,7 +7,7 @@ import {
   moveCallerForTask,
   resumeCandidates
 } from '../../rpc/methods/orchestration/worker/move/resume-candidates'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { noteFleetChanged } from './fleet-event-bus'
 import { listFleetHostWorkers } from './fleet-host-workers'
 import { isFleetDashboardOn } from './fleet-dashboard-switch'

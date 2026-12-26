@@ -1,5 +1,5 @@
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { WORKER_JOIN_CAPABILITY } from '../../../../shared/orchestration/worker-join/worker-join-contract'
+import { WORKER_JOIN_CAPABILITY } from '#shared/orchestration/worker-join/worker-join-contract'
 import { useFleetDashboard, type FleetDashboardState } from './use-fleet-dashboard'
 import { useFleetActions, type FleetActions } from './use-fleet-actions'
 import { useWorkerJoin, type WorkerJoin } from './worker-join/use-worker-join'

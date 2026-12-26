@@ -17,13 +17,13 @@ import {
   fleetHostLastSeenAt,
   fleetHostStateLabel,
   fleetTrustChoice
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import type { FleetWorkerEntry } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import type { FleetWorkerEntry } from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import {
   fleetHistorySummary,
   fleetHistoryWorkIn,
   fleetSummaryText
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
 import { FleetHistorySection } from './FleetHistorySection'
 import { useFleetHistoryView } from './fleet-history-context'
 import { FleetHostWorkers } from './FleetHostWorkers'

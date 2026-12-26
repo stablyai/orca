@@ -1,8 +1,5 @@
 import { posix, win32 } from 'node:path'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 /** Folder of a paired worker's Codex home whose model calls go to its coordinator's credential gateway. */
 export const CREDENTIAL_GATEWAY_CODEX_DIR = 'codex-credential-gateway'

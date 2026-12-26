@@ -1,12 +1,12 @@
 import {
   FLEET_DASHBOARD_RUNTIME_CAPABILITY,
   FLEET_HOST_MEMORY_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
-import { FLEET_HOST_RESOURCE_HISTORY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
-import { FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
-import { WORKER_JOIN_CAPABILITY } from '../../../shared/orchestration/worker-join/worker-join-contract'
-import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { FLEET_HOST_RESOURCE_HISTORY_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+import { FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
+import { WORKER_JOIN_CAPABILITY } from '#shared/orchestration/worker-join/worker-join-contract'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { workerFleetOn } from '../orchestration/federation/worker-fleet-switch'
 import { readHostIncarnation } from './host-incarnation'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'

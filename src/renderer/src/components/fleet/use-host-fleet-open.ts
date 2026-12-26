@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { fleetOffer, type FleetOffer } from './fleet-coordinators'
-import type { FleetViewIntent } from '../../../../shared/orchestration/fleet-dashboard/fleet-view-request'
+import type { FleetViewIntent } from '#shared/orchestration/fleet-dashboard/fleet-view-request'
 
 /** A paired server's Fleet: what it offers, whether its Fleet page is showing, and how to open it. */
 export function useHostFleetOpen(

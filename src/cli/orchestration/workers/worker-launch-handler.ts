@@ -23,7 +23,7 @@ import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 import { buildWorkerStartParams } from './worker-start-params'
 import { runWorkerSpread } from './worker-spread-handler'
-import { formatPlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
+import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {

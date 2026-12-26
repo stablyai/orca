@@ -2,13 +2,13 @@ import { errorMessage } from '#shared/errors/error-message'
 import { readFile } from 'node:fs/promises'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   PoolChartValues,
   PoolManagerSyncParams,
   PoolManagerSyncResult
-} from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
+} from '#shared/orchestration/worker-join/pool-manager-contract'
 import { OrchestrationError } from '../../orchestration-error'
 import { isPoolManager } from './pool-manager-role'
 import { inClusterEndpoint, K8sApiError, k8sCaller, type K8sCall } from './k8s-in-cluster-client'

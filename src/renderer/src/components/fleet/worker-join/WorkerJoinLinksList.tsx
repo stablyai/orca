@@ -7,7 +7,7 @@ import {
   joinLinkIsActive,
   joinLinkStateLabel,
   joinLinkUsesLabel
-} from '../../../../../shared/orchestration/fleet-dashboard/worker-join-display'
+} from '#shared/orchestration/fleet-dashboard/worker-join-display'
 import type { WorkerJoin } from './use-worker-join'
 
 /** Every link minted here: kind, uses, expiry; Revoke stops new joins and keeps the members. */

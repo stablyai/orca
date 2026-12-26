@@ -5,7 +5,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import type {
   HostComputerUse,
   HostFleetRoleResult
-} from '../../../shared/orchestration/hosts/host-fleet-role-contract'
+} from '#shared/orchestration/hosts/host-fleet-role-contract'
 
 function roleText(result: HostFleetRoleResult): string {
   if (result.fleetRole === 'worker') {

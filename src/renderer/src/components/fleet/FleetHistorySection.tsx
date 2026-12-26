@@ -5,7 +5,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type {
   FleetHistoryPod,
   FleetHistoryWork
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   fleetHistoryPodsIn,
   fleetHistorySummary,
@@ -16,7 +16,7 @@ import {
   fleetSummaryText,
   fleetWorkDurationText,
   type FleetHistoryScope
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
 import { FleetActivityStrip } from './FleetActivityStrip'
 import { useFleetHistoryView, type FleetHistoryView } from './fleet-history-context'
 

@@ -1,11 +1,11 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteHostStateWritten } from './host-state-observers'
-import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   DEFAULT_RESOURCE_POLICY,
   type HostResourcePolicy,
   type WorkNeeds
-} from '../../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-resources-contract'
 
 /** What each placed start declared it needs (so running work counts by its needs, not as one), why
  *  placement chose its host, and the owner's per-host reserve and disk floor. */

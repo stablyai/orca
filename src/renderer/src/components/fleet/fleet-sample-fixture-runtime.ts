@@ -1,5 +1,5 @@
-import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { SAMPLE_HISTORY, SAMPLE_NOW_MS, SAMPLE_SNAPSHOT } from './fleet-sample-fixture-data'
 
 // How the made-up sample fleet answers a Fleet surface's runtime reads in fixtures.

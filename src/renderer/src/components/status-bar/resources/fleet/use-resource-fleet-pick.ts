@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWindowHostChoice } from '../../host-picker/use-window-host-choice'
 import type { UnifiedProjectGroup } from '../workspace-attribution/resource-usage-merge-types'
 import {

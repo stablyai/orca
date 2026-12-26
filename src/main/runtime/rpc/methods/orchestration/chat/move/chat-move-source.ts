@@ -3,12 +3,12 @@ import { markChatMovedAway } from './chat-moved-away'
 import { mobileChatTabId } from '../../../../../session-tabs/chat/agent-session-tab-identity'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import type { ChatMoveSource } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-chat-move-params'
-import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ChatMoveSource } from '#shared/rpc-contract/orchestration/orchestration-chat-move-params'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveSessionFilePath } from '../../../../../../native-chat/session-file-resolver'
-import { splitWorktreeIdForFilesystem } from '../../../../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 export type ChatMoveSourceParams = z.infer<typeof ChatMoveSource>
 

@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { readHostIncarnation } from '../../hosts/host-incarnation'
 
 /** Where a job runs, as placed: every call there is fenced to this pairing. */

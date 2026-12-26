@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../../shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import {
   countAgentsStartedTodayOnHost,
@@ -17,7 +17,7 @@ import {
 import {
   formatHostRamShort,
   hostCpuLoadPercent
-} from '../../../../../shared/orchestration/hosts/host-usage-numbers'
+} from '#shared/orchestration/hosts/host-usage-numbers'
 import { revealFleetHost } from './reveal-fleet-host'
 import { useHostUsage } from './use-host-usage'
 import { useHostAgents } from '../../fleet/use-host-agents'
@@ -25,9 +25,9 @@ import { HostUsageDetailList } from './HostUsageDetailList'
 import { HostUsageFleetSections } from './HostUsageFleetSections'
 import { useFleetDashboard } from '../../fleet/use-fleet-dashboard'
 import { useFleetHistory } from '../../fleet/use-fleet-history'
-import type { FleetHistory } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { FleetHistory } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fleetOffer } from '../../fleet/fleet-coordinators'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** CPU, RAM and disk of the host the focused workspace runs on; hidden when it reports none. */
 export function HostUsageStatusSegment(): React.JSX.Element | null {

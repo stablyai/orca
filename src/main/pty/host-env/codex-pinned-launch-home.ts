@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { codexLaunchAccountPin } from '../../../shared/agent-accounts/launch-account-pin'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { codexLaunchAccountPin } from '#shared/agent-accounts/launch-account-pin'
 
 /** A launch pinned to its own account takes that home, hooks ready; the host's selection stays untouched. */
 export async function resolvePinnedCodexLaunchHome(

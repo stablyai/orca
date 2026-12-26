@@ -1,8 +1,8 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   WorkerReviewPolicy,
   type WorkerReviewPolicyValue
-} from '../../../../shared/orchestration/worker-accounts/worker-review-policy'
+} from '#shared/orchestration/worker-accounts/worker-review-policy'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { removeStoredGrant } from './worker-account-grant-store'

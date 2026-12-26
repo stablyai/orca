@@ -13,8 +13,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { FleetDialogFrame } from '../FleetDialogFrame'
 import { FleetWorkerLimitField } from '../FleetWorkerLimitField'
-import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
-import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import { podSlots } from '#shared/orchestration/worker-join/pool-on-demand-settings'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   OnDemandAdvancedFields,
   OnDemandHeavyPodFields,
@@ -34,9 +34,9 @@ import {
   workerImageVersionMismatch,
   type JoinablePoolForm,
   type PodSizePreset
-} from '../../../../../shared/orchestration/fleet-dashboard/joinable-pool-form'
+} from '#shared/orchestration/fleet-dashboard/joinable-pool-form'
 import { trustTierLabel } from './worker-join-labels'
-import { FLEET_TRUST_CHOICES } from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { FLEET_TRUST_CHOICES } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import type { WorkerJoin } from './use-worker-join'
 
 type TextField = PoolTextField

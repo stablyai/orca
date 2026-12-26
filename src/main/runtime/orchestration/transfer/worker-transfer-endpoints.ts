@@ -7,8 +7,8 @@ import {
   type RemoteRunLinkRow
 } from '../db/remote-owned/remote-run-links'
 import { checkStartTarget, refuseUntrustedHost } from '../hosts/host-start-target'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import type { RpcContext } from '../../rpc/core'
 
 /** One side of a transfer: this Orca, or a paired server reached through the Run's link to it. */

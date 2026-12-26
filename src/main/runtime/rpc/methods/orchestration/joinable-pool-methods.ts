@@ -8,8 +8,8 @@ import {
   WorkerChartSetParams,
   WorkerImageGetParams,
   WorkerImageSetParams
-} from '../../../../../shared/orchestration/worker-join/worker-join-params'
-import { WORKER_JOIN_METHODS } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/orchestration/worker-join/worker-join-params'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 const admin = () => import('../../../orchestration/worker-join/joinable-pool-admin')

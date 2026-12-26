@@ -2,8 +2,8 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   ObservedPoolPod,
   PoolPodMember
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
-import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/pool-pod-plan'
+import { podSlots } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { listActiveHostWork } from '../../db/hosts/host-load'
 import { setHostMaxWorkers } from '../../db/hosts/host-registry-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'

@@ -1,4 +1,4 @@
-import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   UnifiedProjectGroup,
   UnifiedWorktreeRow

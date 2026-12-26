@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
 import { JoinablePoolDialog } from './JoinablePoolDialog'
 import type { WorkerJoin } from './use-worker-join'
 

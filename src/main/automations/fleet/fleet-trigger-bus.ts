@@ -1,4 +1,4 @@
-import type { FleetTriggerEvent, FleetTriggerFact } from '../../../shared/automation-fleet-triggers'
+import type { FleetTriggerEvent, FleetTriggerFact } from '#shared/automation-fleet-triggers'
 
 /** A fleet happening, read only when an automation listens for its event. */
 export type FleetTriggerSighting = {

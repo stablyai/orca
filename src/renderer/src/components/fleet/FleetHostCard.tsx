@@ -9,15 +9,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../shared/orchestration/hosts/host-resources-contract'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetAge,
   fleetHostLastSeenAt,
   fleetTrustChoice,
   fleetHostStateLabel,
   fleetHostStateReason
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetMeter } from './FleetMeter'
 import { FleetHostWorkers } from './FleetHostWorkers'
 import { FleetHistorySection } from './FleetHistorySection'

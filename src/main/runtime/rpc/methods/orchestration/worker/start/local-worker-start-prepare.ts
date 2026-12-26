@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { resolveWorkerStartReadinessTimeoutMs } from '../../../../../../../shared/orchestration/orchestration-timing-budgets'
+import { resolveWorkerStartReadinessTimeoutMs } from '#shared/orchestration/orchestration-timing-budgets'
 import { prepareAttachedStart } from '../../../../../orchestration/workers/attach/attached-start'
 import { workerModeForAccount } from './launch/worker-account-launch'
 import { decideStartMode } from './worker-chat-lineage'

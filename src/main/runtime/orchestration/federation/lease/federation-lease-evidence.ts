@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import type { FederationLeaseEvidence } from '../../../../../shared/orchestration/federation/federation-lease-contract'
+import type { FederationLeaseEvidence } from '#shared/orchestration/federation/federation-lease-contract'
 
 /** Says whether a silent server is gone for good, from outside Orca (e.g. its Kubernetes pod). */
 export type FederationLeaseEvidenceProvider = (server: {

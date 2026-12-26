@@ -2,9 +2,9 @@ import { runProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { extractExecutableToken } from '../../../../../shared/agent-launch/installation/managed-agent-command-token'
-import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { AgentDetectionHost } from '../../../../preflight/workspace-agent-detection'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { hydrateShellPathForAgentDetection } from '../../../../command-path/agent-detection-shell-path'
@@ -13,7 +13,7 @@ import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-in
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../../../shared/shell/wsl/wsl-login-shell-command'
+} from '#shared/shell/wsl/wsl-login-shell-command'
 import { OrchestrationError } from '../../orchestration-error'
 
 /** Whether Codex's read-only sandbox starts where the reviewer runs; null when the probe proved nothing. */

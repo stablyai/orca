@@ -7,8 +7,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isLowDisk } from '../../../../../../shared/workspace-disk-space/space-reclaim-classify'
+} from '#shared/execution-host/execution-host'
+import { isLowDisk } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { readHostUsage } from '../../host-usage/host-usage-reading'
 import { usageHostTarget } from '../../host-usage/host-usage-active-host'
 

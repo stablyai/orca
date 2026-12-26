@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { ChatArchiveSettleParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-chat-move-params'
+import { ChatArchiveSettleParams } from '#shared/rpc-contract/orchestration/orchestration-chat-move-params'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../../access/orchestration-method-access'
 import { settleChatMovedAway } from './chat-moved-away'

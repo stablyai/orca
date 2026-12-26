@@ -1,11 +1,11 @@
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   decodeWorkerJoinLink,
   type WorkerJoinLink
-} from '../../../../shared/orchestration/worker-join/worker-join-link'
+} from '#shared/orchestration/worker-join/worker-join-link'
 
 /** A joined worker's own record of its coordinator (0600 in user data): who it is pinned to and
  *  the credential it resumes its tunnel with. */

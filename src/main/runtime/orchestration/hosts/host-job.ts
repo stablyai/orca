@@ -7,19 +7,19 @@ import { claimHostJob, findHostJobByRequest, getHostJob } from '../db/hosts/host
 import {
   COORDINATOR_HOST_ID,
   type WorkWeight
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { HostJobShow } from '../../../../shared/orchestration/hosts/host-job-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import type { HostJobShow } from '#shared/orchestration/hosts/host-job-contract'
 import {
   HostSelectorError,
   parseHostSelector,
   type HostSelector
-} from '../../../../shared/orchestration/hosts/host-selector'
+} from '#shared/orchestration/hosts/host-selector'
 import { placeBySelector } from './host-start-placement'
 import { poolJobSeed, type PoolJobSeed } from './host-job-pool-worktree'
 import { jobSeed, noteJobSeed } from './host-job-seed-state'
 import { placeOnNamedHost } from './host-named-placement'
 import { attachedJobTarget } from './host-job-attach'
-import { workNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
+import { workNeeds } from '#shared/orchestration/hosts/host-resources-contract'
 import { checkStartTarget } from './host-start-target'
 import type { OrchestrationWorkerServer } from '../federation/environment-transport'
 import type { JobTarget } from './host-job-terminal'

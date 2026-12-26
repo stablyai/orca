@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   HOST_TRUST_TIERS,
   type HostTrustTier
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
 import {
   HOST_JOIN_LINK_DEFAULT_TTL_SECONDS,
   JOIN_LINK_KINDS,
@@ -12,9 +12,9 @@ import {
   type JoinLinkKind,
   type JoinLinkSummary,
   type WorkerJoinLinkCreateResult
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { WORKER_JOIN_ERROR_CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
-import { encodeWorkerJoinLink } from '../../../../shared/orchestration/worker-join/worker-join-link'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { WORKER_JOIN_ERROR_CODES } from '#shared/orchestration/worker-join/worker-join-methods'
+import { encodeWorkerJoinLink } from '#shared/orchestration/worker-join/worker-join-link'
 import { hashSecret, randomToken, secretMatchesHash } from './worker-join-secrets'
 
 export type JoinLinkInput = {

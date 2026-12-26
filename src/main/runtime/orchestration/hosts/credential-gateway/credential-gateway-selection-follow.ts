@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { WORKER_ACCOUNT_AGENTS } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { WORKER_ACCOUNT_AGENTS } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import {
   rememberWorkerAccountsSnapshot,
   selectedWorkerAccountId

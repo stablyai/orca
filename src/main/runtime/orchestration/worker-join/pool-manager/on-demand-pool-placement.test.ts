@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { createJoinablePool } from '../../db/hosts/joinable-pool-store'
-import { defaultHostSettings } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import { parseHostSelector } from '../../../../../shared/orchestration/hosts/host-selector'
-import { workNeeds } from '../../../../../shared/orchestration/hosts/host-resources-contract'
-import { planSpread } from '../../../../../shared/orchestration/hosts/spread-planner'
-import type { PoolManagerStatus } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
-import type { JoinablePoolInput } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import { placeOnHosts } from '../../../../../shared/orchestration/hosts/host-placement'
+import { defaultHostSettings } from '#shared/orchestration/hosts/host-registry-contract'
+import { parseHostSelector } from '#shared/orchestration/hosts/host-selector'
+import { workNeeds } from '#shared/orchestration/hosts/host-resources-contract'
+import { planSpread } from '#shared/orchestration/hosts/spread-planner'
+import type { PoolManagerStatus } from '#shared/orchestration/worker-join/pool-manager-contract'
+import type { JoinablePoolInput } from '#shared/orchestration/worker-join/worker-join-contract'
+import { placeOnHosts } from '#shared/orchestration/hosts/host-placement'
 import {
   askOnDemandPod,
   heavyPodHosts,

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 /** The Run this Orca made for its chat (or workspace) moves, by id, so no other Run with that objective takes them. */
 export async function chatMoveRunId(

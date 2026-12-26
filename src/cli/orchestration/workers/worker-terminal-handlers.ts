@@ -3,10 +3,7 @@ import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view'
 import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
 import type { WorkerListResult } from './worker-view-results'
-import {
-  formatHostRunLocation,
-  seenFromCaller
-} from '../../../shared/execution-host/host-run-location'
+import { formatHostRunLocation, seenFromCaller } from '#shared/execution-host/host-run-location'
 import {
   formatHelperStops,
   WORKER_RELEASE_VIEW,

@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { LAUNCH_ACCOUNT_GRANT_ENV } from '../../../../shared/agent-accounts/launch-account-pin'
+import { LAUNCH_ACCOUNT_GRANT_ENV } from '#shared/agent-accounts/launch-account-pin'
 import { gatewayForwarderUrl } from '../../../credential-gateway/credential-gateway-host-forwarder'
 import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 import {

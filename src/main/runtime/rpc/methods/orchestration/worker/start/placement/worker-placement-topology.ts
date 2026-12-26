@@ -1,5 +1,5 @@
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { AttachedLaunchRole } from '../../../../../../../../shared/agent-launch/permissions/attached-role-agent-args'
+import type { AttachedLaunchRole } from '#shared/agent-launch/permissions/attached-role-agent-args'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   homeTabListOf,

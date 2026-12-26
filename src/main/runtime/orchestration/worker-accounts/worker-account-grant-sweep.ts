@@ -1,6 +1,6 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { checkGrantDirectory } from './worker-account-grant-directory'
 import { grantsPeersDir, peerGrantsDir, removeStoredGrant } from './worker-account-grant-store'

@@ -1,13 +1,13 @@
-import type { WorkWeight } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   WORK_PROFILES,
   workNeeds,
   type WorkNeeds,
   type WorkProfile
-} from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-resources-contract'
 import { usageKind } from '../db/hosts/work-usage-store'
-import { parseHostCapabilities } from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
-import type { StartSizeSource } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { parseHostCapabilities } from '#shared/orchestration/hosts/host-fleet-role-contract'
+import type { StartSizeSource } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 function positiveNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined

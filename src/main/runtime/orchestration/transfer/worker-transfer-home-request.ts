@@ -3,9 +3,9 @@ import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { RemoteOwnedWorkerMail } from '../../../../shared/orchestration/remote-owned-wire'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { RemoteOwnedWorkerMail } from '#shared/orchestration/remote-owned-wire'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { OrchestrationError } from '../orchestration-error'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../db/remote-owned/remote-run-links'
@@ -14,8 +14,8 @@ import {
   MAX_SEND_FILES_PATHS,
   parseWorkerTransferTarget,
   WORKER_TRANSFER_MAX_BYTES_LIMIT
-} from '../../../../shared/orchestration/transfer/worker-transfer-contract'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import type { SendFilesInput, ShareInput } from './worker-transfer-commands'
 
 /** The payload key of a worker's transfer request a server queues home to its Run's coordinator. */

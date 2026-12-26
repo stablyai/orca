@@ -14,8 +14,8 @@ import {
   type FleetWorkerEntry,
   type FleetWorkerGroup,
   type FleetWorkerTree
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import { fleetPoolManagerState } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import { fleetPoolManagerState } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetDisclosure } from './FleetDisclosure'
 import { FleetHostMetricBars } from './FleetHostMetricBars'
 import { FLEET_STATE_DOT, FleetWorkerRemoveMenuItem } from './FleetWorkerRow'

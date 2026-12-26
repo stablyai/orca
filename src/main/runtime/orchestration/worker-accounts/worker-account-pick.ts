@@ -1,7 +1,7 @@
 import {
   WORKER_ACCOUNT_SELECTED,
   WORKER_ACCOUNT_SPREAD
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 
 /** One saved account as the coordinator sees it when it hands out work. */
 export type WorkerAccountCandidate = {

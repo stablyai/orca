@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../db/orchestration-db'
-import { decodeWorkerJoinLink } from '../../../../shared/orchestration/worker-join/worker-join-link'
+import { decodeWorkerJoinLink } from '#shared/orchestration/worker-join/worker-join-link'
 import { checkJoinLink, mintJoinLink, revokeJoinLink, consumeJoinLink } from './join-link-store'
 import {
   countActiveMembers,

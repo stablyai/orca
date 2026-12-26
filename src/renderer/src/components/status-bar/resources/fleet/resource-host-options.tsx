@@ -2,12 +2,12 @@ import { Boxes } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchableSelectOption } from '../../../settings/form-controls/SettingsSearchableSelect'
-import { getCurrentLocalPlatform } from '../../../../../../shared/execution-host/execution-host'
-import type { HostResources } from '../../../../../../shared/orchestration/hosts/host-resources-contract'
+import { getCurrentLocalPlatform } from '#shared/execution-host/execution-host'
+import type { HostResources } from '#shared/orchestration/hosts/host-resources-contract'
 import {
   formatHostRamShort,
   hostCpuLoadPercent
-} from '../../../../../../shared/orchestration/hosts/host-usage-numbers'
+} from '#shared/orchestration/hosts/host-usage-numbers'
 import { FLEET_STATE_DOT } from '../../../fleet/FleetWorkerRow'
 import type { ResourceFleet } from './use-resource-fleets'
 import { fleetCoordinatorHostId, type ResourceFleetPick } from './resource-fleet-picks'

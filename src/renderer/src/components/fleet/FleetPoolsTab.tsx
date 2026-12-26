@@ -7,13 +7,13 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { fleetAge } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { fleetAge } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   groupFleetWorkers,
   type FleetWorkerEntry
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import type { FleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { FleetTranslate } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import type { FleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetTranslate } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   hostAgentsTarget,
   usePairedEnvironmentIds,

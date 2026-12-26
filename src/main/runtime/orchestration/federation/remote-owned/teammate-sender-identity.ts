@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
-import type { OrchestrationPartyIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDeclaredCallerParty } from '../../addressing/orchestration-party'
 import { OrchestrationError } from '../../orchestration-error'
 import { callerDispatch } from '../../transfer/worker-transfer-endpoints'

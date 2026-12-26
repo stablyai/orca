@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { FleetHostAgents } from '../../../../../shared/orchestration/fleet-dashboard/fleet-host-agents'
+import type { FleetHostAgents } from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
 import { HostUsageDetailList } from './HostUsageDetailList'
 
 const resources = {

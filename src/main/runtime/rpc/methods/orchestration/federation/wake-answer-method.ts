@@ -1,4 +1,4 @@
-import { WakeAnswerParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-federation-lease-params'
+import { WakeAnswerParams } from '#shared/rpc-contract/orchestration/orchestration-federation-lease-params'
 import { runtimeHostWakeFreeze } from '../../../../orchestration/federation/wake/runtime-host-wake-freeze'
 import { answerRestartHold } from '../../../../orchestration/federation/wake/restart-holds'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'

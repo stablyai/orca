@@ -3,8 +3,8 @@ import type {
   JoinablePool,
   JoinablePoolInput,
   JoinablePoolSize
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import { JoinablePoolInputSchema } from '../../../../../shared/orchestration/worker-join/worker-join-params'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { JoinablePoolInputSchema } from '#shared/orchestration/worker-join/worker-join-params'
 
 /** Rows of `joinable_pools` (schema: worker-join-schema.ts); config is the input minus its name. */
 

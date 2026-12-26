@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   FLEET_HISTORY_DEFAULT_HOURS,
   FLEET_HISTORY_MAX_HOURS,
   FLEET_HISTORY_RUNTIME_CAPABILITY,
   type FleetHistory
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** History changes slowly: a burst of snapshot reads asks for it at most this often. */
 const HISTORY_MIN_INTERVAL_MS = 15_000

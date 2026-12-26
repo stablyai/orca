@@ -2,7 +2,7 @@ import {
   JobListParams,
   JobShowParams,
   JobStartParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-host-job-params'
+} from '#shared/rpc-contract/orchestration/orchestration-host-job-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 

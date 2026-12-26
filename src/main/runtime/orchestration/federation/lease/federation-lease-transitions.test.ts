@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { FederationServerLease } from '../../../../../shared/orchestration/federation/federation-lease-contract'
+import type { FederationServerLease } from '#shared/orchestration/federation/federation-lease-contract'
 import type { StoredDispatchLease } from '../../db/federation/federation-lease-store'
 import {
   stepDispatchLease,

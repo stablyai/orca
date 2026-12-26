@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FleetProjectLimit } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetProjectLimit } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { projectName } from './FleetLimitDialogs'
 import type { FleetActions } from './use-fleet-actions'
 

@@ -2,8 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { WorkerStartParams } from '../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { startWorker } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
 import {
@@ -18,8 +18,8 @@ import { watchFleetRun } from './automation-fleet-watch'
 import { isFleetRunDispatch } from './automation-fleet-dispatches'
 import { withFleetPlacement } from './automation-fleet-launcher'
 import type { AutomationLaunch } from '../launch/automation-launch'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
 
 vi.mock('../../runtime/orchestration/hosts/host-worker-start-placement', () => ({

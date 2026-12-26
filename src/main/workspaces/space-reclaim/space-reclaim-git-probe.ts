@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { runSpaceReclaimGit } from './space-reclaim-safe-git'
-import type { SpaceReclaimGitState } from '../../../shared/workspace-disk-space/space-reclaim-classify'
+import type { SpaceReclaimGitState } from '#shared/workspace-disk-space/space-reclaim-classify'
 
 const UNKNOWN: SpaceReclaimGitState = { dirty: null, unpushedCommits: null }
 

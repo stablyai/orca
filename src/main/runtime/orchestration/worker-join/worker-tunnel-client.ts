@@ -1,9 +1,9 @@
 import { connect } from 'node:net'
 import { hostname } from 'node:os'
 import WebSocket, { type RawData } from 'ws'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import type { WorkerJoinLink } from '../../../../shared/orchestration/worker-join/worker-join-link'
-import { WORKER_JOIN_ERROR_CODES as CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { WorkerJoinLink } from '#shared/orchestration/worker-join/worker-join-link'
+import { WORKER_JOIN_ERROR_CODES as CODES } from '#shared/orchestration/worker-join/worker-join-methods'
 import { TunnelMux, type TunnelStream } from './worker-tunnel-mux'
 import {
   openReply,

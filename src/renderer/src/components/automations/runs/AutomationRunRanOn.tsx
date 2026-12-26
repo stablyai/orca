@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { automationRunRanOnLabel } from './automation-run-workspace-display'
 
 /** Where a placed run ran, titled with the placement's reasons as worker-start --on explains them. */

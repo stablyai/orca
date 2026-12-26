@@ -19,7 +19,7 @@ import {
   SessionArchiveManifest,
   type SessionArchiveFile
 } from './session-archive-manifest'
-import { hasErrorCode } from '../../../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 /** Where turns are archived: a root shared by every host that may resume them (CephFS), else this host's own. */
 export const SESSION_ARCHIVE_DIR_ENV = 'ORCA_SESSION_ARCHIVE_DIR'

@@ -8,10 +8,10 @@ import {
   WorkspaceArchiveSealParams,
   WorkspaceArchiveSettleParams,
   WorkspaceMoveDescribeParams
-} from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
-import { folderIdOfSelector } from '../../../../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../../../../shared/worktree/id'
+} from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   fenceSessionArchiveDispatch,

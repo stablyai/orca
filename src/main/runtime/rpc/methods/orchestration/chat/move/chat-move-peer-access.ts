@@ -2,7 +2,7 @@ import type { RpcContext } from '../../../../core'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isGeneratedId } from '../../../../../orchestration/db/generated-id'
 import { getSessionArchiveDispatch } from '../../../../../orchestration/db/session-archive/session-archive-records'
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   archiveOwnedBy,

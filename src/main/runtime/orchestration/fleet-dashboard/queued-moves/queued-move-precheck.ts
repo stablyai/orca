@@ -11,7 +11,7 @@ import {
   takeResumeRefusal,
   type ResumeHost
 } from '../../../rpc/methods/orchestration/worker/move/resume-candidates'
-import { COORDINATOR_HOST_ID } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** Whether the worker runs on a login this coordinator handed out (its own, or a grant). */
 function usesCoordinatorLogin(

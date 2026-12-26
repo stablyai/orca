@@ -6,7 +6,7 @@ import {
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
-import type { WorkerTransfer } from '../../../shared/orchestration/transfer/worker-transfer-contract'
+import type { WorkerTransfer } from '#shared/orchestration/transfer/worker-transfer-contract'
 
 type Shown = WorkerTransfer & { reviewPath?: string | null; skipped?: string[] }
 /** A worker on a paired server: its request went home, where the Run's coordinator runs it. */

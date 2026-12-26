@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export const SESSION_ARCHIVE_MANIFEST_VERSION = 1
 export const SESSION_ARCHIVE_MANIFEST_FILE = 'manifest.json'

@@ -9,7 +9,7 @@ import {
   updateHostJob,
   type StoredHostJob
 } from '../db/hosts/host-job-store'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { JobHostChangedError, jobShellCommand, jobTerminalCalls } from './host-job-terminal'
 import { hostGoneReason, settleHostJob, type JobStep } from './host-job-watch'
 import {

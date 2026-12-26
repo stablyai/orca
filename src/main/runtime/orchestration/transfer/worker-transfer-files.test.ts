@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TransferPathError, unpackFiles } from './worker-transfer-files'
 
 // A small cap stands in for the real 2 GiB one, which a test cannot unpack past.
-vi.mock('../../../../shared/orchestration/transfer/worker-transfer-contract', async (actual) => ({
+vi.mock('#shared/orchestration/transfer/worker-transfer-contract', async (actual) => ({
   ...(await actual<object>()),
   WORKER_TRANSFER_MAX_BYTES_LIMIT: 64 * 1024
 }))

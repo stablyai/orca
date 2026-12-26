@@ -1,6 +1,6 @@
 import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /**
  * The worker tunnel's opening: the coordinator sends a fresh challenge; the worker answers with a

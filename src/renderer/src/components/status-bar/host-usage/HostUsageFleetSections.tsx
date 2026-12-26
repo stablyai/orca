@@ -7,19 +7,19 @@ import {
   groupFleetWorkers,
   type FleetWorkerEntry,
   type FleetWorkerGroup
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import {
   fleetUsageLine,
   fleetWorkersText
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
-import { hostResourceLevels } from '../../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
-import type { FleetHistory } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
-import { fleetPoolManagerState } from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { fleetPoolMembersText } from '../../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-text'
+import { hostResourceLevels } from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+import type { FleetHistory } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { fleetPoolManagerState } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { fleetPoolMembersText } from '#shared/orchestration/fleet-dashboard/fleet-pool-members'
 import type {
   FleetHost,
   FleetPool
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { FLEET_STATE_DOT } from '../../fleet/FleetWorkerRow'
 import { HostResourceBars } from '../../fleet/FleetHostMetricBars'
 import { FleetScopeActivityStrip } from '../../fleet/FleetActivityStrip'

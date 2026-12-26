@@ -12,7 +12,7 @@ import {
   projectNameSelector,
   resolveHostRepoSelector
 } from '../../../../../orchestration/hosts/host-repo-selector'
-import { fleetRoleRefusal } from '../../../../../../../shared/orchestration/hosts/host-fleet-role-contract'
+import { fleetRoleRefusal } from '#shared/orchestration/hosts/host-fleet-role-contract'
 import { archivedRepoSelector } from './session-archive-relay'
 import { sourceHost, startRepoOf, type MoveSource } from './worker-move-plan'
 

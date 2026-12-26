@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   FleetDrainWorkerState,
   FleetHostDrain
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 /** A host the owner is draining: placement sends it nothing new until the owner undrains it.
  *  Kept across restarts; per-worker rows say how far each move got. */

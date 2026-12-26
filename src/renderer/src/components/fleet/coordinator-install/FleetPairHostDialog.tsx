@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { RuntimeHostAccessForm } from '../../runtime-access/RuntimeHostAccessForm'
 import type { RuntimeHostAccessFailure } from '../../runtime-access/RuntimeHostAccessFailureAlert'
-import { parseBootstrapPairingLink } from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
+import { parseBootstrapPairingLink } from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
 
 async function pairHost(
   request: { name: string; pairingCode: string; allowLoopback: boolean },

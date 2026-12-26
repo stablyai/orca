@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import {
   isFleetHostExpanded,
   setFleetHostExpanded
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
+} from '#shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
 
 // The last reveal the owner toggled past in each disclosure, so it no longer holds that one open.
 const obeyedReveal = new Map<string, number>()

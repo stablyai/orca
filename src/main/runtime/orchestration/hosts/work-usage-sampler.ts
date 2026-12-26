@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { parseMemorySnapshotWorktrees } from '../../../../shared/diagnostics/memory-snapshot-worktrees-parse'
+import { parseMemorySnapshotWorktrees } from '#shared/diagnostics/memory-snapshot-worktrees-parse'
 import { foldFinishedPeaks, notePeak, usageKind } from '../db/hosts/work-usage-store'
 
 const SAMPLE_EVERY_MS = 60_000

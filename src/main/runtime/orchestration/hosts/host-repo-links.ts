@@ -11,7 +11,7 @@ import {
 import type {
   HostRepoLinkListParams,
   HostRepoLinkParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-host-registry-params'
+} from '#shared/rpc-contract/orchestration/orchestration-host-registry-params'
 
 type LinkParams = ReturnType<typeof HostRepoLinkParams.parse>
 type ListParams = ReturnType<typeof HostRepoLinkListParams.parse>

@@ -5,13 +5,13 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../rpc/methods/orchestration/access/orchestration-method-access'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { placeWorkerStart } from './host-worker-start-placement'
 import type { PlacedStart } from './host-named-placement'
 import { linkWorkNeeds } from '../db/hosts/host-work-needs-store'
 import { armWorkUsageSampler } from './work-usage-sampler'
 import { recordWorkerAttachment } from '../db/worker-dispatch/worker-attachment-store'
-import type { PlacementExplanation } from '../../../../shared/orchestration/hosts/host-placement-explain'
+import type { PlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 import { isWorkerFleetOn } from '../federation/worker-fleet-switch'
 
 /** Not routed: run here, with these params when placement rewrote them, and drop the placement's

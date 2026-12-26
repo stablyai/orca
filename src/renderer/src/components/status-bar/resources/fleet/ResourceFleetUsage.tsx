@@ -1,16 +1,16 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../../../shared/orchestration/hosts/host-resources-contract'
-import { fleetUsageTotals } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-usage-totals'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
+import { fleetUsageTotals } from '#shared/orchestration/fleet-dashboard/fleet-usage-totals'
 import {
   fleetPoolMembersText,
   fleetPoolRequested
-} from '../../../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
-import type { FleetHost } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-pool-members'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { ResourceFleetPick } from './resource-fleet-picks'
 import type { ResourceFleet } from './use-resource-fleets'
 import { coordinatorLabel, localHostLabel } from './resource-host-options'
-import type { FleetHistoryScope } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
-import { COORDINATOR_HOST_ID } from '../../../../../../shared/orchestration/hosts/host-registry-contract'
+import type { FleetHistoryScope } from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { HostResourceBars } from '../../../fleet/FleetHostMetricBars'
 import { FleetScopeActivityStrip } from '../../../fleet/FleetActivityStrip'
 import { useFleetHistory } from '../../../fleet/use-fleet-history'

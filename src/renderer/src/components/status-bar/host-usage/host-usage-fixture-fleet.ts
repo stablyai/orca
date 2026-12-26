@@ -1,7 +1,7 @@
 import type {
   FleetPool,
   FleetSnapshot
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   FIXTURE_AT as AT,
   fixtureFleetHistory,

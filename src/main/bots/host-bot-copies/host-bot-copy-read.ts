@@ -1,12 +1,12 @@
 // Keeping the coordinator's copies current: each answered roster read of a fleet host also reads its
 // bots' looks, automations and recent runs (with the host's existing methods) and saves them.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { isWorkerFleetOn } from '../../runtime/orchestration/federation/worker-fleet-switch'
 import { subscribeFleetEvents } from '../../runtime/orchestration/fleet-dashboard/fleet-event-bus'
-import type { FleetEventKind } from '../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { BOT_NAME_MAX_LENGTH, BotNameSchema } from '../../../shared/bots/core/bot-record-schemas'
+import type { FleetEventKind } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { BOT_NAME_MAX_LENGTH, BotNameSchema } from '#shared/bots/core/bot-record-schemas'
 import {
   HOST_BOT_COPY_RUNS_KEPT,
   HOST_BOT_COPY_SPECIALTY_MAX,
@@ -14,7 +14,7 @@ import {
   HOST_BOT_COPY_SUMMARY_MAX,
   type HostBotCopyAutomation,
   type HostBotCopyRun
-} from '../../../shared/bots/host-bot-copy'
+} from '#shared/bots/host-bot-copy'
 import {
   pairedBotRosterCache,
   readPairedBotRosters,

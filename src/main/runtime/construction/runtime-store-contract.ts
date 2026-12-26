@@ -2,8 +2,8 @@ import type { ClientReadableSettings } from '../client/settings/client-readable-
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { FleetDashboardSettings } from '../../../shared/orchestration/fleet-dashboard/fleet-dashboard-settings'
-import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
+import type { FleetDashboardSettings } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-settings'
+import type { HostOwnedSettings } from '#shared/settings/host-owned-settings'
 
 type StorePart<Name extends keyof StoreParts> = Partial<
   Pick<StoreParts[Name], keyof StoreParts[Name]>

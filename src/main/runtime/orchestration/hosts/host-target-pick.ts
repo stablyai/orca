@@ -1,11 +1,11 @@
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { placeOnHosts } from '../../../../shared/orchestration/hosts/host-placement'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
+import { placeOnHosts } from '#shared/orchestration/hosts/host-placement'
 import {
   HostSelectorError,
   parseHostSelector,
   type HostSelector
-} from '../../../../shared/orchestration/hosts/host-selector'
-import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
+} from '#shared/orchestration/hosts/host-selector'
+import { reportsLogins } from '#shared/orchestration/hosts/host-agent-fit'
 import { listRegisteredHosts, type HostRegistryRuntime } from './host-registry'
 import { readLocalLogins } from './host-logins'
 import { withHostFits, withInFlight } from './host-fit-inputs'
@@ -14,7 +14,7 @@ import {
   WORK_PROFILES,
   workNeeds,
   type WorkNeeds
-} from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-resources-contract'
 
 export type WorkerTargetRequest = {
   taskId?: string

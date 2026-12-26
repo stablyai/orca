@@ -6,7 +6,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createZstdCompress, createZstdDecompress } from 'node:zlib'
 import { TransferTooLargeError } from './worker-transfer-staging'
-import { WORKER_TRANSFER_MAX_BYTES_LIMIT } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+import { WORKER_TRANSFER_MAX_BYTES_LIMIT } from '#shared/orchestration/transfer/worker-transfer-contract'
 
 const TAR_TIMEOUT_MS = 10 * 60_000
 

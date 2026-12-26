@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { copyPath } from '../../../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import { encodeClaudeProjectPath } from '../../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import {
   SESSION_ARCHIVE_TRANSCRIPT_DIR,

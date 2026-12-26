@@ -1,5 +1,5 @@
-import type { PoolMemberState } from '../../../../../shared/orchestration/hosts/host-pool-contract'
-import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import type { PoolMemberState } from '#shared/orchestration/hosts/host-pool-contract'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** A pool member changed state (or was made or removed): the fleet log listens. */
 export type PoolMemberChange = {

@@ -4,8 +4,8 @@ import {
   joinedThisPod,
   type PoolPlan,
   type PoolPodMember
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
-import type { PoolManagerSyncResult } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
+} from '#shared/orchestration/worker-join/pool-pod-plan'
+import type { PoolManagerSyncResult } from '#shared/orchestration/worker-join/pool-manager-contract'
 import { ownerRemovedVolumes, reusableVolumes, volumesToDelete } from './pool-plan-effects'
 
 // By pool: kept volumes whose pod never joined, not handed on until a member joins on one.

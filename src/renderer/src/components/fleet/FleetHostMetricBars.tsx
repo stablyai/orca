@@ -1,17 +1,17 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetHostResourceSample,
   type HostResourceLevels
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import {
   hostMetricTone,
   hostResourceMetrics,
   type HostMetric,
   type HostMetricId,
   type HostMetricTone
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-metrics'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-metrics'
 
 // Each metric keeps its colour, as the resource popover's; past 80% and 95% it turns warning, then danger.
 const METRIC_FILL: Record<HostMetricId, string> = {

@@ -7,7 +7,7 @@ import {
   type HostBotCopy,
   type HostBotCopyDefinition,
   type HostBotCopyRun
-} from '../../../shared/bots/host-bot-copy'
+} from '#shared/bots/host-bot-copy'
 
 export const HOST_BOT_COPY_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS host_bot_copies (

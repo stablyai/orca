@@ -1,6 +1,6 @@
 // How a benchmark turn is graded: the automation the bot wrote, or the question it asked.
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
-import { isFleetTrigger } from '../../shared/automation-fleet-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import { parseAutomationEventTrigger } from '../automations/automation-event-trigger-spec'
 import {
   EVENT_ONLY_SCHEDULE,

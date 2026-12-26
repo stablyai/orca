@@ -4,13 +4,13 @@ import { getOptionalStringFlag } from '../../arguments/flags'
 import { readStdin } from '../../arguments/flag-or-stdin-payload'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { WORKER_JOIN_METHODS } from '../../../shared/orchestration/worker-join/worker-join-methods'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
 import type {
   JoinedWorkerListResult,
   WorkerChart,
   WorkerImage,
   WorkerJoinLinkListResult
-} from '../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 
 /** The link comes from a file or stdin, never argv: argv shows in `ps` to every user. `-` names stdin. */
 async function readLink(file: string | undefined, source: string | undefined): Promise<string> {

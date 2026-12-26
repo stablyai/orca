@@ -1,6 +1,6 @@
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
-import type { FleetEvent } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { fleetEventText } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import type { FleetEvent } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { fleetEventText } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 
 /** The coordinator's recent fleet history, newest first. */
 export function FleetEventList({ events }: { events: FleetEvent[] }): React.JSX.Element {

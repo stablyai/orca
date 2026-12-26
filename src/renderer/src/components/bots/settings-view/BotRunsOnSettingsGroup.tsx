@@ -8,9 +8,9 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { runsOnChoiceOf } from '../../../../../shared/automations/automation-runs-on'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { runsOnChoiceOf } from '#shared/automations/automation-runs-on'
 import { useRunsOnChoices } from '../../automations/authoring/use-runs-on-choices'
 import {
   runsOnChoiceLabel,

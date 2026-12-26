@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import type { FleetSnapshot } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   useAvailableFleetCoordinators,
   type FleetCoordinatorRef
 } from '../../../fleet/fleet-coordinators'
-import { parseFleetSnapshot } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
+import { parseFleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 
 // Light: re-read only while the popover is open.
 const FLEET_REFRESH_MS = 30_000

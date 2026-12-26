@@ -4,7 +4,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/fl
 import type {
   FederationDispatchLease,
   FederationServerLease
-} from '../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 
 type ServerLeaseListResult = {
   servers: {

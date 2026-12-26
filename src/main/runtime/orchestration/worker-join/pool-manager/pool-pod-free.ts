@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { podHostStillIdle } from './pool-pod-closing'
 
 type FreeRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>

@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { HostBotCopyHost } from '../../../../../shared/bots/host-bot-copy'
+import type { HostBotCopyHost } from '#shared/bots/host-bot-copy'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { HostBotHistoryDialog, HostBotHistoryDialogFrame } from './HostBotHistoryDialog'

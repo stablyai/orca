@@ -1,7 +1,7 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
-import { composeWorktreeId } from '../../../../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import {
   applySnapshot,

@@ -1,7 +1,7 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { getRepoIdFromWorktreeId } from '../../../../../../../../shared/worktree/id'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { findTerminalWaitBlockedSignal } from '../../../../../../agent-state-rules/blocked-text-layer'
-import { folderIdOfSelector } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { reviewCloneTrustSource } from '../../../../../../../agent-launch/trust/review-clone-trust-source'
 
 const FOLDER_TRUST_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([

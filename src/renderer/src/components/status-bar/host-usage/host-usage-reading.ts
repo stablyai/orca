@@ -1,5 +1,5 @@
-import { parseHostResources } from '../../../../../shared/orchestration/hosts/host-resources-parse'
-import type { HostResources } from '../../../../../shared/orchestration/hosts/host-resources-contract'
+import { parseHostResources } from '#shared/orchestration/hosts/host-resources-parse'
+import type { HostResources } from '#shared/orchestration/hosts/host-resources-contract'
 
 /** What the status bar shows for one host: the capacity its full status.get reports. */
 export type HostUsageReading = {

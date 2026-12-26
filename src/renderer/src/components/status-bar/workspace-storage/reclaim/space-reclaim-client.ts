@@ -1,12 +1,12 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { SPACE_RECLAIM_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/space-reclaim-runtime-capabilities'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { SPACE_RECLAIM_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/space-reclaim-runtime-capabilities'
 import type {
   SpaceReclaimApplyResult,
   SpaceReclaimScanResult
-} from '../../../../../../shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/workspace-disk-space/space-reclaim-types'
 import { usageHostTarget } from '../../host-usage/host-usage-active-host'
 import { translate } from '@/i18n/i18n'
 

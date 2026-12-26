@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { PoolPodCreate } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import type { PoolPodCreate } from '#shared/orchestration/worker-join/pool-pod-plan'
 import type { K8sCall } from './k8s-in-cluster-client'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   createPoolPod,
   deletePoolPod,

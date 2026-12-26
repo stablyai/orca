@@ -1,9 +1,9 @@
-import type { HostFacts } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { parseHostResources } from '../../../../shared/orchestration/hosts/host-resources-parse'
+import type { HostFacts } from '#shared/orchestration/hosts/host-registry-contract'
+import { parseHostResources } from '#shared/orchestration/hosts/host-resources-parse'
 import {
   COMPUTER_USE_STATES,
   type HostComputerUse
-} from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
+} from '#shared/orchestration/hosts/host-fleet-role-contract'
 
 export type HostFactsRuntime = {
   callOrchestrationWorkerServer(

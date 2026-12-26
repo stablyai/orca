@@ -2,9 +2,9 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   JoinablePool,
   JoinLinkSummary
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import { onDemandSettings } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
-import { WORKER_JOIN_ERROR_CODES as CODES } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { onDemandSettings } from '#shared/orchestration/worker-join/pool-on-demand-settings'
+import { WORKER_JOIN_ERROR_CODES as CODES } from '#shared/orchestration/worker-join/worker-join-methods'
 import { activePoolMembers, listJoinedWorkers } from '../joined-worker-store'
 import { isPoolManagerHost } from './pool-manager-hosts'
 import { claimPodToken } from './pool-pod-tokens'

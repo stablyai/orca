@@ -2,13 +2,13 @@ import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   FLEET_HOST_AGENTS_MIN_INTERVAL_MS,
   FLEET_HOST_AGENTS_PS_PARAMS,
   readFleetHostAgents,
   type FleetHostAgents
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-agents'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
 
 /** A host's agents as its own runtime lists them; unreachable is a host this client cannot ask. */
 export type HostAgentsState =

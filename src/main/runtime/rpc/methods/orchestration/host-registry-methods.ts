@@ -7,9 +7,9 @@ import {
   ProjectLimitListParams,
   ProjectLimitSetParams,
   RunsOnChoicesParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-host-registry-params'
-import type { RunsOnChoice } from '../../../../../shared/automations/automation-runs-on'
-import type { HostListResult } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/rpc-contract/orchestration/orchestration-host-registry-params'
+import type { RunsOnChoice } from '#shared/automations/automation-runs-on'
+import type { HostListResult } from '#shared/orchestration/hosts/host-registry-contract'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
@@ -30,7 +30,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
         return { fleetOn: false, choices: [] }
       }
       const { listRegisteredHosts } = await import('../../../orchestration/hosts/host-registry')
-      const { runsOnChoices } = await import('../../../../../shared/automations/automation-runs-on')
+      const { runsOnChoices } = await import('#shared/automations/automation-runs-on')
       return {
         fleetOn: true,
         choices: runsOnChoices(await listRegisteredHosts(runtime, { refresh: 'never' }))
@@ -47,8 +47,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     handler: async (params, { runtime }): Promise<HostListResult> => {
       const { listRegisteredHosts } = await import('../../../orchestration/hosts/host-registry')
       const { withHostFits } = await import('../../../orchestration/hosts/host-fit-inputs')
-      const { hostRoom } =
-        await import('../../../../../shared/orchestration/hosts/host-resource-fit')
+      const { hostRoom } = await import('#shared/orchestration/hosts/host-resource-fit')
       const hosts = await listRegisteredHosts(runtime, {
         refresh: params.refresh ? 'always' : 'never'
       })

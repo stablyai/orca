@@ -36,8 +36,8 @@ import {
   agentVerdictDisplayMark,
   workerHidesTurnFault,
   type AgentRowWorkerFacts
-} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { AgentMainAgentStatus } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
 
 type OrchestrationDisplay = AgentRowWorkerFacts & {
   taskTitle?: string | null

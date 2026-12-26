@@ -1,12 +1,12 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import FleetPage from '../fleet/FleetPage'
 import { FIXTURE_AT, fixtureFleetHost } from '../fleet/fleet-fixture-hosts'
 import { HostRunLocationChipView } from './HostRunLocationChip'
 import type { HostRunLocationView } from './use-host-run-location'
-import type { FleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 // Made-up hosts: fixtures never show a real machine's name.
 const SERVER_A: HostRunLocationView = {

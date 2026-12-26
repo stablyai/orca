@@ -4,11 +4,11 @@ import {
   AccountGrantPutParams,
   AccountGrantRevokeParams,
   WorkerAccountSwitchParams
-} from '../../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 import { switchWorkerAccount } from '../../../../orchestration/worker-accounts/worker-account-switch'
 import { setWorkerReviewPolicyHere } from '../../../../orchestration/worker-accounts/worker-review-policy-host'
-import { WorkerReviewPolicySetParams } from '../../../../../../shared/orchestration/worker-accounts/worker-review-policy'
-import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
+import { WorkerReviewPolicySetParams } from '#shared/orchestration/worker-accounts/worker-review-policy'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   putWorkerAccountGrant,
   revokeWorkerAccountGrants

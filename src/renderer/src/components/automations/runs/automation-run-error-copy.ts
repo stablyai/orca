@@ -1,4 +1,4 @@
-import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { blockedAgentText } from './automation-run-blocked-agent-text'
 import type { Translate } from '@/i18n/use-translate'

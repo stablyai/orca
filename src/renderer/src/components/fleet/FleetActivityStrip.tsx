@@ -1,11 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { FleetHistory } from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { FleetHistory } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   fleetHistorySummary,
   fleetHistoryWorkIn,
   type FleetHistoryScope
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
 
 /** Busy minutes per hour over the last day, oldest left; parallel work fills a bar sooner. An hour
  *  in which a job failed shows its bar in the destructive color, at least a sliver high. */

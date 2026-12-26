@@ -8,11 +8,11 @@ import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 import {
   CLAUDE_LAUNCH_ACCOUNT_PIN_ENV,
   claudeLaunchAccountPin
-} from '../../../../shared/agent-accounts/launch-account-pin'
+} from '#shared/agent-accounts/launch-account-pin'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 
 let installed: ClaudeProfileRouter | undefined
 

@@ -6,7 +6,7 @@ import {
   fleetEventTakesPool,
   type AutomationFleetTrigger,
   type FleetTriggerEvent
-} from '../../shared/automation-fleet-triggers'
+} from '#shared/automation-fleet-triggers'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type Entry = readonly [key: string, value: string, ...written: string[]]

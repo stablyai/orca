@@ -2,7 +2,7 @@ import type {
   FederationDispatchLease,
   FederationLeaseEvent,
   FederationServerLease
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readDispatchLease } from '../../db/federation/federation-lease-store'
 import { listActiveLeasedDispatches } from '../../db/federation/leased-dispatch-facts'

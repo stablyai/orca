@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   BOOTSTRAP_PAIRING_MAX_TTL_MS,
   type BootstrapPairing
-} from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
+} from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
 import type { DeviceEntry, TokenDeviceEntry } from './device-entry'
 import { hashPairingToken } from './device-token-hash'
 

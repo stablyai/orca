@@ -6,7 +6,7 @@ import {
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { resolveSessionFilePath } from '../../../../../../native-chat/session-file-resolver'
-import { splitWorktreeIdForFilesystem } from '../../../../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 /**
  * A chat worker's conversation has no hook rows to name it: read it from its session record, the

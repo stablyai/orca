@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { WORKER_TRANSFER_CHUNK_BYTES } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+import { WORKER_TRANSFER_CHUNK_BYTES } from '#shared/orchestration/transfer/worker-transfer-contract'
 
 /** One pack on this host: made here (outgoing) or being received (incoming). */
 type Staged = {

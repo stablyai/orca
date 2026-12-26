@@ -1,9 +1,9 @@
 import {
   CLAUDE_LAUNCH_ACCOUNT_PIN_ENV,
   CODEX_LAUNCH_ACCOUNT_PIN_ENV
-} from '../../../../shared/agent-accounts/launch-account-pin'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorkerAccountAgent } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/agent-accounts/launch-account-pin'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorkerAccountAgent } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { OrchestrationError } from '../orchestration-error'
 

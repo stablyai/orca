@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { FleetHistoryWork } from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { FleetHistoryWork } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import type { FleetHistoryState } from './use-fleet-history'
 
 export type FleetHistoryView = FleetHistoryState & {

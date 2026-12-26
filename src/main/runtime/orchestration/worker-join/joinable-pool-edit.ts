@@ -9,8 +9,8 @@ import type {
   JoinablePoolDetails,
   JoinablePoolInput,
   JoinablePoolInstallCommand
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { resolveCoordinatorJoinEndpoint } from './coordinator-join-endpoint'
 import { poolChartDrift, renderPoolUpgradeCommand } from './pool-upgrade-command'
 import { poolManagerStatus } from './pool-manager/on-demand-pool-controller'

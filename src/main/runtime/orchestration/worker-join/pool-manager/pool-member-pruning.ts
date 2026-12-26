@@ -2,8 +2,8 @@ import {
   POD_LOST_GRACE_MS,
   type PoolPlan,
   type PoolPodMember
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
-import type { PoolManagerSyncResult } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
+} from '#shared/orchestration/worker-join/pool-pod-plan'
+import type { PoolManagerSyncResult } from '#shared/orchestration/worker-join/pool-manager-contract'
 import { podlessMembers, retireDeletedPods, type ControllerRuntime } from './pool-plan-effects'
 import { noteParkedPods } from './parked-pool-pods'
 import { leaseJoinedPoolPods } from '../../hosts/host-liveness-hooks'

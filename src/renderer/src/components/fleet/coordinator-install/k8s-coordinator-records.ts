@@ -1,4 +1,4 @@
-import type { CoordinatorInstallForm } from '../../../../../shared/orchestration/coordinator-install/coordinator-install-command'
+import type { CoordinatorInstallForm } from '#shared/orchestration/coordinator-install/coordinator-install-command'
 
 /** The form each coordinator was installed with, per paired host, so Edit starts from it. A per-device
  *  convenience: without it Edit starts from the defaults. Never holds the pairing link. */

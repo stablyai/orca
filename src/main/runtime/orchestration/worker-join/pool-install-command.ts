@@ -2,15 +2,15 @@ import type {
   CoordinatorJoinEndpoint,
   JoinablePool,
   WorkerChart
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import { poolChartSettings } from './pool-chart-values'
 import {
   helmLeaves,
   helmValue,
   renderHelmSets,
   shellWord
-} from '../../../../shared/orchestration/helm/helm-command-words'
-import { pinnedChartRef } from '../../../../shared/orchestration/worker-join/worker-chart-pin'
+} from '#shared/orchestration/helm/helm-command-words'
+import { pinnedChartRef } from '#shared/orchestration/worker-join/worker-chart-pin'
 
 /** Stands in for a pool link in a command that is shown but not run. */
 export const MASKED_POOL_LINK = '•••'

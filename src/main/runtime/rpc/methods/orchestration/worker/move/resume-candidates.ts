@@ -1,6 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-archive/session-archive-records'

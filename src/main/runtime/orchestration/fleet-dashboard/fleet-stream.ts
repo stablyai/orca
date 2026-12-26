@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { listFleetEvents } from '../db/fleet/fleet-event-store'
-import type { FleetStreamMessage } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetStreamMessage } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { paneSignature, paneStatuses, type ActivityRuntime } from '../dock/worker-dock-activity'
 import { subscribeFleetChanges, subscribeFleetEvents } from './fleet-event-bus'

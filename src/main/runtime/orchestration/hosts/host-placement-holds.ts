@@ -1,5 +1,5 @@
 import { noteRoomFreed } from './host-placement-wait'
-import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
+import type { WorkNeeds } from '#shared/orchestration/hosts/host-resources-contract'
 
 /** One start placed but not yet recorded on its host, with what it declared it needs. */
 export type PlacementHold = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { pickRepoSelectorMatch } from './repo-selector-match'
 
 const repo = (id: string, path: string, hiddenAt?: number): Repo => ({

@@ -6,7 +6,7 @@ import {
   isNativeChatScratchFolderName,
   nativeChatScratchRootFor
 } from '../../native-chat/conversation-files/native-chat-scratch-folder'
-import { spaceReclaimIdleDays } from '../../../shared/workspace-disk-space/space-reclaim-classify'
+import { spaceReclaimIdleDays } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { measureLocalFolderTree } from './space-reclaim-folder-size'
 import type { SpaceReclaimPlan } from './space-reclaim-plan'
 

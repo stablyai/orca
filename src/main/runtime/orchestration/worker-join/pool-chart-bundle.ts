@@ -1,15 +1,12 @@
 import { access, readdir, readFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { parse } from 'yaml'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   CoordinatorJoinEndpoint,
   JoinablePool,
   JoinablePoolBundle
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import { gzipTar, type TarEntry } from './pool-chart-tar'
 import {
   renderJoinSecretManifest,

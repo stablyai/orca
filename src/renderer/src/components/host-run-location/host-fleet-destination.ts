@@ -1,6 +1,6 @@
 import type { HostRunLocationView } from './use-host-run-location'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type HostFleetDestination = { target: RuntimeClientTarget; label?: string; hostId?: string }
 

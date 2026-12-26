@@ -10,7 +10,7 @@ import type {
   FederationServerCondition,
   FederationServerLease,
   FederationServerLeaseState
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 
 /** Coordinator-held leases on paired servers and the work they run. Created with the tables on open,
  *  so no version step is needed; timestamps are ISO strings. */

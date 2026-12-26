@@ -6,7 +6,7 @@ import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { isCredentialGatewayCodexHome } from '../homes/codex-credential-gateway-home'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 

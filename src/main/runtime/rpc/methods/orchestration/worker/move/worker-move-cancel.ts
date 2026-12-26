@@ -1,4 +1,4 @@
-import { WorkerMoveCancelParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-move-params'
+import { WorkerMoveCancelParams } from '#shared/rpc-contract/orchestration/orchestration-worker-move-params'
 import { defineOrchestrationMethod } from '../../access/orchestration-method-access'
 import { requireMoveCallerCoordinates } from './worker-move-caller'
 import { refuseWhenWorkerFleetOff } from '../../../../../orchestration/federation/worker-fleet-switch'

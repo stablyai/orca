@@ -4,7 +4,7 @@ import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import {
   FLEET_TRIGGERS_RUNTIME_CAPABILITY,
   isFleetTrigger
-} from '../../../shared/automation-fleet-triggers'
+} from '#shared/automation-fleet-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../../shared/google/google-connect-types'
 import type { RpcContext } from './core'

@@ -1,5 +1,5 @@
 import type { RequestListener, ServerResponse } from 'node:http'
-import { BOOTSTRAP_PAIRING_PATH } from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
+import { BOOTSTRAP_PAIRING_PATH } from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
 import type { BootstrapPairingAnswer } from '../../server/pairing/bootstrap-pairing'
 
 type Responder = (deviceId: string) => Promise<BootstrapPairingAnswer | null>

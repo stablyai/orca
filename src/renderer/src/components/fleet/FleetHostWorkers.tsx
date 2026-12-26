@@ -5,14 +5,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   FleetDrainWorkerState,
   FleetHost
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { FleetTranslate } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { queuedMoveText } from '../../../../shared/orchestration/fleet-dashboard/fleet-queued-move'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetTranslate } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { queuedMoveText } from '#shared/orchestration/fleet-dashboard/fleet-queued-move'
 import {
   fleetContinueOnLabel,
   fleetWorkerAccountText,
   fleetWorkerStateText
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-text'
 import type { FleetActions } from './use-fleet-actions'
 import { FleetWorkerTransfers } from './FleetWorkerTransfers'
 import { FleetDisclosure } from './FleetDisclosure'

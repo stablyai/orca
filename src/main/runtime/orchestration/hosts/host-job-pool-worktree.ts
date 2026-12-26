@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { HostSelector } from '../../../../shared/orchestration/hosts/host-selector'
+import type { HostSelector } from '#shared/orchestration/hosts/host-selector'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { selectorOnDemandPool } from '../worker-join/pool-manager/on-demand-pool-placement'

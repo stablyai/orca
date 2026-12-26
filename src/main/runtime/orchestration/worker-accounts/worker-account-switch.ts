@@ -1,10 +1,10 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { z } from 'zod'
 import {
   WorkerAccountGrantRef,
   type WorkerAccountGrantRefValue,
   type WorkerAccountSwitchParams
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import type {

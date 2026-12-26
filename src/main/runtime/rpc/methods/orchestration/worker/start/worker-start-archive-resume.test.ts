@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { getConnectionExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkerStartInput } from './worker-start-input'
 import { reopenArchivedWorker, resumedSessionOf } from './worker-start-archive-resume'
 

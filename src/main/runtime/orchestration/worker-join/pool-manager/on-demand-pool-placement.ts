@@ -1,16 +1,13 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { HostSelector } from '../../../../../shared/orchestration/hosts/host-selector'
-import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import {
-  workNeeds,
-  type WorkNeeds
-} from '../../../../../shared/orchestration/hosts/host-resources-contract'
-import type { PoolSize } from '../../../../../shared/orchestration/hosts/host-pool-limits'
-import type { PlanPool } from '../../../../../shared/orchestration/hosts/spread-planner'
+import type { HostSelector } from '#shared/orchestration/hosts/host-selector'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
+import { workNeeds, type WorkNeeds } from '#shared/orchestration/hosts/host-resources-contract'
+import type { PoolSize } from '#shared/orchestration/hosts/host-pool-limits'
+import type { PlanPool } from '#shared/orchestration/hosts/spread-planner'
 import type {
   JoinablePool,
   JoinablePoolSize
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   onDemandSettings,
   effectiveMaxSize,
@@ -21,7 +18,7 @@ import {
   poolMode,
   POD_OVERHEAD_MIB,
   type StartSizeSource
-} from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { getJoinablePool, listJoinablePools } from '../../db/hosts/joinable-pool-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listJoinedWorkers } from '../joined-worker-store'

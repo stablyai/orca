@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import type { ObservedPoolPod } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import type { ObservedPoolPod } from '#shared/orchestration/worker-join/pool-pod-plan'
 
 type PodToken = { hash: string; madeAtMs: number }
 /** Per pool: each pod's token hash (as its manager reported it) and the hashes a join already took. */

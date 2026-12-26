@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   JOINED_WORKER_STATES,
   type JoinedWorker
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import { secretMatchesHash } from './worker-join-secrets'
 import { getJoinablePool } from '../db/hosts/joinable-pool-store'
-import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 const WorkerRow = lazyZodSchema(() =>
   z.object({

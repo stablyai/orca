@@ -5,18 +5,15 @@ import {
   COORDINATOR_HOST_ID,
   effectiveMaxWorkers,
   type WorkWeight
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { roomRefusal } from '../../../../shared/orchestration/hosts/host-placement'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import { roomRefusal } from '#shared/orchestration/hosts/host-placement'
 import {
   capabilityRefusal,
   fleetRoleRefusal
-} from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
-import type { PlacementExplanation } from '../../../../shared/orchestration/hosts/host-placement-explain'
-import {
-  fitSummary,
-  unmeteredRefusal
-} from '../../../../shared/orchestration/hosts/host-resource-fit'
-import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-fleet-role-contract'
+import type { PlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
+import { fitSummary, unmeteredRefusal } from '#shared/orchestration/hosts/host-resource-fit'
+import type { WorkNeeds } from '#shared/orchestration/hosts/host-resources-contract'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
 import { listRegisteredHosts } from './host-registry'
 import { holdHost, serializedPlacement } from './host-placement-holds'

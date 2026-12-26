@@ -1,4 +1,4 @@
-import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
+import { suggestCreatureNameForPaths } from '#shared/worktree/naming/worktree-name-suggestion'
 
 /** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
 export async function resolveWorkerWorktreeName(

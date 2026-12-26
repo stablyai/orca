@@ -1,7 +1,7 @@
 import {
   FleetComputerUseOfferParams,
   FleetHostRoleParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-fleet-dashboard-params'
+} from '#shared/rpc-contract/orchestration/orchestration-fleet-dashboard-params'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 /** Remote host vs fleet worker on the coordinator, and a worker host's computer-use offer. */

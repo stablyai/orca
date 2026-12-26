@@ -1,18 +1,15 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
-import type { HostSelector } from '../../../../shared/orchestration/hosts/host-selector'
-import {
-  placeOnHosts,
-  type PlacementRequest
-} from '../../../../shared/orchestration/hosts/host-placement'
-import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
-import type { WorkWeight } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { HostSelector } from '#shared/orchestration/hosts/host-selector'
+import { placeOnHosts, type PlacementRequest } from '#shared/orchestration/hosts/host-placement'
+import { reportsLogins } from '#shared/orchestration/hosts/host-agent-fit'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 import { growPool, selectorPool } from './pools/host-pool-growth'
 import { hostFactsAreFresh } from './host-facts'
 import { listRegisteredHosts } from './host-registry'
 import { withHostFits, type WorkLocality } from './host-fit-inputs'
-import { workNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
-import type { StartSizeSource } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { workNeeds } from '#shared/orchestration/hosts/host-resources-contract'
+import type { StartSizeSource } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import {
   askOnDemandPod,
   selectorOnDemandPool

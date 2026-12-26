@@ -1,11 +1,11 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { isWorkerFleetOn } from '../federation/worker-fleet-switch'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
   decodeWorkerJoinLink,
   type WorkerJoinLink
-} from '../../../../shared/orchestration/worker-join/worker-join-link'
+} from '#shared/orchestration/worker-join/worker-join-link'
 import { isPrivateJoinAddress } from './coordinator-join-endpoint'
 import { CoordinatorWorkerTunnels } from './coordinator-worker-tunnels'
 import {

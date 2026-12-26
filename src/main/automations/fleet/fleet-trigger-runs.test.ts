@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { FleetTriggerFact } from '../../../shared/automation-fleet-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { FleetTriggerFact } from '#shared/automation-fleet-triggers'
 import { automationFleetSessionId } from './automation-fleet-caller'
 import { runFleetSighting, type FleetTriggerRunDeps } from './fleet-trigger-runs'
 

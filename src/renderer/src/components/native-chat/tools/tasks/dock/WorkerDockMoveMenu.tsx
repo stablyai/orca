@@ -3,8 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { HostCombobox, type HostComboboxOption } from '@/components/host-picker/HostCombobox'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockMoveContext, type WorkerDockMoveTarget } from './worker-dock-move'
-import { fleetTrustChoice } from '../../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { workerMoveTargetDetail } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { workerMoveTargetDetail } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 
 /** A running worker's "Move to…": this coordinator or a fleet worker, each with its trust and free
  *  RAM; a paired server that is a remote host only is listed disabled (Fleet makes it a worker). */

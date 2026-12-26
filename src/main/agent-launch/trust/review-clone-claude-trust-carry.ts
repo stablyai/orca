@@ -1,6 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, posix, resolve, win32 } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
 import { resolveLocalClaudeTrustConfigAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import {
   toClaudeTrustKey,

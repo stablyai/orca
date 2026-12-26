@@ -4,7 +4,7 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
 import type { WorkerJoin } from './use-worker-join'
 import { copyText } from './worker-join-labels'
 

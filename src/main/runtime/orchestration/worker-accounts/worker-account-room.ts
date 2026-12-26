@@ -3,8 +3,8 @@ import {
   WORKER_ACCOUNT_SELECTED,
   WORKER_ACCOUNT_SPREAD,
   type WorkerAccountAgent
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import type { FleetWorkerAccountName } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
+import type { FleetWorkerAccountName } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { workerAccountCandidates } from './worker-account-candidates'
 import { pickWorkerAccount } from './worker-account-pick'
 

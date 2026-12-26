@@ -1,7 +1,7 @@
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { OrchestrationError } from '../orchestration-error'
 import { parentWorktreeId } from '../workers/attach/attached-start'
@@ -11,7 +11,7 @@ import {
   SHARED_REF_PREFIX,
   transferLabel,
   type WorkerTransferKind
-} from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
 import {
   discardStaged,
   openOutgoing,

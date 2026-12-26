@@ -2,7 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import {
   WORKER_TRANSFER_KINDS,
   type WorkerTransfer
-} from '../../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
 
 /** Commits and files this coordinator moved between its workers' hosts (share, send-files). */
 export const WORKER_TRANSFER_SCHEMA_SQL = `

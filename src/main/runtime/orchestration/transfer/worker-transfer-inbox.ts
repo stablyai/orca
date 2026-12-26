@@ -2,7 +2,7 @@ import { appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, join, relative, isAbsolute } from 'node:path'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { OrchestrationError } from '../orchestration-error'
-import { INBOX_DIR } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+import { INBOX_DIR } from '#shared/orchestration/transfer/worker-transfer-contract'
 import { unpackFiles } from './worker-transfer-files'
 
 /** Unpacks received files into `<base>/<inbox>/<label>/<seq>`; a worktree target also keeps the

@@ -3,7 +3,7 @@ import type { RpcContext } from '../../rpc/core'
 import { OrchestrationError } from '../orchestration-error'
 import { isPersonCaller } from '../../rpc/methods/orchestration/access/worker-approval-access'
 import { listProjectLimits, writeProjectLimit } from '../db/hosts/host-work-needs-store'
-import type { ProjectLimitSetParams } from '../../../../shared/rpc-contract/orchestration/orchestration-host-registry-params'
+import type { ProjectLimitSetParams } from '#shared/rpc-contract/orchestration/orchestration-host-registry-params'
 import { projectKeysFor, projectWorkerCount, strictestProjectLimit } from './project-worker-limit'
 
 type SetParams = ReturnType<typeof ProjectLimitSetParams.parse>

@@ -11,7 +11,7 @@ import {
   WorkerTransferPackParams,
   WorkerTransferReadParams,
   WorkerTransferReceiveParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-transfer-params'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-transfer-params'
 import type { RpcContext } from '../../core'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'

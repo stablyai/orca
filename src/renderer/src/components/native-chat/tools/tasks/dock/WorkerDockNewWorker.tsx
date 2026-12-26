@@ -21,13 +21,13 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
-import type { WorkerStartPlaces } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+import type { WorkerStartPlaces } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 import {
   pickWorkerStartAgent,
   pickWorkerStartChoice,
   workerAgentLabel,
   workerStartChoices
-} from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+} from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 import { WorkerDockStartContext } from './worker-dock-move'
 
 /** The Workers panel's "New worker": asks what it should do, where it runs and on which agent,

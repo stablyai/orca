@@ -3,7 +3,7 @@ import {
   runsOnChoiceOf,
   type AutomationRunsOn,
   type RunsOnChoice
-} from '../../../../../shared/automations/automation-runs-on'
+} from '#shared/automations/automation-runs-on'
 import {
   Select,
   SelectContent,

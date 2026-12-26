@@ -1,4 +1,4 @@
-import type { RegisteredHost } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { RegisteredHost } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   FLEET_HOST_SAMPLE_EVERY_MS,
   FLEET_HOST_SAMPLES_KEPT,
@@ -6,7 +6,7 @@ import {
   type FleetHostResourceHistory,
   type FleetHostResourceSample,
   type SampledFleetHost
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 
 const rings = new Map<string, FleetHostResourceSample[]>()
 

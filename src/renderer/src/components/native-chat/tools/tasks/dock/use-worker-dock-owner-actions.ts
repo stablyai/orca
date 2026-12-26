@@ -8,7 +8,7 @@ import {
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import type { WorkerDockRowView } from './WorkerDockRow'
@@ -18,10 +18,10 @@ import {
   type WorkerDockMove,
   type WorkerDockStart
 } from './worker-dock-move'
-import { readWorkerStartPlaces } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
-import { chatWorkerStartParams } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+import { readWorkerStartPlaces } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
+import { chatWorkerStartParams } from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 import { recalledWorkerStart, recordWorkerStart } from './worker-dock-start-memory'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { useWorkerDockQueuedMoves } from './use-worker-dock-queued-moves'
 import {
   KEPT_PROMPT_VIEWS,

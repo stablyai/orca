@@ -6,8 +6,8 @@ import {
   WorkerJoinLinkListParams,
   WorkerJoinLinkRevokeParams,
   WorkerJoinLocalParams
-} from '../../../../../shared/orchestration/worker-join/worker-join-params'
-import { WORKER_JOIN_METHODS } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/orchestration/worker-join/worker-join-params'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { FleetActionContext } from '../../../orchestration/fleet-dashboard/fleet-owner-gate'

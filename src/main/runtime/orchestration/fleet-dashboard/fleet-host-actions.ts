@@ -8,7 +8,7 @@ import {
   MOVE_TO_HERE
 } from '../../rpc/methods/orchestration/worker/move/worker-move-plan'
 import { moveCallerForTask } from '../../rpc/methods/orchestration/worker/move/resume-candidates'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { OrchestrationError } from '../orchestration-error'
 import { readServerLease } from '../db/federation/federation-lease-store'
 import { drainingHostIds } from '../db/hosts/host-drain-store'

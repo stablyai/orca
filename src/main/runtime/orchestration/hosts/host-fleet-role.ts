@@ -5,11 +5,11 @@ import { listOpenHostJobs } from '../db/hosts/host-job-store'
 import { listPoolMembers } from '../db/hosts/host-pool-store'
 import { listJoinedWorkers } from '../worker-join/joined-worker-store'
 import { isWorkerFleetOn, type WorkerFleetHost } from '../federation/worker-fleet-switch'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import type {
   HostFleetRole,
   HostWorkerVia
-} from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
+} from '#shared/orchestration/hosts/host-fleet-role-contract'
 
 export type HostRoleView = { fleetRole: HostFleetRole; workerVia: HostWorkerVia | null }
 

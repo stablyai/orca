@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   recommendedStorageGib,
   type JoinablePoolForm
-} from '../../../../../shared/orchestration/fleet-dashboard/joinable-pool-form'
+} from '#shared/orchestration/fleet-dashboard/joinable-pool-form'
 import type { PoolTextField } from './JoinablePoolOnDemandFields'
 
 /** Persistent storage per pod, what an on-demand pod's volume does when the pod goes, and its size. */

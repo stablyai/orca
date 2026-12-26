@@ -1,4 +1,4 @@
-import type { HostLeaseState } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { HostLeaseState } from '#shared/orchestration/hosts/host-registry-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** An orchestration runtime with its liveness lease monitor. */

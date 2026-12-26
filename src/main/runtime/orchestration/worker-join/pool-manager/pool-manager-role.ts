@@ -9,7 +9,7 @@ export function isPoolManager(env: NodeJS.ProcessEnv = process.env): boolean {
 export {
   POOL_MANAGER_LABEL,
   POOL_MANAGER_LINK_LABEL
-} from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 /** Pods may restart (a member rejoining while its old row is still connected-looking): a little slack. */
 export const ON_DEMAND_SEAT_SLACK = 2

@@ -1,6 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
-import type { HostPool } from '../../../../shared/orchestration/hosts/host-pool-contract'
-import type { PoolHeadroom } from '../../../../shared/orchestration/hosts/host-pool-limits'
+import type { HostPool } from '#shared/orchestration/hosts/host-pool-contract'
+import type { PoolHeadroom } from '#shared/orchestration/hosts/host-pool-limits'
 import { POOL_HEADROOM_LIST_MAX_AGE_MS, readPoolHeadroom } from '../hosts/pools/host-pool-growth'
 
 /** A quota read runs the pool's capacity step (a cluster call), so the dashboard shows the last

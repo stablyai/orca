@@ -3,7 +3,7 @@ import type {
   RuntimeTerminalVisualLayoutNode,
   RuntimeTerminalVisualPaneNode,
   RuntimeTerminalVisualTab
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export function formatTerminalVisualLayouts(
   layouts: readonly RuntimeTerminalVisualLayout[] | undefined

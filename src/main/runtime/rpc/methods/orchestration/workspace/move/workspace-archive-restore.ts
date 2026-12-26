@@ -5,9 +5,9 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import {
   WorkspaceArchiveRestoreParams,
   WorkspaceMovePrecheckParams
-} from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
-import type { ProjectGroup } from '../../../../../../../shared/project/groups/project-group-types'
+} from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { restoreWorkspaceArchive } from '../../../../../orchestration/workers/session-archive/session-archive-restore'
 import { restoreFolderArchive } from '../../../../../orchestration/workers/session-archive/workspace-folder-archive'

@@ -1,12 +1,12 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
-import type { FederationLeaseResolution } from '../../../../../../shared/orchestration/federation/federation-lease-contract'
+import type { FederationLeaseResolution } from '#shared/orchestration/federation/federation-lease-contract'
 import {
   DispatchLeaseResolveParams,
   ServerLeaseConfirmLostParams,
   ServerLeaseListParams,
   ServerLeaseSetAwayParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-federation-lease-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-lease-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'

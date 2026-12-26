@@ -3,7 +3,7 @@ import { getStoredHost } from '../../db/hosts/host-registry-store'
 import { POOL_MANAGER_LABEL } from './pool-manager-role'
 import { listJoinablePools } from '../../db/hosts/joinable-pool-store'
 import { listJoinedWorkers } from '../joined-worker-store'
-import { poolMode } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 /** Whether a joined host is the manager of an on-demand pool (it takes no work). */
 export function isPoolManagerHost(db: OrchestrationDb, environmentId: string): boolean {

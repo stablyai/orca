@@ -8,14 +8,14 @@ import {
   hostDiskFloorMib,
   hostRamReserveMib,
   type HostResourcePolicy
-} from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-resources-contract'
 import {
   COORDINATOR_HOST_ID,
   HOST_TRUST_TIERS,
   type HostSettings,
   type HostTrustTier
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { HostSetParams } from '../../../../shared/rpc-contract/orchestration/orchestration-host-registry-params'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import type { HostSetParams } from '#shared/rpc-contract/orchestration/orchestration-host-registry-params'
 
 type SetParams = ReturnType<typeof HostSetParams.parse>
 

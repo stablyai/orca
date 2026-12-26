@@ -7,7 +7,7 @@ import {
   getOptionalStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
-import type { HostJob, HostJobShow } from '../../../shared/orchestration/hosts/host-job-contract'
+import type { HostJob, HostJobShow } from '#shared/orchestration/hosts/host-job-contract'
 import { RuntimeClientError } from '../../runtime/connection/types'
 
 // Each show waits this long on the host; --wait repeats it until the job ends (or --timeout).

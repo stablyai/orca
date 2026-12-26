@@ -1,28 +1,28 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   FleetHost,
   FleetHostWorker,
   FleetPool,
   FleetProjectLimit
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { WorkerTransfer } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { WorkerTransfer } from '#shared/orchestration/transfer/worker-transfer-contract'
 import {
   queuedMoveAnswer,
   queuedMoveToast
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-queued-move'
+} from '#shared/orchestration/fleet-dashboard/fleet-queued-move'
 import {
   setFleetHostTrust,
   type FleetTrustSetOutcome
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-trust-set'
-import type { HostTrustTier } from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-trust-set'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
 import { rereadFleetHostRegistry } from './fleet-host-registry'
 
 /** The dialog open now: each destructive or loosening action is confirmed in one. */

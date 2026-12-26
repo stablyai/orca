@@ -1,7 +1,7 @@
 import type {
   FederationDispatchLease,
   FederationLeaseEvent
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import type { StoredDispatchLease } from '../../db/federation/federation-lease-store'
 import type { ServerStep } from './federation-server-lease-step'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'

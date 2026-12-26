@@ -19,8 +19,8 @@ import type {
   JoinablePoolValues,
   WorkerChart,
   WorkerImage
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { WORKER_JOIN_ERROR_CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { WORKER_JOIN_ERROR_CODES } from '#shared/orchestration/worker-join/worker-join-methods'
 import { revokePoolLinks } from './join-link-store'
 import { mintPoolLinks } from './pool-join-links'
 import { resolveCoordinatorJoinEndpoint } from './coordinator-join-endpoint'
@@ -40,12 +40,12 @@ import { forgetPoolController, poolManagerStatus } from './pool-manager/on-deman
 import {
   onDemandSettings,
   poolMode
-} from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { WORKER_IMAGE_DIGEST } from '../../../../shared/orchestration/worker-join/worker-join-params'
+import { WORKER_IMAGE_DIGEST } from '#shared/orchestration/worker-join/worker-join-params'
 import { ownAppVersion } from '../hosts/host-registry'
-import { pinWorkerChart } from '../../../../shared/orchestration/worker-join/worker-chart-pin'
+import { pinWorkerChart } from '#shared/orchestration/worker-join/worker-chart-pin'
 
 export type OwnerContext = Pick<RpcContext, 'orchestrationCaller' | 'clientKind'>
 

@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import type { JoinablePoolSize } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePoolSize } from '#shared/orchestration/worker-join/worker-join-contract'
 import type {
   ObservedPoolPod,
   PoolPodCreate,
   PoolPodProblem
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+} from '#shared/orchestration/worker-join/pool-pod-plan'
 import type { K8sCall } from './k8s-in-cluster-client'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Labels and annotations the manager owns its pods and volumes by; a restarted manager finds them again. */
 export const POOL_LABEL = 'orca.dev/pool'

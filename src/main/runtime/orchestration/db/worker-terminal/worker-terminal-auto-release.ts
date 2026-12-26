@@ -6,7 +6,7 @@ import {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { OrchestrationDb } from '../orchestration-db'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'

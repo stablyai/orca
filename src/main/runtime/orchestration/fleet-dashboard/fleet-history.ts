@@ -6,8 +6,8 @@ import {
   FLEET_HISTORY_DEFAULT_HOURS,
   FLEET_HISTORY_DEFAULT_LIMIT,
   type FleetHistory
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** Finished work and pod changes this coordinator stored, from its own database only. */
 export function readFleetHistory(

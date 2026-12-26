@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listRegisteredHosts } from '../hosts/host-registry'
-import { FLEET_HOST_SAMPLE_EVERY_MS } from '../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+import { FLEET_HOST_SAMPLE_EVERY_MS } from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { noteFleetChanged } from './fleet-event-bus'
 import { isFleetDashboardOn } from './fleet-dashboard-switch'
 import {

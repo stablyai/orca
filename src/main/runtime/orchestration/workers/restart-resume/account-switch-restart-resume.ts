@@ -1,7 +1,7 @@
 // A resting worker its coordinator moves to another account: its old agent ends, then the
 // conversation reopens once on the new login.
 
-import type { WorkerAccountGrantRefValue } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import type { WorkerAccountGrantRefValue } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import {
   claimLostWorkerRestart,
   WORKER_ACCOUNT_SWITCHED_STAGE

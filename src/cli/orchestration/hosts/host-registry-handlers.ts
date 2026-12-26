@@ -7,14 +7,14 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { formatMib } from '../../../shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import { getOptionalSizeMibFlag } from './size-flags'
 import {
   effectiveMaxWorkers,
   type HostListResult,
   type HostRemoveResult,
   type RegisteredHost
-} from '../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
 
 function maxWorkersText(host: RegisteredHost): string {
   const cap = effectiveMaxWorkers(host)

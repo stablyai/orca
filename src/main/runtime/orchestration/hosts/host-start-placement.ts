@@ -4,24 +4,21 @@ import { recordWorkNeeds } from '../db/hosts/host-work-needs-store'
 import {
   COORDINATOR_HOST_ID,
   type WorkWeight
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
-import {
-  formatHostSelector,
-  type HostSelector
-} from '../../../../shared/orchestration/hosts/host-selector'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import { formatHostSelector, type HostSelector } from '#shared/orchestration/hosts/host-selector'
 import {
   placeOnHosts,
   type PlacementCandidate,
   type PlacementVerdict
-} from '../../../../shared/orchestration/hosts/host-placement'
+} from '#shared/orchestration/hosts/host-placement'
 import {
   explainPlacement,
   type PlacementExplanation
-} from '../../../../shared/orchestration/hosts/host-placement-explain'
-import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-placement-explain'
+import type { WorkNeeds } from '#shared/orchestration/hosts/host-resources-contract'
 import { placeWithWait } from './host-placement-wait'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
-import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '#shared/orchestration/hosts/host-agent-fit'
 import { listRegisteredHosts } from './host-registry'
 import { readLocalLogins } from './host-logins'
 import { holdHost, serializedPlacement } from './host-placement-holds'
@@ -30,7 +27,7 @@ import { growForSelector, placementRefused } from './host-pool-placement'
 import { settlePoolDemand } from '../worker-join/pool-manager/on-demand-pool-controller'
 import { isPoolPodClosing } from '../worker-join/pool-manager/pool-pod-closing'
 import { randomUUID } from 'node:crypto'
-import type { StartSizeSource } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import type { StartSizeSource } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { projectLimitRefusal } from './project-worker-limit'
 
 /** When a spread plan's host was not taken: which it was and why not, so plan and reality compare. */

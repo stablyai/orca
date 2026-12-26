@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { RpcContext } from '../../../../core'
-import type { WorkspaceMoveParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import type { WorkspaceMoveParams } from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
 import { moveChat } from '../../chat/move/chat-move'
 import type { WorkspaceMoveDescription } from './workspace-move-source'
 import type { WorkspaceRestoreReceipt } from './workspace-archive-restore'

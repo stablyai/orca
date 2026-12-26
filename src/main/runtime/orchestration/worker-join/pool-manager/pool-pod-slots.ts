@@ -1,5 +1,5 @@
-import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
+import { podSlots } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { poolManagerStatus } from './on-demand-pool-controller'
 
 /** The pool's agents per pod: its own setting, else the running chart's, else null (Auto by size). */

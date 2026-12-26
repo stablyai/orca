@@ -4,9 +4,9 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { fleetOffer, fleetTargetKey } from './fleet-coordinators'
-import type { HostRunRegistryFacts } from '../../../../shared/execution-host/host-run-location'
-import type { HostListResult } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { HostRunRegistryFacts } from '#shared/execution-host/host-run-location'
+import type { HostListResult } from '#shared/orchestration/hosts/host-registry-contract'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** A host as a coordinator this client reads registers it; `environmentId` is that coordinator's id for it. */
 export type FleetRegistryHit = {

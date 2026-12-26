@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** Paired servers the owner turned into fleet workers. No row: a remote host only, so pairings
  *  made before this table existed take no placed work. Bound to the pairing like trust. */

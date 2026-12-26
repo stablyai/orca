@@ -1,7 +1,7 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RunsOnChoice } from '../../../../../shared/automations/automation-runs-on'
+import type { RunsOnChoice } from '#shared/automations/automation-runs-on'
 
 type RunsOnChoicesReply = { fleetOn: boolean; choices: RunsOnChoice[] }
 

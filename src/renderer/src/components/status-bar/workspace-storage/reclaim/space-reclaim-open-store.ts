@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type SpaceReclaimOpenState = {
   hostId: ExecutionHostId | null

@@ -1,7 +1,7 @@
 import { access, chmod, constants, mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import type { WorkerAttachRole } from '../../../../../shared/orchestration/workers/worker-attach-contract'
+import type { WorkerAttachRole } from '#shared/orchestration/workers/worker-attach-contract'
 
 // Git runs these with sh on every platform (Git for Windows ships it). A reference transaction
 // aborted in "prepared" changes no ref: no commit, reset, checkout of a branch, stash, merge,

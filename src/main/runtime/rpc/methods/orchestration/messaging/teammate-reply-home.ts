@@ -2,7 +2,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { queueTeammateMailHome } from '../../../../orchestration/federation/remote-owned/teammate-mail-send'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 // Mail from a teammate on another host: the reply goes back through the Run's coordinator.
 export function queueTeammateReplyHome(

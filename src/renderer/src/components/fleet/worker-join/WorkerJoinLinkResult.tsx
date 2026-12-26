@@ -11,12 +11,12 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkerJoinLinkCreateResult } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { WorkerJoinLinkCreateResult } from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   WORKER_JOIN_COMMAND,
   joinLinkStateLabel,
   maskWorkerJoinLink
-} from '../../../../../shared/orchestration/fleet-dashboard/worker-join-display'
+} from '#shared/orchestration/fleet-dashboard/worker-join-display'
 import { copyText } from './worker-join-labels'
 
 /** The minted link, shown once: masked on screen, copied, never kept after close. */

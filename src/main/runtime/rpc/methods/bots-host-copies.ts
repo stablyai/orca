@@ -1,18 +1,15 @@
 // The coordinator's copies of its fleet hosts' bots: read them after a host is gone, delete one, or
 // make the bot again on this computer or another fleet host.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BotCreate,
   BotHostCopiesList,
   BotHostCopyRef,
   BotHostCopyRevive
-} from '../../../../shared/rpc-contract/bots-params'
-import {
-  hostBotCopyCreateParams,
-  type HostBotCopyHost
-} from '../../../../shared/bots/host-bot-copy'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/rpc-contract/bots-params'
+import { hostBotCopyCreateParams, type HostBotCopyHost } from '#shared/bots/host-bot-copy'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   deleteHostBotCopy,
   getHostBotCopy,

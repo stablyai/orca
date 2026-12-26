@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const TERMINAL_COUNT_TIMEOUT_MS = 5_000
 const TERMINAL_COUNT_CONCURRENCY = 4

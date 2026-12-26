@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { callRemoteOwnedServer } from '../federation/remote-owned/remote-owned-calls'
-import type { WorkerTransfer } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+import type { WorkerTransfer } from '#shared/orchestration/transfer/worker-transfer-contract'
 import type { TransferEndpoint } from './worker-transfer-endpoints'
 
 const NOTE_TIMEOUT_MS = 15_000

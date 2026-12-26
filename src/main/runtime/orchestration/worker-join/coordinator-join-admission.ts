@@ -1,17 +1,14 @@
 import { randomBytes } from 'node:crypto'
-import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../../shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type { JoinLinkSummary } from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { workerTunnelEndpoint } from '../../../../shared/remote-runtime/requests/remote-runtime-tunnel-dialer'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { JoinLinkSummary } from '#shared/orchestration/worker-join/worker-join-contract'
+import { workerTunnelEndpoint } from '#shared/remote-runtime/requests/remote-runtime-tunnel-dialer'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment,
   resolveEnvironmentPairingOffer
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { WORKER_JOIN_ERROR_CODES as CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { WORKER_JOIN_ERROR_CODES as CODES } from '#shared/orchestration/worker-join/worker-join-methods'
 import { writeHostSettings } from '../db/hosts/host-registry-store'
 import {
   ensureHostLeases,

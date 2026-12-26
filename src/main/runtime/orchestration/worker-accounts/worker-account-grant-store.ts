@@ -6,13 +6,13 @@ import {
   CLAUDE_LAUNCH_ACCOUNT_PIN_ENV,
   CODEX_LAUNCH_ACCOUNT_PIN_ENV,
   LAUNCH_ACCOUNT_GRANT_ENV
-} from '../../../../shared/agent-accounts/launch-account-pin'
+} from '#shared/agent-accounts/launch-account-pin'
 import {
   credentialFitsAgent,
   gatewayLaunchUrl,
   type AccountGrantPutParamsValue,
   type WorkerAccountGrantRefValue
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 import { checkGrantDirectory } from './worker-account-grant-directory'
 import { OrchestrationError } from '../orchestration-error'
 import { prepareWorkerClaudeHome } from './worker-claude-home-setup'

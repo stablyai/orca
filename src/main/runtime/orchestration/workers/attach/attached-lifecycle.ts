@@ -6,7 +6,7 @@ import {
   listSnapshotAttachments,
   listWorkerAttachments
 } from '../../db/worker-dispatch/worker-attachment-store'
-import type { WorkerAttachment } from '../../../../../shared/orchestration/workers/worker-attach-contract'
+import type { WorkerAttachment } from '#shared/orchestration/workers/worker-attach-contract'
 import { onWorkerSettled } from '../../db/worker-dispatch/worker-settle-observers'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 

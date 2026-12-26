@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type {
-  AutomationRunsOn,
-  RunsOnChoice
-} from '../../../../../shared/automations/automation-runs-on'
+import type { AutomationRunsOn, RunsOnChoice } from '#shared/automations/automation-runs-on'
 import { AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS } from './AutomationEditorDialog'
 import { AutomationRunsOnField } from './AutomationRunsOnField'
 

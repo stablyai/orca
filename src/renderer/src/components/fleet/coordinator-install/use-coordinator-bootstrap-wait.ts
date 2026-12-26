@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import type { BootstrapPairingProbe } from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
+import type { BootstrapPairingProbe } from '#shared/remote-runtime/pairing/bootstrap-pairing-probe'
 
 const POLL_MS = 3_000
 

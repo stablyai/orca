@@ -3,9 +3,9 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate } from '@/i18n/use-translate'
 import { toastQueuedMoveFailures } from './queued-move-failure-toast'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { FleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { parseFleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { FleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { parseFleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 /** The error value for an answer this client cannot read; the page words it. */

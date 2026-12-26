@@ -4,16 +4,13 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { ChatMoveSourceParams } from '../../chat/move/chat-move-source'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { folderIdOfSelector } from '../../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../../../../shared/repository/repo-kind'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId
-} from '../../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { gitOrNull } from '../../../../../orchestration/workers/session-archive/session-archive-git'
 
 /** What a workspace move carries, read on the host the workspace is on. */

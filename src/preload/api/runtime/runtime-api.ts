@@ -1,4 +1,4 @@
-import type { BootstrapPairingProbe } from '../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
+import type { BootstrapPairingProbe } from '#shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,

@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationWorkerServer } from '../../../../../orchestration/federation/environment-transport'
-import { COORDINATOR_HOST_ID } from '../../../../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { placeOnNamedHost } from '../../../../../orchestration/hosts/host-named-placement'
 import { startNeeds } from '../../../../../orchestration/hosts/host-start-needs'
 import { refuseUntrustedHost } from '../../../../../orchestration/hosts/host-start-target'

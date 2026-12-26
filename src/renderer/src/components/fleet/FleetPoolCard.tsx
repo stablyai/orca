@@ -1,19 +1,19 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import {
   fleetPoolMemberView,
   fleetPoolRequested,
   type FleetPoolMemberView
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
+} from '#shared/orchestration/fleet-dashboard/fleet-pool-members'
 import type {
   FleetHost,
   FleetPool
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetAge,
   type FleetTranslate
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FleetMeter } from './FleetMeter'
 import { FleetHistorySection } from './FleetHistorySection'
 import type { FleetActions } from './use-fleet-actions'

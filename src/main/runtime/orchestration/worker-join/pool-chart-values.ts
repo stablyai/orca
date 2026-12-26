@@ -3,8 +3,8 @@ import { parseDocument, stringify } from 'yaml'
 import type {
   CoordinatorJoinEndpoint,
   JoinablePool
-} from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 /** The pool's chart values, its join Secret and the README; the link goes only into the Secret. */
 

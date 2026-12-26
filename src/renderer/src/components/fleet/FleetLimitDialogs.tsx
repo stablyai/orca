@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import type {
   FleetHost,
   FleetPool,
   FleetProjectLimit
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { FleetDialogFrame, FleetNumberField, readLimit } from './FleetDialogFrame'
 import { FleetWorkerLimitField, readWorkerLimit } from './FleetWorkerLimitField'
-import { MAX_MEMBER_WORKERS } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { MAX_MEMBER_WORKERS } from '#shared/orchestration/hosts/host-registry-contract'
 
 import type { FleetActions } from './use-fleet-actions'
 

@@ -3,12 +3,12 @@ import type { RpcContext } from '../../rpc/core'
 import { OrchestrationError } from '../orchestration-error'
 import { remoteForwardKey } from '../federation/remote-owned/remote-forward-caller'
 import { findHostPlacement } from '../db/hosts/host-placement-store'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   HostSelectorError,
   parseHostSelector,
   type HostSelector
-} from '../../../../shared/orchestration/hosts/host-selector'
+} from '#shared/orchestration/hosts/host-selector'
 import { NO_HOLD } from './host-placement-holds'
 import { checkStartTarget, hostLendsSelectedAccount } from './host-start-target'
 import { placeBySelector } from './host-start-placement'
@@ -16,9 +16,9 @@ import { startNeeds } from './host-start-needs'
 import { observedRamMib } from '../db/hosts/work-usage-store'
 import { placeAttachedStart } from './host-attach-placement'
 import { paramsFor, placeOnNamedHost, type PlacedStart } from './host-named-placement'
-import { reportsLogins } from '../../../../shared/orchestration/hosts/host-agent-fit'
+import { reportsLogins } from '#shared/orchestration/hosts/host-agent-fit'
 import { projectKeysOf } from './project-worker-limit'
-import { WORKER_ACCOUNT_SELECTED } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { WORKER_ACCOUNT_SELECTED } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import {
   ON_DEMAND_DEFAULT_WAIT_MS,
   selectorOnDemandPool

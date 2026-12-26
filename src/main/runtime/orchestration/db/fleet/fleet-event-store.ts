@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   FLEET_EVENT_KINDS,
   type FleetEvent,
   type FleetEventInput,
   type FleetEventKind
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 /** The fleet's recent history for the dashboard: append-only, trimmed by age and count. */
 export const FLEET_EVENT_SCHEMA_SQL = `

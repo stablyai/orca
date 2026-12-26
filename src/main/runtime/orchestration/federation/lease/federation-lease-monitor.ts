@@ -1,4 +1,4 @@
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type {
   FederationAwayReason,
   FederationDispatchLease,
@@ -6,7 +6,7 @@ import type {
   FederationLeaseList,
   FederationLeaseResolution,
   FederationServerLease
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   ensureDispatchLease,

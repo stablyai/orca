@@ -1,6 +1,6 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { ChatMoveSource } from '../../../native-chat/pane/move/chat-move-actions'
 
 /** A Claude or Codex conversation in a workspace that a host move can carry. */

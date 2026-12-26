@@ -2,7 +2,7 @@ import {
   PoolListParams,
   PoolRemoveParams,
   PoolSetParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-host-pool-params'
+} from '#shared/rpc-contract/orchestration/orchestration-host-pool-params'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 export const ORCHESTRATION_HOST_POOL_METHODS = [

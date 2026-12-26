@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { HostUsageStatusSegment } from './HostUsageStatusSegment'
 import { setHostUsageSectionOpen } from './host-usage-fleet-expanded'
 import {

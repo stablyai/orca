@@ -1,9 +1,9 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   listEnvironments,
   removeEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { HostRemovedReason } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { HostRemovedReason } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   notifyRuntimeEnvironmentRemoved,
   runAfterRuntimeEnvironmentRemoval

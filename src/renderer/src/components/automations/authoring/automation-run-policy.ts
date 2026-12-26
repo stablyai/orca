@@ -2,7 +2,7 @@ import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 type RunPolicyKey = 'missedRunGraceMinutes' | 'runsOn'

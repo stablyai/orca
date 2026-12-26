@@ -1,11 +1,11 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   COORDINATOR_HOST_ID,
   HOST_REMOVE_ERROR_CODES,
   type HostRemoveResult
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
+} from '#shared/orchestration/hosts/host-registry-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
 import { isPersonCaller } from '../../rpc/methods/orchestration/access/worker-approval-access'

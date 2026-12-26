@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FleetWorkerEntry } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import type { FleetWorkerEntry } from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import type { FleetActions } from './use-fleet-actions'
 import { FLEET_STATE_DOT } from './FleetWorkerRow'
 import { FleetComputerUseBadge } from './FleetComputerUseBadge'

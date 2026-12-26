@@ -1,6 +1,6 @@
 import type { RpcContext } from '../../../../core'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { COORDINATOR_HOST_ID } from '../../../../../../../shared/orchestration/hosts/host-registry-contract'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { placeAttachedStart } from '../../../../../orchestration/hosts/host-attach-placement'
 import { linkWorkNeeds } from '../../../../../orchestration/db/hosts/host-work-needs-store'
 import { recordWorkerAttachment } from '../../../../../orchestration/db/worker-dispatch/worker-attachment-store'

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { getClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { getSystemCodexHomePath } from '../../../../codex/configuration/homes/codex-home-paths'
@@ -14,7 +14,7 @@ import {
   hostMayUseGatewayNow,
   hostMaySwitchGatewayAccounts
 } from '../../worker-accounts/worker-account-trust'
-import { WORKER_ACCOUNT_SPREAD } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { WORKER_ACCOUNT_SPREAD } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import { CredentialGatewayAccounting } from '../../../../credential-gateway/credential-gateway-accounting'
 import {
   credentialGatewayEnv,

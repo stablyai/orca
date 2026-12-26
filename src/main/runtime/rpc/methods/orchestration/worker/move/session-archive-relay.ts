@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { RemoteRunLinkRow } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from '../../../../../orchestration/federation/remote-owned/remote-owned-calls'

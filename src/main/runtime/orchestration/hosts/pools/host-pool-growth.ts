@@ -1,8 +1,8 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { hostPoolRecipes, type PoolRuntime } from './host-pool-recipe-port'
 import { getHostPool, listPoolMembers } from '../../db/hosts/host-pool-store'
-import type { HostPool } from '../../../../../shared/orchestration/hosts/host-pool-contract'
-import type { HostSelector } from '../../../../../shared/orchestration/hosts/host-selector'
+import type { HostPool } from '#shared/orchestration/hosts/host-pool-contract'
+import type { HostSelector } from '#shared/orchestration/hosts/host-selector'
 import { activeMembers, createMember, resumeInFlight, resumeMember } from './host-pool-members'
 import { armPoolSweep } from './host-pool-sweep'
 import {
@@ -10,12 +10,9 @@ import {
   poolGrowthRefusal,
   sizeClassFor,
   type PoolHeadroom
-} from '../../../../../shared/orchestration/hosts/host-pool-limits'
-import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import {
-  formatMib,
-  type WorkNeeds
-} from '../../../../../shared/orchestration/hosts/host-resources-contract'
+} from '#shared/orchestration/hosts/host-pool-limits'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
+import { formatMib, type WorkNeeds } from '#shared/orchestration/hosts/host-resources-contract'
 
 /** The declared pool a selector asks for by `pool=<name>`, if any. */
 export function selectorPool(runtime: PoolRuntime, selector: HostSelector): HostPool | null {

@@ -1,8 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import type {
-  HostJob,
-  HostJobState
-} from '../../../../../shared/orchestration/hosts/host-job-contract'
+import type { HostJob, HostJobState } from '#shared/orchestration/hosts/host-job-contract'
 
 /** Command jobs this coordinator placed; a request key makes a retried start find its job. */
 export const HOST_JOB_SCHEMA_SQL = `

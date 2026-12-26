@@ -38,7 +38,7 @@ import {
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 
-import { isStatusResourcesRead } from '../../../../shared/rpc-contract/host-management/status-params'
+import { isStatusResourcesRead } from '#shared/rpc-contract/host-management/status-params'
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

@@ -4,18 +4,15 @@ import { withHostFits } from '../../../../../orchestration/hosts/host-fit-inputs
 import {
   COORDINATOR_HOST_ID,
   effectiveMaxWorkers
-} from '../../../../../../../shared/orchestration/hosts/host-registry-contract'
-import { fleetRoleRefusal } from '../../../../../../../shared/orchestration/hosts/host-fleet-role-contract'
-import {
-  hostFullReason,
-  ramLeftMib
-} from '../../../../../../../shared/orchestration/hosts/host-resource-fit'
-import { UNRECORDED_WORK_NEEDS } from '../../../../../../../shared/orchestration/hosts/host-resources-contract'
-import type { PlacementCandidate } from '../../../../../../../shared/orchestration/hosts/host-placement'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import { fleetRoleRefusal } from '#shared/orchestration/hosts/host-fleet-role-contract'
+import { hostFullReason, ramLeftMib } from '#shared/orchestration/hosts/host-resource-fit'
+import { UNRECORDED_WORK_NEEDS } from '#shared/orchestration/hosts/host-resources-contract'
+import type { PlacementCandidate } from '#shared/orchestration/hosts/host-placement'
 import type {
   WorkerMoveTarget,
   WorkerTargetBlock
-} from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+} from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 import { MOVE_TO_HERE } from './worker-move-plan'
 import { listHostPools } from '../../../../../orchestration/db/hosts/host-pool-store'
 import { listJoinablePools } from '../../../../../orchestration/db/hosts/joinable-pool-store'

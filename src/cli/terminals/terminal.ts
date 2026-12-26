@@ -11,7 +11,7 @@ import type {
   RuntimeTerminalWait
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { seenFromCaller, type WithRunLocation } from '../../shared/execution-host/host-run-location'
+import { seenFromCaller, type WithRunLocation } from '#shared/execution-host/host-run-location'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
   formatTerminalCreate,

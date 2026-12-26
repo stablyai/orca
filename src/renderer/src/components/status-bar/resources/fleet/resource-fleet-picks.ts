@@ -2,12 +2,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { groupFleetWorkers } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
+} from '#shared/execution-host/execution-host'
+import { groupFleetWorkers } from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import type {
   FleetHost,
   FleetPool
-} from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { ResourceFleet } from './use-resource-fleets'
 
 /** A fleet worker or pool in the Resources host picker; never an ExecutionHostId. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { JoinablePool } from '../../../../shared/orchestration/worker-join/worker-join-contract'
-import { JoinablePoolInputSchema } from '../../../../shared/orchestration/worker-join/worker-join-params'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
+import { JoinablePoolInputSchema } from '#shared/orchestration/worker-join/worker-join-params'
 import { mergedPoolEdit } from './joinable-pool-edit'
 
 const HEAVY = { cpu: 8, memoryMib: 16384, ephemeralMib: 51200 }

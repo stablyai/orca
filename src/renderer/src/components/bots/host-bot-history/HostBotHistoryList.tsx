@@ -14,13 +14,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   hostBotCopyRunOutcome,
   type HostBotCopy,
   type HostBotCopyHost,
   type HostBotCopyRun
-} from '../../../../../shared/bots/host-bot-copy'
+} from '#shared/bots/host-bot-copy'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 
 const CATEGORY_LABEL = 'text-2xs font-semibold uppercase tracking-wider text-muted-foreground'

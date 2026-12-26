@@ -3,7 +3,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationSessionCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
 /** The coordinator an automation's fleet runs start as: one per automation, so its runs share a

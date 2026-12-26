@@ -1,14 +1,14 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { endHostDrain, setDrainWorker, startHostDrain } from '../db/hosts/host-drain-store'
 import { readServerLease } from '../db/federation/federation-lease-store'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { recordFleetEvent, noteFleetChanged } from './fleet-event-bus'
 import { listFleetHostWorkers } from './fleet-host-workers'
 import { drainTarget, runDrain } from './fleet-drain-runner'
 import { isFleetDashboardOn } from './fleet-dashboard-switch'
 import { fleetJobView } from './fleet-job-view'
 import { listOpenHostJobs } from '../db/hosts/host-job-store'
-import type { FleetHostJob } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHostJob } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { fleetHostId, requireFleetOwner, type FleetActionContext } from './fleet-owner-gate'
 
 /** One worker's planned move: the host it would go to now, or why none fits. */

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { WorkerAccountAgent } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import type { WorkerAccountAgent } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import { grantIdFor } from './worker-account-grant-send'
 
 /** The agents a review may run as; each gets its own token. */

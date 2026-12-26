@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import type { JoinablePool } from '../../../../shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePool } from '#shared/orchestration/worker-join/worker-join-contract'
 import { renderPoolInstallCommand } from './pool-install-command'
 
 const pool: JoinablePool = {

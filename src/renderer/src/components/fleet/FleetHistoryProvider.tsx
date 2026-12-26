@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { FleetHistoryWork } from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { FleetHistoryWork } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { FleetHistoryContext, type FleetHistoryView } from './fleet-history-context'
 import type { FleetCoordinator } from './use-fleet-coordinator'
 import { useFleetHistory } from './use-fleet-history'

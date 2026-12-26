@@ -1,8 +1,8 @@
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type {
   FleetHistory,
   FleetHistoryWork
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 
 export const FIXTURE_AT = '2026-01-01T00:00:00.000Z'
 

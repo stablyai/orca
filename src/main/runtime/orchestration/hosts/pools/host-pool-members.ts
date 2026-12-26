@@ -14,8 +14,8 @@ import {
   writeHostSettings
 } from '../../db/hosts/host-registry-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { HostPool } from '../../../../../shared/orchestration/hosts/host-pool-contract'
-import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import type { HostPool } from '#shared/orchestration/hosts/host-pool-contract'
+import type { WorkWeight } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   hostPoolRecipes,
   PoolCapacityError,

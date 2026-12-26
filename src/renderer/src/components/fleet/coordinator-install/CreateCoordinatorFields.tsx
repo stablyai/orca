@@ -5,7 +5,7 @@ import { coordinatorInstallProblemText } from './coordinator-install-problem-tex
 import type {
   CoordinatorInstallField,
   CoordinatorInstallForm
-} from '../../../../../shared/orchestration/coordinator-install/coordinator-install-command'
+} from '#shared/orchestration/coordinator-install/coordinator-install-command'
 
 export type CoordinatorFormText = Omit<CoordinatorInstallForm, 'port'> & { port: string }
 

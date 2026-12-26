@@ -1,15 +1,15 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { withDeclinedProjectMcpServers } from '../../../shared/agent-launch/startup/claude-project-mcp-decline-args'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { withDeclinedProjectMcpServers } from '#shared/agent-launch/startup/claude-project-mcp-decline-args'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { launchedAgentHome } from '../../agent-launch/trust/execution-host-workspace-trust'
 import { claudeGlobalConfigFile } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { toClaudeTrustKey, type ClaudeTrustPathStyle } from './claude-folder-trust-file'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type JsonObject = Record<string, unknown>
 

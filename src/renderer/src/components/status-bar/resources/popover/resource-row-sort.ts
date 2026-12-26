@@ -11,7 +11,7 @@ import { resourceProjectGroupLabel } from './resource-project-group-label'
 import {
   sortResourceRows as sortRows,
   type ResourceSortOption
-} from '../../../../../../shared/diagnostics/resource-row-order'
+} from '#shared/diagnostics/resource-row-order'
 
 export type SortOption = ResourceSortOption
 

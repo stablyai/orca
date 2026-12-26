@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import {
   parseBootstrapPairingLink,
   type BootstrapPairing
-} from '../../shared/remote-runtime/pairing/bootstrap-pairing-link'
+} from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import {
   answerBootstrapPairing,

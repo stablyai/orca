@@ -11,8 +11,8 @@ import {
 import type {
   FederationLeaseEvent,
   FederationServerLease
-} from '../../../../shared/orchestration/federation/federation-lease-contract'
-import type { FleetEventInput } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
+import type { FleetEventInput } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { onPoolPodChange, type PoolPodChange } from '../worker-join/pool-manager/pool-pod-changes'
 import { noteFleetChanged, recordFleetEvent } from './fleet-event-bus'
 import { isFleetDashboardOn } from './fleet-dashboard-switch'

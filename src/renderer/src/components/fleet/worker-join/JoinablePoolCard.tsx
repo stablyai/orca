@@ -1,17 +1,14 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../../shared/orchestration/hosts/host-resources-contract'
-import type { JoinablePoolDetails } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
+import type { JoinablePoolDetails } from '#shared/orchestration/worker-join/worker-join-contract'
 import { FleetMeter } from '../FleetMeter'
 import type { WorkerJoin } from './use-worker-join'
 import type { WorkerJoinDialogs } from './worker-join-dialog-state'
 import { JoinablePoolActions } from './JoinablePoolActions'
 import { OnDemandPoolStatus } from './OnDemandPoolStatus'
-import {
-  podSlots,
-  poolMode
-} from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { podSlots, poolMode } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 import { FleetHistorySection } from '../FleetHistorySection'
 /** A joinable pool: its seats, pod size and image, and how to install it. */

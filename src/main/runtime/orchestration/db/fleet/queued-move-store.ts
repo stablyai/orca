@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../orchestration-db'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** A move asked for while its worker was in a turn: one per Dispatch, a newer ask replaces it.
  *  Kept across restarts; the row goes when the move ran, failed or was cancelled. Once the runner

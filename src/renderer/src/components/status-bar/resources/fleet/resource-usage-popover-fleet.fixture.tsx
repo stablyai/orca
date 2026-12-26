@@ -1,12 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { ResourceUsageStatusSegment } from '../ResourceUsageStatusSegment'
-import type {
-  MemorySnapshot,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshot, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   HOST_USAGE_FIXTURE_HISTORY,
   HOST_USAGE_FIXTURE_SNAPSHOT,

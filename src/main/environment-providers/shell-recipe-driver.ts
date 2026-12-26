@@ -17,7 +17,7 @@ import {
   type EphemeralVmRecipeLifecycleArgs,
   type EphemeralVmRecipeStartArgs
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
-import { runEphemeralVmRecipeCapacity } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-capacity'
+import { runEphemeralVmRecipeCapacity } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-capacity'
 import { EPHEMERAL_VM_FAILURE_COPY } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getProvisionedRootResumeIntegrityError } from '../ephemeral-vm/resume-integrity'
 import {

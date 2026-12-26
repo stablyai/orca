@@ -1,6 +1,6 @@
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
-import { getConnectionExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
@@ -12,8 +12,8 @@ import {
   portableLaunchArgs,
   resumeLaunchArgs
 } from '../../../../../orchestration/workers/session-archive/session-archive-launch-args'
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { buildSleepingAgentLaunchConfig } from '../../../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { buildSleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { recordSessionArchiveDispatch } from '../../../../../orchestration/db/session-archive/session-archive-records'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { restoreSessionArchive } from '../../../../../orchestration/workers/session-archive/session-archive-restore'

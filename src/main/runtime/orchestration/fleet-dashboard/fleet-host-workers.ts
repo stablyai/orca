@@ -3,11 +3,11 @@ import { listActiveHostWork, type ActiveHostWork } from '../db/hosts/host-load'
 import { listQueuedMoves } from '../db/fleet/queued-move-store'
 import { workerTaskTitle } from '../workers/identity/worker-identity'
 import { deriveActivity, type ActivityRuntime } from '../dock/worker-dock-activity'
-import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import type {
   FleetHostWorker,
   FleetWorkerActivity
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 // The same rows host load counts, with what a person needs to recognise each: its Task title, never the whole spec.
 const WORKER_SQL = `SELECT d.id AS dispatch_id, d.task_id AS task_id,

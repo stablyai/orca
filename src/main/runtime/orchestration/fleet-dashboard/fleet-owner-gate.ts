@@ -1,8 +1,8 @@
 import type { RpcContext } from '../../rpc/core'
 import { isPersonCaller } from '../../rpc/methods/orchestration/access/worker-approval-access'
 import { OrchestrationError } from '../orchestration-error'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { FLEET_FEATURE_OFF_CODE } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
+import { FLEET_FEATURE_OFF_CODE } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { isFleetDashboardOn, type FleetSwitchHost } from './fleet-dashboard-switch'
 

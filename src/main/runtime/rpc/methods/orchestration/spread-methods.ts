@@ -1,4 +1,4 @@
-import { SpreadPlanParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-spread-params'
+import { SpreadPlanParams } from '#shared/rpc-contract/orchestration/orchestration-spread-params'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 
 export const ORCHESTRATION_SPREAD_METHODS = [

@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isWorkerAccountAgent,
   type AccountGrantPutParamsValue
-} from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
+} from '#shared/orchestration/worker-accounts/worker-account-grant'
 import {
   bindGatewayLaunchBranch,
   getCredentialGateway

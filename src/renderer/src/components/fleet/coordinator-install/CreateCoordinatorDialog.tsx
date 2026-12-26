@@ -8,7 +8,7 @@ import { copyText } from '../worker-join/worker-join-labels'
 import type {
   WorkerChart,
   WorkerImage
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   COORDINATOR_INSTALL_DEFAULTS,
   coordinatorChartOf,
@@ -17,8 +17,8 @@ import {
   renderCoordinatorInstallCommand,
   renderCoordinatorUpgradeCommand,
   type CoordinatorInstallForm
-} from '../../../../../shared/orchestration/coordinator-install/coordinator-install-command'
-import { mintCoordinatorBootstrapLink } from '../../../../../shared/orchestration/coordinator-install/coordinator-bootstrap-mint'
+} from '#shared/orchestration/coordinator-install/coordinator-install-command'
+import { mintCoordinatorBootstrapLink } from '#shared/orchestration/coordinator-install/coordinator-bootstrap-mint'
 import { CreateCoordinatorFields, type CoordinatorFormText } from './CreateCoordinatorFields'
 import { saveK8sCoordinatorRecord } from './k8s-coordinator-records'
 import {

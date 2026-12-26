@@ -9,7 +9,7 @@ import { withHostFits } from '../hosts/host-fit-inputs'
 import { waitingStarts } from '../hosts/host-placement-wait'
 import { listRegisteredHosts } from '../hosts/host-registry'
 import { listProjectLimitStatus } from '../hosts/project-limit-admin'
-import { hostFullReason, hostRoom } from '../../../../shared/orchestration/hosts/host-resource-fit'
+import { hostFullReason, hostRoom } from '#shared/orchestration/hosts/host-resource-fit'
 import { startNeeds } from '../hosts/host-start-needs'
 import { observedRamMib } from '../db/hosts/work-usage-store'
 import type {
@@ -17,11 +17,11 @@ import type {
   FleetHostJob,
   FleetPool,
   FleetSnapshot
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { FederationServerLease } from '../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FederationServerLease } from '#shared/orchestration/federation/federation-lease-contract'
 import { noteFleetChanged } from './fleet-event-bus'
 import { listFleetHostWorkers } from './fleet-host-workers'
-import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { cachedPoolHeadroom } from './fleet-pool-headroom'
 import { fleetJobView } from './fleet-job-view'
 import { withFleetWorkerAccounts } from './fleet-worker-accounts'

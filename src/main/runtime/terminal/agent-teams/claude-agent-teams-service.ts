@@ -7,7 +7,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import type { ClaudeAgentTeamsTmuxDispatcher } from './claude-agent-teams-tmux-dispatcher'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { teammateMcpRelayEnv } from '../../../mcp-servers/terminal/agent-teams-teammate-mcp-env'
-import { grantedLeadTeammateEnv } from '../../../../shared/agent-accounts/launch-account-pin'
+import { grantedLeadTeammateEnv } from '#shared/agent-accounts/launch-account-pin'
 import type {
   AgentTeam,
   AgentTeamsLaunchEnv,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { SpaceReclaimCandidate } from '../../../shared/workspace-disk-space/space-reclaim-types'
+import type { SpaceReclaimCandidate } from '#shared/workspace-disk-space/space-reclaim-types'
 
 /**
  * How the host undoes one candidate. Only plans from a recent scan of this process are applied,

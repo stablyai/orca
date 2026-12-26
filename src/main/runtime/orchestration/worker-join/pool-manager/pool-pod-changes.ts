@@ -1,7 +1,4 @@
-import type {
-  ObservedPoolPod,
-  PoolPlan
-} from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
+import type { ObservedPoolPod, PoolPlan } from '#shared/orchestration/worker-join/pool-pod-plan'
 
 /** A pod an on-demand pool made or deleted, for the fleet log. */
 export type PoolPodChange = {

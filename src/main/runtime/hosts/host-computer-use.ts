@@ -1,5 +1,5 @@
 import { errorMessage } from '#shared/errors/error-message'
-import type { HostComputerUse } from '../../../shared/orchestration/hosts/host-fleet-role-contract'
+import type { HostComputerUse } from '#shared/orchestration/hosts/host-fleet-role-contract'
 
 /** The host owner's opt-in: work its coordinator places here may drive this desktop. */
 export const OFFER_COMPUTER_USE_SETTING = 'fleetOfferComputerUse'

@@ -12,7 +12,7 @@ import type {
   HostPool,
   HostPoolListResult,
   HostPoolStatus
-} from '../../../shared/orchestration/hosts/host-pool-contract'
+} from '#shared/orchestration/hosts/host-pool-contract'
 import { parsePoolBudget, parsePoolSizes, poolLimitLines } from './pool-limit-flags'
 
 function formatPools(result: HostPoolListResult): string {

@@ -2,9 +2,9 @@ import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
-import { parseMemorySnapshotWorktrees } from '../../../../../../shared/diagnostics/memory-snapshot-worktrees-parse'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorktreeMemory } from '#shared/diagnostics/process-stats-types'
+import { parseMemorySnapshotWorktrees } from '#shared/diagnostics/memory-snapshot-worktrees-parse'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const WORKER_MEMORY_REFRESH_MS = 30_000
 

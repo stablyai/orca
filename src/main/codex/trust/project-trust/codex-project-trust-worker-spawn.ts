@@ -4,10 +4,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 const WORKER_ENTRY_FILENAME = 'codex-project-trust-worker-entry.js'
 

@@ -5,10 +5,10 @@ import { printResult } from '../../output/command-result-output'
 import { getOptionalNonNegativeIntegerFlag, getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { formatPlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
-import { parseSizeMib } from '../../../shared/orchestration/hosts/host-resources-contract'
-import type { SpreadAssignment } from '../../../shared/orchestration/hosts/spread-planner'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
+import { parseSizeMib } from '#shared/orchestration/hosts/host-resources-contract'
+import type { SpreadAssignment } from '#shared/orchestration/hosts/spread-planner'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Params = Record<string, unknown>
 type Plan = { on: string; sweptAt: string; assignments: SpreadAssignment[]; notes: string[] }

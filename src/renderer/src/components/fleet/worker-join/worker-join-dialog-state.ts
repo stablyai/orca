@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type {
   JoinablePool,
   JoinedWorker
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 
 /** The worker-join dialog open now on the Fleet page. */
 export type WorkerJoinDialog =

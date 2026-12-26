@@ -7,8 +7,8 @@ import {
   parseBootstrapPairingLink,
   BOOTSTRAP_PAIRING_MAX_TTL_MS,
   type BootstrapPairing
-} from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
-import { decodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
+} from '#shared/remote-runtime/pairing/bootstrap-pairing-link'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   resolveBootstrapPairing,
   type BootstrapFetch

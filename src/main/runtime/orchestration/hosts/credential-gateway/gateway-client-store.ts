@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPair, X509Certificate } f
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { stageCredentialFile } from '../../../../credentials/credential-file-io'
 import { buildGatewayClientCsr } from './gateway-client-csr'
 import { setGatewayGitRewrites } from '../../../../git/command-runner/git-environment/credential-gateway-git-rewrites'

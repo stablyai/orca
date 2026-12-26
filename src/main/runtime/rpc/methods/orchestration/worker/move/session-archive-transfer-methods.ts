@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   SessionArchiveDescribeParams,
   SessionArchiveImportAbortParams,
@@ -6,7 +6,7 @@ import {
   SessionArchiveImportChunkParams,
   SessionArchiveImportCommitParams,
   SessionArchiveReadParams
-} from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-move-params'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-move-params'
 import type { RpcContext } from '../../../../core'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {

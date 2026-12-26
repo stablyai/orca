@@ -3,7 +3,7 @@ import { insertFleetEvent } from '../db/fleet/fleet-event-store'
 import type {
   FleetEvent,
   FleetEventInput
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 type Listener = (event: FleetEvent) => void
 

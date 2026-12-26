@@ -4,7 +4,7 @@ import type {
   MemorySnapshot,
   UsageValues
 } from '../../../../../shared/diagnostics/process-stats-types'
-import { parseMemorySnapshotWorktrees } from '../../../../../shared/diagnostics/memory-snapshot-worktrees-parse'
+import { parseMemorySnapshotWorktrees } from '#shared/diagnostics/memory-snapshot-worktrees-parse'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import { hasErrorCode } from '../../../../../shared/errors/errno-code'
 

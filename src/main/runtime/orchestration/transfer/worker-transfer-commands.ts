@@ -8,7 +8,7 @@ import {
   parseWorkerTransferTarget,
   SHARED_REF_PREFIX,
   transferLabel
-} from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
 import {
   callerDispatch,
   dispatchEndpoint,

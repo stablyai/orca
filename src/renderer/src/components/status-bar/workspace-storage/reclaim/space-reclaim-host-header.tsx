@@ -8,13 +8,13 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostCombobox } from '@/components/host-picker/HostCombobox'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   SPACE_RECLAIM_IDLE_DAY_CHOICES,
   isLowDisk
-} from '../../../../../../shared/workspace-disk-space/space-reclaim-classify'
-import type { SpaceReclaimDisk } from '../../../../../../shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/workspace-disk-space/space-reclaim-classify'
+import type { SpaceReclaimDisk } from '#shared/workspace-disk-space/space-reclaim-types'
 
 export type SpaceReclaimHostOption = { id: ExecutionHostId; name: string }
 

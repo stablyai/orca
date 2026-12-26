@@ -2,7 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type {
   WorkerChart,
   WorkerImage
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 
 /** The one row each of `coordinator_worker_image` and `coordinator_worker_chart` (schema:
  *  worker-join-schema.ts). */

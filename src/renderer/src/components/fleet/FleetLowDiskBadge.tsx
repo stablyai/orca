@@ -5,9 +5,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { isLowDisk } from '../../../../shared/workspace-disk-space/space-reclaim-classify'
+} from '#shared/execution-host/execution-host'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { isLowDisk } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { openSpaceReclaim } from '../status-bar/workspace-storage/reclaim/space-reclaim-open-store'
 
 /** "Low disk" on a host row; opens Space on it when this window can reach that host. */

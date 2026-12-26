@@ -1,4 +1,4 @@
-import type { HostLogin } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import type { HostLogin } from '#shared/orchestration/hosts/host-registry-contract'
 import type { HostFactsRuntime } from './host-facts'
 
 const LOGINS_TIMEOUT_MS = 5_000

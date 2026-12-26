@@ -4,8 +4,8 @@ import { isAbsolute, resolve, sep } from 'node:path'
 import type {
   SpaceReclaimApplyResult,
   SpaceReclaimCandidate
-} from '../../../shared/workspace-disk-space/space-reclaim-types'
-import { spaceReclaimIdleDays } from '../../../shared/workspace-disk-space/space-reclaim-classify'
+} from '#shared/workspace-disk-space/space-reclaim-types'
+import { spaceReclaimIdleDays } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { probeSpaceReclaimGit } from './space-reclaim-git-probe'
 import { runSpaceReclaimGit } from './space-reclaim-safe-git'
 import { takeSpaceReclaimPlan, type SpaceReclaimPlan } from './space-reclaim-plan'

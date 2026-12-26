@@ -1,7 +1,7 @@
 import { access, readFile, statfs } from 'node:fs/promises'
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { HostResources } from '../../../shared/orchestration/hosts/host-resources-contract'
+import type { HostResources } from '#shared/orchestration/hosts/host-resources-contract'
 
 const MIB = 1024 * 1024
 

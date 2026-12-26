@@ -4,7 +4,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   isHelperStopDone,
   type WorkerStopReceipt
-} from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { HostWakeFreeze } from './host-wake-freeze'
 import { HostGatewayPause } from './host-gateway-pause'
 import { listWakeHoldsForHome } from '../../db/federation/wake-hold-store'

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from '#shared/settings/default-experimental-settings'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { ensureFederationLiveness } from './lease/runtime-federation-leases'
 import { WORKER_FLEET_ENV, workerFleetOn } from './worker-fleet-switch'

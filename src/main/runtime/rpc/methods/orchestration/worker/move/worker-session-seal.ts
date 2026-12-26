@@ -11,8 +11,8 @@ import { archiveTurnAtFence } from '../../../../../orchestration/workers/session
 import {
   SessionArchiveSealParams,
   SessionArchiveSupersedeParams
-} from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-move-params'
-import { isHelperStopDone } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-move-params'
+import { isHelperStopDone } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { defineOrchestrationMethod } from '../../access/orchestration-method-access'
 import { readRestartHold } from '../../../../../orchestration/db/federation/restart-hold-store'
 import { stopWorkerAndHelpers } from '../worker-stop'

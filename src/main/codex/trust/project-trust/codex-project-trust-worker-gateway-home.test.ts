@@ -9,7 +9,7 @@ import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import type { CodexProjectTrustWorkerRequest } from './codex-project-trust-worker-protocol'
 import type * as WorkerSpawn from './codex-project-trust-worker-spawn'
 

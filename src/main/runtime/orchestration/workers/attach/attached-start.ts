@@ -6,7 +6,7 @@ import {
   recordWorkerAttachment,
   type RecordedAttachment
 } from '../../db/worker-dispatch/worker-attachment-store'
-import type { AgentLaunchModeReceipt } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import {
   makeReviewerSnapshot,
   removeReviewerSnapshot,
@@ -16,7 +16,7 @@ import {
   DEFAULT_WORKER_ATTACH_ROLE,
   WORKER_ATTACH_ROLES,
   type WorkerAttachRole
-} from '../../../../../shared/orchestration/workers/worker-attach-contract'
+} from '#shared/orchestration/workers/worker-attach-contract'
 import { attachedLaunchEnv } from './attached-git-guard'
 import {
   clearStartingReviewCloneSource,
@@ -24,7 +24,7 @@ import {
 } from '../../../../agent-launch/trust/review-clone-trust-source'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { transferRoot } from '../../transfer/worker-transfer-staging'
 
 /** A reviewer or tester started on a copy of a worker on another host (worker-start params). */

@@ -1,5 +1,5 @@
-import type { HostJob } from '../../../../shared/orchestration/hosts/host-job-contract'
-import type { FleetHostJob } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { HostJob } from '#shared/orchestration/hosts/host-job-contract'
+import type { FleetHostJob } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { jobSeed } from '../hosts/host-job-seed-state'
 
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/

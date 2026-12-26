@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { RpcContext } from '../../../../core'
-import { WorkspaceMoveParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import { WorkspaceMoveParams } from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { generateId } from '../../../../../orchestration/db/generated-id'
 import {

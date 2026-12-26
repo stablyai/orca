@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { WorkerStartInput } from '../worker-start-input'
 
 /** An attached tester's or reviewer's role, for its terminal launch. */

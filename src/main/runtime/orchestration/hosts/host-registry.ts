@@ -8,8 +8,8 @@ import {
   COORDINATOR_HOST_ID,
   type HostFacts,
   type HostLogin
-} from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
+} from '#shared/orchestration/hosts/host-registry-contract'
+import type { PlacementCandidate } from '#shared/orchestration/hosts/host-placement'
 import { readHostLeaseStates, type LeaseSourceRuntime } from './host-lease-states'
 import { hostFactsAreFresh, probeHostFacts, type HostFactsRuntime } from './host-facts'
 import { readHostLogins } from './host-logins'

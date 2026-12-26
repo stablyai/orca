@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'
 import {
@@ -13,8 +13,8 @@ import { archiveWorkerTurn, type WorkerTurnArchiveResult } from './session-archi
 import { SESSION_ARCHIVE_DIR_ENV } from './session-archive-store'
 import type { AgentHistoryRoots } from './session-archive-transcript'
 import { portableLaunchArgs } from './session-archive-launch-args'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 // Enough to hand a resumed agent what it had not read yet; older mail is in its transcript.
 const UNSENT_MAIL_LIMIT = 20

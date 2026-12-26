@@ -1,8 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { formatMib } from '../../../../../shared/orchestration/hosts/host-resources-contract'
-import type { JoinablePoolDetails } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import type { PoolManagerPod } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
-import { onDemandSettings } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
+import type { JoinablePoolDetails } from '#shared/orchestration/worker-join/worker-join-contract'
+import type { PoolManagerPod } from '#shared/orchestration/worker-join/pool-manager-contract'
+import { onDemandSettings } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { FleetMeter } from '../FleetMeter'
 
 type T = ReturnType<typeof useTranslate>

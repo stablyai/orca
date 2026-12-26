@@ -1,8 +1,8 @@
 // The deps a restart resume runs on, and what it holds per worker.
 
-import type { WorkerAccountGrantRefValue } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { WorkerAccountGrantRefValue } from '#shared/orchestration/worker-accounts/worker-account-grant'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalPromptSubmitHold } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerRestartResumeClaim } from '../../db/worker-dispatch/worker-restart-resume'
 import type { WorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'

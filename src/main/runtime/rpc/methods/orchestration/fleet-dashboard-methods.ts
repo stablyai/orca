@@ -15,7 +15,7 @@ import {
   FleetWorkerContinueOnParams,
   FleetWorkerMoveCancelParams,
   FleetWorkerMoveParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-fleet-dashboard-params'
+} from '#shared/rpc-contract/orchestration/orchestration-fleet-dashboard-params'
 import {
   defineOrchestrationMethod,
   defineOrchestrationStreamingMethod

@@ -1,8 +1,8 @@
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 

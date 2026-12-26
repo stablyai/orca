@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { callRemoteOwnedServer } from '../federation/remote-owned/remote-owned-calls'
 import { serverSupports } from '../federation/remote-owned/remote-owned-server-capability'
 import { OrchestrationError } from '../orchestration-error'
-import { ORCHESTRATION_WORKER_TRANSFER_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_WORKER_TRANSFER_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { recordFleetEvent } from '../fleet-dashboard/fleet-event-bus'
 import {
   lastSharedTip,
@@ -13,7 +13,7 @@ import {
 import type {
   WorkerTransfer,
   WorkerTransferKind
-} from '../../../../shared/orchestration/transfer/worker-transfer-contract'
+} from '#shared/orchestration/transfer/worker-transfer-contract'
 import type { TransferEndpoint } from './worker-transfer-endpoints'
 import { noteOnServers } from './worker-transfer-notes'
 import {

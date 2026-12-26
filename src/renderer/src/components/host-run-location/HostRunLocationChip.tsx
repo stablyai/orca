@@ -9,13 +9,10 @@ import { hostFleetDestination } from './host-fleet-destination'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type {
-  HostRunLocation,
-  HostRunLocationKind
-} from '../../../../shared/execution-host/host-run-location'
-import type { HostTrustTier } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import { fleetTrustChoice } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/execution-host/execution-host'
+import type { HostRunLocation, HostRunLocationKind } from '#shared/execution-host/host-run-location'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 
 const KIND_ICONS: Record<HostRunLocationKind, typeof Laptop> = {
   local: Laptop,

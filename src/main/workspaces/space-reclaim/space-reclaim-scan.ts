@@ -1,10 +1,10 @@
 import { homedir } from 'node:os'
 import { dirname, parse } from 'node:path'
 import { stat } from 'node:fs/promises'
-import type { SpaceReclaimScanResult } from '../../../shared/workspace-disk-space/space-reclaim-types'
-import { normalizeSpaceReclaimIdleDays } from '../../../shared/workspace-disk-space/space-reclaim-classify'
+import type { SpaceReclaimScanResult } from '#shared/workspace-disk-space/space-reclaim-types'
+import { normalizeSpaceReclaimIdleDays } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { readVolumeSpaceMib } from '../../runtime/hosts/host-resources'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { collectSpaceReclaimCachePlans } from './space-reclaim-caches'
 import { rememberSpaceReclaimPlans, type SpaceReclaimPlan } from './space-reclaim-plan'
 import {

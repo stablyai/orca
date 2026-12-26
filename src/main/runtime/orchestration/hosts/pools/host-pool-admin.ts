@@ -9,19 +9,16 @@ import {
   listPoolMembers,
   writeHostPool
 } from '../../db/hosts/host-pool-store'
-import type {
-  HostPool,
-  HostPoolListResult
-} from '../../../../../shared/orchestration/hosts/host-pool-contract'
+import type { HostPool, HostPoolListResult } from '#shared/orchestration/hosts/host-pool-contract'
 import type {
   PoolRemoveParams,
   PoolSetParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-host-pool-params'
+} from '#shared/rpc-contract/orchestration/orchestration-host-pool-params'
 import { destroyMember, syncPoolMemberLimits } from './host-pool-members'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { hostPoolRecipes, type HostPoolRecipePort } from './host-pool-recipe-port'
-import { WORK_WEIGHTS } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import type { PoolBudget } from '../../../../../shared/orchestration/hosts/host-pool-limits'
+import { WORK_WEIGHTS } from '#shared/orchestration/hosts/host-registry-contract'
+import type { PoolBudget } from '#shared/orchestration/hosts/host-pool-limits'
 import { POOL_HEADROOM_LIST_MAX_AGE_MS, readPoolHeadroom } from './host-pool-growth'
 import { serializedPlacement } from '../host-placement-holds'
 import { waitingStarts } from '../host-placement-wait'

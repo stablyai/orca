@@ -3,7 +3,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { refuseWhenWorkerFleetOff } from '../federation/worker-fleet-switch'
 import { isPersonCaller } from '../../rpc/methods/orchestration/access/worker-approval-access'
 import { forgetComputerUseReading, readOwnComputerUse } from '../../hosts/host-computer-use'
-import type { HostComputerUse } from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
+import type { HostComputerUse } from '#shared/orchestration/hosts/host-fleet-role-contract'
 import type { FleetActionContext } from './fleet-owner-gate'
 
 /**

@@ -1,6 +1,6 @@
 import { request } from 'node:https'
 import { readFile } from 'node:fs/promises'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SA_DIR = '/var/run/secrets/kubernetes.io/serviceaccount'
 

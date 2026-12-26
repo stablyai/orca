@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { WORKER_JOIN_METHODS } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
 import type {
   JoinLinkKind,
   JoinLinkSummary,
@@ -23,9 +23,9 @@ import type {
   WorkerImage,
   WorkerJoinLinkCreateResult,
   WorkerJoinLinkListResult
-} from '../../../../../shared/orchestration/worker-join/worker-join-contract'
-import type { HostTrustTier } from '../../../../../shared/orchestration/hosts/host-registry-contract'
-import { workerJoinFailureText } from '../../../../../shared/orchestration/fleet-dashboard/worker-join-display'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import { workerJoinFailureText } from '#shared/orchestration/fleet-dashboard/worker-join-display'
 
 export type WorkerJoinLinkRequest = {
   kind: JoinLinkKind

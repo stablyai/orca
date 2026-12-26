@@ -1,4 +1,4 @@
-import type { AttachedLaunchRole } from '../../../../shared/agent-launch/permissions/attached-role-agent-args'
+import type { AttachedLaunchRole } from '#shared/agent-launch/permissions/attached-role-agent-args'
 import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'

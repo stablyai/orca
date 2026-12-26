@@ -1,17 +1,17 @@
 import { AlertTriangle, FolderX, GitBranch, HardDrive, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import type {
   SpaceReclaimCandidate,
   SpaceReclaimGroup
-} from '../../../../../../shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/workspace-disk-space/space-reclaim-types'
 import {
   SPACE_RECLAIM_GROUP_ORDER,
   spaceReclaimCandidateName,
   spaceReclaimGroupTitle,
   spaceReclaimReasonText
-} from '../../../../../../shared/workspace-disk-space/space-reclaim-labels'
+} from '#shared/workspace-disk-space/space-reclaim-labels'
 
 const GROUP_ICON: Record<SpaceReclaimGroup, typeof HardDrive> = {
   'idle-worktree': GitBranch,

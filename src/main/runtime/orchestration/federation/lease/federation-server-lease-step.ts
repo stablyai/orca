@@ -5,7 +5,7 @@ import type {
   FederationLostReason,
   FederationServerCondition,
   FederationServerLease
-} from '../../../../../shared/orchestration/federation/federation-lease-contract'
+} from '#shared/orchestration/federation/federation-lease-contract'
 
 /** What one probe of a paired server found, or what the owner decided about it. */
 export type FederationProbeOutcome =

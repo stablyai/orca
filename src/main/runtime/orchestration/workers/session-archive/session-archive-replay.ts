@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // A fresh agent reads this as part of its Task; enough for the thread, not the whole history.
 const REPLAY_MAX_CHARS = 24_000

@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
-import { fleetCoordinatorLabel } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { fleetCoordinatorLabel } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
 import { useFleetCoordinator } from './use-fleet-coordinator'
 import {

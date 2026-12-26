@@ -1,12 +1,12 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
-import { COORDINATOR_HOST_ID } from '../../../../../shared/orchestration/hosts/host-registry-contract'
+import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import type {
   FleetHistoryPod,
   FleetHistoryWork,
   FleetPodChange,
   FleetWorkOutcome
-} from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 
 // Stamps come as datetime('now') or ISO text: julianday reads both, strftime answers ISO.
 const ISO = (column: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${column})`

@@ -3,8 +3,8 @@ import {
   readWorkerMoveTargets,
   type WorkerMoveTarget,
   type WorkerStartPlaces
-} from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
-import type { WorkerStartChoice } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+} from '#shared/orchestration/fleet-dashboard/worker-move-targets'
+import type { WorkerStartChoice } from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
 /** A computer a worker can move to: this one (`here`) or a paired server. */
