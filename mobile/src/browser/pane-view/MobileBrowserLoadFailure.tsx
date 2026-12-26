@@ -221,9 +221,14 @@ function networkFailurePiece(t: Translate, id: BrowserLoadFailureCopyId, host: s
       return t('browser.loadFailure.cantReachHost', "Can't reach {{value0}}", { value0: host })
     case 'otherTitleWithoutHost':
       return t('browser.loadFailure.cantLoadPage', "Can't load this page")
-    default:
-      // Why: with no route the SSH host's pieces never come up, and the formatter never asks for the
-      // reload lines; a piece added to the shared copy later shows its English until it gets a key here.
+    // Why: with no route the SSH host's pieces never come up, and the formatter never asks for the reload lines.
+    case 'notRunningSshDescription':
+    case 'routeDownTitle':
+    case 'routeDownDescription':
+    case 'waiting':
+    case 'waitingForServer':
+    case 'waitingForHost':
+    case 'waitingForNetwork':
       return BROWSER_LOAD_FAILURE_COPY[id].replace('{{host}}', host)
   }
 }
