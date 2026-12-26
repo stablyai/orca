@@ -1,3 +1,4 @@
+import { paneFailure } from './manual-switch-progress'
 import { discoverSessions } from './manual-switch-panes'
 import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import { watchSelectionReceipts } from './manual-switch-offer'
@@ -98,11 +99,9 @@ export function stoppedTerminals(
           const now = Date.now()
           const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider, now)
-          if (limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)) {
-            return
-          }
-          if (db?.isClosed) {
-            return
+          const spent = limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)
+          if (db?.isClosed || spent) {
+            return 'changed'
           }
           const stops = runtime.terminalWorkerTurnStops
           const prior =
@@ -126,25 +125,25 @@ export function stoppedTerminals(
               limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
+          let failure = move.moved ? 'failed' : paneFailure(move.reason)
           if (move.moved && move.followupAccepted) {
             const until = rebound
               ? Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
               : deadline
             const accepted = await awaitWithinDeadline(move.followupAccepted, until, Date.now)
             if (accepted.ok && accepted.value) {
-              return
+              return undefined
             }
+            failure = accepted.ok ? 'failed' : 'unconfirmed'
           }
           if (dispatch && rebound && db && !db.isClosed && db === orchestration.openedDb) {
             // Rebinding can release this limit's pending report before the prompt settles.
-            if (
-              prior !== undefined &&
-              db.inbox.getMessageById(presenceReportId(dispatch.id, prior))
-            ) {
-              return
+            const report = prior === undefined ? null : presenceReportId(dispatch.id, prior)
+            if (!report || !db.inbox.getMessageById(report)) {
+              await stops.reportFailedContinuation(row, dispatch)
             }
-            await stops.reportFailedContinuation(row, dispatch)
           }
+          return failure
         }
       }
     ]

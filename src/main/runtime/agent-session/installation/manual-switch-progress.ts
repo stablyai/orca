@@ -66,7 +66,20 @@ export function progress(
   return { action: 'progress', done: report.done, skipped: { ...report.skipped } } as const
 }
 
+export function paneFailure(reason: string | null): Reason {
+  if (reason === 'busy' || reason === 'turn_started' || reason === 'resume_in_progress') {
+    return 'busy'
+  }
+  if (reason === 'superseded' || reason === 'not_eligible' || reason === 'shared_session') {
+    return 'changed'
+  }
+  return 'failed'
+}
+
 export function moveFailure(result: unknown): Reason | undefined {
+  if (result === 'busy' || result === 'changed' || result === 'unconfirmed') {
+    return result
+  }
   if (result === 'superseded') {
     return 'changed'
   }

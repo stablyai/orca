@@ -254,7 +254,7 @@ export async function continueLimitedTerminal(
   }
   if (switched.value && 'afterMoves' in switched.value && switched.value.afterMoves) {
     args.retryAfterMoves(switched.value.afterMoves)
-    return UNMOVED
+    return { outcome: 'unmoved', mayContinue: true }
   }
   const denied = prediction || onward?.cause === 'quota'
   const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
