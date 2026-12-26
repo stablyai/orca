@@ -10,7 +10,7 @@ const SPEC_LOCATION_VALUE = [
   String.raw`"${LOCAL_PATH_START}[^"]*"`,
   String.raw`'${LOCAL_PATH_START}[^']*'`,
   String.raw`${LOCAL_PATH_START}[^\s()]*`,
-  String.raw`[\w.@/-]+\s*\((?:(?:local|clone|checkout|worktree|path|at|in)\s+)*${LOCAL_PATH_START}[^()]*\)`
+  String.raw`[\w.@/-]+\s*\((?:(?:local|clone|checkout|worktree|path|at|in)\s+)*["']?${LOCAL_PATH_START}[^()]*\)`
 ].join('|')
 const SPEC_LOCATION_LINE = new RegExp(
   String.raw`^(?:repo|repository|project|workspace|worktree|cwd|path|dir|directory|clone)\s*:\s*(?:${SPEC_LOCATION_VALUE})$`,
