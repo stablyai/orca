@@ -21674,7 +21674,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "L’hôte d’exécution enregistré ne correspond plus à cette configuration du projet.",
-          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}."
+          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}.",
+          "missingProject": "Le projet cible n’est plus disponible.",
+          "missingWorkspace": "L’espace de travail cible n’est plus disponible.",
+          "connectSshHost": "Connectez-vous à cet hôte SSH avant une exécution manuelle.",
+          "sshHostConnecting": "La connexion à cet hôte SSH est toujours en cours.",
+          "checkingRemoteServer": "Vérification du serveur distant sélectionné avant l’exécution manuelle.",
+          "reconnectRemoteServer": "Reconnectez-vous à ce serveur distant avant une exécution manuelle.",
+          "remoteServerNotReady": "Le serveur distant sélectionné n’est pas encore prêt à exécuter des automatisations."
         },
         "launchSettings": {
           "needsFreshSession": "Les paramètres de lancement de l’agent nécessitent une nouvelle session à chaque exécution."

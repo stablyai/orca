@@ -21826,7 +21826,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein.",
-          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}."
+          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}.",
+          "missingProject": "Das Zielprojekt ist nicht mehr verfügbar.",
+          "missingWorkspace": "Der Zielarbeitsbereich ist nicht mehr verfügbar.",
+          "connectSshHost": "Vor der manuellen Ausführung eine Verbindung zu diesem SSH-Host herstellen.",
+          "sshHostConnecting": "Die Verbindung zu diesem SSH-Host wird noch hergestellt.",
+          "checkingRemoteServer": "Der ausgewählte entfernte Server wird vor der manuellen Ausführung geprüft.",
+          "reconnectRemoteServer": "Vor der manuellen Ausführung die Verbindung zu diesem entfernten Server wiederherstellen.",
+          "remoteServerNotReady": "Der ausgewählte entfernte Server ist noch nicht bereit, Automatisierungen auszuführen."
         },
         "launchSettings": {
           "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."

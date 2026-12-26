@@ -20692,7 +20692,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "保存された実行ホストが、このプロジェクトの設定と一致しなくなりました。",
-          "projectSetupNotReady": "選択した自動化ホストでのプロジェクト設定は現在 {{setupState}} です。"
+          "projectSetupNotReady": "選択した自動化ホストでのプロジェクト設定は現在 {{setupState}} です。",
+          "missingProject": "対象のプロジェクトは利用できなくなりました。",
+          "missingWorkspace": "対象のワークスペースは利用できなくなりました。",
+          "connectSshHost": "手動で実行する前に、この SSH ホストに接続してください。",
+          "sshHostConnecting": "この SSH ホストへの接続はまだ完了していません。",
+          "checkingRemoteServer": "手動で実行する前に、選択したリモートサーバーを確認しています。",
+          "reconnectRemoteServer": "手動で実行する前に、このリモートサーバーに再接続してください。",
+          "remoteServerNotReady": "選択したリモートサーバーは、まだオートメーションを実行する準備ができていません。"
         },
         "launchSettings": {
           "needsFreshSession": "Agent の起動設定を使うには、実行ごとに新しいセッションが必要です。"
