@@ -2,11 +2,11 @@ import { expect, it, vi } from 'vitest'
 import type * as WorktreeRecords from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 
-const linked = vi.hoisted((): { stoppedDistro: string | null } => ({ stoppedDistro: null }))
+const linked = vi.hoisted((): { inStoppedDistro: boolean } => ({ inStoppedDistro: false }))
 
 vi.mock('../../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeRecords>()),
-  findStoppedLinkedWorktreeDistro: async () => linked.stoppedDistro
+  mayWorktreeWorkStartDistro: async () => linked.inStoppedDistro
 }))
 
 it('prepares no checkout while another worktree of the project is in a stopped distro', async () => {
@@ -18,11 +18,11 @@ it('prepares no checkout while another worktree of the project is in a stopped d
     options: {}
   }
   const start = vi.fn(async () => {})
-  linked.stoppedDistro = 'Ubuntu'
+  linked.inStoppedDistro = true
   await prepareUnlessDistroStopped(args, start)
   expect(start).not.toHaveBeenCalled()
 
-  linked.stoppedDistro = null
+  linked.inStoppedDistro = false
   await prepareUnlessDistroStopped(args, start)
   expect(start).toHaveBeenCalledOnce()
 })

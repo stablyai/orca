@@ -1,4 +1,4 @@
-import { findStoppedLinkedWorktreeDistro } from '../../../git/worktrees/catalog/worktree-list-from-records'
+import { mayWorktreeWorkStartDistro } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { StartPreparationArgs } from './worktree-preparation-admission-intents'
 
@@ -12,7 +12,7 @@ export async function wouldPreparationWorkStartDistro(
     (await blockedWslDistroForPath(repoPath, wslDistro)) !== null ||
     (workspaceRoot !== undefined &&
       (await blockedWslDistroForPath(workspaceRoot, wslDistro)) !== null) ||
-    (await findStoppedLinkedWorktreeDistro(repoPath, wslDistro)) !== null
+    (await mayWorktreeWorkStartDistro(repoPath, wslDistro))
   )
 }
 

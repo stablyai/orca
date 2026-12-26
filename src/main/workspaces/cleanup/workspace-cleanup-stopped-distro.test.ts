@@ -15,7 +15,7 @@ import {
   runCleanupScenario
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
-const linked = vi.hoisted((): { stoppedDistro: string | null } => ({ stoppedDistro: null }))
+const linked = vi.hoisted((): { inStoppedDistro: boolean } => ({ inStoppedDistro: false }))
 
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof WslGate>()),
@@ -24,13 +24,13 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
 }))
 vi.mock('../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeRecords>()),
-  findStoppedLinkedWorktreeDistro: async () => linked.stoppedDistro
+  mayWorktreeWorkStartDistro: async () => linked.inStoppedDistro
 }))
 installRealWorkerThreadChildProcesses()
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-distro-')))
 afterEach(() => {
-  linked.stoppedDistro = null
+  linked.inStoppedDistro = false
   disposeCleanupScenarios()
   rmSync(root, { recursive: true, force: true })
 })
@@ -74,7 +74,7 @@ it('does not read a worktree in a stopped distro, and still reads the others', a
 })
 
 it('leaves a removal nobody asked for until the project has no stopped distro', async () => {
-  linked.stoppedDistro = 'Ubuntu'
+  linked.inStoppedDistro = true
   const scenario = { pr: makePR({ state: 'merged' }) }
   const waiting = await runCleanupScenario({ ...scenario, branch: 'bot/hourly', unattended: true })
   expect(waiting.outcome).toMatchObject({ outcome: 'kept', keepCause: 'git-unknown' })

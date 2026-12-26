@@ -21,7 +21,7 @@ import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   listWorktreesFromRecordsWhileDistroStopped,
-  rememberListedPrunableWslWorktrees
+  rememberListedPrunableWorktrees
 } from './worktree-list-from-records'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
@@ -274,7 +274,7 @@ export async function readTranslatedWorktreeGraph(
     return normalizeMainWorktreePath(repoPath, recorded, options)
   }
   const listed = await readWorktreeList(repoPath, options)
-  rememberListedPrunableWslWorktrees(repoPath, listed)
+  rememberListedPrunableWorktrees(repoPath, listed)
   return listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }

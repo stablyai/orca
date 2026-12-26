@@ -7,7 +7,7 @@ import type {
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanResult
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import {
   createWorkspaceCleanupListing,
   discoverWorkspaceCleanupRepo,
@@ -247,7 +247,7 @@ async function scanLocalRepoWorkspaces(
         scannedAt
       )
       // Unasked reads must not boot a stopped distro; the row waits until it runs.
-      const wslStopped = (await blockedWslDistroForPath(worktree.path)) !== null
+      const wslStopped = (await distroKeptStopped(worktree.path)) !== null
       const worktreeWithActivity =
         wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
           ? persistedActivityWorktree

@@ -1,5 +1,5 @@
 import type { Worktree } from '../../../shared/worktree/types'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import { isReleasableDiedAddLock } from '../../workspaces/removal/died-worktree-add-lock'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
@@ -17,7 +17,7 @@ export async function isWorkspaceCleanupLockedByGit(
   if (!worktree.locked) {
     return false
   }
-  if (await blockedWslDistroForPath(worktree.path)) {
+  if (await distroKeptStopped(worktree.path)) {
     return true
   }
   try {

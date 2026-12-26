@@ -152,7 +152,7 @@ async function listLiveWorktreePaths(
   const unchecked = worktrees.find((worktree) => worktree.uncheckedInWslDistro)
   if (unchecked) {
     // Only Git's own listing may prove a worktree gone; the sweep runs again later.
-    throw new Error(`WSL distro ${unchecked.uncheckedInWslDistro} is not running.`)
+    throw new Error(`${unchecked.path} may be in a WSL distro that is not running.`)
   }
   return worktrees.map((worktree) => worktree.path)
 }

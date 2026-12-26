@@ -49,6 +49,7 @@ import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-sca
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import { WorktreeRecordsUnreadableError } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 import {
   captureWslRescanLifetime,
@@ -224,8 +225,10 @@ export async function listDetectedWorktreesForCapturedRepo(
         }
         loggedWorktreeListFailures.delete(`${activeRepo.id}:${activeRepo.path}`)
         if (rescanLive()) {
-          const unchecked = gitWorktrees.find((worktree) => worktree.uncheckedInWslDistro)
-          if (unchecked?.uncheckedInWslDistro) {
+          const unchecked = gitWorktrees.find(
+            (worktree) => typeof worktree.uncheckedInWslDistro === 'string'
+          )
+          if (typeof unchecked?.uncheckedInWslDistro === 'string') {
             rescanWorktreesWhenWslDistroRuns(activeRepo.id, unchecked.uncheckedInWslDistro)
           } else {
             releaseWslStoppedWorktreeRescan(activeRepo.id)
@@ -285,7 +288,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       err
     )
     return metaFallback(
-      isUnavailableWorktreeCatalogRoot(err)
+      isUnavailableWorktreeCatalogRoot(err) || err instanceof WorktreeRecordsUnreadableError
         ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
         : [],
       { unavailableReason, failureKind }

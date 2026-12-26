@@ -1,12 +1,21 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as WslGate from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { git } from './core-worktree-repo.test-fixture'
 import {
+  WorktreeRecordsUnreadableError,
   listWorktreesFromRecordsWhileDistroStopped,
-  rememberListedPrunableWslWorktrees
+  rememberListedPrunableWorktrees
 } from './worktree-list-from-records'
 import { readWorktreeList } from './worktree-list-reader'
 
@@ -23,6 +32,10 @@ vi.mock('../../../wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: async () => false,
   readWslDistroRegistrationsShared: async () => null
 }))
+const wslHere = vi.hoisted((): { installed: boolean } => ({ installed: true }))
+vi.mock('../../../wsl/filesystem/wsl-mapped-drive-verification', () => ({
+  noWslForMappedDrives: () => !wslHere.installed
+}))
 
 let root = ''
 let repo = ''
@@ -38,6 +51,7 @@ function commit(cwd: string, text: string): void {
 }
 
 beforeEach(() => {
+  wslHere.installed = true
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-worktree-records-')))
   repo = join(root, 'repo')
   mkdirSync(repo)
@@ -103,13 +117,36 @@ it('keeps a worktree it may not look at, and marks only that one', async () => {
 it('keeps a folder missing that the last real listing saw missing', async () => {
   git(repo, ['worktree', 'add', '--quiet', '-b', 'topic', join(root, 'stopped/topic')])
   rmSync(join(root, 'stopped'), { recursive: true })
-  rememberListedPrunableWslWorktrees(repo, await readWorktreeList(repo))
+  rememberListedPrunableWorktrees(repo, await readWorktreeList(repo))
   expect((await recorded())?.[1]?.prunable).toBe(true)
 })
 
 it('leaves the listing to Git when no worktree is in a stopped distro', async () => {
   git(repo, ['worktree', 'add', '--quiet', '-b', 'here', join(root, 'here')])
   expect(await recorded()).toBeNull()
+})
+
+it.skipIf(process.platform === 'win32')(
+  'never hands a repo with an unreadable record to Git while a distro may be stopped',
+  async () => {
+    git(repo, ['worktree', 'add', '--quiet', '-b', 'here', join(root, 'here')])
+    const record = join(repo, '.git/worktrees/here/gitdir')
+    renameSync(record, `${record}.kept`)
+    symlinkSync('gitdir', record)
+    await expect(recorded()).rejects.toThrow(WorktreeRecordsUnreadableError)
+    wslHere.installed = false
+    expect(await recorded()).toBeNull()
+    renameSync(`${record}.kept`, record)
+    expect(await recorded()).toBeNull()
+  }
+)
+
+it('finds the records from a folder inside the repo', async () => {
+  git(repo, ['worktree', 'add', '--quiet', '-b', 'topic', join(root, 'stopped/topic')])
+  const inside = join(repo, 'inside')
+  mkdirSync(inside)
+  const rows = await listWorktreesFromRecordsWhileDistroStopped(inside, {})
+  expect(rows?.map(({ branch }) => branch)).toEqual(['refs/heads/main', 'refs/heads/topic'])
 })
 
 it('reads the sparse state from the records', async () => {
