@@ -8,10 +8,7 @@ export class MacStagingWatch {
   private stagingVersion: string | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(
-    private readonly status: UpdateStatusPublisher,
-    private readonly onTimeout?: () => void
-  ) {}
+  constructor(private readonly status: UpdateStatusPublisher) {}
 
   get version(): string | null {
     return this.stagingVersion
@@ -27,7 +24,6 @@ export class MacStagingWatch {
       abandonDeferredMacInstall()
       const { current } = this.status
       if (current.state === 'downloading' && current.version === version) {
-        this.onTimeout?.()
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.
         this.status.send({
           state: 'error',

@@ -124,9 +124,6 @@ export function readLinuxPackageType(): Promise<LinuxPackageType> {
     .then((v) => (cachedPackageType ??= v)))
 }
 
-export const getCachedLinuxPackageType = (): LinuxPackageType | undefined =>
-  process.platform === 'linux' ? (isAppPackaged() ? cachedPackageType : 'non-root') : undefined
-
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
 export function getLinuxPackageType(): LinuxPackageType {
   return (cachedPackageType ??= readPackageTypeMarker())

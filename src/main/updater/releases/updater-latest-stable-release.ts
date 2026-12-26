@@ -1,5 +1,4 @@
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
-import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
@@ -55,7 +54,6 @@ export type LatestStableReleaseTagResult = {
   daemonProtocolHeldTag?: string
   /** The latest stable tag when it is newer than currentVersion but its asset is not ready. */
   notReadyTag?: string
-  cause?: AppUpdateOutcomeReason
 }
 
 export async function fetchLatestStableReleaseTag(
@@ -81,10 +79,9 @@ export async function fetchLatestStableReleaseTag(
       options.signal
     )
     if (manifest.readiness !== 'ready') {
-      const cause = manifest.cause ? { cause: manifest.cause } : {}
       return manifest.readiness === 'not-ready' && compareVersions(version, currentVersion) > 0
-        ? { tag: null, notReadyTag: tag, ...cause }
-        : { tag: null, ...cause }
+        ? { tag: null, notReadyTag: tag }
+        : { tag: null }
     }
     return !options.skipDaemonProtocolHold &&
       isHeldForDaemonProtocol(currentVersion, runningDaemonProtocolVersion, version, manifest)

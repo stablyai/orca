@@ -46,9 +46,7 @@ export function createUpdaterCollaborators() {
   })
   const teamRules = new TeamUpdateRules({ settings, feed, available, check, status, schedule })
   const handoff = new InstallHandoff()
-  const macStaging = new MacStagingWatch(status, () =>
-    downloads.failActiveDownload('staging_timeout')
-  )
+  const macStaging = new MacStagingWatch(status)
 
   // Checking.
   const results: UpdateCheckResults = new UpdateCheckResults({

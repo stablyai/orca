@@ -59,7 +59,6 @@ export function registerAutoUpdaterHandlers({
   restoreReleaseUpdateSource,
   sendCheckFailureStatus,
   sendErrorStatus,
-  onDownloadError,
   sendStatus,
   publishUpdateOffer,
   scheduleAutomaticUpdateCheck,
@@ -320,7 +319,6 @@ export function registerAutoUpdaterHandlers({
       void sendCheckFailureStatus(message, wasUserInitiated || undefined, 'event', err)
       return
     }
-    onDownloadError(message, err)
     sendErrorStatus(message, wasUserInitiated || undefined)
     if (isLocalBuildCheck() || isPinnedBuildCheck()) {
       restoreReleaseUpdateSource()

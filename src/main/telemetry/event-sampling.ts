@@ -61,7 +61,6 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
-const updaterCheckFailureReasonsSeen = new Set<string>()
 const workflowOutcomeSlotsSeen = new Set<number>()
 const deletedChatsDiscardFailuresSeen = new Set<string>()
 
@@ -127,9 +126,6 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
-  if (name === 'app_update_outcome' && props.outcome === 'check_failed') {
-    return updaterCheckFailureReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
-  }
   if (isBotOutcomeEvent(name)) {
     return hasBotOutcomeSessionBudget(name) ? 1 : 0
   }
@@ -159,10 +155,6 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
-    return
-  }
-  if (name === 'app_update_outcome' && props.outcome === 'check_failed') {
-    updaterCheckFailureReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
   }
   if (isBotOutcomeEvent(name)) {
@@ -211,7 +203,6 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
-  updaterCheckFailureReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
   botCounts.clear()

@@ -7,7 +7,6 @@ import {
 } from '../../../shared/updater/release-channel'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
-import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../orcad/updates/orcad-release-source'
@@ -18,8 +17,7 @@ import {
 } from '../linux-package/linux-update-package-type'
 import { raceWithAbort } from './updater-release-delay'
 
-type AssetProbeResult = ReleaseReadiness | AppUpdateOutcomeReason
-const inFlightAssetHeads = new Map<string, Promise<AssetProbeResult>>()
+const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
@@ -79,10 +77,9 @@ type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
 export type PlatformManifestStatus = {
   readiness: ReleaseReadiness
   daemonProtocolVersion: number | null
-  cause?: AppUpdateOutcomeReason
 }
 
-type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string; timedOut?: boolean }
+type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
 
 export function requestReleaseHead(
   assetUrl: string,
@@ -117,10 +114,7 @@ export function requestReleaseHead(
       resolve(response)
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    const timeout = setTimeout(() => {
-      settle({ statusCode: 0, timedOut: true })
-      onAbort()
-    }, FETCH_TIMEOUT_MS)
+    const timeout = setTimeout(onAbort, FETCH_TIMEOUT_MS)
 
     if (redirect === 'manual') {
       request.on('redirect', (statusCode, _method, redirectUrl) => {
@@ -165,15 +159,12 @@ function isExpectedGitHubAssetRedirect(redirectUrl: string, assetUrl: string): b
   )
 }
 
-const httpStatusCause = (code: number): AppUpdateOutcomeReason =>
-  code === 407 ? 'proxy_auth' : code === 429 ? 'rate_limited' : 'http_status'
-
 async function getReleaseAssetReadiness(
   tag: string,
   assetName: string,
   forceManualRedirect = false,
   signal?: AbortSignal
-): Promise<AssetProbeResult> {
+): Promise<ReleaseReadiness> {
   if (signal?.aborted) {
     return 'unavailable'
   }
@@ -191,24 +182,19 @@ async function getReleaseAssetReadiness(
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, pathname.split('/').findLast(Boolean) ?? pathname)
     : assetName
-  const load = (async (): Promise<AssetProbeResult> => {
+  const load = (async (): Promise<ReleaseReadiness> => {
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
     const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
-    if (!response || response.timedOut) {
-      return response ? 'timeout' : 'network_unreachable'
+    if (!response) {
+      return 'unavailable'
     }
-    if (response.redirectUrl !== undefined) {
-      return response.statusCode >= 300 &&
-        response.statusCode < 400 &&
-        isExpectedGitHubAssetRedirect(response.redirectUrl, assetUrl)
-        ? 'ready'
-        : 'release_unavailable'
-    }
-    return response.statusCode === 404
-      ? 'not-ready'
-      : response.statusCode >= 200 && response.statusCode < 300
-        ? 'ready'
-        : httpStatusCause(response.statusCode)
+    const ready =
+      response.redirectUrl !== undefined
+        ? response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          isExpectedGitHubAssetRedirect(response.redirectUrl, assetUrl)
+        : response.statusCode >= 200 && response.statusCode < 300
+    return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
   })()
   inFlightAssetHeads.set(key, load)
   void load.finally(() => {
@@ -246,9 +232,9 @@ export async function probeRemoteServerTagReadiness(
   )
   const readiness: ReleaseReadiness = results.includes('ready')
     ? 'ready'
-    : results.every((r) => r === 'not-ready')
-      ? 'not-ready'
-      : 'unavailable'
+    : results.includes('unavailable')
+      ? 'unavailable'
+      : 'not-ready'
   return { readiness, daemonProtocolVersion: null }
 }
 
@@ -256,14 +242,9 @@ export async function getPlatformManifestStatus(
   tag: string,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const status = (
-    readiness: ReleaseReadiness,
-    daemonProtocolVersion: number | null = null,
-    cause?: AppUpdateOutcomeReason
-  ): PlatformManifestStatus => ({
+  const status = (readiness: ReleaseReadiness, daemonProtocolVersion: number | null = null) => ({
     readiness,
-    daemonProtocolVersion,
-    ...(cause ? { cause } : {})
+    daemonProtocolVersion
   })
   if (signal?.aborted) {
     return status('unavailable')
@@ -279,19 +260,19 @@ export async function getPlatformManifestStatus(
       return status('not-ready')
     }
     if (!res.ok) {
-      return status('unavailable', null, httpStatusCause(res.status))
+      return status('unavailable')
     }
     const manifestText = await res.text()
-    let manifest: Parameters<typeof getManifestAssetNames>[0] = null
+    let manifest: Parameters<typeof getManifestAssetNames>[0]
     let assetNames: string[]
     try {
       manifest = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
       assetNames = getManifestAssetNames(manifest)
     } catch {
-      return status('not-ready', null, 'manifest_invalid')
+      return status('not-ready')
     }
     if (assetNames.length === 0) {
-      return status('not-ready', null, 'manifest_invalid')
+      return status('not-ready')
     }
     if (process.platform === 'linux') {
       const pkg = await raceWithAbort(readLinuxPackageType(), signal)
@@ -304,24 +285,12 @@ export async function getPlatformManifestStatus(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
     )
     const daemonProtocolVersion = readManifestDaemonProtocolVersion(manifest)
-    const failed = assetResults.find((r) => r !== 'ready' && r !== 'not-ready')
     return assetResults.includes('not-ready')
       ? status('not-ready', daemonProtocolVersion)
-      : failed
-        ? status(
-            'unavailable',
-            daemonProtocolVersion,
-            failed === 'unavailable' ? undefined : failed
-          )
+      : assetResults.includes('unavailable')
+        ? status('unavailable', daemonProtocolVersion)
         : status('ready', daemonProtocolVersion)
-  } catch (err) {
-    const timedOut =
-      err instanceof Error &&
-      (err.name === 'TimeoutError' || ('code' in err && err.code === 'ETIMEDOUT'))
-    return status(
-      'unavailable',
-      null,
-      signal?.aborted ? undefined : timedOut ? 'timeout' : 'network_unreachable'
-    )
+  } catch {
+    return status('unavailable')
   }
 }

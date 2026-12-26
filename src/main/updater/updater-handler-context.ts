@@ -45,7 +45,6 @@ export type UpdaterHandlerContext = {
     sourceError?: unknown
   ) => Promise<void>
   sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
-  onDownloadError: (message: string, error: unknown) => void
   sendStatus: (status: UpdateStatus) => void
   publishUpdateOffer: (
     status: UpdateStatus,
@@ -108,11 +107,8 @@ export function createUpdaterHandlerContext(
     commitStagedMacInstall: () => installer.commitStagedMacInstall(),
     finishMacStaging: () => macStaging.finish(),
     failMacStaging: (error) => {
-      const stagedVersion = macStaging.finish()
+      macStaging.finish()
       abandonDeferredMacInstall()
-      if (stagedVersion !== null && !installer.isAwaitingMacStaging()) {
-        downloads.failActiveDownload(undefined, error)
-      }
       installer.failMacStaging(error)
     },
     isAwaitingMacStaging: () => installer.isAwaitingMacStaging(),
@@ -126,7 +122,6 @@ export function createUpdaterHandlerContext(
     sendCheckFailureStatus: (message, userInitiated, source, sourceError) =>
       failures.report(message, userInitiated, source, sourceError),
     sendErrorStatus: (failure, userInitiated) => status.sendError(failure, userInitiated),
-    onDownloadError: (message, error) => downloads.failActiveDownload(undefined, error, message),
     sendStatus: (next) => downloads.publishProgress(next),
     publishUpdateOffer: (offer, options) => downloads.publishOffer(offer, options),
     scheduleAutomaticUpdateCheck: (delayMs) => schedule.scheduleIn(delayMs),

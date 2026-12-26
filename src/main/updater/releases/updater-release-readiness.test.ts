@@ -160,21 +160,19 @@ describe('updater-release-readiness', () => {
       const { getPlatformManifestStatus } = await import('./updater-release-readiness')
       await expect(getPlatformManifestStatus('v1.4.322')).resolves.toEqual({
         readiness: 'unavailable',
-        daemonProtocolVersion: null,
-        cause: 'release_unavailable'
+        daemonProtocolVersion: null
       })
     }
   )
 
-  it('distinguishes malformed YAML, 404, 407 proxy auth, and HEAD timeouts', async () => {
+  it('treats malformed YAML and 404 as not-ready and 407 proxy auth as unavailable', async () => {
     setPlatform('darwin', 'arm64')
     const { getPlatformManifestStatus } = await import('./updater-release-readiness')
 
     mainHttpFetchMock.mockResolvedValue(new Response('version: [unclosed', { status: 200 }))
     await expect(getPlatformManifestStatus('v1.4.326')).resolves.toEqual({
       readiness: 'not-ready',
-      daemonProtocolVersion: null,
-      cause: 'manifest_invalid'
+      daemonProtocolVersion: null
     })
 
     mainHttpFetchMock.mockResolvedValue(new Response('', { status: 404 }))
@@ -191,8 +189,7 @@ describe('updater-release-readiness', () => {
     })
     await expect(getPlatformManifestStatus('v1.4.328')).resolves.toEqual({
       readiness: 'unavailable',
-      daemonProtocolVersion: null,
-      cause: 'proxy_auth'
+      daemonProtocolVersion: null
     })
   })
 
@@ -311,6 +308,6 @@ describe('updater-release-readiness', () => {
     writeFileSync(join(dir, 'package-type'), 'rpm', 'utf8')
     expect(syncRead).toBe('deb')
     await expect(asyncRead).resolves.toBe('deb')
-    expect(mod.getCachedLinuxPackageType()).toBe('deb')
+    expect(mod.getLinuxPackageType()).toBe('deb')
   })
 })

@@ -63,7 +63,6 @@ export class UpdateInstaller {
     }
 
     handoff.clearRequestTimer()
-    requiredRestart.beginInstallAttempt(trigger)
 
     const pendingVersion = status.pendingInstallVersion()
     const canProceed = (): boolean => {
@@ -74,7 +73,7 @@ export class UpdateInstaller {
       }
       return preparation.canProceed(pendingVersion, trigger)
     }
-    if (preparation.deferUnsupervisedServe('install', pendingVersion, trigger)) {
+    if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
       return
     }
     const linuxPackageType = getLinuxPackageType()
@@ -167,7 +166,6 @@ export class UpdateInstaller {
             }
           )
           status.sendError(updaterCodedMessage('serveRestartPrepareFailed'), true)
-          requiredRestart.settleInstallOutcome('install_failed', { reason: 'serve_handoff_failed' })
           handoff.reset()
           // Mark the span failed; returning alone would trace an aborted handoff as success.
           span.fail('Could not persist the supervised serve update handoff')
@@ -204,22 +202,18 @@ export class UpdateInstaller {
               { timeoutMs: MAC_DEFERRED_STAGING_TIMEOUT_MS },
               { level: 'warn', message: 'Squirrel has not staged the supervised serve update' }
             )
-            requiredRestart.sendInstallFailure(
-              {
-                state: 'error',
-                message:
-                  'macOS has not finished preparing the update. Orca keeps serving and installs it once ready; restart the Orca service if it never does.',
-                ...(pendingVersion ? { version: pendingVersion } : {}),
-                retryable: false
-              },
-              false
-            )
+            requiredRestart.sendInstallFailure({
+              state: 'error',
+              message:
+                'macOS has not finished preparing the update. Orca keeps serving and installs it once ready; restart the Orca service if it never does.',
+              ...(pendingVersion ? { version: pendingVersion } : {}),
+              retryable: false
+            })
           })
           span.addEvent('awaiting_squirrel_staging')
           return
         }
 
-        requiredRestart.settleInstallOutcome('install_started', { packageType: linuxPackageType })
         const windowCount = installerSessionRelease.releaseSessionsForInstaller()
         span.addEvent('local_pty_kill_all')
         span.addEvent('window_close_listeners_removed', { windowCount })
@@ -247,7 +241,6 @@ export class UpdateInstaller {
         }
       )
       if (preparingProfile && pendingVersion) {
-        requiredRestart.settleInstallOutcome('install_failed', { reason: 'checkpoint_failed' })
         requiredRestart.sendInstallFailure({
           state: 'error',
           version: pendingVersion,
@@ -257,7 +250,6 @@ export class UpdateInstaller {
         })
         return
       }
-      requiredRestart.settleInstallOutcome('install_failed', { error })
       requiredRestart.sendInstallFailure({
         state: 'error',
         // A synchronous throw carries the same installer text the 'error' event would have.
@@ -275,14 +267,13 @@ export class UpdateInstaller {
 
   /** Squirrel staged the bundle that quitAndInstall asked for; the installer now owns the swap. */
   commitStagedMacInstall(): void {
-    const { status, handoff, requiredRestart } = this.updater
+    const { status, handoff } = this.updater
     if (!this.isAwaitingMacStaging()) {
       return
     }
     handoff.clearMacStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     handoff.commit()
-    requiredRestart.settleInstallOutcome('install_started')
     recordUpdaterLifecycle('macos_deferred_staging_committed', {
       version: status.pendingInstallVersion() || null
     })
@@ -327,7 +318,6 @@ export class UpdateInstaller {
         message: 'Update install could not start; recovered app state'
       }
     )
-    requiredRestart.settleInstallOutcome('install_failed', { error })
     requiredRestart.sendInstallFailure({ state: 'error', ...getPreCommitInstallFailure(error) })
     return true
   }

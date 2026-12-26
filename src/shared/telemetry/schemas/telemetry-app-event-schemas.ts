@@ -38,7 +38,7 @@ export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'az
 
 const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
 export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
-export const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
 
 export const LINUX_DIRECT_DISTRO_IDS = [
   'ubuntu',

@@ -1,5 +1,4 @@
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { classifyUpdaterCheckFailure, trackUpdaterOutcome } from '../../telemetry/updater-telemetry'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
@@ -61,14 +60,7 @@ export class UpdateCheckFailures {
       status.sendLocalBuildError(message, userInitiated)
       return
     }
-    const trackCheckFailed = (): void =>
-      trackUpdaterOutcome({
-        outcome: 'check_failed',
-        reason: classifyUpdaterCheckFailure(message, sourceError),
-        userInitiated: Boolean(userInitiated)
-      })
     if (feed.isPinnedBuild) {
-      trackCheckFailed()
       // Restore the release feed before reporting a failed pinned jump or it blocks all future background checks.
       available.clear()
       feed.restoreRelease()
@@ -87,7 +79,6 @@ export class UpdateCheckFailures {
     }
 
     const handleFailure = async (): Promise<void> => {
-      trackCheckFailed()
       if (isBenignCheckFailure(message) || isRetryableReleaseFeedPreflightFailure(sourceError)) {
         // Transient feed failures need retries; persisting their timestamp would suppress the next startup check.
         console.warn('[updater] benign check failure:', message)

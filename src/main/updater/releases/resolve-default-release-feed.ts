@@ -124,8 +124,7 @@ export async function resolveDefaultReleaseFeed(
     throw new ReleaseFeedPreflightError(
       'release-not-ready',
       isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
-      'Latest release artifacts are not ready',
-      releaseTagsResult.cause
+      'Latest release artifacts are not ready'
     )
   }
   if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.daemonProtocolHeldTag) {
@@ -144,8 +143,7 @@ export async function resolveDefaultReleaseFeed(
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
       'default',
-      'Unable to find latest version on GitHub',
-      releaseTagsResult.cause
+      'Unable to find latest version on GitHub'
     )
   }
   if (isPerfCheck || minimumVersion) {
@@ -169,11 +167,7 @@ export async function resolveDefaultReleaseFeed(
     return { kind: 'not-available', delayedUpdate }
   }
 
-  const {
-    tag: stableTag,
-    daemonProtocolHeldTag,
-    cause: stableCause
-  } = params.signal
+  const { tag: stableTag, daemonProtocolHeldTag } = params.signal
     ? await fetchLatestStableReleaseTag(params.currentVersion, undefined, { signal: params.signal })
     : await fetchLatestStableReleaseTag(params.currentVersion)
   if (isCancelled()) {
@@ -190,8 +184,7 @@ export async function resolveDefaultReleaseFeed(
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
       'default',
-      'Unable to resolve a ready stable release on GitHub',
-      stableCause
+      'Unable to resolve a ready stable release on GitHub'
     )
   }
   return {
