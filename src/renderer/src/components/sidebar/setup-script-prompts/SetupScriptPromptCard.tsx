@@ -67,7 +67,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const { dismissed, dismissalIdentity } = useSetupScriptPromptDismissal(activeRepo)
+  const { dismissed, recipeSourceIdentity } = useSetupScriptPromptDismissal(activeRepo)
   const activeWorktrees = useAppStoreEntry(
     'worktreesByRepo',
     dismissed ? null : (activeRepo?.id ?? null)
@@ -171,7 +171,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   }, [activeRepo, activeRepoHostIdentity, openLocalCommandSettings, promptState])
 
   const handleDismiss = useCallback(() => {
-    if (activeRepo && dismissalIdentity) {
+    if (activeRepo && activeRepoHostIdentity) {
       if (
         promptState?.repoId === activeRepo.id &&
         promptState.repoHostIdentity === activeRepoHostIdentity &&
@@ -187,9 +187,12 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
           })
         )
       }
-      appStoreActions.dismissSetupScriptPrompt(dismissalIdentity)
+      appStoreActions.dismissSetupScriptPrompt(activeRepoHostIdentity)
+      if (recipeSourceIdentity) {
+        appStoreActions.dismissSetupScriptPrompt(recipeSourceIdentity)
+      }
     }
-  }, [activeRepo, activeRepoHostIdentity, dismissalIdentity, promptState])
+  }, [activeRepo, activeRepoHostIdentity, promptState, recipeSourceIdentity])
 
   const saveSetupCandidate = useCallback(
     async (input: {

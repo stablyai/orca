@@ -11,6 +11,7 @@ import {
   getRepoHostIdentityForParts,
   type RepoHostTarget
 } from '../../../../../shared/repository/repo-host-identity'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 
 function findRecipeSourceRepoId(
   repo: RepoHostTarget,
@@ -21,31 +22,33 @@ function findRecipeSourceRepoId(
     return undefined
   }
   return Object.values(runtimes).find(
-    (runtime) => runtime.runtimeEnvironmentId === host.environmentId
+    (runtime) =>
+      runtime.runtimeEnvironmentId === host.environmentId &&
+      getRepoIdFromWorktreeId(runtime.workspaceId) === repo.id
   )?.sourceRepoId
 }
 
-/** Each recipe VM checkout is a new repo on a new host, so its dismissal lives on the recipe's source repo. */
+/** Each recipe VM checkout is a new repo on a new host, so a dismissal on the recipe's source repo covers it. */
 export function useSetupScriptPromptDismissal(repo: RepoHostTarget | null): {
   dismissed: boolean
-  dismissalIdentity: string | null
+  recipeSourceIdentity: string | null
 } {
   const dismissedEntries = useAppStoreKey('setupScriptPromptDismissedRepoIds')
   const recipeSourceRepoId = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
     repo ? findRecipeSourceRepoId(repo, runtimes) : undefined
   )
   if (!repo) {
-    return { dismissed: false, dismissalIdentity: null }
+    return { dismissed: false, recipeSourceIdentity: null }
   }
-  const repoHostIdentity = getRepoHostIdentity(repo)
   // Recipes only run from local repos.
-  const dismissalIdentity = recipeSourceRepoId
+  const recipeSourceIdentity = recipeSourceRepoId
     ? getRepoHostIdentityForParts(recipeSourceRepoId, LOCAL_EXECUTION_HOST_ID)
-    : repoHostIdentity
+    : null
   return {
-    dismissed: [dismissalIdentity, repoHostIdentity].some((identity) =>
-      isSetupScriptPromptDismissed(identity, dismissedEntries)
-    ),
-    dismissalIdentity
+    dismissed:
+      isSetupScriptPromptDismissed(getRepoHostIdentity(repo), dismissedEntries) ||
+      (recipeSourceIdentity !== null &&
+        isSetupScriptPromptDismissed(recipeSourceIdentity, dismissedEntries)),
+    recipeSourceIdentity
   }
 }
