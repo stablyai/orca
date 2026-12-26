@@ -96,6 +96,37 @@ describe('Pi composer draft reporting', () => {
     await vi.waitFor(() => expect(lastDraftReport(harness)).toBe(true))
   })
 
+  it('keeps the submitted prompt when the turn starts while a draft report is in flight', async () => {
+    const draftReport: { release?: () => void } = {}
+    const harness = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      fetchImpl: async (_url, init) => {
+        const isDraftReport = String(init?.body).includes('"hook_event_name":"composer_draft"')
+        if (isDraftReport && !draftReport.release) {
+          await new Promise<void>((resolve) => {
+            draftReport.release = resolve
+          })
+        }
+        return { ok: true, headers: new Headers({ 'x-orca-tool-hooks': '0' }) }
+      }
+    })
+    const editor = piEditor()
+    await harness.callHook('session_start', { reason: 'startup' }, { ui: editor.ui })
+    editor.type('fix the bug')
+    await vi.waitFor(() => expect(draftReport.release).toBeDefined())
+
+    editor.set('')
+    await harness.callHook('before_agent_start', { prompt: 'fix the bug' })
+    await harness.callHook('agent_start')
+    draftReport.release?.()
+    await vi.waitFor(() =>
+      expect(postedPayloads(harness).slice(-2)).toMatchObject([
+        { hook_event_name: 'before_agent_start', prompt: 'fix the bug', composer_draft: false },
+        { hook_event_name: 'agent_start', composer_draft: false }
+      ])
+    )
+  })
+
   it('resends a completion Orca did not receive when the user types /reload', async () => {
     let orcaDown = false
     const harness = createAgentStatusExtensionHarness({

@@ -239,6 +239,8 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '    return',
     '  }',
     '  cancelPostRetry()',
+    '  // Only this post carries the prompt; send it ahead of the post that takes its slot.',
+    "  if (postQueue.pendingPost?.hookEventName === 'before_agent_start') enqueueOrderedPost({ ...postQueue.pendingPost, fromOrdered: true })",
     '  postQueue.pendingPost = {',
     '    revision: ++postQueue.postRevision,',
     '    attempts: 0,',
