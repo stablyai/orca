@@ -11,8 +11,8 @@ import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-comm
 import {
   NATIVE_FILE_DROP_MAX_PATHS,
   validateNativeFileDropPaths
-} from '../../../shared/file-import/native-file-drop'
-import { WslDistroNameSchema } from '../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
+} from '#shared/file-import/native-file-drop'
+import { WslDistroNameSchema } from '#shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { isWslDistroRunningForBackgroundWork } from '../discovery/wsl-background-distro-gate'
 import {
   toWindowsWslDrivePath,

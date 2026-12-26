@@ -624,7 +624,7 @@
 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
-4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
+3 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
 1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
@@ -1712,7 +1712,6 @@
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
 5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
 7 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
-2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
 1 src/main/wsl/filesystem/wsl-guest-drive-path.ts
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
