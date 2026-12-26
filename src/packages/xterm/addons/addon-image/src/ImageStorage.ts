@@ -34,7 +34,7 @@ class ImageTileInfo {
 export class ImageStorage implements IDisposable {
   // storage
   private _images: Map<number, IImageSpec> = new Map();
-  // Clients may upload several images before they print the placeholder cells that show them.
+  // Clients may upload several images before they print the placeholder cells that show them, in upload order.
   private readonly _awaitingCells: Set<number> = new Set();
   // Keyed by line object, so rows follow scroll regions, line inserts and scrollback like cells do.
   private readonly _placedRows: WeakMap<IBufferLine, IPlacedRow[]> = new WeakMap();
@@ -176,22 +176,38 @@ export class ImageStorage implements IDisposable {
     return this._awaitingCells.size > 0;
   }
 
-  /** Stop waiting for the images whose placeholder cells are on `line`. */
+  public isAwaitingCellsOf(id: number): boolean {
+    return this._awaitingCells.has(id);
+  }
+
+  /** Viewport lines, then the live screen lines below a scrolled-up viewport if asked for. */
+  public *getShownLines(withLiveScreen: boolean): IterableIterator<IBufferLine> {
+    const { lines, ydisp, ybase } = this._terminal._core.buffer;
+    const viewportEnd = ydisp + this._terminal.rows;
+    const end = withLiveScreen ? ybase + this._terminal.rows : viewportEnd;
+    for (let y = ydisp; y < end; ++y) {
+      if (y === viewportEnd) y = Math.max(y, ybase);
+      const line = lines.get(y);
+      if (line) yield line;
+    }
+  }
+
+  /** Stop waiting for awaited images on `line` and for older ones, whose cells came and went unseen. */
   public settleAwaitingCells(line: IBufferLine, cols: number): void {
     if (!this.isAwaitingCells) return;
     const shown = new Set<number>();
     this.onCollectVisibleImages?.(line, cols, shown);
-    for (const id of shown) this._awaitingCells.delete(id);
+    const newest = Math.max(...[...shown].filter(id => this._awaitingCells.has(id)));
+    for (const id of this._awaitingCells) {
+      if (id <= newest) this._awaitingCells.delete(id);
+    }
   }
 
-  /** Images the (maybe scrolled up) viewport shows or is about to show. */
+  /** Images on the viewport or the live screen, or about to be printed there. */
   public getVisibleImages(): Set<number> {
-    const { lines, ydisp } = this._terminal._core.buffer;
     const cols = this._terminal.cols;
     const ids = new Set<number>(this._awaitingCells);
-    for (let y = ydisp; y < ydisp + this._terminal.rows; ++y) {
-      const line = lines.get(y);
-      if (!line) break;
+    for (const line of this.getShownLines(true)) {
       this.onCollectVisibleImages?.(line, cols, ids);
       for (const placed of this._rowsOn(line)) {
         if (placed.col < cols) ids.add(placed.imageId);
@@ -276,7 +292,7 @@ export class ImageStorage implements IDisposable {
     return tile;
   }
 
-  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number {
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, awaitsCells: boolean): number {
     // never allow storage to exceed memory limit
     this._evictImages(img.width * img.height);
 
@@ -298,7 +314,7 @@ export class ImageStorage implements IDisposable {
       layer: opts.layer,
       zIndex: opts.zIndex
     });
-    this._awaitingCells.add(imageId);
+    if (awaitsCells) this._awaitingCells.add(imageId);
     this.onImageAdded?.();
     return imageId;
   }
@@ -667,7 +683,7 @@ export class ImageStorage implements IDisposable {
 
   // TODO: Do we need some blob offloading tricks here to avoid early eviction?
   // also see https://stackoverflow.com/questions/28307789/is-there-any-limitation-on-javascript-max-blob-size
-  // Orca: oldest off-screen images go first, visible ones only when that is not enough (#23547).
+  // Orca: oldest images outside the viewport and live screen go first, the others only when that is not enough (#23547).
   private _evictImages(room: number): void {
     let current = this._getStoredPixels();
     if (current + room <= this._pixelLimit) return;

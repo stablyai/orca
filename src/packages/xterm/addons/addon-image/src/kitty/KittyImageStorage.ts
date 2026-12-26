@@ -72,15 +72,9 @@ export class KittyImageStorage implements IDisposable {
 
   // Reserved placeholder text stays in the buffer but never draws as a glyph.
   public hidePlaceholderGlyphs(terminal: ITerminalExt): void {
-    const buffer = terminal._core.buffer;
     let cell: CellData | undefined;
-    const { viewportY: start, baseY } = terminal.buffer.active;
-    const viewportEnd = start + terminal.rows;
     // Awaited cells are printed on the live screen, which a scrolled-up viewport does not show.
-    const end = this._storage.isAwaitingCells ? baseY + terminal.rows : viewportEnd;
-    for (let row = start; row < end; row = row + 1 === viewportEnd ? Math.max(viewportEnd, baseY) : row + 1) {
-      const line = buffer.lines.get(row);
-      if (!line) continue;
+    for (const line of this._storage.getShownLines(this._storage.isAwaitingCells)) {
       let hasNewCells = false;
       for (let col = 0; col < terminal.cols; ++col) {
         if (line.getFg(col) & FgFlags.INVISIBLE) continue;
@@ -121,6 +115,7 @@ export class KittyImageStorage implements IDisposable {
   public storeImage(id: number | undefined, imageData: Omit<IKittyImageData, 'id'>, retainVirtual = false): number {
     const imageId = id ?? this._nextImageId++;
 
+    const hasPrintedCells = this._images.get(imageId)?.hasPrintedCells || this._hasPrintedPlacement(imageId);
     if (!retainVirtual) this._deleteVirtualPlacements(imageId);
     this._deletePhysicalPlacements(imageId);
 
@@ -154,7 +149,8 @@ export class KittyImageStorage implements IDisposable {
 
     this._images.set(imageId, {
       ...imageData,
-      id: imageId
+      id: imageId,
+      hasPrintedCells
     });
     return imageId;
   }
@@ -189,8 +185,11 @@ export class KittyImageStorage implements IDisposable {
     const previous = this._virtualPlacements.get(kittyId)?.get(placementId);
     if (image.width * image.height * 4 > this._storage.getLimit() * 1000000) throw new Error('virtual image exceeds storage limit');
     if (!previous && this._virtualStorageIds.size >= KittyImageStorage._maxStoredImages) throw new Error('virtual placement limit exceeded');
+    const stored = this._images.get(kittyId);
+    const awaitsCells = !stored?.hasPrintedCells && !this._hasPrintedPlacement(kittyId);
+    if (stored) stored.hasPrintedCells = false;
     if (previous) this._storage.deleteImage(previous.storageId);
-    const storageId = this._storage.addUnplacedImage(image, { scrolling: false, layer: 'top', zIndex: 0, cursorPos: 'iip' });
+    const storageId = this._storage.addUnplacedImage(image, { scrolling: false, layer: 'top', zIndex: 0, cursorPos: 'iip' }, awaitsCells);
     let placements = this._virtualPlacements.get(kittyId);
     if (!placements) {
       placements = new Map();
@@ -234,6 +233,13 @@ export class KittyImageStorage implements IDisposable {
 
   private _isPlaced(kittyId: number): boolean {
     return this._virtualPlacements.has(kittyId) || this._physicalPlacements.has(kittyId);
+  }
+
+  private _hasPrintedPlacement(kittyId: number): boolean {
+    for (const { storageId } of this._virtualPlacements.get(kittyId)?.values() ?? []) {
+      if (!this._storage.isAwaitingCellsOf(storageId)) return true;
+    }
+    return false;
   }
 
   private _visibleKittyIds(): Set<number> {
