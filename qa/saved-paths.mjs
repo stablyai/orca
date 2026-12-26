@@ -119,10 +119,10 @@ function assembled(db, domain) { let out = '', open = [], opened = 0, n = 0, roo
  * Orca must be closed. An elevated Orca is refused \\wsl.localhost\..\mnt\c when it adds a project, so u-* are
  * added as C:\ and their saved paths are rewritten here to the form users have (from git-convert.mjs).
  */
-export function useSharePaths(files, log) {
+export function useSharePaths(files, log, letter = 'C') {
   let count = 0
-  const drive = /C:(\/|\\+)qarekey(?:\/|\\+)(u-\w+)/g
-  const swap = (text) => text.replace(drive, (_, slash, name) => { count++; const depth = slash === '/' ? (/^[[{]/.test(text) ? 2 : 1) : slash.length; return '\\'.repeat(2 * depth) + ['wsl.localhost', 'qarun', 'mnt', 'c', FOLDER, name].join('\\'.repeat(depth)) })
+  const drive = new RegExp(`${letter}:(/|\\\\+)qarekey(?:/|\\\\+)(u-\\w+)`, 'g')
+  const swap = (text) => text.replace(drive, (_, slash, name) => { count++; const depth = slash === '/' ? (/^[[{]/.test(text) ? 2 : 1) : slash.length; return '\\'.repeat(2 * depth) + ['wsl.localhost', 'qarun', 'mnt', letter.toLowerCase(), FOLDER, name].join('\\'.repeat(depth)) })
   for (const file of files.filter((f) => /profile-state\.db$/.test(f))) {
     const db = new DatabaseSync(file), revision = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
     db.exec('begin')
