@@ -7,7 +7,7 @@ import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -81,7 +81,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
 export type TaskPageData = {
   preselectedRepoId?: string
   prefilledName?: string
-  taskSource?: TaskProvider
+  taskSource?: DesktopTaskProvider
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
@@ -213,19 +213,19 @@ export type UISliceCore = {
     options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
   /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL. */
-  taskOpenAct: { nonce: number; source: TaskProvider }
+  taskOpenAct: { nonce: number; source: DesktopTaskProvider }
   consumedTaskOpenActNonce: number
   /** Records an entry into Tasks showing the requested source. */
-  recordTaskOpenAct: (requested: TaskProvider | undefined) => void
+  recordTaskOpenAct: (requested: DesktopTaskProvider | undefined) => void
   /**
    * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
    * spends only an entry into that source and leaves another source's entry for that source's list.
    * `shownProviders`: the page's providers; an entry into one it hides is an entry into its fallback.
    */
   consumeTaskOpenAct: (
-    source?: TaskProvider,
-    shownProviders?: readonly TaskProvider[]
-  ) => TaskProvider | null
+    source?: DesktopTaskProvider,
+    shownProviders?: readonly DesktopTaskProvider[]
+  ) => DesktopTaskProvider | null
   /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere never starts a stopped WSL distro. */
   taskRepoPickNonce: number
   recordTaskRepoPick: () => void

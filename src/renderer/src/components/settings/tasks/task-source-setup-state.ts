@@ -1,4 +1,4 @@
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { IntegrationStatusTone } from '@/components/integrations/presentation/integration-status-pill'
 
 export type TaskProviderReadiness = {
@@ -99,9 +99,9 @@ export function getTaskProviderSetupStatus(
 
 // Exclude in-flight checks so a cold settings open does not flash a warning.
 export function getIncompleteVisibleTaskProviders(
-  providers: readonly TaskProvider[],
-  readinessByProvider: Record<TaskProvider, TaskProviderReadiness>
-): TaskProvider[] {
+  providers: readonly DesktopTaskProvider[],
+  readinessByProvider: Record<DesktopTaskProvider, TaskProviderReadiness>
+): DesktopTaskProvider[] {
   return providers.filter((provider) => {
     const readiness = readinessByProvider[provider]
     if (!readiness.visible || isTaskProviderChecking(readiness)) {
@@ -117,9 +117,9 @@ export function hasStartedTaskProviderSetup(readiness: TaskProviderReadiness): b
 }
 
 export function getStalledVisibleTaskProviders(
-  providers: readonly TaskProvider[],
-  readinessByProvider: Record<TaskProvider, TaskProviderReadiness>
-): TaskProvider[] {
+  providers: readonly DesktopTaskProvider[],
+  readinessByProvider: Record<DesktopTaskProvider, TaskProviderReadiness>
+): DesktopTaskProvider[] {
   return getIncompleteVisibleTaskProviders(providers, readinessByProvider).filter((provider) =>
     hasStartedTaskProviderSetup(readinessByProvider[provider])
   )
@@ -127,9 +127,9 @@ export function getStalledVisibleTaskProviders(
 
 // Expand only one unfinished provider because every provider starts visible.
 export function getAutoExpandedTaskProvider(
-  providers: readonly TaskProvider[],
-  readinessByProvider: Record<TaskProvider, TaskProviderReadiness>
-): TaskProvider | null {
+  providers: readonly DesktopTaskProvider[],
+  readinessByProvider: Record<DesktopTaskProvider, TaskProviderReadiness>
+): DesktopTaskProvider | null {
   return getIncompleteVisibleTaskProviders(providers, readinessByProvider)[0] ?? null
 }
 
@@ -139,10 +139,10 @@ export function resolveStickyAutoExpandedTaskProvider({
   readinessByProvider,
   previousAutoExpanded
 }: {
-  providers: readonly TaskProvider[]
-  readinessByProvider: Record<TaskProvider, TaskProviderReadiness>
-  previousAutoExpanded: TaskProvider | null
-}): TaskProvider | null {
+  providers: readonly DesktopTaskProvider[]
+  readinessByProvider: Record<DesktopTaskProvider, TaskProviderReadiness>
+  previousAutoExpanded: DesktopTaskProvider | null
+}): DesktopTaskProvider | null {
   return previousAutoExpanded ?? getAutoExpandedTaskProvider(providers, readinessByProvider)
 }
 
@@ -154,7 +154,9 @@ export type ConnectStepProps = {
   checking: boolean
 }
 
-export function getConnectStepState(props: ConnectStepProps): 'in-progress' | 'done' | 'pending' {
+export function getConnectStepState(
+  props: Pick<ConnectStepProps, 'checking' | 'connected'>
+): 'in-progress' | 'done' | 'pending' {
   if (props.checking) {
     return 'in-progress'
   }

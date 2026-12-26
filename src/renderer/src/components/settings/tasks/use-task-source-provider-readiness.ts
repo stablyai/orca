@@ -15,12 +15,13 @@ import {
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
 export function useTaskSourceProviderReadiness(
-  visibleProviders: readonly TaskProvider[]
-): Record<TaskProvider, TaskProviderReadiness> {
+  visibleProviders: readonly DesktopTaskProvider[],
+  larkConnected: boolean | undefined
+): Record<DesktopTaskProvider, TaskProviderReadiness> {
   const settings = useAppStoreKey('settings')
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
@@ -73,7 +74,7 @@ export function useTaskSourceProviderReadiness(
   const visibleProvidersKey = visibleProviders.join(',')
 
   return useMemo(() => {
-    const visible = new Set(visibleProvidersKey.split(',') as TaskProvider[])
+    const visible = new Set(visibleProvidersKey.split(','))
     return {
       github: {
         connected: githubConnected,
@@ -95,6 +96,11 @@ export function useTaskSourceProviderReadiness(
         skillUnverifiable: linearSkillUnverifiable,
         visible: visible.has('linear')
       },
+      lark: {
+        connected: larkConnected === true,
+        checking: larkConnected === undefined,
+        visible: visible.has('lark')
+      },
       jira: {
         connected: jiraConnected,
         checking: jiraChecking,
@@ -104,6 +110,7 @@ export function useTaskSourceProviderReadiness(
   }, [
     githubConnected,
     gitlabConnected,
+    larkConnected,
     jiraChecking,
     jiraConnected,
     linearChecking,

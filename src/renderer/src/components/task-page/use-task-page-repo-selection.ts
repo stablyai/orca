@@ -11,10 +11,10 @@ import {
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
 import {
-  normalizeVisibleTaskProviders,
+  normalizeDesktopTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider,
-  type TaskProvider
+  type DesktopTaskProvider
 } from '../../../../shared/work-items/task-providers'
 import {
   getSourceOptions,
@@ -132,7 +132,7 @@ export function useTaskPageRepoSelection(
       ? (jiraSites.find((site) => site.id === selectedJiraSiteId) ?? null)
       : null
   const preferredVisibleTaskProviders = useMemo(
-    () => normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
+    () => normalizeDesktopTaskProviders(settings?.visibleTaskProviders),
     [settings?.visibleTaskProviders]
   )
   const defaultTaskSource = settings?.defaultTaskSource ?? 'github'
@@ -161,12 +161,12 @@ export function useTaskPageRepoSelection(
     [sourceOptions, visibleTaskProviders]
   )
   const hideTaskSource = useCallback(
-    (provider: TaskProvider, label: string) => {
+    (provider: DesktopTaskProvider, label: string) => {
       const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
         (visibleProvider) => visibleProvider !== provider
       )
       // Empty provider lists mean all, so hiding one source must leave another selected.
-      const nextVisibleTaskProviders: TaskProvider[] =
+      const nextVisibleTaskProviders: DesktopTaskProvider[] =
         visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
       const nextDefaultTaskSource = resolveVisibleTaskProvider(
         defaultTaskSource,

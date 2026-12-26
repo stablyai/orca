@@ -242,6 +242,8 @@ function getProviderIdentityLabel(
         : (identity.projectId ?? null)
     case 'linear':
       return identity.workspaceName ?? identity.workspaceId ?? null
+    case 'lark':
+      return identity.tasklistGuid
     case 'jira':
       return identity.siteUrl ?? identity.siteId ?? null
   }

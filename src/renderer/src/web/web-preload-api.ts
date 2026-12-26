@@ -129,6 +129,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     hostedReview: createRuntimeNamespaceApi('hostedReview'),
     linear: createRuntimeNamespaceApi('linear'),
     jira: createWebJiraApi(),
+    larkTasks: { request: async () => ({ ok: false, errorCode: 'desktop' }) },
     hooks: createHooksApi(),
     stats: {
       getSummary: async () =>
