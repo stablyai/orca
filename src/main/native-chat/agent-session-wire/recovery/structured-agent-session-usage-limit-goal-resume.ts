@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { isChatDistroAsleep } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -25,8 +26,12 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 export function usageLimitContinueHostCalls(
   host: GoalHost,
   now: () => number
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
   return {
+    distroAsleep: async (id) => {
+      const record = host.deps.store.getRecord(id)
+      return record !== null && isChatDistroAsleep(record, host.deps.resolveWorkspacePath)
+    },
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
