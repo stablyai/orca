@@ -153,6 +153,27 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(worktreePath)).toBe(true)
   })
 
+  // Git alone deletes the other files and forgets the worktree before it reports the blocked folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'deletes nothing while a folder inside the checkout is protected',
+    async () => {
+      const blocked = join(worktreePath, 'data', 'db')
+      await mkdir(blocked, { recursive: true })
+      await writeFile(join(blocked, 'rows'), 'x')
+      await writeFile(join(worktreePath, 'notes.txt'), 'unsaved')
+      await chmod(blocked, 0o555)
+      try {
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(blocked)
+        expect(await readFile(join(worktreePath, 'notes.txt'), 'utf8')).toBe('unsaved')
+        expect(await isRegistered(worktreePath)).toBe(true)
+      } finally {
+        await chmod(blocked, 0o755)
+      }
+      await removeWorktree(repoPath, worktreePath, true)
+      expect(existsSync(worktreePath)).toBe(false)
+    }
+  )
+
   it('checks identity only after a queued delete acquires its slot', async () => {
     let releaseSlots!: () => void
     const held = new Promise<void>((resolve) => {

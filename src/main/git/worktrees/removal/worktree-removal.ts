@@ -9,6 +9,7 @@ import {
 import { readGitCommandFailureText } from '../../../../shared/git/commands/git-command-failure-text'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
+import { findUndeletableFolder } from '../../../filesystem/undeletable-folder'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -172,6 +173,7 @@ async function performRemoveWorktree(
         await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
       }
     } else {
+      await assertCheckoutDeletable(targetPath, options, combinedSignal)
       const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)
       try {
         await gitExecFileAsync(args, execOptions)
@@ -304,6 +306,24 @@ function trackRemovalWriters(options: RemoveWorktreeOptions): {
     }
   }
   return { writers, options: workerOptions }
+}
+
+// Git deletes files, `.git` and its worktree entry even when one folder stops it, so refuse first.
+async function assertCheckoutDeletable(
+  worktreePath: string,
+  options: RemoveWorktreeOptions,
+  signal?: AbortSignal
+): Promise<void> {
+  // WSL enforces its own permissions; the Windows host cannot read them.
+  if (options.wslDistro || parseWslPath(worktreePath)) {
+    return
+  }
+  const folder = await findUndeletableFolder(worktreePath, signal)
+  if (folder) {
+    throw new Error(
+      `Nothing was deleted, because you do not have permission to delete what is in ${folder} (it may be owned by another user, such as a container's). Change its owner or permissions, then delete again.`
+    )
+  }
 }
 
 // Git can exit 0 leaving the emptied checkout directory; finish that accepted delete.
