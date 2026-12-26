@@ -20,6 +20,7 @@ export const CONNECTOR_POST_METHOD_NAMES = [
   'connector.react',
   'connector.leaveThread',
   'connector.wakeReplyPlace',
+  'connector.noteSentFiles',
   'connector.postOwner'
 ] as const
 

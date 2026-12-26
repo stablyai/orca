@@ -1,5 +1,6 @@
 import type { BotMemoryUpdatedNote } from '../../bots/soul-memory/bot-memory-updated-note'
 import type { ConnectorOffer } from '../../bots/connectors/bot-connector-offer'
+import type { BotSentFiles } from '../../bots/connectors/bot-sent-files'
 import type { BotCreateOffer } from '../../bots/create/bot-proposal'
 import type { BotImportDone, BotImportPlan } from '../../bots/create/bot-import-cards'
 import type { BotRequestCard } from '../../bots/requests/bot-request-card'
@@ -19,6 +20,8 @@ export type NativeChatBotCardFieldValues = {
   botImportDone: BotImportDone
   /** A request to a bot, in the chat that sent it; read with `botRequestCardOf`. */
   botRequest: BotRequestCard
+  /** Files the bot sent to its chat app mid-turn; read with `botSentFilesOf`. */
+  botSentFiles: BotSentFiles
   sentSessionRequest: SentSessionRequest
   /** A Google setup card in a bot's chat; read with `googleSetupCardOf`. */
   googleSetup: GoogleSetupCardRef

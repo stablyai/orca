@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import {
   isNativeChatStagedFileInScope,
   useIsNativeChatStagedFileInScope,
@@ -17,7 +17,8 @@ import {
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isAttachmentCardPath,
-  isChatAttachmentStorePath
+  isChatAttachmentStorePath,
+  nativeChatFileType
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'

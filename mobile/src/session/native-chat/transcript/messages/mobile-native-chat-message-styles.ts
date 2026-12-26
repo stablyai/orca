@@ -116,10 +116,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderLeftWidth: 2,
     borderLeftColor: colors.borderSubtle
   },
-  agentAttribution: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
   // Same gap as the tool rows' icon and sentence, between the time and its actions.
   meta: {
     flexDirection: 'row',

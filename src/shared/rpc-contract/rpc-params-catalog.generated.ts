@@ -475,6 +475,7 @@ import {
 import {
   ConnectorAct,
   ConnectorLeaveThread,
+  ConnectorNoteSentFiles,
   ConnectorPostOwner,
   ConnectorReact,
   ConnectorReply,
@@ -1879,6 +1880,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.typeText': TypeText,
   'connector.act': ConnectorAct,
   'connector.leaveThread': ConnectorLeaveThread,
+  'connector.noteSentFiles': ConnectorNoteSentFiles,
   'connector.postOwner': ConnectorPostOwner,
   'connector.react': ConnectorReact,
   'connector.reply': ConnectorReply,

@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/connectors/connector-cloud-contract'
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
+  ConnectorNoteSentFiles,
   ConnectorPostOwner,
   ConnectorReply,
   ConnectorWakeReplyPlace,
@@ -17,6 +18,8 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
+import { noteSentFiles } from '../../../../bots/connectors/bot-note-sent-files'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -191,6 +194,25 @@ export const CONNECTOR_METHODS = [
         )
       }
       return { ...sent.value, place: target.place }
+    }
+  }),
+  // `orca bot reply --file`, once sent: the CLI alone knows the paths whatever app took them.
+  defineMethod({
+    name: 'connector.noteSentFiles',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ConnectorNoteSentFiles,
+    handler: async ({ sessionId, ...sent }, { runtime, orchestrationCaller }) => {
+      const host = getStructuredAgentSessionHost()
+      const shows =
+        host &&
+        sessionCallerOf(orchestrationCaller)?.sessionId === sessionId &&
+        runtime.bots.enabled() &&
+        botOfSession(runtime.bots, sessionId) &&
+        // A room draws only its members' turns.
+        !isBotGroupMemberSession(sessionId)
+      return { shown: shows ? await noteSentFiles(host, sessionId, sent) : false }
     }
   }),
   // `orca orchestration worker-start`: the thread a later turn of its own may tell, if it wants to.

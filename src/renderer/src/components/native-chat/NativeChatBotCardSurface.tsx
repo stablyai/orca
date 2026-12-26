@@ -12,6 +12,8 @@ import { NativeChatImportDoneCard } from './NativeChatImportDoneCard'
 import { NativeChatImportPlanCard } from './NativeChatImportPlanCard'
 import { NativeChatMemoryUpdatedRow } from './NativeChatMemoryUpdatedRow'
 import { NativeChatToolAddedCard } from './NativeChatToolAddedCard'
+import { NativeChatSentFilesCard } from './NativeChatSentFilesCard'
+import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
 import { NativeChatSentSessionRequest } from './messages/events/NativeChatSentSessionRequest'
 
 export type NativeChatBotCardContext = {
@@ -19,6 +21,8 @@ export type NativeChatBotCardContext = {
   timestamp: number | null
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
+  /** Where the chat's files are read. */
+  runtimeContext?: RuntimeFileOperationArgs | null
 }
 
 export type NativeChatBlockBotCard = {
@@ -46,6 +50,9 @@ const DESKTOP_BOT_CARDS: {
       timestamp={timestamp}
       fallback={fallback}
     />
+  ),
+  sentFiles: (sent, { runtimeContext }) => (
+    <NativeChatSentFilesCard sent={sent} runtimeContext={runtimeContext} />
   ),
   sentSessionRequest: (card, { timestamp }) => (
     <NativeChatSentSessionRequest card={card} timestamp={timestamp} />

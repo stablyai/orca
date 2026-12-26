@@ -1303,6 +1303,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'computer.typeText': { phone: 'refused', teammate: 'refused' },
   'connector.act': { phone: 'refused', teammate: 'refused' },
   'connector.leaveThread': { phone: 'refused', teammate: 'refused' },
+  'connector.noteSentFiles': { phone: 'refused', teammate: 'refused' },
   'connector.postOwner': { phone: 'refused', teammate: 'refused' },
   'connector.react': { phone: 'refused', teammate: 'refused' },
   'connector.reply': { phone: 'refused', teammate: 'refused' },

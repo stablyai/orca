@@ -16,6 +16,7 @@ import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
@@ -92,6 +93,7 @@ export function NativeChatNoticeRow({
   timestamp = null,
   agentName,
   hostAgentName,
+  runtimeContext,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -101,6 +103,7 @@ export function NativeChatNoticeRow({
   agentName?: string
   /** The agent's English name as its host writes it; matches host words the shown label may not. */
   hostAgentName?: string
+  runtimeContext?: RuntimeFileOperationArgs | null
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
@@ -156,7 +159,7 @@ export function NativeChatNoticeRow({
       </pre>
     )
   }
-  const botCard = nativeChatBotCard(block, messageId ?? '', timestamp)
+  const botCard = nativeChatBotCard(block, messageId ?? '', timestamp, runtimeContext)
   if (botCard) {
     return botCard
   }

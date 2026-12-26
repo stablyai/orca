@@ -1,4 +1,5 @@
 import { BotMemoryUpdatedNoteSchema } from '../../../../shared/bots/soul-memory/bot-memory-updated-note'
+import { BotSentFilesSchema } from '../../../../shared/bots/connectors/bot-sent-files'
 import { BotLaunchSchema } from '../../../../shared/bots/chats/bot-launch'
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
@@ -300,6 +301,7 @@ export const storedBotStatusNotes = {
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
+  botSentFiles: lazyZodSchema(() => BotSentFilesSchema.optional()),
   sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
   ...storedBotSetupNotes,
   // Saved by builds that had bot take-over; still read so those chats open, as their plain text.

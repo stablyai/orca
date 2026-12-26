@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 // The cards a bot's chat draws in place of a status line: offers, import plans, setup cards, requests.
+import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
 import type { NativeChatTextBlock } from '../../../../shared/native-chat/native-chat-types'
 import {
   nativeChatBotCardOf,
@@ -23,7 +24,8 @@ const NativeChatMessageBotCardSurface = lazy(() =>
 export function nativeChatBotCard(
   block: NativeChatTextBlock,
   messageId: string,
-  timestamp: number | null = null
+  timestamp: number | null = null,
+  runtimeContext?: RuntimeFileOperationArgs | null
 ): React.JSX.Element | null {
   const card = nativeChatBotCardOf(block)
   if (!card) {
@@ -33,7 +35,7 @@ export function nativeChatBotCard(
     <Suspense fallback={null}>
       <NativeChatBotBlockCardSurface
         card={card}
-        context={{ messageId, timestamp, fallback: block.text }}
+        context={{ messageId, timestamp, fallback: block.text, runtimeContext }}
       />
     </Suspense>
   )

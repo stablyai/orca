@@ -8,6 +8,7 @@ import { InvalidArgumentError } from './core'
 
 /** Posts whose own handlers don't refuse a look-around run. */
 const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
+  'connector.noteSentFiles',
   'connector.postOwner',
   'connector.reply'
 ])

@@ -31,35 +31,36 @@ function htmlFileName(document: string, taken: Set<string>): string {
 export async function replyWithHtmlPages<T>(
   text: string,
   stage: (files: LocalFile[]) => Promise<string[]>,
-  post: (staged: string[], rest: string | undefined) => Promise<T>
+  post: (staged: string[], rest: string | undefined, files: LocalFile[]) => Promise<T>
 ): Promise<{ files: number; sent: T } | null> {
   const split = splitSlackHtmlReply(text)
   if (!split) {
     return null
   }
-  const staged = await stagePages(split.documents, stage).catch(() => null)
-  return staged
-    ? { files: split.documents.length, sent: await post(staged, split.text || undefined) }
-    : null
-}
-
-async function stagePages(
-  documents: string[],
-  stage: (files: LocalFile[]) => Promise<string[]>
-): Promise<string[]> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-reply-html-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orca-reply-html-')).catch(() => null)
+  if (!dir) {
+    return null
+  }
   try {
-    const files: LocalFile[] = []
-    const taken = new Set<string>()
-    for (const document of documents) {
-      const name = htmlFileName(document, taken)
-      // Indexed: a case-insensitive disk can fold two distinct page names into one file.
-      const path = join(dir, `${files.length}.html`)
-      await writeFile(path, document)
-      files.push({ path, name, size: Buffer.byteLength(document) })
-    }
-    return await stage(files)
+    const files = await writePages(dir, split.documents).catch(() => null)
+    const staged = files && (await stage(files).catch(() => null))
+    return staged
+      ? { files: files.length, sent: await post(staged, split.text || undefined, files) }
+      : null
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+async function writePages(dir: string, documents: string[]): Promise<LocalFile[]> {
+  const files: LocalFile[] = []
+  const taken = new Set<string>()
+  for (const document of documents) {
+    const name = htmlFileName(document, taken)
+    // Indexed: a case-insensitive disk can fold two distinct page names into one file.
+    const path = join(dir, `${files.length}.html`)
+    await writeFile(path, document)
+    files.push({ path, name, size: Buffer.byteLength(document) })
+  }
+  return files
 }

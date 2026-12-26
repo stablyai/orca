@@ -71,7 +71,7 @@ export function claimJournalSqlItemInputs(
       goals.acquired(claim.referenced, claim.inserted)
       referencedUploads.push(...claim.referenced)
     }
-    // Host-written images are best effort; a missing image only loses its preview.
+    // Host-written files are best effort; a missing one only loses its preview.
     for (const { body } of publication.items) {
       const imageBody =
         body.kind === 'message' && body.role === 'assistant'
@@ -79,8 +79,9 @@ export function claimJournalSqlItemInputs(
               ...body,
               blocks: body.blocks.filter((block) => block.type === 'image-ref' && block.path)
             }
-          : body.kind === 'tool-call' &&
-              (body.outputImagePaths?.length || body.readImagePaths?.length || body.mcpApp)
+          : (body.kind === 'tool-call' &&
+                (body.outputImagePaths?.length || body.readImagePaths?.length || body.mcpApp)) ||
+              (body.kind === 'status' && 'botSentFiles' in body)
             ? body
             : null
       if (!imageBody || (imageBody.kind === 'message' && imageBody.blocks.length === 0)) {

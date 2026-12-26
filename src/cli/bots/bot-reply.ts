@@ -44,6 +44,7 @@ import {
 const REPLY_TIMEOUT_MS = 180_000
 // File replies on local connectors upload bytes during the RPC call (up to 10 files).
 const FILE_REPLY_TIMEOUT_MS = 600_000
+const NOTE_FILES_TIMEOUT_MS = 60_000
 
 // A host that can't post for anyone: connectors off or signed out.
 const REPLY_UNAVAILABLE_CODES = new Set(['connector_not_connected', 'connectors_disabled'])
@@ -112,6 +113,24 @@ async function replyWithFiles(
     }
     return refusalOf(error)
   }
+}
+
+/** The chat's own row of files just sent. They went either way, so a host that can't show them (an
+ *  older one, or a full disk) changes nothing the bot is told. */
+async function noteSentFiles(
+  client: HandlerContext['client'],
+  sessionId: string,
+  files: readonly LocalFile[],
+  text: string | undefined
+): Promise<void> {
+  const sent = files.map(({ path, name }) => ({ path, name }))
+  await client
+    .call(
+      'connector.noteSentFiles',
+      { sessionId, replyId: randomUUID(), ...withText(text), files: sent },
+      { timeoutMs: NOTE_FILES_TIMEOUT_MS }
+    )
+    .catch(() => {})
 }
 
 /** One reply naming the staged files, with the words, as one post. */
@@ -231,6 +250,9 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
       files.length > 0 && sessionId
         ? await replyWithFiles(client, caller, sessionId, files, text)
         : undefined
+    if (attached && sessionId) {
+      await noteSentFiles(client, sessionId, files, text)
+    }
     // Buttons need the post's own id for a press to find, so they go as an act, not the reply outbox.
     const offered =
       choices && text && sessionId
@@ -272,7 +294,11 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
                 (await replyWithHtmlPages(
                   text,
                   (found) => stageReplyFiles(client, sessionId, found),
-                  (ids, rest) => postStaged(client, sessionId, ids, rest)
+                  async (ids, rest, found) => {
+                    const posted = await postStaged(client, sessionId, ids, rest)
+                    await noteSentFiles(client, sessionId, found, rest)
+                    return posted
+                  }
                 )) ?? undefined
               return pages ? undefined : reply(false).catch(refusalOf)
             }
