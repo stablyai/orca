@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -12,15 +13,22 @@ import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/ho
 const MAX_FLAGGED_FILES = 500
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
 
+// `ls-files -v --stage`: skip-worktree (S) or assume-unchanged (lowercase), excluding gitlinks and sparse directories.
+export function isHiddenTrackedFile(record: string): boolean {
+  return /^[Sa-z] 1[02]/.test(record)
+}
+
 /**
  * Tracked files edited behind skip-worktree or assume-unchanged, which `git status` omits.
- * Best effort: past a cap, or on any failure, it reports nothing.
+ * Warnings are best effort. A forced submodule removal needs proof that the scan completed.
  */
 export async function listHiddenTrackedEdits(
   worktreePath: string,
   options: GitRuntimeOptions = {},
-  deadlineMs: number
+  deadlineMs: number,
+  mode: 'best-effort' | 'require-complete' = 'best-effort'
 ): Promise<string[]> {
+  const required = mode === 'require-complete'
   const signal = abortSignalWithTimeout(options.signal, deadlineMs)
   const execution = {
     cwd: worktreePath,
@@ -39,9 +47,14 @@ export async function listHiddenTrackedEdits(
           const records = (carry + chunk).split('\0')
           carry = records.pop() ?? ''
           for (const record of records) {
-            // `S` is skip-worktree; a lowercase tag is assume-unchanged. Skip 040000 sparse dirs and 160000 gitlinks.
+            if (!isHiddenTrackedFile(record)) {
+              continue
+            }
             // --stdin-paths cannot take a raw newline or leading quote.
-            const match = /^[Sa-z] 1[02]\d{4} ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
+            const match = /^. \d{6} ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
+            if (required && (!match || match[2].includes('\uFFFD'))) {
+              throw new Error('Cannot verify a hidden submodule path')
+            }
             if (match) {
               flagged.set(match[2], match[1])
             }
@@ -49,7 +62,7 @@ export async function listHiddenTrackedEdits(
           return flagged.size > MAX_FLAGGED_FILES
         }
       })
-      return stoppedEarly ? null : flagged
+      return stoppedEarly || carry ? null : flagged
     }
     // --sparse (Git 2.35+) keeps a sparse index unexpanded; older Git falls back once and caches it.
     const flagged = await withLocalGitCapabilityCacheForExecution(execution, (capabilities) =>
@@ -61,16 +74,26 @@ export async function listHiddenTrackedEdits(
       )
     )
     if (!flagged) {
-      return []
+      throw new Error('Incomplete hidden file listing')
     }
     let bytes = 0
     let edited: string[] = []
     for (const path of flagged.keys()) {
       signal.throwIfAborted()
-      const info = await lstat(join(worktreePath, path)).catch(() => null)
-      if (info?.isFile() && bytes + info.size <= MAX_HASHED_BYTES) {
+      const info = await lstat(join(worktreePath, path)).catch((error: unknown) => {
+        if (required && !isDefinitiveAbsence(error)) {
+          throw error
+        }
+        return null
+      })
+      if (!info) {
+        continue
+      }
+      if (info.isFile() && bytes + info.size <= MAX_HASHED_BYTES) {
         bytes += info.size
         edited.push(path)
+      } else if (required) {
+        throw new Error('Cannot verify hidden file within removal limits')
       }
     }
     // Files stored unnormalized (CRLF) match only without filters.
@@ -85,7 +108,7 @@ export async function listHiddenTrackedEdits(
       const trimmed = stdout.trim()
       const oids = trimmed ? trimmed.split(/\r?\n/) : []
       if (oids.length !== edited.length) {
-        return []
+        throw new Error('Incomplete hidden file comparison')
       }
       edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path))
     }
@@ -94,7 +117,7 @@ export async function listHiddenTrackedEdits(
   try {
     return await waitForPromiseWithSignal(read(), signal)
   } catch (error) {
-    if (options.signal?.aborted) {
+    if (required || options.signal?.aborted) {
       throw error
     }
     return []

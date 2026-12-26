@@ -11,6 +11,7 @@ import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { isValidGitDirectory } from '../../source-control/resolve-git-dir'
 import { getErrorCode } from '../worktree-operation-options'
+import { isHiddenTrackedFile } from './hidden-tracked-edits'
 
 // Bounds the Git processes one removal check runs at once across submodules.
 export const SUBMODULE_CHECK_CONCURRENCY = 4
@@ -19,8 +20,13 @@ const MAX_SCANNED_DIRECTORIES = 10_000
 
 type RepositoryScan = { repositories: Set<string>; directories: number }
 
+export type SubmoduleCheckout = { path: string; hasHiddenFiles: boolean }
+
 /** What `git worktree remove --force` would delete beyond the worktree's own files. */
-type WorktreeSubmodules = { checkouts: string[]; repositories: Set<string> }
+type WorktreeSubmodules = {
+  checkouts: SubmoduleCheckout[]
+  repositories: Set<string>
+}
 
 /**
  * Every checked-out submodule, and every submodule repository under the worktree's admin directory
@@ -38,18 +44,21 @@ export async function readWorktreeSubmodules(
     return null
   }
   // Repositories embedded in, or relocated by, a checkout are reachable only through its gitlinks.
-  const checkouts: string[] = []
+  const checkouts: SubmoduleCheckout[] = []
   let level = [checkoutRoot]
   while (level.length > 0) {
-    const found = await mapWithConcurrency(level, SUBMODULE_CHECK_CONCURRENCY, (checkout) =>
-      readCheckedOutSubmodules(checkout, execution)
-    )
+    const found = await mapWithConcurrency(level, SUBMODULE_CHECK_CONCURRENCY, async (checkout) => {
+      const { gitlinks, hasHiddenFiles } = await readCheckoutIndex({ ...execution, cwd: checkout })
+      if (checkout !== checkoutRoot) {
+        checkouts.push({ path: checkout, hasHiddenFiles })
+      }
+      return readCheckedOutSubmodules(checkout, gitlinks, execution.wslDistro)
+    })
     level = []
     for (const { submodule, repository } of found.flat()) {
       if (++scan.directories > MAX_SCANNED_DIRECTORIES) {
         return null
       }
-      checkouts.push(submodule)
       level.push(submodule)
       if (
         deletedRoots.some((root) => isPathInsideOrEqual(root, repository)) &&
@@ -106,13 +115,12 @@ export async function hasUnpushedLocalCommits(
 /** The checkout's checked-out gitlinks and their repositories; the marker reads run together. */
 async function readCheckedOutSubmodules(
   checkout: string,
-  execution: GitExecOptions
+  gitlinks: string[],
+  wslDistro: string | undefined
 ): Promise<{ submodule: string; repository: string }[]> {
-  const submodules = (await readGitlinkPaths({ ...execution, cwd: checkout })).map((gitlink) =>
-    join(checkout, gitlink)
-  )
+  const submodules = gitlinks.map((gitlink) => join(checkout, gitlink))
   const repositories = await Promise.all(
-    submodules.map((submodule) => readSubmoduleRepository(submodule, execution.wslDistro))
+    submodules.map((submodule) => readSubmoduleRepository(submodule, wslDistro))
   )
   return submodules.flatMap((submodule, index) => {
     const repository = repositories[index]
@@ -198,17 +206,22 @@ async function readDirectoryEntries(directory: string): Promise<Dirent[]> {
   }
 }
 
-/** Stream the index keeping only gitlinks; a large repository's full listing exceeds the buffered cap. */
-export async function readGitlinkPaths(execution: GitExecOptions): Promise<string[]> {
+/** Detect hidden entries during the gitlink scan so ordinary checkouts need no extra Git child. */
+export async function readCheckoutIndex(
+  execution: GitExecOptions
+): Promise<{ gitlinks: string[]; hasHiddenFiles: boolean }> {
   const { cwd, env, wslDistro, signal, admissionTier, timeout } = execution
   const gitlinks: string[] = []
-  const keepGitlink = (entry: string): void => {
-    if (entry.startsWith('160000 ')) {
+  let hasHiddenFiles = false
+  const readEntry = (entry: string): void => {
+    if (entry.startsWith('160000 ', 2)) {
       gitlinks.push(entry.slice(entry.indexOf('\t') + 1))
+    } else if (!hasHiddenFiles && isHiddenTrackedFile(entry)) {
+      hasHiddenFiles = true
     }
   }
   let carry = ''
-  await gitStreamStdout(['ls-files', '--stage', '-z'], {
+  await gitStreamStdout(['ls-files', '-v', '--stage', '-z'], {
     cwd,
     env,
     wslDistro,
@@ -221,9 +234,9 @@ export async function readGitlinkPaths(execution: GitExecOptions): Promise<strin
     onStdout: (chunk) => {
       const entries = (carry + chunk).split('\0')
       carry = entries.pop() ?? ''
-      entries.forEach(keepGitlink)
+      entries.forEach(readEntry)
     }
   })
-  keepGitlink(carry)
-  return gitlinks
+  readEntry(carry)
+  return { gitlinks, hasHiddenFiles }
 }
