@@ -9200,7 +9200,10 @@
           "hostKeepsWorkspaces_many": "Quita {{host}} y sus credenciales de este equipo. Sus {{count}} espacios de trabajo permanecen en Orca — los archivos remotos no se modifican.",
           "alsoRemoveWorkspaces_one": "Quitar también este espacio de trabajo de Orca",
           "alsoRemoveWorkspaces_other": "Quitar también estos {{count}} espacios de trabajo de Orca",
-          "alsoRemoveWorkspaces_many": "Quitar también estos {{count}} espacios de trabajo de Orca"
+          "alsoRemoveWorkspaces_many": "Quitar también estos {{count}} espacios de trabajo de Orca",
+          "automationsStop_one": "{{count}} automatización dejará de ejecutarse.",
+          "automationsStop_other": "{{count}} automatizaciones dejarán de ejecutarse.",
+          "automationsStop_many": "{{count}} automatizaciones dejarán de ejecutarse."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Renombrar host",
@@ -31305,7 +31308,9 @@
       "move": "Mover al host {{distro}}…",
       "openOnDrive": "Abrir en {{drivePath}}…",
       "remove": "Quitar de Orca…",
-      "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "noLongerOpens": "Orca ya no abre proyectos de WSL desde Windows. Tus archivos se quedan donde están.",
+      "finishRemoval": "Orca no pudo terminar de quitar el host {{distro}}. Quítalo de nuevo en la configuración de hosts de WSL y luego mueve este proyecto.",
+      "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero: {{command}}",
       "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "driveProjectRefusal": "Este espacio de trabajo está dentro de {{distro}}, que Orca ya no abre desde Windows. Quítalo de Orca (sus archivos se quedan en {{distro}}) o ábrelo desde una terminal de WSL.",
       "hostRefusal": "Orca en el equipo anfitrión no puede abrir este espacio de trabajo mientras {{distro}} esté sin conexión allí. Quítalo de Orca en ese equipo.",
@@ -31417,7 +31422,7 @@
       "agentInterrupted": "El agente fue interrumpido antes de terminar esta ejecución.",
       "watchTimedOut": "Orca dejó de supervisar esta ejecución tras 6 horas sin una señal de finalización.",
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
-      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero: {{command}}",
       "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "projectSetupState": {
         "notSetUp": "El proyecto no está configurado en el host seleccionado para la automatización.",

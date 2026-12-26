@@ -4,17 +4,19 @@ import {
   wslStoppedRefusalDistro
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
-function repoKey(repoId: string, executionHostId: string | undefined): string {
+export function refusedRepoKey(repoId: string, executionHostId: string | undefined): string {
   return `${executionHostId ?? 'local'}\0${repoId}`
 }
 
 /** Each refused repo with the distro WSL said is not running, if it said so. */
-function refusedRepos(result: WorkspaceCleanupScanResult): Map<string, string | undefined> {
+export function refusedRepos(
+  result: Pick<WorkspaceCleanupScanResult, 'errors'>
+): Map<string, string | undefined> {
   return new Map(
     result.errors
       .filter((error) => isWslDistroNotRunningRefusal(error.message))
       .map((error) => [
-        repoKey(error.repoId, error.executionHostId),
+        refusedRepoKey(error.repoId, error.executionHostId),
         wslStoppedRefusalDistro(error.message)
       ])
   )
@@ -40,13 +42,13 @@ export async function withRefusedRepoRowsKept(
   const previous = await readPrevious()
   // Its Git state is unverified while the distro is stopped, so the row can't be removed.
   const kept = (previous?.candidates ?? [])
-    .filter((candidate) => refused.has(repoKey(candidate.repoId, candidate.executionHostId)))
+    .filter((candidate) => refused.has(refusedRepoKey(candidate.repoId, candidate.executionHostId)))
     .map((candidate) => ({
       ...candidate,
       blockers: [...new Set([...candidate.blockers, 'wsl-stopped' as const])],
       git: {
         ...candidate.git,
-        stoppedWslDistro: refused.get(repoKey(candidate.repoId, candidate.executionHostId))
+        stoppedWslDistro: refused.get(refusedRepoKey(candidate.repoId, candidate.executionHostId))
       }
     }))
   return kept.length === 0 ? result : { ...result, candidates: [...result.candidates, ...kept] }

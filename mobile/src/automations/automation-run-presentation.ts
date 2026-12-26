@@ -1,3 +1,4 @@
+import { wslSetVersion2Command } from '../../../src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
   automationRunBlockedPrompt,
@@ -221,7 +222,10 @@ const COPY: Record<
   wslBridgeOffline: (params, t) => {
     const distro = params?.distro
     return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, {
+          distro,
+          command: wslSetVersion2Command(distro)
+        })
       : null
   },
   wslBridgeOfflineDrive: (params, t) => {
