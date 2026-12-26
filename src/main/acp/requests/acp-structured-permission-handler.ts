@@ -5,6 +5,7 @@ import { acpAnswersRequests } from '../launch/acp-launch-permission-modes'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLatestPermissionPick, acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as childState from '../session/children/acp-structured-child'
+import { isAllowedAntigravityOrchestrationMcpRequest } from './acp-antigravity-orchestration-mcp-approval'
 import {
   hasWindowsCwdShadowingLauncher,
   parseAllowedAntigravityWorkerOrchestrationCommand
@@ -124,12 +125,41 @@ export function acpStructuredPermissionHandler(
         return false
       }
     }
+    const readActiveWorkerDispatch = (current: typeof child) => {
+      try {
+        return current.getActiveWorkerDispatch?.() ?? null
+      } catch {
+        return null
+      }
+    }
     if (canAutoApproveAntigravityWorkerOrchestration(child)) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
+      const orchMcp = child.orcaOrchestrationMcp
+      if (allow && orchMcp) {
+        const activeDispatch = orchMcp.role === 'worker' ? readActiveWorkerDispatch(child) : null
+        if (
+          isAllowedAntigravityOrchestrationMcpRequest(request, {
+            serverName: orchMcp.serverName,
+            role: orchMcp.role,
+            activeDispatch
+          })
+        ) {
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        }
+      }
+      const activeDispatch = readActiveWorkerDispatch(child)
       const parsedCommand = allow
         ? parseAllowedAntigravityWorkerOrchestrationCommand(request, {
             cwd: child.cwd,
-            orcaCliCommand: child.orcaCliCommand
+            orcaCliCommand: child.orcaCliCommand,
+            ...(activeDispatch
+              ? {
+                  activeDispatch: {
+                    dispatchId: activeDispatch.dispatchId,
+                    sessionId: child.sessionId
+                  }
+                }
+              : {})
           })
         : null
       if (allow && parsedCommand && hasActiveWorkerDispatch(child)) {

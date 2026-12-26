@@ -1,5 +1,6 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import type { AntigravityOrchestrationMcpGrant } from '../../orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -64,6 +65,10 @@ export type StructuredAgentLaunchSources = {
     relays: boolean,
     spawnToken?: string
   ) => Promise<SessionMcpTools>
+  /** Role-scoped loopback orchestration MCP server for Antigravity ACP sessions. */
+  resolveAntigravityOrchestrationMcp?: (
+    record: AgentSessionRecord
+  ) => Promise<AntigravityOrchestrationMcpGrant | null>
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
@@ -93,6 +98,8 @@ export type StructuredAgentLaunchBasis = Pick<
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
    *  `relays`: the part starts this launch's agent under the terminal daemon; the first call decides. */
   toolServers(relays?: boolean): Promise<SessionMcpTools>
+  /** Role-scoped loopback orchestration MCP grant for Antigravity ACP; null when ineligible. */
+  orchestrationMcp?(): Promise<AntigravityOrchestrationMcpGrant | null>
   /** The bot's linked-skills folder the chat loads beside the agent's own; none for any other chat. */
   linkedSkills(): Promise<LinkedSkills>
   /** The bot's own skill folders; none for any other chat. */
@@ -224,6 +231,11 @@ async function composedPart<L>(
       pin(tools.front)
       return tools
     }),
+    orchestrationMcp: once(async () =>
+      readOnly || toolFree || !sources.resolveAntigravityOrchestrationMcp
+        ? null
+        : await sources.resolveAntigravityOrchestrationMcp(record)
+    ),
     linkedSkills: once(async () =>
       toolFree
         ? NO_LINKED_SKILLS
@@ -345,6 +357,9 @@ export function structuredAgentLaunchSources(
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }
+      : {}),
+    ...(deps.resolveAntigravityOrchestrationMcp
+      ? { resolveAntigravityOrchestrationMcp: deps.resolveAntigravityOrchestrationMcp }
       : {}),
     ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
     ...(deps.resolveSessionLinkedSkills

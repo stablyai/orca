@@ -1,4 +1,5 @@
 // What a chat's or probe's launch runs, and what resolving it reads.
+import type { AntigravityOrchestrationMcpRole } from '../../runtime/orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   StructuredAgentCommand,
@@ -56,6 +57,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     mcpServers?: McpServer[]
     /** Names of Orca-delivered servers in `mcpServers` (excluding `spec.ownMcpServers`). */
     orcaMcpServerNames?: readonly string[]
+    /** Session-scoped loopback orchestration MCP server; excluded from `orcaMcpServerNames` so resume cursors stay stable. */
+    orcaOrchestrationMcp?: { serverName: string; role: AntigravityOrchestrationMcpRole }
     /** Whether this launch runs in a bot home (tracks Antigravity MCP scope even when empty). */
     botScopedMcp?: true
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */

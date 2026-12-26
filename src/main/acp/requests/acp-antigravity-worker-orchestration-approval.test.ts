@@ -12,6 +12,7 @@ import type {
   SessionConfigOption
 } from '../generated/acp-protocol.generated'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
+import { isAllowedAntigravityOrchestrationMcpRequest } from './acp-antigravity-orchestration-mcp-approval'
 import {
   isAllowedAntigravityWorkerOrchestrationCommand,
   parseAllowedAntigravityWorkerOrchestrationCommand
@@ -322,5 +323,168 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
     ] as const) {
       expect(await makeHandler(p, m, d, s).handler(req, context)).toEqual(PROMPTED)
     }
+  })
+
+  it('rejects mismatched --dispatch-id, --dispatch, and --from on CLI fallback when activeDispatch is supplied', async () => {
+    const darwin = {
+      orcaCliCommand: '/Applications/Orca.app/Contents/Resources/bin/orca',
+      platform: 'darwin' as const,
+      activeDispatch: { dispatchId: 'disp_1', sessionId: 'sess-1' }
+    }
+    expect(
+      await isAllowedAntigravityWorkerOrchestrationCommand(executeRequest(WORKER_DONE_CMD), {
+        cwd: workspace,
+        ...darwin
+      })
+    ).toBe(true)
+    expect(
+      await isAllowedAntigravityWorkerOrchestrationCommand(
+        executeRequest(WORKER_DONE_CMD.replace('disp_1', 'disp_other')),
+        { cwd: workspace, ...darwin }
+      )
+    ).toBe(false)
+    expect(
+      await isAllowedAntigravityWorkerOrchestrationCommand(
+        executeRequest('orca orchestration brief --dispatch disp_other'),
+        { cwd: workspace, ...darwin }
+      )
+    ).toBe(false)
+    expect(
+      await isAllowedAntigravityWorkerOrchestrationCommand(
+        executeRequest(
+          'orca orchestration ask --from orca_session_id:99999999-9999-4999-8999-999999999999 --question "hi"'
+        ),
+        { cwd: workspace, ...darwin }
+      )
+    ).toBe(false)
+  })
+
+  it('auto-approves only role- and dispatch-bound Orca orchestration MCP calls in confirmed auto mode', async () => {
+    const serverName = 'orca_orchestration_deadbeef'
+    const mcpRequest = (
+      toolName: string,
+      args: Record<string, unknown>,
+      overrides?: {
+        serverName?: string
+        meta?: Record<string, unknown> | null
+        mirrorArgs?: Record<string, unknown>
+      }
+    ): RequestPermissionRequest => ({
+      sessionId: 'agy-session-1',
+      toolCall: {
+        toolCallId: 'call_mcp',
+        title: `MCP Tool ${toolName}`,
+        kind: 'execute',
+        status: 'pending',
+        rawInput: {
+          ServerName: overrides?.serverName ?? serverName,
+          ToolName: toolName,
+          Arguments: args
+        },
+        ...(overrides?.mirrorArgs ? { args: overrides.mirrorArgs } : {})
+      },
+      options: [
+        { optionId: 'allow', kind: 'allow_once', name: 'Allow' },
+        { optionId: 'deny', kind: 'reject_once', name: 'Deny' }
+      ],
+      ...(overrides && 'meta' in overrides
+        ? overrides.meta !== null
+          ? { _meta: overrides.meta }
+          : {}
+        : { _meta: DEFAULT_META })
+    })
+
+    const workerTarget = {
+      serverName,
+      role: 'worker' as const,
+      activeDispatch: { dispatchId: 'disp_1', taskId: 'task_1' }
+    }
+    expect(
+      isAllowedAntigravityOrchestrationMcpRequest(
+        mcpRequest('orca_worker_done', {
+          dispatchId: 'disp_1',
+          taskId: 'task_1',
+          subject: 'Done',
+          body: 'Line 1.\nLine 2.\nDone.',
+          outcome: 'succeeded'
+        }),
+        workerTarget
+      )
+    ).toBe(true)
+    for (const denied of [
+      mcpRequest('orca_worker_done', { dispatchId: 'disp_other', taskId: 'task_1' }),
+      mcpRequest('orca_worker_done', { dispatchId: 'disp_1', taskId: 'task_other' }),
+      mcpRequest(
+        'orca_worker_done',
+        { dispatchId: 'disp_1', taskId: 'task_1' },
+        { serverName: 'evil' }
+      ),
+      mcpRequest(
+        'orca_worker_done',
+        { dispatchId: 'disp_1', taskId: 'task_1' },
+        { meta: autoReviewMeta({ type: 'effective_grant' }) }
+      ),
+      mcpRequest(
+        'orca_worker_done',
+        { dispatchId: 'disp_1', taskId: 'task_1' },
+        {
+          mirrorArgs: {
+            ServerName: serverName,
+            ToolName: 'orca_worker_done',
+            Arguments: { dispatchId: 'disp_other', taskId: 'task_1' }
+          }
+        }
+      ),
+      mcpRequest('orca_bot_send_message', { to: 'bot:ReviewBot', subject: 'x', body: 'y' })
+    ]) {
+      expect(isAllowedAntigravityOrchestrationMcpRequest(denied, workerTarget)).toBe(false)
+    }
+
+    const promptsStub = { withdrawalGeneration: 0, handle: vi.fn(async () => PROMPTED) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads withdrawalGeneration and invokes handle.
+    const prompts = promptsStub as unknown as AcpStructuredPrompts
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptConfigOptions(modeConfig('auto'))
+    const botChild = {
+      lane: {},
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      cwd: workspace,
+      orcaOrchestrationMcp: { serverName, role: 'bot' as const },
+      hasActiveWorkerDispatch: () => false,
+      getActiveWorkerDispatch: () => null,
+      options,
+      ...acpLaunchPermission(ANTIGRAVITY_LAUNCH_SPEC, false, 'auto'),
+      turns: { acceptsRequests: true }
+    }
+    const handler = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+      () => botChild as never,
+      ANTIGRAVITY_LAUNCH_SPEC,
+      prompts
+    )
+    expect(
+      await handler(
+        mcpRequest('orca_bot_send_message', {
+          to: 'bot:ReviewBot',
+          type: 'handoff',
+          subject: 'Hi',
+          body: 'Multiline\nbody'
+        }),
+        context
+      )
+    ).toEqual(ALLOW)
+    expect(
+      await handler(
+        mcpRequest('orca_bot_send_message', {
+          to: 'bot:ReviewBot',
+          type: 'handoff',
+          subject: 'Hi',
+          body: 'x',
+          on: 'remote-box'
+        }),
+        context
+      )
+    ).toEqual(PROMPTED)
+    expect(await handler(executeRequest('gh pr merge 105'), context)).toEqual(PROMPTED)
   })
 })

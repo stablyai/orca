@@ -1,3 +1,7 @@
+import type {
+  AntigravityActiveWorkerDispatch,
+  AntigravityOrchestrationMcpGrant
+} from '../../orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
@@ -155,6 +159,12 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
   /** Whether a chat currently holds an active orchestration worker dispatch (owned or reused). */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
+  /** The active orchestration worker dispatch assigned to `sessionId`, when present. */
+  getActiveWorkerDispatch?: (sessionId: string) => AntigravityActiveWorkerDispatch | null
+  /** Role-scoped loopback HTTP orchestration MCP grant for Antigravity ACP sessions. */
+  resolveAntigravityOrchestrationMcp?: (
+    record: AgentSessionRecord
+  ) => Promise<AntigravityOrchestrationMcpGrant | null>
   /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
   autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */

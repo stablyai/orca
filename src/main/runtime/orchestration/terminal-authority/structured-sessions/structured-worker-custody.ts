@@ -170,26 +170,27 @@ export function structuredWorkerOwesWork(
   )
 }
 
-/** Whether this chat currently has an open (pending or dispatched) orchestration task assigned to it, owned or reused. */
-export function structuredChatHasActiveDispatch(
+/** The open (pending or dispatched) orchestration task assigned to this chat, if any. */
+export function structuredChatActiveDispatch(
   db: OrchestrationDb | null,
   sessionId: string
-): boolean {
+): { dispatchId: string; taskId: string } | null {
   if (!db || db.isClosed) {
-    return false
+    return null
   }
   const rootSessionId = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   try {
-    return (
-      db.db
-        .prepare(
-          `SELECT 1 FROM dispatch_contexts
-            WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
-        )
-        .get(rootSessionId) !== undefined
-    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects id and task_id text columns.
+    const row = db.db
+      .prepare(
+        `SELECT id, task_id FROM dispatch_contexts
+          WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
+          ORDER BY rowid DESC LIMIT 1`
+      )
+      .get(rootSessionId) as { id: string; task_id: string } | undefined
+    return row ? { dispatchId: row.id, taskId: row.task_id } : null
   } catch {
-    return false
+    return null
   }
 }
 

@@ -22,7 +22,9 @@ export type AcpStructuredChild = Pick<
   | 'visualsScratchFolder'
   | 'orcaCliCommand'
   | 'windowsPathext'
+  | 'orcaOrchestrationMcp'
   | 'hasActiveWorkerDispatch'
+  | 'getActiveWorkerDispatch'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -71,11 +73,19 @@ export function readWindowsPathext(env: Readonly<Record<string, string>>): strin
 }
 
 export function acpSpawnedChildFields(
-  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
+  launch: {
+    visualsScratchFolder?: string
+    backgroundCompactionApplied?: boolean
+    orcaOrchestrationMcp?: AcpStructuredChild['orcaOrchestrationMcp']
+  },
   kept: unknown
-): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+): Pick<
+  AcpStructuredChild,
+  'visualsScratchFolder' | 'backgroundCompactionApplied' | 'orcaOrchestrationMcp'
+> {
   return {
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
+    ...(launch.orcaOrchestrationMcp ? { orcaOrchestrationMcp: launch.orcaOrchestrationMcp } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
       : {})
