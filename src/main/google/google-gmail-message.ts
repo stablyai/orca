@@ -67,19 +67,40 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-// A plain version with no payload must not hide the HTML one.
-const isPlain = (part: Part): boolean =>
-  part.mimeType === 'text/plain' && Boolean(part.body?.data || part.body?.attachmentId)
+const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
 
-/** RFC 2387: the root is the part `start` names, else the first. */
-function relatedRootFirst(related: Part): Part[] {
-  const start = /;\s*start\s*=\s*(?:"([^"]*)"|([^\s;]+))/i.exec(
-    partHeader(related, 'Content-Type') ?? ''
-  )
-  const rootId = start?.[1] ?? start?.[2]
-  const parts = related.parts ?? []
-  const root = rootId && parts.find((part) => partHeader(part, 'Content-ID')?.trim() === rootId)
-  return root ? [root, ...parts.filter((part) => part !== root)] : parts
+// A plain version with no payload must not hide the HTML one.
+const isPlain = (part: Part): boolean => part.mimeType === 'text/plain' && hasContent(part)
+
+// A quoted value is one token, so text inside it is never read as another parameter.
+const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]+))/g
+
+/** RFC 2387: the part the `start` parameter names. */
+function namedRoot(related: Part): Part | undefined {
+  const contentType = partHeader(related, 'Content-Type') ?? ''
+  for (const [, name, quoted, bare] of contentType.matchAll(HEADER_PARAMETER)) {
+    if (name?.toLowerCase() === 'start') {
+      const rootId = quoted ?? bare
+      return related.parts?.find((part) => partHeader(part, 'Content-ID')?.trim() === rootId)
+    }
+  }
+  return undefined
+}
+
+/** The named root's text, even when empty; else the first part with something to read. */
+function relatedBodyParts(related: Part): Part[] {
+  const root = namedRoot(related)
+  const rootText = bodyParts(root)
+  if (rootText.length > 0) {
+    return rootText
+  }
+  for (const part of related.parts ?? []) {
+    const found = part === root ? [] : bodyParts(part)
+    if (found.some(hasContent)) {
+      return found
+    }
+  }
+  return []
 }
 
 /** The text parts to show, in message order, chosen within each MIME group. */
@@ -91,13 +112,7 @@ export function bodyParts(part: Part | undefined): Part[] {
     return [part]
   }
   if (part.mimeType === 'multipart/related') {
-    for (const candidate of relatedRootFirst(part)) {
-      const found = bodyParts(candidate)
-      if (found.length > 0) {
-        return found
-      }
-    }
-    return []
+    return relatedBodyParts(part)
   }
   const children = part.parts ?? []
   const found = children.flatMap(bodyParts)
