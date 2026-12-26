@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { BrowserExtensionProfileDocumentStore } from './browser-extension-profile-document-store'
+import { BrowserExtensionProfileStateStore } from './browser-extension-profile-state-store'
 
 const PROFILE = 'default'
 const EXTENSION = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -45,5 +46,35 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     await afterRestart.close()
     const reopened = new BrowserExtensionProfileDocumentStore(root)
     expect(reopened.read(PROFILE, EXTENSION)).toEqual({ ...SAVED, lastOpened: 1 })
+  }
+)
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'keeps every extension’s granted permissions when they cannot be read for a moment',
+  async () => {
+    const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    const grant = (store: BrowserExtensionProfileStateStore, id: string, permission: string) =>
+      store.update(PROFILE, id, (state) => ({
+        ...state,
+        grantedPermissions: [...state.grantedPermissions, permission]
+      }))
+    const before = new BrowserExtensionProfileStateStore(root)
+    grant(before, EXTENSION, 'tabs')
+    grant(before, OTHER, 'history')
+    await before.close()
+
+    const afterRestart = new BrowserExtensionProfileStateStore(root)
+    await chmod(await savedFile(), 0)
+    expect(() => grant(afterRestart, EXTENSION, 'cookies')).toThrow()
+    await afterRestart.flush()
+
+    await chmod(await savedFile(), 0o600)
+    grant(afterRestart, EXTENSION, 'cookies')
+    await afterRestart.close()
+    const reopened = new BrowserExtensionProfileStateStore(root)
+    expect(reopened.readProfile(PROFILE)).toMatchObject({
+      [EXTENSION]: { grantedPermissions: ['tabs', 'cookies'] },
+      [OTHER]: { grantedPermissions: ['history'] }
+    })
   }
 )

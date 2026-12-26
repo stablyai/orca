@@ -131,7 +131,7 @@ export function forgetSidePanelExtensionOptions(profileId: string, extensionId: 
 export function getOpenSidePanelOnActionClick(profileId: string, extensionId: string): boolean {
   return (
     getBrowserExtensionProfileStateStore().read(profileId, extensionId)
-      .openSidePanelOnActionClick === true
+      ?.openSidePanelOnActionClick === true
   )
 }
 
