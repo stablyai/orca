@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { hasUndoneContextualTourAction } from '../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runActiveNativeChatSplit } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import {
   getContextualTour,
@@ -14,7 +15,7 @@ import {
   trackContextualTourOutcome,
   trackContextualTourShown
 } from '@/diagnostics/telemetry/feature-education-telemetry'
-import { isContextualTourAllowedForModal } from './contextual-tour-gate'
+import { isContextualTourAllowedForModal } from '@/lib/contextual-tours/contextual-tour-gate'
 import {
   areContextualTourRenderStatesEqual,
   getContextualTourCleanupOutcome,
@@ -35,46 +36,41 @@ import { openWorkspaceCreationComposerWithTourHandoff } from './workspace-creati
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { useBrowserExtensionsBanner } from './browser-extensions-banner-look'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../shared/browser/extensions/browser-extension-webstore'
+import { appStoreActions } from '@/store/actions'
 
 export function ContextualTourOverlay(): JSX.Element | null {
   const t = useTranslate()
-  const activeTourId = useAppStore((s) => s.activeContextualTourId)
-  const activeStepIndex = useAppStore((s) => s.activeContextualTourStepIndex)
-  const activeTourSource = useAppStore((s) => s.activeContextualTourSource)
-  const wasFeaturePreviouslyInteracted = useAppStore(
-    (s) => s.activeContextualTourWasFeaturePreviouslyInteracted
+  const activeTourId = useAppStoreKey('activeContextualTourId')
+  const activeStepIndex = useAppStoreKey('activeContextualTourStepIndex')
+  const activeTourSource = useAppStoreKey('activeContextualTourSource')
+  const wasFeaturePreviouslyInteracted = useAppStoreKey(
+    'activeContextualTourWasFeaturePreviouslyInteracted'
   )
-  const activeModal = useAppStore((s) => s.activeModal)
-  const onboardingVisible = useAppStore((s) => s.contextualToursOnboardingVisible)
-  const blockingSurfaceVisible = useAppStore((s) => s.contextualToursBlockingSurfaceVisible)
-  const activeTourSuppressed = useAppStore((s) => s.activeContextualTourSuppressed)
-  const keybindings = useAppStore((s) => s.keybindings)
-  const activeTourHasUndoneAction = useAppStore((s) =>
-    s.activeContextualTourId
+  const activeModal = useAppStoreKey('activeModal')
+  const onboardingVisible = useAppStoreKey('contextualToursOnboardingVisible')
+  const blockingSurfaceVisible = useAppStoreKey('contextualToursBlockingSurfaceVisible')
+  const activeTourSuppressed = useAppStoreKey('activeContextualTourSuppressed')
+  const keybindings = useAppStoreKey('keybindings')
+  const activeTourHasUndoneAction = useAppStoreKey('featureInteractions', (interactions) =>
+    activeTourId
       ? hasUndoneContextualTourAction(
-          getContextualTour(s.activeContextualTourId),
-          s.featureInteractions,
-          s.activeContextualTourStepIndex
+          getContextualTour(activeTourId),
+          interactions,
+          activeStepIndex
         )
       : false
   )
-  const activeTabId = useAppStore((s) => s.activeTabId)
-  const activeBrowserTabId = useAppStore((s) => s.activeBrowserTabId)
-  const activeTabType = useAppStore((s) => s.activeTabType)
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const markContextualToursSeen = useAppStore((s) => s.markContextualToursSeen)
-  const advanceContextualTour = useAppStore((s) => s.advanceContextualTour)
-  const regressContextualTour = useAppStore((s) => s.regressContextualTour)
-  const dismissContextualTour = useAppStore((s) => s.dismissContextualTour)
-  const completeContextualTour = useAppStore((s) => s.completeContextualTour)
-  const cancelContextualTour = useAppStore((s) => s.cancelContextualTour)
-  const detachContextualTourSource = useAppStore((s) => s.detachContextualTourSource)
-  const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const openModal = useAppStore((s) => s.openModal)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openBrowserProfileTab = useAppStore((s) => s.openBrowserProfileTabInActiveWorkspace)
+  const activeTabId = useAppStoreKey('activeTabId')
+  const activeBrowserTabId = useAppStoreKey('activeBrowserTabId')
+  const activeTabType = useAppStoreKey('activeTabType')
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const { markContextualToursSeen, advanceContextualTour } = appStoreActions
+  const { regressContextualTour, dismissContextualTour } = appStoreActions
+  const { completeContextualTour, cancelContextualTour } = appStoreActions
+  const { detachContextualTourSource, setSidebarOpen } = appStoreActions
+  const { openTaskPage, openModal } = appStoreActions
+  const { openSettingsTarget, openSettingsPage } = appStoreActions
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
   const [renderState, setRenderState] = useState<ActiveTourRenderState | null>(null)
   const extensionsBanner = useBrowserExtensionsBanner(activeTourId, renderState)
   const panelRef = useRef<HTMLElement | null>(null)

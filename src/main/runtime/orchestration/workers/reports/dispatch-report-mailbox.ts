@@ -27,7 +27,7 @@ export function activeCreatorDispatch(
   dispatch: Pick<DispatchContextRow, 'creator_dispatch_id' | 'run_id'>
 ): DispatchContextRow | undefined {
   const creator = dispatch.creator_dispatch_id
-    ? db.getDispatchContextById(dispatch.creator_dispatch_id)
+    ? db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     : undefined
   return creator &&
     creator.run_id === dispatch.run_id &&

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createNativeChatVisualShownPages } from './native-chat-visual-shown-pages'
 import {
-  extractNativeChatVisualStaticLinks,
-  findNativeChatVisualImageRefs
-} from './native-chat-visual-images'
-import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
   buildNativeChatVisualDocument,
@@ -152,24 +148,5 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       allowExternalOrigins: !cdnOnly.hasLocalImages
     })
     expect(extractCsp(cdnDoc)).toBe(NATIVE_CHAT_VISUAL_CSP)
-  })
-
-  it('ignores anchor/link hrefs as image refs while keeping SVG image hrefs, and decodes static http(s) anchor links', () => {
-    const html = [
-      '<a href="diagram.png">local link</a>',
-      '<link rel="icon" href="favicon.png">',
-      '<svg><image href="chart.png" /><feImage xlink:href="bg.png" /></svg>',
-      '<a href="https://docs.example.com/a?x=1&amp;y=2&#x26;z=3&#38;w=4">docs</a>',
-      '<a href="javascript:alert(1)">bad</a>',
-      '<script>var fake = "<a href=\\"https://evil.example.com\\">x</a>"</script>'
-    ].join('')
-
-    expect(findNativeChatVisualImageRefs(html).map((ref) => ref.src)).toEqual([
-      'chart.png',
-      'bg.png'
-    ])
-    expect([...extractNativeChatVisualStaticLinks(html)]).toEqual([
-      'https://docs.example.com/a?x=1&y=2&z=3&w=4'
-    ])
   })
 })

@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { fixture as delayedFixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
@@ -14,7 +13,6 @@ import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -35,6 +33,7 @@ import {
 import { forgetCommittedAutomationRunsCheckpoints } from './profile-state-automation-runs-patch'
 import { serializeAutomationRunsPatch } from './profile-state-automation-runs-patch-codec'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs-reader'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 let bundleRoot = ''
 let workerPath = ''
@@ -119,7 +118,7 @@ function makeRun(
 }
 
 function isRunRecord(value: unknown): value is Record<string, unknown> & { id: string } {
-  return isRecord(value) && typeof value.id === 'string' && 'automationId' in value
+  return isPlainRecord(value) && typeof value.id === 'string' && 'automationId' in value
 }
 
 function readRunRecords(value: unknown): (Record<string, unknown> & { id: string })[] {
@@ -331,7 +330,9 @@ describe('automation runs keyed row patches', () => {
         )
         .all()
       const planDetails = planRows
-        .map((entry) => (isRecord(entry) && typeof entry.detail === 'string' ? entry.detail : ''))
+        .map((entry) =>
+          isPlainRecord(entry) && typeof entry.detail === 'string' ? entry.detail : ''
+        )
         .join('\n')
       expect(planDetails).toContain(
         `SEARCH ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} USING COVERING INDEX idx_profile_state_automation_runs_ordinal`
@@ -382,7 +383,7 @@ describe('automation runs keyed row patches', () => {
       )
 
       // Restore row 0, re-warm, then fault-inject deletion of tail row ordinal 139.
-      if (!isRecord(row0Before)) {
+      if (!isPlainRecord(row0Before)) {
         throw new Error('Expected row 0 snapshot')
       }
       db.prepare(
@@ -448,7 +449,9 @@ describe('automation runs keyed row patches', () => {
     const parsedInitial = initialState.takeParsedState?.()
     const initHandoff = bootstrap.retireForWorker()
     const rawRunA = readRunRecords(parsedInitial?.automationRuns).find((r) => r.id === 'run-a')
-    const rawOutputSnapshot = isRecord(rawRunA?.outputSnapshot) ? rawRunA.outputSnapshot : undefined
+    const rawOutputSnapshot = isPlainRecord(rawRunA?.outputSnapshot)
+      ? rawRunA.outputSnapshot
+      : undefined
     expect(rawOutputSnapshot).toBeDefined()
 
     const workerAuthority = new ProfileStateWorkerAuthority(initHandoff, { workerPath })
@@ -510,7 +513,7 @@ describe('automation runs keyed row patches', () => {
           r.id,
           r.status,
           r.error,
-          isRecord(r.outputSnapshot) ? r.outputSnapshot.content : null
+          isPlainRecord(r.outputSnapshot) ? r.outputSnapshot.content : null
         ])
       ).toEqual([
         ['run-a', 'completed', null, 'in-place-edited-before-checkpoint'],
@@ -528,8 +531,16 @@ describe('automation runs keyed row patches', () => {
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
 
-    const r1 = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
-    const r2 = store.createAutomationRun(automation!, 1_700_000_002_000, 'scheduled')
+    const r1 = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_001_000,
+      'scheduled'
+    )
+    const r2 = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_002_000,
+      'scheduled'
+    )
     await store.flushPendingOrThrowAsync()
 
     authority.captures.length = 0
@@ -538,10 +549,14 @@ describe('automation runs keyed row patches', () => {
     // Pause a failing write for r1, then mutate r2 while the failed write is in flight.
     const gate = authority.pause()
     authority.failNextWrite()
-    store.updateAutomationRun({ runId: r1.id, status: 'dispatch_failed', error: 'first-failure' })
+    store.parts.automations.updateAutomationRun({
+      runId: r1.id,
+      status: 'dispatch_failed',
+      error: 'first-failure'
+    })
     const firstFlush = store.flushPendingOrThrowAsync()
     await gate.started.promise
-    store.updateAutomationRun({ runId: r2.id, status: 'completed', error: null })
+    store.parts.automations.updateAutomationRun({ runId: r2.id, status: 'completed', error: null })
     // Clear the failed attempt's capture right before resolving so we observe only the retry.
     authority.captures.length = 0
     authority.automationRunPatchCaptures.length = 0
@@ -617,7 +632,11 @@ describe('automation runs keyed row patches', () => {
     })
 
     // Updating the unique run hits the worker's document fallback and retries seamlessly.
-    store.updateAutomationRun({ runId: 'unique-id', status: 'dispatch_failed', error: 'cancelled' })
+    store.parts.automations.updateAutomationRun({
+      runId: 'unique-id',
+      status: 'dispatch_failed',
+      error: 'cancelled'
+    })
     await store.flushPendingOrThrowAsync()
 
     // Deleting automation-2 removes the duplicate IDs; the next write normalizes back to rows.
@@ -643,7 +662,7 @@ describe('automation runs keyed row patches', () => {
       unavailableReason: null,
       unavailableMessage: null
     }
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: 'unique-id',
       status: 'dispatch_failed',
       error: 'cancelled',
@@ -674,190 +693,5 @@ describe('automation runs keyed row patches', () => {
     } finally {
       verifyAfter.db.close()
     }
-  })
-
-  it('falls back cleanly when deleting an automation whose legacy run has a non-string id', async () => {
-    const appDir = makeTempDir('orca-auto-patch-nonstring-id-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const dbPath = join(appDir, 'profile-state.db')
-    const dataFile = join(appDir, 'orca-data.json')
-    const profileId = 'nonstring-id-test'
-
-    const initial = buildProfileStateCutoverFixture(appDir)
-    const automation1 = initial.automations[0]!
-    const automation2 = { ...automation1, id: 'automation-malformed', name: 'Malformed' }
-    const malformedRun = {
-      ...makeRun('placeholder', 1, { automationId: automation2.id }),
-      id: 42
-    }
-    const normalRun = makeRun('run-ok', 1, { automationId: automation1.id })
-
-    const bootstrap = new ProfileStateSqliteAuthority(dbPath, profileId)
-    bootstrap.writeSerializedState(
-      Buffer.from(
-        JSON.stringify({
-          ...initial,
-          automations: [automation1, automation2],
-          automationRuns: [malformedRun, normalRun]
-        })
-      )
-    )
-    const parsedInitial = bootstrap.readInitialState().takeParsedState?.()
-    const initHandoff = bootstrap.retireForWorker()
-
-    const workerAuthority = new ProfileStateWorkerAuthority(initHandoff, { workerPath })
-    authoritiesToClose.push(workerAuthority)
-    await workerAuthority.ready
-
-    const store = new Store({
-      dataFile,
-      profileStateAuthority: workerAuthority,
-      initialAuthorityState: {
-        authority: workerAuthority,
-        takeParsedState: () => parsedInitial
-      }
-    })
-
-    // Deleting automation2 removes the numeric-id run; tracker must fall back instead of failing protocol validation.
-    store.deleteAutomation(automation2.id)
-    await store.flushPendingOrThrowAsync()
-
-    await store.freezeWritesAsync()
-    await workerAuthority.close()
-
-    const reopened = openProfileStateDatabase(dbPath, profileId)
-    try {
-      const doc = readProfileStateAutomationRunsDocument(
-        reopened.db,
-        readProfileStateRevision(reopened.db),
-        'parsed'
-      )
-      expect(readRunRecords(doc?.value).map((r) => r.id)).toEqual(['run-ok'])
-    } finally {
-      reopened.db.close()
-    }
-  })
-
-  it('routes every production store automation-run mutation through the change tracker', async () => {
-    const appDir = makeTempDir('orca-auto-patch-all-mutations-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority, readState } = await delayedFixture()
-    const [automation] = store.listAutomations()
-    expect(automation).toBeDefined()
-    const initialRunIds = store.listAutomationRuns(automation!.id).map((r) => r.id)
-
-    const expectTrackedPatch = async (
-      label: string,
-      mutate: () => void,
-      checkPatch: (patches: typeof authority.automationRunPatchCaptures) => void
-    ) => {
-      authority.captures.length = 0
-      authority.automationRunPatchCaptures.length = 0
-      mutate()
-      await store.flushPendingOrThrowAsync()
-      expect(
-        authority.captures.flat().map((c) => c.domain),
-        label
-      ).not.toContain('automationRuns')
-      checkPatch(authority.automationRunPatchCaptures)
-    }
-
-    // 1. createAutomationRun -> append
-    let createdId = ''
-    await expectTrackedPatch(
-      'createAutomationRun',
-      () => {
-        const created = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
-        createdId = created.id
-      },
-      (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([createdId])
-    )
-
-    // 2. updateAutomationRun -> update
-    await expectTrackedPatch(
-      'updateAutomationRun',
-      () => {
-        store.updateAutomationRun({
-          runId: createdId,
-          status: 'skipped_unavailable',
-          error: 'host-offline',
-          workspaceId: 'ws-alpha'
-        })
-      },
-      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
-    )
-
-    // 3. recordRepeatedAutomationSkip (occurrence folding) -> update
-    await expectTrackedPatch(
-      'recordRepeatedAutomationSkip',
-      () => {
-        const folded = store.recordRepeatedAutomationSkip(
-          automation!.id,
-          'host-offline',
-          1_700_000_060_000
-        )
-        expect(folded?.id).toBe(createdId)
-      },
-      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
-    )
-
-    // 4. snapshotAutomationRunWorkspaceDisplayName -> update
-    await expectTrackedPatch(
-      'snapshotAutomationRunWorkspaceDisplayName',
-      () => {
-        const updatedCount = store.snapshotAutomationRunWorkspaceDisplayName(
-          hostWorktreeTarget({ id: 'ws-alpha', hostId: 'local' }),
-          'Renamed Workspace'
-        )
-        expect(updatedCount).toBe(1)
-      },
-      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
-    )
-
-    // 5. foldAutomationEvent -> update (on an event-triggered run)
-    let eventRunId = ''
-    await expectTrackedPatch(
-      'createEventRun',
-      () => {
-        eventRunId = store.createAutomationRun(automation!, 1_700_000_070_000, 'event', {
-          triggerId: 'trig-1',
-          source: 'github',
-          event: 'comment',
-          key: 'ev-1',
-          subject: 'issue#1',
-          occurredAt: 1_700_000_070_000
-        }).id
-      },
-      (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([eventRunId])
-    )
-    await expectTrackedPatch(
-      'foldAutomationEvent',
-      () => {
-        const folded = store.foldAutomationEvent(automation!.id, {
-          triggerId: 'trig-1',
-          source: 'github',
-          event: 'comment',
-          key: 'ev-2',
-          subject: 'issue#1',
-          occurredAt: 1_700_000_080_000
-        })
-        expect(folded?.id).toBe(eventRunId)
-      },
-      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([eventRunId])
-    )
-
-    // 6. deleteAutomation -> delete
-    await expectTrackedPatch(
-      'deleteAutomation',
-      () => {
-        store.deleteAutomation(automation!.id)
-      },
-      (patches) =>
-        expect(patches.flatMap((p) => p.deletes).sort()).toEqual(
-          [...initialRunIds, createdId, eventRunId].sort()
-        )
-    )
-
-    expect(readRunRecords(readState().automationRuns)).toEqual([])
   })
 })

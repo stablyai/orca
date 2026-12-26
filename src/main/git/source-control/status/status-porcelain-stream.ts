@@ -1,14 +1,23 @@
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
-import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
+import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
+import {
+  listUntrackedDirectoryFiles,
+  readStatusStampedGitConfig,
+  resolveUntrackedScan
+} from './status-untracked-directories'
 
 /** Failed reads keep the rows parsed before Git failed; `error` carries the failure, including aborts. */
 export type StatusPorcelainRead = {
   parser: StatusPorcelainParser
   stoppedEarly: boolean
   error?: unknown
+  /** Stamped config already read for untracked expansion; undefined when this path did not read it. */
+  stampedConfig?: StampedGitConfig | null
 }
 
 // Keep non-ASCII paths readable instead of Git's octal escapes.
@@ -25,15 +34,19 @@ function isUntrackedExpansionEnabled(): boolean {
   return process.env.ORCA_GIT_STATUS_UNTRACKED_EXPANSION !== '0'
 }
 
-/** Stream porcelain v2 status listing every untracked file as `-uall` does; never rejects. */
+/**
+ * Stream porcelain v2 status listing every untracked file as `-uall` does; never rejects.
+ * Untracked rows at or inside `sharedLinks` are dropped before the cap counts them.
+ */
 export async function readStatusPorcelain(
   worktreePath: string,
   options: GetStatusOptions,
-  limit: number
+  limit: number,
+  sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead> {
   // Git never uses the untracked cache when it also collects ignored paths.
   if (options.includeIgnored) {
-    return streamAllUntracked(worktreePath, options, limit, ['--ignored=matching'])
+    return streamAllUntracked(worktreePath, options, limit, sharedLinks, ['--ignored=matching'])
   }
   const worktreeKey = JSON.stringify([worktreePath, options.wslDistro ?? ''])
   const fallbackAtMs = expansionFallbackAtMs.get(worktreeKey)
@@ -41,26 +54,33 @@ export async function readStatusPorcelain(
     !isUntrackedExpansionEnabled() ||
     (fallbackAtMs !== undefined && performance.now() - fallbackAtMs < EXPANSION_FALLBACK_RETRY_MS)
   ) {
-    return streamAllUntracked(worktreePath, options, limit)
+    return streamAllUntracked(worktreePath, options, limit, sharedLinks)
   }
   // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
-  const scan = await readUntrackedScan(worktreePath, options)
+  const stampedConfig = await readStatusStampedGitConfig(worktreePath, options)
+  const scan = resolveUntrackedScan(stampedConfig)
   if (scan === 'uall') {
-    return streamAllUntracked(worktreePath, options, limit)
+    return {
+      ...(await streamAllUntracked(worktreePath, options, limit, sharedLinks)),
+      stampedConfig
+    }
   }
-  const read = await streamStatusPorcelain(STATUS_ARGS, worktreePath, options, limit)
+  const read = await streamStatusPorcelain(STATUS_ARGS, worktreePath, options, limit, sharedLinks)
   if (read.error !== undefined || scan === 'configured-all') {
-    return read
+    return { ...read, stampedConfig }
   }
-  const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit)
+  const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
   if (expanded) {
     expansionFallbackAtMs.delete(worktreeKey)
-    return expanded
+    return { ...expanded, stampedConfig }
   }
   if (!options.signal?.aborted) {
     expansionFallbackAtMs.set(worktreeKey, performance.now())
   }
-  return streamAllUntracked(worktreePath, options, limit)
+  return {
+    ...(await streamAllUntracked(worktreePath, options, limit, sharedLinks)),
+    stampedConfig
+  }
 }
 
 /** Null asks for a `-uall` rescan. */
@@ -68,7 +88,8 @@ async function expandUntrackedDirectories(
   read: StatusPorcelainRead,
   worktreePath: string,
   options: GetStatusOptions,
-  limit: number
+  limit: number,
+  sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead | null> {
   const directories = read.parser.untrackedDirectoryPaths()
   if (directories.length === 0) {
@@ -80,7 +101,8 @@ async function expandUntrackedDirectories(
       worktreePath,
       directories,
       limit === 0 ? 0 : limit + 1,
-      options
+      options,
+      sharedLinks
     )
   } catch (error) {
     return options.signal?.aborted ? { ...read, stoppedEarly: false, error } : null
@@ -100,13 +122,15 @@ function streamAllUntracked(
   worktreePath: string,
   options: GetStatusOptions,
   limit: number,
+  sharedLinks: readonly string[],
   extraArgs: readonly string[] = []
 ): Promise<StatusPorcelainRead> {
   return streamStatusPorcelain(
     [...STATUS_ARGS, ALL_UNTRACKED_FILES_ARG, ...extraArgs],
     worktreePath,
     options,
-    limit
+    limit,
+    sharedLinks
   )
 }
 
@@ -114,10 +138,27 @@ async function streamStatusPorcelain(
   args: string[],
   worktreePath: string,
   options: GetStatusOptions,
-  limit: number
+  limit: number,
+  sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead> {
-  // Bound streaming status so huge unignored folders cannot exhaust process memory.
-  const parser = new StatusPorcelainParser()
+  const result = await collectStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+  // The next launch can use fresh pipes. Rebuild the parser so only one attempt contributes rows.
+  return isIncompleteChildOutput(result.error) && !options.signal?.aborted
+    ? collectStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+    : result
+}
+
+async function collectStatusPorcelain(
+  args: string[],
+  worktreePath: string,
+  options: GetStatusOptions,
+  limit: number,
+  sharedLinks: readonly string[]
+): Promise<StatusPorcelainRead> {
+  // Bound streaming status so huge unignored folders cannot exhaust process memory. Skipped shared-link
+  // rows are never stored, so only the bytes of kept rows count toward the stdout budget.
+  const parser = new StatusPorcelainParser(sharedLinks)
+  let receivedBytes = 0
   try {
     const result = await gitStreamStdout(args, {
       cwd: worktreePath,
@@ -127,7 +168,16 @@ async function streamStatusPorcelain(
       // Read-only polls must not compete with terminal Git for index.lock.
       optionalLocksDisabled: true,
       signal: options.signal,
-      onStdout: (chunk) => parser.update(chunk, limit)
+      maxBuffer: Number.MAX_SAFE_INTEGER,
+      maxStderrBuffer: DEFAULT_GIT_MAX_BUFFER,
+      onStdout: (chunk) => {
+        receivedBytes += Buffer.byteLength(chunk)
+        const stop = parser.update(chunk, limit)
+        if (!stop && receivedBytes - parser.skippedBytes > DEFAULT_GIT_MAX_BUFFER) {
+          throw new Error('git stdout exceeded maxBuffer.')
+        }
+        return stop
+      }
     })
     if (!result.stoppedEarly) {
       parser.finish()

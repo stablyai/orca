@@ -3,16 +3,19 @@ import {
   assertClipboardTextWithinLimit,
   assertClipboardTextWriteWithinLimit
 } from '../../../../../../../shared/clipboard/clipboard-text'
-import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from '../../document/csv-byte-index'
+import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
 import { measureUtf8ByteLength } from '../../../../../../../shared/text/utf8-byte-limits'
-import { parseCsv } from '../../document/csv-parse'
-import { serializeCsvCell } from '../../document/csv-serialization'
+import { parseCsv } from '@/lib/editor/csv/csv-parse'
+import { serializeCsvCell } from '@/lib/editor/csv/csv-serialization'
 import { csvSelectionBounds, type CsvCellSelection } from '../../grid/csv-cell-selection'
 import { csvSourceRow } from '../csv-inspection'
-import type { CsvCellEdit } from '../../document/csv-text-document'
-import { CsvPreviewError } from '../../csv-preview-error'
+import type { CsvCellEdit } from '@/lib/editor/csv/csv-text-document'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 const CLIPBOARD_CELLS = 1024 * 1024
+// Early stop sized to the largest TSV copy of a record that fits: copy can double quotes and add
+// two per field. editCsvTextCells still checks the destination record bytes.
+const CSV_PASTE_MAX_TSV_RECORD_LENGTH = 2 * CSV_RECORD_BYTES + 2 * CSV_MAX_COLUMNS
 
 export function copyCsvSelection(
   selection: CsvCellSelection,
@@ -63,7 +66,7 @@ export function pasteCsvSelection(
       : parseCsv(text, '\t', {
           maxCells: CLIPBOARD_CELLS,
           maxColumns: CSV_MAX_COLUMNS,
-          maxRecordLength: CSV_RECORD_BYTES,
+          maxRecordLength: CSV_PASTE_MAX_TSV_RECORD_LENGTH,
           stripBom: false
         }).rows
   const bounds = csvSelectionBounds(selection)

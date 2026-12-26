@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { basename, joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
@@ -23,7 +21,7 @@ import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-dr
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { EditorFileDropDestination } from './editor-file-drop-destination'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -269,9 +267,10 @@ async function openEditorFileDropPaths(
       }
       let relativePath = filePath
       // Escaping project links retain absolute paths so they are treated as user-named files rather than rejected project resources.
-      if (worktreePath && !stat.escapesWorktree && isPathInsideWorktree(filePath, worktreePath)) {
-        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath)
-        if (maybeRelative !== null && maybeRelative.length > 0) {
+      if (worktreePath && !stat.escapesWorktree) {
+        const fold = { foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath) }
+        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath, fold)
+        if (maybeRelative) {
           relativePath = maybeRelative
         }
       }

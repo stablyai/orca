@@ -74,9 +74,12 @@ export function buildGuestLaunchScript(version: string): string {
     '  fi',
     'done',
     `if [ -n "$n" ]; then exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"; fi`,
-    'unset BUN_OPTIONS',
+    'unset BUN_OPTIONS BUN_BE_BUN',
     `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
     '  [ -n "$c" ] && [ -x "$c" ] || continue',
+    `  if [ -f "$(dirname "$c")/.aot" ] && [ "$(cat "$(dirname "$c")/.aot" 2>/dev/null)" = "1" ] && "$c" --version >/dev/null 2>&1; then`,
+    `    exec "$c" --orca-internal-child run-script "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
     `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
     `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
     '  fi',
@@ -164,6 +167,8 @@ export async function launchWslRelayWithInstall(options: {
   version: string
   io: WslRelayLaunchIo
   isDisposed: () => boolean
+  /** Asked before each later wsl.exe run: the first one's failure may be the distro stopping. */
+  isBlocked: () => Promise<boolean>
   onChild: (child: ChildProcessWithoutNullStreams) => void
   onNoNode: () => void
   onFailure: (message: string) => void
@@ -172,6 +177,18 @@ export async function launchWslRelayWithInstall(options: {
   const { distro, env, bundleJsPath, version, io } = options
   let installTried = false
   let transientRetries = 0
+  const stopped = async (): Promise<boolean> => {
+    const blocked = await options.isBlocked()
+    // The running list can take seconds; the relay may be torn down meanwhile.
+    if (options.isDisposed()) {
+      return true
+    }
+    if (!blocked) {
+      return false
+    }
+    options.onFailure('the distro stopped while the relay started')
+    return true
+  }
   for (;;) {
     if (options.isDisposed()) {
       return
@@ -201,13 +218,22 @@ export async function launchWslRelayWithInstall(options: {
       ) {
         transientRetries++
         await new Promise((resolve) => setTimeout(resolve, io.transientRetryDelayMs))
+        if (await stopped()) {
+          return
+        }
         continue
       }
       if (!installTried) {
         installTried = true
+        if (await stopped()) {
+          return
+        }
         const script = buildGuestInstallScript(io.readBundle(bundleJsPath), version)
         const result = await io.runInstall(distro, script, env)
         if (result.code === 0) {
+          if (await stopped()) {
+            return
+          }
           continue
         }
         options.onFailure(

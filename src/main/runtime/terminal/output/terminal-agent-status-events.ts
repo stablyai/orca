@@ -18,6 +18,8 @@ export type RuntimeTerminalAgentStatusEvent = {
   fromProgramStatus?: true
   /** The program left no records, so a row it owns is removed rather than written. */
   removesProgramStatusRow?: true
+  /** Projected at a program end, or written before a finish mark in its chunk: not a running program's report. */
+  fromEndedProgram?: true
   /** A repeat of the program's live report that renews its row's freshness lease. */
   renewsProgramStatusLease?: true
   /** The lease tick settled a child hold that no child refreshed in time. */

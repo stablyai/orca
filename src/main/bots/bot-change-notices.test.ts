@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { BotChangeNotices } from './bot-change-notices'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
+import { BotChangeNotices } from './core/bot-change-notices'
+import type { BotChangeScope } from '../../shared/bots/core/bot-change-scope'
 
 it('invalidates the final removed bot without broadcasting unrelated empty-host changes', () => {
   vi.useFakeTimers()
