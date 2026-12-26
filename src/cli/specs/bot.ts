@@ -121,6 +121,35 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'memory', 'status'],
+    summary: "Show a bot's MEMORY.md byte size, line count, and optional byte budget",
+    usage: 'orca bot memory status [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      ...BOT_NOTES,
+      "Run from a bot's chat it checks that bot; --bot checks another bot by id or name.",
+      'Counts MEMORY.md bytes in UTF-8 including " · from: " source marks. With no budget set, budget is off.'
+    ]
+  },
+  {
+    path: ['bot', 'memory', 'budget'],
+    summary: "Set, clear, or show a bot's optional MEMORY.md UTF-8 byte budget",
+    usage: 'orca bot memory budget [--bot <name>] [--bytes <n> | --off] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'bytes', 'off'],
+    booleanFlags: ['off'],
+    notes: [
+      ...BOT_NOTES,
+      "Run from a bot's chat it changes that bot; --bot changes another bot by id or name.",
+      'Pass --bytes <n> (positive integer UTF-8 bytes, including " · from: " source marks) to set a budget, or --off to disable it. Omit both to show the current budget.',
+      'Tidy-up works toward the byte budget without silently deleting or truncating real memories; lines moved out go to memory/<topic>.md or memory/archive.md.'
+    ],
+    examples: [
+      'orca bot memory budget --bytes 16000',
+      'orca bot memory budget --bot ranger --off',
+      'orca bot memory status --bot ranger --json'
+    ]
+  },
+  {
     path: ['bot', 'suggest'],
     hidden: true,
     summary: 'From a look-around run: add one next step to the owner’s Suggestions',

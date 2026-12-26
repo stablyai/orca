@@ -258,6 +258,50 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
   }
 })
 
+it('enforces the bot byte budget on growing replies without failing unchanged over-budget runs', async () => {
+  const { bots, states, ends, deps } = rig(1)
+  bots[0] = { ...bots[0]!, memoryBudgetBytes: 40 }
+  const initial = '- 2026-11-28 Existing fact\n' // 27 bytes
+  const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', initial]])
+  const fs: TidyUpFiles = {
+    readText: async (path) => memoryText.get(path) ?? '',
+    statFile: async () => null,
+    writeText: async (path, text) => (memoryText.set(path, text), true),
+    replaceText: async (path, _before, after) => (memoryText.set(path, after), true),
+    makeDirectory: async () => {}
+  }
+  deps.fs = fs
+  deps.memory = createBotMemoryRecord(fs)
+  let sessionId = ''
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => {
+    sessionId = input.sessionId!
+    return start(bot, input)
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+
+  ends.get(sessionId)?.({
+    outcome: 'success',
+    message:
+      'BEGIN MEMORY.md\n- 2026-11-28 Existing fact\n- 2026-11-29 Too much new text\nEND MEMORY.md'
+  })
+  await settle()
+  await settle()
+  expect(memoryText.get('/homes/bot-0/MEMORY.md')).toBe(initial)
+  expect(tidyUpState(states.get('bot-0') ?? {}).runs.at(-1)?.error).toContain('40-byte budget')
+
+  // Tightening below current size and replying unchanged succeeds without counting as a failure.
+  bots[0] = { ...bots[0]!, memoryBudgetBytes: 10 }
+  await runner.tidyNow('bot-0')
+  await settle()
+  ends.get(sessionId)?.({ outcome: 'success', message: 'MEMORY.md unchanged' })
+  await settle()
+  await settle()
+  expect(tidyUpState(states.get('bot-0') ?? {}).runs.at(-1)?.error).toBeUndefined()
+})
+
 it('defers turning off Tidy-up while a timed-out apply is still in flight and skips turnOff if it commits', async () => {
   vi.useFakeTimers()
   try {

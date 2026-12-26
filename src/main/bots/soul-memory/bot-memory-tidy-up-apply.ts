@@ -11,6 +11,7 @@ import {
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { withLimit } from '../automations/bot-background-run'
+import { resolvedMemoryBudget } from './bot-memory-tidy-up-budget'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
@@ -48,23 +49,25 @@ export async function applyTidyUpDraft(
     memory: string
     reply: string
     today: string
+    budgetBytes?: number | null
     signal?: AbortSignal
   }
 ): Promise<Applied> {
   const draft = tidyUpDraft(run.reply)
+  const budget = resolvedMemoryBudget(run.budgetBytes)
   // The prompt's reply for a night with nothing to change: nothing is written, and a file past the
-  // cap still fails, as an unchanged draft would.
+  // cap still fails, as an unchanged draft would. Over-budget files that do not grow still succeed.
   if (!draft && TIDY_UP_UNCHANGED_REPLY.test(run.reply.trim())) {
     return countBotMemoryLines(run.memory) > BOT_MEMORY_INDEX_LINE_CAP
       ? { error: TIDY_UP_FAILURES.tooLong, alerted: false }
       : { learned: [], replaced: [], filed: [], moved: 0, merged: 0 }
   }
   const checked = draft
-    ? checkTidyUpDraft(run.memory, draft)
+    ? checkTidyUpDraft(run.memory, draft, budget)
     : { refused: TIDY_UP_FAILURES.noDraft }
   return 'refused' in checked
     ? { error: checked.refused, alerted: false }
-    : applyTidyUpPlan(deps, run, checked.plan)
+    : applyTidyUpPlan(deps, { ...run, budgetBytes: budget }, checked.plan)
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together
@@ -79,6 +82,7 @@ export async function applyTidyUpOps(
     today: string
     migration: TidyUpPlan | null
     exempt?: (text: string) => boolean
+    budgetBytes?: number | null
     signal?: AbortSignal
   }
 ): Promise<Applied> {
@@ -100,7 +104,12 @@ export async function applyTidyUpOps(
   const opsFailed =
     failed && botFailureEnglish(botFailure('tidyUpMovedOnly', { detail: realSkips[0] ?? failed }))
   const plan = joinedPlans(run.migration, failed ? null : (checked?.plan ?? null))
-  const applied = await applyTidyUpPlan(deps, run, plan, run.migration)
+  const applied = await applyTidyUpPlan(
+    deps,
+    { ...run, budgetBytes: resolvedMemoryBudget(run.budgetBytes) },
+    plan,
+    run.migration
+  )
   return 'error' in applied
     ? applied
     : { ...applied, skipped: checked?.skipped ?? [], ...(opsFailed ? { opsFailed } : {}) }
@@ -129,7 +138,13 @@ function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpP
 
 async function applyTidyUpPlan(
   deps: ApplyDeps,
-  run: { botId: string; folder: string; today: string; signal?: AbortSignal },
+  run: {
+    botId: string
+    folder: string
+    today: string
+    budgetBytes?: number | null
+    signal?: AbortSignal
+  },
   plan: TidyUpPlan,
   migration: TidyUpPlan | null = null
 ): Promise<Applied> {
@@ -142,7 +157,7 @@ async function applyTidyUpPlan(
       botId,
       folder,
       { kind: 'tidy-up' },
-      (file) => (asked = tidyUpChangeFor(plan, file)),
+      (file) => (asked = tidyUpChangeFor(plan, file, run.budgetBytes)),
       async (willMake) => {
         // What the file will really lose, with the anchors History stores from it: a secret-looking
         // one (added since the run read the file) would make the row non-undoable, so refuse.

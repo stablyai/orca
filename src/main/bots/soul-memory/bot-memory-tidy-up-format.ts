@@ -1,6 +1,7 @@
 // Which reply a bot's Tidy-up asks for: the whole new MEMORY.md, or, for a bot in the ops pilot, ops
 // on numbered lines after the status move. Both are applied through the memory record.
 import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { botMemoryUtf8Bytes } from '#shared/bots/soul-memory/bot-memory-budget'
 import { memorySnapshot } from './bot-memory-ops'
 import { type TidyUpChat, type TidyUpMemoryFile, tidyUpPrompt } from './bot-memory-tidy-up'
 import { applyTidyUpDraft, applyTidyUpOps } from './bot-memory-tidy-up-apply'
@@ -19,6 +20,7 @@ export function tidyUpFormat(input: {
   chats: readonly TidyUpChat[]
   today: string
   pilot: boolean
+  budgetBytes?: number | null
   /** Lines that read as the owner deciding: the status move and the ops leave them. */
   exempt?: (text: string) => boolean
 }): {
@@ -28,24 +30,32 @@ export function tidyUpFormat(input: {
     run: { botId: string; folder: string; reply: string; signal?: AbortSignal }
   ) => ReturnType<typeof applyTidyUpDraft>
 } {
-  const { memory, files, chats, today } = input
+  const { memory, files, chats, today, budgetBytes } = input
   if (!input.pilot) {
     return {
-      prompt: tidyUpPrompt({ memory, files, chats, today }),
-      apply: (deps, run) => applyTidyUpDraft(deps, { ...run, memory, today })
+      prompt: tidyUpPrompt({ memory, files, chats, today, budgetBytes }),
+      apply: (deps, run) => applyTidyUpDraft(deps, { ...run, memory, today, budgetBytes })
     }
   }
   // The status move needs no model: the ops see MEMORY.md as it will be after it.
   const migration = statusMigrationPlan(memory, today, input.exempt)
   const shown = migration ? applyBotMemoryChange(memory, migration.change) : memory
   return {
-    prompt: tidyUpOpsPrompt({ snapshot: memorySnapshot(shown), files, chats, keep: input.exempt }),
+    prompt: tidyUpOpsPrompt({
+      snapshot: memorySnapshot(shown),
+      files,
+      chats,
+      keep: input.exempt,
+      budgetBytes,
+      memoryBytes: botMemoryUtf8Bytes(shown)
+    }),
     apply: (deps, run) =>
       applyTidyUpOps(deps, {
         ...run,
         memory: shown,
         today,
         migration,
+        budgetBytes,
         exempt: input.exempt
       })
   }

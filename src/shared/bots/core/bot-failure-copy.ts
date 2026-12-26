@@ -24,6 +24,8 @@ export const BOT_FAILURE_COPY = {
   tidyUpBadTopic: "The last tidy-up named a topic file Orca can't write, so nothing changed.",
   tidyUpTooLong:
     "The last tidy-up's MEMORY.md was over {{max}} lines and no shorter, so nothing changed.",
+  tidyUpOverBudget:
+    'Orca skipped the proposed change to MEMORY.md because it would exceed the {{max}}-byte budget.',
   tidyUpTooManyRemoved: 'The last tidy-up took out too many lines at once, so nothing changed.',
   tidyUpTooManyAdded: 'The last tidy-up added too many new lines at once, so nothing changed.',
   tidyUpNotCopied:

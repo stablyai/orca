@@ -4,17 +4,16 @@
 import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
 import {
   applyBotMemoryChange,
-  BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   botMemoryChange,
   botMemoryFactKeys,
   botMemoryLineKey,
-  countBotMemoryLines,
   mergeBotMemoryChanges,
   parseBotMemoryFacts
 } from '../../../shared/bot-memory-lines'
 import type { BotTidyUpSummary } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { tidyUpSizeRefusal } from './bot-memory-tidy-up-budget'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -105,7 +104,8 @@ const keysOf = (lines: readonly string[]): Set<string> =>
  */
 export function checkTidyUpDraft(
   before: string,
-  draft: TidyUpDraft
+  draft: TidyUpDraft,
+  budgetBytes?: number | null
 ): { plan: TidyUpPlan } | { refused: string } {
   if (
     [...draft.topics.keys()].some(
@@ -199,19 +199,22 @@ export function checkTidyUpDraft(
   const plan = { change, kept, topics, filed, replaced: keysOf(draft.replaced) }
   // Past the cap, any shrink helps: the next night carries on from there. Measured on what the
   // writer would make of it, which keeps undated lines and merges repeated facts.
-  const lines = countBotMemoryLines(applyBotMemoryChange(before, writerChange(plan, before)))
-  if (lines > BOT_MEMORY_INDEX_LINE_CAP && lines >= countBotMemoryLines(before)) {
-    return { refused: TIDY_UP_FAILURES.tooLong }
-  }
-  return { plan }
+  const next = applyBotMemoryChange(before, writerChange(plan, before))
+  const refused = tidyUpSizeRefusal(before, next, budgetBytes, true)
+  return refused ? { refused } : { plan }
 }
 
 /**
  * The plan's change for MEMORY.md as it is now, inside the memory writer: refused when a line it
  * takes out has changed or gone since the run read it (a chat's newer correction wins), or when
- * the result is over the cap. A fact the file states more than once is merged into the draft's line.
+ * the result is over the cap or grows past the byte budget. A fact the file states more than once
+ * is merged into the draft's line.
  */
-export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange {
+export function tidyUpChangeFor(
+  plan: TidyUpPlan,
+  file: string,
+  budgetBytes?: number | null
+): BotMemoryChange {
   const live = botMemoryFactKeys(file)
   if (plan.change.removed.some(({ line }) => !live.has(keyOf(line) ?? ''))) {
     throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
@@ -220,10 +223,11 @@ export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange
     throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
   }
   const change = writerChange(plan, file)
-  const lines = countBotMemoryLines(applyBotMemoryChange(file, change))
+  const next = applyBotMemoryChange(file, change)
   // A change that shortens a file already past the cap still helps.
-  if (lines > BOT_MEMORY_INDEX_LINE_CAP && lines > countBotMemoryLines(file)) {
-    throw new TidyUpRefused(TIDY_UP_FAILURES.tooLong)
+  const refused = tidyUpSizeRefusal(file, next, budgetBytes, false)
+  if (refused) {
+    throw new TidyUpRefused(refused)
   }
   return change
 }

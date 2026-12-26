@@ -1,5 +1,6 @@
 // A bot's MEMORY.md as Settings and the bot's own commands change it: every change goes through the
 // host's memory record, so it lands in history and no turn end undoes it.
+import { join } from 'node:path'
 import {
   botMemoryChange,
   botMemoryDate,
@@ -10,16 +11,20 @@ import { botMemoryLineFact } from '../../../../shared/bot-memory-line-fact'
 import { quickAddBotMemoryChange } from '../../../../shared/bot-memory-quick-add'
 import {
   BotChat,
+  BotChatReset,
+  BotMemoryBudget,
   BotMemoryEdit,
   BotMemoryForget,
   BotMemoryUndo
 } from '../../../../shared/rpc-contract/bots-params'
+import { botMemoryBudgetBytes, botMemoryStatusOf } from '#shared/bots/soul-memory/bot-memory-budget'
 import type {
   BotMemoryAuthor,
   BotMemoryHistoryRow,
   BotMemoryHistoryView
 } from '../../../../shared/bots/soul-memory/bot-memory-history'
-import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -51,7 +56,62 @@ function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor 
   return isAgentRpcCaller(caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
 }
 
+async function readMemoryForStatus(
+  bot: Parameters<typeof botHomeFolder>[0]
+): Promise<string | null> {
+  const path = join(botHomeFolder(bot), 'MEMORY.md')
+  const memory = await localBotHomeFilesystem.readText(path)
+  if (memory === null && !(await localBotHomeFilesystem.fileMissing(path))) {
+    throw new InvalidArgumentError("Orca couldn't read this bot's MEMORY.md.")
+  }
+  return memory
+}
+
 export const BOT_MEMORY_METHODS = [
+  defineMethod({
+    name: 'bots.memory.status',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotChatReset,
+    handler: async (params, context) => {
+      context.runtime.bots.assertEnabled()
+      const { bot } = namedOrCallerBot(params, context)
+      const memory = await readMemoryForStatus(bot)
+      return botMemoryStatusOf(bot, memory)
+    }
+  }),
+  defineMethod({
+    name: 'bots.memory.budget',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotMemoryBudget,
+    handler: async (params, context) => {
+      context.runtime.bots.assertEnabled()
+      const { bot, caller } = namedOrCallerBot(params, context)
+      const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+      const { lookAround } = context.runtime
+      if (
+        [verifiedSessionId, caller].some(
+          (id) => id && (lookAround.botOfLook(id) || lookAround.botOfTidyUp(id))
+        )
+      ) {
+        throw new InvalidArgumentError('Background memory upkeep cannot change the memory budget.')
+      }
+      const memory = await readMemoryForStatus(bot)
+      let changed = false
+      const updated =
+        params.bytes === undefined
+          ? bot
+          : await context.runtime.bots.update(bot.id, (current) => {
+              if (botMemoryBudgetBytes(current) === params.bytes) {
+                return null
+              }
+              changed = true
+              return { memoryBudgetBytes: params.bytes }
+            })
+      return { ...botMemoryStatusOf(updated, memory), changed }
+    }
+  }),
   defineMethod({
     // The one way a fact leaves a bot's MEMORY.md: a turn end puts back any other removal.
     name: 'bots.memory.forget',
