@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
@@ -8,6 +9,13 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
+import {
+  buildGitLabWorkItemWorkspaceIndex,
+  findGitLabWorkItemWorkspace
+} from '@/lib/work-items/gitlab/gitlab-work-item-workspace-attachment'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
@@ -15,14 +23,26 @@ import {
 export function TaskPageGitLabItemList({
   groups
 }: {
-  groups: Pick<TaskPageGroups, 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'>
+  groups: Pick<
+    TaskPageGroups,
+    'repoCatalog' | 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { gitlabEmptyState } = groups.gitlabPage
   const { openGitLabDetailPage } = groups.codeHostDetail
   const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
-  const { handleUseGitLabItem } = groups.workspaceActions
+  const { repos, allWorktrees, folderWorkspaces } = groups.repoCatalog
+  const { handleOpenOrUseGitLabItem } = groups.workspaceActions
+  const workspaceIndex = useMemo(
+    () =>
+      buildGitLabWorkItemWorkspaceIndex([
+        ...allWorktrees,
+        ...folderWorkspaces.map(folderWorkspaceToWorktree)
+      ]),
+    [allWorktrees, folderWorkspaces]
+  )
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
@@ -120,37 +140,17 @@ export function TaskPageGitLabItemList({
                 {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(intlLocale) : ''}
               </span>
               <div className="flex items-center justify-end gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-contextual-tour-target="tasks-start-workspace"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        handleUseGitLabItem(item)
-                      }}
-                      aria-label={
-                        item.type === 'mr'
-                          ? t(
-                              'auto.components.TaskPage.startWorkspaceFromMr',
-                              'Start workspace from MR {{number}}',
-                              { number: item.number }
-                            )
-                          : t(
-                              'auto.components.TaskPage.startWorkspaceFromIssue',
-                              'Start workspace from issue {{number}}',
-                              { number: item.number }
-                            )
-                      }
-                    >
-                      <ArrowRight className="size-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-                  </TooltipContent>
-                </Tooltip>
+                <GitLabItemWorkspaceButton
+                  item={item}
+                  hasAttachedWorkspace={
+                    findGitLabWorkItemWorkspace(
+                      workspaceIndex,
+                      item,
+                      getWorkItemRepo(repos, item)
+                    ) !== null
+                  }
+                  onOpenOrCreate={handleOpenOrUseGitLabItem}
+                />
                 <button
                   type="button"
                   onClick={(e) => {
@@ -168,5 +168,51 @@ export function TaskPageGitLabItemList({
         </div>
       </RailPageScroll>
     </div>
+  )
+}
+
+function GitLabItemWorkspaceButton({
+  item,
+  hasAttachedWorkspace,
+  onOpenOrCreate
+}: {
+  item: GitLabWorkItem
+  hasAttachedWorkspace: boolean
+  onOpenOrCreate: (item: GitLabWorkItem) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openLabel = hasAttachedWorkspace
+    ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+    : null
+  const startLabel =
+    item.type === 'mr'
+      ? t('auto.components.TaskPage.startWorkspaceFromMr', 'Start workspace from MR {{number}}', {
+          number: item.number
+        })
+      : t(
+          'auto.components.TaskPage.startWorkspaceFromIssue',
+          'Start workspace from issue {{number}}',
+          { number: item.number }
+        )
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          data-contextual-tour-target="tasks-start-workspace"
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenOrCreate(item)
+          }}
+          aria-label={openLabel ?? startLabel}
+        >
+          <ArrowRight className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {openLabel ?? t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+      </TooltipContent>
+    </Tooltip>
   )
 }
