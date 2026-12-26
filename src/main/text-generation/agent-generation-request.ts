@@ -23,7 +23,7 @@ import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-mod
 import { withClaudeAccountOverrideReason } from './failures/claude-account-override-failure'
 import { mergeCommandEnvironment } from '../../shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
-import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
+import { sourceControlGenerationTimeoutMs } from './execution/source-control-generation-limits'
 import { resolveGenerationBinary } from './execution/managed-generation-binary'
 import {
   CANCELED_GENERATION_RESULT,
@@ -79,7 +79,8 @@ export async function runGenerationRequest(input: {
   const local = input.target.kind === 'local' ? input.target : null
   const openCodeArgs = planned.plan.openCodeTask?.runArgs
   const lookupTarget = openCodeArgs && selectsExternalOpenCodeServer(openCodeArgs) ? null : local
-  const budgetMs = input.timeoutMs || SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+  const budgetMs =
+    input.timeoutMs || sourceControlGenerationTimeoutMs(input.operation, params.agentId)
   const lookupStartedAt = Date.now()
   const resolvedBinary = lookupTarget
     ? await runCancelableLocalGeneration(
@@ -122,9 +123,7 @@ export async function runGenerationRequest(input: {
         }
   }
   // Each attempt, retries included, gets only what is left of the request's budget.
-  const tracksBudget = lookupElapsedMs > 0 || Boolean(input.timeoutMs)
-  const remainingTimeoutMs = (): number | undefined =>
-    tracksBudget ? budgetMs - (Date.now() - lookupStartedAt) : undefined
+  const remainingTimeoutMs = (): number => budgetMs - (Date.now() - lookupStartedAt)
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
       ? { ...result.plan, args: result.localArgs, binary: resolvedBinary ?? result.plan.binary }
@@ -136,13 +135,14 @@ export async function runGenerationRequest(input: {
   const plan = localPlan(planned)
   const launch = (
     plan: CommitMessagePlan<GenerationArgument>,
-    attemptTimeoutMs: number | undefined
+    attemptTimeoutMs: number
   ): Promise<InternalTextGenerationResult> =>
     input.target.kind === 'remote'
       ? runRemoteSourceControlPlan({
           plan: plainPlan(plan),
           target: input.target,
-          operation: input.operation
+          operation: input.operation,
+          timeoutMs: attemptTimeoutMs
         })
       : plan.openCodeTask
         ? runOpenCodeTextTask({
@@ -151,7 +151,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            ...(attemptTimeoutMs !== undefined ? { timeoutMs: attemptTimeoutMs } : {}),
+            timeoutMs: attemptTimeoutMs,
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -162,15 +162,12 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            ...(attemptTimeoutMs !== undefined ? { timeoutMs: attemptTimeoutMs } : {})
+            timeoutMs: attemptTimeoutMs
           })
   const execute = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> => {
     const remaining = remainingTimeoutMs()
-    if (remaining === undefined) {
-      return launch(plan, undefined)
-    }
     if (remaining <= 0) {
       return Promise.resolve(timedOut)
     }
