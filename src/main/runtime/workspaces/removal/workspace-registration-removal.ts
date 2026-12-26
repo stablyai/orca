@@ -1,6 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../workspace-removal-target'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -27,7 +27,7 @@ import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
-import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
@@ -38,7 +38,7 @@ import type { BeforeCallerStop } from './reply-before-caller-stop'
 
 export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
-    OrcaRuntimeWithResolveWorktreeRemovalTarget,
+    OrcaRuntimeService,
     | 'getLocalProvider'
     | 'onPtyStopped'
     | 'acquireFileWatcherRemoval'

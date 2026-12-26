@@ -6,7 +6,8 @@ export const NativeChatHardBreakParagraphs = Extension.create({
   name: 'nativeChatHardBreakParagraphs',
   addKeyboardShortcuts() {
     // Why: Alt/Option+Enter is the newline chord in Claude Code, Codex and most terminals.
-    return { 'Alt-Enter': () => this.editor.commands.setHardBreak() }
+    const addLine = () => this.editor.commands.setHardBreak()
+    return { 'Alt-Enter': addLine, 'Shift-Alt-Enter': addLine }
   },
   addProseMirrorPlugins() {
     return [

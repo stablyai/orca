@@ -1,18 +1,19 @@
 import { useMemo, type ReactNode } from 'react'
 import { Bot as BotIcon } from 'lucide-react'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { useBotHomeStatus } from '@/components/bots/use-bot-home-status'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotHomeStatus } from '@/components/bots/home-chat/use-bot-home-status'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { openBotLinkHome } from '@/lib/bot-link-open'
+import { openBotLinkHome } from '@/app-shell/ipc-events/bot-link-open'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { OrcaReference } from '../../../../../../shared/native-chat/references/orca-reference-links'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { shortName } from './native-chat-link-text'
 import { NativeChatReferencePill } from './NativeChatReferencePill'
 import { OrcaReferenceCard, OrcaReferenceLink } from './OrcaReferenceLink'
@@ -48,7 +49,7 @@ async function openBotReference(
     return
   }
   if (outcome?.kind === 'chat') {
-    const { openBotLink } = await import('@/hooks/ipc-events/bot-deep-link-open')
+    const { openBotLink } = await import('@/app-shell/ipc-events/bot-deep-link-open')
     openBotLink(outcome)
     return
   }

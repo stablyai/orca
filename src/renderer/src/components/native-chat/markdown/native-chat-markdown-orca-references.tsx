@@ -2,7 +2,7 @@
 import type { ComponentPropsWithoutRef, ElementType } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { openBotLinkItem } from '@/lib/bot-link-open'
+import { openBotLinkItem } from '@/app-shell/ipc-events/bot-link-open'
 import {
   parseOrcaReference,
   splitOrcaReferences

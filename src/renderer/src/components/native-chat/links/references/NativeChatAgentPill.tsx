@@ -1,8 +1,9 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import {
@@ -18,14 +19,14 @@ import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { OrcaReference } from '../../../../../../shared/native-chat/references/orca-reference-links'
-import { resolveAgentMessageSenderTarget } from '../../messages/agent-senders/native-chat-agent-message-sender-target'
+import { resolveAgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import {
   useAgentMessageSenderBot,
   useAgentMessageSenderName
-} from '../../messages/agent-senders/native-chat-agent-message-sender-label'
-import { useLeasedSenderSelector } from '../../messages/agent-senders/native-chat-agent-message-sender-source'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
+import { useLeasedSenderSelector } from '@/lib/agent-session/senders/native-chat-agent-message-sender-source'
 import { useAgentMessageSenderView } from '../../messages/agent-senders/native-chat-agent-message-sender-view'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { shortName } from './native-chat-link-text'
 import { NativeChatReferencePill } from './NativeChatReferencePill'
 import { OrcaReferenceCard, OrcaReferenceLink } from './OrcaReferenceLink'

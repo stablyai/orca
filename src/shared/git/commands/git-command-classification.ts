@@ -142,6 +142,26 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   }
   const rest = args.slice(subcommandIndex + 1)
 
+  if (subcommand === 'hash-object') {
+    for (let index = 0; index < rest.length; index += 1) {
+      const arg = rest[index]
+      if (arg === '--') {
+        break
+      }
+      if (arg === '-t' || arg === '--path') {
+        index += 1
+        continue
+      }
+      if (
+        arg === '-w' ||
+        (arg.startsWith('-') && !arg.startsWith('--') && !arg.startsWith('-t') && arg.includes('w'))
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
   if (subcommand === 'symbolic-ref') {
     if (rest.some((arg) => arg === '-d' || arg === '--delete' || arg === '-m')) {
       return false
