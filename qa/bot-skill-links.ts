@@ -7,7 +7,11 @@ async function removeLink(path: string): Promise<void> {
   await rm(path, { force: true })
   if (process.platform === 'win32') {
     // `rm` takes a junction to a network folder for missing and leaves it.
-    await rmdir(path).catch(() => {})
+    await rmdir(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+    })
   }
 }
 
@@ -28,14 +32,15 @@ async function makeLink(target: string, path: string): Promise<void> {
 }
 
 /** Makes one skills folder hold exactly these links, in place, so an agent watching it sees the
- *  change; anything there that isn't a link is left alone. Returns why any link wasn't made, once
- *  the others are. */
+ *  change; anything there that isn't a link is left alone. Returns why any link wasn't made
+ *  or removed, once the others are. */
 export async function syncSkillLinks(
   skillsDir: string,
   links: ReadonlyMap<string, string>
 ): Promise<unknown[]> {
   await mkdir(skillsDir, { recursive: true })
   const present = new Set<string>()
+  const failures: unknown[] = []
   for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
     if (!entry.isSymbolicLink()) {
       continue
@@ -45,10 +50,9 @@ export async function syncSkillLinks(
     if (target !== undefined && (await linkedTo(path)) === target) {
       present.add(entry.name)
     } else {
-      await removeLink(path)
+      await removeLink(path).catch((error) => failures.push(error))
     }
   }
-  const failures: unknown[] = []
   for (const [link, target] of links) {
     if (!present.has(link)) {
       await makeLink(target, join(skillsDir, link)).catch((error) => failures.push(error))

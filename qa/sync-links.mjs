@@ -1,4 +1,4 @@
-// #84644: syncSkillLinks of bot-skill-links.ts @ab0e1714, the unchanged file, on dead junctions into a distro. Judged by readdir, lstat does not see them
+// #84644: syncSkillLinks of bot-skill-links.ts @258851b1, the unchanged file, on dead junctions into a distro. Judged by readdir, lstat does not see them
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { symlink } from 'node:fs/promises'
@@ -23,3 +23,6 @@ async function stopped(title, dir, links) { for (let i = 0; i < 6 && state() !==
 { const d = await dead('four'), r = await stopped('4 distro stopped, synced without the skill', d, []); verdict('4 the entry is gone and the distro stays stopped', !names(d).length && !r.f.length && r.stayed, [names(d), r.stayed]) }
 { const d = await dead('five'), r = await stopped('4b distro stopped, the WSL skill still wanted', d, [['wsl-skill', T], ['c-skill', C]]); verdict('4b one failure, C: link made, the distro stays stopped', r.f.length === 1 && names(d).join() === 'c-skill' && r.stayed, [names(d), r.stayed]) }
 verdict('4 the files in the distro are untouched', inDistro() === before, inDistro())
+// does a link to an ordinary network share work at all? \\\\localhost\\C$ is this machine's own share
+{ const F = join(D, 'share'), N = '\\\\localhost\\C$\\qa-sync\\share', L = join(D, 'net'); mkdirSync(F, { recursive: true }); mkdirSync(L, { recursive: true }); writeFileSync(join(F, 's.txt'), 'share'); const get = (f) => { try { return f() } catch (e) { return e.code } }; log('the share itself: ' + get(() => readFileSync(join(N, 's.txt'), 'utf8')))
+  for (const type of ['junction', 'dir']) for (const [n, target] of [['share', N], ['distro', T]]) { const p = join(L, `${type}-${n}`), made = await symlink(target, p, type).then(() => 'made', (e) => e.code); log(`RESULT ${type} to ${n}: ${made}; readdir ${JSON.stringify(get(() => readdirSync(p)))}; file ${JSON.stringify(get(() => readFileSync(join(p, n === 'share' ? 's.txt' : 'SKILL.md'), 'utf8')))}`) } log('dir ' + dirCmd(L)) }
