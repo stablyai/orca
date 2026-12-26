@@ -6,24 +6,28 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { ownerSurfacing } from './terminal-presentation'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
+import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
+import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { AgentLaunchControls } from './agent-launch-controls'
+import type { SpawnedTerminals } from './spawned-terminals'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
 const NO_WORKSPACE_OR_WINDOW_MESSAGE =
   'No workspace was given or found for this terminal, and this Orca host has no open app window to create one in. Pass --worktree to choose a workspace. No terminal was created.'
 
+type DesktopTerminalCreateParts = {
+  window: Pick<RuntimeWindow, 'graphAuthority'>
+  catalog: Pick<WorkspaceLookups, 'resolveTerminalWorkspaceLaunchScope'>
+  records: Pick<TerminalRecords, 'paneWaits' | 'handles'>
+  launches: Pick<AgentLaunchControls['preparation'], 'checkFreshStart'>
+  spawned: Pick<SpawnedTerminals, 'executionHostMetadata'>
+}
+
 // Workspace-less creates target the window's current view, so only it can perform them.
 export async function createDesktopTerminal(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'graphAuthority'
-    | 'resolveTerminalWorkspaceLaunchScope'
-    | 'checkFreshTerminalStart'
-    | 'getPtyExecutionHostMetadata'
-    | 'paneWaits'
-    | 'handles'
-  >,
+  { window, catalog, records, launches, spawned }: DesktopTerminalCreateParts,
   opts: TerminalCreateOptions,
   presentation: RuntimeTerminalPresentation | undefined
 ): Promise<RuntimeTerminalCreate> {
@@ -34,8 +38,8 @@ export async function createDesktopTerminal(
     )
   }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
-  runtime.graphAuthority.assertReady()
-  const windowId = runtime.graphAuthority.requireLiveWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
+  window.graphAuthority.assertReady()
+  const windowId = window.graphAuthority.requireLiveWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
   const request = (payload: object) =>
     getRuntimeDesktopSurface().requestRenderer<TerminalTabCreateReply>(windowId, {
       channel: 'terminal:requestTabCreate',
@@ -52,18 +56,12 @@ export async function createDesktopTerminal(
     if (!worktreeId) {
       throw new Error(active.error ?? 'runtime_unavailable')
     }
-    const workspace = await runtime.resolveTerminalWorkspaceLaunchScope(
+    const workspace = await catalog.resolveTerminalWorkspaceLaunchScope(
       `id:${physicalWorkspaceOf(worktreeId)}`,
       undefined,
       { readOnly: true }
     )
-    await runtime.checkFreshTerminalStart(
-      workspace,
-      opts.cwd || workspace.path,
-      undefined,
-      opts,
-      opts
-    )
+    await launches.checkFreshStart(workspace, opts.cwd || workspace.path, undefined, opts, opts)
   }
   const response = await request({
     ...(worktreeId ? { worktreeId } : {}),
@@ -87,13 +85,13 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
-  const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
+  const handle = await records.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,
     tabId: reply.tabId,
     worktreeId: '',
     title: reply.title,
-    ...runtime.getPtyExecutionHostMetadata(runtime.handles.get(handle)?.ptyId ?? null),
+    ...spawned.executionHostMetadata(records.handles.get(handle)?.ptyId ?? null),
     surface: 'visible'
   }
 }
