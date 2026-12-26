@@ -130,6 +130,11 @@ it('uses guest System default without setup for unsaved, host, or other-distro W
     const prep = await router.prepareLaunch('Ubuntu')
     expect(prep.provenance).toBe('wsl:Ubuntu:system')
     expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(
+      guest.helper.mock.calls.filter(
+        ([call]) => call.helperArgs.length !== 4 || call.helperArgs[2] !== 'check:address'
+      )
+    ).toEqual([])
     expect(guest.helper.mock.calls.flatMap((c) => c[0].helperArgs)).not.toContain(selectedId)
   }
   // Legacy saved WSL account without stored distro keeps routing as in v1.4.323.
