@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
+import { sendOffscreenPagePointerInput } from '../../cdp/input/offscreen-frame-pointer-route'
 import { trackBrowserGuestInputGesture } from './browser-guest-input-gesture'
 import {
   buildManagedGuestChildPopupResponse,
@@ -113,5 +114,104 @@ describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
     void (send(blank, main), expect(open({ frameName: '' })).toEqual(yes))
     void (send(blank, child), expect(open({ frameName: '' })).toEqual([false, true, true]))
     gesture.dispose()
+  })
+})
+
+describe('cross-site frame session pointer input', () => {
+  function createFrameRouteGuest(id: number): { guest: WebContents; send: GuestSender } {
+    const emitter = new EventEmitter()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route reads only these WebContents members.
+    const guest = Object.assign(emitter, {
+      id,
+      session: {},
+      debugger: new EventEmitter(),
+      isDestroyed: () => false,
+      isOffscreen: () => true,
+      getURL: () => 'https://example.com/',
+      mainFrame: {
+        processId: 1,
+        origin: 'https://example.com',
+        framesInSubtree: [
+          { processId: 1, origin: 'https://example.com', isDestroyed: () => false },
+          { processId: 2, origin: 'https://accounts.example', isDestroyed: () => false }
+        ]
+      }
+    }) as unknown as WebContents
+    const send: GuestSender = async (method, _params, sessionId) => {
+      switch (method) {
+        case 'Target.getTargets':
+          return { targetInfos: [{ targetId: 'oopif', type: 'iframe', parentFrameId: 'main' }] }
+        case 'Page.getFrameTree':
+          return { frameTree: { frame: { id: 'main' } } }
+        case 'Page.getLayoutMetrics':
+          return { cssVisualViewport: { pageX: 0, pageY: 0 } }
+        case 'DOM.getNodeForLocation':
+          return { backendNodeId: 1 }
+        case 'DOM.describeNode':
+          return {
+            node: sessionId ? { nodeName: 'BUTTON' } : { nodeName: 'IFRAME', frameId: 'oopif' }
+          }
+        case 'DOM.getBoxModel': {
+          const quad = [0, 0, 100, 0, 100, 100, 0, 100]
+          return { model: { content: quad, border: quad, width: 100, height: 100 } }
+        }
+        case 'Target.attachToTarget':
+          return { sessionId: 'frame-session' }
+        default:
+          return {}
+      }
+    }
+    return { guest, send }
+  }
+
+  type GuestSender = (
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string
+  ) => Promise<unknown>
+
+  it('counts press and release routed into a cross-site frame as activating input', async () => {
+    const { guest, send } = createFrameRouteGuest(91_001)
+    const activations: boolean[] = []
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      onActivatingInput: (byAgent) => activations.push(byAgent),
+      isAgentCommandShownHere: () => false
+    })
+    try {
+      await sendOffscreenPagePointerInput(guest, send, {
+        type: 'mouseMoved',
+        x: 50,
+        y: 50,
+        button: 'left',
+        buttons: 0
+      })
+      expect(gesture.consume()).toBeNull()
+
+      await sendOffscreenPagePointerInput(guest, send, {
+        type: 'mousePressed',
+        x: 50,
+        y: 50,
+        button: 'left',
+        buttons: 1
+      })
+      expect(activations).toEqual([false])
+      expect(gesture.consume()).toEqual({
+        byAgent: false,
+        fromThisDesktop: true,
+        systemBrowserChord: false
+      })
+
+      await sendOffscreenPagePointerInput(guest, send, {
+        type: 'mouseReleased',
+        x: 50,
+        y: 50,
+        button: 'left',
+        buttons: 0
+      })
+      expect(activations).toEqual([false, false])
+      expect(gesture.consume()).not.toBeNull()
+    } finally {
+      gesture.dispose()
+    }
   })
 })

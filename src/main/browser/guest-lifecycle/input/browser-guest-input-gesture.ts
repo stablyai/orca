@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
+import { onFramePointer } from './browser-guest-frame-pointer'
 import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
@@ -255,7 +256,7 @@ export function trackBrowserGuestInputGesture(
     { at: number; byAgent: boolean }
   >()
   try {
-    stopInput = onActivatingBrowserGuestInput(guest, (kind, input) => {
+    const observeInput = (...[kind, input]: Parameters<BrowserInputListener>): void => {
       lastGestureAt = now()
       lastGestureKind = kind
       lastGestureSystemBrowserChord = false
@@ -276,7 +277,8 @@ export function trackBrowserGuestInputGesture(
       }
       noteSessionInput(guest, input, lastGestureAt, lastGestureByAgent, startedAt)
       onActivatingInput?.(lastGestureByAgent)
-    })
+    }
+    stopInput = onActivatingBrowserGuestInput(guest, observeInput)
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
     const onGuestIpcMessage = (e: Electron.IpcMainEvent, ch: string, payload: unknown): void => {
       if (ch === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
@@ -298,8 +300,10 @@ export function trackBrowserGuestInputGesture(
     guest.on('ipc-message', onGuestIpcMessage)
     guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
+    const release = onFramePointer(guest, (type) => observeInput('mouse', { type, x: 0, y: 0 }))
     unsubscribe = () => {
       releaseInput()
+      release()
       try {
         guest.off('ipc-message', onGuestIpcMessage)
         guest.off('did-navigate', onDidNavigate)
