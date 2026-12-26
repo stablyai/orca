@@ -10,119 +10,27 @@ import {
 import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as Fs from 'node:fs'
-import type * as FsPromises from 'node:fs/promises'
-
-// Pass-through spies: count synchronous reads on main, streamed hash reads, and async readFile calls.
-const reads = vi.hoisted(
-  (): { sync: string[]; streamed: string[]; async: string[]; failRename: boolean } => ({
-    sync: [],
-    streamed: [],
-    async: [],
-    failRename: false
-  })
-)
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof Fs>()
-  const readFileSync = (...args: Parameters<typeof fs.readFileSync>) => {
-    reads.sync.push(String(args[0]))
-    return fs.readFileSync(...args)
-  }
-  const createReadStream = (...args: Parameters<typeof fs.createReadStream>) => {
-    reads.streamed.push(String(args[0]))
-    return fs.createReadStream(...args)
-  }
-  const spied = { readFileSync, createReadStream }
-  return { ...fs, ...spied, default: { ...fs, ...spied } }
-})
-vi.mock('node:fs/promises', async (original) => {
-  const fsp = await original<typeof FsPromises>()
-  const readFile = (...args: Parameters<typeof fsp.readFile>) => {
-    reads.async.push(String(args[0]))
-    return fsp.readFile(...args)
-  }
-  const rename = (...args: Parameters<typeof fsp.rename>) => {
-    if (reads.failRename) {
-      return Promise.reject(
-        Object.assign(new Error('injected publish rename failure'), { code: 'EIO' })
-      )
-    }
-    return fsp.rename(...args)
-  }
-  const spied = { readFile, rename }
-  return { ...fsp, ...spied, default: { ...fsp, ...spied } }
-})
-
 import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-
-const hostApp = {
-  isPackaged: true,
-  userDataPath: '',
-  appPath: '',
-  version: '9.9.9'
-}
-
-function installHostApp(): void {
-  setAppEnvironment({
-    getPath: () => hostApp.userDataPath,
-    getAppPath: () => hostApp.appPath,
-    getVersion: () => hostApp.version,
-    isPackaged: () => hostApp.isPackaged,
-    onWillQuit: () => {},
-    exit: () => {},
-    getAppMetrics: () => []
-  })
-}
 import { createHash } from 'node:crypto'
 import { buildInstallFixture } from './daemon-host-relocation.test-fixture'
-import { executeManifest } from '../daemon-host-manifest'
+import { buildDaemonHostManifest, executeManifest } from '../daemon-host-manifest'
 import { removeDaemonHostTree } from '../daemon-host-tree-walk'
 import { collectPinnedDaemonVersions } from '../daemon-host-pinned-versions'
 import { getDaemonHostRootDir } from '../daemon-host-relocation'
 import { pruneOldDaemonHosts } from '../daemon-host-prune'
 
 let tempDir: string
-let installDir: string
 let userDataDir: string
-let localAppDataDir: string
-const originalPlatform = process.platform
-const originalExecPath = process.execPath
-const originalResourcesPath = process.resourcesPath
-const originalLocalAppData = process.env.LOCALAPPDATA
-
-function setProcessProp(key: string, value: unknown): void {
-  Object.defineProperty(process, key, { value, configurable: true, writable: true })
-}
 
 beforeEach(() => {
   tempDir = mkdtempSync(join(os.tmpdir(), 'daemon-host-relocation-'))
-  installDir = join(tempDir, 'app')
   userDataDir = join(tempDir, 'userData')
   mkdirSync(userDataDir, { recursive: true })
-  localAppDataDir = join(tempDir, 'localAppData')
-  mkdirSync(localAppDataDir, { recursive: true })
-  process.env.LOCALAPPDATA = localAppDataDir
-  buildInstallFixture(installDir)
-  hostApp.isPackaged = true
-  hostApp.userDataPath = userDataDir
-  hostApp.appPath = join(installDir, 'resources', 'app.asar')
-  hostApp.version = '9.9.9'
-  installHostApp()
-  setProcessProp('platform', 'win32')
-  setProcessProp('execPath', join(installDir, 'Orca.exe'))
-  setProcessProp('resourcesPath', join(installDir, 'resources'))
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  setProcessProp('platform', originalPlatform)
-  setProcessProp('execPath', originalExecPath)
-  setProcessProp('resourcesPath', originalResourcesPath)
-  if (originalLocalAppData === undefined) {
-    delete process.env.LOCALAPPDATA
-  } else {
-    process.env.LOCALAPPDATA = originalLocalAppData
-  }
+  vi.unstubAllEnvs()
   try {
     rmSync(tempDir, { recursive: true, force: true })
   } catch {
@@ -131,7 +39,41 @@ afterEach(() => {
 })
 
 describe('executeManifest', () => {
+  it('copies node-pty when an install ancestor looks like a foreign prebuild', async () => {
+    const foreignPrebuild = process.arch === 'arm64' ? 'win32-x64' : 'win32-arm64'
+    const appDir = join(tempDir, 'prebuilds', foreignPrebuild, 'Orca')
+    const resourcesPath = join(appDir, 'resources')
+    const entryRelPath = 'resources/app.asar.unpacked/out/main/daemon-entry.js'
+    const nodePtyRel = 'resources/node_modules/node-pty'
+    buildInstallFixture(appDir)
+    writeFileSync(join(appDir, nodePtyRel, 'package.json'), '{"name":"node-pty"}')
+    const manifest = buildDaemonHostManifest({
+      appDir,
+      resourcesPath,
+      execPath: join(appDir, 'Orca.exe'),
+      entrySourcePath: join(appDir, entryRelPath),
+      entryRelPath,
+      windowsProcessTreeDir: join(resourcesPath, 'node_modules', '@vscode', 'windows-process-tree')
+    })
+    const staging = join(tempDir, 'staging')
+
+    await executeManifest(manifest, staging)
+
+    const copiedNodePty = join(staging, nodePtyRel)
+    expect(readFileSync(join(copiedNodePty, 'package.json'), 'utf8')).toBe('{"name":"node-pty"}')
+    expect(readFileSync(join(copiedNodePty, 'build', 'Release', 'conpty.node'), 'utf8')).toBe(
+      'native'
+    )
+    expect(existsSync(join(copiedNodePty, 'prebuilds', `win32-${process.arch}`, 'pty.node'))).toBe(
+      true
+    )
+    expect(existsSync(join(copiedNodePty, 'prebuilds', foreignPrebuild))).toBe(false)
+    expect(existsSync(join(copiedNodePty, 'build', 'Release', 'conpty.pdb'))).toBe(false)
+  })
+
   it('rejects a copy whose code no longer matches the fingerprint', async () => {
+    const installDir = join(tempDir, 'app')
+    buildInstallFixture(installDir)
     const entry = join(
       installDir,
       'resources',
@@ -199,6 +141,26 @@ describe('removeDaemonHostTree', () => {
 })
 
 describe('pruneOldDaemonHosts', () => {
+  const originalPlatform = process.platform
+
+  beforeEach(() => {
+    setAppEnvironment({
+      getPath: () => userDataDir,
+      getAppPath: () => join(tempDir, 'app', 'resources', 'app.asar'),
+      getVersion: () => '9.9.9',
+      isPackaged: () => true,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    vi.stubEnv('LOCALAPPDATA', join(tempDir, 'localAppData'))
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+  })
+
   it('removes unpinned non-current version dirs, keeping current and pinned', async () => {
     const root = getDaemonHostRootDir()
     for (const v of ['9.9.9', '1.0.0', '2.0.0']) {

@@ -123,13 +123,14 @@ export function destPath(root: string, destRel: string): string {
 }
 
 const HOST_WIN_PREBUILD_DIR = `win32-${process.arch}`.toLowerCase()
+const WINDOWS_PREBUILD_PATH = /^prebuilds\/(win32-[^/]+)/
 
-function isRuntimeNodePtyPath(sourcePath: string): boolean {
-  const p = sourcePath.toLowerCase()
-  if (p.endsWith('.pdb')) {
+function isRuntimeNodePtyPath(packageRel: string): boolean {
+  const relativePath = packageRel.toLowerCase()
+  if (relativePath.endsWith('.pdb')) {
     return false
   }
-  const prebuild = p.match(/prebuilds[\\/](win32-[^\\/]+)/)
+  const prebuild = WINDOWS_PREBUILD_PATH.exec(relativePath)
   return !prebuild || prebuild[1] === HOST_WIN_PREBUILD_DIR
 }
 
@@ -195,7 +196,7 @@ export function buildDaemonHostManifest(
     sourcePath: nodePtyDir,
     destRel: toPosixRelative(appDir, nodePtyDir),
     kind: 'dir',
-    filter: isRuntimeNodePtyPath
+    filter: (sourcePath) => isRuntimeNodePtyPath(toPosixRelative(nodePtyDir, sourcePath))
   })
   // Mirror the thin Rust PTY bridge beside the relocated daemon so it stays off the install root.
   const rustPtyBin = daemonHostRustPtyBinPath(sources)
