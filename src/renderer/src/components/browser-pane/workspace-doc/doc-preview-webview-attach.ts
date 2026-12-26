@@ -21,6 +21,7 @@ export function attachDocPreviewWebview({
   onLoadFailed,
   onRenderProcessGone,
   onNavigated,
+  onDocumentCommitted,
   onTitleUpdated,
   onViewportMessage
 }: {
@@ -33,6 +34,8 @@ export function attachDocPreviewWebview({
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
   onRenderProcessGone: () => void
   onNavigated: () => void
+  /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
+  onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
@@ -62,6 +65,7 @@ export function attachDocPreviewWebview({
   // Track both sibling-document navigation and fragment history for Back/Forward.
   webview.addEventListener('did-navigate', onNavigated)
   webview.addEventListener('did-navigate-in-page', onNavigated)
+  webview.addEventListener('did-navigate', onDocumentCommitted)
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
@@ -82,6 +86,7 @@ export function attachDocPreviewWebview({
       webview.removeEventListener('render-process-gone', onRenderProcessGone)
       webview.removeEventListener('did-navigate', onNavigated)
       webview.removeEventListener('did-navigate-in-page', onNavigated)
+      webview.removeEventListener('did-navigate', onDocumentCommitted)
       webview.removeEventListener('page-title-updated', onTitleUpdated)
       webview.removeEventListener('console-message', onViewportMessage)
       moveFocusToRendererBeforeWebviewDetach(webview)
