@@ -126,7 +126,7 @@ function matchesCurrentGitHubSource(
     return true
   }
   const current = remote && checkoutScope(remote, 'github')?.toLowerCase()
-  return !!current && buildGitHubRepoUrl(source)?.toLowerCase() === 'https://' + current
+  return !!current && buildGitHubRepoUrl(source)?.toLowerCase() === `https://${current}`
 }
 
 function numberScope(
@@ -194,7 +194,7 @@ function sourceEndpoint(
       port === '22' ||
       (port === '443' && (host === 'github.com' || host === 'gitlab.com'))
       ? ''
-      : '\0ssh:' + port
+      : `\0ssh:${port}`
   } catch {
     return null
   }
@@ -219,7 +219,7 @@ function matchesSavedProject(
     return (
       (!web || web === scope) &&
       isGitHubSlug(item) &&
-      buildGitHubRepoUrl(item)?.toLowerCase() === 'https://' + scope
+      buildGitHubRepoUrl(item)?.toLowerCase() === `https://${scope}`
     )
   }
   if (item.provider !== 'gitlab' || (item.webUrl != null && typeof item.webUrl !== 'string')) {
@@ -227,7 +227,7 @@ function matchesSavedProject(
   }
   const stored = storedWebScope(item.webUrl)
   const project =
-    item.namespace && item.project && (item.namespace + '/' + item.project).toLowerCase()
+    item.namespace && item.project && `${item.namespace}/${item.project}`.toLowerCase()
   if (web && web !== (stored ?? scope)) {
     return false
   }
@@ -235,14 +235,14 @@ function matchesSavedProject(
     return stored === scope
   }
   const origin = scope.slice(0, scope.indexOf('/'))
-  const namespace = origin + '/' + project
+  const namespace = `${origin}/${project}`
   if (!stored || origin === 'gitlab.com') {
     return scope === namespace && (!stored || stored === scope)
   }
   // HTTP includes the installation prefix. The saved namespace and SSH clone omit it.
   return (
-    stored.startsWith(origin + '/') &&
-    stored.endsWith('/' + project) &&
+    stored.startsWith(`${origin}/`) &&
+    stored.endsWith(`/${project}`) &&
     scope === (ssh ? namespace : stored)
   )
 }
@@ -264,11 +264,11 @@ function matchesGitLabProject(
   }
   const site = normalizeGitLabRemoteHost(host)
   const origin = scope.slice(0, scope.indexOf('/'))
-  if (origin !== site && !origin.startsWith(site + ':')) {
+  if (origin !== site && !origin.startsWith(`${site}:`)) {
     return false
   }
-  const project = '/' + path.toLowerCase()
-  const urlPath = subfolder ? '/' + subfolder.toLowerCase() + project : project
+  const project = `/${path.toLowerCase()}`
+  const urlPath = subfolder ? `/${subfolder.toLowerCase()}${project}` : project
   if (scope !== origin + (ssh ? project : urlPath)) {
     return false
   }
@@ -279,7 +279,7 @@ function matchesGitLabProject(
     (ssh &&
       !subfolder &&
       site !== 'gitlab.com' &&
-      web.startsWith(origin + '/') &&
+      web.startsWith(`${origin}/`) &&
       web.endsWith(project))
   )
 }
@@ -320,7 +320,7 @@ function matchesProject(
       return false
     }
     if (!web && github.prRepo) {
-      return buildGitHubRepoUrl(github.prRepo)?.toLowerCase() === 'https://' + scope
+      return buildGitHubRepoUrl(github.prRepo)?.toLowerCase() === `https://${scope}`
     }
     if (web && (github.prRepo || github.apiHost)) {
       const [host, owner, repo, extra] = scope.split('/')
@@ -354,7 +354,7 @@ function gitLabWebScope(
 
 function gitHubProjectKeys(repo: SourceRepo, key: string) {
   // When upstream is primary, the checkout does not tell us whether the cached origin is current.
-  const registered = 'repo\0' + hostRepoId(repo.id) + '\0' + key
+  const registered = `repo\0${hostRepoId(repo.id)}\0${key}`
   return repo.issueSourcePreference === 'origin' &&
     repo.gitRemoteIdentity?.remoteName === 'upstream'
     ? { key: registered }
@@ -432,8 +432,8 @@ export function taskWorkspaceProjectLookup(
     if (!entry.scheme && /^http:/i.test(url || saved || '')) {
       entry = {
         ...entry,
-        key: entry.key + '\0http:',
-        alternateKey: entry.alternateKey && entry.alternateKey + '\0http:'
+        key: `${entry.key}\0http:`,
+        alternateKey: entry.alternateKey && `${entry.alternateKey}\0http:`
       }
     }
     // Two GitLab installations can share the same SSH clone URL. Compare their web paths when both are known.
@@ -442,6 +442,6 @@ export function taskWorkspaceProjectLookup(
     }
     const installation =
       web || storedWebScope(saved) || gitLabWebScope(entry.scope, entry.remote, item)
-    return installation ? { key: entry.key, alternateKey: entry.key + '\0' + installation } : entry
+    return installation ? { key: entry.key, alternateKey: `${entry.key}\0${installation}` } : entry
   }
 }
