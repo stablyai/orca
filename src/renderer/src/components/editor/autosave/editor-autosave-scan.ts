@@ -1,6 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
 import type { EditorSaveRequest } from '../save/queue/editor-save-slots'
+import { isEditorSaveOwnerCurrent } from '../save/queue/editor-save-writer-view'
 import type {
   EditorSaveResult,
   EditorSaveTrigger
@@ -57,7 +58,13 @@ export function createEditorAutoSaveScan(
         window.setTimeout(() => {
           timers.delete(request.recordId)
           scheduledContent.delete(request.recordId)
-          void enqueue(request).catch((error) => console.error('[editor] autosave failed', error))
+          void enqueue(request).catch((error) => {
+            console.error('[editor] autosave failed', error)
+            // Its host reconnected while it waited, so only a save captured now can land.
+            if (!isEditorSaveOwnerCurrent(request)) {
+              syncAutoSave()
+            }
+          })
         }, delay)
       )
     }
