@@ -49,6 +49,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
       refreshRetainedSourceExclusions: (invalidation) =>
         deps.sessions.refreshRetainedSourcePartitionExclusions(invalidation),
       remoteTerminalHandle: (ptyId) => deps.records.resolveRemotePaneTerminalHandle(ptyId),
+      remotePoppedOutFolds: (key) =>
+        deps.window.windowOwnership.poppedOutFoldsFor(deps.catalog.resolveWorkspaceIdentity(key)),
       isQuitting: () => deps.window.isFrozenForQuit(),
       ...deps.records.paneStarts.sources()
     })

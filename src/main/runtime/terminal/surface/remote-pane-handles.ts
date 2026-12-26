@@ -1,6 +1,10 @@
 // Remote layout.subscribe handle projection: overlays attachable terminalHandles (or starting status when live binding is pending) without mutating canonical local layouts.
 
 import {
+  foldPoppedOutGroups,
+  type PoppedOutGroupFold
+} from '../../../../shared/workspace-layout/client-views/fold-popped-out-groups'
+import {
   diffJsonValues,
   formatOracleMismatch,
   LayoutCacheOracleError
@@ -26,6 +30,8 @@ export type RemotePaneHandleResolver = (
   ptyId: string,
   paneKey: string
 ) => RemotePaneHandleResolution
+
+export type RemotePoppedOutFoldsLookup = (key: string) => readonly PoppedOutGroupFold[]
 
 function projectRemotePane(
   pane: PublishedPane,
@@ -68,17 +74,19 @@ function projectRemoteTab(tab: PublishedTab, resolve: RemotePaneHandleResolver):
 
 export function projectRemoteWorkspaceLayout(
   layout: PublishedWorkspaceLayout,
-  resolve: RemotePaneHandleResolver
+  resolve: RemotePaneHandleResolver,
+  folds?: readonly PoppedOutGroupFold[]
 ): PublishedWorkspaceLayout {
+  const base = folds?.length ? foldPoppedOutGroups(layout, folds) : layout
   let changed = false
-  const tabs = layout.tabs.map((tab) => {
+  const tabs = base.tabs.map((tab) => {
     const next = projectRemoteTab(tab, resolve)
     if (next !== tab) {
       changed = true
     }
     return next
   })
-  return changed ? { ...layout, tabs } : layout
+  return changed ? { ...base, tabs } : base
 }
 
 type RemoteShownEntry = {
@@ -104,11 +112,14 @@ export class RemoteShownLayouts {
 
   syncFromShown(
     shown: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
-    resolve: RemotePaneHandleResolver
+    resolve: RemotePaneHandleResolver,
+    poppedOutFolds?: RemotePoppedOutFoldsLookup
   ): void {
     this.entries.clear()
     for (const [key, { layout }] of shown) {
-      this.entries.set(key, { layout: projectRemoteWorkspaceLayout(layout, resolve) })
+      this.entries.set(key, {
+        layout: projectRemoteWorkspaceLayout(layout, resolve, poppedOutFolds?.(key))
+      })
     }
   }
 
@@ -116,12 +127,14 @@ export class RemoteShownLayouts {
     removed,
     candidateKeys,
     getShownLayout,
-    resolve
+    resolve,
+    poppedOutFolds
   }: {
     removed: readonly string[]
     candidateKeys: Iterable<string>
     getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
     resolve: RemotePaneHandleResolver
+    poppedOutFolds?: RemotePoppedOutFoldsLookup
   }): WorkspaceLayoutRecordChange[] {
     const changes: WorkspaceLayoutRecordChange[] = []
     for (const key of removed) {
@@ -142,7 +155,7 @@ export class RemoteShownLayouts {
         }
         continue
       }
-      const nextLayout = projectRemoteWorkspaceLayout(canonical, resolve)
+      const nextLayout = projectRemoteWorkspaceLayout(canonical, resolve, poppedOutFolds?.(key))
       const previous = this.entries.get(key)
       if (!previous) {
         this.entries.set(key, { layout: nextLayout })
@@ -176,12 +189,16 @@ export function verifyRemoteShownAgainstFullRecompute(
   entries: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
   shown: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
   resolve: RemotePaneHandleResolver,
-  phase: string
+  phase: string,
+  poppedOutFolds?: RemotePoppedOutFoldsLookup
 ): void {
   const expected = Object.fromEntries(
     [...shown]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, { layout }]) => [key, projectRemoteWorkspaceLayout(layout, resolve)])
+      .map(([key, { layout }]) => [
+        key,
+        projectRemoteWorkspaceLayout(layout, resolve, poppedOutFolds?.(key))
+      ])
   )
   const actual = Object.fromEntries(
     [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([key, { layout }]) => [key, layout])

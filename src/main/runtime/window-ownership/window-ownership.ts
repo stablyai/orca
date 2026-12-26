@@ -19,6 +19,7 @@ import type {
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { poppedOutGroupFoldsOf } from './window-group-ownership'
 import { WindowGroupOwnership } from './window-group-service'
 import {
   INITIAL_ROWS_WAIT_TIMEOUT_MS,
@@ -133,13 +134,13 @@ export class WindowOwnershipService {
   setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
   }
-  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
+  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void =>
     this.state.setOnHasClaimsChanged(listener)
-  }
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
   ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+  poppedOutFoldsFor = (ws: WorkspaceIdentity) => poppedOutGroupFoldsOf(this.state, ws)
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
@@ -163,9 +164,8 @@ export class WindowOwnershipService {
   activeWorkspaceOf = (windowKey: string) => this.getWindowView(windowKey).activeWorkspace
   getWindowView = (windowKey: string): WindowOwnershipView =>
     windowViewOf(this.state, this.ports, windowKey)
-  updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void => {
+  updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void =>
     this.state.updateWindowView(this.ports, windowKey, patch)
-  }
   bindPty(ptyId: string, ws: WorkspaceIdentity, tabId?: string): void {
     if (!this.state.applied.has(ws)) {
       this.reconcileNewProjectWorkspacesIfDirty()

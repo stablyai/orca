@@ -138,6 +138,20 @@ export async function setupMainOwnedWorkspace(
               live
             )
             if (change.session) {
+              if (
+                change.value.ok &&
+                run.onApplied?.(
+                  change.value.result,
+                  change.model?.workspaces[command.workspace]
+                ) === false
+              ) {
+                const vetoed: typeof change = {
+                  ...change,
+                  value: { ok: false, code: 'group_set_changed' },
+                  session: null
+                }
+                return { value: vetoed, persist: false }
+              }
               write(change.session)
             }
             return { value: change, persist: false }

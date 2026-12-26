@@ -15,6 +15,8 @@ import {
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { layoutGroupsVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { foldPoppedOutGroups } from '../../../shared/workspace-layout/client-views/fold-popped-out-groups'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -66,6 +68,11 @@ function harness(
   const closed: string[] = []
   const focused: string[] = []
   let service!: WindowOwnershipService
+  let beforeApplyInCommit:
+    | ((
+        command: Parameters<typeof applyLayoutCommand>[1]
+      ) => Awaited<ReturnType<NonNullable<WindowOwnershipPorts['layout']['applyInCommit']>>> | void)
+    | undefined
   const observe = (at: string) =>
     observations.push({
       at,
@@ -139,6 +146,10 @@ function harness(
       // Main's write, as the real stream does it: reads still see the old layout while the ownership
       // commit runs inside the write, a failed commit vetoes it, and an unchanged layout skips it.
       applyInCommit: async (_ws, command, commit, visibility) => {
+        const overridden = beforeApplyInCommit?.(command)
+        if (overridden) {
+          return overridden
+        }
         const applied = applyLayoutCommand(model, command, { ...context, visibility })
         if (!applied.ok) {
           return { ok: false, code: applied.code }
@@ -241,7 +252,10 @@ function harness(
     },
     groupOf,
     popOut,
-    assertInvariants
+    assertInvariants,
+    setBeforeApplyInCommit: (fn: typeof beforeApplyInCommit) => {
+      beforeApplyInCommit = fn
+    }
   }
 }
 
@@ -419,5 +433,133 @@ describe('tab windows', () => {
     expect(h.groupOf(editor!)).toBe(popped)
     expect(h.service.claimsSnapshot().claims).toEqual([])
     expect(h.closed).toEqual([tabWindow])
+  })
+
+  it('a group-scoped host window cannot erase another window returnTo via splitGroup', async () => {
+    const h = harness()
+    const origin = h.groupOf(h.a)
+    const tabWindow = await h.popOut(h.b)
+    const returnToBefore = () =>
+      h.service
+        .claimsSnapshot()
+        .claims.find((entry) => entry.windowKey === tabWindow)
+        ?.claims.find((claim) => claim.kind === 'group')?.returnTo
+    expect(returnToBefore()).toEqual({ groupId: origin, beforeTabId: h.c })
+
+    const hostVisibility = layoutGroupsVisibility(h.layout(), new Set([origin]))
+    const fromHost = await h.service.groups.routeLayoutCommand(
+      { type: 'splitGroup', workspace: WS, tabId: h.b, besideGroupId: origin, direction: 'right' },
+      hostVisibility
+    )
+    expect(fromHost).toMatchObject({ ok: true })
+    expect(returnToBefore()).toEqual({ groupId: origin, beforeTabId: h.c })
+
+    const fromPaired = await h.service.groups.routeLayoutCommand({
+      type: 'splitGroup',
+      workspace: WS,
+      tabId: h.b,
+      besideGroupId: origin,
+      direction: 'right'
+    })
+    expect(fromPaired).toMatchObject({ ok: true })
+    expect(returnToBefore()).toBeUndefined()
+  })
+
+  it('reconciles a stale pop-out claim after a refused folded remote reorder unlocks', async () => {
+    const h = harness({
+      more: () => [{ type: 'createTerminalTab', workspace: WS }]
+    })
+    const [d] = h.extraTabIds
+    const origin = h.groupOf(h.a)
+    const foldedWindow = await h.popOut(h.b)
+    const doomedWindow = await h.popOut(h.c)
+    expect(d).toBeDefined()
+
+    let skippedWhileLocked = false
+    h.setBeforeApplyInCommit((command) => {
+      if (command.type !== 'moveTab') {
+        return
+      }
+      skippedWhileLocked = h.service.groups.isTransferring(WS_ID)
+      h.write({ type: 'closeTabs', workspace: WS, tabIds: [h.c], force: true })
+      h.service.groups.noteLayoutCommitted()
+      return { ok: false, code: 'tab_not_found' }
+    })
+
+    const reply = await h.service.groups.routeLayoutCommand(
+      {
+        type: 'moveTab',
+        workspace: WS,
+        tabId: h.a,
+        toGroupId: origin,
+        index: 1,
+        afterTabId: h.b
+      },
+      undefined,
+      true
+    )
+    await h.service.waitForOwnershipSettled()
+
+    expect(skippedWhileLocked).toBe(true)
+    expect(reply).toEqual({ ok: false, code: 'tab_not_found' })
+    expect(h.closed).toEqual([doomedWindow])
+    expect(h.service.claimsSnapshot().claims.map((entry) => entry.windowKey)).toEqual([
+      foldedWindow
+    ])
+  })
+
+  it('vetoes a folded remote moveTab when a host same-group move commits before it', async () => {
+    const h = harness({
+      more: () => [
+        { type: 'createTerminalTab', workspace: WS },
+        { type: 'createTerminalTab', workspace: WS }
+      ]
+    })
+    const [d, e] = h.extraTabIds
+    if (!d || !e) {
+      throw new Error('expected extra tabs d and e')
+    }
+    const origin = h.groupOf(h.a)
+    const tabWindow = await h.popOut(h.b)
+    expect(h.layout().groups.find((g) => g.id === origin)?.tabOrder).toEqual([h.a, h.c, d, e])
+
+    let hostMoved = false
+    h.setBeforeApplyInCommit((command) => {
+      if (command.type === 'moveTab' && !hostMoved) {
+        hostMoved = true
+        h.write({ type: 'moveTab', workspace: WS, tabId: h.a, toGroupId: origin, index: 3 })
+      }
+    })
+
+    const reply = await h.service.groups.routeLayoutCommand(
+      {
+        type: 'moveTab',
+        workspace: WS,
+        tabId: d,
+        toGroupId: origin,
+        index: 2,
+        afterTabId: h.b
+      },
+      undefined,
+      true
+    )
+
+    expect(hostMoved).toBe(true)
+    expect(reply).toEqual({ ok: false, code: 'group_set_changed' })
+    expect(h.layout().groups.find((g) => g.id === origin)?.tabOrder).toEqual([h.c, d, e, h.a])
+    const returnTo = h.service
+      .claimsSnapshot()
+      .claims.find((entry) => entry.windowKey === tabWindow)
+      ?.claims.find((claim) => claim.kind === 'group')?.returnTo
+    expect(returnTo).toEqual({ groupId: origin, beforeTabId: h.c })
+    const folded = foldPoppedOutGroups(
+      {
+        groups: h.layout().groups.map((g) => ({ id: g.id, tabIds: g.tabOrder })),
+        tabs: h.layout().tabs,
+        ...(h.layout().groupLayout ? { groupLayout: h.layout().groupLayout } : {})
+      } as Parameters<typeof foldPoppedOutGroups>[0],
+      h.service.poppedOutFoldsFor(WS_ID)
+    )
+    expect(folded.groups[0]?.tabIds).toEqual([h.b, h.c, d, e, h.a])
   })
 })

@@ -22,6 +22,7 @@ import {
 import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+import type { PoppedOutGroupFold } from '../../../shared/workspace-layout/client-views/fold-popped-out-groups'
 
 export { groupOfTab }
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -95,6 +96,33 @@ export function shareOf(
   return workspaceShareOf(ownershipLevelsOf(state), windowKey, ws, groupIds)
 }
 
+/** Lone popped-out group claims carrying `returnTo` (matching S8 `moveBackCommand`). */
+export function poppedOutGroupFoldsOf(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity
+): PoppedOutGroupFold[] {
+  const applied = state.appliedGroups.get(ws)
+  if (!applied?.size) {
+    return []
+  }
+  const folds: PoppedOutGroupFold[] = []
+  for (const [windowKey, claims] of state.claimsByWindow) {
+    if (claims.length !== 1) {
+      continue
+    }
+    const claim = claims[0]
+    if (
+      claim.kind === 'group' &&
+      claim.returnTo !== undefined &&
+      workspaceIdentityOf(claim.hostId, claim.workspaceKey) === ws &&
+      applied.get(claim.groupId) === windowKey
+    ) {
+      folds.push({ groupId: claim.groupId, returnTo: claim.returnTo })
+    }
+  }
+  return folds
+}
+
 /**
  * Group owners of the claims table. Unlike the pure desired-owner rule, an empty group stays claimed:
  * only `createEmptyGroup` makes one (a tab window's pending drop target), and a group emptied by a move
@@ -140,6 +168,15 @@ export function pruneMissingGroupClaims(
   })
 }
 
+const skippedGroupReconcile = new WeakMap<WindowOwnershipState, Set<WorkspaceIdentity>>()
+
+export function consumeSkippedGroupReconcile(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity
+): boolean {
+  return skippedGroupReconcile.get(state)?.delete(ws) ?? false
+}
+
 /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
 export function settledGroupLayouts(
   state: WindowOwnershipState,
@@ -148,6 +185,12 @@ export function settledGroupLayouts(
   const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
   for (const ws of state.appliedGroups.keys()) {
     if (state.isTransferring(ws)) {
+      let skipped = skippedGroupReconcile.get(state)
+      if (!skipped) {
+        skipped = new Set()
+        skippedGroupReconcile.set(state, skipped)
+      }
+      skipped.add(ws)
       continue
     }
     const layout = state.readWorkspace(ws)
