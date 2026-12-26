@@ -401,6 +401,11 @@ const cases = {
     await state('user still present'); log('user counted as away ' + J(await presence(false))); const t0 = Date.now(); await open(`/${w}/cw`, 'a.txt').catch(() => ''); const seen = []; let ok = null
     for (let next = 60000; Date.now() - t0 < 480000 && ok === null; await q.sleep(1000)) { const s = await look(), x = J([await away(), s, record()], 4000); if (x !== seen.at(-1)) { seen.push(x); if (seen.length < 80) log(`  ${Date.now() - t0} ms ${x}`) } if (s?.paths?.includes(`/home/u/${w}/cw`)) ok = Date.now() - t0; if (Date.now() - t0 > next) { next += 120000; await state(`${Math.round((Date.now() - t0) / 1000)} s`) } }
     await state('end'); await q.shot(tag + '-end'); log(`RESULT first automatic move on a fresh profile: ${ok === null ? 'NOT WITHIN 480 s' : `moved ${ok} ms after the user stepped away`}`)
+    if (ok === null) { // is the terminal the move paused still asleep, and does the timer's next try (30 min) move it
+      const term = () => js(`const l=Object.values(g().worktreesByRepo).flat().filter(x=>x.path.includes(A.w));return l.map(x=>[x.path,(g().tabsByWorktree[x.id]||[]).map(t=>({title:t.title,pty:t.ptyId??null,asleep:t.sleeping??t.isSleeping??t.suspended??null,all:Object.fromEntries(Object.entries(t).filter(([k,v])=>/sleep|paus|suspend|hibern/i.test(k)))}))])`, { w }).catch(String), shells = () => inside(`for p in $(pgrep -u u -x bash); do readlink /proc/$p/cwd; done | sort | uniq -c`)
+      let last = null; for (const t1 = Date.now(); Date.now() - t1 < 1500000 && ok === null; await q.sleep(10000)) { const s = await look(), x = J([await term(), shells(), s, record()], 5000); if (x !== last) { last = x; log(`MISSED ${Math.round((Date.now() - t0) / 1000)} s: ${x}`) } if (s?.paths?.includes(`/home/u/${w}/cw`)) ok = Date.now() - t0 }
+      await state('33 min after the user stepped away'); await q.shot(tag + '-missed'); log(`RESULT missed first move: ${ok === null ? 'still not moved' : `moved after ${ok} ms`}`)
+    }
     if (ok === null) { log('Retry, as a user would press it: ' + J(await js(`return await window.api.wslMove.orchestratorUserAction({distro:'qarun',action:'retry'}).then(x=>x?.record??x,e=>'ERR '+e.message)`).catch(String))); await q.sleep(60000); await state('60 s after a Retry') }
   }),
   replacedsteps: (tag, w, step_, kind = 'copy') => wrap(tag, async () => {
