@@ -1,4 +1,8 @@
-import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
+import {
+  isQuietBotResult,
+  mayEndAsQuietMarker,
+  quietBotSaysNothingToReport
+} from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
   extendTaskTeardown,
@@ -12,7 +16,10 @@ import {
   type NativeChatToolPairing
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
-import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../row-content/native-chat-row-content'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
 
 function fromOtherAgent(message: NativeChatMessage): boolean {
@@ -283,7 +290,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const markerOnlyRows = new WeakMap<NativeChatMessage, boolean>()
 
-function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+export function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
   let markerOnly = markerOnlyRows.get(message)
   if (markerOnly === undefined) {
     markerOnly = deriveDrawsOnlyQuietMarker(message)
@@ -294,8 +301,44 @@ function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const NO_ROWS: ReadonlySet<number> = new Set()
 
-/** Marker-only bot answers take no row, so they never split a tool run; a settled turn's last may
- *  still read "Nothing to report". */
+/** Longer than a marker gets in practice, so a longer reply is ruled out unread. */
+const MAX_DRESSED_MARKER = 64
+
+/** Whether a reply's whole text may still become the quiet marker. */
+export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage): boolean {
+  return (
+    role === 'assistant' &&
+    blocks.every((block) => isTextBlock(block) && block.text.length <= MAX_DRESSED_MARKER) &&
+    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown)
+  )
+}
+
+/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
+ *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
+ *  unless the reply already is the whole marker. */
+function heldReply(
+  rows: readonly NativeChatMessage[],
+  working: (index: number) => boolean
+): number {
+  const newest = rows.findLastIndex(
+    (row) =>
+      row.role === 'assistant' ||
+      isAgentSessionReplyBoundary(row) ||
+      (row.role !== 'user' &&
+        row.role !== 'reasoning' &&
+        !isNativeChatOrcaCard(row) &&
+        nativeChatRowRendersContent(row.blocks))
+  )
+  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!)) {
+    return -1
+  }
+  const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
+  return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
+}
+
+/** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one
+ *  still held back, in a bot's also marker-only answers, of which a settled turn's last may still
+ *  read "Nothing to report". */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -303,7 +346,18 @@ export function nativeChatUndrawnQuietAnswers(
     automationTurns: ReadonlySet<string>
     actingTurns: ReadonlySet<string>
     working: (index: number) => boolean
+    botAnswers: boolean
   }
+): ReadonlySet<number> {
+  const held = heldReply(rows, turns.working)
+  const quiet = turns.botAnswers ? undrawnBotAnswers(rows, turnKeys, turns) : NO_ROWS
+  return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
+}
+
+function undrawnBotAnswers(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
 ): ReadonlySet<number> {
   const markerOnly = rows.flatMap((message, index) =>
     drawsOnlyQuietMarker(message) ? [index] : []

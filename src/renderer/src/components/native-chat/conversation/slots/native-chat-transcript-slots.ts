@@ -174,14 +174,16 @@ export function buildNativeChatTranscript(
     automationTurns,
     actingTurns,
     workingRows,
-    hidden: quiet.rows
+    hidden: quiet.rows,
+    leaving: leaving.rows
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
-  const trailingRunIndex = messages.findLastIndex(
-    (row, i) =>
-      !undrawn.rows.has(i) &&
-      nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
-  )
+  const speaksOrActs = (row: NativeChatMessage) =>
+    nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
+  const frontier = messages.findLastIndex(speaksOrActs)
+  const trailingRunIndex = undrawn.rows.has(frontier)
+    ? messages.findLastIndex((row, i) => !undrawn.rows.has(i) && speaksOrActs(row))
+    : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
     nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
@@ -237,7 +239,7 @@ export function buildNativeChatTranscript(
     const turnDiff = endsTurn && turnKey !== unsettledTurnKey ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
-    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
+    const folded = undrawn.rows.has(index) || (!input.unfoldBotUpdates && foldedRows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||
@@ -252,7 +254,10 @@ export function buildNativeChatTranscript(
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
-        trailingRun: index === trailingRunIndex,
+        // Words end once an undrawn answer follows them; a tool run above one stays live.
+        trailingRun:
+          index === trailingRunIndex &&
+          (index === frontier || message.blocks.at(-1)?.type !== 'text'),
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,

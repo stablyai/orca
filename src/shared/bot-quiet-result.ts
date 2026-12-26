@@ -192,6 +192,12 @@ function isGrowingMarker(words: string): boolean {
   return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
 }
 
+/** Whether a whole reply still arriving may yet end as only the marker. */
+export function mayEndAsQuietMarker(message: string): boolean {
+  const lastLine = message.trim().replace(LEADING_MARKER_LINES, '').trimStart()
+  return !lastLine.replace(MARKER_DRESSING, '') || isGrowingMarker(lastLine)
+}
+
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
 export function quietBotSaysNothingToReport(
   row: Pick<QuietBotAnswerRow, 'inAutomationTurn' | 'inActingTurn'>

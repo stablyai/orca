@@ -8,7 +8,7 @@ import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-iden
 
 const NO_ROWS: ReadonlySet<number> = new Set()
 
-/** The turn facts a bot's quiet answers read by, and the answers that draw nothing, by row index. */
+/** The turn facts a bot's quiet answers read by, and the replies that draw nothing, by row index. */
 export function useMobileNativeChatQuietAnswers({
   enabled,
   rows,
@@ -22,6 +22,8 @@ export function useMobileNativeChatQuietAnswers({
 }): {
   automationTurns: ReadonlySet<string>
   actingTurns: ReadonlySet<string>
+  /** The replies alone. */
+  undrawnReplies: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
 } {
   const botAnswers = useMobileNativeChatBotAnswers()
@@ -30,26 +32,30 @@ export function useMobileNativeChatQuietAnswers({
     [rows, turnKeys]
   )
   const actingTurns = useMemo(() => nativeChatActingTurnKeys(rows, turnKeys), [rows, turnKeys])
-  const undrawnRows = useMemo(() => {
-    const quiet =
-      enabled && botAnswers
+  const undrawnReplies = useMemo(
+    () =>
+      enabled
         ? nativeChatUndrawnQuietAnswers(rows, turnKeys, {
             automationTurns,
             actingTurns,
-            working: inLiveWorkingTurn
+            working: inLiveWorkingTurn,
+            botAnswers
           })
-        : NO_ROWS
+        : NO_ROWS,
+    [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys]
+  )
+  const undrawnRows = useMemo(() => {
     const boundaries = rows.flatMap((row, index) =>
       isAgentSessionReplyBoundary(row) ? [index] : []
     )
     if (boundaries.length === 0) {
-      return quiet
+      return undrawnReplies
     }
-    return new Set([...quiet, ...boundaries])
-  }, [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys])
+    return new Set([...undrawnReplies, ...boundaries])
+  }, [rows, undrawnReplies])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
-    () => ({ automationTurns, actingTurns, undrawnRows }),
-    [actingTurns, automationTurns, undrawnRows]
+    () => ({ automationTurns, actingTurns, undrawnReplies, undrawnRows }),
+    [actingTurns, automationTurns, undrawnReplies, undrawnRows]
   )
 }

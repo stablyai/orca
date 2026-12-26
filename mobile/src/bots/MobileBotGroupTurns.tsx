@@ -173,7 +173,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
       actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
-      working: () => working
+      working: () => working,
+      botAnswers: true
     })
   }, [messages, turn.operationId, working])
   const fold = useMemo(

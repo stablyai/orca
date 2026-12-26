@@ -178,6 +178,7 @@ export function useMobileNativeChatTurnDisclosure({
     quiet,
     rows,
     listMessages: waiting.listMessages,
+    undrawn: (row, at) => answers.undrawnReplies.has(waiting.indexById?.get(row.id) ?? at),
     liveRun: { trailingRunIndex, inLiveWorkingTurn }
   })
   const liveLine = useMemo(
