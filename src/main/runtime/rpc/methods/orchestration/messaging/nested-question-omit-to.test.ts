@@ -94,6 +94,26 @@ function sentToHandle(receipt: Record<string, unknown>): string {
   return message.to_handle
 }
 
+function redirectWarnings(receipt: Record<string, unknown>): { message: string }[] {
+  const warnings = receipt.warnings
+  if (!Array.isArray(warnings)) {
+    return []
+  }
+  return warnings.filter(
+    (warning): warning is { code: string; message: string } =>
+      isPlainRecord(warning) &&
+      warning.code === 'recipient_run_bound_redirect' &&
+      typeof warning.message === 'string'
+  )
+}
+
+async function waitForBindGate(): Promise<void> {
+  for (let i = 0; i < 200 && !bindGate.started; i++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  expect(bindGate.started).toBe(true)
+}
+
 describe('orchestration.send omitting --to from a nested worker', () => {
   let h: SessionCallerHarness
   let sendDispatcher: RpcDispatcher
@@ -617,6 +637,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
     ).not.toContain('Need nested coordinator')
+    expect(redirectWarnings(receipt).map((warning) => warning.message)).toEqual([
+      `dispatch:${parent.dispatchId} is assigned to a terminal that now coordinates Run ${nestedRunId}; queued for run:${nestedRunId}, the mailbox that terminal reads.`
+    ])
   })
 
   it('falls a nested omitted question back to the original Run when the redirected parent settles before commit', async () => {
@@ -642,10 +665,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
       'question',
       'Need nested coordinator after settle'
     )
-    for (let i = 0; i < 80 && !bindGate.started; i++) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
-    expect(bindGate.started).toBe(true)
+    await waitForBindGate()
     resultOf(
       await reportDone({
         handle: parent.handle,
@@ -665,5 +685,61 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.inbox.getUnreadMessages(`run:${nestedRunId}`).map((message) => message.subject)
     ).not.toContain('Need nested coordinator after settle')
+    expect(redirectWarnings(receipt)).toEqual([])
+  })
+
+  it('follows a live redirected parent to the Run it coordinates at commit', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const nestedRunId = idOf(
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.runCreate',
+            { from: ADDRESS_Y, objective: 'Parent coordinator run B' },
+            { sessionId: SESSION_Y }
+          )
+        )
+      ).run
+    )
+    bindGate.started = false
+    bindGate.wait = new Promise<void>((resolve) => {
+      bindGate.release = resolve
+    })
+    const sendPromise = sendOmittingTo(
+      { handle: child.handle, sessionId: SESSION_CHILD },
+      'question',
+      'Need nested coordinator after rebind'
+    )
+    await waitForBindGate()
+    const reboundRunId = idOf(
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.runCreate',
+            { from: ADDRESS_Y, objective: 'Parent coordinator run C' },
+            { sessionId: SESSION_Y }
+          )
+        )
+      ).run
+    )
+    bindGate.release?.()
+    bindGate.wait = null
+
+    const receipt = resultOf(await sendPromise)
+    expect(h.db.dispatches.getDispatchContextById(parent.dispatchId)?.status).toBe('dispatched')
+    expect(sentToHandle(receipt)).toBe(`run:${reboundRunId}`)
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${reboundRunId}`).map((message) => message.subject)
+    ).toContain('Need nested coordinator after rebind')
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${nestedRunId}`).map((message) => message.subject)
+    ).not.toContain('Need nested coordinator after rebind')
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).not.toContain('Need nested coordinator after rebind')
+    expect(redirectWarnings(receipt).map((warning) => warning.message)).toEqual([
+      `dispatch:${parent.dispatchId} is assigned to a terminal that now coordinates Run ${reboundRunId}; queued for run:${reboundRunId}, the mailbox that terminal reads.`
+    ])
   })
 })

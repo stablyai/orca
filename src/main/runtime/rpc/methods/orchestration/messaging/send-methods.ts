@@ -21,6 +21,7 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
 import { deliverLocalDispatchSend } from './send-dispatch-target'
+import { refreshImplicitReportSend } from './refresh-implicit-report-send'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
@@ -250,12 +251,17 @@ export const ORCHESTRATION_SEND_METHODS = [
         // A Dispatch's worker reply already roots through that Dispatch.
         const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
         const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
-        to = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
-        // Why: a live creator that now coordinates another Run keeps that Run's matching mailbox.
-        if (implicitRecipient && reporting && to === `run:${reporting.run_id}`) {
-          addressedDispatchId = undefined
-          messageRunId = reporting.run_id
-        }
+        ;({ to, addressedDispatchId, messageRunId } = refreshImplicitReportSend({
+          runtime,
+          db,
+          reporting,
+          to,
+          implicitRecipient,
+          explicitRunId: params.run,
+          sendWarnings,
+          addressedDispatchId,
+          messageRunId
+        }))
         const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {
