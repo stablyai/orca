@@ -61,7 +61,7 @@ function wireStructuredDelivery(
   vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation((handle) => {
     delivery.deliverForHandle(handle)
   })
-  // Mirror terminal-pane-mail-routing's idle-edge wake on status transition.
+  // Mirror StructuredSessionMail's idle-edge wake on status transition.
   const unsub = rig.host.subscribeStatus({
     id: 'test-mail-wake',
     emit: (event) => {

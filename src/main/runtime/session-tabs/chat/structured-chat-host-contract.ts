@@ -16,7 +16,6 @@ import type { Late } from '../../parts/late'
 import type { TerminalQueries } from '../../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
-import type { SessionTabEdits } from '../session-tab-edits-contract'
 import type { ChatTabs } from './chat-tabs-contract'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
 import type { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
@@ -52,7 +51,6 @@ export type StructuredChatHostDeps = {
   bots: RuntimeBots
   mail: AgentMail
   queries: TerminalQueries
-  tabEdits: SessionTabEdits
 
   chats: Late<
     ChatTabs,

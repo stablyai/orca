@@ -4,7 +4,6 @@ import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { Late } from '../../parts/late'
-import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../../terminal/lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
@@ -22,7 +21,6 @@ export type WorkspaceOverviewDeps = {
   events: RuntimeEvents
   ptyHost: PtyHost
   agents: PaneAgents
-  input: TerminalInput
   bots: RuntimeBots
   mail: AgentMail
 

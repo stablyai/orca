@@ -3,6 +3,8 @@ import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
+// Keeps the host list's epoch following sign-ins while chat MCP launch code stays lazy.
+import '../../mcp-servers/mcp-host-list-epoch-sync'
 import { onMcpHostListSignInChanged } from '../../mcp-servers/mcp-host-list-sign-in'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
 import { RuntimeClientUi } from '../client/runtime-client-ui'

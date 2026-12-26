@@ -2,7 +2,6 @@ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
-import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
 import type { PaneRestarts } from '../session-lifecycle/pane-restarts-contract'
 import type { RestoredPanes } from '../session-lifecycle/restored-panes-contract'
@@ -64,7 +63,6 @@ export type WorkspaceLayouts = {
 export type WorkspaceLayoutsDeps = {
   window: RuntimeWindow
   host: RuntimeHost
-  orchestration: RuntimeOrchestration
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
@@ -79,7 +77,7 @@ export type WorkspaceLayoutsDeps = {
   >
   launches: Late<TerminalLaunches, 'awaitsAgentTab' | 'noteAgentTabOpened'>
   resume: Late<AgentResume, 'inResumeRecordOrder'>
-  restarts: Late<PaneRestarts, 'isPaneReplacing' | 'movePaneLaunchFacts' | 'pendingPaneMove'>
+  restarts: Late<PaneRestarts, 'isPaneReplacing' | 'pendingPaneMove'>
   stops: Late<TerminalStops, 'stopLayoutCommandTerminals'>
 }
 

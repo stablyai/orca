@@ -1,6 +1,5 @@
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { Worktree } from '#shared/worktree/types'
-import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentWorkers } from '../../orchestration/workers/agent-workers-contract'
@@ -35,7 +34,6 @@ export type WorkspaceCreationsDeps = {
   ptyHost: PtyHost
   startupPrompts: StartupPrompts
   launches: TerminalLaunches
-  commands: RuntimeCommands
   workers: AgentWorkers
   projects: RuntimeProjects
   workspaces: RuntimeWorkspaces

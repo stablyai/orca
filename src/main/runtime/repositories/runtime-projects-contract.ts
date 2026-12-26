@@ -6,7 +6,6 @@ import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
-import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
@@ -49,7 +48,6 @@ export type RuntimeProjectsDeps = {
   ptyHost: PtyHost
   browser: RuntimeBrowser
   queries: TerminalQueries
-  chatHost: StructuredChatHost
   stops: TerminalStops
   commands: RuntimeCommands
   workspaceRemoval: WorkspaceRemoval

@@ -47,7 +47,6 @@ export function createTabParts(
   const layout = new WorkspaceLayoutsPart({
     window,
     host,
-    orchestration,
     records,
     catalog,
     ptyHost,
@@ -122,7 +121,6 @@ export function createTabParts(
     bots,
     mail,
     queries,
-    tabEdits,
     chats: later.chats,
     commands: later.commands,
     workers: later.workers,
@@ -131,7 +129,6 @@ export function createTabParts(
   const chats = new ChatTabsPart({
     window,
     host,
-    orchestration,
     records,
     catalog,
     ptyHost,

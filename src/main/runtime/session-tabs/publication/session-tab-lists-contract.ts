@@ -223,10 +223,7 @@ export type SessionTabListsDeps = {
   browser: RuntimeBrowser
   layout: WorkspaceLayouts
 
-  chatHost: Late<
-    StructuredChatHost,
-    'ensureStructuredAgentSessionHost' | 'getStructuredAgentSessionCreateSupport'
-  >
+  chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
   chats: Late<ChatTabs, 'chatTabPerson' | 'structuredSessionStartup'>
   startupPrompts: Late<StartupPrompts, 'nativeChatDraftResolutions'>
   sidebar: Late<SidebarInputs, 'sidebarFacts'>

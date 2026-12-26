@@ -177,7 +177,6 @@ export function createWorkParts(
     ptyHost,
     browser,
     queries,
-    chatHost,
     stops,
     commands,
     workspaceRemoval,
@@ -208,7 +207,6 @@ export function createWorkParts(
     events,
     ptyHost,
     agents,
-    input,
     bots,
     mail,
     registry: later.registry
@@ -244,7 +242,6 @@ export function createWorkParts(
     ptyHost,
     startupPrompts,
     launches,
-    commands,
     workers,
     projects,
     workspaces,

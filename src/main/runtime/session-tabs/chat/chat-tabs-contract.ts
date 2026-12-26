@@ -4,7 +4,6 @@ import type { TeammateHomeBots } from '../../agent-session/records/agent-session
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
-import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { WorkerRecovery } from '../../orchestration/workers/worker-recovery-contract'
 import type { Late } from '../../parts/late'
 import type { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-chat-fork-create'
@@ -44,7 +43,6 @@ export type ChatTabs = {
 export type ChatTabsDeps = {
   window: RuntimeWindow
   host: RuntimeHost
-  orchestration: RuntimeOrchestration
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
@@ -56,10 +54,7 @@ export type ChatTabsDeps = {
 
   launches: Late<TerminalLaunches, 'getTerminalLaunchResult' | 'resolveAgentLaunchRuntime'>
   mobileTerminals: Late<MobileTerminals, 'createRuntimeOwnedMobileSessionTerminal'>
-  commands: Late<
-    RuntimeCommands,
-    'aiVault' | 'automations' | 'resolveRuntimeFileTarget' | 'runtimeFileTargets'
-  >
+  commands: Late<RuntimeCommands, 'aiVault' | 'resolveRuntimeFileTarget' | 'runtimeFileTargets'>
   recovery: Late<WorkerRecovery, 'continueAfterStartupRestoration'>
 }
 

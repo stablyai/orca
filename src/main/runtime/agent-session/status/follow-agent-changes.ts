@@ -41,6 +41,9 @@ export function followAgentChanges(parts: RuntimeParts): void {
     }
   })
 
+  // The sidebar's stamps, before any status store attaches, so its rows reach them as seeds.
+  parts.sidebar.sidebarFacts?.sortStamps.attachAgentTransitions(agentTransitions)
+
   // Both host-list ownership gates must be set before any status store attaches, and a window whose
   // session mirrors are parked hears an agent finish or need input through this event.
   agentTransitions.isOwnerWorkPane = (paneKey, worktreeId) =>
