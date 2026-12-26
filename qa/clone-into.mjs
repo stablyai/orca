@@ -3,6 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 700) => JSON.stringify(x)?.slice(0, n)
 const root = (s, ms = 120000) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
@@ -19,6 +20,7 @@ export async function run() {
     const see = (n) => root(`cd ${D}; if [ -e ${n} ]; then echo there: $(ls -A ${n} | tr '\\n' ' '); su u -c 'git -C ${D}/${n} log --oneline 2>&1 | head -2'; else echo ABSENT; fi; echo "all: $(ls -A | tr '\\n' ' ')"`), sum = () => root(`cd ${D}/there && find . -type f | sort | xargs sha256sum; stat -c '%i %a %U' .`), left = () => root(`find ${D} -maxdepth 2 -name '.orca-clone-*'`) || 'none'
     const log1 = (t, r, n) => log(`RESULT distro, ${t}: ${short(r)} | ${see(n)} | leftover folders ${left()}`), base = (u) => u.split('/').at(-1).replace(/\.git$/, '')
     log1('normal', await clone(url('small'), U), 'small'); log1('wrong URL', await clone(`file:///home/u/src${id}/nothere.git`, U), 'nothere')
+    for (const n of left().split('\n').filter((x) => /orca-clone/.test(x)).map((x) => x.split('/').at(-1))) { const p = join(U, n); let e = 'no error'; log('LEFT FOLDER ' + short(stat3(p))); await rm(p, { recursive: true, force: true, maxRetries: 0 }).catch((x) => { e = `${x.code} ${x.message}` }); const at = existsSync(p); await sleep(2000); log(`RESULT folder the app left, deleted as Orca does: ${e}, still there at once ${at}, after 2 s ${existsSync(p)}`) }
     const before = sum(); root(`su - u -c 'cp -r ~/src${id}/small.git ~/src${id}/there.git'`); let r = await clone(url('there'), U); log1(`over an existing folder with files, unchanged ${sum() === before}`, r, 'there'); r = await clone(`file:///home/u/src${id}/none/there.git`, U); log1(`the same with a wrong URL, unchanged ${sum() === before}`, r, 'there')
     const seen = [], going = clone(url('big'), U); let staged = ''; const t0 = Date.now(); while (Date.now() - t0 < 60000) { staged = root(`cd ${D}; for x in .orca-clone-* big; do [ -e "$x" ] && echo "$x $(du -sk "$x" | cut -f1)"; done; echo .`); if (staged !== seen.at(-1)) seen.push(staged); if ([...staged.matchAll(/ (\d+)$/gm)].some((x) => Number(x[1]) > 5000)) break; if (await Promise.race([going.then(() => true), sleep(20)])) break }
     log('while it clones ' + short(seen)); const done = await Promise.race([going.then((x) => x), sleep(1).then(() => null)]); if (done) log(`SETUP: the clone ended before Cancel, case not run ${short(done)}`); else { log('Cancel ' + short(await js(`return await window.api.repos.cloneAbort()`))); r = await going; await sleep(5000); log1(`Cancel after ${Date.now() - t0} ms`, r, 'big'); log1('the same clone again after Cancel', await clone(url('big'), U), 'big') }
