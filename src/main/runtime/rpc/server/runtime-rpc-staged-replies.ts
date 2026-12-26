@@ -19,8 +19,8 @@ const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 // A client reads parts back to back; an abandoned reply is dropped after this idle time.
 const STAGED_REPLY_IDLE_MS = 60_000
 
-// A page reads one list at a time; a few concurrent readers fit, and a caller that never reads can't pile replies up.
-const MAX_CALLER_READ_REPLIES_PER_DEVICE = 4
+// Caller-read replies and desktop diffs each allow a few concurrent readers per device.
+const MAX_READERS_PER_DEVICE_PER_KIND = 4
 
 /** The socket a request arrived on. Only its identity is used: its close frees what its caller was reading. */
 export type CallerSocket = { readonly readyState: number }
@@ -32,6 +32,7 @@ export type StagedReply = {
   timer: NodeJS.Timeout
   callerSocket?: CallerSocket
   callerRead?: true
+  gitDiff?: true
 }
 
 type ReplyStager = (response: string, bytes: number) => RpcResponse | null
@@ -45,7 +46,8 @@ export type AdmittedRpcRequest = {
     delegatedMobile: boolean,
     signal: AbortSignal | undefined,
     /** The socket that asked; its close frees a reply the caller was reading. */
-    socket: CallerSocket | undefined
+    socket: CallerSocket | undefined,
+    stagedDiff?: boolean
   ) => ReplyStager | undefined
 }
 
@@ -92,13 +94,16 @@ export class RuntimeRpcStagedReplies {
     deviceId: string,
     text: string,
     bytes: number,
-    /** Given for a reply its caller reads itself, with the socket that asked. */
-    caller?: { socket: CallerSocket | undefined }
+    caller?: { socket: CallerSocket | undefined; gitDiff?: true }
   ): RuntimeRpcStagedReplyHandle | null {
-    if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES) {
+    if (
+      bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES ||
+      (caller?.gitDiff && !this.fitsGitDiffBudget(deviceId, bytes))
+    ) {
       return null
     }
-    const displaced = caller ? this.displacedByCallerRead(deviceId) : []
+    const callerRead = caller && !caller.gitDiff
+    const displaced = callerRead ? this.displacedByCallerRead(deviceId) : []
     const freed = displaced.reduce((sum, [, reply]) => sum + reply.bytes, 0)
     // Checked first: a reply that still would not fit must not cost the device one it is reading.
     if (this.stagedBytes - freed + bytes > MAX_STAGED_BYTES) {
@@ -113,7 +118,8 @@ export class RuntimeRpcStagedReplies {
       text,
       bytes,
       timer: this.expiry(replyId),
-      ...(caller ? { callerRead: true as const } : {}),
+      ...(callerRead ? { callerRead: true as const } : {}),
+      ...(caller?.gitDiff ? { gitDiff: true as const } : {}),
       ...(caller?.socket ? { callerSocket: caller.socket } : {})
     })
     this.stagedBytes += bytes
@@ -204,11 +210,17 @@ export class RuntimeRpcStagedReplies {
     return {
       request: admitted,
       rawMessage: wrapped ? JSON.stringify(wrapped) : rawMessage,
-      stager: (clientCapabilities, delegatedMobile, signal, socket) =>
+      stager: (clientCapabilities, delegatedMobile, signal, socket, stagedDiff) =>
         // A delegated phone's part reads stop at its desktop, so its reply is never kept here.
         wrapped && !delegatedMobile
           ? this.callerReadStager(admitted.id, deviceId, socket, signal)
-          : this.stagerFor(clientCapabilities, admitted.id, deviceId, signal)
+          : this.stagerFor(
+              clientCapabilities,
+              admitted.id,
+              deviceId,
+              signal,
+              stagedDiff ? { socket } : undefined
+            )
     }
   }
 
@@ -218,13 +230,15 @@ export class RuntimeRpcStagedReplies {
     requestId: string,
     deviceId: string,
     // A caller whose socket closed can't read parts, so its reply isn't kept.
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    gitDiff?: { socket: CallerSocket | undefined }
   ): ReplyStager | undefined {
     if (!clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)) {
       return undefined
     }
+    const caller = gitDiff && { socket: gitDiff.socket, gitDiff: true as const }
     return (response, bytes) => {
-      const handle = signal?.aborted ? null : this.stage(deviceId, response, bytes)
+      const handle = signal?.aborted ? null : this.stage(deviceId, response, bytes, caller)
       return handle
         ? errorResponse(
             requestId,
@@ -259,12 +273,30 @@ export class RuntimeRpcStagedReplies {
     return true
   }
 
+  // Leave room for one maximum-size non-diff reply, without displacing an active reader.
+  private fitsGitDiffBudget(deviceId: string, bytes: number): boolean {
+    let count = 0
+    let total = bytes
+    for (const reply of this.replies.values()) {
+      if (reply.gitDiff) {
+        total += reply.bytes
+        if (reply.deviceId === deviceId) {
+          count++
+        }
+      }
+    }
+    return (
+      count < MAX_READERS_PER_DEVICE_PER_KIND &&
+      total <= MAX_STAGED_BYTES - RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
+    )
+  }
+
   /** The device's replies longest unread that one more would push past its cap. */
   private displacedByCallerRead(deviceId: string): [string, StagedReply][] {
     const held = [...this.replies].filter(
       ([, reply]) => reply.callerRead && reply.deviceId === deviceId
     )
-    const excess = held.length - (MAX_CALLER_READ_REPLIES_PER_DEVICE - 1)
+    const excess = held.length - (MAX_READERS_PER_DEVICE_PER_KIND - 1)
     return held.slice(0, Math.max(0, excess))
   }
 
