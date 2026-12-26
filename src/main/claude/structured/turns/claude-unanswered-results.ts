@@ -29,6 +29,14 @@ type Pending = {
   merged?: true
 }
 
+/** What a user or result frame says about the pending answers. */
+type AnswerFrame = {
+  waiting: boolean
+  notice: boolean
+  run: string | null | undefined
+  matched: Pending | undefined
+}
+
 /** Claude can queue a finished task's notification behind the current turn. */
 export class ClaudeUnansweredResults {
   private readonly pending = new Map<string, Pending>()
@@ -174,38 +182,54 @@ export class ClaudeUnansweredResults {
     const origin = claudeRecord(frame.origin)
     const notice = origin?.kind === 'task-notification'
     const run = notice ? taskAliasId(origin.runId) : undefined
-    const matched = run ? this.pending.get(run) : undefined
+    const answer = { waiting, notice, run, matched: run ? this.pending.get(run) : undefined }
     if (frame.type === 'user') {
-      if (!waiting && !notice) {
-        return
-      }
-      const content = readClaudeMessageEnvelope(frame)?.content ?? []
-      // A foreground call takes its own result. A folded notification shares this turn's reply.
-      if (matched) {
-        matched.merged = true
-      } else if (notice) {
-        this.noteLines(content)
-      }
-      // A late background launch receipt only confirms the start.
-      const receipt = claudeRecord(frame.tool_use_result)
-      if (receipt?.isAsync === true || receipt?.backgroundTaskId || receipt?.taskId) {
-        return
-      }
-      const calls = content.map((part) => claudeToolResultId(claudeRecord(part)))
-      // Claude is not notified of other work it stopped itself, only of a stopped agent.
-      const stoppedId = taskAliasId(receipt?.task_id)
-      const stopped = stoppedId ? this.invocations.get(stoppedId) : undefined
-      if (stopped?.subagent === false && stopped.toolUseId) {
-        calls.push(stopped.toolUseId)
-      }
-      for (const [id, task] of this.pending) {
-        if (task.call && calls.includes(task.call)) {
-          this.pending.delete(id)
-          this.changed = true
-        }
-      }
+      this.observeUser(frame, answer)
+    } else {
+      this.observeResult(frame, at, own, answer)
+    }
+  }
+
+  private observeUser(
+    frame: Record<string, unknown>,
+    { waiting, notice, matched }: AnswerFrame
+  ): void {
+    if (!waiting && !notice) {
       return
     }
+    const content = readClaudeMessageEnvelope(frame)?.content ?? []
+    // A foreground call takes its own result. A folded notification shares this turn's reply.
+    if (matched) {
+      matched.merged = true
+    } else if (notice) {
+      this.noteLines(content)
+    }
+    // A late background launch receipt only confirms the start.
+    const receipt = claudeRecord(frame.tool_use_result)
+    if (receipt?.isAsync === true || receipt?.backgroundTaskId || receipt?.taskId) {
+      return
+    }
+    const calls = content.map((part) => claudeToolResultId(claudeRecord(part)))
+    // Claude is not notified of other work it stopped itself, only of a stopped agent.
+    const stoppedId = taskAliasId(receipt?.task_id)
+    const stopped = stoppedId ? this.invocations.get(stoppedId) : undefined
+    if (stopped?.subagent === false && stopped.toolUseId) {
+      calls.push(stopped.toolUseId)
+    }
+    for (const [id, task] of this.pending) {
+      if (task.call && calls.includes(task.call)) {
+        this.pending.delete(id)
+        this.changed = true
+      }
+    }
+  }
+
+  private observeResult(
+    frame: Record<string, unknown>,
+    at: number,
+    own: readonly string[],
+    { waiting, notice, run, matched }: AnswerFrame
+  ): void {
     // A zero-turn placeholder passes its notification to the next answer.
     if (matched && frame.num_turns === 0 && !claudeText(frame.result) && !frame.is_error) {
       matched.merged = true
