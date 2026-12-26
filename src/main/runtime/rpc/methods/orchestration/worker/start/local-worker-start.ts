@@ -219,7 +219,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       placed,
       requestId: orchestrationMutation?.requestId ?? started.dispatch.id
     })
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const reusedProcess =
@@ -233,7 +233,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       setupStage,
       authority,
       external,
-      sleptProcessIncarnation: sleptIncarnation,
+      sleptProcessIncarnation: slept?.processIncarnation,
       retained,
       reusedProcess
     })
@@ -265,6 +265,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         launchedAgent: external || workerChat ? null : (agent ?? null),
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
+        wokenAgent: slept?.agent,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,

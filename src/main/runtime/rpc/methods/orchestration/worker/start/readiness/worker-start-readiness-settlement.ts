@@ -64,6 +64,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   reusedProcess?: AgentPromptExpectedBinding
   /** Takes a reused terminal for this worker, right before its brief is typed. */
   bindReusedTerminal?: () => void
+  /** The slept agent this start resumed in the caller's `terminalHandle`. */
+  wokenAgent?: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
@@ -111,6 +113,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         launchedAgent: args.launchedAgent,
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
+        wokenAgent: args.wokenAgent,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(

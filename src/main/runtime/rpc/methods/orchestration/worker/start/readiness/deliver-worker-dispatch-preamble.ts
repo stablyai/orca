@@ -61,6 +61,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   reusedProcess?: AgentPromptExpectedBinding
   /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
   bindReusedTerminal?: () => void
+  /** The slept agent this worker start resumed in the caller's terminal. */
+  wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -145,7 +147,8 @@ export async function deliverWorkerDispatchPreamble(args: {
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-  const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
+  const startedAgent = args.launchedAgent ?? args.wokenAgent
+  const briefGuard = createWorkerBriefWriteGuard(runtime, startedAgent, !!startedAgent)
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
