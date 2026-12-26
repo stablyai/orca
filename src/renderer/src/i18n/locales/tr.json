@@ -1072,6 +1072,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}} çalışma alanındaki kaydedilmemiş metin kurtarıldı",
+      "openedIn": "{{target}} içinde açıldı: {{files}}",
+      "show": "Göster",
+      "waitingTitle": "{{project}} projesindeki kaydedilmemiş metin {{host}} için bekliyor",
+      "opensWhenBack": "{{host}} geri geldiğinde kendiliğinden açılır.",
+      "openHere": "Burada aç",
+      "openHereFailed": "Bazı dosyalar burada açılamadı. Metin saklanmaya devam ediyor."
+    },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",
       "openAnyway": "Yine de aç"
@@ -1180,8 +1189,7 @@
       "appearance": "Görünüm",
       "notifications": "Bildirimler",
       "keyboardShortcuts": "Klavye kısayolları",
-      "privacySecurity": "Gizlilik ve güvenlik",
-      "usageAccounts": "Kullanım ve hesaplar"
+      "privacySecurity": "Gizlilik ve güvenlik"
     },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
@@ -3133,7 +3141,11 @@
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
       "hostUnsupported": "{{host}} üzerinde beceri paylaşmak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
+    "orcaAccount": {
+      "optional": "(isteğe bağlı)"
+    },
     "linkedAccounts": {
+      "description": "Sizinle paylaşılan botların her hizmette sizi tanımasını sağlar.",
       "unlink": "Bağlantıyı kes",
       "linkAccount": "Hesabı bağla",
       "anotherAccount": "Başka bir hesap",
@@ -5525,6 +5537,7 @@
         "createWorkspace": "Çalışma alanı oluştur"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request merge queue'suna eklendi",
         "closeTitle": "PR #{{number}} kapatılsın mı?",
         "mergeLabel": "Merge commit'i oluştur",
         "mergeTitle": "PR #{{number}} merge commit'i oluşturularak merge edilsin mi?",
@@ -11806,7 +11819,6 @@
           "hostSetupCheckingCapability": "Sunucu yetenekleri kontrol ediliyor",
           "cloneFromUrl": "URL'den klonla",
           "existingFolder": "Mevcut klasör",
-          "projectRuntimeDescription": "Bu projenin Windows'ta mı yoksa WSL'de mi çalışacağını seçin.",
           "nestedHostLabel": "{{value1}} üzerinden {{value0}}",
           "externalWorktrees": "Harici worktree'ler",
           "externalWorktreesDescription": "Orca dışında oluşturulan worktree'lerin bu proje için görünüp görünmeyeceğini geçersiz kılın.",
@@ -12795,7 +12807,6 @@
             "8a17fd6026": "kararlı",
             "a79d266f71": "oturum",
             "afbf35be68": "kararlı oturum",
-            "agentRuntimeDescription": "Ajanları algılayıp başlatmak için Windows veya WSL seçin.",
             "runtime": "çalışma ortamı",
             "agentLocation": "ajan konumu",
             "installedAgentsWsl": "wsl'de kurulu ajanlar",
@@ -14005,7 +14016,6 @@
             "883aad2801": "Kenar çubuğu ve sekmeler için projeye özel görüntüleme ayrıntıları.",
             "keepForkUpToDate": "Fork'u Güncel Tut",
             "keepForkUpToDateDescription": "Bu fork'u upstream'den güvenli bir şekilde fast-forward yapın.",
-            "projectRuntimeDescription": "Bu projenin Windows'ta mı yoksa WSL'de mi çalışacağını seçin.",
             "githubAccountDescription": "Bu projenin GitHub API çağrıları için keyring'deki bir gh oturumunu bağlayın.",
             "githubAccountKeyword": "github hesabı",
             "ghAccount": "gh hesabı",
@@ -15527,11 +15537,11 @@
           "reportingDisclosure": "Cihazlar görünümü; Orca sürümünüzü, yayın kanalını, cihaz adını, platformu, güncelleme durumunu, Orca'nın yükleyemediği gerekli eklentileri ve cihazın en son ne zaman rapor verdiğini gösterir.",
           "benefitsTitle": "Hesabınıza dahil",
           "artifactsTitle": "Artifact paylaşımı",
-          "artifactsDescription": "HTML ve Markdown dosyalarını yayınlayın, ardından paylaşılan her bağlantıyı Orca'dan yönetin.",
+          "artifactsDescription": "HTML ve Markdown dosyalarını herkesin açabileceği bağlantılar olarak yayınlayın.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile'ı mobil veri veya herhangi bir Wi-Fi üzerinden bu masaüstüne bağlayın.",
+          "relayDescription": "Bu masaüstüne telefonunuzdan, herhangi bir ağ üzerinden erişin.",
           "skillsTitle": "Beceri paylaşımı",
-          "skillsDescription": "Becerileri listelenmeyen bir bağlantıyla paylaşın ve diğer cihazlara yükleyin.",
+          "skillsDescription": "Becerileri bağlantıyla gönderin ve diğer cihazlara yükleyin.",
           "keywordAccount": "hesap",
           "keywordLogin": "giriş",
           "keywordLogout": "çıkış",
@@ -24075,7 +24085,6 @@
         "prompt": "İstem",
         "result": "Sonuç",
         "close": "Kapat",
-        "needsYou": "Yanıtınız gerekiyor",
         "agentNeedsYou": "{{name}} yanıtınızı bekliyor",
         "mainNeedsYou": "Ana ajan yanıtınızı bekliyor",
         "show": "Göster",
@@ -24084,7 +24093,9 @@
         },
         "loadingSteps": "Adımları yükleniyor…",
         "earlierSteps": "Önceki adımlar gösterilmiyor",
-        "stepsUnread": "Adımları okunamadı"
+        "stepsUnread": "Adımları okunamadı",
+        "readOnly": "Salt okunur",
+        "readOnlyReason": "Bir alt ajana mesaj gönderemezsiniz"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -30274,7 +30285,6 @@
       "moveToHost": "Ana makineye taşı",
       "removeHost": "Ana makineyi kaldır…",
       "distroGone": "{{distro}} artık kurulu değil, bu yüzden ana makinesine taşınan projeler açılamıyor. Orca'dan kaldırmak için ana makineyi kaldırın ya da yeni ana makinesine taşımak için {{distro}} dağıtımını yeniden kurun.",
-      "distroReplaced": "Projeleriniz taşındıktan sonra {{distro}} değiştirildi veya geri yüklendi. Onları ana makinesine taşıyın ya da ana makineyi Orca'dan kaldırın. Dağıtımdaki hiçbir şey silinmez.",
       "distroReplacedConnectFailed": "{{distro}} ana makinesine bağlanılamadı: {{error}}",
       "distroReplacedUnreachable": "{{distro}} dağıtımına ulaşılamadı. Başlatın, ardından yeniden \"Ana makineye taşı\" seçeneğini seçin.",
       "notFoundOne": "Yeni {{distro}} içinde 1 proje bulunamadı: {{names}}",
@@ -35755,7 +35765,6 @@
     "global": {
       "title": "Windows sürücülerindeki yeni projeleri Windows'ta çalıştır",
       "why": "Bir Windows sürücüsüne (C:\\ gibi) eklediğiniz yeni projeler varsayılan olarak WSL'de çalışır. Orca bu desteği sonlandırıyor; bu yüzden Windows'u kullan, Windows sürücülerindeki yeni projelerin Windows'ta çalışmasını sağlar. Windows'ta ajanlar için yeniden oturum açmanız gerekebilir.",
-      "unaffected": "Mevcut projeler şu anki çalışma ortamlarını korur. WSL içindeki (\\\\wsl.localhost) projeler etkilenmez.",
       "useWindows": "Windows kullan",
       "dontAskAgain": "Bir daha sorma",
       "movedWorkspace": "{{name}} projesinin {{from}} içindeki çalışma alanındaki ajanlar {{to}} kurulumuyla başlatılacak; terminalleri {{from}} içinde başlamaya devam eder.",

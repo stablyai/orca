@@ -492,6 +492,12 @@
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
+2 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
+1 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
+2 src/main/filesystem/watcher-process/parcel-watcher-entry-path.ts
+6 src/main/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
+1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
+1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 6 src/main/gemini/hook-service.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -568,12 +574,6 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
-2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
-1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
-2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
-6 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
-1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
-1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
@@ -586,18 +586,13 @@
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts
-8 src/main/ipc/pty/host-env/assembly.ts
-6 src/main/ipc/pty/host-env/codex-home.ts
-2 src/main/ipc/pty/host-env/opencode-config.ts
-3 src/main/ipc/pty/host-env/pi-agent.ts
-2 src/main/ipc/pty/host-env/spawn-host-env.ts
-1 src/main/ipc/pty/host-env/spawn-startup-target.ts
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/pty-management.ts
 1 src/main/ipc/pty/provider/local-configure.ts
 1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
+2 src/main/ipc/pty/spawn/spawn-host-env.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
@@ -629,12 +624,8 @@
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
-3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
-1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-1 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -720,7 +711,8 @@
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
 4 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
-12 src/main/native-chat/agent-session-journal/database/journal-database.ts
+1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
+11 src/main/native-chat/agent-session-journal/database/journal-database.ts
 3 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 1 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
 1 src/main/native-chat/agent-session-journal/history-import/adopted-transcript-source.ts
@@ -1005,6 +997,11 @@
 6 src/main/pty/history/terminal-history-deletion.ts
 9 src/main/pty/history/terminal-history-gc.ts
 6 src/main/pty/history/terminal-history.ts
+8 src/main/pty/host-env/assembly.ts
+6 src/main/pty/host-env/codex-home.ts
+2 src/main/pty/host-env/opencode-config.ts
+3 src/main/pty/host-env/pi-agent.ts
+1 src/main/pty/host-env/spawn-startup-target.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
 2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
@@ -1459,9 +1456,8 @@
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
-1 src/main/runtime/rpc/methods/orchestration/worker/stop/awaiting-worker-stop.ts
-5 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
-3 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
@@ -1511,6 +1507,8 @@
 1 src/main/runtime/terminal/lifecycle/terminal-worker-model-wait.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
+2 src/main/runtime/workspace-layout/per-server-file-copies.ts # one-shot at quit, only after a failed read: sets the unreadable file aside, or removes a copy whose texts are saved
+2 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: calls the two helpers of per-server-file-copies.ts
 1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
@@ -1679,6 +1677,8 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 2 src/main/workspace-hooks/hooks.ts
 1 src/main/workspace-hooks/issue-command-file.ts
+1 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
+3 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
@@ -1688,12 +1688,14 @@
 1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
 1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration.ts
 1 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts
+1 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
 1 src/main/workspaces/execution-host/local-project-runtime-pty-options.ts
 1 src/main/workspaces/execution-host/local-project-runtime-resolution.ts
 4 src/main/workspaces/execution-host/project-runtime-git-router.ts
+1 src/main/workspaces/removal/execution/worktree-removal-ownership.ts
 1 src/main/workspaces/removal/retirement/worktree-retirement-discovery.ts
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts

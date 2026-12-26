@@ -459,6 +459,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Texto não salvo de {{workspace}} recuperado",
+      "openedIn": "Aberto em {{target}}: {{files}}",
+      "show": "Mostrar",
+      "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
+      "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
+      "openHere": "Abrir aqui",
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+    },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
       "openAnyway": "Abrir assim mesmo"
@@ -2200,8 +2209,7 @@
       "appearance": "Aparência",
       "notifications": "Notificações",
       "keyboardShortcuts": "Atalhos de teclado",
-      "privacySecurity": "Privacidade e segurança",
-      "usageAccounts": "Uso e contas"
+      "privacySecurity": "Privacidade e segurança"
     },
     "appearance": {
       "language": {
@@ -4201,7 +4209,11 @@
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de skills de {{host}}.",
       "hostUnsupported": "{{host}} precisa de uma versão mais recente do Orca para compartilhar skills. Atualize o Orca em {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(opcional)"
+    },
     "linkedAccounts": {
+      "description": "Permite que os bots compartilhados com você saibam que é você em cada serviço.",
       "unlink": "Desvincular",
       "linkAccount": "Vincular conta",
       "anotherAccount": "Outra conta",
@@ -7878,7 +7890,6 @@
             "883aad2801": "Detalhes de exibição específicos do projeto para a barra lateral e as abas.",
             "keepForkUpToDate": "Manter o Fork Atualizado",
             "keepForkUpToDateDescription": "Faz fast-forward seguro deste fork a partir do upstream.",
-            "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
             "githubAccountDescription": "Vincula um login gh do keyring para as chamadas de API do GitHub deste projeto.",
             "githubAccountKeyword": "conta do github",
             "ghAccount": "conta gh",
@@ -8429,7 +8440,6 @@
           "hostSetupCheckingCapability": "Verificando capacidades do host",
           "cloneFromUrl": "Clonar a partir de URL",
           "existingFolder": "Pasta existente",
-          "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "externalWorktrees": "Worktrees externas",
           "externalWorktreesDescription": "Substitui se as worktrees criadas fora do Orca aparecem para este projeto.",
@@ -8718,7 +8728,6 @@
             "8a17fd6026": "estável",
             "a79d266f71": "sessão",
             "afbf35be68": "sessão estável",
-            "agentRuntimeDescription": "Escolha Windows ou WSL para detectar e iniciar agentes.",
             "runtime": "runtime",
             "agentLocation": "local do agente",
             "installedAgentsWsl": "agentes instalados no wsl",
@@ -10435,11 +10444,11 @@
           "reportingDisclosure": "A visualização Dispositivos mostra a versão do Orca, o canal de versão, o nome do dispositivo, a plataforma, o status da atualização, os plugins obrigatórios que o Orca não conseguiu instalar e quando o dispositivo enviou o último relatório.",
           "benefitsTitle": "Incluído na sua conta",
           "artifactsTitle": "Compartilhamento de Artefatos",
-          "artifactsDescription": "Publique arquivos HTML e Markdown e depois gerencie todos os links compartilhados a partir do Orca.",
+          "artifactsDescription": "Publique arquivos HTML e Markdown como links que qualquer pessoa pode abrir.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Conecte o Orca Mobile a este desktop por rede celular ou qualquer Wi-Fi.",
+          "relayDescription": "Acesse este desktop pelo celular em qualquer rede.",
           "skillsTitle": "Compartilhamento de Skills",
-          "skillsDescription": "Compartilhe skills por um link não listado e instale-as em outros dispositivos.",
+          "skillsDescription": "Envie skills por link e instale-as em outros dispositivos.",
           "keywordAccount": "conta",
           "keywordLogin": "login",
           "keywordLogout": "logout",
@@ -20986,6 +20995,7 @@
         }
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request adicionado à fila de merge",
         "closeTitle": "Fechar o PR #{{number}}?",
         "mergeLabel": "Criar commit de merge",
         "mergeTitle": "Fazer merge do PR #{{number}} com um commit de merge?",
@@ -25073,7 +25083,6 @@
         "prompt": "Prompt",
         "result": "Resultado",
         "close": "Fechar",
-        "needsYou": "Precisa de você",
         "agentNeedsYou": "{{name}} precisa de você",
         "mainNeedsYou": "O agente principal precisa de você",
         "show": "Mostrar",
@@ -25082,7 +25091,9 @@
         },
         "loadingSteps": "Carregando as etapas…",
         "earlierSteps": "As etapas anteriores não são exibidas",
-        "stepsUnread": "Não foi possível ler as etapas"
+        "stepsUnread": "Não foi possível ler as etapas",
+        "readOnly": "Somente leitura",
+        "readOnlyReason": "Não é possível enviar mensagens a um subagente"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -30954,7 +30965,6 @@
       "moveToHost": "Mover para o host",
       "removeHost": "Remover host…",
       "distroGone": "{{distro}} não está mais instalado, então os projetos movidos para o host dele não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
-      "distroReplaced": "{{distro}} foi substituído ou restaurado depois que seus projetos foram movidos para ele. Mova-os para o host dele ou remova o host do Orca. Nada na distribuição é apagado.",
       "distroReplacedConnectFailed": "Não foi possível conectar ao host de {{distro}}: {{error}}",
       "distroReplacedUnreachable": "Não foi possível acessar {{distro}}. Inicie-o e escolha \"Mover para o host\" novamente.",
       "notFoundOne": "1 projeto não foi encontrado na nova {{distro}}: {{names}}",
@@ -36028,7 +36038,6 @@
     "global": {
       "title": "Executar no Windows os novos projetos em unidades do Windows",
       "why": "Novos projetos que você adiciona em uma unidade do Windows (como C:\\) são executados no WSL por padrão. O Orca vai encerrar esse suporte, então Usar Windows faz com que novos projetos em unidades do Windows sejam executados no Windows, onde os agentes podem precisar que você entre novamente.",
-      "unaffected": "Projetos existentes mantêm o ambiente de execução atual. Projetos dentro do WSL (\\\\wsl.localhost) não são afetados.",
       "useWindows": "Usar Windows",
       "dontAskAgain": "Não perguntar novamente",
       "movedWorkspace": "Os agentes do espaço de trabalho de {{name}} em {{from}} passarão a iniciar com a configuração de {{to}}; os terminais continuam iniciando em {{from}}.",

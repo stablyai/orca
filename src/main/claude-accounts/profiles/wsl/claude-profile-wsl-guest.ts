@@ -4,7 +4,12 @@ import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 
 /** Read over the share first to avoid a guest process when the pointer is unchanged. */
-export async function writePointer(distro: string, pointer: string, home: string): Promise<void> {
+export async function writePointer(
+  distro: string,
+  pointer: string,
+  home: string,
+  requireRunning?: () => Promise<void>
+): Promise<void> {
   // Bound share reads so startup publication can fall back to a guest write.
   const current = await Promise.race([
     readFile(toWindowsWslPath(pointer, distro), 'utf8').catch(() => null),
@@ -13,6 +18,7 @@ export async function writePointer(distro: string, pointer: string, home: string
   if (current === home) {
     return
   }
+  await requireRunning?.()
   // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
   await runGuest(distro, {
     // A selection and the push to the distro's host write at once: a shared temp name fails one.
