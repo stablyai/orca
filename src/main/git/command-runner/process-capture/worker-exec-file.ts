@@ -72,6 +72,9 @@ export async function capturesOnWorker(
   if (options.canStart || hasLocalCommandSelection(command)) {
     return false
   }
+  if (process.platform === 'darwin') {
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
+  }
   // A booting worker would delay this result, so main spawns meanwhile unless the caller must stay off main.
   return options.spawnOnWorkerThread === true ? whenSpawnWorkerReady() : spawnWorkerReadyNow()
 }

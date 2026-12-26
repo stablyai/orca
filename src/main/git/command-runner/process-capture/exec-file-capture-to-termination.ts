@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
@@ -8,12 +8,150 @@ import { applyGitEnvRecipe } from '../git-environment/git-process-env'
 import { createAbortError } from './abort-error'
 import { childProcessHelperActive } from '../../../worker-thread-child-process/child-process-helper'
 import {
+  spawnWorkerReadyNow,
+  whenSpawnWorkerReady,
+  workerDisabled,
+  WorkerThreadChildProcessHost
+} from '../../../worker-thread-child-process/worker-thread-child-process'
+import {
   launchPlainProcessSpecOnPosixWorker,
   launchProcessSpecOnWindowsWorker
 } from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
+// gh and glab stay off Git's launch thread so a held start on one cannot block the other.
+let darwinWorkerHost: WorkerThreadChildProcessHost | null = null
+
+function waitForHostReady(
+  host: WorkerThreadChildProcessHost,
+  timeoutMs: number | null,
+  signal?: AbortSignal
+): Promise<'ready' | 'unavailable' | 'timed-out' | 'aborted'> {
+  if (signal?.aborted) {
+    return Promise.resolve('aborted')
+  }
+  if (spawnWorkerReadyNow(host)) {
+    return Promise.resolve('ready')
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (outcome: 'ready' | 'unavailable' | 'timed-out' | 'aborted'): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(outcome)
+    }
+    const onAbort = (): void => finish('aborted')
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (timeoutMs !== null) {
+      timer = setTimeout(() => finish('timed-out'), Math.max(0, timeoutMs))
+      timer.unref?.()
+    }
+    void whenSpawnWorkerReady(host).then(
+      (ready) => finish(ready ? 'ready' : 'unavailable'),
+      () => finish('unavailable')
+    )
+  })
+}
+
+async function prepareDarwinWorkerLaunch(
+  options: {
+    canStart?: () => boolean
+    canDispatch?: () => boolean
+    onChildTerminated?: () => void
+    workerLossEndsLifetime?: boolean
+    onTreeTerminationVerified?: () => void
+    spawnOnWorkerThread?: boolean
+    signal?: AbortSignal
+  },
+  barrier: unknown,
+  timeoutMs: number | null,
+  reportTerminated: () => void,
+  reportTreeVerified: () => void
+): Promise<{
+  host?: WorkerThreadChildProcessHost
+  timeoutMs: number | null
+  earlyResult?: ProcessResult
+}> {
+  const offMain =
+    process.platform === 'darwin' &&
+    options.spawnOnWorkerThread !== false &&
+    typeof barrier === 'boolean' &&
+    !options.canStart &&
+    !options.canDispatch &&
+    (!options.onChildTerminated || options.workerLossEndsLifetime === true) &&
+    !options.onTreeTerminationVerified &&
+    !workerDisabled()
+  if (!offMain) {
+    return { timeoutMs }
+  }
+  const host = (darwinWorkerHost ??= new WorkerThreadChildProcessHost())
+  const waitStartedAt = performance.now()
+  const readiness = await waitForHostReady(host, timeoutMs, options.signal)
+  if (readiness === 'aborted' || options.signal?.aborted) {
+    reportTerminated()
+    reportTreeVerified()
+    return {
+      host,
+      timeoutMs,
+      earlyResult: { code: null, signal: null, stdout: '', stderr: '', timedOut: false }
+    }
+  }
+  if (readiness === 'timed-out') {
+    reportTerminated()
+    reportTreeVerified()
+    return {
+      host,
+      timeoutMs,
+      earlyResult: { code: null, signal: null, stdout: '', stderr: '', timedOut: true }
+    }
+  }
+  if (timeoutMs !== null) {
+    const remaining = timeoutMs - (performance.now() - waitStartedAt)
+    if (remaining <= 0) {
+      reportTerminated()
+      reportTreeVerified()
+      return {
+        host,
+        timeoutMs: 0,
+        earlyResult: { code: null, signal: null, stdout: '', stderr: '', timedOut: true }
+      }
+    }
+    return { host, timeoutMs: remaining }
+  }
+  return { host, timeoutMs }
+}
+
+function launchPosixCaptureWorker(
+  spec: ProcessSpec,
+  captureMode: 'head' | 'tail',
+  darwinHost: WorkerThreadChildProcessHost | undefined,
+  unfenced: boolean,
+  reportTerminated: () => void,
+  onWorkerLost: (() => void) | undefined
+) {
+  if (darwinHost) {
+    return launchPlainProcessSpecOnPosixWorker(
+      { ...spec, onChildTerminated: undefined },
+      captureMode,
+      darwinHost,
+      reportTerminated,
+      onWorkerLost
+    )
+  }
+  if (unfenced && childProcessHelperActive()) {
+    return launchPlainProcessSpecOnPosixWorker(
+      { ...spec, onChildTerminated: undefined },
+      captureMode
+    )
+  }
+  return null
+}
 
 export async function execFileCaptureToTermination(
   command: string,
@@ -78,46 +216,55 @@ export async function execFileCaptureToTermination(
     !options.canDispatch &&
     !options.onChildTerminated &&
     !options.onTreeTerminationVerified
-  const pending = runProcess(
-    {
-      program,
-      args,
-      cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
-      env,
-      timeoutMs:
-        options.timeout === null
-          ? null
-          : (options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS),
-      maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
-      captureStdoutAsBytes: captureBytes,
-      captureStderrAsBytes: captureBytes,
-      signal: options.signal,
-      terminationBarrier: barrier,
-      onChildTerminated: reportTerminated,
-      onTreeTerminationVerified: reportTreeVerified,
-      ...(options.spawnOnWorkerThread === false
-        ? {}
-        : {
-            launch: (spec: ProcessSpec, captureMode?: 'head' | 'tail') =>
-              launchProcessSpecOnWindowsWorker(
-                spec,
-                options.onWorkerLost,
-                reportTerminated,
-                options.workerLossEndsLifetime === true || !options.onChildTerminated,
-                captureMode ?? outputCapture
-              ) ??
-              (unfenced && childProcessHelperActive()
-                ? launchPlainProcessSpecOnPosixWorker(
-                    { ...spec, onChildTerminated: undefined },
-                    captureMode ?? outputCapture
-                  )
-                : null)
-          }),
-      ...(options.stdin === undefined ? {} : { input: options.stdin })
-    },
-    outputCapture
+  const prepared = await prepareDarwinWorkerLaunch(
+    options,
+    barrier,
+    options.timeout === null
+      ? null
+      : (options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS),
+    reportTerminated,
+    reportTreeVerified
   )
-  const result = await pending
+  const result =
+    prepared.earlyResult ??
+    (await runProcess(
+      {
+        program,
+        args,
+        cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
+        env,
+        timeoutMs: prepared.timeoutMs,
+        maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
+        captureStdoutAsBytes: captureBytes,
+        captureStderrAsBytes: captureBytes,
+        signal: options.signal,
+        terminationBarrier: barrier,
+        onChildTerminated: reportTerminated,
+        onTreeTerminationVerified: reportTreeVerified,
+        ...(options.spawnOnWorkerThread === false
+          ? {}
+          : {
+              launch: (spec: ProcessSpec, captureMode?: 'head' | 'tail') =>
+                launchProcessSpecOnWindowsWorker(
+                  spec,
+                  options.onWorkerLost,
+                  reportTerminated,
+                  options.workerLossEndsLifetime === true || !options.onChildTerminated,
+                  captureMode ?? outputCapture
+                ) ??
+                launchPosixCaptureWorker(
+                  spec,
+                  captureMode ?? outputCapture,
+                  prepared.host,
+                  unfenced,
+                  reportTerminated,
+                  options.onWorkerLost
+                )
+            }),
+        ...(options.stdin === undefined ? {} : { input: options.stdin })
+      },
+      outputCapture
+    ))
   const stdout = captureBytes ? (result.stdoutBytes ?? Buffer.alloc(0)) : result.stdout
   const stderrBytes = result.stderrBytes ?? Buffer.alloc(0)
   const stderr = captureBytes
