@@ -13,6 +13,9 @@ export type PanelAction =
   | { kind: 'push'; panel: Exclude<ActivePanel, null> }
 
 export const SESSION_DOCK_MIN_MAIN_WIDTH = 360
+// Items needs a phone's width. The two add up to 900, wider than an unfolded foldable, so it pushes there.
+export const ITEMS_DOCK_MIN_WIDTH = 420
+export const ITEMS_DOCK_MIN_MAIN_WIDTH = 480
 
 export function shouldShowSessionHeaderChecksAction(args: {
   isFolderWorkspaceRoute: boolean
