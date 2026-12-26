@@ -3,6 +3,7 @@ import {
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
 import {
@@ -43,7 +44,7 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
-import { createUsagePreferenceActions } from './ui-slice-usage-preference-actions'
+import { createUsageOrderActions } from './ui-slice-usage-order-actions'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -301,7 +302,13 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
       set({ statusBarUsageFormat: normalized })
     },
-    ...createUsagePreferenceActions(set),
+    usageMachine: null,
+    setUsageMachine: (machine) => {
+      const usageMachine = normalizeUsageMachine(machine)
+      window.api.ui.set({ usageMachine }).catch(console.error)
+      set({ usageMachine })
+    },
+    ...createUsageOrderActions(set),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

@@ -21,7 +21,8 @@ import { clampNativeChatFontSize } from '../../../../../shared/native-chat/setti
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { hydrateUsagePreferences } from './ui-slice-usage-preference-actions'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { isReleaseChannel } from '../../../../../shared/updater/release-channel'
@@ -161,7 +162,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
-          ...hydrateUsagePreferences(ui),
+          usageMachine: normalizeUsageMachine(ui.usageMachine),
+          usageOrder: normalizeUsageOrder(ui.usageOrder),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           ...hydratePet(ui),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
