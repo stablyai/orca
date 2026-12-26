@@ -103,7 +103,9 @@ export function planWslMove(
   /** The projects the user ticked; absent means the whole distro. */
   selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] },
   drives: WslMoveScopeDrives = {},
-  driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+  driveWorkspaces: WslMoveDriveWorkspaces = new Map(),
+  /** `wslMoveRowKey`s of projects whose folder the distro lacks; they stay. */
+  missingFolders: ReadonlySet<string> = new Set()
 ): WslMovePlanResult {
   const journalKey = wslMoveJournalKey(distro)
   const { head, taken, scope, untaken, ownedElsewhere } = readWslMoveUntakenProjects(
@@ -151,7 +153,8 @@ export function planWslMove(
   }
   const changed: WslMoveRowRef[] = [...ownedElsewhere]
   const heldByHost = untaken.filter((ref) => held.has(wslMoveRowKey(ref)))
-  const fresh = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
+  const wanted = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
+  const fresh = wanted.filter((ref) => !missingFolders.has(wslMoveRowKey(ref)))
   const driveRefusalOf = (ref: WslMoveRowRef) => {
     const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
     return project && 'refusal' in project ? project.refusal : undefined
@@ -175,6 +178,13 @@ export function planWslMove(
   const moving = movable.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
+    ...wanted
+      .filter((ref) => missingFolders.has(wslMoveRowKey(ref)))
+      .map(({ kind, id }) => ({
+        kind: kind === 'repo' ? ('repo' as const) : ('folder-workspace' as const),
+        id,
+        reason: 'folder-not-in-distro' as const
+      })),
     ...fresh.flatMap((ref) => {
       const why = driveRefusalOf(ref)
       // The host reads the folder whatever its tabs do, so it can hold a project of its own there.
