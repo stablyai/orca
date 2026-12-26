@@ -114,6 +114,7 @@ export function BotGroupChat({
     roomScope,
     group,
     bots,
+    loaded,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
@@ -253,6 +254,7 @@ export function BotGroupChat({
       threadId,
       group,
       bots: localBots,
+      messages: loaded,
       chosen,
       onSent,
       onError: setError,

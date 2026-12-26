@@ -6,6 +6,8 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
+import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -29,6 +31,7 @@ export function useBotGroupComposerRoom(
   draftScope: string,
   group: BotGroup | undefined,
   bots: readonly Bot[],
+  messages: readonly BotGroupMessage[],
   onGroupChange: (group: BotGroup) => void
 ): {
   room: NativeChatComposerRoom | undefined
@@ -56,10 +59,17 @@ export function useBotGroupComposerRoom(
       group && replyBotId ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots) : draft,
     [group, localBots, replyBotId]
   )
+  const smart = useCallback(
+    (text: string) =>
+      group && !replyBotId ? smartReplyPlan(group, localBots, messages, text, Date.now()) : null,
+    [group, localBots, messages, replyBotId]
+  )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () => {
     const draft = sentDraft(readNativeChatDraftCache(draftScope))
-    return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
+    return group && draft !== null
+      ? (smart(draft)?.pick?.id ?? botGroupSingleRecipient(draft, group, localBots))
+      : null
   })
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
@@ -88,6 +98,18 @@ export function useBotGroupComposerRoom(
             const text = sentDraft(draft)
             const audience =
               text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
+            if (
+              text !== null &&
+              audience !== 'invalid' &&
+              !audience.addressed &&
+              group.replyMode.kind === 'mentions' &&
+              group.replyMode.smart
+            ) {
+              const pick = smart(text)?.pick
+              return pick
+                ? t('bots.groups.smartTo', 'Smart · {{name}}', { name: pick.name })
+                : t('bots.groups.smart', 'Smart replies')
+            }
             return formatBotGroupAudience(audience, group, localBots, t)
           },
           render: (label) => (
@@ -113,7 +135,7 @@ export function useBotGroupComposerRoom(
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
         holdsContextUsage: true
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [changeGroup, group, localBots, memberBots, sentDraft, smart, t]
   )
   return { room, mentionNames, recipientId, localBots }
 }

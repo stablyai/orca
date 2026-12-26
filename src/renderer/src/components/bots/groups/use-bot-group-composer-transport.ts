@@ -1,6 +1,7 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { smartReplyText, type SmartReplyRequest } from '#shared/bots/groups/bot-group-smart-replies'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
@@ -43,12 +44,35 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   invokeAction: async () => ({ snapshot: [] })
 }
 
+async function askJev(
+  group: BotGroup,
+  input: SmartReplyRequest,
+  imageCount: number,
+  t: ReturnType<typeof useTranslate>
+): Promise<number | null> {
+  const jev = window.api.botGroupJev
+  if (!jev || group.hostId !== 'local' || imageCount) {
+    return null
+  }
+  try {
+    return await jev.choose(group.id, input)
+  } catch {
+    throw new Error(
+      t(
+        'bots.groups.smartUnavailable',
+        'Jev is unavailable. Check your key or mention a bot with @.'
+      )
+    )
+  }
+}
+
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
+  messages: readonly BotGroupMessage[]
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
@@ -114,6 +138,19 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
+      if (sendGroup.replyMode.kind === 'mentions' && sendGroup.replyMode.smart) {
+        const addressed = await smartReplyText(sendGroup, bots, props.messages, text, (input) =>
+          askJev(sendGroup, input, images.length, t)
+        )
+        if (activeRef.current?.id !== messageId) {
+          return null
+        }
+        if (!addressed) {
+          onError(t('bots.groups.smartChoose', 'No clear recipient. Mention a bot with @ to send.'))
+          return null
+        }
+        text = addressed
+      }
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
         'bots.groups.send',
