@@ -1,10 +1,13 @@
+import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-images'
+
 /** A click on an image inside a visual asks the host to show it larger; the host owns the viewer. */
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
 
-const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024
+// The largest image a visual may carry, as base64 behind a data:image/…;base64, prefix.
+const MAX_IMAGE_DATA_URL_LENGTH = Math.ceil(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES / 3) * 4 + 64
 const MAX_IMAGE_ALT_LENGTH = 200
 // An image inside one of these already has a click of its own.
-const OWN_CLICK_TARGETS = 'a[href],button,label,summary,[onclick],[role=button]'
+const OWN_CLICK_TARGETS = 'a,button,label,summary,[onclick],[role=button],[role=link]'
 
 // :where keeps both rules as easy to override as any other shell default.
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS = `img{cursor:zoom-in}:where(${OWN_CLICK_TARGETS}) img{cursor:inherit}`

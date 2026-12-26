@@ -24,14 +24,20 @@ describe('readNativeChatVisualOpenImage', () => {
     expect(read('orca-media://x/a.png')).toBeNull()
     expect(read('blob:null/1234')).toBeNull()
     expect(read('data:text/html,<p>')).toBeNull()
-    expect(read(`data:image/png;base64,${'A'.repeat(8 * 1024 * 1024)}`)).toBeNull()
+  })
+
+  it('admits an 8 MB image once base64-encoded, and nothing larger', () => {
+    const encoded = (bytes: number): string =>
+      `data:image/svg+xml;base64,${Buffer.alloc(bytes).toString('base64')}`
+    expect(read(encoded(8 * 1024 * 1024))).not.toBeNull()
+    expect(read(encoded(8 * 1024 * 1024 + 256))).toBeNull()
   })
 })
 
 const REDRAWN = 'data:image/png;base64,REDRAWN'
 
 /** Clicks an image with `src` through the shell script; the canvas never taints, as for a CORS-approved image. */
-function clickImage(src: string): unknown[] {
+function clickImage(src: string, container?: string): unknown[] {
   const sent: unknown[] = []
   let onClick: (event: unknown) => void = () => {}
   const document = {
@@ -43,7 +49,9 @@ function clickImage(src: string): unknown[] {
       toDataURL: () => REDRAWN
     })
   }
-  const image = { tagName: 'IMG', currentSrc: src, alt: 'pin', closest: () => null }
+  const closest = (selector: string): object | null =>
+    container && selector.split(',').includes(container) ? {} : null
+  const image = { tagName: 'IMG', currentSrc: src, alt: 'pin', closest }
   const run = new Function('document', 'send', 'setTimeout', NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT)
   run(
     document,
@@ -65,4 +73,11 @@ describe('NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT', () => {
       clickImage('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/marker-icon.png')
     ).toEqual([])
   })
+
+  it.each(['a', 'button', 'label', 'summary', '[onclick]', '[role=button]', '[role=link]'])(
+    'leaves an image inside %s to that element',
+    (container) => {
+      expect(clickImage('data:image/png;base64,AAAA', container)).toEqual([])
+    }
+  )
 })
