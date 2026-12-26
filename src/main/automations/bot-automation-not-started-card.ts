@@ -1,7 +1,7 @@
-import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
-import { errorMessage } from '../../shared/errors/error-message'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
+import type { AgentJournalAutomationRunNotStartedItem } from '#shared/agent-journal-orca-card-items'
+import { errorMessage } from '#shared/errors/error-message'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
 
 // Shown word for word; bounded like the chat's other recorded errors.
 const MAX_NOT_STARTED_ERROR_LENGTH = 2000

@@ -7,7 +7,7 @@ import { durableWriteTempPath, writeTempFileDurable } from '../../filesystem/dur
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
-import { sessionWorktreeIdsForRepo } from './session-worktree-ids-for-repo'
+import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { rekeyStoredWindowsSeparatorWorktreeIds } from './windows-separator-worktree-meta'
 
 const exists = (path: string): Promise<boolean> =>
@@ -52,13 +52,14 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
 
 /** Earlier versions renamed a distro repo's `C:\…` history to the `C:/…` hash, whose id no listing uses. */
 function renamedDistroRepoHistories(store: Store): [string, string][] {
+  const sessionIdsForRepo = createSessionWorktreeLookup(store)
   return store.getRepos().flatMap((repo) => {
     if (!isWslUncPath(repo.path)) {
       return []
     }
     const ids = new Set([
       ...Object.keys(readAllWorktreeMetaForRepo(store, repo)),
-      ...sessionWorktreeIdsForRepo(store, repo.id)
+      ...sessionIdsForRepo(repo.id)
     ])
     return [...ids].flatMap((id): [string, string][] =>
       /^[A-Za-z]:\\/.test(splitWorktreeId(id)?.worktreePath ?? '')

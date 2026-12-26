@@ -34,8 +34,6 @@ import {
   type SettingsSidebarPageGroup
 } from './SettingsSidebarPageNav'
 
-export type { SettingsSidebarPage, SettingsSidebarPageGroup } from './SettingsSidebarPageNav'
-
 type SettingsSidebarProps = {
   activeSectionId: string
   activeCheckout?: ProjectHostSetup

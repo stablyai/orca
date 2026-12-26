@@ -6,18 +6,18 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import * as facts from './bot-automation-launch-facts'
 import { notStartedCard } from './bot-automation-not-started-card'
 import { onceDueAt } from '../../shared/automation-once'
-import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { automationRunMemoryLabel } from '../bots/turns/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
-import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
-import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
   automationEventAsker,
@@ -25,7 +25,7 @@ import {
 } from './automation-event-prompt'
 import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
 

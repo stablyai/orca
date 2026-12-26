@@ -12,14 +12,14 @@ import { useNativeChatImageThumbnail } from '../../media/images/native-chat-imag
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   NativeChatUploadFailedAlert,
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
-import { retryNativeChatStagedUpload } from '../../drafts/native-chat-staged-uploads'
+import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { retryNativeChatStagedUpload } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
 import {
   copyableNativeChatImageSrc,

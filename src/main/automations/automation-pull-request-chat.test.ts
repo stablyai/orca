@@ -4,16 +4,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { runTriggerDelivery } from '../connector-cloud/connector-triggers'
-import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
+import { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { RpcContext } from '../runtime/rpc/core'
 import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automations'
-import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { AutomationService } from './automation-service'
 import { cancelAutomationRun } from './run-history/automation-run-cancel'
 import { bot, hold, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
 import { AutomationRetryableStartError } from './launch/automation-launch'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { reservePullRequestChat } from './bot-automation-launch-facts'
 import { recordOpenedPullRequest } from './automation-opened-pr-provenance'
 import { resolveBotAutomationRunTarget } from './bot-run-target'
@@ -330,7 +330,9 @@ describe('PR chat run-history receipt', () => {
         if (!opened || !openedChat) {
           throw new Error('expected a dispatched run with a newly opened chat')
         }
-        expect(store.moveAutomationRunChat(opened.id, openedChat, moved)).toMatchObject({
+        expect(
+          store.parts.automations.moveAutomationRunChat(opened.id, openedChat, moved)
+        ).toMatchObject({
           chatSessionId: moved,
           pullRequestChat: receipt
         })
@@ -484,7 +486,7 @@ describe('PR chat run-history receipt', () => {
         expect(replayed).not.toHaveProperty('pullRequestChat')
         expect(replayed?.event).not.toHaveProperty('openedGitHubPullRequest')
         if (actual) {
-          const later = store.updateAutomationRun({
+          const later = store.parts.automations.updateAutomationRun({
             runId: actual.id,
             status: 'completed',
             chatSessionId: sessionId,

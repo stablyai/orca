@@ -9,13 +9,28 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
-import { showWslAutoMoveNotices, wslAutoMoveNoticesGainNames } from './wsl-move-auto-move-notice'
+import {
+  showWslAutoMoveNotices,
+  wslAutoMoveNoticesGainNames,
+  type WslAutoMoveNoticeProjectName
+} from './wsl-move-auto-move-notice'
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 
-/** A skipped repo's name for the auto-move notice, from the lists this window holds. */
-function repoName(repoId: string): string | undefined {
-  return useAppStore.getState().repos.find((repo) => repo.id === repoId)?.displayName
+/** A skipped project's name, from this computer's row: another host's can carry the same id. */
+const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
+  const state = useAppStore.getState()
+  return kind === 'folder'
+    ? selectFolderWorkspaceOnHost(state, id, LOCAL_EXECUTION_HOST_ID)?.name
+    : state.repos.find(
+        (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      )?.displayName
 }
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
@@ -92,7 +107,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
-    showWslAutoMoveNotices(list, repoName)
+    showWslAutoMoveNotices(list, projectName)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
@@ -100,16 +115,23 @@ export function followWslMoveOrchestratorStatus(): () => void {
       loaded = true
       // Main answers a list only once the saved choices are read.
       useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
-      showWslAutoMoveNotices(list, repoName)
+      showWslAutoMoveNotices(list, projectName)
     }
   })
   // After the move's reload the repo lists load after the notice (the host's rows first): redraw
   // when a repo it could not name gains a name. A repo removed since never redraws it.
   const stopNames = useAppStore.subscribe((state, previous) => {
-    if (live && loaded && state.repos !== previous.repos && wslAutoMoveNoticesGainNames(repoName)) {
+    if (
+      live &&
+      loaded &&
+      (state.repos !== previous.repos ||
+        state.projectGroups !== previous.projectGroups ||
+        selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) &&
+      wslAutoMoveNoticesGainNames(projectName)
+    ) {
       showWslAutoMoveNotices(
         Object.values(useWslMoveOrchestratorStatus.getState().records),
-        repoName
+        projectName
       )
     }
   })

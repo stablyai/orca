@@ -27,13 +27,17 @@ import {
 } from '../../shared/connector-bot-discord-contract'
 import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
 import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
-import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '../../shared/bots/bot-team-shares'
+import {
+  BOT_MAX_SHARES,
+  botShareUsable,
+  type BotShare
+} from '../../shared/bots/sharing/bot-team-shares'
 import {
   ConnectorBotShareSchema,
   type ConnectorBotShare
 } from '../../shared/connector-share-contract'
-import type { AgentCard } from '../../shared/bots/agent-card-contract'
-import { agentCardOf } from '../../shared/bots/shared-agent-card'
+import type { AgentCard } from '../../shared/bots/sharing/agent-card-contract'
+import { agentCardOf } from '../../shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))

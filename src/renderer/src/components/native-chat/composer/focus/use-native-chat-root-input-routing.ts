@@ -13,12 +13,12 @@ import {
   isNativeChatRedirectPaused,
   ownsNativeChatKeys,
   shouldFocusNativeChatPaneFromPointerTarget
-} from './native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 import {
   useNativeChatComposerRevealFocus,
   type NativeChatComposerRevealFocusArgs
 } from './use-native-chat-composer-reveal-focus'
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
 

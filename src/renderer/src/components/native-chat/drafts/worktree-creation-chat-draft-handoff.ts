@@ -1,17 +1,17 @@
 import { useAppStore } from '@/store/index'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   nativeChatComposerSelection,
   waitForNativeChatComposerHandoff
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { draftHost } from './native-chat-draft-owner'
-import * as scopes from './native-chat-draft-scope'
-import * as recovery from './native-chat-launch-draft-recovery'
+import * as scopes from '@/store/native-chat/drafts/native-chat-draft-scope'
+import * as recovery from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { nativeChatComposerDraftWriteSettled } from './native-chat-composer-draft-persistence'
+import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
 
