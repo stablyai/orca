@@ -41,20 +41,23 @@ import {
 import {
   describeBrowserExtensionTab,
   getActiveBrowserTabId,
-  openBrowserExtensionTab,
   recordActiveBrowserPage,
   resolveBrowserExtensionTab
 } from '../tabs-and-windows/browser-extension-tab-model'
+import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
+import { sendToAllFullWindowsOrFallback } from '../../../window/app-window-routing'
 import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const TOOLBAR_CHANGED_DELAY_MS = 50
 
 type ToolbarPage = {
+  browserPageId: string
   contents: Electron.WebContents
   session: Electron.Session
   profileId: string
@@ -69,7 +72,9 @@ function liveContents(id: number | null): Electron.WebContents | null {
 function resolveToolbarPage(browserPageId: string): ToolbarPage | null {
   const contents = liveContents(browserManager.getGuestWebContentsId(browserPageId))
   const profileId = contents ? getBrowserExtensionProfileIdForSession(contents.session) : null
-  return contents && profileId ? { contents, session: contents.session, profileId } : null
+  return contents && profileId
+    ? { browserPageId, contents, session: contents.session, profileId }
+    : null
 }
 
 async function describeToolbarAction(
@@ -79,10 +84,11 @@ async function describeToolbarAction(
 ): Promise<BrowserExtensionToolbarAction> {
   const installed = getBrowserExtensionInstallStore().get(extension.id)
   const details = getBrowserExtensionActionState(page.profileId, extension).get(page.contents.id)
+  const name = installed?.name ?? extension.name
   return {
     extensionId: extension.id,
-    name: installed?.name ?? extension.name,
-    title: details.title,
+    name,
+    title: details.title || name,
     iconDataUrl: await resolveActionIconDataUrl(extension.path, details.icon),
     badgeText: details.badgeText,
     badgeBackgroundColor: browserExtensionColorToCss(details.badgeBackgroundColor),
@@ -136,7 +142,10 @@ function openPopupForPage(
     openTab: (rawUrl) => {
       const resolved = resolveBrowserExtensionRequestedUrl(rawUrl, extension.id)
       if (resolved && (resolved.kind !== 'extension' || resolved.extensionId === extension.id)) {
-        void openBrowserExtensionTab(page.profileId, resolved.url, { active: true }).catch(() => {})
+        void openBrowserExtensionTab(page.profileId, resolved.url, {
+          active: true,
+          sourcePageId: page.browserPageId
+        }).catch(() => {})
       }
     }
   })
@@ -214,7 +223,7 @@ export function activateBrowserExtensionAction(args: {
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 
@@ -263,7 +272,7 @@ export function installBrowserExtensionToolbarNotifications(): void {
       changedTimer = null
       const mainWindow = getBrowserExtensionMainWindow()
       for (const changed of changedProfiles) {
-        mainWindow?.webContents.send(BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
+        sendToAllFullWindowsOrFallback(mainWindow, BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
           profileId: changed
         })
       }

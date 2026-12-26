@@ -80,7 +80,7 @@ export async function resolveBranchSwitchTarget(
       : `refs/remotes/${target.name.replace(/^refs\/remotes\//, '')}`
   const { stdout } = await run([
     'for-each-ref',
-    '--format=%(refname)%09%(upstream)%09%(symref)',
+    '--format=%(refname)%09%(upstream)%09%(symref)%09%(upstream:remoteref)',
     target.kind === 'remote' ? 'refs/heads/' : full,
     ...(target.kind === 'remote' ? [full] : [])
   ])
@@ -97,7 +97,8 @@ export async function resolveBranchSwitchTarget(
   if (target.kind === 'local') {
     return { branch: target.name }
   }
-  const tracker = rows.find((row) => row[0]?.startsWith('refs/heads/') && row[1] === full)
+  const trackers = rows.filter((row) => row[0]?.startsWith('refs/heads/') && row[1] === full)
+  const tracker = trackers.find((row) => row[0] === row[3]) ?? trackers[0]
   if (tracker?.[0]) {
     return { branch: tracker[0].slice('refs/heads/'.length) }
   }
@@ -136,10 +137,13 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (/already exists/.test(text)) {
     return new BranchSwitchCollisionError(branch)
   }
-  const occupied = /(?:already checked out at|already used by worktree at) ['"](.+?)['"]/.exec(text)
+  // Why: git quotes the path raw, so an apostrophe inside it must not end the match.
+  const occupied = /(?:already checked out at|already used by worktree at) (['"])(.+)\1\s*$/m.exec(
+    text
+  )
   if (occupied) {
     return new Error(
-      `Checked out in ${occupied[1]}. Open that workspace or switch its branch in a terminal, then try again.`
+      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
     )
   }
   const tracking = branchSwitchTrackingFailure(text, branch)

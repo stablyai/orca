@@ -1,3 +1,4 @@
+import { splitComputerUseKeySpec } from '../../../shared/computer/computer-use-key-spec'
 import { RuntimeClientError } from '../runtime-client-error'
 
 // Design ported from vercel-labs/agent-desktop's per-platform blocked_combo lists (Apache-2.0).
@@ -135,14 +136,17 @@ function platformKeyRules(platform: NodeJS.Platform): PlatformKeyRules {
   return platform === 'win32' ? WINDOWS_RULES : LINUX_RULES
 }
 
+// Why: strip control and format characters (linear pass) so invisible/non-ASCII padding cannot hide blocked combos.
+const BLOCKED_COMBO_CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/gu
+
 // Extra modifiers still match: Cmd+Alt+Shift+Q logs out just like Cmd+Shift+Q.
 function findBlockedKeyCombo(key: string, platform: NodeJS.Platform): BlockedKeyCombo | null {
   const rules = platformKeyRules(platform)
-  const parts = key === '+' ? ['+'] : key.split('+')
+  const parts = splitComputerUseKeySpec(key) ?? key.split('+')
   const modifiers = new Set<string>()
   let keyName = ''
   for (const part of parts) {
-    const normalized = part.trim().toLowerCase()
+    const normalized = part.replace(BLOCKED_COMBO_CONTROL_OR_FORMAT, '').trim().toLowerCase()
     const modifier = rules.modifierAliases[normalized.replace(/[\s_-]/g, '')]
     if (modifier) {
       modifiers.add(modifier)

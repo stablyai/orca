@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -6,7 +7,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-worktree-record-operations'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
-import { triggerSelection, triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
+import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
   addMobileDiffComment,
   normalizeMobileDiffComments,
@@ -23,7 +24,7 @@ import {
 } from './mobile-review-notes-sync'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
-import type { MobileSessionDocumentReadersModel } from '../../../files/session-documents/use-mobile-session-document-readers'
+import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
@@ -31,20 +32,25 @@ const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
 // Why: delivered notes must still clear after a reconnect, or they could be sent again.
 const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
 
-export function useMobileSessionDiffComments(scope: MobileSessionDocumentReadersModel) {
+export function useMobileSessionDiffComments(
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'diffNotes' | 'feedback'>
+) {
+  const { worktreeId, isFloatingWorkspaceRoute } = scope.route
+  const { activeSessionTabIdRef } = scope.tabState
+  const { client, connState } = scope.connection
   const {
-    worktreeId,
-    isFloatingWorkspaceRoute,
-    client,
-    connState,
     setDiffComments,
     diffCommentsRef,
     diffCommentBusy,
     setDiffCommentBusy,
-    setPendingDiffNotesDelivery,
-    showToast
-  } = scope
+    setPendingDiffNotesDelivery
+  } = scope.diffNotes
+  const { showToast } = scope.feedback
   const clipboard = useClipboardWriter()
+  const { noteAnnouncement, announceNoteAdded } = useReviewNoteAnnouncement(
+    activeSessionTabIdRef,
+    showToast
+  )
   // Hold notes until prompt-delivery reply, beyond the create lock, so resend cannot launch another agent with the same notes.
   const sendingDiffCommentIdsRef = useRef<ReadonlySet<string>>(new Set())
   const [sendingDiffCommentIds, setSendingDiffCommentIds] = useState<ReadonlySet<string>>(
@@ -163,11 +169,13 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       if (!result.comment) {
         return false
       }
+      const sync = notesSync
+      const sourceTab = activeSessionTabIdRef.current
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(result.comments)
-        triggerSuccess()
-        showToast(translate('session.useDiffComments.noteAdded', 'Note added'))
+        announceNoteAdded(sourceTab, () => sync.active)
         return true
       } catch (err) {
         triggerError()
@@ -182,7 +190,15 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         setDiffCommentBusy(false)
       }
     },
-    [diffCommentBusy, saveDiffComments, showToast, worktreeId]
+    [
+      activeSessionTabIdRef,
+      announceNoteAdded,
+      diffCommentBusy,
+      notesSync,
+      saveDiffComments,
+      showToast,
+      worktreeId
+    ]
   )
 
   const deleteDiffCommentForFile = useCallback(
@@ -196,9 +212,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         return
       }
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(next)
-        triggerSelection()
       } catch (err) {
         triggerError()
         showToast(
@@ -214,18 +230,18 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     [diffCommentBusy, saveDiffComments, showToast]
   )
 
-  const copyDiffCommentsToClipboard = useCallback(async (): Promise<void> => {
+  const copyDiffCommentsToClipboard = useCallback(async (): Promise<boolean> => {
     const comments = diffCommentsRef.current
     if (comments.length === 0) {
-      return
+      return false
     }
     try {
       await clipboard.writeText(formatDiffComments(comments))
-      triggerSuccess()
-      showToast(translate('session.useDiffComments.notesCopied', 'Notes copied'))
+      return true
     } catch {
       triggerError()
       showToast(translate('session.useDiffComments.copyNotesFailed', "Couldn't copy notes"), 1600)
+      return false
     }
   }, [clipboard, showToast])
 
@@ -293,9 +309,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     sendDiffCommentsToAgent,
     sendingDiffCommentIds,
     sendDiffNotesToNewAgent,
-    clearDeliveredDiffComments
+    clearDeliveredDiffComments,
+    noteAnnouncement
   }
 }
-
-export type MobileSessionDiffCommentsModel = MobileSessionDocumentReadersModel &
-  ReturnType<typeof useMobileSessionDiffComments>

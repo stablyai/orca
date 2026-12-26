@@ -1,5 +1,4 @@
 import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
-import '../pane-layout/pane-tree-ops'
 import { cancelPendingSafeFitContinuations } from './pane-fit-continuation-registry'
 import { safeFitAndThen } from './pane-fit'
 

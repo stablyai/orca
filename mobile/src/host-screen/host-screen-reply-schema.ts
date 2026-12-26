@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { PersistedUIState } from '../../../src/shared/orca-profiles/persisted-ui-state-types'
 import type { RepoIcon } from '../../../src/shared/repository/appearance/repo-icon'
+import { keptCheckoutCertainty } from '../../../src/shared/worktree/create-types'
 import {
   hostUnionArms,
   salvagedOptional,
@@ -166,12 +167,28 @@ export const hostViewSettingsSchema = z
 // headlessActivationNeedsHostRenderer is a total guard inside a fire-and-forget startup task: a throwing reader would cause an unhandled rejection and skip terminal loading.
 export const hostScreenUnreadReplySchema = z.unknown()
 
+// Whether the host answered the delete by keeping the workspace. Anything unrecognized is a plain acceptance, as older hosts send.
+export const worktreeRemovalReplySchema = z
+  .looseObject({
+    replacementCheckoutAtPath: z.literal(true).optional().catch(undefined),
+    replacementCheckoutUnconfirmed: z.literal(true).optional().catch(undefined)
+  })
+  .catch({})
+  .transform(keptCheckoutCertainty)
+
 // null: no orca.yaml archive script needs trust. Absent (older host) or malformed: unknown, so the hook does not run.
 export const worktreeArchiveHookTrustSchema = z
   .looseObject({
     archiveTrust: salvagedOptional(
       'archiveTrust',
-      z.looseObject({ contentHash: z.string().min(1), scriptContent: z.string() }).nullable()
+      z
+        .looseObject({
+          contentHash: z.string().min(1),
+          scriptContent: z.string(),
+          // The folder every workspace shares, where a folder owner's archive runs; older hosts omit it.
+          sharedFolder: z.string().optional()
+        })
+        .nullable()
     )
   })
   .transform((reply) => reply.archiveTrust)

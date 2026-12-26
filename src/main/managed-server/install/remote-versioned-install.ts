@@ -1,14 +1,17 @@
 // Immutable version directories keep running daemons from serving clients with overwritten code.
 
 import { join } from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import {
+  completeProbeSucceeded,
+  probeRemoteInstallCompleteCommands
+} from './remote-install-completeness-command'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import {
@@ -23,25 +26,32 @@ import {
   type RemotePathFlavor
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
+import { relayGcClaimPath } from './remote-install-gc-claim'
 
 const INSTALL_COMPLETE_NAME = '.install-complete'
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
 
 type RemoteInstallProbeOptions = {
+  onStages?: () => void
+  /** Pre-lock reuse: a held cleanup claim on the slot reads as incomplete, in the same exec. */
+  checkGcClaim?: boolean
   rethrowSessionLimitErrors?: boolean
   signal?: AbortSignal
 }
 
 /** Reject missing versions instead of falling back to a path a stale-generation daemon may own. */
-export function readLocalFullVersion(localDir: string): string {
+export async function readLocalFullVersion(localDir: string): Promise<string> {
   const versionFile = join(localDir, '.version')
-  if (!existsSync(versionFile)) {
+  const raw = await readFile(versionFile, 'utf-8').catch((error: unknown) => {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
     throw new Error(
       `Orca's local server build is missing its version marker at ${versionFile}. ` +
         `This usually indicates a packaging or build problem; reinstall Orca.`
     )
-  }
-  const v = readFileSync(versionFile, 'utf-8').trim()
+  })
+  const v = raw.trim()
   if (!v) {
     throw new Error(
       `Orca's local server version marker at ${versionFile} is empty. ` +
@@ -76,16 +86,20 @@ export async function isRemoteInstallComplete(
   options?: RemoteInstallProbeOptions
 ): Promise<boolean> {
   try {
-    const probe = await execHostCommand(
-      conn,
+    const commands = probeRemoteInstallCompleteCommands(
       host,
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, [
-        ...model.requiredArtifacts(host),
-        model.installCompleteFilename
-      ]),
-      { signal: options?.signal }
+      remoteInstallDir,
+      [...model.requiredArtifacts(host), model.installCompleteFilename],
+      Boolean(options?.onStages),
+      options?.checkGcClaim ? relayGcClaimPath(remoteInstallDir) : undefined
     )
-    return probe.trim() === 'OK'
+    for (const command of commands) {
+      const probe = await execHostCommand(conn, host, command, { signal: options?.signal })
+      if (!completeProbeSucceeded(probe, options?.onStages)) {
+        return false
+      }
+    }
+    return true
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err

@@ -18,8 +18,8 @@ export function readSavedBrowserPageAnnotations(
   browserPageId: string
 ): BrowserPageAnnotation[] {
   // Page ids are unique across hosts, and a bridged SSH page has no worktree row here.
-  for (const hostId of store?.getWorkspaceSessionHostIds?.() ?? []) {
-    const pages = store?.getWorkspaceSession?.(hostId)?.browserPagesByWorkspace ?? {}
+  for (const hostId of store?.getWorkspaceSessionHostIds() ?? []) {
+    const pages = store?.getWorkspaceSession(hostId).browserPagesByWorkspace ?? {}
     for (const workspacePages of Object.values(pages)) {
       const page = workspacePages.find((candidate) => candidate.id === browserPageId)
       if (page) {
@@ -34,7 +34,9 @@ export function findListedBrowserTab(
   tabs: readonly BrowserTabInfo[],
   page: string
 ): BrowserTabInfo {
-  const tab = tabs.find((candidate) => candidate.browserPageId === page)
+  const tab =
+    tabs.find((candidate) => candidate.browserPageId === page) ??
+    tabs.find((candidate) => candidate.unifiedTabId === page)
   if (!tab) {
     throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
   }

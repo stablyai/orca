@@ -43,6 +43,21 @@ export function lstatIfPresent(file: string): Stats | undefined {
   }
 }
 
+// Node's own limits. Bun reads more, and both must leave the same files behind.
+const MAX_HISTORY_BYTES = 2 ** 31 - 1
+const MAX_HISTORY_CHARACTERS = 0x1fffffe8
+
+function assertMergeable(size: number, limit: number): void {
+  if (size > limit) {
+    throw new Error('Prompt history is too large to merge')
+  }
+}
+
+function historyLines(text: string): string[] {
+  assertMergeable(text.length, MAX_HISTORY_CHARACTERS)
+  return text.split('\n')
+}
+
 function appendHistory(destination: string, lines: string[]): void {
   if (lines.length === 0) {
     return
@@ -65,6 +80,7 @@ function appendHistory(destination: string, lines: string[]): void {
 
 // Retain the renamed file until a later drain finds no appends from handles opened before the swap.
 function drainHistory(pending: string, destination: string, shared: Set<string>): void {
+  assertMergeable(statSync(pending).size, MAX_HISTORY_BYTES)
   const content = readFileSync(pending)
   const cursor = `${pending}.offset`
   let offset = 0
@@ -87,11 +103,9 @@ function drainHistory(pending: string, destination: string, shared: Set<string>)
     return
   }
   // CLI rewrites can replay shared lines; append only missing ones.
-  const lines = content
-    .subarray(offset)
-    .toString('utf8')
-    .split('\n')
-    .filter((line) => line !== '' && !shared.has(line))
+  const lines = historyLines(content.subarray(offset).toString('utf8')).filter(
+    (line) => line !== '' && !shared.has(line)
+  )
   appendHistory(destination, lines)
   for (const line of lines) {
     shared.add(line)
@@ -153,9 +167,12 @@ export function mergeClaudeProfilePromptHistory(
   const source = join(profile, HISTORY)
   const destination = join(home, HISTORY)
   if (!lstatIfPresent(destination)) {
-    writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
+    // Bun's writeFileSync truncates after it creates, which could drop a prompt Claude just added.
+    appendFileSync(destination, '', { flag: 'ax', mode: 0o600 })
   }
-  const shared = new Set(readFileSync(destination, 'utf8').split('\n'))
+  assertMergeable(statSync(destination).size, MAX_HISTORY_BYTES)
+  const shared = new Set(historyLines(readFileSync(destination, 'utf8')))
+  const isCrossVolume = platform === 'win32' && statSync(profile).dev !== statSync(destination).dev
   const pendings: { name: string; generation: number }[] = []
   for (const item of readdirSync(profile, { withFileTypes: true })) {
     const generation = pendingGeneration(item.name)
@@ -166,10 +183,8 @@ export function mergeClaudeProfilePromptHistory(
   // Directory enumeration order does not preserve prompt chronology.
   pendings.sort((left, right) => left.generation - right.generation)
   // Check volumes before draining to keep prompts private when linking is refused.
-  if (platform === 'win32' && pendings.length > 0) {
-    if (statSync(profile).dev !== statSync(destination).dev) {
-      throw crossFilesystem()
-    }
+  if (isCrossVolume && pendings.length > 0) {
+    throw crossFilesystem()
   }
   for (const { name } of pendings) {
     try {
@@ -198,7 +213,7 @@ export function mergeClaudeProfilePromptHistory(
       }
       return 'unchanged'
     }
-    if (statSync(profile).dev !== statSync(destination).dev) {
+    if (isCrossVolume) {
       throw crossFilesystem()
     }
     // A replaced shared file must not regain deleted history from the old hardlink.

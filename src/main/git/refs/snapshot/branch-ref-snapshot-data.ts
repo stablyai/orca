@@ -13,14 +13,40 @@ export type BranchRef = {
   searchName: string
 }
 
-export const BRANCH_REF_SNAPSHOT_ARGS = [
+const BRANCH_REF_LISTING_ARGS = [
   'for-each-ref',
   '--sort=refname',
   '--sort=-committerdate',
-  '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(symref)',
-  'refs/heads',
-  'refs/remotes'
+  '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(symref)'
 ]
+
+export const BRANCH_REF_SNAPSHOT_ARGS = [...BRANCH_REF_LISTING_ARGS, 'refs/heads', 'refs/remotes']
+
+/** Lists only the refs named exactly `name`, locally and per remote; null when none could exist. */
+export function exactBranchRefArgs(
+  name: string,
+  remotes: readonly string[],
+  remoteOnly: boolean
+): string[] | null {
+  if (!isSafeGitRefName(`refs/heads/${name}`)) {
+    return null
+  }
+  const refs = new Set([
+    ...(remoteOnly ? [] : [`refs/heads/${name}`]),
+    ...(name.includes('/') ? [`refs/remotes/${name}`] : []),
+    ...remotes.map((remote) => `refs/remotes/${remote}/${name}`)
+  ])
+  if (refs.size === 0) {
+    return null
+  }
+  // A plain `refs/heads/feature` also lists every feature/* branch; a glob must match the whole name.
+  const patterns = [...refs].map((ref) => ref.replace(/[A-Za-z0-9](?=[^A-Za-z0-9]*$)/, '[$&]'))
+  return [...BRANCH_REF_LISTING_ARGS, '--', ...patterns]
+}
+
+export function isExactBranchRow(row: BaseRefSearchResult, name: string): boolean {
+  return row.localBranchName === name || branchRefLabel(row.refName) === name
+}
 
 export function parseBranchRef(line: string): BranchRef | null {
   const [refName, oid, timestamp, symref = ''] = line.replace(/\r$/, '').split('\0')
@@ -40,20 +66,33 @@ export function parseBranchRef(line: string): BranchRef | null {
 
 export function resolveConfiguredRemoteBranchName(
   fullRef: string,
-  longestFirstRemoteNames: readonly string[]
+  remoteNames: readonly string[] | ReadonlySet<string>
 ): string | null {
   if (!fullRef.startsWith('refs/remotes/')) {
     return null
   }
   const remoteAndBranch = fullRef.slice('refs/remotes/'.length)
-  const remote = longestFirstRemoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
+  if ('has' in remoteNames) {
+    for (
+      let slash = remoteAndBranch.lastIndexOf('/');
+      slash > 0;
+      slash = remoteAndBranch.lastIndexOf('/', slash - 1)
+    ) {
+      if (remoteNames.has(remoteAndBranch.slice(0, slash))) {
+        return remoteAndBranch.slice(slash + 1) || null
+      }
+    }
+    return null
+  }
+  // Snapshot callers already order their arrays by longest name first.
+  const remote = remoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
   return remote ? remoteAndBranch.slice(remote.length + 1) || null : null
 }
 
 export function resolveLocalBranchName(
   fullRef: string,
   fallback: string,
-  remotes: string[]
+  remotes: readonly string[] | ReadonlySet<string>
 ): string {
   if (fullRef.startsWith('refs/heads/')) {
     return fullRef.slice('refs/heads/'.length) || fallback

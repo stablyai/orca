@@ -5,7 +5,6 @@ import {
   getCommitMessageModel,
   isCustomAgentId,
   isNamingOnlyTextAgent,
-  isRetiredTextAgent,
   listCommitMessageAgentCapabilities,
   resolveCommitMessageAgentChoice
 } from './generation/commit-message-agent-spec'
@@ -25,7 +24,9 @@ import {
   getTextGenerationModels,
   listsAccountModels,
   resolveThinkingLevel,
-  selectPersistedModelId
+  resolveUnchosenWorkspaceAgent,
+  selectPersistedModelId,
+  withSavedPlainModel
 } from './settings/source-control-ai-model-selection'
 import {
   resolveActionRecipeForTextOperation,
@@ -79,13 +80,9 @@ type ResolveSourceControlAiInput = {
   settings: SourceControlAiSettingsInput
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
+  /** Agent running in the workspace; replaces the default agent when no agent was chosen. */
+  workspaceAgent?: string
   discoveryHostKey?: string
-  prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-}
-
-export type ResolveSourceControlAiPrCreationDefaultsInput = {
-  settings: Pick<GlobalSettings, 'commitMessageAi' | 'sourceControlAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
 
@@ -159,11 +156,21 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
-  const agentChoice = resolveCommitMessageAgentChoice(
+  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaultAgent = resolveCommitMessageAgentChoice(
     preferredAgent,
     input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
+  const agentChoice =
+    resolveUnchosenWorkspaceAgent({
+      ...input,
+      source,
+      repoOverrides,
+      hostKey,
+      recipe: actionRecipe,
+      defaultAgent
+    }) ?? defaultAgent
   if (!agentChoice) {
     return agentUnsupported()
   }
@@ -178,11 +185,7 @@ export function resolveSourceControlAiForOperation(
       legacy?.customPrompt
     ),
     commandInputTemplate: actionRecipe.commandInputTemplate,
-    // A retired agent's arguments would reach the agent picked in its place.
-    ...(actionRecipe.agentArgs !== undefined &&
-    !isRetiredTextAgent(preferredAgent || input.settings.defaultTuiAgent)
-      ? { agentArgs: actionRecipe.agentArgs }
-      : {})
+    ...(actionRecipe.agentArgs !== undefined ? { agentArgs: actionRecipe.agentArgs } : {})
   }
   if (isCustomAgentId(agentChoice)) {
     if (!customAgentCommand) {
@@ -224,7 +227,6 @@ export function resolveSourceControlAiForOperation(
       })
     )
   }
-  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
@@ -240,8 +242,9 @@ export function resolveSourceControlAiForOperation(
     // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
     isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
+  const listedModels = withSavedPlainModel(models, resolvedAgent, persistedModelId)
   const pickedModel =
-    models.find((candidate) => candidate.id === persistedModelId) ??
+    listedModels.find((candidate) => candidate.id === persistedModelId) ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)
@@ -260,7 +263,8 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    agentId: resolvedAgent
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

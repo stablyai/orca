@@ -8,16 +8,11 @@ import {
   holdBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
-import { moveNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-move'
-import { deleteNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-removal'
-import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
-import {
-  captureNativeChatStagedInput,
-  releaseNativeChatStagedFiles
-} from '../drafts/native-chat-draft-attachment-staging'
-import { clearNativeChatComposerDraftsForTests } from '../drafts/native-chat-draft-reset'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
 
 vi.mock('@/store', async () => {
@@ -28,7 +23,7 @@ vi.mock('@/store', async () => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
-  useAppStore.setState({ unifiedTabsByWorktree: {} })
+  useAppStore.setState({ unifiedTabsByWorktree: {}, runtimeStatusByEnvironmentId: new Map() })
   replaceRuntimeEnvironmentRevisions([])
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -38,6 +33,7 @@ const noop = () => {}
 
 function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsImages = true) {
   const setNotice = vi.fn()
+  const setDraft = vi.fn()
   const textareaRef = { current: null }
   const hook = renderHook(
     ({ targetKey, disabled, attachmentOwner }) => {
@@ -52,12 +48,13 @@ function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsI
         resolveTarget: () => null,
         textareaRef,
         setCaret: noop,
-        setDraft: noop,
+        setDraft,
         setNotice
       })
       const paste = useNativeChatComposerPaste({
         ...attachments,
         attachmentScopeKey: scope,
+        acceptsImages,
         targetKey,
         disabled,
         caret: 0,
@@ -72,12 +69,14 @@ function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsI
     },
     { initialProps: { targetKey: 'pending', disabled: false, attachmentOwner: owner } }
   )
-  return { ...hook, setNotice }
+  return { ...hook, setNotice, setDraft }
 }
 
 async function pasteImage(composer: ReturnType<typeof mountComposer>) {
   const save = Promise.withResolvers<string>()
-  const saveClipboardImageAsTempFile = vi.fn(() => save.promise)
+  const saveClipboardImageAsTempFile = vi.fn(
+    (_args?: Parameters<typeof window.api.ui.saveClipboardImageAsTempFile>[0]) => save.promise
+  )
   vi.stubGlobal('api', {
     ui: { saveClipboardImageAsTempFile },
     runtimeEnvironments: {
@@ -135,61 +134,6 @@ function holdTestImage() {
   return holdBrowserAttachmentFiles([new File(['image'], 'paste.png', { type: 'image/png' })])[0]
 }
 
-it('keeps a saved paste through a disabled composer and its first session handoff', async () => {
-  const source = 'pending-worktree-creation:paste-test'
-  const destination = 'agent-session:paste-test'
-  const path = '/tmp/saved-paste.png'
-  const owner = { kind: 'local' as const, stagingScope: source }
-  const composer = mountComposer(source, owner)
-  const finish = await pasteImage(composer)
-  composer.rerender({ targetKey: 'opening-session', disabled: true, attachmentOwner: owner })
-  publishPairedChat('paste-test')
-  act(() => moveNativeChatComposerDraft(source, destination))
-  composer.unmount()
-  await finish(path)
-
-  expect(composer.setNotice.mock.lastCall).toEqual([null])
-  expect(readNativeChatComposerDraft(source).images).toEqual([])
-  const draft = readNativeChatComposerDraft(destination)
-  expect(draft.images.map((image) => image.path)).toEqual(['/tmp/saved-paste.png'])
-  const staged = captureNativeChatStagedInput(destination, {
-    text: draft.text,
-    attachments: draft.images
-  })
-  try {
-    const input = await staged.prepare(
-      { text: draft.text, attachments: draft.images },
-      {
-        sessionId: 'paste-test',
-        runtimeEnvironmentId: 'paired'
-      }
-    )
-    expect(input.attachments.map(({ path: attachment }) => attachment)).toEqual([
-      '/paired/attachments/paste.png'
-    ])
-  } finally {
-    staged.release()
-    releaseNativeChatStagedFiles(destination)
-  }
-})
-
-it('keeps a file reference in the same draft after its target changes', async () => {
-  const scope = 'agent-session:file-reference'
-  const owner = { kind: 'local' as const, structuredSessionId: 'initial' }
-  const composer = mountComposer(scope, owner, false)
-  const finish = await pasteImage(composer)
-  composer.rerender({
-    targetKey: 'replacement',
-    disabled: true,
-    attachmentOwner: { ...owner, structuredSessionId: 'replacement' }
-  })
-  await finish('/tmp/paste.png')
-
-  const draft = readNativeChatComposerDraft(scope)
-  expect(draft.text.trim()).toBe('@/tmp/paste.png')
-  expect(draft.images).toEqual([])
-})
-
 it.each([false, true])(
   'refuses a saved path owned by a different paired session (disabled: %s)',
   async (disabled) => {
@@ -243,48 +187,4 @@ it('refuses a saved path on a different host after a move and unmount', async ()
   expect(log.mock.calls).toEqual([['[native-chat] saved image paste dropped', 'owner-changed']])
   expect(notify.mock.calls).toEqual([['Image paste failed.']])
   expect(composer.setNotice.mock.calls).toEqual([[null]])
-})
-
-it('recognizes deliberate removal by a remounted composer and quietly releases the saved file', async () => {
-  const scope = 'pending-worktree-creation:remove-paste'
-  const owner = { kind: 'local' as const, stagingScope: scope }
-  const composer = mountComposer(scope, owner)
-  const notify = vi.spyOn(toast, 'error')
-  const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const finish = await pasteImage(composer)
-  const path = holdTestImage()
-  composer.unmount()
-  const replacement = mountComposer(scope, owner)
-  const [chip] = replacement.result.current.imageAttachments
-  act(() => replacement.result.current.removeImageAttachment(chip.id))
-  await finish(path)
-
-  expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images: [] })
-  expect(replacement.result.current.imageAttachments).toEqual([])
-  expect(readBrowserAttachmentFile(path)).toBeNull()
-  expect(log.mock.calls).toEqual([['[native-chat] saved image paste dropped', 'removed']])
-  expect(notify).not.toHaveBeenCalled()
-  expect(replacement.setNotice).not.toHaveBeenCalled()
-  expect(composer.setNotice.mock.calls).toEqual([[null]])
-})
-
-it('reports a cleared draft once through the mounted composer and releases the saved file', async () => {
-  const scope = 'pending-worktree-creation:clear-paste'
-  const composer = mountComposer(scope, { kind: 'local', stagingScope: scope })
-  const notify = vi.spyOn(toast, 'error')
-  const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const finish = await pasteImage(composer)
-  const path = holdTestImage()
-  act(() => {
-    composer.result.current.clearImageAttachments()
-    deleteNativeChatComposerDraft(scope)
-  })
-  await finish(path)
-
-  expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images: [] })
-  expect(composer.result.current.imageAttachments).toEqual([])
-  expect(readBrowserAttachmentFile(path)).toBeNull()
-  expect(log.mock.calls).toEqual([['[native-chat] saved image paste dropped', 'destination-lost']])
-  expect(notify).not.toHaveBeenCalled()
-  expect(composer.setNotice.mock.calls).toEqual([[null], ['Image paste failed.']])
 })

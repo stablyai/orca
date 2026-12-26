@@ -1,15 +1,15 @@
 // Audit outcomes and URL origins only; request parameters can contain secrets.
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL,
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { BrowserError } from '../browser-error'
 import { assertTeamAllowsBrowserUse } from '../browser-team-policy'
@@ -43,6 +43,8 @@ export type DesktopBrowserBridgeExecutorDeps = {
     workspaceId: string | null
     page: string | null
   }): Promise<string | null>
+  /** Maps a copied workspace tab id to its `browserPageId` before scope verification. */
+  resolvePageAlias?(page: string): string | Promise<string>
   worktreeIdForPage(browserPageId: string): string | null
   /** Host-driven workspaces lose programmatic clipboard reads. */
   markWorkspaceDriven(workspaceId: string): void
@@ -55,8 +57,15 @@ export type DesktopBrowserBridgeExecutorDeps = {
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Hosts cannot choose a new tab's desktop identity or group; --split only places it beside the caller.
-const TAB_CREATE_STRIPPED_PARAMS = ['page', 'placement', 'targetGroupId', 'navigation'] as const
+// Hosts cannot choose a tab's identity, group, or follow/join target; --split only places beside caller.
+const TAB_CREATE_STRIPPED_PARAMS = [
+  'page',
+  'placement',
+  'targetGroupId',
+  'navigation',
+  'browserTabId',
+  'afterTabId'
+] as const
 
 class BridgeRefusal extends Error {
   constructor(
@@ -104,7 +113,7 @@ export async function executeDesktopBrowserBridgeRequest(
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
       hostRevoked,
-      { targetId: deps.targetId, hostLabel: deps.hostLabel }
+      { targetId: deps.targetId, hostLabel: deps.hostLabel, environmentId: deps.environmentId }
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })
@@ -121,7 +130,7 @@ export async function executeDesktopBrowserBridgeRequest(
       deps.audit({ ...audit, outcome: 'failed', code: error.code })
       return { ok: false, error: { code: error.code, message: error.message } }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     deps.audit({ ...audit, outcome: 'failed', code: 'runtime_error' })
     return { ok: false, error: { code: 'runtime_error', message } }
   }
@@ -166,7 +175,7 @@ async function scopeRequest(
   if (!deps.isHostBrowsingRouted()) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-      `This host's browser tabs browse from your desktop's own network, so its orca CLI cannot use them. Set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host".`
+      desktopBrowserBridgeUnroutedMessage()
     )
   }
   const params: Record<string, unknown> = { ...request.params }
@@ -212,7 +221,11 @@ async function scopeRequest(
   ) {
     throw outOfScope()
   }
-  const page = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const rawPage = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const page = rawPage ? ((await deps.resolvePageAlias?.(rawPage)) ?? rawPage) : null
+  if (page && page !== rawPage) {
+    params.page = page
+  }
   if (!requestedWorkspaceId && !page) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
@@ -222,9 +235,9 @@ async function scopeRequest(
   const workspaceId = await deps.resolveWorkspace({ workspaceId: requestedWorkspaceId, page })
   const mountedWorkspaceId = page ? deps.worktreeIdForPage(page) : null
   if (!workspaceId || (mountedWorkspaceId && mountedWorkspaceId !== workspaceId)) {
-    // Do not reveal whether a forbidden page exists.
-    throw page
-      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${page} was not found`)
+    // Do not reveal whether a forbidden page exists (nor leak an alias's resolved page id).
+    throw rawPage
+      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${rawPage} was not found`)
       : outOfScope()
   }
   params.worktree = `id:${workspaceId}`

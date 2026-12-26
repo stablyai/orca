@@ -6,6 +6,10 @@ import { getPosixCodexShellLaunchPreflight } from '../../../shared/shell/launch/
 import { getPosixClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../../pty/shell-startup/bash-prompt-command-composition'
 import {
+  BASH_STARTUP_EXEC_GUARD_DISARM_BLOCK,
+  getBashStartupExecGuardArmBlock
+} from '../../pty/shell-startup/bash-startup-exec-guard'
+import {
   BASH_FEATURE_CHANNEL_BLOCK,
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
 } from '../../pty/shell-startup/shell-templates'
@@ -16,9 +20,12 @@ ${BASH_FEATURE_CHANNEL_BLOCK}
 ${SHELL_STARTUP_IDENTITY_MARKER_BLOCK}
 # Consume the feature channel before profiles so child processes cannot inherit the selection.
 __orca_ready_marker=""
+__orca_want_markers=""
 __orca_has_feature ready && __orca_ready_marker=1
+__orca_has_feature markers && __orca_want_markers=1
 unset _orca_shell_features
 unset -f __orca_has_feature
+${getBashStartupExecGuardArmBlock({ zshFeatures: 'overlay${__orca_want_markers:+,markers}' })}
 # A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
 for __orca_ble_var in _ble_attached _ble_decode_bind_state; do
   [[ -n "\${!__orca_ble_var+set}" ]] || continue
@@ -33,6 +40,7 @@ elif [[ -f "$HOME/.bash_login" ]]; then
 elif [[ -f "$HOME/.profile" ]]; then
   source "$HOME/.profile"
 fi
+${BASH_STARTUP_EXEC_GUARD_DISARM_BLOCK}
 # Force bracketed paste on older readline so multiline startup prompts remain one literal paste.
 [[ $- == *i* ]] && bind 'set enable-bracketed-paste on' 2>/dev/null
 __orca_restore_agent_teams_path() {
@@ -52,12 +60,17 @@ ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
 ${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 __orca_initializing_wrapper=1
 __orca_osc133_precmd() {
   local exit_code=$?
   __orca_in_prompt_command=1
+  if [[ -n "\${__orca_restore_ready_ps1:-}" ]]; then
+    PS1="\${PS1%'\\[\\e]777;orca-shell-ready\\a\\]'}"
+    unset __orca_restore_ready_ps1
+  fi
   __orca_osc133_cwd_report
   if [[ -n "\${__orca_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
@@ -118,7 +131,7 @@ __orca_osc133_epilogue() {
   # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
   unset __orca_in_prompt_command
-  trap '__orca_osc133_preexec' DEBUG
+  trap '__orca_osc133_preexec "$_"' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__orca_ready_marker" ]]; then
     # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
@@ -130,6 +143,7 @@ __orca_osc133_epilogue() {
       fi
     else
       PS1="\${PS1-}"'\\[\\e]777;orca-shell-ready\\a\\]'
+      __orca_restore_ready_ps1=1
       __orca_ready_marker=""
     fi
   fi
@@ -143,7 +157,7 @@ __orca_had_functrace=""
 set +T
 __orca_debug_trap_spec="$(trap -p DEBUG)"
 [[ -z "$__orca_had_functrace" ]] || set -T
-if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec' DEBUG" ]]; then
+if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec"* ]]; then
   __orca_debug_trap_command="\${__orca_debug_trap_spec#trap -- }"
   __orca_debug_trap_command="\${__orca_debug_trap_command% DEBUG}"
   eval "__orca_user_debug_trap=$__orca_debug_trap_command"
@@ -152,8 +166,12 @@ unset __orca_debug_trap_spec __orca_debug_trap_command __orca_had_functrace
 unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __orca_prepend_prompt_command __orca_append_prompt_command
 unset __orca_prompt_command_normalized
 # Arm DEBUG after setup so rcfile commands cannot emit a fake lifecycle before the first prompt.
+unset __orca_want_markers
 __orca_initial_prompt=1
-trap '__orca_osc133_preexec' DEBUG
+trap '__orca_osc133_preexec "$_"' DEBUG
 unset __orca_initializing_wrapper
+else
+unset __orca_want_markers
+fi
 `
 }

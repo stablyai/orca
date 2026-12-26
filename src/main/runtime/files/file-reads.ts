@@ -1,4 +1,3 @@
-import { open, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -8,7 +7,7 @@ import type {
   RuntimeFileReadChunkResult
 } from '../../../shared/file-content/runtime-file-read'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from './mobile-file-kind'
-import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import { truncateMobileFilePreview } from '../terminal/artifacts/artifact-integrity'
 import {
   requireLocalRuntimeFileRoute,
@@ -24,9 +23,13 @@ import {
   previewableBinaryByteLimit
 } from './file-preview-budget'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
+import {
+  openLocalRegularFile,
+  readLocalFilePrefix
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import {
   filePreviewExtension,
@@ -34,6 +37,8 @@ import {
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { isTaskFolderLinkedDocument } from './task-folder-linked-document'
+import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
@@ -42,6 +47,7 @@ import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import type {
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
+  DocPreviewFileChunkRequest,
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
@@ -55,7 +61,8 @@ export class RuntimeFileReads {
 
   async readMobileFile(
     worktreeSelector: string,
-    relativePath: string
+    relativePath: string,
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<RuntimeFileReadResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
@@ -69,7 +76,7 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    const content = await readLocalMobileFile(filePath, store)
+    const content = await readLocalMobileFile(filePath, store, options)
     const truncated = truncateMobileFilePreview(content)
 
     return {
@@ -84,11 +91,12 @@ export class RuntimeFileReads {
   async readFileExplorerPreview(
     worktreeSelector: string,
     relativePath: string,
-    maxContentBytes?: number
+    maxContentBytes?: number,
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<RuntimeFilePreviewResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     requireLocalRuntimeFileRoute(target)
-    const filePath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+    const filePath = await authorizeRuntimeReadPath(target.path, this.host.requireStore(), options)
     const mimeType = RUNTIME_PREVIEWABLE_BINARY_MIME_TYPES[extname(filePath).toLowerCase()]
     const buffer = await readPreviewBytes(
       filePath,
@@ -146,7 +154,7 @@ export class RuntimeFileReads {
     authorizedRootRelativePaths: string[],
     offset: number,
     length: number,
-    media = false
+    options: Pick<DocPreviewFileChunkRequest, 'media' | 'streamHtml'> = {}
   ): Promise<DocPreviewFileChunk> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -155,7 +163,7 @@ export class RuntimeFileReads {
       implicitRootRelativePath,
       authorizedRootRelativePaths
     )
-    return provider.readDocPreviewFileChunk({ ...target, media }, offset, length)
+    return provider.readDocPreviewFileChunk({ ...target, ...options }, offset, length)
   }
 
   private async resolveDocPreviewTarget(
@@ -179,27 +187,30 @@ export class RuntimeFileReads {
     )
     const implicitRoot = implicitRootRelativePath === null ? null : authorityRoots[0]
     const authorizedRoots = authorityRoots.slice(implicitRoot === null ? 0 : 1)
-    return {
-      target: {
-        boundaryPath: boundary.path,
-        entryPath: entry.path,
-        implicitRootPath: implicitRoot?.path ?? null,
-        authorizedRootPaths: authorizedRoots.map((root) => root.path),
-        targetPath: target.path
-      },
-      provider: requireRuntimeFileProvider(target, this.host)
+    const request: DocPreviewFileTarget = {
+      boundaryPath: boundary.path,
+      entryPath: entry.path,
+      implicitRootPath: implicitRoot?.path ?? null,
+      authorizedRootPaths: authorizedRoots.map((root) => root.path),
+      targetPath: target.path
     }
+    if (boundary.worktree.taskFolderRoot) {
+      request.allowLinkedDocument = (entry, asset) =>
+        isTaskFolderLinkedDocument(boundary, this.host.requireStore(), request, entry, asset)
+    }
+    return { target: request, provider: requireRuntimeFileProvider(target, this.host) }
   }
 
   async readFileExplorerChunk(
     worktreeSelector: string,
     relativePath: string,
     offset: number,
-    length: number
+    length: number,
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<RuntimeFileReadChunkResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     requireLocalRuntimeFileRoute(target)
-    const filePath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+    const filePath = await authorizeRuntimeReadPath(target.path, this.host.requireStore(), options)
     return readLocalFileRange(filePath, offset, length)
   }
 
@@ -233,8 +244,7 @@ export class RuntimeFileReads {
       }
       const buffer = await readPreviewBytes(
         windowsFsPath(imagePath),
-        binaryPreviewMaxBytes(maxContentBytes),
-        { regularFileOnly: true }
+        binaryPreviewMaxBytes(maxContentBytes)
       )
       const mimeType =
         preview?.kind === 'image' ? preview.mimeType : detectImageFileSignature(buffer)?.mimeType
@@ -255,13 +265,9 @@ function binaryPreviewMaxBytes(maxContentBytes: number | undefined): number {
     : previewableBinaryByteLimit(maxContentBytes)
 }
 
-async function readPreviewBytes(
-  filePath: string,
-  maxBytes: number,
-  options?: { regularFileOnly: true }
-): Promise<Buffer> {
+async function readPreviewBytes(filePath: string, maxBytes: number): Promise<Buffer> {
   try {
-    return (await readNodeFileWithinLimit(filePath, maxBytes, options)).buffer
+    return (await readNodeFileWithinLimit(filePath, maxBytes, { regularFileOnly: true })).buffer
   } catch (error) {
     if (error instanceof NodeFileReadTooLargeError) {
       throw new Error('file_too_large')
@@ -270,12 +276,27 @@ async function readPreviewBytes(
   }
 }
 
-async function readLocalMobileFile(filePath: string, store: RuntimeStore): Promise<string> {
+function authorizeRuntimeReadPath(
+  filePath: string,
+  store: RuntimeStore,
+  options: { allowProjectFolderLinks?: boolean }
+): Promise<string> {
+  return options.allowProjectFolderLinks === true
+    ? resolveRuntimeReadAuthorizedPath(filePath, store)
+    : resolveRuntimeAuthorizedPath(filePath, store)
+}
+
+async function readLocalMobileFile(
+  filePath: string,
+  store: RuntimeStore,
+  options: { allowProjectFolderLinks?: boolean }
+): Promise<string> {
   // Bound preview reads so large files cannot block the WebSocket.
   const { bytes } = await readLocalRuntimeFilePrefix(
     filePath,
     store,
-    MOBILE_FILE_READ_MAX_BYTES + 1
+    MOBILE_FILE_READ_MAX_BYTES + 1,
+    options
   )
   // An extension the list does not know can still be binary; as text, a save would corrupt it.
   if (isBinaryBuffer(bytes)) {
@@ -287,16 +308,15 @@ async function readLocalMobileFile(filePath: string, store: RuntimeStore): Promi
 export async function readLocalRuntimeFilePrefix(
   filePath: string,
   store: RuntimeStore,
-  maxBytes: number
+  maxBytes: number,
+  options: { allowProjectFolderLinks?: boolean } = {}
 ): Promise<{ bytes: Buffer; size: number }> {
-  const authorizedPath = windowsFsPath(await resolveRuntimeAuthorizedPath(filePath, store))
-  const fileStat = await stat(authorizedPath)
-  const readLimit = Math.min(fileStat.size, maxBytes)
-  const handle = await open(authorizedPath, 'r')
+  const { handle, stats } = await openLocalRegularFile(
+    await authorizeRuntimeReadPath(filePath, store, options)
+  )
   try {
-    const buffer = Buffer.alloc(readLimit)
-    const { bytesRead } = await handle.read(buffer, 0, readLimit, 0)
-    return { bytes: buffer.subarray(0, bytesRead), size: fileStat.size }
+    const bytes = await readLocalFilePrefix(handle, Math.min(stats.size, maxBytes))
+    return { bytes, size: stats.size }
   } finally {
     await handle.close()
   }

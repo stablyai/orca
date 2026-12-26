@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
+  toSpaceWindowMessage,
   type SpaceWindowState
 } from './space-window-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -49,8 +51,9 @@ export function SpaceWindowStatePublisher(): null {
         const { editorDrafts, ...withoutDrafts } = state
         const update = includeDrafts || editorDrafts !== lastPublishedDrafts ? state : withoutDrafts
         lastPublishedDrafts = editorDrafts
-        void publishWindowState(update).catch(() => {
+        void publishWindowState(toSpaceWindowMessage(update)).catch((error: unknown) => {
           lastPublishedDrafts = null
+          console.error('[workspace-space] Failed to publish Space window state', error)
         })
       }
     }
@@ -95,7 +98,10 @@ export function SpaceWindowStatePublisher(): null {
     })
     const offAnalysis = api.onWindowAnalysis?.((analysis) => {
       if (typeof analysis.scannedAt === 'number') {
-        useAppStore.setState({ workspaceSpaceAnalysis: analysis })
+        const sanitized = sanitizeDesktopWorkspaceSpaceAnalysis(analysis, useAppStore.getState())
+        if (sanitized) {
+          useAppStore.setState({ workspaceSpaceAnalysis: sanitized })
+        }
       }
     })
     return () => {

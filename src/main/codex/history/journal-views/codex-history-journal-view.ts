@@ -1,18 +1,6 @@
-import {
-  nativeCopyIds,
-  usableJournalHistoryOrigin
-} from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentJournalItemPosition,
-  compareAgentJournalPositions
-} from '../../../../shared/agent-session/journal/agent-session-journal-position'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -20,17 +8,23 @@ import {
   type HistoryCatchUpJournalView
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 
-const TURN_LIFECYCLE_RECORD_PREFIX = 'turn-lifecycle:'
-
 export type CodexHistoryJournalView = {
   epoch: string
+  limited?: string
+  runningTools?: Set<string>
+  snapshots?: string[]
+  helperQueue?: string[][]
+  workingRuns?: ReadonlyMap<string, string>
+  retryAfter?: number
   nativePromptKeys: ReadonlySet<string>
   physicalCursor?: AgentJournalCursor
   unresolvedIds?: ReadonlySet<string>
   /** Provider turns represented by saved rows or native receipts. */
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
+  spawns?: ReadonlyMap<string, NonNullable<AgentJournalTurnLifecycle['codexSpawnedHelpers']>>
   assistants?: ReadonlySet<string>
+  replySlots?: ReadonlyMap<string, number>
   /** Turns with a tool row still saved as running: a later read may hold its end (a background
    *  command that finished while no app watched), so they are read again. */
   openTools?: ReadonlySet<string>
@@ -40,199 +34,48 @@ export type CodexHistoryJournalView = {
   hasRows: boolean
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
+  /** The newest turn, when the rollout import captured its start but no end. */
+  unfinishedImport?: string
   covered?: ReadonlySet<string>
+  /** Settled turns are told by Codex's order, not the journal's (a helper's rows are in arrival order). */
+  newestOpen?: boolean
   origin?: unknown
   unresolvedOrigin: boolean
+  /** Subagents whose saved card still reads working, by their parent (null: the chat's agent). */
+  workingHelpers?: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent (a saved card in any state). */
+  hadHelpers?: boolean
+  /** Subagents whose saved card reads settled. */
+  settledHelpers?: ReadonlySet<string>
+  endedOutside?: boolean
 }
 
+/** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
+ *  collect the chat's subagent cards (for its helpers' rebuild). */
 export async function readCodexHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
   threadId: string,
-  _signal: AbortSignal
+  signal: AbortSignal,
+  helper = false,
+  helperCards = false,
+  savedSpawns = false,
+  workingHelpers?: ReadonlyMap<string, string | null>,
+  relay?: CodexAppServerConnection['relay']
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
-  return captureHistoryCatchUpView(journal, async (physicalCursor) => {
-    const known = new Set<string>()
-    const nativePromptKeys = new Set<string>()
-    const lifecycles = new Set<string>()
-    const assistants = new Set<string>()
-    /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
-    const openScopes = new Set<string>()
-    const turnOfRow = new Map<string, string>()
-    let latest: string | null = null
-    let latestPosition: AgentJournalPosition | null = null
-    const positions = new Map<string, AgentJournalPosition>()
-    let hasLegacy = false
-    const note = (turnId: string, position: AgentJournalPosition): void => {
-      known.add(turnId)
-      if (latestPosition === null || compareAgentJournalPositions(position, latestPosition) > 0) {
-        latest = turnId
-        latestPosition = position
-      }
-    }
-    const [hasRows, rawOrigin, inputs] = await Promise.all([
-      journal.reads.hasItems(),
-      journal.reads.historyOrigin(),
-      journal.reads.input({
-        kind: 'batch',
-        reads: [
-          { kind: 'accepted-submissions' },
-          { kind: 'unsettled-submissions' },
-          { kind: 'capture-keys', present: [] }
-        ]
-      }),
-      journal.reads.visitItems(
-        {
-          kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
-          // Only ids, kinds and turn facts are read here, never output text.
-          outputs: 'preview'
-        },
-        (itemId, _sequence, body, attribution, item) => {
-          const identity = parseAgentJournalItemKey(itemId)
-          if (identity?.provider === 'orca' && body.kind === 'message') {
-            positions.set(itemId, agentJournalItemPosition(item))
-          }
-          if (!isRootAgentJournalItem(attribution)) {
-            return
-          }
-          const scope = attribution.turnScope
-          if (body.kind === 'tool-call' && body.state === 'running' && scope?.kind === 'turn') {
-            openScopes.add(scope.turnItemId)
-          }
-          if (
-            identity?.provider === 'legacy' &&
-            identity.agent === 'codex' &&
-            identity.sessionId === threadId &&
-            (body.kind === 'message' || body.kind === 'tool-call')
-          ) {
-            hasLegacy = true
-          }
-          if (identity?.provider === 'orca' && body.kind === 'message' && body.role === 'user') {
-            nativePromptKeys.add(itemId)
-          }
-          const turnId = codexTurnIdOfRow(itemId, body, threadId)
-          if (turnId) {
-            if (body.kind === 'message' && body.role === 'assistant') {
-              assistants.add(turnId)
-            }
-            if (body.kind === 'turn') {
-              turnOfRow.set(itemId, turnId)
-            }
-            const turn = readAgentJournalTurn(body)
-            if (turn && turn.state !== 'running' && turn.state !== 'unverifiable') {
-              lifecycles.add(turnId)
-            }
-            note(turnId, agentJournalItemPosition(item))
-          }
-        }
-      )
-    ])
-    const [accepted, unsettled, captured] = inputs.results
-    if (
-      accepted?.kind !== 'accepted-submissions' ||
-      unsettled?.kind !== 'unsettled-submissions' ||
-      captured?.kind !== 'capture-keys'
-    ) {
-      throw new Error('invalid-history-inputs')
-    }
-    // Accepted submissions can identify turns whose rows have not landed yet.
-    for (const submission of accepted.submissions) {
-      const promptKey = agentJournalSubmissionKey(submission.clientMessageId)
-      nativePromptKeys.add(promptKey)
-      const identity = submission.providerItemId
-        ? parseAgentJournalItemKey(submission.providerItemId)
-        : null
-      if (identity?.provider === 'codex' && identity.threadId === threadId) {
-        const prompt = positions.get(promptKey)
-        if (prompt) {
-          note(identity.turnId, prompt)
-        }
-      }
-    }
-    const origin = usableJournalHistoryOrigin(rawOrigin)
-    const importedAt =
-      origin?.kind === 'legacy_import' &&
-      origin.providerHandle.kind === 'codex' &&
-      origin.providerHandle.threadId === threadId
-        ? origin.importedAt
-        : null
-    const copy =
-      origin?.kind === 'native_copy' &&
-      origin.unit === 'codex-turn' &&
-      origin.agent === 'codex' &&
-      origin.providerHandle.kind === 'codex' &&
-      origin.providerHandle.threadId === threadId
-        ? origin
-        : null
-    return {
-      ...(copy ? { covered: nativeCopyIds(copy) } : {}),
-      origin: rawOrigin,
-      epoch: physicalCursor.epoch,
-      nativePromptKeys: new Set([...nativePromptKeys, ...captured.keys]),
-      unresolvedIds: new Set(unsettled.submissions.map((send) => send.clientMessageId)),
-      known,
-      terminal: lifecycles,
-      assistants,
-      openTools: new Set([...openScopes].flatMap((row) => turnOfRow.get(row) ?? [])),
-      latest,
-      latestPosition,
-      hasRows,
-      importedAt,
-      unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy
-    }
-  })
-}
-
-function codexTurnIdOfRow(
-  itemId: string,
-  body: Parameters<typeof readAgentJournalTurn>[0],
-  threadId: string
-): string | null {
-  const identity = parseAgentJournalItemKey(itemId)
-  if (identity?.provider === 'codex') {
-    return identity.threadId === threadId ? identity.turnId : null
-  }
-  const turn = readAgentJournalTurn(body)
-  if (!turn) {
-    return null
-  }
-  // Command rows use Orca turn IDs; their provider turn ID is stored separately.
-  if (body?.kind === 'turn' && body.providerTurnId) {
-    return body.providerTurnId
-  }
-  return identity?.provider === 'legacy' &&
-    identity.agent === 'codex' &&
-    identity.recordId.startsWith(TURN_LIFECYCLE_RECORD_PREFIX)
-    ? turn.turnId
-    : null
-}
-
-/** Planning and commit use the same authoritative saved facts. */
-export function sameCodexHistoryJournalView(
-  a: CodexHistoryJournalView,
-  b: CodexHistoryJournalView
-): boolean {
-  return (
-    a.epoch === b.epoch &&
-    a.physicalCursor?.epoch === b.physicalCursor?.epoch &&
-    a.physicalCursor?.sequence === b.physicalCursor?.sequence &&
-    JSON.stringify([...(a.unresolvedIds ?? [])]) === JSON.stringify([...(b.unresolvedIds ?? [])]) &&
-    a.unresolvedOrigin === b.unresolvedOrigin &&
-    a.importedAt === b.importedAt &&
-    a.hasRows === b.hasRows &&
-    a.latest === b.latest &&
-    JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&
-    JSON.stringify([...(a.terminal ?? [])]) === JSON.stringify([...(b.terminal ?? [])]) &&
-    JSON.stringify([...(a.assistants ?? [])]) === JSON.stringify([...(b.assistants ?? [])]) &&
-    JSON.stringify([...(a.openTools ?? [])]) === JSON.stringify([...(b.openTools ?? [])]) &&
-    a.known.size === b.known.size &&
-    [...a.known].every((id) => b.known.has(id)) &&
-    sameNativePromptKeys(a.nativePromptKeys, b.nativePromptKeys)
+  const query = { threadId, helper, helperCards, savedSpawns, workingHelpers }
+  return captureHistoryCatchUpView(
+    journal,
+    async () => {
+      const view = await journal.reads.codexHistory(query, signal)
+      const held = relay?.heldByOther
+      const conflict =
+        held &&
+        (view.workingHelpers?.keys().some(held) ||
+          view.helperQueue?.some((chain) => chain.some(held)))
+      return conflict && relay.heldThreads
+        ? journal.reads.codexHistory({ ...query, blocked: relay.heldThreads() }, signal)
+        : view
+    },
+    signal
   )
-}
-
-function sameNativePromptKeys(
-  a: CodexHistoryJournalView['nativePromptKeys'],
-  b: CodexHistoryJournalView['nativePromptKeys']
-): boolean {
-  return a.size === b.size && [...a].every((key) => b.has(key))
 }

@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
@@ -10,6 +10,7 @@ import type { RuntimeFileCommandHost } from './file-command-host'
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
 import { requireLocalRuntimeFileRoute, resolveFileExplorerPath } from './file-target'
 import { assertNotExists } from '../../filesystem/local-file-io/filesystem-create-path'
+import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { StagedFileSaves, type StagedSaveKind } from './staged-file-saves'
 
@@ -24,11 +25,8 @@ function profileStagingDir(): string | null {
 
 // Early and best effort: the commit's exclusive create is what actually refuses a taken name.
 async function assertUploadTargetFree(targetPath: string): Promise<void> {
-  // Windows reads `a:b` as a stream of file `a`, so the upload would land inside another file.
-  if (process.platform === 'win32' && basename(targetPath).includes(':')) {
-    throw new Error(`'${basename(targetPath)}' is not a valid file name on this host`)
-  }
   const fsPath = windowsFsPath(targetPath)
+  assertWindowsUsableEntryName(fsPath)
   await assertNotExists(fsPath)
   const folder = await stat(dirname(fsPath)).catch(() => null)
   if (!folder?.isDirectory()) {
@@ -50,7 +48,7 @@ export class RuntimeStagedFileSaves {
   constructor(
     private readonly host: Pick<
       RuntimeFileCommandHost,
-      'requireStore' | 'resolveRuntimeFileTarget'
+      'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
     >,
     private readonly saves = new StagedFileSaves({ stagingDir: profileStagingDir })
   ) {}
@@ -88,9 +86,17 @@ export class RuntimeStagedFileSaves {
   commit(
     owner: string,
     saveId: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    teammate = false
   ): Promise<FileWriteResult> {
-    return this.saves.commit(owner, saveId, precondition, (path) => this.authorize(path, 'save'))
+    const beforeEditorSave = teammate ? undefined : this.host.beforeEditorSave
+    return this.saves.commit(
+      owner,
+      saveId,
+      precondition,
+      (path) => this.authorize(path, 'save'),
+      beforeEditorSave ? (path) => beforeEditorSave(path) : undefined
+    )
   }
 
   commitUpload(owner: string, saveId: string): Promise<void> {

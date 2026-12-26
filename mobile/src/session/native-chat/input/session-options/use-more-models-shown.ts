@@ -7,7 +7,11 @@ export function useMoreModelsShown(model: SessionOptionDescriptor | undefined) {
   const kind = model?.kind
   const onMoreChoice =
     kind?.type === 'select' &&
-    kind.choices.some((choice) => choice.value === kind.currentValue && choice.legacy)
+    kind.choices.some(
+      (choice) =>
+        choice.legacy &&
+        (choice.value === kind.currentValue || choice.value === model?.fallbackModel)
+    )
   // Latch it so a pick in the open drawer never collapses rows under the finger.
   if (toggled === null && onMoreChoice) {
     setToggled(true)

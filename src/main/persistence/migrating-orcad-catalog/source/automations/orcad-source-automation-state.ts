@@ -6,7 +6,6 @@ import {
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
@@ -35,6 +34,8 @@ export type OrcadMigrationSourceAutomationInspection = {
   enabledAtSourceIds: string[]
   /** Automations held back only by a run still in flight; they move once it finishes. */
   runningAutomationNames: string[]
+  /** What those automations add to the blocked counts, and their unfinished runs' ids. */
+  inFlight: { automations: number; runs: number; runIds: string[] }
 }
 
 export function collectOrcadMigrationSourceAutomationState(
@@ -58,6 +59,11 @@ export function collectOrcadMigrationSourceAutomationState(
   let blockedRunCount = 0
   const enabledAtSourceIds: string[] = []
   const runningAutomationNames: string[] = []
+  const inFlight: OrcadMigrationSourceAutomationInspection['inFlight'] = {
+    automations: 0,
+    runs: 0,
+    runIds: []
+  }
 
   for (const [automationId, matching] of automationsById) {
     const runs = runsByAutomationId.get(automationId) ?? []
@@ -68,6 +74,11 @@ export function collectOrcadMigrationSourceAutomationState(
     if (!transferable || !runs.every((run) => isFinalAutomationRunStatus(run.status))) {
       if (transferable) {
         runningAutomationNames.push(matching[0].name)
+        inFlight.automations += matching.length
+        inFlight.runs += runs.length
+        inFlight.runIds.push(
+          ...runs.filter((run) => !isFinalAutomationRunStatus(run.status)).map((run) => run.id)
+        )
       }
       blockedAutomationCount += matching.length
       blockedRunCount += runs.length
@@ -96,7 +107,8 @@ export function collectOrcadMigrationSourceAutomationState(
     blockedAutomationCount,
     blockedRunCount,
     enabledAtSourceIds,
-    runningAutomationNames: runningAutomationNames.sort(compareKeys)
+    runningAutomationNames: runningAutomationNames.sort(compareKeys),
+    inFlight: { ...inFlight, runIds: inFlight.runIds.sort(compareKeys) }
   }
 }
 
@@ -126,10 +138,6 @@ function runTouchesScope(run: AutomationRun, scope: OrcadMigrationSourceScope): 
 }
 
 function automationCanTransfer(automation: Automation, scope: OrcadMigrationSourceScope): boolean {
-  // One on a removed agent (Gemini CLI) would fail the host's import, so it stays behind.
-  if (!isTuiAgent(automation.agentId)) {
-    return false
-  }
   if (scope.kind === 'local-wsl') {
     // This desktop schedules it today; the host's scheduler takes over, re-enabled after commit.
     return (

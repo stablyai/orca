@@ -1,64 +1,78 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
+import React, { useImperativeHandle, useLayoutEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useProjectHeaderHostContexts } from './use-project-header-host-contexts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { WorktreeListScrollToTopButton } from './WorktreeListScrollToTopButton'
 import { renderWorktreeSidebarDropIndicators } from './drop-indicators'
-import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { getActiveDescendantOptionId } from '../navigation/active-descendant-option'
 import { useDraggedSubtreeRanges, useLineageRowProjection } from '../listing/lineage-row-projection'
 import { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import { useGroupToggleWithScrollAnchor } from './use-group-toggle'
-import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
 import { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
-import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
+import type { SidebarRevealHighlight } from '../navigation/use-reveal-highlight'
 import { useVirtualRowMeasurementSync } from './use-row-measurement'
 import { useVisiblePrRefreshReporting } from './use-visible-review-refresh'
 import { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
 import { useWorktreeDragRuntime } from '../drag/use-runtime'
+import { WORKTREE_ROW_DRAG_INITIAL_STATE } from '../drag/row-state'
 import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
 import { withKeyboardPreview } from '../navigation/use-keyboard'
-import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
+import type { SidebarKeyboardPreview } from '../navigation/sidebar-keyboard-cycle-state'
 import { useWorktreeRowGeometry } from './use-row-geometry'
-import { useWorktreeListVirtualizer } from './use-virtualizer'
+import { useWorktreeListVirtualizer, type WorktreeListVirtualizer } from './use-virtualizer'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
+import { getLiftedWorkspaceRows, type WorktreeLift } from '../drag/lifted-workspace-rows'
 import { useWorktreePointerDrag } from '../drag/use-pointer-drag'
 import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
-import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
+import type { WorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
-import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
-import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
+import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
-const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
-  // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
-  overflowAnchor: 'none'
-}
-
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
-export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport(
-  props: VirtualizedWorktreeViewportProps
-) {
+export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport({
+  viewport: props,
+  contentRef,
+  scrollRef,
+  scrollSuppression,
+  scrollElement,
+  keyboardPreview,
+  reveal,
+  virtualizerRef,
+  nativeDragRef
+}: {
+  viewport: VirtualizedWorktreeViewportProps
+  contentRef: React.Ref<HTMLDivElement>
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  scrollSuppression: WorktreeSidebarScrollSuppression
+  scrollElement: HTMLDivElement
+  keyboardPreview: SidebarKeyboardPreview | null
+  reveal: SidebarRevealHighlight
+  virtualizerRef: React.Ref<WorktreeListVirtualizer['virtualizer']>
+  nativeDragRef: React.RefObject<ReturnType<typeof useWorktreeNativeDrag> | null>
+}) {
   const t = useTranslate()
   useUiLanguageRevision()
   const {
     rows,
+    settings,
     groupBy,
     pinnedDisplayPolicy,
     activeWorktreeId,
-    collapsedGroups,
     toggleGroup,
     repoMap,
     worktreeMap,
@@ -68,12 +82,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollOffsetRef,
     scrollAnchorRef
   } = props
-  const scrollRef = useRef<HTMLDivElement>(null)
-  // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const settings = useAppStore((s) => s.settings)
-  const worktreeVisibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
-  const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
+  const ownershipIndex = useWindowOwnershipIndex()
   const projectHeaderHostContexts = useProjectHeaderHostContexts({
     rows,
     visibleProjectRepoIdsBySection: props.visibleProjectRepoIdsBySection,
@@ -81,49 +90,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     repoMap,
     projectGrouping: props.projectGrouping
   })
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
-  const {
-    handleOpenRepoSettings,
-    handleOpenWorktreeVisibility,
-    handleCreateGroupFromRepo,
-    handleMoveProjectToGroup,
-    handleRemoveProjectFromGroup,
-    handleRemoveProject,
-    handleCreateForRepo
-  } = props
-  // Why stable: a new object re-renders every project header's menu tree on each workspace switch.
-  const projectActions = useMemo<RepoHeaderProjectActions>(
-    () => ({
-      getWorktreeVisibilityDefaults: (repo) =>
-        getRepoOwnerWorktreeVisibilityDefaults(repo, settings, worktreeVisibilityDefaultsByHost),
-      onOpenRepoSettings: handleOpenRepoSettings,
-      onOpenWorktreeVisibility: handleOpenWorktreeVisibility,
-      onCreateGroupFromRepo: handleCreateGroupFromRepo,
-      onMoveProjectToGroup: handleMoveProjectToGroup,
-      onRemoveProjectFromGroup: handleRemoveProjectFromGroup,
-      onRemoveProject: handleRemoveProject,
-      onCreateForRepo: handleCreateForRepo
-    }),
-    [
-      settings,
-      worktreeVisibilityDefaultsByHost,
-      handleOpenRepoSettings,
-      handleOpenWorktreeVisibility,
-      handleCreateGroupFromRepo,
-      handleMoveProjectToGroup,
-      handleRemoveProjectFromGroup,
-      handleRemoveProject,
-      handleCreateForRepo
-    ]
-  )
+  const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
+  const newCardStyle = cardStyle !== 'classic'
+  const newCardStyleV2 = cardStyle === 'v2'
+  const projectActions = useRepoHeaderProjectActions(props, settings)
 
-  const reveal = useSidebarRevealHighlight()
-  const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
   const { markDirectScrollInput } = scrollSuppression
   const programmaticScrollMarks = useMemo(() => createProgrammaticScrollMarks(), [])
-
-  const { handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur, keyboardPreview } =
-    useWorktreeViewportKeyboardNavigation({ props, scrollRef, markDirectScrollInput })
 
   const rowProps = useMemo(
     () => withKeyboardPreview(props, keyboardPreview),
@@ -133,7 +106,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const renderRows = rows
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
-    newCardStyle
+    newCardStyle,
+    newCardStyleV2
   })
 
   const headerDrag = useWorktreeSidebarHeaderDrag({
@@ -151,8 +125,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     onScrollIntent: markDirectScrollInput
   })
 
+  const [worktreeLift, setWorktreeLift] = useState<WorktreeLift | null>(null)
   const virtualization = useWorktreeListVirtualizer({
     renderRows,
+    lifted: useMemo(
+      () => getLiftedWorkspaceRows(renderRows, projection, worktreeLift),
+      [projection, renderRows, worktreeLift]
+    ),
     projection,
     firstHeaderIndex,
     scrollRef,
@@ -167,13 +146,14 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     worktreeLineageById,
     getWorktreeDragGroups: session.getWorktreeDragGroups,
-    keepsFolderParent: rowGeometry.keepsFolderParent,
-    captureFolderRetention: rowGeometry.captureFolderRetention
+    keepsParent: rowGeometry.keepsParent,
+    captureParentRetention: rowGeometry.captureParentRetention
   })
   const runtime = useWorktreeDragRuntime({
     worktreeDragSessionRef: session.worktreeDragSessionRef,
     statusDropAnchorsRef: session.statusDropAnchorsRef,
-    onWorkspaceBoardDragPreviewCancel: props.onWorkspaceBoardDragPreviewCancel
+    onWorkspaceBoardDragPreviewCancel: props.onWorkspaceBoardDragPreviewCancel,
+    setWorktreeLift
   })
 
   const primaryActive = usePrimaryActiveWorktreeRow({
@@ -196,38 +176,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     onUserScrollIntent: markDirectScrollInput
   })
 
-  usePendingSidebarReveal({
-    occurrencePlan: props.occurrencePlan,
-    pendingRevealWorktree: props.pendingRevealWorktree,
-    pendingRevealSidebarRow: props.pendingRevealSidebarRow,
-    clearPendingRevealWorktreeId: props.clearPendingRevealWorktreeId,
-    clearPendingRevealSidebarRow: props.clearPendingRevealSidebarRow,
-    agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
-    renderRows,
-    virtualizer: virtualization.virtualizer,
-    scrollRef,
-    worktrees: props.worktrees,
-    folderWorkspaces: props.folderWorkspaces,
-    repoMap,
-    worktreeMap,
-    worktreeLineageById,
-    lineageParentIdentities,
-    collapsedGroups,
-    toggleGroup,
-    groupBy,
-    pinnedDisplayPolicy,
-    defaultHostId: props.defaultHostId,
-    prCache: props.prCache,
-    workspaceStatuses,
-    settings,
-    projectGroups: props.visibleProjectGroups ?? projectGroups,
-    projectGrouping: props.projectGrouping,
-    flashRevealedRow: reveal.flashRevealedRow,
-    markRevealScroll: scrollSuppression.markRevealScroll,
-    schedulePendingRevealFrame: reveal.schedulePendingRevealFrame,
-    cancelPendingRevealFrames: reveal.cancelPendingRevealFrames
-  })
-
   const { virtualItems, measureVirtualRowElement } = useVirtualRowMeasurementSync({
     renderRows,
     virtualization,
@@ -237,10 +185,25 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     shouldSkipScrollAnchorRestore: scrollSuppression.shouldSkipScrollAnchorRestore
   })
 
-  const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
-    scrollRef,
-    toggleGroup
-  })
+  useRuntimeProjectViewport(
+    renderRows,
+    virtualization.virtualizer.range,
+    virtualization.activeStickyRef.current.groupIndex
+  )
+
+  const { toggleGroupWithScrollAnchor, getLineageToggleHandler, recordSectionToggleScrollAnchor } =
+    useGroupToggleWithScrollAnchor({
+      scrollRef,
+      scrollAnchorRef,
+      activeStickyRef: virtualization.activeStickyRef,
+      renderRows,
+      toggleGroup
+    })
+  useImperativeHandle(
+    props.recordSectionToggleScrollAnchorRef,
+    () => recordSectionToggleScrollAnchor,
+    [recordSectionToggleScrollAnchor]
+  )
 
   const dropCtx = useWorktreeDropCommitContext({
     scrollRef,
@@ -258,6 +221,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     ctx: dropCtx,
     session,
     runtime,
+    worktreeLift,
     scrollRef,
     markScrollMovement: scrollSuppression.cancelRevealScroll,
     selectedWorktreeIds: props.selectedWorktreeIds,
@@ -295,54 +259,51 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     groupBy,
     newCardStyle,
+    newCardStyleV2,
     renderRows,
     virtualItems,
     scrollRef
   })
 
-  // Keep the ref callback stable so React cannot invoke null teardown mid-drag on ordinary renders.
-  const { cancelPendingRevealFrames, clearRevealHighlightFrame, clearRevealHighlightTimeout } =
-    reveal
-  const { clearWorktreeDrag } = runtime
-  const setScrollRootRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node === null && scrollRef.current !== null) {
-        // Why: drag previews, autoscroll frames, and reveal snapshots are tied to the scroll root; clear them before it unmounts.
-        cancelPendingRevealFrames()
-        clearRevealHighlightFrame()
-        clearRevealHighlightTimeout()
-        clearWorktreeDrag()
-      }
-      scrollRef.current = node
-      setScrollElement(node)
-    },
-    [
-      cancelPendingRevealFrames,
-      clearRevealHighlightFrame,
-      clearRevealHighlightTimeout,
-      clearWorktreeDrag
-    ]
-  )
-  const handleScrollPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const scrollbarWidth = event.currentTarget.offsetWidth - event.currentTarget.clientWidth
-      if (scrollbarWidth <= 0) {
-        return
-      }
-      const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX >= rect.right - scrollbarWidth) {
-        markDirectScrollInput()
-      }
-    },
-    [markDirectScrollInput]
-  )
+  useImperativeHandle(nativeDragRef, () => nativeDrag, [nativeDrag])
 
-  const draggingIdentity = runtime.worktreeDragState.draggingWorktreeId
-  const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingIdentity)
+  useImperativeHandle(virtualizerRef, () => virtualization.virtualizer, [
+    virtualization.virtualizer
+  ])
+
+  const { clearWorktreeDrag } = runtime
+  useLayoutEffect(() => clearWorktreeDrag, [clearWorktreeDrag])
+
+  const activeDescendant = getActiveDescendantOptionId({
+    activeWorktreeId: props.focusedWorktree?.id ?? rowProps.activeWorktreeId,
+    activeWorkspaceExecutionHostId: props.focusedWorktree
+      ? (props.focusedWorkspaceExecutionHostId ?? null)
+      : rowProps.activeWorkspaceExecutionHostId,
+    primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
+    pinnedDisplayPolicy,
+    renderRows,
+    virtualItems
+  })
+  useLayoutEffect(() => {
+    if (!activeDescendant) {
+      return
+    }
+    scrollElement.setAttribute('aria-activedescendant', activeDescendant)
+    return () => scrollElement.removeAttribute('aria-activedescendant')
+  }, [activeDescendant, scrollElement])
+
+  // Once the dragged card has left the list, the rows close up as for any card that goes.
+  const grabbedId = runtime.worktreeDragState.draggingWorktreeId
+  const worktreeDragState =
+    grabbedId === null || projection.occurrencesByIdentity.has(grabbedId)
+      ? runtime.worktreeDragState
+      : WORKTREE_ROW_DRAG_INITIAL_STATE
+  const draggingWorktreeId = worktreeDragState.draggingWorktreeId
+  const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
-      runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
-        ? rowGeometry.getRanges().byRow
+      worktreeDragState.previewOffsetsByWorktreeId.size > 0
+        ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
     props: rowProps,
@@ -353,15 +314,16 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization,
     measureVirtualRowElement,
     settings,
+    ownershipIndex,
     projectActions,
     newCardStyle,
+    newCardStyleV2,
     projectGroups,
     session,
-    runtime,
+    runtime: { ...runtime, worktreeDragState },
     primaryActive,
     reveal,
     statusDrag,
-    nativeDrag,
     headerDrag,
     projectHeaderHostContexts,
     getCachedFolderWorkspacePathStatus,
@@ -372,54 +334,26 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   })
 
   return (
-    <div
-      data-worktree-sidebar-container
-      data-contextual-tour-target="workspace-list"
-      className="relative min-h-0 flex-1"
-    >
+    <>
       <div
-        ref={setScrollRootRef}
-        data-worktree-sidebar
-        tabIndex={0}
-        role="listbox"
-        aria-label={t('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
-        aria-orientation="vertical"
-        aria-multiselectable="true"
-        aria-activedescendant={getActiveDescendantOptionId({
-          activeWorktreeId: props.focusedWorktree?.id ?? rowProps.activeWorktreeId,
-          activeWorkspaceExecutionHostId: props.focusedWorktree
-            ? (props.focusedWorkspaceExecutionHostId ?? null)
-            : rowProps.activeWorkspaceExecutionHostId,
-          primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
-          pinnedDisplayPolicy,
-          renderRows,
-          virtualItems
-        })}
-        onKeyDown={handleContainerKeyDown}
-        onKeyUp={handleContainerKeyUp}
-        onBlur={handleContainerBlur}
-        onPointerDown={handleScrollPointerDown}
-        onTouchMove={markDirectScrollInput}
-        onWheel={markDirectScrollInput}
-        onDragOver={nativeDrag.handleWorktreeDragOver}
-        onDrop={nativeDrag.handleWorktreeDrop}
-        className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset pt-px"
-        style={WORKTREE_SIDEBAR_SCROLL_STYLE}
+        ref={contentRef}
+        role="presentation"
+        data-worktree-sidebar-content
+        className="relative w-full"
+        style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
       >
-        <div
-          role="presentation"
-          data-worktree-sidebar-content
-          className="relative w-full"
-          style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
-        >
-          {renderWorktreeSidebarDropIndicators({
-            headerDrag,
-            worktreeDragState: runtime.worktreeDragState
-          })}
-          {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
-        </div>
+        {renderWorktreeSidebarDropIndicators({
+          headerDrag,
+          worktreeDragState
+        })}
+        {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>
-      {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
-    </div>
+      {showScrollToTop && scrollElement.parentElement
+        ? createPortal(
+            <WorktreeListScrollToTopButton onClick={scrollToTop} />,
+            scrollElement.parentElement
+          )
+        : null}
+    </>
   )
 })

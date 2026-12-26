@@ -3,32 +3,21 @@ import { ExternalLink, TriangleAlert } from 'lucide-react'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
 import { splitQualifiedPluginKey } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import {
+  pluginListingRepositoryUrl,
+  pluginRepositoryHostName,
+  pluginSourceHistoryUrl
+} from '../../../../../shared/plugins/catalog/plugin-repository-link'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import { pluginPublisherNotice } from '../presentation/plugin-publisher-trust'
+import { pluginPublisherNotice } from '@/store/plugins/installation/plugin-publisher-trust'
 import { PluginPublisherBadge } from './PluginConsentProvenance'
 import { pluginNotOfficialBody } from './PluginNotOfficialWarning'
 
 /** The publisher from the catalog key, never the manifest's own claim. */
 export const pluginKeyOwner = (pluginKey: string): string =>
   splitQualifiedPluginKey(pluginKey)?.publisher ?? ''
-
-/**
- * GitHub's history of the plugin's folder up to the commit being installed. Why the commit, not
- * the ref: a mirror tag has slashes GitHub would read as a path, and the commit is what was reviewed.
- */
-export function pluginSourceHistoryUrl(
-  source: { url: string; path?: string },
-  commit: string
-): string | null {
-  const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(source.url)
-  if (!match || !/^[0-9a-f]{40}$/.test(commit)) {
-    return null
-  }
-  const path = source.path ? `/${source.path.split('/').map(encodeURIComponent).join('/')}` : ''
-  return `https://github.com/${match[1]}/commits/${commit}${path}`
-}
 
 /**
  * Who publishes an update and where its history is: "Official · stablyai", or an amber
@@ -78,7 +67,7 @@ export function PluginUpdatePublisher({
   )
 }
 
-/** "2.1.0 → 2.3.1", linked to the plugin's history on GitHub when the source is there. */
+/** "2.1.0 → 2.3.1", linked to the plugin's history when its repository is on GitHub or GitLab. */
 export function PluginUpdateVersions({
   from,
   preview
@@ -88,7 +77,16 @@ export function PluginUpdateVersions({
 }): React.JSX.Element {
   const t = useTranslate()
   const text = `${from ? `${from} → ` : ''}${preview.manifest.version}`
-  const history = pluginSourceHistoryUrl(preview.source, preview.resolvedCommit)
+  // Why the release's repository: Orca's community mirror has no branches to show history on.
+  const history = pluginSourceHistoryUrl({
+    gitUrl: pluginListingRepositoryUrl({
+      pluginKey: preview.pluginKey,
+      source: preview.source,
+      release: { repository: preview.authorRepository }
+    }),
+    commit: preview.resolvedCommit,
+    path: preview.source.path
+  })
   if (!history) {
     return <span className="ml-1.5 text-xs font-normal text-muted-foreground">{text}</span>
   }
@@ -97,7 +95,11 @@ export function PluginUpdateVersions({
       href={history}
       target="_blank"
       rel="noreferrer"
-      title={t('auto.components.settings.PluginUpdateReview.history', 'See its changes on GitHub')}
+      title={t(
+        'auto.components.settings.PluginUpdateReview.history',
+        'See its changes on {{value0}}',
+        { value0: pluginRepositoryHostName(history) }
+      )}
       className="ml-1.5 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
     >
       {text}

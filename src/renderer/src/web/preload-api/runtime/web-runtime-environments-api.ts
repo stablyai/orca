@@ -11,6 +11,7 @@ import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-r
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
+import { notifyRateLimitsEnvironmentChanged } from '../agents/web-rate-limits-api'
 import { WebRuntimeClient } from '../../runtime/client/web-runtime-client'
 import { isWebRuntimeUnauthorizedError } from '../../runtime/client/web-runtime-client-error'
 import {
@@ -51,12 +52,14 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         throw new Error('Invalid Orca pairing code.')
       }
       const previousEnvironment = webRuntimeState.activeEnvironment
+      notifyRateLimitsEnvironmentChanged(null)
       closeActiveRuntimeClients()
       webRuntimeState.activeEnvironment = createStoredWebRuntimeEnvironment({
         name,
         offer,
         previousEnvironment
       })
+      notifyRateLimitsEnvironmentChanged()
       manuallyDisconnectedEnvironmentIds.clear()
       saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
@@ -156,8 +159,10 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         }
       }
       manuallyDisconnectedEnvironmentIds.clear()
+      notifyRateLimitsEnvironmentChanged(null)
       closeActiveRuntimeClients()
       webRuntimeState.activeEnvironment = nextEnvironment
+      notifyRateLimitsEnvironmentChanged()
       getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
         id: 'status.get',
         ok: true,
@@ -179,12 +184,15 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         'Re-pairing is not available in the browser. Pair this browser with the server again.'
       )
     }),
+    // Teammate views from a paired device are the desktop's only.
+    bindTeammateView: async () => {},
     resolve: async ({ selector }) =>
       redactStoredWebRuntimeEnvironment(resolveEnvironment(selector)),
     remove: async ({ selector }) => {
       const environment = resolveEnvironment(selector)
       if (webRuntimeState.activeEnvironment?.id === environment.id) {
         removeActiveRuntimeEnvironment()
+        notifyRateLimitsEnvironmentChanged()
       }
       manuallyDisconnectedEnvironmentIds.delete(environment.id)
       return { removed: redactStoredWebRuntimeEnvironment(environment) }
@@ -211,6 +219,10 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),
     call: callWebRuntimeEnvironment,
+    // Explicit undefined keeps the web fallback proxy from spoofing desktop-only sub-APIs.
+    managedOrcad: undefined,
+    portForwards: undefined,
+    wslHosts: undefined,
     ...createWebRuntimeSubscriptionApiControl(pendingSubscriptions),
     subscribe: createWebRuntimeEnvironmentSubscriber(pendingSubscriptions)
   }

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { readRuntimeRpcStagedReply } from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import {
+  RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
   it('hands the asking device back the exact reply, and no other device', async () => {
@@ -35,5 +38,21 @@ describe('staged RPC replies', () => {
 
     expect(read).toEqual(original)
     expect(replies.read('phone-a', handle.replyId, 0)).toBeNull()
+  })
+})
+
+describe('a reply its caller reads in parts itself', () => {
+  afterEach(() => vi.useRealTimers())
+  const socket1 = { readyState: 1 }
+
+  it('keeps what a device is reading when its next reply would not fit the total budget', () => {
+    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const held = [1, 2, 3, 4].map(() => replies.stage('phone-a', 'x', 10, { socket: socket1 })!)
+    // Other clients fill the rest of the budget.
+    replies.stage('cli-a', 'y', RUNTIME_RPC_MAX_STAGED_REPLY_BYTES)
+    replies.stage('cli-b', 'y', RUNTIME_RPC_MAX_STAGED_REPLY_BYTES - 100)
+
+    expect(replies.stage('phone-a', 'z', 1_000, { socket: socket1 })).toBeNull()
+    expect(replies.read('phone-a', held[0]!.replyId, 0)).toBe('x')
   })
 })

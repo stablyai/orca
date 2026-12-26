@@ -11,18 +11,32 @@ export type NormalizedText = {
 const ASCII_FAST_PATH = /^[\t\n\v\f\r -~]*$/
 // Fold tabs/newlines to space using a fixed-width class so the fast path preserves offsets.
 const ASCII_CONTROL_SPACE = /[\t\n\v\f\r]/g
-const COMBINING_MARK = /\p{M}/u
+// Hangul vowel/final jamo are letters, not \p{M}, yet NFC composes them into the preceding syllable.
+const COMBINING_MARK = /[\p{M}\u1160-\u11ff\ud7b0-\ud7ff]/u
 const UNICODE_SPACE = /\s/u
 
 function isCombiningMark(codePoint: number): boolean {
   return COMBINING_MARK.test(String.fromCodePoint(codePoint))
 }
 
+/** Turkish İ lowercases to i + U+0307 (dot above). */
+export const LOWERCASE_DOTTED_I = 'i\u0307'
+
+/** Drop the dot of a lowercased Turkish İ so a plain-i query still matches; re-compose any other marks. */
+export function foldDottedI(lower: string): string {
+  if (lower === LOWERCASE_DOTTED_I) {
+    return 'i'
+  }
+  return lower.includes(LOWERCASE_DOTTED_I)
+    ? lower.replaceAll(LOWERCASE_DOTTED_I, 'i').normalize('NFC')
+    : lower
+}
+
 function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  return chunk.normalize('NFC').toLowerCase()
+  return foldDottedI(chunk.normalize('NFC').toLowerCase())
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */

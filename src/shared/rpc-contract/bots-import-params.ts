@@ -1,7 +1,7 @@
 // Bringing a bot over from another app: what Orca finds on the bot's host, and the bot's plan and summary cards.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotImportDoneInputSchema, BotImportPlanInputSchema } from '../bots/bot-import-cards'
+import { BotImportDoneInputSchema, BotImportPlanInputSchema } from '../bots/create/bot-import-cards'
 import { requiredString } from './rpc-param-primitives'
 
 /** The bots other apps keep on this host. */

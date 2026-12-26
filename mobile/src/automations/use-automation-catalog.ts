@@ -1,4 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError } from '../platform/haptics/haptics'
 import {
   useCallback,
   useEffect,
@@ -36,7 +37,7 @@ type AutomationCatalog = {
 const NO_INPUT = {}
 // The paired desktop's list carries its SSH-owned automations too.
 const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
-// Server automation events are not relayed to phones yet (D16), so a visible server list polls.
+// Server automation events are not relayed to phones yet, so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
@@ -193,6 +194,10 @@ export function useAutomationCatalog(
       }
     } catch (failure) {
       if (mounted.current) {
+        // An unknown outcome may have landed, so only a known failure buzzes.
+        if (current()) {
+          triggerError()
+        }
         setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
       }
     } finally {

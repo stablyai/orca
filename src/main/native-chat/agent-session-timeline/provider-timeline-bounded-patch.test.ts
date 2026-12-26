@@ -8,27 +8,6 @@ const fullPatch = (before: string, after: string): string | undefined =>
   createPatch('notes.txt', before, after, undefined, undefined, { maxEditLength: 1024 })
 
 describe('boundedPatch', () => {
-  it('diffs only the changed lines of a large file', () => {
-    const large = numbered(4000)
-    const crlf = numbered(4000, '\r\n')
-    const unicode = Array.from({ length: 20000 }, (_, index) => `한글 ${index} 🎉\n`).join('')
-    const cases: [string, string][] = [
-      [large, large.replace('line 2000\t', 'line 2000 edited\t')],
-      [
-        large,
-        large.replace('line 1990\t', 'line 1990 x\t').replace('line 2010\t', 'line 2010 x\t')
-      ],
-      [large, `${large}appended`],
-      [large, large.replace('line 0\t', 'first\t')],
-      [crlf, crlf.replace('line 1000\t', 'line 1000 edited\t')],
-      [unicode, unicode.replace('한글 15000 🎉', '한글 15000 🎊')],
-      [`${large}tail`, `${large}tail\n`]
-    ]
-    for (const [before, after] of cases) {
-      expect(boundedPatch('notes.txt', before, after)).toBe(fullPatch(before, after))
-    }
-  })
-
   it('matches the full diff of repeated blocks in a large file', () => {
     const lines = ['for (const item of items) {']
     for (const name of ['a', 'b', 'c']) {

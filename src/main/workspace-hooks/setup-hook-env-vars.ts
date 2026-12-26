@@ -11,19 +11,26 @@ export type HookWorkspaceIdentity = {
   workspacePath?: string
 }
 
-// Path-valued keys only, so WSL and posix-shell launches translate them; names are not paths.
-export const SETUP_RUNNER_PATH_ENV_KEYS = [
-  'ORCA_ROOT_PATH',
-  'ORCA_WORKTREE_PATH',
-  'CONDUCTOR_ROOT_PATH',
-  'CONDUCTOR_WORKSPACE_PATH',
-  'GHOSTX_ROOT_PATH'
-] as const
+// Only these values follow a companion checkout and need shell-specific path conversion.
+export function getSetupPathEnv(rootPath: string, worktreePath: string): Record<string, string> {
+  return {
+    ORCA_ROOT_PATH: rootPath,
+    ORCA_WORKTREE_PATH: worktreePath,
+    CONDUCTOR_ROOT_PATH: rootPath,
+    CONDUCTOR_WORKSPACE_PATH: worktreePath,
+    SUPERSET_ROOT_PATH: rootPath,
+    SUPERSET_WORKSPACE_PATH: worktreePath,
+    GHOSTX_ROOT_PATH: rootPath
+  }
+}
+
+export const SETUP_RUNNER_PATH_ENV_KEYS = Object.keys(getSetupPathEnv('', ''))
 
 export function getSetupEnvVars(
   repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
   worktreePath: string,
-  identity?: HookWorkspaceIdentity
+  identity?: HookWorkspaceIdentity,
+  toShellPath: (path: string) => string = (path) => path
 ): Record<string, string> {
   worktreePath = identity?.workspacePath ?? worktreePath
   const workspaceName =
@@ -31,28 +38,25 @@ export function getSetupEnvVars(
       ? identity.displayName
       : getRuntimePathBasename(worktreePath)
   return {
-    ORCA_ROOT_PATH: repo.path,
-    ORCA_WORKTREE_PATH: worktreePath,
+    ...getSetupPathEnv(toShellPath(repo.path), toShellPath(worktreePath)),
     ORCA_WORKSPACE_NAME: workspaceName,
+    CONDUCTOR_WORKSPACE_NAME: workspaceName,
+    SUPERSET_WORKSPACE_NAME: workspaceName,
     // Same values a pane sets, so `orca worktree create` in the hook attaches to this workspace.
     ...(identity
       ? { ORCA_WORKSPACE_ID: identity.worktreeId, ORCA_WORKTREE_ID: identity.worktreeId }
-      : {}),
-    // Imported Conductor scripts read these names.
-    CONDUCTOR_ROOT_PATH: repo.path,
-    CONDUCTOR_WORKSPACE_PATH: worktreePath,
-    CONDUCTOR_WORKSPACE_NAME: workspaceName,
-    GHOSTX_ROOT_PATH: repo.path
+      : {})
   }
 }
 
 export function getSetupRunnerEnvVars(
   repo: WorkspaceHookOwner,
   worktreePath: string,
-  identity?: HookWorkspaceIdentity
+  identity?: HookWorkspaceIdentity,
+  toShellPath?: (path: string) => string
 ): Record<string, string> {
   return {
-    ...getSetupEnvVars(repo, worktreePath, identity),
+    ...getSetupEnvVars(repo, worktreePath, identity, toShellPath),
     // Unattended setup always needs credential protection, regardless of user opt-out.
     [TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]: 'guard'
   }

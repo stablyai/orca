@@ -1,25 +1,27 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { rekeyFileIdRecord } from './open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
-import { migrateHydratedEditorTabsAndGroups } from './hydrated-editor-file-ids'
+import {
+  addEditorFileIdMigration,
+  migrateHydratedEditorTabsAndGroups
+} from './hydrated-editor-file-ids'
 import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
-import { handOffRenamedEditorModels } from '@/components/editor/model-lifetime/identity/editor-model-rename-handoff'
+import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 
-// The store change is pure, so a layout-owner build applies it in the frame that shows main's rename.
+// The store change is pure, so it can be applied in the frame that shows main's rename.
 export type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
 
-/** The rekey of `s`; refused as a whole when a source is gone or two files would share an id. */
+/** The rekey of `s`; refused as a whole when a source is gone or two files would share an id.
+ *  `selectedFileId` differs from the store's when a frame already replaced the selected file. */
 export function rekeyOpenFilesPatch(
   s: AppState,
   rekeys: readonly OpenFilePathRekey[],
-  moveOperationId: string | undefined
+  moveOperationId: string | undefined,
+  selectedFileId: string | null = s.activeFileId
 ): RekeyOpenFilesPatch {
   const migrations = new Map<string, string>()
   const rekeyByOldId = new Map<string, OpenFilePathRekey>()
@@ -88,11 +90,12 @@ export function rekeyOpenFilesPatch(
     activeFileIdByWorktree[wtId] = activeId ? (migrations.get(activeId) ?? activeId) : activeId
   }
 
-  // Partition by each file’s workspace; same paths can be open in multiple workspaces with independent tab/group state.
   const migrationsByWorktree: Record<string, Map<string, string>> = {}
-  for (const rekey of rekeys) {
-    const wtId = openById.get(rekey.oldFileId)!.worktreeId
-    ;(migrationsByWorktree[wtId] ??= new Map()).set(rekey.oldFileId, rekey.newFileId)
+  for (const { oldFileId, newFileId } of rekeys) {
+    const ownerId = openById.get(oldFileId)!.worktreeId
+    for (const workspaceId of editorFileWorkspaces(s.unifiedTabsByWorktree, oldFileId, ownerId)) {
+      addEditorFileIdMigration(migrationsByWorktree, workspaceId, oldFileId, newFileId)
+    }
   }
 
   const tabBarOrderByWorktree = { ...s.tabBarOrderByWorktree }
@@ -126,7 +129,7 @@ export function rekeyOpenFilesPatch(
         s.markdownTableOfContentsVisible,
         migrations
       ),
-      activeFileId: s.activeFileId ? (migrations.get(s.activeFileId) ?? s.activeFileId) : null,
+      activeFileId: selectedFileId ? (migrations.get(selectedFileId) ?? selectedFileId) : null,
       activeFileIdByWorktree,
       tabBarOrderByWorktree,
       ...migrateHydratedEditorTabsAndGroups(s, migrationsByWorktree),
@@ -145,36 +148,23 @@ export function rekeyOpenFilesPatch(
 }
 
 export function createRekeyOpenFilesAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'rekeyOpenFilesForPathChange'> {
   return {
     rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId }) => {
       if (rekeys.length === 0) {
         return { ok: true }
       }
-      // Switch point: main renames the tabs, and its frame rekeys the content.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return renameEditorFilesThroughLayoutOwner(
-          set,
-          get,
-          rekeys,
-          moveOperationId,
-          rekeyOpenFilesPatch
-        )
-      }
-      let result: RekeyOpenFilesResult = { ok: true }
-      set((s) => {
-        const next = rekeyOpenFilesPatch(s, rekeys, moveOperationId)
-        if (!next.ok) {
-          result = next
-          return s
-        }
-        rekeyEditorBytesDocuments(rekeys)
-        handOffRenamedEditorModels(s, rekeys)
-        return next.patch
-      })
-      return result
+      // Main renames the tabs, and its frame rekeys the content.
+
+      return renameEditorFilesThroughLayoutOwner(
+        set,
+        get,
+        rekeys,
+        moveOperationId,
+        rekeyOpenFilesPatch
+      )
     }
   }
 }

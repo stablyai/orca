@@ -7,7 +7,8 @@ import {
   Minus,
   Network,
   RotateCw,
-  ShieldAlert
+  ShieldAlert,
+  X
 } from 'lucide-react'
 import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
@@ -17,7 +18,6 @@ export type UpdateErrorCardAction = {
   label: string
   pendingLabel?: string
   isPending?: boolean
-  disabled?: boolean
   onClick: () => void
 }
 
@@ -25,6 +25,8 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
+  /** 'dismiss' for cards with no status-bar entry to minimize to. */
+  closeKind?: 'minimize' | 'dismiss'
   /** Label-width actions aligned to the end, with the defer action before the primary. */
   compactActions?: boolean
   title: string
@@ -37,10 +39,6 @@ export type UpdateErrorCardModel = {
   /** Overrides the secondary button label (defaults to "Download Manually"). */
   manualLabel?: string
   primaryAction?: UpdateErrorCardAction
-  /** Outline button rendered beside the primary action, before any release-URL fallback. */
-  secondaryAction?: UpdateErrorCardAction
-  /** Link-style action rendered on its own row below the buttons. */
-  tertiaryAction?: UpdateErrorCardAction
   /** Short line under the actions — a copy confirmation or a recoverable action failure. */
   footnote?: { text: string; tone?: 'muted' | 'destructive' }
 }
@@ -59,8 +57,8 @@ function ActionButton({
       variant={variant}
       size="sm"
       onClick={action.onClick}
-      // Keep pressed actions focused during long package hashing; aria-disabled and handler guards replace native disabled.
-      aria-disabled={action.isPending || action.disabled}
+      // Keep pressed actions focused while pending; aria-disabled and handler guards replace native disabled.
+      aria-disabled={action.isPending}
       // Explicitly dim aria-disabled because ui/button styles only native disabled.
       className="flex-1 gap-1.5 aria-disabled:cursor-default aria-disabled:opacity-50"
     >
@@ -74,6 +72,7 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
+  closeKind = 'minimize',
   compactActions = false,
   title,
   summary,
@@ -82,8 +81,6 @@ export function UpdateErrorCardContent({
   releaseUrl,
   manualLabel,
   primaryAction,
-  secondaryAction,
-  tertiaryAction,
   footnote,
   onClose
 }: UpdateErrorCardModel & { onClose: () => void }) {
@@ -96,6 +93,7 @@ export function UpdateErrorCardContent({
       {deferLabel}
     </Button>
   ) : null
+  const hasFooter = Boolean(primaryAction || deferLabel || releaseUrl || footnote)
   const isCompatibility = variant === 'http1Compatibility'
   const isSecurity = variant === 'security'
   const Icon = isCompatibility
@@ -126,9 +124,13 @@ export function UpdateErrorCardContent({
           size="icon"
           className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
           onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+          aria-label={
+            closeKind === 'dismiss'
+              ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
+              : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
+          }
         >
-          <Minus className="size-3.5" />
+          {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
         </Button>
       </div>
 
@@ -174,12 +176,12 @@ export function UpdateErrorCardContent({
             aria-expanded={showDetails}
             aria-controls={detailId}
           >
-            <ChevronRight
-              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
-            />
             {showDetails
               ? t('auto.components.UpdateCard.5194358929', 'Hide details')
               : t('auto.components.UpdateCard.8bc9e17d8f', 'Show details')}
+            <ChevronRight
+              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+            />
           </Button>
           {showDetails ? (
             <div id={detailId} className="rounded-md bg-muted/40 px-3 py-2">
@@ -194,7 +196,7 @@ export function UpdateErrorCardContent({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
+      <div className={hasFooter ? 'flex flex-col gap-2' : 'hidden'}>
         <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
           {compactActions && deferButton}
           {primaryAction && (
@@ -205,7 +207,6 @@ export function UpdateErrorCardContent({
             />
           )}
           {!compactActions && deferButton}
-          {secondaryAction && <ActionButton action={secondaryAction} variant="outline" />}
           {releaseUrl && (
             <Button
               variant="outline"
@@ -221,20 +222,6 @@ export function UpdateErrorCardContent({
             </Button>
           )}
         </div>
-        {tertiaryAction && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="-ml-1 min-h-[44px] self-start p-0 text-xs aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={tertiaryAction.onClick}
-            aria-disabled={tertiaryAction.isPending || tertiaryAction.disabled}
-          >
-            {tertiaryAction.isPending && tertiaryAction.pendingLabel
-              ? tertiaryAction.pendingLabel
-              : tertiaryAction.label}
-          </Button>
-        )}
         {footnote && (
           <p
             className={`text-xs leading-relaxed ${

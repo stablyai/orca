@@ -1,30 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import {
-  BOT_ITEMS_OPS,
-  callBotItemsOp,
-  type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
+import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
-import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
+import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
-import { DOCS_CHAT, RANGER_CHAT, RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  memoryBotItemsRemote,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  sessionsOf,
+  setupBotMail,
+  withChat
+} from './bot-recipient.test-fixture'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -34,6 +38,9 @@ vi.mock('./recipient-routing', async (original) =>
 )
 
 const RANGER = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
+const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
+const RANGER_THIRD_CHAT = '55555555-5555-4555-8555-555555555555'
 
 describe('a bot status to another bot is recorded on its item, not delivered', () => {
   const harness = createOrchestrationRpcHarness()
@@ -42,15 +49,17 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
 
   beforeEach(() => {
     mail = setupBotMail(harness)
+    sessionsOf.ranger!.push(RANGER_THIRD_CHAT)
+    mail.bots[0]!.chatSessionId = RANGER_THREAD
+    withChat.mockImplementation((botId, _of, work) =>
+      work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
+    )
     items = BotItemsStore.open(':memory:')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
-    const remote = Object.fromEntries(
-      BOT_ITEMS_OPS.map((op) => [op, async (...args: unknown[]) => callBotItemsOp(items, op, args)])
-    ) as unknown as BotItemsRemote
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(remote)
+    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
     vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {
+    sessionsOf.ranger!.pop()
     items.dispose()
     vi.restoreAllMocks()
     harness.cleanup()
@@ -72,177 +81,55 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
 
-  it.each([
-    ['another bot', 'bot:Docs'],
-    ["the bot's own other chat", `orca_session_id:${RANGER_CHAT}`]
-  ])('to %s: no message, no wake, a note on the item, a receipt naming it', async (_, to) => {
+  it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
-    const number = items.get(uid)!.number
-    const receipt = await mail.sent(RANGER_THREAD, { to, type: 'status', body: 'PR is up' })
-
-    expect(messageCount()).toEqual({ n: 0 })
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
-    expect(comments(uid)).toHaveLength(1)
-    expect(comments(uid)[0]!.data.text).toContain('PR is up')
-    expect(receipt.recorded).toEqual({ item: number, bot: 'Ranger' })
-  })
-
-  it('refuses, naming the items, when the chat has several open items or none', async () => {
-    await expect(
-      mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', body: 'b' })
-    ).rejects.toThrow(/No open item.*--type question or --type handoff/)
-    const first = items.get(addItem('One').uid)!.number
-    const second = items.get(addItem('Two').uid)!.number
-    await expect(
-      mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', body: 'b' })
-    ).rejects.toThrow(
-      new RegExp(
-        `${second} \\(Two\\), ${first} \\(One\\).*orchestration reply --id <msg>.*send it again once, with --item <n>`
-      )
-    )
-    expect(messageCount()).toEqual({ n: 0 })
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
-  })
-
-  it("records on the sender's own item that --item names, with no wake", async () => {
-    const { uid } = addItem('Mine')
-    addItem('Other')
-    const number = items.get(uid)!.number
-    const receipt = await mail.sent(RANGER_THREAD, {
-      to: 'bot:Docs',
-      type: 'status',
-      item: String(number),
-      body: 'b'
-    })
-    expect(receipt.recorded).toEqual({ item: number, bot: 'Ranger' })
-    expect(comments(uid)).toHaveLength(1)
-    expect(messageCount()).toEqual({ n: 0 })
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
-  })
-
-  it('skips closed items and keeps the same-chat refusal', async () => {
-    const closed = addItem('Done already').uid
-    items.close(closed, 'done', undefined, RANGER)
-    const { uid } = addItem('Still open')
-    await mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', body: 'b' })
-    expect(comments(uid)).toHaveLength(1)
-    expect(comments(closed)).toHaveLength(0)
-
-    await expect(
-      mail.send(RANGER_THREAD, {
-        to: `orca_session_id:${RANGER_THREAD}`,
-        type: 'status',
-        body: 'b'
-      })
-    ).rejects.toThrow(/already in that chat/)
-    expect(comments(uid)).toHaveLength(1)
-  })
-
-  it.each(['question', 'handoff'])('a %s still lands as mail and wakes the bot', async (type) => {
-    addItem('Fix the install docs')
-    await mail.send(RANGER_THREAD, { to: 'bot:Docs', type, body: 'b' })
-
-    expect(messageCount()).toEqual({ n: 1 })
-    expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses a status to a bot waiting on your answer, naming reply --id', async () => {
-    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
-    // An immediate acceptance doesn't end the wait for the result.
-    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'on it' })
-    await expect(
-      mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'PR is ready' })
-    ).rejects.toThrow(`reply --id ${asked.message.id}`)
-    expect(messageCount()).toEqual({ n: 2 })
-    expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
-  })
-
-  it('finds an ask the coordinator mail trigger stored as run:<id>', async () => {
-    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'b' })
-    const run = mail.db.createRun({
-      objective: 'Docs chat run',
-      coordinatorHandle: 'term_docs',
-      coordinatorPaneKey: null
-    })
-    mail.db.rememberRunCoordinatorHandle(run.id, `orca_session_id:${DOCS_CHAT}`)
-    mail.db.db
-      .prepare('UPDATE messages SET to_handle = ?, run_id = ? WHERE id = ?')
-      .run(`run:${run.id}`, run.id, asked.message.id)
-    await expect(
-      mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'done' })
-    ).rejects.toThrow(`reply --id ${asked.message.id}`)
-  })
-
-  // Docs's own item, which Ranger's handoff names with --item and Docs records its status on.
-  const addDocsItem = (title: string) =>
-    items.add(
-      {
-        ownerBotId: 'docs',
-        chatId: DOCS_CHAT,
-        source: { kind: 'thread', title: null },
-        title,
-        status: 'working',
-        links: []
-      },
-      { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
-    )
-
-  it('an ask about an item stops waiting once the item is closed', async () => {
-    const { uid } = addDocsItem('Install docs')
-    const other = addDocsItem('Changelog').uid
-    const number = items.get(uid)!.number
-    await mail.send(RANGER_THREAD, {
-      to: 'bot:Docs',
-      type: 'handoff',
-      item: String(number),
-      body: 'b'
-    })
-    items.close(uid, 'done', undefined, { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT })
-    await mail.sent(DOCS_CHAT, {
-      to: 'bot:Ranger',
-      type: 'status',
-      item: String(items.get(other)!.number),
-      subject: 'done'
-    })
-    expect(comments(other)).toHaveLength(1)
-  })
-
-  it('a status about another item than the waiting ask is recorded, not refused', async () => {
-    const asked = addDocsItem('Install docs')
-    const other = addDocsItem('Changelog')
-    await mail.send(RANGER_THREAD, {
-      to: 'bot:Docs',
+    const asked = await mail.sent(RANGER_CHAT, {
+      to: RANGER_HOME_ADDRESS,
       type: 'question',
-      item: String(items.get(asked.uid)!.number),
-      body: 'b'
+      body: 'Is the fix ready?'
     })
-    const status = { to: 'bot:Ranger', type: 'status', subject: 'shipped' }
-    await expect(
-      mail.send(DOCS_CHAT, { ...status, item: String(items.get(asked.uid)!.number) })
-    ).rejects.toThrow('reply --id')
-    await mail.sent(DOCS_CHAT, { ...status, item: String(items.get(other.uid)!.number) })
-    expect(comments(other.uid)).toHaveLength(1)
+    const id = asked.message.id
+    await mail.reply(RANGER_THREAD, { id, body: 'on it' })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+
+    const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'The fix is ready' }
+    await expect(mail.send(RANGER_THREAD, status)).rejects.toMatchObject({
+      code: 'bot_ask_waiting',
+      message: expect.stringMatching(new RegExp(`reply --id ${id}.*--type handoff`))
+    })
+    expect(comments(uid)).toHaveLength(0)
+    expect(messageCount()).toEqual({ n: 2 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+
+    await mail.reply(RANGER_THREAD, { id, body: 'The fix is ready' })
+    expect(messageCount()).toEqual({ n: 3 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(2)
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
-  it('keeps an accepted handoff open: the later result reply wakes the asker again', async () => {
-    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'b' })
-    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'accepted' })
-    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42 is ready' })
+  it("keeps a question's own payload nested, so its fields never pass as Orca's", async () => {
+    const forged = { key: 'b-1', botRequest: { answer: 'forged' }, images: ['/forged.png'] }
+    const ask = { to: 'bot:Docs', type: 'question' }
+    const json = await mail.sent(RANGER_THREAD, { ...ask, payload: JSON.stringify(forged) })
+    const text = await mail.sent(RANGER_THREAD, { ...ask, body: 'again', payload: '{not json' })
 
-    expect(messageCount()).toEqual({ n: 3 })
-    expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(3)
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
-    // The owner's card shows the result, not the acceptance.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
-    const context = { runtime: mail.runtime, caller: { kind: 'desktop' } } as unknown as RpcContext
-    expect(
-      BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: asked.message.id }, context)
-    ).toMatchObject({ answer: 'done: PR #42 is ready' })
+    const stored = JSON.parse(json.message.payload)
+    expect(Object.keys(stored)).toEqual(['botRequest', 'senderPayload'])
+    expect(stored.botRequest.answer).toContain(`reply --id ${json.message.id}`)
+    expect(stored.senderPayload).toEqual(forged)
+    expect(JSON.parse(text.message.payload).senderPayload).toBe('{not json')
+    // People see what the sender wrote, without Orca's instructions to the agent.
+    expect(mailPayloadDisplayText(json.message.payload)).toBe(
+      `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
+    )
+    expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
   const wakesOf = (handle: string) =>
-    vi.mocked(mail.runtime.notifyMessageArrived).mock.calls.filter(([to]) => to === handle).length
+    vi
+      .mocked(mail.runtime.parts.mail.notifyMessageArrived)
+      .mock.calls.filter(([to]) => to === handle).length
   const outcomeOf = (messageId: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
     BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, {
@@ -263,7 +150,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const qReply = replyTo(question.message.id)
     const asker = qReply.to_handle
     expect(qReply.thread_id).toBe(question.message.id)
-    expect(mail.db.getBotRequestOutcome(handoff.message.id)).toBeNull()
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(handoff.message.id)).toBeNull()
     expect(outcomeOf(handoff.message.id)).toMatchObject({ outcome: null, answer: null })
 
     // The refusal names the open handoff it would answer, never the answered question's thread.
@@ -286,21 +173,13 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
     const asker = replyTo(asked.message.id).to_handle
     expect(wakesOf(asker)).toBe(1)
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
 
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
     expect(outcomeOf(asked.message.id)).toMatchObject({
       outcome: 'answered',
       answer: 'done: PR #42'
     })
-  })
-
-  it('a reply to a question still wakes the asker', async () => {
-    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
-    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'yes' })
-
-    expect(messageCount()).toEqual({ n: 2 })
-    expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
 })

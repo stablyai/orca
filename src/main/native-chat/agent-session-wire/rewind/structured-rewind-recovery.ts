@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { persistRewindRecord, settleUnsupportedClaudeRewind } from './structured-rewind-record'
+import { persistRewindRecord, settleUnranRewind } from './structured-rewind-record'
 
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type {
@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { legacyRewindTurns, rewindJournalCut } from './structured-rewind-cut'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
@@ -74,6 +74,10 @@ export async function readStructuredRewindRecovery(
   if (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared') {
     return null
   }
+  // A portable rewind needs no provider evidence.
+  if (rewind.portable) {
+    return { rewind }
+  }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
   const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
@@ -118,8 +122,13 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork) {
-    await settleUnsupportedClaudeRewind(deps, sessionId, fence, rewind)
+  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
+    return
+  }
+  // A kept old agent may still run the discarded turns, so only a proven stop lets it complete.
+  if (rewind.phase === 'prepared' && rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused')
     return
   }
   const { alreadyReplaced, cut } = await rewindJournalCut(
@@ -164,6 +173,11 @@ export async function applyStructuredRewindRecovery(
   }
   if (rewind.phase !== 'provider-succeeded') {
     return
+  }
+  // Never restore disk during deferred recovery: intervening user edits may exist since the interrupted rewind.
+  if (rewind.restoreFiles === true && rewind.filesRestored === undefined) {
+    rewind = { ...rewind, filesRestored: false }
+    await persistRewindRecord(store, sessionId, fence, rewind)
   }
   const completed = rewind
   const completion =

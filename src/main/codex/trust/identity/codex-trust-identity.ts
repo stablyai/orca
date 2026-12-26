@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
-import type { CodexEventLabel, CodexTrustEntry } from '../toml/config-toml-trust'
+import type {
+  CodexEventLabel,
+  CodexHookPosition,
+  CodexHookTrustWrite,
+  CodexTrustEntry
+} from '../toml/config-toml-trust'
 import { observeResolvedFilePath } from '../../../filesystem/file-content-observation'
 
 function canonicalize(value: unknown): unknown {
@@ -74,26 +79,39 @@ export function computeCodexTrustedHash(entry: CodexTrustEntry): string {
   return `sha256:${createHash('sha256').update(serialized).digest('hex')}`
 }
 
-export function computeCodexTrustKey(entry: CodexTrustEntry): string {
+export function getCodexTrustHashToWrite(entry: CodexHookTrustWrite): string {
+  return entry.command === undefined
+    ? entry.trustedHash
+    : (entry.trustedHash ?? computeCodexTrustedHash(entry))
+}
+
+export function computeCodexTrustKey(entry: CodexHookPosition): string {
   return `${normalizeCodexTrustSourcePath(entry.sourcePath)}:${entry.eventLabel}:${entry.groupIndex}:${entry.handlerIndex}`
 }
 
 export function getExplicitHomeCodexHookSourcePath(sourcePath: string): string {
-  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
-    return observeResolvedFilePath(
-      'trust-source',
-      sourcePath,
-      normalizeCodexTrustSourcePath(sourcePath)
-    )
-  }
   // Match discovery: resolve the home while keeping the hooks.json leaf logical.
   return observeResolvedFilePath(
     'trust-source',
     sourcePath,
-    normalizeCodexTrustSourcePath(
-      join(resolveThroughExistingAncestor(dirname(sourcePath)), basename(sourcePath))
+    getResolvedHomeCodexHookSourcePath(sourcePath, () =>
+      resolveThroughExistingAncestor(dirname(sourcePath))
     )
   )
+}
+
+/** A home directory as spelled and with symlinks resolved, read once before a pure merge. */
+export type ResolvedCodexHome = { path: string; realPath: string }
+
+/** The hook-trust source path Codex records for a file directly inside a home. */
+export function getResolvedHomeCodexHookSourcePath(
+  sourcePath: string,
+  getRealHomePath: () => string
+): string {
+  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
+    return normalizeCodexTrustSourcePath(sourcePath)
+  }
+  return normalizeCodexTrustSourcePath(join(getRealHomePath(), basename(sourcePath)))
 }
 
 // Resolve ancestor symlinks even when the home does not exist yet.

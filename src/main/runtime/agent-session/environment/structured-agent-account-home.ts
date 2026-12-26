@@ -1,6 +1,7 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
@@ -82,7 +83,10 @@ export function resolveStructuredCodexAccountKind(
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(other)
   if (
     (settings.codexManagedAccounts ?? []).some(
-      (account) => account.managedHomeRuntime !== 'wsl' && same(account.managedHomePath)
+      (account) =>
+        account.managedHomeRuntime !== 'wsl' &&
+        !parseWslUncPath(account.managedHomePath) &&
+        same(account.managedHomePath)
     )
   ) {
     return 'managed'
@@ -96,16 +100,17 @@ export function resolveStructuredCodexAccountKind(
   return undefined
 }
 
-/** Resolve env-configured account home from launch env, runtime env, then user-home default. */
+/** Account home from the launch overlay over the runtime env, then the user-home default. */
 export function resolveStructuredEnvAccountHomePath(input: {
   launchEnv: NodeJS.ProcessEnv
   variable: string
-  defaultPath: (homePath: string) => string
-  processEnv?: NodeJS.ProcessEnv
+  /** `env` has the runtime env as its prototype: spreading it or Object.keys drops host values. */
+  defaultPath: (homePath: string, env: NodeJS.ProcessEnv) => string
   homePath?: string
 }): string {
+  const env: NodeJS.ProcessEnv = Object.assign(Object.create(process.env), input.launchEnv)
   return resolveAbsoluteDirOverride(
-    input.launchEnv[input.variable] ?? (input.processEnv ?? process.env)[input.variable],
-    input.defaultPath(input.homePath ?? homedir())
+    env[input.variable],
+    input.defaultPath(input.homePath ?? homedir(), env)
   )
 }

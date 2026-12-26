@@ -12,10 +12,13 @@ import {
   compareRecentRank,
   createRecentRankLookup,
   withRepoSectionDisplayLabels,
-  type ActivityItem
+  type ActivityItem,
+  type RecentRank
 } from './project-section-order'
 import { compareRootProjectEntries } from './root-project-order'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
+
+const NO_RECENT_ACTIVITY: RecentRank = { hasActivity: false, ts: Number.NEGATIVE_INFINITY }
 
 type GroupedProjectEntry = ProjectSectionEntry<
   ActivityItem,
@@ -28,18 +31,38 @@ export type ProjectGroupTreeVisitor<V extends GroupedProjectEntry> = {
   projects: (entries: [string, V][], depth: number) => void
 }
 
+/** Sibling groups in sidebar order. */
+export const compareProjectGroups = (left: ProjectGroup, right: ProjectGroup): number =>
+  left.tabOrder - right.tabOrder ||
+  compareSidebarText(left.name, right.name) ||
+  compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
+  compareCodePoints(left.id, right.id)
+
 export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   args: {
     entries: readonly [string, V][]
     projectGroups: readonly ProjectGroup[]
     /** Folder workspaces per group; they count toward its header. */
     folderCountByGroupId: ReadonlyMap<string, number>
+    /** Newest folder workspace activity per group; ranks the group under recent order. */
+    folderActivityByGroupId?: ReadonlyMap<string, number>
+    hideEmptyGroups?: boolean
+    /** Groups left out while empty because every project in them is hidden. */
+    hiddenGroupIds?: ReadonlySet<string>
     projectOrderBy: ProjectOrderBy
     repoOrder: ReadonlyMap<string, number> | undefined
   },
   visit: ProjectGroupTreeVisitor<V>
 ): void {
-  const { entries, projectGroups, folderCountByGroupId, projectOrderBy, repoOrder } = args
+  const {
+    entries,
+    projectGroups,
+    folderCountByGroupId,
+    hideEmptyGroups,
+    hiddenGroupIds,
+    projectOrderBy,
+    repoOrder
+  } = args
 
   const groupByProjectGroupId = new Map<string | null, [string, V][]>()
   for (const entry of entries) {
@@ -49,12 +72,12 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     groupByProjectGroupId.set(projectGroupId, list)
   }
 
+  const getRecentRank = createRecentRankLookup<[string, V]>()
   const sortRepoEntriesWithinGroup = (list: [string, V][]): [string, V][] => {
     if (projectOrderBy === 'recent') {
       if (list.length < 2) {
         return [...list]
       }
-      const getRecentRank = createRecentRankLookup<[string, V]>()
       return [...list].sort((left, right) =>
         compareRecentRank(getRecentRank(left), getRecentRank(right))
       )
@@ -78,28 +101,66 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     childGroupsByParentId.set(parentId, children)
   }
   for (const groups of childGroupsByParentId.values()) {
-    groups.sort(
-      (left, right) =>
-        left.tabOrder - right.tabOrder ||
-        compareSidebarText(left.name, right.name) ||
-        compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
-        compareCodePoints(left.id, right.id)
-    )
+    groups.sort(compareProjectGroups)
   }
 
+  // A group is as recent as the newest project, nested group or folder workspace under it.
+  const groupRecentRanks = new Map<string, RecentRank>()
+  const getGroupRecentRank = (groupId: string): RecentRank => {
+    const known = groupRecentRanks.get(groupId)
+    if (known) {
+      return known
+    }
+    // Seed before recursing so a parentGroupId cycle cannot loop forever.
+    groupRecentRanks.set(groupId, NO_RECENT_ACTIVITY)
+    const folderActivity = args.folderActivityByGroupId?.get(groupId)
+    const candidates = [
+      ...(groupByProjectGroupId.get(groupId) ?? []).map(getRecentRank),
+      ...(childGroupsByParentId.get(groupId) ?? []).map((child) => getGroupRecentRank(child.id)),
+      ...(folderActivity === undefined ? [] : [{ hasActivity: true, ts: folderActivity }])
+    ]
+    const rank = candidates.reduce(
+      (best, next) => (compareRecentRank(next, best) < 0 ? next : best),
+      NO_RECENT_ACTIVITY
+    )
+    groupRecentRanks.set(groupId, rank)
+    return rank
+  }
+  if (projectOrderBy === 'recent') {
+    // Stable sort: groups with equal rank keep the manual order above.
+    for (const groups of childGroupsByParentId.values()) {
+      groups.sort((left, right) =>
+        compareRecentRank(getGroupRecentRank(left.id), getGroupRecentRank(right.id))
+      )
+    }
+  }
+
+  const subtreeCountByGroupId = new Map<string, number>()
   const getProjectGroupSubtreeCount = (groupId: string): number => {
+    const cached = subtreeCountByGroupId.get(groupId)
+    if (cached !== undefined) {
+      return cached
+    }
+    // Seed before recursing so a malformed parent cycle cannot loop forever.
+    subtreeCountByGroupId.set(groupId, 0)
     const directCount = groupByProjectGroupId.get(groupId)?.length ?? 0
     const folderWorkspaceCount = folderCountByGroupId.get(groupId) ?? 0
     const children = childGroupsByParentId.get(groupId) ?? []
-    return children.reduce(
+    const total = children.reduce(
       (count, child) => count + getProjectGroupSubtreeCount(child.id),
       directCount + folderWorkspaceCount
     )
+    subtreeCountByGroupId.set(groupId, total)
+    return total
   }
 
   const walkProjectGroup = (projectGroup: ProjectGroup, depth: number): void => {
+    const count = getProjectGroupSubtreeCount(projectGroup.id)
+    if (count === 0 && (hideEmptyGroups || hiddenGroupIds?.has(projectGroup.id))) {
+      return
+    }
     const repoEntries = sortRepoEntriesWithinGroup(groupByProjectGroupId.get(projectGroup.id) ?? [])
-    if (visit.group(projectGroup, depth, getProjectGroupSubtreeCount(projectGroup.id))) {
+    if (visit.group(projectGroup, depth, count)) {
       visit.projects(withRepoSectionDisplayLabels(repoEntries), depth + 1)
       for (const childGroup of childGroupsByParentId.get(projectGroup.id) ?? []) {
         walkProjectGroup(childGroup, depth + 1)
@@ -122,25 +183,32 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
       (repoEntry) => ({ repoEntry })
     )
   ]
-  if (projectOrderBy === 'manual') {
-    rootEntries.sort((left, right) => {
-      const leftEntry =
-        'projectGroup' in left
-          ? { kind: 'group' as const, group: left.projectGroup }
-          : left.repoEntry[1].repo
-            ? { kind: 'repo' as const, repo: left.repoEntry[1].repo }
-            : null
-      const rightEntry =
-        'projectGroup' in right
-          ? { kind: 'group' as const, group: right.projectGroup }
-          : right.repoEntry[1].repo
-            ? { kind: 'repo' as const, repo: right.repoEntry[1].repo }
-            : null
-      return leftEntry && rightEntry
-        ? compareRootProjectEntries(leftEntry, rightEntry, repoOrder)
-        : 0
-    })
+  type RootEntry = (typeof rootEntries)[number]
+  const compareManual = (left: RootEntry, right: RootEntry): number => {
+    const leftEntry =
+      'projectGroup' in left
+        ? { kind: 'group' as const, group: left.projectGroup }
+        : left.repoEntry[1].repo
+          ? { kind: 'repo' as const, repo: left.repoEntry[1].repo }
+          : null
+    const rightEntry =
+      'projectGroup' in right
+        ? { kind: 'group' as const, group: right.projectGroup }
+        : right.repoEntry[1].repo
+          ? { kind: 'repo' as const, repo: right.repoEntry[1].repo }
+          : null
+    return leftEntry && rightEntry ? compareRootProjectEntries(leftEntry, rightEntry, repoOrder) : 0
   }
+  const rankOf = (entry: RootEntry): RecentRank =>
+    'projectGroup' in entry
+      ? getGroupRecentRank(entry.projectGroup.id)
+      : getRecentRank(entry.repoEntry)
+  // Under Recent, groups compete with ungrouped projects; equal ranks keep the manual order.
+  rootEntries.sort((left, right) =>
+    projectOrderBy === 'recent'
+      ? compareRecentRank(rankOf(left), rankOf(right)) || compareManual(left, right)
+      : compareManual(left, right)
+  )
   for (const entry of rootEntries) {
     if ('projectGroup' in entry) {
       walkProjectGroup(entry.projectGroup, 0)

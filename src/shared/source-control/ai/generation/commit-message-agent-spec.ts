@@ -4,6 +4,7 @@ import {
   parseOmpModelList
 } from '../../../agent-session/options/model-catalog/omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../agent-launch/catalog/tui-agent-selection'
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import { buildPrimaryCommitMessageAgentSpecs } from './commit-message-agent-specs-primary'
@@ -13,6 +14,7 @@ import {
   BASIC_THINKING_LEVELS,
   CLAUDE_THINKING_LEVELS,
   OPENAI_THINKING_LEVELS,
+  parseAntigravityModels,
   parseClaudeModels,
   parseCursorModels,
   parseLineModels,
@@ -31,7 +33,7 @@ export type CommitMessageModel = {
   description?: string
   /** Omit when the model does not expose an effort selector — the UI then hides the dropdown. */
   thinkingLevels?: ThinkingLevel[]
-  /** Required when thinkingLevels is present. */
+  /** Sent when no level is picked; without it the CLI decides. */
   defaultThinkingLevel?: string
   /** Whether the model exposes Claude's mid-session Fast mode toggle. */
   supportsFastMode?: boolean
@@ -51,22 +53,30 @@ export type TextGenerationFlag = {
   modelVariant?: boolean
 }
 
+/** Claude only: the fallback steps runClaudeGenerationAttempts plans with. */
+export type ClaudeGenerationArgOptions = {
+  strictMcp?: boolean
+  /** The tool-policy syntax older CLIs accept. */
+  legacyToolPolicy?: boolean
+  omitSessionPersistence?: boolean
+}
+
 export type CommitMessageAgentSpec = {
   id: TuiAgent
   label: string
   binary: string
   /** Transport for the prompt; stdin and file delivery avoid argv limits. */
   promptDelivery: 'argv' | 'stdin' | 'file'
-  buildArgs: <T extends GenerationArgument>(params: {
-    prompt: T
-    model: string
-    thinkingLevel?: string
-    strictMcp?: boolean
-    /** Claude only: the tool-policy syntax older CLIs accept. */
-    legacyToolPolicy?: boolean
-    toolFree?: boolean
-    userArgs?: readonly string[]
-  }) => (string | T)[]
+  buildArgs: <T extends GenerationArgument>(
+    params: ClaudeGenerationArgOptions & {
+      prompt: T
+      model: string
+      thinkingLevel?: string
+      toolFree?: boolean
+      systemPrompt?: string
+      userArgs?: readonly string[]
+    }
+  ) => (string | T)[]
   /** User recipe args replace generated singleton alias groups; repeats make yargs parse arrays and crash. Default: model flag only. */
   singletonOptions?: readonly (readonly string[])[]
   modelFlag: readonly TextGenerationFlag[]
@@ -103,6 +113,8 @@ export type CommitMessageModelCapability = {
   contextWindowTokens?: number
   /** The versioned model an alias row runs; absent from an older remote host. */
   resolvedModel?: string
+  /** Outside the agent's own model scope in the asking workspace; pickers list it only when current or searched. */
+  hidden?: boolean
 }
 
 export type CommitMessageAgentCapability = {
@@ -152,6 +164,7 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     BASIC_THINKING_LEVELS,
     OPENAI_THINKING_LEVELS,
     parseCursorModels,
+    parseAntigravityModels,
     parseLineModels
   })
 }
@@ -179,11 +192,17 @@ export function getCommitMessageAgentSpec(agentId: TuiAgent): CommitMessageAgent
   return COMMIT_MESSAGE_AGENT_SPECS[agentId]
 }
 
-// Orca no longer runs these headless; a saved or default choice of one picks as if unset.
-const RETIRED_TEXT_AGENT_IDS: ReadonlySet<unknown> = new Set(['antigravity'])
-
-export function isRetiredTextAgent(agentId: unknown): boolean {
-  return RETIRED_TEXT_AGENT_IDS.has(agentId)
+/** The workspace's running agent, or null when it can't generate Source Control text. */
+export function resolveWorkspaceTextAgent(
+  agent: string | undefined,
+  disabledTuiAgents?: Iterable<unknown> | null
+): TuiAgent | null {
+  return isTuiAgent(agent) &&
+    isTuiAgentEnabled(agent, disabledTuiAgents) &&
+    getCommitMessageAgentSpec(agent) &&
+    !isNamingOnlyTextAgent(agent)
+    ? agent
+    : null
 }
 
 export function resolveCommitMessageAgentChoice(
@@ -191,12 +210,11 @@ export function resolveCommitMessageAgentChoice(
   defaultTuiAgent: DefaultTuiAgentPreference,
   disabledTuiAgents?: Iterable<unknown> | null
 ): CommitMessageAgentChoice | null {
-  if (configuredAgentId && !isRetiredTextAgent(configuredAgentId)) {
+  if (configuredAgentId) {
     return configuredAgentId
   }
   if (
     defaultTuiAgent &&
-    !isRetiredTextAgent(defaultTuiAgent) &&
     defaultTuiAgent !== 'blank' &&
     isTuiAgentEnabled(defaultTuiAgent, disabledTuiAgents)
   ) {

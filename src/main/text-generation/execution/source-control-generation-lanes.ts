@@ -1,4 +1,8 @@
-import type { TextGenerationOperation } from '../source-control-text-generation-types'
+import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import type {
+  InternalTextGenerationResult,
+  TextGenerationOperation
+} from '../source-control-text-generation-types'
 
 const cancelTokensByLane = new Map<string, () => void>()
 
@@ -9,7 +13,7 @@ export function localGenerationLaneKey(
   laneId?: string
 ): string {
   const key = `${operation}:local:${cwd}`
-  return laneId ? `${key}:${laneId}` : key
+  return laneId ? `${key}\0${laneId}` : key
 }
 
 export function cancelLocalGeneration(
@@ -18,6 +22,18 @@ export function cancelLocalGeneration(
   laneId?: string
 ): void {
   cancelTokensByLane.get(localGenerationLaneKey(operation, cwd, laneId))?.()
+}
+
+export function cancelLocalNaming(cwd: string): void {
+  const baseKeys = [
+    localGenerationLaneKey('branch-name', cwd),
+    localGenerationLaneKey('conversation-name', cwd)
+  ]
+  for (const [laneKey, cancel] of cancelTokensByLane) {
+    if (baseKeys.some((base) => laneKey === base || laneKey.startsWith(`${base}\0`))) {
+      cancel()
+    }
+  }
 }
 
 export function setLocalGenerationCancelToken(laneKey: string, cancel: () => void): void {
@@ -40,17 +56,62 @@ export const CANCELED_GENERATION_RESULT = {
 export function runCancelableLocalGeneration<T>(
   operation: TextGenerationOperation,
   cwd: string,
-  run: (isCanceled: () => boolean) => Promise<T>
-): Promise<T | typeof CANCELED_GENERATION_RESULT> {
-  const laneKey = localGenerationLaneKey(operation, cwd)
-  let canceled = false
-  const canceledBeforeSpawn = Promise.withResolvers<typeof CANCELED_GENERATION_RESULT>()
+  run: (isCanceled: () => boolean, signal: AbortSignal) => Promise<T>,
+  laneId?: string
+): Promise<T | typeof CANCELED_GENERATION_RESULT>
+export function runCancelableLocalGeneration<T>(
+  operation: TextGenerationOperation,
+  cwd: string,
+  run: (isCanceled: () => boolean, signal: AbortSignal) => Promise<T>,
+  laneId: string | undefined,
+  timeoutMs: number
+): Promise<T | InternalTextGenerationResult>
+export function runCancelableLocalGeneration<T>(
+  operation: TextGenerationOperation,
+  cwd: string,
+  run: (isCanceled: () => boolean, signal: AbortSignal) => Promise<T>,
+  laneId?: string,
+  timeoutMs?: number
+): Promise<T | InternalTextGenerationResult> {
+  const laneKey = localGenerationLaneKey(operation, cwd, laneId)
+  const canceled = new AbortController()
+  const timedOut = timeoutMs === undefined ? null : new AbortController()
+  const signal = timedOut ? AbortSignal.any([canceled.signal, timedOut.signal]) : canceled.signal
+  const settledEarly = Promise.withResolvers<InternalTextGenerationResult>()
   const cancel = (): void => {
-    canceled = true
-    canceledBeforeSpawn.resolve(CANCELED_GENERATION_RESULT)
+    canceled.abort()
+    settledEarly.resolve(CANCELED_GENERATION_RESULT)
   }
+  const timer =
+    timedOut && timeoutMs !== undefined
+      ? setTimeout(() => {
+          timedOut.abort()
+          settledEarly.resolve({
+            success: false,
+            ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
+          })
+        }, timeoutMs)
+      : undefined
   setLocalGenerationCancelToken(laneKey, cancel)
-  return Promise.race([run(() => canceled), canceledBeforeSpawn.promise]).finally(() =>
+  // Start `run` in this tick, as callers always had it; only its failures go through the promise.
+  const attempt = new Promise<T>((resolve) =>
+    resolve(run(() => canceled.signal.aborted, signal))
+  ).catch((error: unknown) => {
+    if (canceled.signal.aborted) {
+      return CANCELED_GENERATION_RESULT
+    }
+    if (timedOut?.signal.aborted && timeoutMs !== undefined) {
+      return {
+        success: false as const,
+        ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
+      }
+    }
+    throw error
+  })
+  return Promise.race([attempt, settledEarly.promise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
     clearLocalGenerationCancelToken(laneKey, cancel)
-  )
+  })
 }

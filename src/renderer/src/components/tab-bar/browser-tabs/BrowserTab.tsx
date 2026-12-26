@@ -1,36 +1,36 @@
 import React, { useEffect, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
-import { X, Volume2, VolumeX } from 'lucide-react'
+import { Volume2, VolumeX } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { TabHoverCard } from '../strip/TabHoverCard'
-import '../../../../../shared/orca-profiles/constants'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
   getDropIndicatorClasses,
   getTabRootStateClasses,
-  getTabStripBorderClasses,
-  type DropIndicator
+  type DropIndicator,
+  INACTIVE_TAB_CLOSE_BUTTON_CLASSES
 } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import { AgentCursorGlyph } from '../../browser-pane/agent-cursor/agent-cursor-glyph'
+import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
   useBrowserAgentControllerHost,
   useBrowserAgentDrivesAnyPage
-} from '../../browser-pane/agent-cursor/browser-agent-activity-state'
-import { useAppStore } from '@/store/index'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
+import { useBrowserPagesHaveHeldPrompt } from '../../browser-pane/page-prompts/browser-page-prompt-held-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
 const LazyBrowserTabContextMenu = lazyWithRetry(
   () => import('./BrowserTabContextMenu').then((m) => ({ default: m.BrowserTabContextMenu })),
@@ -39,22 +39,21 @@ const LazyBrowserTabContextMenu = lazyWithRetry(
 
 import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
+import { appStoreActions } from '@/store/actions'
+import { TabCloseGlyph } from '../strip/TabCloseGlyph'
 
 export default function BrowserTab({
   tab,
   isActive,
   isPinned,
-  hasTabsToRight,
   tabCount,
   onActivate,
   onClose,
   onCloseOthers,
-  onCloseSplitPane,
   onDuplicate,
   onTogglePin,
   dragData,
-  dropIndicator,
-  includeTopTabBorder = true
+  dropIndicator
 }: {
   tab: BrowserWorkspace
   isActive: boolean
@@ -72,40 +71,45 @@ export default function BrowserTab({
   onTogglePin: () => void
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
-  includeTopTabBorder?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Keep dragged tabs anchored; only the insertion bar moves.
-  const { attributes, listeners, setNodeRef } = useSortable({
-    id: tab.id,
-    data: dragData
-  })
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
 
   const tabLabel = getBrowserTabLabel(tab, t)
-  const audible = useAppStore((s) =>
+  const audible = useAppStoreFields(['browserPagesByWorkspace', 'browserAudiblePageIds'], (s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
   )
-  const audioMuted = useAppStore((s) => Boolean(s.browserAudioMutedTabIds[tab.id]))
+  const audioMuted = useAppStoreKey('browserAudioMutedTabIds', (browserAudioMutedTabIds) =>
+    Boolean(browserAudioMutedTabIds[tab.id])
+  )
   // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
   const showAudioControl = audible || audioMuted
-  const setBrowserTabAudioMuted = useAppStore((s) => s.setBrowserTabAudioMuted)
+  const setBrowserTabAudioMuted = appStoreActions.setBrowserTabAudioMuted
   const toggleAudioMutedLabel = audioMuted
-    ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
-    : t('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
-  const tabPageIds = tab.pageIds ?? [tab.activePageId]
+    ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute')
+    : t('components.tab.bar.BrowserTab.muteTab', 'Mute')
+  const tabPageIds =
+    tab.pageIds && tab.pageIds.length > 0 ? tab.pageIds : [tab.activePageId ?? tab.id]
   const agentDriving = useBrowserAgentDrivesAnyPage(tabPageIds)
   const controllerHost = useBrowserAgentControllerHost(tabPageIds)
+  const hasPendingPrompt = useBrowserPagesHaveHeldPrompt(tabPageIds)
   const agentDrivingLabel = controllerHost
     ? t('browserTab.controlledByHost', 'Controlled by {{host}}', { host: controllerHost })
     : t('browserTab.agentDriving', 'An agent is using this page')
-
-  useEffect(() => {
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
+  const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const leadingIcon: TabLeadingIconSpec = {
+    kind: 'browser',
+    faviconUrl: tab.faviconUrl,
+    loading: tab.loading && !tab.loadError && !isBlankBrowserUrl(tab.url),
+    agentDriving,
+    agentDrivingLabel
+  }
+  // Keep dragged tabs anchored; only the insertion bar moves.
+  const { attributes, listeners, setNodeRef } = useSortable({
+    id: tab.id,
+    data: { ...dragData, leadingIcon }
+  })
 
   // Webview clicks bypass renderer pointerdown, so window blur dismisses menus Radix cannot detect as outside clicks.
   useEffect(() => {
@@ -113,14 +117,20 @@ export default function BrowserTab({
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
     window.addEventListener('blur', dismiss)
-    return () => window.removeEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
   }, [menuOpen])
 
   // Activate on pointer-up so drag gestures cannot switch tabs mid-drag.
-  const { onPointerDown: onTabPointerDown, retirePendingActivation } = useTabStripPointerActivation(
-    { onActivate }
-  )
+  const {
+    onPointerDown: onTabPointerDown,
+    retirePendingActivation,
+    onKeyDown: onTabKeyDown
+  } = useTabStripActivation({ onActivate })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
@@ -129,10 +139,12 @@ export default function BrowserTab({
       ref={setNodeRef}
       data-tab-id={tab.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={!isPinned}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...listeners}
-      className={`w-full group relative flex items-center h-full px-1.5 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getTabStripBorderClasses(hasTabsToRight, { includeTopBorder: includeTopTabBorder })} ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
+      onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
           e,
@@ -156,58 +168,56 @@ export default function BrowserTab({
         }
       }}
     >
-      {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
-      {agentDriving ? (
-        // Why: the dimmed favicon keeps the site recognizable under the agent's arrow.
-        <span role="img" aria-label={agentDrivingLabel} className="relative mr-1 size-3 shrink-0">
-          <BrowserFavicon
-            faviconUrl={tab.faviconUrl}
-            className="size-3 opacity-30"
-            fallbackClassName="text-blue-500"
-          />
-          <AgentCursorGlyph className="pointer-events-none absolute inset-0 size-3" />
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
+      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+        <span
+          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+        >
+          {tabLabel}
         </span>
-      ) : (
-        <BrowserFavicon
-          faviconUrl={tab.faviconUrl}
-          loading={tab.loading && !tab.loadError && !isBlankBrowserUrl(tab.url)}
-          className="size-3 mr-1"
-          fallbackClassName="text-blue-500"
+        {showAudioControl && (
+          <button
+            type="button"
+            aria-label={toggleAudioMutedLabel}
+            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              setBrowserTabAudioMuted(tab.id, !audioMuted)
+            }}
+          >
+            {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+          </button>
+        )}
+      </span>
+      {hasPendingPrompt && (
+        <span
+          data-browser-tab-prompt-badge=""
+          role="img"
+          aria-label={pendingPromptLabel}
+          className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
         />
       )}
-      <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
-      {showAudioControl && (
-        // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
-        <button
-          type="button"
-          aria-label={toggleAudioMutedLabel}
-          className="flex items-center justify-center w-4 h-4 rounded-sm shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            setBrowserTabAudioMuted(tab.id, !audioMuted)
-          }}
-        >
-          {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
-        </button>
-      )}
-      {!isPinned && (
-        <button
-          className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-            isActive
-              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
-          }`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onClose()
-          }}
-        >
-          <X className="w-3 h-3" />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
+        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+          isActive || isPinned
+            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+            : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+        }`}
+        data-tab-close-button="true"
+        {...keepFocusPressProps}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
+      >
+        <TabCloseGlyph isPinned={isPinned} />
+      </button>
     </div>
   )
 
@@ -216,6 +226,7 @@ export default function BrowserTab({
       <ContextMenuTrigger asChild>
         <div
           {...slotProps}
+          data-agent-driving={agentDriving ? '' : undefined}
           onContextMenu={() => {
             window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
             handleMenuOpenChange(true)
@@ -226,14 +237,17 @@ export default function BrowserTab({
           ) : (
             <TabHoverCard
               title={tabLabel}
-              showWhenUnclipped={controllerHost !== null}
+              showWhenUnclipped={agentDriving || controllerHost !== null || hasPendingPrompt}
+              programNameIsProse={hasPendingPrompt || agentDriving}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={
-                agentDriving
-                  ? agentDrivingLabel
-                  : isBlankBrowserUrl(tab.url)
-                    ? t('tabHoverCard.browser', 'Browser')
-                    : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url), t)
+                hasPendingPrompt
+                  ? pendingPromptLabel
+                  : agentDriving
+                    ? agentDrivingLabel
+                    : isBlankBrowserUrl(tab.url)
+                      ? t('tabHoverCard.browser', 'Browser')
+                      : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url), t)
               }
             >
               {tabRoot}
@@ -257,7 +271,6 @@ export default function BrowserTab({
             onTogglePin={onTogglePin}
             onClose={onClose}
             onCloseOthers={onCloseOthers}
-            onCloseSplitPane={onCloseSplitPane}
             onOpenExternally={(url) => void window.api.shell.openUrl(url)}
           />
         </React.Suspense>

@@ -5,7 +5,24 @@ import {
   runOutsideRemoteCliBrowserScope
 } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 
-export type HeldInputRelease = { method: string; params: Record<string, unknown> }
+export type HeldInputRelease = {
+  method: string
+  params: Record<string, unknown>
+  /** Original mouse button when `params.button` is neutralized to `'none'` for non-click cancel. */
+  releaseButton?: string
+  /** Cross-site frame that received the press; undefined for the page itself. */
+  frameId?: string
+}
+
+/** Cancels off-page, so revocation never completes a click on a pointer-capturing control. */
+export const CANCELLING_MOUSE_RELEASE = {
+  type: 'mouseReleased',
+  x: -1,
+  y: -1,
+  button: 'none',
+  buttons: 0,
+  clickCount: 0
+}
 
 export type PageHoldHooks = {
   /** Abort immediately retires the helper while admission is still held. */
@@ -97,9 +114,13 @@ export function trackRemoteCliInput<T>(
   webContentsId: number | undefined,
   method: string,
   params: Record<string, unknown> | undefined,
-  deliver: () => Promise<T>
+  deliver: () => Promise<T>,
+  frameId?: string
 ): Promise<T> {
   const input = params ? heldInput(method, params) : undefined
+  if (input?.release && frameId) {
+    input.release.frameId = frameId
+  }
   if (webContentsId === undefined || !input) {
     return deliver()
   }
@@ -123,6 +144,14 @@ export function trackRemoteCliInput<T>(
     forgetHostPress(webContentsId, input.id)
     return result
   })
+}
+
+/** Retires a tracked mouse press after a non-click cancel release (e.g. button:'none'). */
+export function forgetRemoteCliHeldMousePress(webContentsId: number, button: string): void {
+  const id = `mouse:${button}`
+  const admission = messageAdmission.getStore() ?? admissions.get(webContentsId)
+  admission?.held.delete(id)
+  forgetHostPress(webContentsId, id)
 }
 
 function notePress(
@@ -212,22 +241,13 @@ function heldInput(
     method === 'Input.dispatchMouseEvent' &&
     (type === 'mousePressed' || type === 'mouseReleased')
   ) {
-    const id = `mouse:${String(params.button ?? 'left')}`
-    // Release off-page to avoid completing the revoked click or drop.
+    const originalButton = String(params.button ?? 'left')
+    const id = `mouse:${originalButton}`
     return type === 'mouseReleased'
       ? { id }
       : {
           id,
-          release: {
-            method,
-            params: {
-              type: 'mouseReleased',
-              x: -1,
-              y: -1,
-              button: params.button ?? 'left',
-              buttons: 0
-            }
-          }
+          release: { method, releaseButton: originalButton, params: CANCELLING_MOUSE_RELEASE }
         }
   }
   if (method === 'Input.dispatchKeyEvent' && ['keyDown', 'rawKeyDown', 'keyUp'].includes(type)) {

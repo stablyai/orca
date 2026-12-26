@@ -5,7 +5,10 @@ import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
-import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
+import {
+  isOpenSshConfigBackedTarget,
+  targetIdentityFiles
+} from '../system-transport/system-ssh-args'
 import { readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
@@ -21,6 +24,10 @@ const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // IdentityFile paths were already expanded; compare expanded defaults too.
 const EXPANDED_DEFAULT_KEY_PATHS = DEFAULT_IDENTITY_PATHS.map(resolveSshConfigHomePath)
+// ssh -G prints its defaults (which vary by OpenSSH version) only when no IdentityFile is set.
+const ALWAYS_IMPLICIT_IDENTITY_PATHS = ['id_rsa', 'id_ecdsa', 'id_ed25519'].map((name) =>
+  resolveSshConfigHomePath(`~/.ssh/${name}`)
+)
 
 export type PrivateKeyFile = { path: string; contents: Buffer }
 
@@ -97,9 +104,14 @@ function resolveExplicitPrivateKeyPaths(
     return resolvedIdentities
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolvedIdentities
+}
+
+/** Whether expanded identity paths are the implicit default set `ssh -G` prints when none is configured. */
+export function isImplicitDefaultIdentityList(paths: readonly string[]): boolean {
+  return ALWAYS_IMPLICIT_IDENTITY_PATHS.every((path) => paths.includes(path))
 }
 
 export function resolveIdentityFilePaths(
@@ -110,7 +122,7 @@ export function resolveIdentityFilePaths(
     return resolved.identityFile
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolved?.identityFile ?? []
 }
@@ -175,7 +187,7 @@ export function resolvePrivateKeys(
   skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile) {
+  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
     return readPrivateKeys(keyPaths, skipped)
   }
   const defaultKey = findDefaultKeyFile(skipped)
@@ -226,16 +238,22 @@ export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | un
   return undefined
 }
 
+// ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
+export function isIdentitiesOnlyInEffect(
+  target: SshTarget,
+  resolved: Pick<SshResolvedConfig, 'identitiesOnly'> | null
+): boolean {
+  return isOpenSshConfigBackedTarget(target)
+    ? (resolved?.identitiesOnly ?? target.identitiesOnly ?? false)
+    : target.identitiesOnly === true || resolved?.identitiesOnly === true
+}
+
 export function resolveAgentConfigValue(
   agentSocket: string,
   target: SshTarget,
   resolved: SshResolvedConfig | null
 ): BaseAgent | string | undefined {
-  // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
-  const identitiesOnly = isOpenSshConfigBackedTarget(target)
-    ? (resolved?.identitiesOnly ?? target.identitiesOnly ?? false)
-    : target.identitiesOnly === true || resolved?.identitiesOnly === true
-  if (!identitiesOnly) {
+  if (!isIdentitiesOnlyInEffect(target, resolved)) {
     return agentSocket
   }
 

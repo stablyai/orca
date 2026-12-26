@@ -1,10 +1,14 @@
-import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  agentListStatusNeedsYou,
+  type AgentListStatus as ActivityThreadStatusId
+} from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { showsAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import {
   agentMainAgentVerdict,
-  agentVerdictDisplayMark
+  agentVerdictDisplayMark,
+  type AgentMainAgentVerdictSource
 } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
   getActivityThreadTaskTitle,
@@ -164,35 +168,39 @@ export function activityThreadStatusId(thread: AgentPaneThread): ActivityThreadS
   if (thread.currentAgentEntry && agentVerdictDisplayMark(thread.currentAgentEntry) === 'failed') {
     return 'failed'
   }
-  const state = threadCurrentState(thread) ?? 'done'
-  const verdictEntry = threadVerdictEntry(thread)
-  const verdictDot = verdictEntry ? agentVerdictDisplayMark(verdictEntry) : null
-  if (!thread.currentAgentState && state === 'done' && verdictDot) {
-    return verdictDot
+  if (thread.currentAgentState) {
+    return thread.currentAgentState
   }
-  return state
+  const row = settledThreadRow(thread)
+  if (!row) {
+    return 'done'
+  }
+  return row.state === 'done' ? (agentVerdictDisplayMark(row) ?? 'done') : row.state
 }
 
-function threadVerdictEntry(thread: AgentPaneThread): AgentStatusEntry | undefined {
-  return paneActivityEntry(thread) ?? thread.latestEvent?.entry
-}
-
-// Why the pane's row: an answered ask's done predates the blocked event, and a clear can hide it.
-function paneActivityEntry(thread: AgentPaneThread): AgentStatusEntry | null {
-  return thread.paneEntry && isHistoricalActivityState(thread.paneEntry.state)
-    ? thread.paneEntry
-    : null
+/** What a thread without a live turn shows: its pane's row, else its newest event. */
+function settledThreadRow({
+  paneEntry,
+  latestEvent
+}: AgentPaneThread): AgentMainAgentVerdictSource | { state: 'idle' } | undefined {
+  // Why the pane's row: an answered ask's done predates the blocked event, and a clear can hide it.
+  if (paneEntry && isHistoricalActivityState(paneEntry.state)) {
+    return paneEntry
+  }
+  // An ask in history is over once its pane works again; the main agent's own state then speaks.
+  if (paneEntry && latestEvent && agentListStatusNeedsYou(latestEvent.state)) {
+    const { mainAgent } = paneEntry
+    return mainAgent && isHistoricalActivityState(mainAgent.state)
+      ? { state: mainAgent.state, mainAgent }
+      : { state: 'idle' }
+  }
+  return latestEvent?.entry
 }
 
 function threadCurrentState(
   thread: AgentPaneThread
-): ActivityLiveAgentState | AgentStatusState | null {
-  return (
-    thread.currentAgentState ??
-    paneActivityEntry(thread)?.state ??
-    thread.latestEvent?.state ??
-    null
-  )
+): ActivityLiveAgentState | AgentStatusState | 'idle' | null {
+  return thread.currentAgentState ?? settledThreadRow(thread)?.state ?? null
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
@@ -266,7 +274,7 @@ export function activityThreadRowCopy(
   const liveState = threadCurrentState(thread)
   const toolPreviewState = liveState === 'monitoring' ? null : liveState
   const state = activityThreadStatusId(thread)
-  const needsAttention = state === 'waiting' || state === 'blocked' || state === 'permission'
+  const needsAttention = agentListStatusNeedsYou(state)
   if (
     state !== 'unverifiable' &&
     renderedPreview &&

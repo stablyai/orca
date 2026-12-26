@@ -1,5 +1,7 @@
 import type { Socket } from 'node:net'
 import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
   DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
   DaemonConnectionLostError,
@@ -25,13 +27,10 @@ type DaemonRpcRequestOptions = {
   settleCreateCancellation: (sessionId: string, requestId: string) => Promise<{ canceled: boolean }>
 }
 
-// Matching request/cancel timeouts signal a wedged daemon to retry logic; caller aborts do not.
-function wedgedDaemonError(requestError: Error, cancelError: unknown): Error | null {
-  if (
-    !(requestError instanceof DaemonRequestTimeoutError) ||
-    !(cancelError instanceof DaemonRequestTimeoutError)
-  ) {
-    return null
+// A create and its cancel both unanswered signal a wedged daemon to retry logic; caller aborts do not.
+function wedgedDaemonError(requestError: Error): Error {
+  if (!(requestError instanceof DaemonRequestTimeoutError)) {
+    return requestError
   }
   const wedged = new DaemonRequestTimeoutError(DAEMON_UNAVAILABLE_RECONNECT_MESSAGE)
   wedged.cause = requestError
@@ -69,6 +68,8 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     let cancellationStarted = false
     let settled = false
     let cancelUnmatchedGrace: (() => void) | null = null
+    let cancelAnswered = false
+    let cancelOverdue = false
     // Preserve the caller's cancellation error over a racing daemon reply; real disconnects still win.
     let cancellationError: Error | null = null
     const removeAbortListener = (): void => opts.signal?.removeEventListener('abort', onAbort)
@@ -87,14 +88,31 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       clearTimers()
       reject(error)
     }
-    // Allow a published create reply to arrive, but bound attach-only waits that may never get a response.
-    const awaitLateResponseThenReject = (error: Error): void => {
-      if (settled || cancelUnmatchedGrace) {
+    const cancelInspection = (): void => {
+      if (!sent || type !== 'inspectProcess' || opts.socket.destroyed) {
         return
       }
+      try {
+        opts.socket.write(
+          encodeNdjson({
+            id: `${NOTIFY_PREFIX}${opts.id}`,
+            type: 'cancelProcessInspection',
+            payload: { requestId: opts.id }
+          })
+        )
+      } catch {
+        // A lost cancel cannot keep the local request pending.
+      }
+    }
+    // Allow a published create reply to arrive, but bound attach-only waits that may never get a response.
+    const awaitLateResponseThenReject = (error: Error): void => {
+      if (settled) {
+        return
+      }
+      cancelUnmatchedGrace?.()
       cancelUnmatchedGrace = startResponsiveDeadline(
         opts.unmatchedCancelGraceMs,
-        () => rejectAndDrop(error),
+        () => rejectAndDrop(cancelAnswered ? error : wedgedDaemonError(error)),
         { unref: true }
       )
     }
@@ -109,9 +127,18 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         rejectAndDrop(error)
         return
       }
+      cancelUnmatchedGrace = startResponsiveDeadline(opts.unmatchedCancelGraceMs, () => {
+        cancelOverdue = true
+        awaitLateResponseThenReject(error)
+      })
       void opts
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
+          cancelAnswered = true
+          if (cancelOverdue) {
+            // The daemon works, so siblings keep the connection; an attach reply may still follow this one.
+            return
+          }
           if (result.canceled) {
             rejectAndDrop(error)
             return
@@ -127,7 +154,10 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             opts.onCreateCancellationFailure()
             return
           }
-          awaitLateResponseThenReject(wedgedDaemonError(error, cancelError) ?? error)
+          cancelAnswered = !(cancelError instanceof DaemonRequestTimeoutError)
+          if (!cancelOverdue) {
+            awaitLateResponseThenReject(error)
+          }
         })
     }
     // A reply that arrived while this process was frozen must settle before the timeout does.
@@ -136,11 +166,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       if (typeof createSessionId === 'string') {
         cancelCreate(error)
       } else {
+        cancelInspection()
         rejectAndDrop(error)
       }
     })
     const onAbort = (): void => {
       removeAbortListener()
+      cancelInspection()
       cancelCreate(new Error('client_disconnected'))
     }
 
@@ -177,7 +209,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       sent = true
     } catch (err) {
       // Wrap transport throws and drop the pending timer so they cannot masquerade as daemon refusals.
-      rejectAndDrop(new DaemonConnectionLostError(err instanceof Error ? err.message : String(err)))
+      rejectAndDrop(new DaemonConnectionLostError(errorMessage(err)))
     }
   })
 }

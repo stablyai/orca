@@ -1,5 +1,8 @@
 import { buildProcessBoundaryGround } from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { closesAppOsc133Zone } from '../../../shared/terminal/output/terminal-osc133-command-finished'
+import {
+  closesAppOsc133Zone,
+  withOsc133Output
+} from '../../../shared/terminal/output/terminal-osc133-command-finished'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import { TerminalArmedInputModes } from './terminal-armed-input-modes'
 import { TerminalShellPromptPhase } from './terminal-shell-prompt-phase'
@@ -50,6 +53,13 @@ export class TerminalShellLifecycleScanner {
   private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
 
+  constructor(private shellMarksSeenState = false) {}
+
+  /** Any OSC 133 mark, ever: this scanner's own D handling covers that shell. */
+  get shellMarksSeen(): boolean {
+    return this.shellMarksSeenState
+  }
+
   get owner(): TerminalOwner | undefined {
     return this.ownerState
   }
@@ -69,6 +79,10 @@ export class TerminalShellLifecycleScanner {
   /** Markers suggest an idle shell prompt; a hint only, since any program can print them. */
   get isIdleAtPrompt(): boolean {
     return this.promptPhase.atPrompt && !this.altActive
+  }
+
+  get commandActivity(): 'running' | 'idle' | 'unknown' {
+    return this.promptPhase.inCommand ? 'running' : this.isIdleAtPrompt ? 'idle' : 'unknown'
   }
 
   /** Input was just submitted: no prompt is idle until the next clean cycle. */
@@ -108,7 +122,7 @@ export class TerminalShellLifecycleScanner {
     // Skip regex work on plain output; an incomplete escape already leaves scanTail nonempty.
     if (this.scanTail.length === 0 && !chunk.includes('\x1b') && !chunk.includes('\x9b')) {
       if (chunk.length > 0) {
-        this.adjacentMarkers = ''
+        this.adjacentMarkers = withOsc133Output(this.adjacentMarkers, chunk, 0, chunk.length)
       }
       return events
     }
@@ -121,7 +135,10 @@ export class TerminalShellLifecycleScanner {
     let outputEnd = 0
     while ((match = SEQUENCE_RE.exec(input)) !== null) {
       const oscPayload = match[1]
-      const markersBefore = match.index > outputEnd ? '' : this.adjacentMarkers
+      const markersBefore =
+        match.index > outputEnd
+          ? withOsc133Output(this.adjacentMarkers, input, outputEnd, match.index)
+          : this.adjacentMarkers
       outputEnd = match.index + match[0].length
       this.adjacentMarkers =
         oscPayload === undefined ? '' : (markersBefore + oscPayload.slice(0, 1)).slice(-2)
@@ -134,6 +151,7 @@ export class TerminalShellLifecycleScanner {
         continue
       }
       if (oscPayload !== undefined) {
+        this.shellMarksSeenState = true
         const marker = oscPayload[0]
         this.promptPhase.observe(oscPayload, markersBefore)
         if (marker === 'C') {
@@ -212,7 +230,12 @@ export class TerminalShellLifecycleScanner {
       }
     }
     if (input.length - this.scanTail.length > outputEnd) {
-      this.adjacentMarkers = ''
+      this.adjacentMarkers = withOsc133Output(
+        this.adjacentMarkers,
+        input,
+        outputEnd,
+        input.length - this.scanTail.length
+      )
     }
     return events
   }

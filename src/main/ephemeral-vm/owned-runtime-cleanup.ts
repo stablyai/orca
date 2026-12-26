@@ -3,7 +3,10 @@ import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type {
+  EphemeralVmCleanupOwner,
+  EphemeralVmRuntimeRecord
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmFailureFromError } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
@@ -19,9 +22,17 @@ import { isEphemeralVmProvisionLive } from './runtime-provisioning-persistence'
 export async function cleanupOwnedEphemeralVmRuntime(
   store: Store,
   userDataPath: string,
-  runtimeId: string
+  runtimeId: string,
+  owner?: EphemeralVmCleanupOwner
 ): Promise<EphemeralVmRuntimeRecord> {
-  const runtime = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+  const readRuntime = () => {
+    const current = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+    if (owner && current?.workspaceId !== owner.workspaceId) {
+      throw new Error('VM workspace ownership changed before cleanup.')
+    }
+    return current
+  }
+  const runtime = readRuntime()
   if (!runtime) {
     throw new Error(`Unknown ephemeral VM runtime: ${runtimeId}`)
   }
@@ -33,39 +44,57 @@ export async function cleanupOwnedEphemeralVmRuntime(
   if (runtime.cleanupStatus === 'succeeded') {
     result = { ok: true as const, runtime, skipped: false }
   } else {
-    let resolved: ReturnType<typeof getRuntimeRecipeContext>
+    let resolved: Awaited<ReturnType<typeof getRuntimeRecipeContext>> | undefined
     try {
-      resolved = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+      resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
     } catch (error) {
-      const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-        status: 'cleanup_failed',
-        cleanupStatus: 'failed',
-        cleanupLastAttemptAt: Date.now(),
-        cleanupLastError: ephemeralVmFailureFromError(error)
-      })
-      return removeEphemeralVmRuntimeSshTarget({
+      // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
+      const latest = readRuntime()
+      if (latest?.status === 'cleaned' || latest?.cleanupStatus === 'succeeded') {
+        result = {
+          ok: true as const,
+          runtime: latest,
+          skipped: latest.cleanupStatus === 'disabled'
+        }
+      } else {
+        const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+          status: 'cleanup_failed',
+          cleanupStatus: 'failed',
+          cleanupLastAttemptAt: Date.now(),
+          cleanupLastError: ephemeralVmFailureFromError(error)
+        })
+        return removeEphemeralVmRuntimeSshTarget({
+          userDataPath,
+          runtime: failed,
+          removeTarget: removeRuntimeOwnedSshTarget
+        })
+      }
+    }
+    if (resolved) {
+      result = await cleanupEphemeralVmRuntime({
         userDataPath,
-        runtime: failed,
-        removeTarget: removeRuntimeOwnedSshTarget
+        repoPath: resolved.repoPath,
+        recipe: resolved.recipe,
+        runtimeId: runtime.id,
+        expectedWorkspaceId: owner?.workspaceId
       })
     }
-    result = await cleanupEphemeralVmRuntime({
-      userDataPath,
-      repoPath: resolved.repoPath,
-      recipe: resolved.recipe,
-      runtimeId: runtime.id
-    })
   }
-  if (result.ok) {
+  if (!result) {
+    return runtime
+  }
+  const revision = owner?.pairingRevision
+  if (result.ok && revision !== null) {
     try {
-      await releaseEphemeralVmRuntimeEnvironments(userDataPath, runtime, (environmentId) => {
+      const retire = (environmentId: string): void => {
         void retireRemovedRuntimeEnvironment(
           environmentId,
           invalidateRuntimeEnvironmentTransport,
           store,
           userDataPath
         )
-      })
+      }
+      await releaseEphemeralVmRuntimeEnvironments(userDataPath, runtime, retire, revision)
     } catch {
       // Cleanup of provider resources matters more than hiding a stale local
       // environment row; users can still remove that manually.

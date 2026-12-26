@@ -15,6 +15,7 @@ import {
   type PRPendingObligation
 } from './pr-pending-actions'
 import * as watch from './pr-watch-types'
+import { isPRWatchWorkspaceWslStopped } from './pr-watch-workspace-wsl-gate'
 
 const timing = PR.pendingActionTiming
 
@@ -71,7 +72,7 @@ export class PRPendingActionResume {
       if (workspace === 'not-git' || workspace?.connectionId) {
         return await this.settle(row, openPRPendingObligations(row), [])
       }
-      if (!workspace) {
+      if (!workspace || (await isPRWatchWorkspaceWslStopped(workspace))) {
         return await this.retryOrExpire(row)
       }
       const results = await Promise.all(

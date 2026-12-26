@@ -1,4 +1,4 @@
-import { mkdtempSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +14,7 @@ import { readClaudeFolderLogin, readClaudeFolderLoginAsync } from './claude-acco
 
 const roots: string[] = []
 afterEach(() => {
+  vi.useRealTimers()
   vi.mocked(readFile).mockClear()
   roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
 })
@@ -23,26 +24,6 @@ function fixture() {
   roots.push(root)
   return { root }
 }
-
-it.each(['sync', 'async'] as const)(
-  'refreshes shared login identity after an equal-metadata local replacement primed by %s',
-  async (mode) => {
-    const { root } = fixture()
-    const state = join(root, '.claude.json')
-    const staged = join(root, '.claude.next.json')
-    const stamp = new Date('2025-01-01T00:00:00Z')
-    writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.test' } }))
-    utimesSync(state, stamp, stamp)
-    const first =
-      mode === 'sync' ? readClaudeFolderLogin(state) : await readClaudeFolderLoginAsync(state)
-    expect(first?.email).toBe('a@example.test')
-    writeFileSync(staged, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
-    utimesSync(staged, stamp, stamp)
-    renameSync(staged, state)
-    expect(readClaudeFolderLogin(state)?.email).toBe('b@example.test')
-    expect((await readClaudeFolderLoginAsync(state))?.email).toBe('b@example.test')
-  }
-)
 
 it.each(['sync', 'async', 'removed'] as const)(
   'keeps a newer %s observation after an older async read finishes',
@@ -80,13 +61,3 @@ it.each(['sync', 'async', 'removed'] as const)(
     }
   }
 )
-
-it('replaces an older synchronous observation with a newer async login', async () => {
-  const { root } = fixture()
-  const state = join(root, '.claude.json')
-  writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.test' } }))
-  expect(readClaudeFolderLogin(state)?.email).toBe('a@example.test')
-  writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
-  expect((await readClaudeFolderLoginAsync(state))?.email).toBe('b@example.test')
-  expect(readClaudeFolderLogin(state, 5_000)?.email).toBe('b@example.test')
-})

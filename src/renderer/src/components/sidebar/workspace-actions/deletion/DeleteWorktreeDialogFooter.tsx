@@ -8,6 +8,7 @@ import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 async function saveDeletionPreference(
   save: () => Promise<void>,
@@ -83,7 +84,7 @@ export function DeleteWorktreeDialogFooter({
         (error) => {
           toast.error(
             t('workspaceDeletion.preferenceSaveFailed', 'Could not save deletion preference'),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: errorMessage(error) }
           )
         }
       )
@@ -94,11 +95,16 @@ export function DeleteWorktreeDialogFooter({
     run()
   }
 
+  const hasStart = Boolean(start || (!isMainWorktree && saveRemembered))
   const footer = (
     <DialogFooter
-      className="mt-0"
+      className={
+        hasStart
+          ? 'mt-0 justify-between [&>[data-slot=dialog-footer-actions]]:ml-0 [&>[data-slot=dialog-footer-actions]]:justify-start'
+          : 'mt-0'
+      }
       start={
-        start || (!isMainWorktree && saveRemembered) ? (
+        hasStart ? (
           <div className="min-w-0 space-y-1.5">
             {start}
             {!isMainWorktree && saveRemembered ? (
@@ -137,5 +143,5 @@ export function DeleteWorktreeDialogFooter({
       )}
     </DialogFooter>
   )
-  return start ? <div className="shrink-0 border-t border-border pt-3">{footer}</div> : footer
+  return footer
 }

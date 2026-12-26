@@ -2,6 +2,8 @@ import {
   boundPayload,
   digestPayload
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { AGENT_SESSION_ID_MAX_LENGTH } from '../../../../shared/agent-session/agent-session-wire'
 
 export const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
@@ -49,6 +51,24 @@ export function codexPromptRegistryEntryBytes(prompt: CodexPromptRegistryEntryBo
     bytes += Buffer.byteLength(decision, 'utf8')
   }
   return bytes + (prompt.formBytes ?? 0)
+}
+
+export function codexPromptFormBytes(params: unknown): number {
+  return Buffer.byteLength(JSON.stringify(readRecord(params).requestedSchema), 'utf8')
+}
+
+/** Stable per-app-server elicitation fence when running over a kept daemon relay. */
+export const codexMcpElicitationRelayFence = (relayId: string): string => `relay:${relayId}`
+
+/** Fence elicitation request ids per app-server instance: relay id while kept, random otherwise. */
+export function codexMcpElicitationItemId(
+  requestId: number | string,
+  fence: string,
+  turnId: string | null,
+  supported: boolean
+): string | null {
+  // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
+  return supported && turnId ? `mcp-elicitation:${fence}:${requestId}` : null
 }
 
 export function codexPromptTurnIdentity(turnId: string): {
@@ -144,9 +164,16 @@ export function readQuestionOptionAnswers(
       if (optionBytes > CODEX_PROMPT_MAX_OPTION_BYTES) {
         return null
       }
-      answers.set(encodeCodexJournalQuestionOptionId(questionId, label), {
+      const optionId = encodeCodexJournalQuestionOptionId(questionId, label)
+      // Same-label options share a card id, so neither description can be told apart.
+      answers.set(optionId, {
         questionId,
-        answer: label
+        answer: answers.has(optionId)
+          ? label
+          : optionAnswerWithDescription(
+              label,
+              'description' in record ? record.description : undefined
+            )
       })
     }
   }

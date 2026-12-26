@@ -30,20 +30,14 @@ describe('withConfiguredProxyEnv', () => {
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
   })
 
-  it('unions inherited NO_PROXY entries with the Settings bypass list', () => {
+  it('applies the Settings proxy when nothing is inherited and handles mixed-case keys per platform', () => {
     configureSettingsProxy()
-    const env = withConfiguredProxyEnv({ no_proxy: 'corp.internal, localhost' })
-
-    const expectedNoProxy = 'corp.internal,localhost,10.0.0.0/8'
-    expect(env?.NO_PROXY).toBe(expectedNoProxy)
-    expect(env?.no_proxy).toBe(expectedNoProxy)
-  })
-
-  it('applies the Settings proxy when nothing is inherited', () => {
-    configureSettingsProxy()
-    const env = withConfiguredProxyEnv({ PATH: '/usr/bin', HTTPS_PROXY: '' })
-
-    expect(env).toMatchObject({
+    const posixEnv = withConfiguredProxyEnv(
+      { PATH: '/usr/bin', HTTPS_PROXY: '', No_Proxy: 'corp.internal' },
+      undefined,
+      'darwin'
+    )
+    expect(posixEnv).toMatchObject({
       PATH: '/usr/bin',
       HTTP_PROXY: SETTINGS_PROXY,
       HTTPS_PROXY: SETTINGS_PROXY,
@@ -52,34 +46,27 @@ describe('withConfiguredProxyEnv', () => {
       NO_PROXY: 'localhost,10.0.0.0/8',
       no_proxy: 'localhost,10.0.0.0/8'
     })
-  })
 
-  it('skips socks:// and socks4:// proxies that glab cannot use', () => {
-    const callerEnv = { PATH: '/usr/bin' }
-    for (const httpProxyUrl of ['socks://proxy.example:1080', 'socks4://proxy.example:1080']) {
-      setNetworkProxySettingsSource(() => ({ httpProxyUrl, httpProxyBypassRules: '' }))
-      expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    }
-  })
-
-  it('applies a socks5:// Settings proxy', () => {
-    setNetworkProxySettingsSource(() => ({
-      httpProxyUrl: 'socks5://proxy.example:1080',
-      httpProxyBypassRules: ''
-    }))
-
-    expect(withConfiguredProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      HTTPS_PROXY: 'socks5://proxy.example:1080',
-      ALL_PROXY: 'socks5://proxy.example:1080'
+    const winEnv = withConfiguredProxyEnv(
+      {
+        PATH: 'C:\\Windows',
+        HTTPS_PROXY: '',
+        Https_Proxy: '',
+        No_Proxy: 'corp.internal localhost'
+      },
+      undefined,
+      'win32'
+    )
+    expect(winEnv).toMatchObject({
+      PATH: 'C:\\Windows',
+      HTTP_PROXY: SETTINGS_PROXY,
+      HTTPS_PROXY: SETTINGS_PROXY,
+      https_proxy: SETTINGS_PROXY,
+      ALL_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8'
     })
-  })
-
-  it('returns the caller env unchanged when no Settings proxy is configured', () => {
-    const callerEnv = { PATH: '/usr/bin' }
-
-    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    setNetworkProxySettingsSource(() => ({ httpProxyUrl: '', httpProxyBypassRules: '' }))
-    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
+    expect(winEnv && 'Https_Proxy' in winEnv).toBe(false)
+    expect(winEnv && 'No_Proxy' in winEnv).toBe(false)
   })
 })

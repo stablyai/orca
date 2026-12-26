@@ -16,7 +16,7 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     oscLinks: options.oscLinks,
     pendingEscapeTailAnsi: options.pendingEscapeTailAnsi,
     // Additive fields need no negotiation: older clients ignore them, newer clients treat absence as unknown.
-    // Flags require their own seq so clients can order them (docs/reference/remote-wire-compatibility.md).
+    // Flags require their own seq so clients can order them.
     ...(typeof options.seq === 'number' && options.kittyKeyboardFlags !== undefined
       ? { kittyKeyboardFlags: options.kittyKeyboardFlags }
       : {}),
@@ -33,6 +33,7 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     options.alternateScreen !== undefined
       ? { alternateScreen: options.alternateScreen }
       : {}),
+    ...(options.mode2031Subscribed ? { mode2031Subscribed: true } : {}),
     truncated: options.truncated === true,
     truncatedByByteBudget: options.truncatedByByteBudget === true,
     // Older hosts omit this; absence means unknown, not zero rows.

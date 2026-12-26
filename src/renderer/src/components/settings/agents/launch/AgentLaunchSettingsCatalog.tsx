@@ -8,7 +8,8 @@ import {
   savedChatPermissionMode
 } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useAppStore } from '@/store/index'
 import { recomputeOn } from '@/lib/recompute-on'
 import type {
   AgentLaunchSettings,
@@ -41,13 +42,9 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import {
-  isTuiAgentEnabled,
-  pickTuiAgent
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
-  agentChoiceOpensAsChat,
   readChatProgram,
   resolveChatProgramContext
 } from '@/lib/agent-session/launch/inventory/host-chat-program'
@@ -58,6 +55,7 @@ import {
   type AgentDetectionTarget
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
+import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
@@ -74,6 +72,7 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
+import { ResetUndoSessionContext, useResetUndoSession } from '@/lib/notifications/reset-undo'
 import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
@@ -108,12 +107,21 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
+  // Changing a command can move its row between the installed and undetected lists.
+  const resetUndoSession = useResetUndoSession()
   const {
     detectedIds: detected,
     detectionFailed,
     isRefreshing,
     refresh
   } = useDetectedAgents(detectionTarget, 'all')
+  const localWorktreeId = detectionTarget.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const isLocalTarget = detectionTarget.kind === 'local'
+  useEffect(() => {
+    if (isLocalTarget) {
+      void useAppStore.getState().refreshDetectedAgentsIfStale(localWorktreeId, true)
+    }
+  }, [isLocalTarget, localWorktreeId])
   const detectedIds = useMemo(() => (detected ? new Set(detected) : null), [detected])
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   const installedHere = useAppStateValue(readNativeDetectedAgents)
@@ -123,12 +131,6 @@ export function AgentLaunchSettingsCatalog({
       : { kind: 'floating' as const }
   useChatProgramFacts(workspace, detectionTarget.kind !== 'ssh')
   const chosen = settings.defaultTuiAgent
-  // The saved default reads as available where it opens as a chat without its CLI.
-  const defaultOpensAsChat = useAppStateValueWithHostStatuses((appState, statuses) => {
-    const state = agentLaunchRouteStoreFor(appState, statuses)
-    const opensAsChat = chosen && chosen !== 'blank' && detectionTarget.kind !== 'ssh'
-    return opensAsChat ? agentChoiceOpensAsChat(state, chosen, workspace, detected) : false
-  })
   // The chat-or-CLI choice is this computer's, so a paired host's page doesn't offer it.
   const chatAgents = local
     ? recomputeOn([hostAgentsVersion], () => chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined))
@@ -163,13 +165,6 @@ export function AgentLaunchSettingsCatalog({
       !chatOnly.has(agent.id) &&
       (detectedIds !== null || chatAgents.includes(agent.id))
   )
-  // The agent new sessions get: the saved default when usable, else Auto's pick.
-  const effectiveDefault =
-    detectedIds === null
-      ? null
-      : pickTuiAgent(chosen, detectedIds, settings.disabledTuiAgents, (agent) =>
-          Boolean(defaultOpensAsChat && agent === chosen)
-        )
   const save = (mutation: AgentLaunchSettingsMutation): void => {
     const scopedMutation =
       mutation.type === 'permissions' && nativeChatPermissionsSupported
@@ -242,8 +237,6 @@ export function AgentLaunchSettingsCatalog({
     defaultEnv: typed ? {} : getTuiAgentDefaultEnv(agent.id),
     isDetected,
     isEnabled: isTuiAgentEnabled(agent.id, settings.disabledTuiAgents),
-    defaultMark: effectiveDefault !== agent.id ? null : chosen === agent.id ? 'chosen' : 'auto',
-    isSavedDefault: chosen === agent.id,
     cmdOverride: settings.agentCmdOverrides[agent.id],
     argsOverride:
       choicesSupported && settings.agentChoices
@@ -283,13 +276,11 @@ export function AgentLaunchSettingsCatalog({
             />
           )
         : undefined,
-    onSetDefault: (isDefault) => save({ type: 'default', agent: isDefault ? agent.id : null }),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
     onSaveOverride: async (value) => {
-      const changed = value !== (settings.agentCmdOverrides[agent.id] ?? '')
       await mutate({ type: 'command', agent: agent.id, value })
       // Detection probes the override; local inventories reset on the settings change, a host's need a refresh.
-      if (changed && !local) {
+      if (!local) {
         void refresh()
       }
     },
@@ -342,12 +333,17 @@ export function AgentLaunchSettingsCatalog({
     }
   }
   return (
-    <>
+    <ResetUndoSessionContext value={resetUndoSession}>
       <AgentLaunchDefaultsGroup
-        description={t(
-          'settings.agents.hostDefaults',
-          'Defaults for new agents on the selected host.'
-        )}
+        defaultAgent={
+          <DefaultAgentSetting
+            value={chosen}
+            agents={installedAgents}
+            disabledTuiAgents={settings.disabledTuiAgents}
+            catalog={catalog}
+            onChange={(agent) => save({ type: 'default', agent })}
+          />
+        }
         permissions={
           permissionSettings ? (
             <AllAgentsPermissionSetting
@@ -394,6 +390,6 @@ export function AgentLaunchSettingsCatalog({
         }}
         getRowProps={rowProps}
       />
-    </>
+    </ResetUndoSessionContext>
   )
 }

@@ -6,10 +6,9 @@ import {
   type NativeChatLineDecoder
 } from '../../../../native-chat/transcript-tail-reader'
 import { TAIL_CHUNK_BYTES } from '../../../../native-chat/transcript-watching/transcript-tail-boundary'
-import type {
-  nativeChatTurnEvidenceObserverForAgent,
-  NativeChatTurnEvidence
-} from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
+import type { nativeChatTurnEvidenceObserverForAgent } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
+import { nativeChatDecodedMessages } from '../../../../native-chat/transcript-decoding/transcript-decoded-line'
+import { wholeLineCount } from '../../../../native-chat/transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from '../../../../native-chat/transcript-streaming/transcript-fallback-id'
 import {
   localTranscriptOffsetStartsInsideRecord,
@@ -19,31 +18,16 @@ import {
 } from './worker-transcript-local-checkpoint'
 import {
   localWorkerTranscriptSourceIdentity,
+  workerTranscriptForwardCursorInvalid,
   workerTranscriptSourceChanged,
   type WorkerTranscriptSourceIdentity
 } from './worker-transcript-source-identity'
+import type {
+  LocalTranscriptPage,
+  LocalTranscriptReadResult
+} from './worker-transcript-local-read-types'
 
 const MAX_TRANSCRIPT_SCAN_BYTES = 8 * 1024 * 1024
-
-type LocalTranscriptReadSuccess = {
-  ok: true
-  filePath: string
-  sourceFingerprint: string
-  boundaryCheckpoint: string
-  messages: NativeChatMessage[]
-  nextOffset: number
-  limited: boolean
-  clipping: string[]
-  warnings: string[]
-  /** An initial page's newest turn marker, from the bytes it decoded. */
-  turn?: NativeChatTurnEvidence
-}
-
-type LocalTranscriptPage = Omit<LocalTranscriptReadSuccess, 'boundaryCheckpoint'>
-
-type LocalTranscriptReadResult =
-  | { ok: false; reason: 'source_changed' | 'transcript_unreadable'; warnings: string[] }
-  | LocalTranscriptReadSuccess
 
 export async function readInitialLocalWorkerTranscriptPage(
   filePath: string,
@@ -68,7 +52,7 @@ export async function readInitialLocalWorkerTranscriptPage(
     turnObserver?.observe
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
-  if (workerTranscriptSourceChanged(before, after, page.consumedTo)) {
+  if (workerTranscriptSourceChanged(before, after, page.consumedTo, filePath)) {
     return sourceChanged()
   }
   const boundaryCheckpoint = await readLocalTranscriptPathBoundaryCheckpoint(
@@ -111,7 +95,7 @@ export async function readForwardLocalWorkerTranscriptPage(
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
   const fileSize = sourceIdentity.size
-  if (startOffset > fileSize) {
+  if (workerTranscriptForwardCursorInvalid(filePath, startOffset, fileSize)) {
     return sourceChanged()
   }
   const scanEnd = Math.min(fileSize, startOffset + MAX_TRANSCRIPT_SCAN_BYTES)
@@ -150,13 +134,12 @@ export async function readForwardLocalWorkerTranscriptPage(
     )
     const handleAfter = localWorkerTranscriptSourceIdentity(await handle.stat({ bigint: true }))
     const pathAfter = await readLocalTranscriptSourceIdentity(filePath)
-    const minimumSize = page.nextOffset
     return !afterCheckpoint ||
       (expectedBoundaryCheckpoint !== undefined &&
         afterCheckpoint !== expectedBoundaryCheckpoint) ||
       !boundaryCheckpoint ||
-      workerTranscriptSourceChanged(sourceIdentity, handleAfter, minimumSize) ||
-      workerTranscriptSourceChanged(sourceIdentity, pathAfter, minimumSize)
+      workerTranscriptSourceChanged(sourceIdentity, handleAfter, page.nextOffset, filePath) ||
+      workerTranscriptSourceChanged(sourceIdentity, pathAfter, page.nextOffset, filePath)
       ? sourceChanged()
       : { ...page, boundaryCheckpoint }
   } finally {
@@ -257,8 +240,8 @@ async function scanForwardPage(args: {
       malformedRecordCount++
       return
     }
-    const message = args.decode(line, transcriptFallbackId(args.filePath, pendingStart))
-    if (message) {
+    const decoded = args.decode(line, transcriptFallbackId(args.filePath, pendingStart))
+    for (const message of nativeChatDecodedMessages(decoded)) {
       messages.push(message)
       messageEnds.push(lineEnd)
     }
@@ -266,13 +249,19 @@ async function scanForwardPage(args: {
 
   function successfulPage(limited: boolean, scanLimited = false): LocalTranscriptPage {
     // Messages past the response budget are left for the next page, not skipped by the cursor.
-    const kept = args.fits(messages)
+    // The cursor is a line end, so a page never keeps only part of one line's messages.
+    const kept = wholeLineCount(messageEnds, args.fits(messages))
     return {
       ok: true,
       filePath: args.filePath,
       sourceFingerprint: args.sourceIdentity.fingerprint,
       messages: messages.slice(0, kept),
-      nextOffset: kept < messages.length ? messageEnds[kept - 1]! : nextOffset,
+      nextOffset:
+        kept < messages.length
+          ? kept > 0
+            ? messageEnds[kept - 1]!
+            : args.startOffset
+          : nextOffset,
       limited: limited || kept < messages.length,
       clipping: [],
       warnings: recordWarnings(malformedRecordCount, oversizedRecordCount, scanLimited)

@@ -1,11 +1,10 @@
 import { homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
-import { isLocalEnvironmentSelector } from '../hosts/local-environment-selector'
+import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
-import { getRepeatedStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { writeStdoutLine } from '../output/stdout-line'
 import { skillsCliAgentAliases } from './skills-cli-agent-aliases'
 import { loadCanonicalGuides, type BundledSkillGuide } from './bundled-skill-guide-table'
@@ -80,11 +79,8 @@ function resolveSelectedSkillNames(
   flags: Map<string, string | boolean>,
   guides: BundledSkillGuide[]
 ): string[] {
-  const requestedSkills = getRepeatedStringFlag(flags, 'skill')
+  const requestedSkills = getPresentNonBlankRepeatedStringFlag(flags, 'skill')
   const selectAll = flags.get('all') === true
-  if (flags.has('skill') && requestedSkills.length === 0) {
-    throw new RuntimeClientError('invalid_argument', 'Missing required --skill')
-  }
   if (selectAll && requestedSkills.length > 0) {
     throw new RuntimeClientError('invalid_argument', 'Use either --all or --skill, not both.')
   }
@@ -127,13 +123,8 @@ function rejectNonlocalSkillMutationFlags(
   flags: ReadonlyMap<string, string | boolean>,
   verb: SkillMutationVerb
 ): void {
-  const nonlocalFlags = new Map(flags)
-  // `--environment local` is this machine, which is the only place this command writes.
-  if (isLocalEnvironmentSelector(nonlocalFlags.get('environment'))) {
-    nonlocalFlags.delete('environment')
-  }
-  rejectRemoteSelectionFlags(
-    nonlocalFlags,
+  rejectNonlocalSelectionFlags(
+    flags,
     `orca skills ${verb}; it writes on the machine that runs it`,
     {
       nextSteps: [

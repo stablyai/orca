@@ -4,16 +4,14 @@ import {
   consumeFloatingPanelReclaimIntent,
   isFloatingPanelReclaimIntentArmed,
   subscribeFloatingPanelReclaimIntent
-} from '@/components/floating-terminal/focus/floating-workspace-focus-reclaim'
+} from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
-import type { FloatingWorkspaceChromeModel } from '../workspace/use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
 type FloatingTerminalPanelFocusReclaimInput = Pick<
   FloatingTerminalPanelLocalState,
   'panelRef' | 'shortcutFocusFrameRef' | 'shortcutFocusTimeoutRef'
-> &
-  Pick<FloatingWorkspaceChromeModel, 'hasVisibleFloatingTabs'>
+> & { hasVisibleFloatingTabs: boolean }
 
 export function useFloatingTerminalPanelFocusReclaim({
   panelRef,

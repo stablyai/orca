@@ -1,5 +1,6 @@
 /** Chat defaults may fall back; explicit chat is refused only conclusively before launch effects. */
 
+import { assertWslBridgePathOnline } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { requestsCwdOutsideWorkspaceRoot } from '../../shared/shell/launch/terminal-startup-cwd'
 import type { AgentLaunchModeReceipt } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import { RUNTIME_CAPABILITIES } from '../../shared/remote-runtime/protocol/protocol-version'
@@ -8,7 +9,7 @@ import {
   REGISTERED_STRUCTURED_AGENTS,
   type AgentLaunchSupportPlace,
   type CreateSupportRuntime,
-  type StructuredCreateSupportWithInstallation
+  type StructuredCreateSupport
 } from './agent-launch-support-place'
 import {
   nativeChatPreferenceFor,
@@ -23,7 +24,6 @@ import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/age
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
-  CHATS_WITHOUT_ORCA_IDENTITY,
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
   chatPreferenceOf,
@@ -70,7 +70,7 @@ const BLOCKER_REASON: Record<StructuredNativeChatBlocker, AgentLaunchDowngradeRe
   'project-runtime': 'wsl_execution_runtime',
   'runtime-capability': 'structured_sessions_unavailable',
   'runtime-capability-unknown': 'structured_support_unknown',
-  'client-capability': 'structured_sessions_unavailable'
+  'client-capability': 'client_cannot_render_chat'
 }
 
 const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunchDowngradeReason> =
@@ -145,9 +145,6 @@ export function decideAgentLaunchMode(args: {
   if (placement.callerRendersStructured === false) {
     return blocked(BLOCKER_REASON['client-capability'])
   }
-  if (preference === 'lineage' && CHATS_WITHOUT_ORCA_IDENTITY.includes(agent)) {
-    return blocked('chat_cannot_run_orca_commands')
-  }
   if (preference === 'lineage') {
     return {
       mode: 'structured',
@@ -197,18 +194,20 @@ export async function resolveAgentLaunchModeOnHost(
       launchCwdRelation(context) === 'custom'
     )
   }
-  const support = await readStructuredCreateSupport(runtime, place, agent)
+  const lineage = chatPreferenceOf(receipt) === 'lineage'
+  const support = await readStructuredCreateSupport(runtime, place, agent, lineage)
   const settlement = context ? { ...context, agent } : undefined
   try {
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
+    assertWslBridgePathOnline(context?.workspacePath)
     throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
   }
 }
 
 export function downgradeAgentLaunchModeForHost(
   receipt: AgentLaunchModeReceipt,
-  support: StructuredCreateSupportWithInstallation | null,
+  support: StructuredCreateSupport | null,
   vocabulary: AgentLaunchModeVocabulary = DEFAULT_LAUNCH_VOCABULARY,
   context?: AgentLaunchModeSettlement
 ): AgentLaunchModeReceipt {
@@ -218,6 +217,11 @@ export function downgradeAgentLaunchModeForHost(
   const preference = chatPreferenceOf(receipt)
   if (support === null) {
     return downgraded(BLOCKER_REASON['runtime-capability-unknown'], vocabulary, preference)
+  }
+  if (support.chatToolIdentityGap) {
+    const reason = 'chat_cannot_run_orca_commands'
+    const detail = `${support.chatToolIdentityGap}, so ${DOWNGRADE_DETAIL[reason]}`
+    return unavailableLaunchMode(reason, vocabulary, preference, context, true, detail)
   }
   if (support.installation) {
     const { agent, installedVersion, minimumVersion } = support.installation

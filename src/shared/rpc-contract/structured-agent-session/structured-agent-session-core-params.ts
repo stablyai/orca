@@ -5,12 +5,18 @@ import {
   MAX_OPTION_LABEL,
   AgentSessionOptions
 } from './structured-agent-session-message-params'
-import { Identifier, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  SessionId,
+  WorkspaceIdentifier,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
 import { CREATE_TAB_FIELDS } from './structured-agent-session-create-tab-params'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_LENGTH } from '../../agent-session/requests/prompts/agent-session-question-answer'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../agent-session/requests/prompts/agent-session-approval-decline'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -48,7 +54,7 @@ export const ExecutionLocation = lazyZodSchema(() =>
     .object({
       executionHostId: ExecutionHostId,
       wslDistro: Identifier('Invalid WSL distro').nullable(),
-      workspaceId: Identifier('Invalid workspace id'),
+      workspaceId: WorkspaceIdentifier,
       workspaceKind: z.enum(['git-worktree', 'folder'])
     })
     .strict()
@@ -81,9 +87,18 @@ export const AttachParams = lazyZodSchema(() =>
 export const CreateSupportParams = lazyZodSchema(() =>
   z
     .object({
-      worktree: Identifier('Invalid worktree selector'),
+      worktree: WorktreeIdentifier,
       agent: StructuredAgent,
       resumeFrom: ResumeWriterAdmission.optional()
+    })
+    .strict()
+)
+
+export const PickedAgent = lazyZodSchema(() =>
+  z
+    .object({
+      agent: StructuredAgent,
+      permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
     })
     .strict()
 )
@@ -99,8 +114,19 @@ export const SendParams = lazyZodSchema(() =>
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),
+      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
+      optionsAgent: StructuredAgent.optional(),
+      targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
+      usageLimitContinuation: z
+        .object({
+          turnItemId: Identifier('Invalid source turn item id'),
+          resetsAt: z.number().finite(),
+          resetFromSwitch: z.literal(true)
+        })
+        .strict()
+        .optional(),
       body: SendBody
     })
     .strict()
@@ -114,7 +140,7 @@ export const CreateIntentParams = lazyZodSchema(() =>
   z
     .object({
       envelope: MutationEnvelope,
-      worktree: Identifier('Invalid worktree selector'),
+      worktree: WorktreeIdentifier,
       agent: StructuredAgent,
       ...SOURCE_FIELDS,
       ...CREATE_TAB_FIELDS,
@@ -142,6 +168,7 @@ export const CancelParams = lazyZodSchema(() =>
       // Absent: stop whatever the conversation has in flight. Present: only if that turn is current.
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
+      commandsOnly: z.literal(true).optional(),
       taskId: Identifier('Invalid task id').optional(),
       prompt: z
         .object({
@@ -153,6 +180,19 @@ export const CancelParams = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (
+        value.commandsOnly &&
+        (value.scope !== 'background-tasks' ||
+          value.turnId !== 'background-tasks' ||
+          value.taskId !== undefined ||
+          value.prompt !== undefined ||
+          value.envelope.expectedRuntimeFence === null)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Command Stop requires fenced background-task scope without a task or prompt'
+        })
+      }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })
       }
@@ -176,9 +216,34 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
     .strict()
 )
 
+/** Older clients and host-initiated sends only identify the card. */
+export const QueuedMessageSendParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedBodyFingerprint: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  })
+)
+
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()
+)
+
+export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope,
+      batch: z
+        .object({
+          liveTurnId: Identifier('Invalid turn id').optional(),
+          revision: z.string().min(1).max(1024),
+          messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
+        })
+        .strict()
+    })
+    .strict()
 )
 
 export const RespondParams = lazyZodSchema(() =>
@@ -188,7 +253,9 @@ export const RespondParams = lazyZodSchema(() =>
       itemId: Identifier('Invalid item id'),
       /** Compare-and-set: the revision the client had on screen. */
       expectedRevision: z.number().int().positive(),
-      optionId: Identifier('Invalid option id', MAX_RESPONSE_OPTION_ID_LENGTH)
+      optionId: Identifier('Invalid option id', MAX_RESPONSE_OPTION_ID_LENGTH),
+      // Words sent with a decline; hashed verbatim by both peers, so no trim here.
+      feedback: z.string().max(APPROVAL_DECLINE_WORDS_MAX_LENGTH).optional()
     })
     .strict()
 )
@@ -198,6 +265,13 @@ export const SetOptionParams = lazyZodSchema(() =>
     envelope: MutationEnvelope,
     key: Identifier('Invalid option key'),
     value: z.string().max(MAX_OPTION_LABEL)
+  })
+)
+
+export const SetTargetSelectionParams = lazyZodSchema(() =>
+  z.strictObject({
+    envelope: MutationEnvelope,
+    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
   })
 )
 

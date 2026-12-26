@@ -1,4 +1,7 @@
-import type { OrchestrationFleetWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetModelWait,
+  OrchestrationFleetWorker
+} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { OrchestrationError } from '../orchestration-error'
@@ -21,7 +24,12 @@ export function projectFederatedFleetWorker(args: {
   db: OrchestrationDb
   dispatchId: string
   environmentId: string
-  observation: { status?: string; exactWorker: boolean; reason?: string }
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  }
   autoReleaseAt: string | null
 }): OrchestrationFleetWorker | null {
   const fleet = projectFleetWorkerPage(args.runtime, args.db, args.dispatchId)
@@ -43,7 +51,8 @@ export function projectFederatedFleetWorker(args: {
                 : ('unverifiable' as const),
             exactWorker: observed.exactWorker,
             ...(observed.reason ? { reason: observed.reason } : {}),
-            ...(args.autoReleaseAt ? { autoReleaseAt: args.autoReleaseAt } : {})
+            ...(args.autoReleaseAt ? { autoReleaseAt: args.autoReleaseAt } : {}),
+            ...(observed.modelWait ? { modelWait: observed.modelWait } : {})
           }
         ]
       ]),
@@ -63,13 +72,13 @@ export async function showFederatedWorker(args: {
   federated: FederatedDispatchRow
 }) {
   const { runtime, db, dispatchId } = args
-  if (!db.getWorkerDispatch(dispatchId)) {
+  if (!db.workerDispatches.getWorkerDispatch(dispatchId)) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Federated Worker Dispatch ${dispatchId} has no worker record.`
     )
   }
-  const observationFence = db.captureFederatedDispatchObservationFence(dispatchId)
+  const observationFence = db.observationFences.captureFederatedDispatchObservationFence(dispatchId)
   if (!observationFence) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -83,13 +92,16 @@ export async function showFederatedWorker(args: {
   const settlementQueued =
     attachment.state === 'succeeded' ||
     (attachment.state === 'failed' && attachment.stage === 'worker_report_queued')
-  const observationProjected = db.projectFederatedDispatchObservation(observationFence, () => {
-    reconcileFederatedAttachment({ db, dispatchId, remote, settlementQueued })
-  })
+  const observationProjected = db.observationFences.projectFederatedDispatchObservation(
+    observationFence,
+    () => {
+      reconcileFederatedAttachment({ db, dispatchId, remote, settlementQueued })
+    }
+  )
   if (settlementQueued) {
     await runtime.syncOrchestrationFederatedDispatchAfterCurrent(dispatchId).catch(() => undefined)
   }
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (!worker) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -100,9 +112,11 @@ export async function showFederatedWorker(args: {
   // A deadline from an observation the fence rejected is as stale as the observation.
   const autoReleaseAt =
     (observationProjected ? remote.autoReleaseAt : null) ??
-    liveFederatedHomeAutoReleaseAt(db.getFederatedDispatch(dispatchId))
+    liveFederatedHomeAutoReleaseAt(db.federatedDispatches.getFederatedDispatch(dispatchId))
   return {
-    dispatch: exposeDispatchContext(db.getDispatchContextById(dispatchId) ?? args.dispatch),
+    dispatch: exposeDispatchContext(
+      db.dispatches.getDispatchContextById(dispatchId) ?? args.dispatch
+    ),
     worker: exposeWorker(worker),
     projection: projectFederatedFleetWorker({
       runtime,
@@ -114,7 +128,7 @@ export async function showFederatedWorker(args: {
     }),
     server: { environmentId: server.environmentId, name: server.name },
     remoteRuntimeEpoch:
-      db.getFederatedDispatch(dispatchId)?.remote_runtime_epoch ??
+      db.federatedDispatches.getFederatedDispatch(dispatchId)?.remote_runtime_epoch ??
       (observationProjected ? remote.runtimeEpoch : null),
     terminal: observationProjected ? remote.terminal : null,
     observation,
@@ -130,18 +144,18 @@ function reconcileFederatedAttachment(args: {
 }): void {
   const { db, dispatchId, remote } = args
   const attachment = remote.attachment
-  const projected = db.updateWorkerSetupEvidence({
+  const projected = db.workerStages.updateWorkerSetupEvidence({
     dispatchId,
     setupState: attachment.setup_state,
     effects: attachment.effects
   }).worker
   if (attachment.state === 'stopped' && ['stopping', 'stop_unknown'].includes(projected.state)) {
-    db.reconcileFederatedWorkerStop(dispatchId)
+    db.workerStops.reconcileFederatedWorkerStop(dispatchId)
   } else if (
     !args.settlementQueued &&
     ['ready', 'failed', 'stopped', 'start_unknown'].includes(attachment.state)
   ) {
-    db.reconcileFederatedWorkerStart({
+    db.federatedWorkerStarts.reconcileFederatedWorkerStart({
       dispatchId,
       state: attachment.state as 'ready' | 'failed' | 'stopped' | 'start_unknown',
       stage: attachment.stage,
@@ -157,13 +171,13 @@ function reconcileFederatedAttachment(args: {
     applyConfirmedFederatedReleaseHomeProjection(db, dispatchId)
   }
   if (attachment.state === 'ready' && attachment.worktree_id && attachment.terminal_handle) {
-    db.updateFederatedDispatchResources({
+    db.federatedDispatches.updateFederatedDispatchResources({
       dispatchId,
       remoteRuntimeEpoch: remote.runtimeEpoch,
       worktreeId: attachment.worktree_id,
       terminalHandle: attachment.terminal_handle
     })
   } else {
-    db.updateFederatedDispatchRuntimeEpoch(dispatchId, remote.runtimeEpoch)
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(dispatchId, remote.runtimeEpoch)
   }
 }

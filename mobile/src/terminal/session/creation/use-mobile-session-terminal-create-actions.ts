@@ -1,7 +1,9 @@
+import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
-import { triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
+import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
@@ -15,7 +17,6 @@ import {
 } from './mobile-chat-fork-create-feedback'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
-import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-route-owner'
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
 import type { TerminalQuickCommand } from '../../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
@@ -32,40 +33,44 @@ import {
 import {
   launchedSelection,
   withLaunchReply,
-  withoutUnansweredLaunch,
-  withoutPendingHandle
+  withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
+import { resolveHostAgentStartupShell } from '../../../../../src/shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
-export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttachmentsModel) {
-  const {
-    worktreeId,
-    client,
-    hostCapabilities,
-    setTerminals,
-    terminalsRef,
-    setSessionTabs,
-    setActiveHandle,
-    activeSessionTabId,
-    setActiveSessionTabId,
-    setCreating,
-    creatingTerminalRef,
-    setCreateError,
-    deviceTokenRef,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    pendingSelectionRef,
-    scheduleDelayedAction,
-    showToast,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    fetchSessionTabs
-  } = scope
+export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
+  const { worktreeId } = scope.route
+  const { client, hostCapabilities } = scope.connection
+  const { setTerminals, terminalsRef } = scope.terminalState
+  const { setSessionTabs, setActiveHandle, activeSessionTabId, setActiveSessionTabId } =
+    scope.tabState
+  const { setCreating, creatingTerminalRef, setCreateError } = scope.creation
+  const { deviceTokenRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
   const hostUpdate = useHostUpdateToast()
+  const gates = useOptionalHostProtocolGates()
+  // The gates name the paired host's OS, which an SSH workspace's own machine may not share.
+  const terminalHostPlatform =
+    scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID ? gates?.hostPlatform : undefined
+  const terminalHostShell =
+    scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID
+      ? resolveHostAgentStartupShell({
+          platform: terminalHostPlatform,
+          isRemote: true,
+          hostTerminalWindowsShell: gates?.terminalWindowsShell
+        })
+      : undefined
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -106,6 +111,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
 
     setCreating(true)
     setCreateError('')
+    triggerSelection()
 
     try {
       if (
@@ -122,7 +128,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           activeSessionTabId,
           pendingSelectionRef,
           fetchSessionTabs,
-          getSessionTabs: () => scope.sessionTabsRef.current,
+          getSessionTabs: () => scope.tabState.sessionTabsRef.current,
           showToast,
           reportCreateFailure,
           setCreateError
@@ -191,9 +197,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         unsubscribeTerminal(prev)
       }
       if (sourceFork || options?.terminalView) {
-        scope.nativeChatController.setTabView(created.id, 'terminal')
+        scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
-      pendingSelectionRef.current = { kind: 'tab', tabId: created.id }
+      // Protect the new tab until host snapshots catch up or the pane can blank.
+      armCreatedSelection(
+        { pendingSelectionRef, sessionTabsRef: scope.tabState.sessionTabsRef },
+        created,
+        afterTabId
+      )
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(created.id)
       // Forks and older hosts need the host snapshot's order, including its pin partition.
@@ -212,8 +223,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       }
       if (typeof created.terminal === 'string') {
         const createdHandle = created.terminal
-        // Protect the new active handle until host snapshots catch up or the pane can blank.
-        pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
         activeHandleRef.current = createdHandle
         setActiveHandle(createdHandle)
         setTerminals((prev) => {
@@ -238,7 +247,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           terminalsRef.current = next
           return next
         })
-        subscribeToTerminal(createdHandle)
+        subscribeToTerminal(createdHandle, { intent: 'user' })
         if (options?.initialPrompt?.trim()) {
           void client
             .sendRequest(
@@ -260,7 +269,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
               if (result.send?.accepted === false) {
                 throw new Error(terminalCreateCopy.inputLocked())
               }
-              triggerSuccess()
               showToast(options.successToast ?? terminalCreateCopy.notesSent())
               options.onPromptSent?.()
             })
@@ -273,12 +281,11 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
               )
             })
         } else if (options?.successToast) {
-          triggerSuccess()
           showToast(options.successToast)
         }
       } else {
         // Clear old pending handles when create returns none so WebView-ready cannot subscribe stale state.
-        pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+        clearPendingTerminalSelection(scope, created.id)
         activeHandleRef.current = null
         setActiveHandle(null)
       }
@@ -309,9 +316,12 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
   return {
     handleCreateTerminal,
     launchQuickCommand: (command: TerminalQuickCommand) =>
-      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command)
+      launchMobileSessionQuickCommand(
+        scope,
+        handleCreateTerminal,
+        command,
+        terminalHostPlatform,
+        terminalHostShell
+      )
   }
 }
-
-export type MobileSessionTerminalCreateActionsModel = MobileSessionAttachmentsModel &
-  ReturnType<typeof useMobileSessionTerminalCreateActions>

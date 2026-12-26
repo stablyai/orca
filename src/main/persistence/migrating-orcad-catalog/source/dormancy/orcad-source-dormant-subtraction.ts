@@ -4,6 +4,7 @@ import { subtractOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-w
 import { subtractOrcadMigrationSourceAutomationState } from '../automations/orcad-source-automation-subtraction'
 import { subtractOrcadMigrationSourceWorkspaceSession } from '../sessions/orcad-source-workspace-session-subtraction'
 import { subtractOrcadMigrationClientState } from '../clients/orcad-source-client-subtraction'
+import type { WorkspaceLineage } from '../../../../../shared/worktree/lineage-types'
 
 /** Mutate a delta-view copy only. */
 export function subtractOrcadMigrationSourceDormantState(
@@ -18,9 +19,8 @@ export function subtractOrcadMigrationSourceDormantState(
     return
   }
   dormant.worktreeLineage.forEach((entry) => delete state.worktreeLineageById[entry.sourceKey])
-  dormant.workspaceLineage.forEach(
-    (entry) => delete state.workspaceLineageByChildKey[entry.sourceKey]
-  )
+  const workspaceLineage: Record<string, WorkspaceLineage> = state.workspaceLineageByChildKey
+  dormant.workspaceLineage.forEach((entry) => delete workspaceLineage[entry.sourceKey])
   for (const preset of dormant.sparsePresets) {
     const remaining = (state.sparsePresetsByRepo[preset.repoId] ?? []).filter(
       (entry) => entry.id !== preset.id

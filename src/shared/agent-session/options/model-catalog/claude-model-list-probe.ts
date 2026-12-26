@@ -1,6 +1,14 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
-import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
+import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
+import {
+  baseModelId,
+  hasWindowSuffix,
+  labelFromModelId,
+  unlistedModelLabel,
+  withoutClaudeVendor,
+  withoutWindowSuffix
+} from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -30,6 +38,149 @@ export const CLAUDE_MODEL_LIST_ARGS = buildClaudeModelListArgs()
 /** A listed row keyed by the model it runs is named by that id, without its vendor or release date, like the CLI's own names (`Fable 5.1`). */
 export function claudeListedModelLabel(modelId: string): string {
   return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
+}
+
+/** A listed row is keyed by the versioned model it runs, unless its value only adds a window suffix
+ *  (`[1m]`) to that model: the value keeps the window at launch. */
+function claudeListedRowId(value: string, resolvedModel: string | null | undefined): string {
+  return resolvedModel && baseModelId(resolvedModel) !== baseModelId(value) ? resolvedModel : value
+}
+
+/** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
+ *  so drop the vendor before a `<family> <version>` name only; a custom name (`Claude via Gateway`) stays whole. */
+export function claudeCliModelLabel(displayName: string): string {
+  return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
+}
+
+/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), disambiguating further if that label is also taken. */
+function claudeAliasLabel(
+  alias: string,
+  label: string,
+  listed: readonly { label: string }[]
+): string {
+  const taken = (candidate: string) => listed.some((row) => row.label === candidate)
+  if (!taken(label)) {
+    return label
+  }
+  const aliasLabel = claudeListedModelLabel(alias)
+  if (!taken(aliasLabel)) {
+    return aliasLabel
+  }
+  const qualified = `${aliasLabel} (${alias})`
+  if (!taken(qualified)) {
+    return qualified
+  }
+  if (!taken(alias)) {
+    return alias
+  }
+  let suffix = 2
+  while (taken(`${qualified} ${suffix}`)) {
+    suffix += 1
+  }
+  return `${qualified} ${suffix}`
+}
+
+/** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
+const PLAN_MODE_ALIASES: ReadonlySet<string> = new Set(['haiku', 'opusplan'])
+
+export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
+
+/** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
+ *  then aliases no row is keyed by. The `default` entry marks the row it runs, window ignored, adding one only if none is listed. */
+export function claudeListingRows<
+  T extends { id: string; label: string; resolvedModel?: string | null }
+>(entries: readonly T[]): ClaudeListingRow<T>[] {
+  const choices = entries.filter((entry) => entry.id !== 'default')
+  const customLabel = (id: string, label: string) =>
+    label !== id &&
+    label !== claudeListedModelLabel(id) &&
+    (!hasWindowSuffix(id) || label !== claudeListedModelLabel(withoutWindowSuffix(id)))
+  const labelledModels = new Set(
+    choices
+      .filter(
+        ({ id, label, resolvedModel }) =>
+          claudeListedRowId(id, resolvedModel) === id && customLabel(id, label)
+      )
+      .map(({ id, resolvedModel }) => resolvedModel || id)
+  )
+  // Settings that name both a model's row and its alias (`modelPicker.options`) get no third, id-named row.
+  const labelledAliases = choices.filter(({ id, label, resolvedModel }) => {
+    const runs = claudeListedRowId(id, resolvedModel)
+    return (
+      runs !== id &&
+      !PLAN_MODE_ALIASES.has(id) &&
+      !hasWindowSuffix(id) &&
+      labelledModels.has(runs) &&
+      customLabel(id, label) &&
+      customLabel(runs, label)
+    )
+  })
+  const aliasedModels = new Set(
+    labelledAliases.map(({ id, resolvedModel }) => claudeListedRowId(id, resolvedModel))
+  )
+  const rows: ClaudeListingRow<T>[] = []
+  for (const entry of choices) {
+    const id = claudeListedRowId(entry.id, entry.resolvedModel)
+    if (
+      id !== 'default' &&
+      (entry.id === id || !aliasedModels.has(id)) &&
+      !rows.some((row) => row.id === id)
+    ) {
+      const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
+      rows.push({ entry, id, label, isDefault: false })
+    }
+  }
+  // A window row named like a plain row or its own windowless model (`Opus 5.5`, which a chat may save or report)
+  // leaves it that name and adds its window (`Opus 5.5 (1M context)`).
+  const plainLabels = new Set(
+    rows.filter((row) => !hasWindowSuffix(row.id)).map((row) => row.label)
+  )
+  for (const row of rows) {
+    const plain = withoutWindowSuffix(row.id)
+    if (
+      hasWindowSuffix(row.id) &&
+      (plainLabels.has(row.label) || unlistedModelLabel('claude', plain) === row.label)
+    ) {
+      row.label = `${row.label}${labelFromModelId(row.id.slice(plain.length))}`
+    }
+  }
+  const addAliases = (aliases: readonly T[]) => {
+    for (const entry of aliases) {
+      if (!rows.some((row) => row.id === entry.id)) {
+        rows.push({
+          entry,
+          id: entry.id,
+          label: claudeAliasLabel(entry.id, entry.label, rows),
+          isDefault: false
+        })
+      }
+    }
+  }
+  addAliases(labelledAliases)
+  const defaultEntry = entries.find((entry) => entry.id === 'default')
+  const defaultRuns = defaultEntry?.resolvedModel
+  if (defaultEntry && defaultRuns && defaultRuns !== 'default') {
+    const runs =
+      rows.find((row) => row.id === defaultRuns) ??
+      rows.find(
+        (row) =>
+          row.entry.resolvedModel === defaultRuns &&
+          hasWindowSuffix(row.id) === hasWindowSuffix(defaultRuns)
+      ) ??
+      rows.find((row) => baseModelId(row.id) === baseModelId(defaultRuns))
+    if (runs) {
+      runs.isDefault = true
+    } else {
+      rows.push({
+        entry: defaultEntry,
+        id: defaultRuns,
+        label: claudeListedModelLabel(defaultRuns),
+        isDefault: true
+      })
+    }
+  }
+  addAliases(choices)
+  return rows
 }
 
 export type ClaudeListedModel = {
@@ -72,6 +223,7 @@ type RawListedModel = {
   supportsFastMode?: unknown
   supportsAutoMode?: unknown
   disabled?: unknown
+  resolvedModel?: unknown
 }
 
 function toListedModel(value: unknown): ClaudeListedModel | null {
@@ -84,9 +236,16 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
   if (!id || raw.disabled === true) {
     return null
   }
-  const label = typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : id
+  const label =
+    typeof raw.displayName === 'string' && raw.displayName.trim()
+      ? claudeCliModelLabel(raw.displayName)
+      : id
   const description =
     typeof raw.description === 'string' && raw.description.trim() ? raw.description : undefined
+  const resolvedModel =
+    typeof raw.resolvedModel === 'string' && raw.resolvedModel.trim()
+      ? raw.resolvedModel
+      : undefined
   const effortLevels =
     raw.supportsEffort === true && Array.isArray(raw.supportedEffortLevels)
       ? raw.supportedEffortLevels.filter((level): level is string => typeof level === 'string')
@@ -97,23 +256,16 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
     ...(description ? { description } : {}),
     effortLevels,
     supportsFastMode: raw.supportsFastMode === true,
-    ...(typeof raw.supportsAutoMode === 'boolean' ? { supportsAutoMode: raw.supportsAutoMode } : {})
+    ...(typeof raw.supportsAutoMode === 'boolean'
+      ? { supportsAutoMode: raw.supportsAutoMode }
+      : {}),
+    ...(resolvedModel ? { resolvedModel } : {})
   }
-}
-
-function valueOf(entry: unknown): unknown {
-  return entry && typeof entry === 'object' && 'value' in entry ? entry.value : undefined
-}
-
-function resolvedModelOf(entry: unknown): string | null {
-  const resolved =
-    entry && typeof entry === 'object' && 'resolvedModel' in entry ? entry.resolvedModel : undefined
-  return typeof resolved === 'string' && resolved.trim() ? resolved : null
 }
 
 export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
   for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim()
+    const line = withoutTerminalEscapePrefix(rawLine.trim())
     if (!line.startsWith('{') || !line.includes('control_response')) {
       continue
     }
@@ -131,33 +283,14 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
     if (!Array.isArray(models)) {
       continue
     }
-    // Key rows by the versioned model they run, like the native-chat listing, so
-    // a remembered model matches here; an alias no row is keyed by stays listed.
-    const rows = models.filter((entry) => valueOf(entry) !== 'default')
-    const defaultRuns = resolvedModelOf(models.find((entry) => valueOf(entry) === 'default'))
-    const listed: ClaudeListedModel[] = []
-    for (const entry of [...rows, ...models.filter((entry) => !rows.includes(entry))]) {
-      const model = toListedModel(entry)
-      const resolved = resolvedModelOf(entry)
-      const id = resolved ?? model?.id
-      if (!model || !id || id === 'default' || listed.some((row) => row.id === id)) {
-        continue
-      }
-      listed.push({
-        ...model,
+    const listed = claudeListingRows(models.flatMap((entry) => toListedModel(entry) ?? [])).map(
+      ({ entry, id, label, isDefault }) => ({
+        ...entry,
         id,
-        ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
-        ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
+        label,
+        ...(isDefault ? { isDefault: true as const } : {})
       })
-    }
-    for (const entry of rows) {
-      const model = toListedModel(entry)
-      const resolved = resolvedModelOf(entry)
-      if (model && !listed.some((row) => row.id === model.id)) {
-        listed.push({ ...model, ...(resolved ? { resolvedModel: resolved } : {}) })
-      }
-    }
+    )
     if (listed.length > 0) {
       return listed
     }

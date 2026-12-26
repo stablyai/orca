@@ -3,12 +3,7 @@
 import { fork, spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import {
-  buildOrcadEntry,
-  buildOrcadCli,
-  buildOrcadLauncher,
   ORCAD_SERVER_BUILD_TARGET,
-  ORCAD_BUNDLE_PLUGINS,
-  ORCAD_EXTERNAL_MODULES,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
   orcadChildOutputFilename
@@ -21,7 +16,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -35,13 +29,15 @@ import { materializeWatcherPackage } from './orcad-watcher-package.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
-import { stageOrcadLinearSdk } from './orcad-linear-sdk-package.mjs'
+import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import {
   ORCAD_EMOJI_SHORTCODE_DATASET,
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  ORCAD_PLUGIN_AUTHORING_ARTIFACTS,
+  ORCAD_BOOT_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_NODE_PTY_DIR,
@@ -51,6 +47,10 @@ import {
   ORCAD_PARCEL_WATCHER_NATIVE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  ORCAD_WORKTREE_COW_CLONE_FILENAME,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
@@ -61,14 +61,19 @@ import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_PIN
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-import { findSlotProblems, readManifest } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
+import {
+  findSlotProblems,
+  readManifest,
+  slotNeedsTerminalHost,
+  slotNeedsWorktreeCowClone
+} from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
-import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
+import { buildOrcadNodeJavaScript } from './orcad-node-javascript.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../../../dark-build-switches.cjs')
 
@@ -81,7 +86,6 @@ const childOutFile = (role) =>
   join(OUT_DIR, orcadChildOutputFilename(ORCAD_CHILD_ENTRY_POINTS[role]))
 const WATCHER_OUT_FILE = childOutFile('watcher')
 const DAEMON_OUT_FILE = childOutFile('daemon')
-const OUT_FILE = join(OUT_DIR, ORCAD_LAUNCHER_FILENAME)
 const SERVER_OUT_FILE = join(OUT_DIR, ORCAD_SERVER_ENTRY_FILENAME)
 const BUILD_TARGET = process.env.ORCAD_BUILD_TARGET
 if (!BUILD_TARGET) {
@@ -151,9 +155,12 @@ function stagePrebuildSlot(target) {
   const slotFiles = Object.keys(readManifest(PREBUILDS_DIR).slots[target].files).sort()
   const expected = orcadNodePtySlotFiles(target).sort()
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
-  if (slotFiles.join('\0') !== [...expected, ...providerExec].sort().join('\0')) {
+  const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
+  const cowClone = slotNeedsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : []
+  const expectedAll = [...expected, ...providerExec, ...terminalHost, ...cowClone].sort()
+  if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
-      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${[...expected, ...providerExec].join(', ')}`
+      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
     )
   }
   const sourceDir = dirname(createRequire(import.meta.url).resolve('node-pty/package.json'))
@@ -173,6 +180,18 @@ function stagePrebuildSlot(target) {
   // Beside the server entry: the server execs every POSIX provider CLI through it.
   for (const file of providerExec) {
     const destination = join(OUT_DIR, ...ORCAD_PROVIDER_EXEC_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+  }
+  for (const file of terminalHost) {
+    const destination = join(OUT_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+  }
+  for (const file of cowClone) {
+    const destination = join(OUT_DIR, ...ORCAD_WORKTREE_COW_CLONE_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
@@ -198,13 +217,10 @@ stageOrcadWindowsSecurity(ROOT, OUT_DIR, BUILD_TARGET, undefined, undefined, {
   enabled: process.env.ORCA_REUSE_PREPARED_WINDOWS_SECURITY === 'true',
   runtimePath: nodeRuntimePath
 })
+stageOrcadWindowsRegistry(ROOT, OUT_DIR, BUILD_TARGET)
 const emojiDatasetOutput = join(OUT_DIR, ORCAD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDatasetOutput), { recursive: true })
-copyFileSync(
-  createRequire(import.meta.url).resolve('emojibase-data/en/shortcodes/emojibase.json'),
-  emojiDatasetOutput
-)
-await stageOrcadLinearSdk(ROOT, OUT_DIR)
+copyFileSync(join(ROOT, 'src/shared/text/emojibase-en-shortcodes.json'), emojiDatasetOutput)
 // The desktop template omits it: ~10 MB per target, and orcad already treats it as optional.
 if (existsSync(AGENT_BROWSER_SOURCE) && process.env.ORCAD_OMIT_AGENT_BROWSER !== '1') {
   copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)
@@ -231,116 +247,35 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(OUT_DIR, 'ripgrep', 
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(OUT_DIR, 'native-chat-visuals'), {
   recursive: true
 })
+for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
+  mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
+  copyFileSync(join(ROOT, artifact), join(OUT_DIR, artifact))
+}
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(OUT_DIR, ...artifact.split('/')))
 }
 stageOrcadMobileWebBundle(OUT_DIR)
 
-// Build children individually to land flat beside orcad.js; multi-entry outdir mirrors source directories and breaks runtime resolution.
-function buildForkedChild(entryPoint, outfile) {
-  return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [entryPoint],
-    bundle: true,
-    platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
-    format: 'cjs',
-    outfile,
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: ORCAD_BUNDLE_PLUGINS,
-    metafile: true,
-    minify: true,
-    sourcemap: false,
-    define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
-      'process.env.NODE_ENV': '"production"'
-    },
-    logLevel: 'error'
-  })
-}
-
-const childResults = await Promise.all(
-  Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entryPoint) =>
-    buildForkedChild(join(ROOT, entryPoint), join(OUT_DIR, orcadChildOutputFilename(entryPoint)))
-  )
-)
-
-const result = await buildOrcadEntry(SERVER_OUT_FILE)
-const cliResult = await buildOrcadCli(join(OUT_DIR, ORCAD_CLI_ENTRY_FILENAME))
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-// Why commit: the stamp keys one serve-supervisor snapshot per build.
-const cliPackage = {
-  type: 'commonjs',
-  private: true,
-  version: cliVersion,
-  commit: resolveBuildSourceCommit()
-}
-writeFileSync(join(OUT_DIR, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
-const launcherResult = await buildOrcadLauncher(OUT_FILE)
-
-const output = Object.values(result.metafile.outputs).find(
-  (o) => o.entryPoint === 'src/main/orcad/main.ts'
-)
-// Check metafile original specifiers, not resolved paths, to catch bundled Electron; inspect children too or daemon fork silently fails.
-function collectImporters(metafiles, matches) {
-  const importers = new Set()
-  for (const metafile of metafiles) {
-    for (const [file, info] of Object.entries(metafile.inputs)) {
-      for (const imported of info.imports ?? []) {
-        if (matches(imported.original ?? imported.path)) {
-          importers.add(file)
-        }
-      }
-    }
+const sharedJavaScript = process.env.ORCAD_TEMPLATE_JAVASCRIPT
+if (sharedJavaScript) {
+  for (const file of [
+    ORCAD_SERVER_ENTRY_FILENAME,
+    ORCAD_BOOT_FILENAME,
+    ORCAD_LAUNCHER_FILENAME,
+    ORCAD_CLI_ENTRY_FILENAME,
+    ORCAD_CLI_PACKAGE_FILENAME,
+    ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map(orcadChildOutputFilename)
+  ]) {
+    const destination = join(OUT_DIR, file)
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(sharedJavaScript, file), destination)
   }
-  return importers
-}
-
-const metafiles = [
-  launcherResult.metafile,
-  result.metafile,
-  cliResult.metafile,
-  ...childResults.map((child) => child.metafile)
-]
-const electronImporters = collectImporters(
-  metafiles,
-  (specifier) => specifier === 'electron' || specifier.startsWith('electron/')
-)
-const sqliteImporters = collectImporters(metafiles, (specifier) => specifier === 'node:sqlite')
-// A bundled UMD factory keeps its relative requires, which fail beside the single-file bundle (#33592).
-const umdInputs = metafiles.flatMap((metafile) =>
-  Object.keys(metafile.inputs).filter((file) => /[\\/]lib[\\/]umd[\\/]/.test(file))
-)
-
-const graphErrors = []
-if (electronImporters.size > 0) {
-  graphErrors.push(
-    `${electronImporters.size} module(s) in the bundle import electron:\n${[...electronImporters]
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-if (sqliteImporters.size > 0) {
-  graphErrors.push(
-    `${sqliteImporters.size} module(s) in the bundle import node:sqlite:\n${[...sqliteImporters]
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-if (umdInputs.length > 0) {
-  graphErrors.push(
-    `${umdInputs.length} UMD module(s) in the bundle; resolve their ESM build in ORCAD_BUNDLE_PLUGINS:\n${umdInputs
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-
-if (graphErrors.length > 0) {
-  console.error(`[build-orcad] ${graphErrors.join('\n')}`)
-  // Entry directly imports ipc/pty beyond runtime ratchet graph; add orcad as ratchet entry to prevent the measurements drifting.
-  process.exitCode = 1
 } else {
+  await buildOrcadNodeJavaScript(OUT_DIR)
+}
+
+async function checkNodeEntries() {
   // Smoke plain-Node resolution beyond Electron-name scans: dynamic requires/natives/top-level throws can still fail.
   // Assert exit code: minified crash reports echo the whole bundle line, falsely matching any expected message.
   const smoke = spawnSync(process.execPath, [SERVER_OUT_FILE, '--orcad-smoke-load-check'], {
@@ -404,6 +339,8 @@ if (graphErrors.length > 0) {
   }
 }
 
+await checkNodeEntries()
+
 /** @type {{ label: string, smoke: (outDir: string, options?: { runtimePath?: string }) => unknown }[]} */
 const workerSmokes = [
   { label: 'profile state worker', smoke: smokeProfileStateWorkers },
@@ -425,11 +362,12 @@ for (const { label, smoke } of workerSmokes) {
 
 // Remote install directories key by content hash; version alone would reuse install-complete directories with stale bytes.
 if (process.exitCode !== 1) {
-  const fullVersion = computeOrcadFullVersion(OUT_DIR, { target: BUILD_TARGET })
+  const fullVersion = computeOrcadFullVersion(OUT_DIR, {
+    target: BUILD_TARGET,
+    agentBrowserFilename: AGENT_BROWSER_NAME
+  })
   writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
-  console.log(
-    `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
-  )
+  console.log(`[build-orcad] ok — ${fullVersion}, Node ${NODE_RUNTIME_PIN.version} referenced.`)
 }
 
 // Verify the shipped native watcher actually subscribes under the bundled runtime.

@@ -21,10 +21,11 @@ const COMMIT_SESSION_LINKS_COMMAND = `bash -c ${quotePosixShell(`while IFS= read
   fi
 done < "$1"`)} bash`
 
+// `mv -n`, here and for the source: `[ ! -e ]` is also true when the stat failed.
 export const RECOVER_DESTINATION_AUTH_COMMAND = `bash -c ${quotePosixShell(`IFS= read -r -d '' target_auth < "$1" || exit 1
 case "$target_auth" in /*) ;; *) exit 1 ;; esac
 if [ ! -e "$target_auth" ] && [ ! -L "$target_auth" ]; then
-  mv -- "$2" "$target_auth" || exit 1
+  mv -n -- "$2" "$target_auth" && [ ! -e "$2" ] || exit 1
   chmod 600 "$target_auth" || exit 1
   rm -- "$1" || exit 1
 elif [ -f "$target_auth" ] && [ ! -L "$target_auth" ] && [ "$target_auth" -ef "$2" ]; then
@@ -69,6 +70,29 @@ commit_session_links() {
   rm -rf -- "$session_stage_root" || return 1
   rm -- "$session_commit_marker" || return 1
 }
+`
+
+/**
+ * Removes what a killed apply left under its process id: SIGKILL and `wsl --terminate` skip its trap.
+ * Another process may have that id by now, so one whose command was read and doesn't name the marker
+ * is no apply. One that can't be read counts as one.
+ */
+export const REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT = `
+drain_marker_name="\${3##*/}"
+apply_is_running() {
+  [ "$1" != "$$" ] || return 1
+  kill -0 "$1" 2>/dev/null || [ -e "/proc/$1" ] || return 1
+  [ -r "/proc/$1/cmdline" ] || return 0
+  apply_command=$(tr '\\0' '\\n' < "/proc/$1/cmdline") || return 0
+  case "$apply_command" in *"$drain_marker_name"*) return 0 ;; esac
+  return 1
+}
+for leftover in "$legacy_home"/auth.json.orca-drain-source-* "$3".orca-drain-*; do
+  leftover_pid="\${leftover##*[!0-9]}"
+  [ -n "$leftover_pid" ] || continue
+  [ -f "$leftover" ] || [ -L "$leftover" ] || continue
+  apply_is_running "$leftover_pid" || rm -f -- "$leftover" || :
+done
 `
 
 export const RESOLVE_LEGACY_HOME_SCRIPT = `

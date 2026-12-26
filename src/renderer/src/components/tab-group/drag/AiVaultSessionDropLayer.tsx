@@ -14,7 +14,7 @@ import {
   hasAiVaultSessionDragData,
   readAiVaultSessionDragData
 } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
-import { buildAiVaultDropRepinStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
+import { buildAiVaultPreparedDropStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
 import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
@@ -178,7 +178,10 @@ export default function AiVaultSessionDropLayer({
       }
       if (payload.structuredSession) {
         // Use Resume’s reveal path because activating a chat by ID alone cannot reopen its closed tab.
-        void activateAiVaultStructuredSession(payload)
+        void activateAiVaultStructuredSession({
+          ...payload,
+          executionHostId: payload.sessionExecutionHostId
+        })
         return true
       }
 
@@ -240,11 +243,11 @@ export default function AiVaultSessionDropLayer({
         .then((result) => {
           const startup = result.useRealCodexHome
             ? payload.realHomeStartup
-            : result.substituteCodexHome
-              ? buildAiVaultDropRepinStartup({
+            : result.substituteCodexHome || result.installedAgentCommand
+              ? buildAiVaultPreparedDropStartup({
                   state: useAppStore.getState(),
                   payload,
-                  substituteCodexHome: result.substituteCodexHome,
+                  prepared: result,
                   worktreeId
                 })
               : payload
@@ -276,6 +279,9 @@ export default function AiVaultSessionDropLayer({
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(payload.sessionTitle
+              ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
+              : {}),
             targetGroupId: dropTarget.groupId,
             splitDirection: dropTarget.zone === 'center' ? undefined : dropTarget.zone
           })
@@ -400,7 +406,7 @@ export default function AiVaultSessionDropLayer({
       aria-hidden="true"
       data-ai-vault-session-drop-layer="true"
       data-worktree-id={worktreeId}
-      className={`absolute inset-0 z-[10000] ${
+      className={`absolute inset-0 z-[15] ${
         isDragActive ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
       onDragOver={handleDragOver}

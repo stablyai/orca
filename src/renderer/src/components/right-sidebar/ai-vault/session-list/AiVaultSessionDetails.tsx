@@ -19,7 +19,7 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -41,7 +41,6 @@ import { useAiVaultSessionAccount } from '../accounts/ai-vault-session-account'
 import { SessionAccountSection } from '../accounts/AiVaultSessionAccount'
 import { SessionReceiptSection } from './AiVaultSessionReceiptSection'
 import { ResumeInNewChatButton } from './AiVaultResumeInNewChatButton'
-import './ai-vault-session-worktree'
 import {
   aiVaultResumeInSessionWorkspaceLabel,
   aiVaultSessionWorkspaceHeading,
@@ -49,7 +48,7 @@ import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,
   shouldShowAiVaultSessionWorktreeLine
-} from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
@@ -93,21 +92,26 @@ export function SessionInlineDetails({
   const referenceSession = isAntigravityReferenceSession(session)
   const hasResumableContent = isAiVaultSessionResumableContent(session)
   const showResumeInWorktree = hasResumableContent && Boolean(resumeActions.worktree.worktreeId)
+  // Native resume ignores the target and opens the chat in its owning workspace.
   const showResumeInNewTab =
     hasResumableContent &&
-    (!resumeActions.worktree.worktreeId || Boolean(resumeActions.newTab.worktreeId))
+    (!resumeActions.worktree.worktreeId ||
+      (!session.structuredSession && Boolean(resumeActions.newTab.worktreeId)))
+  // Native activation ignores terminal target eligibility, so either resumable target is enough.
+  const resumeInWorktreeDisabled =
+    resumeActions.worktree.disabled && (!session.structuredSession || resumeActions.newTab.disabled)
   const promptPreview = sessionPromptPreview(session)
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
+  const adopters = adoptsCliConversations(session.agent)
+    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
+    : []
   const chatFirst =
-    useAppStore(
-      (state) =>
-        adoptsCliConversations(session.agent) &&
-        CLI_CONVERSATION_ADOPTING_AGENTS[session.agent].some((agent) =>
-          nativeChatPreferenceFor(state.settings, agent)
-        )
+    useAppStoreKey('settings', (settings) =>
+      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
+  const worktreeKindId = worktreeInfo?.worktreeId ?? worktreeInfo?.tiedWorktreeIds?.[0]
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -138,7 +142,7 @@ export function SessionInlineDetails({
               type="button"
               variant={chatFirst ? 'secondary' : 'default'}
               size="xs"
-              disabled={resumeActions.worktree.disabled}
+              disabled={resumeInWorktreeDisabled}
               draggable={false}
               onClick={(event) => {
                 event.stopPropagation()
@@ -214,7 +218,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
             </Button>
           ) : null}
           {onOpenLog ? (
@@ -282,13 +286,13 @@ export function SessionInlineDetails({
         {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
           <SessionReceiptSection
             icon={
-              isAiVaultFolderWorkspaceId(worktreeInfo.worktreeId) ? (
+              isAiVaultFolderWorkspaceId(worktreeKindId) ? (
                 <Folder className="size-3" />
               ) : (
                 <FolderGit2 className="size-3" />
               )
             }
-            label={aiVaultSessionWorkspaceHeading(worktreeInfo.worktreeId, t)}
+            label={aiVaultSessionWorkspaceHeading(worktreeKindId, t)}
           >
             <WorktreeMetadataLines worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
           </SessionReceiptSection>
@@ -302,10 +306,7 @@ export function SessionInlineDetails({
 function ConversationTurnCard({
   role,
   text
-}: {
-  role: AiVaultSession['previewMessages'][number]['role']
-  text: string
-}): React.JSX.Element {
+}: Pick<AiVaultSession['previewMessages'][number], 'role' | 'text'>): React.JSX.Element {
   const t = useTranslate()
   const isUserTurn = role === 'user'
 
@@ -321,7 +322,10 @@ function ConversationTurnCard({
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         {conversationRoleLabel(role, t)}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+      <p
+        dir="auto"
+        className="line-clamp-4 select-text text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]"
+      >
         {text}
       </p>
     </div>

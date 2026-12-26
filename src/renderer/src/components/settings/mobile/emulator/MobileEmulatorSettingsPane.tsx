@@ -6,6 +6,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { AndroidGraphicsSetting } from './AndroidGraphicsSetting'
 import { EmulatorOpeningSettings } from './EmulatorOpeningSettings'
 import { MobileEmulatorAgentControlRow } from './MobileEmulatorAgentControlRow'
 import { MobileEmulatorAvailabilityDetails } from './MobileEmulatorAvailabilityDetails'
@@ -20,6 +21,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type SimulatorDeviceRow = {
   name: string
@@ -75,8 +79,12 @@ function statusBadgeClassName(availability: EmulatorAvailability | null, enabled
 
 function availabilityDetail(
   availability: EmulatorAvailability | null,
+  enabled: boolean,
   t: Translate = translate
 ): string {
+  if (!enabled) {
+    return emulatorMessageText({ messageCode: 'disabled' })
+  }
   if (!availability) {
     return t(
       'auto.components.settings.MobileEmulatorSettingsPane.06b06429c6',
@@ -139,13 +147,16 @@ export function MobileEmulatorSettingsPane({
     }
   }, [])
 
+  // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SearchableSetting
           title={t(
@@ -166,15 +177,15 @@ export function MobileEmulatorSettingsPane({
             )}
             description={t(
               'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
-              'Shows the New Mobile Emulator action and allows agents to attach to the active emulator.'
+              'Show New Mobile Emulator and let agents connect to the active emulator.'
             )}
             checked={enabled}
             onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
           />
 
           <div id={MOBILE_EMULATOR_SETTING_ANCHORS.availability} className="py-3">
-            <div className="flex items-start gap-4">
-              <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+              <div className="min-w-0 grow basis-44 space-y-0.5">
                 <Label>
                   {t(
                     'auto.components.settings.MobileEmulatorSettingsPane.ae1612c58c',
@@ -182,7 +193,7 @@ export function MobileEmulatorSettingsPane({
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  {availabilityDetail(availability, t)}
+                  {availabilityDetail(availability, enabled, t)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -190,7 +201,6 @@ export function MobileEmulatorSettingsPane({
                   variant="outline"
                   className={cn('text-[11px]', statusBadgeClassName(availability, enabled))}
                 >
-                  {refreshing ? <Loader2 className="size-3 animate-spin" /> : null}
                   {statusText(availability, enabled, t)}
                 </Badge>
                 <Button
@@ -202,7 +212,7 @@ export function MobileEmulatorSettingsPane({
                     'Refresh emulator availability'
                   )}
                   onClick={() => void refreshAvailability()}
-                  disabled={refreshing}
+                  disabled={refreshing || !enabled}
                 >
                   {refreshing ? (
                     <Loader2 className="size-3.5 animate-spin" />
@@ -218,7 +228,8 @@ export function MobileEmulatorSettingsPane({
                 availability={availability}
                 configuredPath={settings.androidSdkPath ?? null}
                 onSetAndroidSdkPath={async (path) => {
-                  await updateSettings({ androidSdkPath: path })
+                  // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
+                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
                   await refreshAvailability()
                 }}
               />
@@ -231,6 +242,44 @@ export function MobileEmulatorSettingsPane({
             enabled={enabled}
             updateSettings={updateSettings}
           />
+
+          <AndroidGraphicsSetting
+            settings={settings}
+            enabled={enabled}
+            updateSettings={updateSettings}
+          />
+
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
+            <SettingsSwitchRow
+              label={t('emulator.clipboard.label', 'Copy from Android to this computer')}
+              description={t(
+                'emulator.clipboard.description',
+                'Sync copied Android text to this computer for newly opened devices. Android shows a notice for each copy.'
+              )}
+              checked={settings.mobileEmulatorAndroidClipboardSync !== false}
+              disabled={!enabled}
+              onChange={(checked) =>
+                void updateSettings({ mobileEmulatorAndroidClipboardSync: checked })
+              }
+            />
+          </div>
+
+          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
+            <div id={MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard}>
+              <SettingsSwitchRow
+                label={t('emulator.iosClipboard.label', 'Copy from iOS Simulator to this computer')}
+                description={t(
+                  'emulator.iosClipboard.description',
+                  'Sync copied simulator text to this computer for newly opened simulators.'
+                )}
+                checked={settings.mobileEmulatorIosClipboardSync === true}
+                disabled={!enabled}
+                onChange={(checked) =>
+                  void updateSettings({ mobileEmulatorIosClipboardSync: checked })
+                }
+              />
+            </div>
+          ) : null}
         </SearchableSetting>
       </SettingsGroup>
 

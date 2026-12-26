@@ -7,13 +7,13 @@ import {
   composioUserOfBot
 } from '../../shared/composio/composio-apps'
 import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
-import { addBotTool, inheritedTools, type BotToolsHome } from '../bots/bot-tools-host'
-import { changeBotToolServers, readBotToolServers } from '../bots/bot-tools-file'
+import { addBotTool, takenAgentToolNames, type BotToolsHome } from '../bots/tools/bot-tools-host'
+import { changeBotToolServers, readBotToolServers } from '../bots/tools/bot-tools-file'
 import {
   newBotToolCredentialId,
   readBotToolCredential,
   type BotToolCredential
-} from '../bots/bot-tool-credentials'
+} from '../bots/tools/bot-tool-credentials'
 import type { ComposioApi } from './composio-api'
 
 export const composioServerOf = (servers: readonly BotToolServer[]) =>
@@ -91,11 +91,11 @@ export async function ensureComposioTool({
     throw new Error('Composio didn’t make a session.')
   }
   // Names the owner's own config uses would shadow it, so they count as taken too.
-  const [own, inherited] = await Promise.all([readBotToolServers(cli.folder), inheritedTools(cli)])
-  const taken = new Set([
-    ...own.map((server) => server.name),
-    ...inherited.filter((tool) => !tool.plugin).map((tool) => tool.name)
+  const [own, agentTaken] = await Promise.all([
+    readBotToolServers(cli.folder),
+    takenAgentToolNames(cli)
   ])
+  const taken = new Set([...own.map((server) => server.name), ...agentTaken])
   const id = newBotToolCredentialId()
   await addBotTool(
     cli,

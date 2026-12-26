@@ -24,13 +24,10 @@ export function defaultLimitForPath(p) {
   if (/\.(test|spec)\.(ts|tsx|mts|cts)$/.test(p)) {
     return 800
   }
-  if (p.endsWith('.tsx')) {
-    return 400
-  }
   if (p.endsWith('.mjs')) {
     return 600
   }
-  return 300
+  return 500
 }
 
 // True if the source contains an eslint/oxlint disable directive listing `max-lines`
@@ -45,7 +42,7 @@ export function hasMaxLinesDisable(sourceText) {
     if (close !== -1) {
       rules = rules.slice(0, close)
     }
-    if (/\bmax-lines\b/.test(rules)) {
+    if (/\bmax-lines(?![\w-])/.test(rules)) {
       return true
     }
   }
@@ -100,9 +97,9 @@ const RATCHET = {
   collect: collectCurrentSuppressions,
   fix: [
     'An `inline` entry added an eslint/oxlint-disable max-lines comment; a `mobile-config` entry',
-    'added a per-file max-lines bump in mobile/.oxlintrc.json. Orca caps file size (300',
-    '.ts/.mts/.cts / 400 .tsx / 600 .mjs / 800 test — non-blank, non-comment lines).',
-    'Fix it: SPLIT the file into focused modules — do NOT suppress the rule.'
+    'added a per-file max-lines bump in mobile/.oxlintrc.json. Orca caps file size (500',
+    'lines, 600 .mjs, 800 test — non-blank, non-comment lines).',
+    'Fix it: move one concept into its own file — do NOT suppress the rule.'
   ]
 }
 

@@ -36,9 +36,9 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
           )
           .get()
       )?.caller_fingerprint ?? null
-  let legacy: ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']> | undefined
+  let legacy: ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']> | undefined
   const legacyOwner = () =>
-    legacy === undefined ? (legacy = db?.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
+    legacy === undefined ? (legacy = db?.runs.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
   const claims = new Map<string, CrewParentClaim>()
   const claimsByKey = new Map<string, Set<string>>()
   const creators = new Map<string, CrewParentClaim>()

@@ -1,4 +1,4 @@
-// The desktop's reads of the GitHub routes; the cloud's side lands with them (plan G3).
+// The desktop's reads of the GitHub routes; the cloud's side lands with them.
 // Every route acts as the caller's Orca account: confirm and set-default touch only that account's
 // own link and default, and a link token is single use.
 import * as z from 'zod'
@@ -63,6 +63,8 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
       })
     ),
+    /** True when GitHub refuses Orca because the organization's IP allow list blocks it. */
+    ipAllowListBlocked: z.boolean().optional().catch(undefined),
     /** The first linked user's default (see `accounts`). */
     defaultBotId: z.string().nullable(),
     /** gh's sign-in on the host that answered, which its bots act through; set by the host, never

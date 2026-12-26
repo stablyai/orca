@@ -1,47 +1,22 @@
-// Each `orca slack` verb's arguments, from the CLI's flags.
+// Slack-specific CLI arguments (cards, search, scheduling, pin, canvas, lists); core verbs delegate to chat-app-cli.
 import { randomUUID } from 'node:crypto'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import type { HandlerContext } from '../dispatch/dispatch'
+import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import {
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { coreChatActionArgs, readMessageText } from '../chat-apps/chat-app-cli'
+import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { readTextOrFileFlag } from '../arguments/command-body-input'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
-import { refuseForwardedShell } from './slack-action-files'
 
-/** A message's words from --text or --text-file <path|->; words that are only blanks post nothing. */
-export function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: true
-): Promise<string>
-export function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: boolean
-): Promise<string | undefined>
-export async function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: boolean
-): Promise<string | undefined> {
-  const text = await readTextOrFileFlag(flags, cwd, 'text', required)
-  if (text !== undefined && !text.trim()) {
-    throw new RuntimeClientError('invalid_argument', 'The text is empty.')
-  }
-  return text
-}
+export { readMessageText }
 
-// A list's tasks: each --item as given, blanks dropped; none is a mistake.
 function listItems(flags: HandlerContext['flags']): string[] {
-  const items = getRepeatedStringFlag(flags, 'item')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0)
+  const items = getPresentNonBlankRepeatedStringFlag(flags, 'item').map((item) => item.trim())
   if (items.length === 0) {
     throw new RuntimeClientError('invalid_argument', 'A list needs at least one --item.')
   }
@@ -51,11 +26,9 @@ function listItems(flags: HandlerContext['flags']): string[] {
   return items
 }
 
-const AHEAD = /^\+(\d{1,4})([mhd])$/
+const AHEAD = /^\+(\d+)([mhd])$/
 const UNIT_SECONDS = { m: 60, h: 3_600, d: 86_400 } as const
-// A time with its zone, so it means one moment wherever the machine is.
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
-/** Slack's own limits on a scheduled message: not in the past, at most 120 days ahead. */
 const MAX_AHEAD_SECONDS = 120 * 86_400
 const MIN_AHEAD_SECONDS = 60
 
@@ -95,7 +68,7 @@ export function scheduledFor(at: string | undefined, nowMs: number): { postAt?: 
   return { postAt }
 }
 
-/** The verbs `orca slack` sends in one call, as connector.act names them; attach takes several. */
+export type SlackExtraVerb = 'pin' | 'canvas' | 'list' | 'scheduled'
 export type SlackVerb =
   | 'find'
   | 'check'
@@ -104,10 +77,7 @@ export type SlackVerb =
   | 'react'
   | 'edit'
   | 'delete'
-  | 'pin'
-  | 'canvas'
-  | 'list'
-  | 'scheduled'
+  | SlackExtraVerb
 
 export async function actionArgs(
   verb: SlackVerb,
@@ -115,25 +85,6 @@ export async function actionArgs(
   cwd: string
 ): Promise<ConnectorActionArgs> {
   switch (verb) {
-    case 'react':
-      return {
-        emoji: getRequiredStringFlag(flags, 'emoji'),
-        ...(flags.get('remove') === true ? { remove: true as const } : {})
-      }
-    case 'read': {
-      const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-      const before = getOptionalStringFlag(flags, 'before')
-      const download = getOptionalStringFlag(flags, 'download')
-      if (download) {
-        refuseForwardedShell()
-      }
-      return {
-        ...(limit ? { limit } : {}),
-        ...(before ? { before } : {}),
-        // The bytes stream to this machine from a link the answer gives, never inline.
-        ...(download ? { download, stream: true as const } : {})
-      }
-    }
     case 'pin':
       return flags.get('remove') === true ? { remove: true as const } : {}
     case 'canvas':
@@ -144,7 +95,6 @@ export async function actionArgs(
     case 'list':
       return { title: getRequiredStringFlag(flags, 'title'), items: listItems(flags) }
     case 'scheduled': {
-      // Read with its blank kept: `--cancel ""` is a mistake to refuse, never a request to list.
       const cancel = getOptionalStringFlagAllowingEmpty(flags, 'cancel')
       if (cancel !== undefined && !cancel.trim()) {
         throw new RuntimeClientError(
@@ -154,28 +104,46 @@ export async function actionArgs(
       }
       return cancel ? { cancel: cancel.trim() } : {}
     }
-    case 'edit':
-      return { text: await readMessageText(flags, cwd, true) }
-    case 'post':
-      // Minted once here, so the host's retries after a lost answer post it at most once.
+    case 'post': {
+      if (flags.has('card-file')) {
+        if (flags.has('at')) {
+          throw new RuntimeClientError('invalid_argument', '--card-file cannot be used with --at.')
+        }
+        const path = getRequiredStringFlag(flags, 'card-file')
+        if (path === '-' && flags.get('text-file') === '-') {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            'Only one of --card-file and --text-file can read from stdin.'
+          )
+        }
+        const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
+          await import('./slack-card-file.js')
+        const card = await readSlackCardFile(path, cwd)
+        const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
+        return {
+          card: text === undefined ? card : withSlackCardText(card, text),
+          postId: randomUUID()
+        }
+      }
       return {
-        text: await readMessageText(flags, cwd, true),
-        postId: randomUUID(),
-        // Read with its blank kept: `--at ""` is a mistake to refuse, never a post sent now.
+        ...(await coreChatActionArgs('post', flags, cwd)),
         ...scheduledFor(getOptionalStringFlagAllowingEmpty(flags, 'at'), Date.now())
       }
-    case 'check':
-      return flags.get('join') === true ? { join: true } : {}
+    }
     case 'find': {
-      const workspace = getOptionalStringFlag(flags, 'workspace')
-      const text = getOptionalStringFlag(flags, 'search')
+      const base = await coreChatActionArgs('find', flags, cwd)
+      const text = getPresentNonBlankStringFlag(flags, 'search')
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
       return {
-        ...(workspace ? { workspace } : {}),
+        ...base,
         ...(text ? { search: { text }, ...(limit ? { limit } : {}) } : {})
       }
     }
+    case 'check':
+    case 'read':
+    case 'react':
+    case 'edit':
     case 'delete':
-      return {}
+      return coreChatActionArgs(verb, flags, cwd)
   }
 }

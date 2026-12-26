@@ -4,6 +4,7 @@ import { prepareV1File, prepareV2File } from './opencode-text-task-files'
 import path from 'node:path'
 import type { TextGenerationOperation } from '../../text-generation/source-control-text-generation-types'
 import { pathToFileURL } from 'node:url'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type OpenCodeTextTaskInput = {
   directory: string
@@ -57,19 +58,26 @@ const v1Strings = [
 ]
 const v1Booleans = ['share', 'mini', 'replay', 'interactive', 'demo', 'pure']
 
+const valueOptions = [
+  ...[...commonStrings, ...v1Strings, 'server'].map((name) => `--${name}`),
+  ...['m', 'f', 's', 'p', 'u'].map((name) => `-${name}`)
+]
+
+function externalServerOptions(args: readonly string[]) {
+  return {
+    attached: findOptionOccurrence(args, ['--attach'], true, valueOptions, 0, 'required'),
+    server: findOptionOccurrence(args, ['--server'], true, valueOptions, 0, 'required')
+  }
+}
+
+/** Such a run uses the user's own server and never spawns the OpenCode CLI. */
+export function selectsExternalOpenCodeServer(args: readonly string[]): boolean {
+  const { attached, server } = externalServerOptions(args)
+  return attached !== null || server !== null
+}
+
 export function openCodeTextTaskEndpoint(args: readonly string[], legacyVariantFlag = false) {
-  const valueOptions = [
-    ...commonStrings.map((name) => `--${name}`),
-    ...v1Strings.map((name) => `--${name}`),
-    '--server',
-    '-m',
-    '-f',
-    '-s',
-    '-p',
-    '-u'
-  ]
-  const attached = findOptionOccurrence(args, ['--attach'], true, valueOptions, 0, 'required')
-  const server = findOptionOccurrence(args, ['--server'], true, valueOptions, 0, 'required')
+  const { attached, server } = externalServerOptions(args)
   if (!attached && !server) {
     return undefined
   }
@@ -259,7 +267,7 @@ export async function prepareOpenCodeTextTaskInput(input: {
     variant: v2 ? input.variant : (values.get('variant') ?? input.variant),
     command: values.get('command'),
     title: values.has('title')
-      ? values.get('title') || prompt.slice(0, 50) + (prompt.length > 50 ? '...' : '')
+      ? values.get('title') || sliceAtCodeUnitLimit(prompt, 50) + (prompt.length > 50 ? '...' : '')
       : undefined
   }
   if (v2) {

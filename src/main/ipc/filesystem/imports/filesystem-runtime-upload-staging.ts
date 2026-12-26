@@ -17,6 +17,7 @@ import type {
   StagedRuntimeUploadEntry as StagedExternalImportEntry,
   StagedRuntimeUploadSource as StagedExternalImportSource
 } from '../../../../shared/file-import/runtime-upload-staging-contract'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 class RuntimeUploadSymlinkError extends Error {}
 
@@ -75,7 +76,7 @@ export async function stageOneSourceForRuntimeUpload(
     return {
       sourcePath,
       status: 'failed',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
 }
@@ -226,5 +227,6 @@ function assertRemoteUploadBudget(
 }
 
 function normalizeRelativeUploadPath(path: string): string {
-  return path.replace(/[\\/]+/g, '/').replace(/^\/+/, '')
+  // `\` is a legal name character on macOS and Linux.
+  return (sep === '\\' ? path.replaceAll('\\', '/') : path).replace(/\/+/g, '/').replace(/^\/+/, '')
 }

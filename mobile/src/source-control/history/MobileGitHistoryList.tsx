@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
-import { ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
+import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import {
   MobileLoadErrorState,
   MobileOfflineState,
@@ -17,18 +17,24 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
+import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 import { resolveMobileBranchBaseRefs } from '../branches/mobile-branch-base-ref'
 import {
   appendMobileGitHistoryPage,
   buildMobileCommitsListItems,
   buildMobileCommitsView,
   fetchMobileGitHistory,
+  gitHistoryOpenKey,
   type MobileCommitsListItem,
   type MobileGitHistoryPages
 } from './mobile-git-history'
 import { resolveMobileHistoryScreenView } from './mobile-history-screen-state'
-import type { MobileGitHistoryItem } from './git-history-reply-schema'
-import { BranchBaseRow, CommitsSectionHeader, renderCommitRow } from './MobileCommitListRows'
+import type { MobileGitHistoryItem, MobileGitHistoryResult } from './git-history-reply-schema'
+import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
+import { SectionHeader } from '../../components/list/ListGroup'
+import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
+import { takeReadWake, useUserOpenRead } from '../../query/user-open-intent'
 
 export type MobileGitHistoryListProps = {
   client: RpcClient | null
@@ -41,10 +47,12 @@ export type MobileGitHistoryListProps = {
   // Changes when the branch head or its upstream counts move, from either tab or the desktop.
   refreshKey?: string
   branchName?: string
+  review?: SourceControlReviewBase | null
   busyAction?: string | null
   actionError?: string | null
   // The branch's remote step (Push, Force Push, Publish Branch or Sync) from the shared decision.
   pushLabel?: string
+  pushDirection?: 'up' | 'both'
   pushDisabled?: boolean
   pushBusy?: boolean
   // Both reload the list once they settle.
@@ -55,7 +63,12 @@ export type MobileGitHistoryListProps = {
   onOpenCommit?: (commit: MobileGitHistoryItem) => void
 }
 
-type Loaded = { pages: MobileGitHistoryPages; baseRef: string | null; nowMs: number }
+type Loaded = {
+  pages: MobileGitHistoryPages
+  baseRef: string | null
+  review: SourceControlReviewBase | null
+  nowMs: number
+}
 
 // Memoize the hidden, mounted history list so commit-message keystrokes do not reconcile its FlatList.
 export const MobileGitHistoryList = memo(function MobileGitHistoryList({
@@ -67,9 +80,11 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   refreshNonce = 0,
   refreshKey = '',
   branchName,
+  review = null,
   busyAction = null,
   actionError = null,
   pushLabel,
+  pushDirection = 'up',
   pushDisabled = false,
   pushBusy = false,
   onPush,
@@ -91,7 +106,9 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle')
   // Action failures render in Changes too; show them here only for actions started here.
   const [ranHere, setRanHere] = useState(false)
+  const [pushBarHeight, setPushBarHeight] = useState(0)
   const generation = useRef(0)
+  const retryReadRef = useRef(0)
   // Paging waits for a first-page reload: its skip would count pages that reload is replacing.
   const reloadingFirstPage = useRef(false)
 
@@ -105,26 +122,62 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
 
   useEffect(() => {
     if (!client || connState !== 'connected' || !worktreeId) {
-      // Keep loaded rows visible through disconnection.
+      // Keep loaded rows visible through disconnection; a reload made offline is spent so the reconnect stays passive.
+      retryReadRef.current = reloadNonce + refreshNonce
       return
     }
     const current = ++generation.current
     reloadingFirstPage.current = true
+    // A noted open, Refresh or Retry; a reconnect, a moved HEAD or a shell remount stays passive.
+    const wake = takeReadWake(
+      retryReadRef,
+      gitHistoryOpenKey(worktreeId),
+      reloadNonce + refreshNonce
+    )
     void (async () => {
       try {
         // The base PRs and rebases target; without one the host lists HEAD's whole history.
         // A failed lookup is a load failure; only a repo with no base gets HEAD's whole history.
-        const baseRef = await (
-          await resolveMobileBranchBaseRefs(client, worktreeId)
-        ).readEffectiveBaseRef()
-        const result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+        const readBaseRefs = () =>
+          resolveMobileBranchBaseRefs(client, worktreeId, { compareAgainstUpstream: false, review })
+        const readFrom = async (
+          baseRef: string | null,
+          fallback: string | null,
+          mayWake?: boolean
+        ): Promise<{ baseRef: string | null; result: MobileGitHistoryResult }> => {
+          const result = await fetchMobileGitHistory(
+            client,
+            worktreeId,
+            { baseRef, skip: 0 },
+            mayWake
+          )
+          // The host lists no branch range for a base it lacks, such as a PR base never fetched.
+          return !result.branch && fallback ? readFrom(fallback, null) : { baseRef, result }
+        }
+        const baseRefs = await readBaseRefs()
+        let history = await readFrom(
+          baseRefs.compareBaseRef,
+          baseRefs.missingReviewBaseFallback,
+          wake
+        )
+        // The passive base lookup was refused by the distro this read just started; ask once more.
+        const started =
+          wake && baseRefs.defaultBaseRefused ? await readBaseRefs().catch(() => null) : null
+        if (started?.compareBaseRef) {
+          history = await readFrom(started.compareBaseRef, started.missingReviewBaseFallback)
+        }
         if (generation.current === current) {
           reloadingFirstPage.current = false
           setPulling(false)
           // Rows stay up through a refetch; only fresh history clears an earlier failure.
           setError(null)
           setMoreState('idle')
-          setLoaded({ pages: appendMobileGitHistoryPage(null, result), baseRef, nowMs: Date.now() })
+          setLoaded({
+            pages: appendMobileGitHistoryPage(null, history.result),
+            baseRef: history.baseRef,
+            review,
+            nowMs: Date.now()
+          })
         }
       } catch (err) {
         if (generation.current === current) {
@@ -144,7 +197,11 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       reloadingFirstPage.current = false
       setMoreState((prev) => (prev === 'loading' ? 'idle' : prev))
     }
-  }, [client, connState, reloadNonce, refreshKey, refreshNonce, worktreeId])
+  }, [client, connState, reloadNonce, refreshKey, refreshNonce, review, worktreeId])
+  useUserOpenRead(
+    gitHistoryOpenKey(worktreeId),
+    client !== null && connState === 'connected' && worktreeId !== ''
+  )
 
   // Scrolling pages on its own; after a failed page only the footer's Retry asks again.
   const loadMore = useCallback(
@@ -161,25 +218,38 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       }
       const current = generation.current
       setMoreState('loading')
-      fetchMobileGitHistory(client, worktreeId, {
-        baseRef: loaded.baseRef,
-        skip: loaded.pages.nextSkip
-      }).then(
-        (result) => {
+      const { baseRef, pages } = loaded
+      void (async () => {
+        try {
+          // The footer's Retry may start a stopped WSL distro; automatic reads stay passive.
+          let result = await fetchMobileGitHistory(
+            client,
+            worktreeId,
+            { baseRef, skip: pages.nextSkip },
+            retry
+          )
           if (generation.current !== current) {
             return
           }
-          setMoreState('idle')
-          setLoaded((prev) =>
-            prev ? { ...prev, pages: appendMobileGitHistoryPage(prev.pages, result) } : prev
-          )
-        },
-        () => {
+          // The old offset describes a different range after the base moves.
+          const baseMoved = pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
+          if (baseMoved) {
+            result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+          }
+          if (generation.current === current) {
+            setMoreState('idle')
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? { ...prev, pages: appendMobileGitHistoryPage(baseMoved ? null : pages, result) }
+                : prev
+            )
+          }
+        } catch {
           if (generation.current === current) {
             setMoreState('error')
           }
         }
-      )
+      })()
     },
     [client, connState, loaded, moreState, worktreeId]
   )
@@ -216,37 +286,24 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
 
   const connected = client !== null && connState === 'connected'
   const busy = busyAction !== null
-  const baseRef = loaded?.baseRef ?? null
+  // Rows outlive a branch switch; the review's base they were loaded with does not.
+  const updateBaseRef = loaded?.review === review ? loaded.baseRef : null
 
   const renderItem = useCallback(
     ({ item }: { item: MobileCommitsListItem }) => {
       if (item.kind === 'section') {
-        return (
-          <CommitsSectionHeader
-            title={item.title}
-            push={
-              item.push && onPush && pushLabel
-                ? {
-                    label: pushLabel,
-                    busy: pushBusy,
-                    disabled: pushDisabled || !connected,
-                    onPress: () => runHere(onPush)
-                  }
-                : null
-            }
-          />
-        )
+        return <SectionHeader title={item.title} />
       }
       if (item.kind === 'base') {
         return (
           <BranchBaseRow
             item={item}
             update={
-              item.behind > 0 && item.canUpdateFromBase && onUpdateBranch && baseRef
+              item.behind > 0 && item.canUpdateFromBase && onUpdateBranch && updateBaseRef
                 ? {
                     busy: busyAction === 'rebase',
                     disabled: busy || !connected,
-                    onPress: () => runHere(() => onUpdateBranch(baseRef))
+                    onPress: () => runHere(() => onUpdateBranch(updateBaseRef))
                   }
                 : null
             }
@@ -255,20 +312,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       }
       return renderCommitRow(item, openCommit, colorScheme)
     },
-    [
-      baseRef,
-      busy,
-      busyAction,
-      colorScheme,
-      connected,
-      onPush,
-      onUpdateBranch,
-      openCommit,
-      pushBusy,
-      pushDisabled,
-      pushLabel,
-      runHere
-    ]
+    [busy, busyAction, colorScheme, connected, onUpdateBranch, openCommit, runHere, updateBaseRef]
   )
 
   const header = onBack ? (
@@ -286,6 +330,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   ) : null
 
   const view = resolveMobileHistoryScreenView({ connected, rows: items, error })
+  // The branch's next step sits in the same bottom bar as on Changes, while there is something to push.
+  const push =
+    view.kind === 'rows' && onPush && pushLabel && hasUnpushedSection(items) ? onPush : null
+  const listBottom = push ? pushBarHeight : bottomInset
   let body
   if (view.kind === 'waiting') {
     body = <MobileOfflineState onReconnect={retry} bottomInset={bottomInset} />
@@ -348,7 +396,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
             </Pressable>
           ) : undefined
         }
-        contentContainerStyle={{ paddingBottom: spacing.lg + bottomInset }}
+        contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
       />
     )
   }
@@ -357,9 +405,26 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     <View style={styles.screen}>
       {header}
       {body}
+      {push ? (
+        <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
+          <SheetPrimaryButton
+            label={pushLabel ?? ''}
+            icon={pushDirection === 'both' ? ArrowDownUp : ArrowUp}
+            busy={pushBusy}
+            disabled={pushDisabled || !connected}
+            onPress={() => runHere(push)}
+          />
+        </MobileNextStepButtonBar>
+      ) : null}
     </View>
   )
 })
+
+// "Not pushed" is always the first item when there is one, so this never walks the history.
+function hasUnpushedSection(items: MobileCommitsListItem[] | null): boolean {
+  const first = items?.[0]
+  return first?.kind === 'section' && first.push
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },

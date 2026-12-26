@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemLinkPreview,
   botItemLinksByImportance
-} from '../../../../src/shared/bots/bot-item-link-order'
-import type { BotItemLinkRow } from '../../../../src/shared/bots/bot-item-link-rows'
-import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-link-order'
+import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
+import type { BotItemLinkView } from '../../../../src/shared/bots/items/bot-items'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import {
@@ -62,7 +62,7 @@ export function useMobileBotItemLinks({
   const section =
     rows.length > 0 ? (
       <>
-        <SectionHeader title={`${t('bots.items.view.links', 'Links')} ${rows.length}`} />
+        <SectionHeader title={t('bots.items.view.links', 'Links')} count={rows.length} />
         <LinksPreview rows={rows} {...targets} onLongPress={setPressed} onAll={open} />
       </>
     ) : null
@@ -133,6 +133,8 @@ function LinksPreview({
       ))}
       {rows.length > preview.length ? (
         <ListRow
+          emphasis="content"
+          compactText
           title={t('pullRequest.screens.allCount', 'All {{count}}', { count: rows.length })}
           leading={<View />}
           accent

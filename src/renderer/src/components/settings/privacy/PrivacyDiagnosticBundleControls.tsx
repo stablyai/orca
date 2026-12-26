@@ -1,4 +1,7 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
 import { Check, Clipboard, Eye, FileText, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import type {
   DiagnosticsBundlePayload,
   DiagnosticsStatusPayload
@@ -16,13 +19,11 @@ export function PrivacyDiagnosticBundleControls({
   openingPreview,
   uploading,
   discarding,
-  copyingTicket,
   deletingTicket,
   onCollect,
   onOpenPreview,
   onUpload,
   onDiscard,
-  onCopyTicket,
   onDeleteUploadedBundle,
   onDismissTicket
 }: {
@@ -34,17 +35,25 @@ export function PrivacyDiagnosticBundleControls({
   readonly openingPreview: boolean
   readonly uploading: boolean
   readonly discarding: boolean
-  readonly copyingTicket: boolean
   readonly deletingTicket: boolean
   readonly onCollect: () => Promise<void>
   readonly onOpenPreview: () => Promise<void>
   readonly onUpload: () => Promise<void>
   readonly onDiscard: () => Promise<void>
-  readonly onCopyTicket: () => Promise<void>
   readonly onDeleteUploadedBundle: () => Promise<void>
   readonly onDismissTicket: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [copyingTicket, setCopyingTicket] = useState(false)
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(ticketId ?? '', {
+    onCopyError: () =>
+      toast.error(
+        t(
+          'auto.components.settings.PrivacyDiagnosticsSection.7a4944595b',
+          'Could not copy reference ID'
+        )
+      )
+  })
   if (ticketId) {
     return (
       <>
@@ -52,14 +61,33 @@ export function PrivacyDiagnosticBundleControls({
           variant="outline"
           size="sm"
           disabled={copyingTicket}
-          onClick={() => void onCopyTicket()}
+          onClick={() => {
+            setCopyingTicket(true)
+            void copyText().finally(() => setCopyingTicket(false))
+          }}
         >
-          <ActionIcon busy={copyingTicket} icon={<Clipboard className="size-3.5" />} />
+          <ActionIcon
+            busy={copyingTicket}
+            icon={
+              copyStatus === 'copied' ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Clipboard className="size-3.5" />
+              )
+            }
+          />
           {t(
             'auto.components.settings.PrivacyDiagnosticBundleControls.2801d4ce22',
             'Copy reference ID'
           )}
         </Button>
+        <span role="status" className="sr-only">
+          {copyStatus === 'copied' &&
+            t(
+              'auto.components.settings.PrivacyDiagnosticsSection.13eb2c65a1',
+              'Reference ID copied'
+            )}
+        </span>
         <Button
           variant="destructive"
           size="sm"
@@ -174,7 +202,7 @@ export function getDiagnosticBundleDescription(
   }
   return t(
     'auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3',
-    'Collects recent app activity and errors into a redacted file you can review before sending. Nothing is uploaded until you choose to send it.'
+    'Review a redacted file of recent activity and errors. Nothing uploads until you choose to send it.'
   )
 }
 
@@ -186,8 +214,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`
   }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const kilobytes = Math.round(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

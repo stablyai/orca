@@ -32,15 +32,29 @@ export type DaemonHelloRequest = {
 
 const REQUEST_BINARY_STREAM_BY_DEFAULT = process.env.ORCA_DAEMON_BINARY_STREAM !== '0'
 
+export type DaemonClientOptions = {
+  socketPath: string
+  tokenPath: string
+  protocolVersion?: number
+  assertControlIdentity?: (identity: DaemonEndpointIdentity | null) => void
+}
+
+export type DaemonControlCapabilities = {
+  readonly visibleProjectionSnapshots: boolean
+  readonly inputFocusClaim: boolean
+}
+
 export type DaemonHelloOutcome = {
   identity: DaemonEndpointIdentity | null
   streamFraming: DaemonStreamFraming
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
-  visibleProjectionSnapshots: boolean
+  capabilities: DaemonControlCapabilities
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
+
+export class DaemonHelloTimeoutError extends DaemonProtocolError {}
 
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
   const { socket, token, role, timeoutMs, protocolVersion, clientId } = request
@@ -56,7 +70,8 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       ...(request.frontConnectionId !== undefined
         ? { frontConnectionId: request.frontConnectionId }
         : {}),
-      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {})
+      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {}),
+      ...(role === 'control' ? { windowsProviderRelay: true as const } : {})
     }
 
     const chunks: Buffer[] = []
@@ -124,8 +139,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             identity,
             streamFraming,
             resizeModel,
-            visibleProjectionSnapshots:
-              role === 'control' && response.visibleProjectionSnapshots === true,
+            capabilities: {
+              visibleProjectionSnapshots:
+                role === 'control' && response.visibleProjectionSnapshots === true,
+              inputFocusClaim: role === 'control' && response.inputFocusClaim === true
+            },
             remainder
           })
         } else {
@@ -143,7 +161,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonProtocolError('Hello response timed out'))
+      finish(new DaemonHelloTimeoutError('Hello response timed out'))
       socket.destroy()
     })
     socket.on('data', onData)
@@ -169,7 +187,14 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelay?: unknown
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
+    providerRelayTypedDialogs?: unknown
+    providerRelayUnendableCap?: unknown
     toolRelayFront?: unknown
+    shellStartupPlan?: unknown
+    retainedForChats?: unknown
+    windowsReleasableHostJob?: unknown
+    launchSocketPath?: unknown
+    launchTokenPath?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -189,7 +214,18 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       ? { providerRelayKeep: true as const }
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
+      ? { providerRelayTypedDialogs: true as const }
+      : {}),
+    ...(identity.providerRelay === true && identity.providerRelayUnendableCap === true
+      ? { providerRelayUnendableCap: true as const }
+      : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
+    ...(identity.retainedForChats === true ? { retainedForChats: true as const } : {}),
+    ...(identity.windowsReleasableHostJob === true
+      ? { windowsReleasableHostJob: true as const }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
@@ -201,6 +237,12 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(typeof identity.spawnerExecPath === 'string' && identity.spawnerExecPath.length > 0
       ? { spawnerExecPath: identity.spawnerExecPath }
+      : {}),
+    ...(typeof identity.launchSocketPath === 'string' && identity.launchSocketPath.length > 0
+      ? { launchSocketPath: identity.launchSocketPath }
+      : {}),
+    ...(typeof identity.launchTokenPath === 'string' && identity.launchTokenPath.length > 0
+      ? { launchTokenPath: identity.launchTokenPath }
       : {})
   }
 }

@@ -41,7 +41,3 @@ export function skillSourceKindDeletionEligibility(
     }
   }
 }
-
-export function isSkillDeletable(skill: Pick<DiscoveredSkill, 'sourceKind'>): boolean {
-  return skillDeletionEligibility(skill).deletable
-}

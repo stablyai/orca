@@ -1,6 +1,6 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
-import type { JournalInputIndexStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
+import type { JournalInputIndexStorage } from '../input-order/journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import { journalInputOrder } from '../input-order/journal-input-order'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -92,6 +92,7 @@ export function queuedCardFromChange(
     consumedAs: null,
     queuedAt: readQueuedAt(change.queuedAt),
     ...(options ? { options } : {}),
+    ...(change.targetSelection ? { targetSelection: change.targetSelection } : {}),
     ...(change.deliveryMode !== undefined ? { deliveryMode: change.deliveryMode } : {}),
     ...(change.unattended !== undefined ? { unattended: change.unattended } : {}),
     ...(typeof change.recovers === 'string' ? { recovers: change.recovers } : {})

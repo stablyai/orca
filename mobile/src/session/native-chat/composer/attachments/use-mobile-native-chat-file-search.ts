@@ -17,6 +17,8 @@ import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-o
 const FILE_SEARCH_DEBOUNCE_MS = 120
 const FILE_SEARCH_RESULT_LIMIT = 16
 const FILE_SEARCH_QUERY_CACHE_LIMIT = 20
+// As long as the host keeps its own file list, so files an agent just made turn up.
+const FILE_SEARCH_MAX_AGE_MS = 30_000
 
 /** Ranks the paths with the folders holding them, as desktop's `@` does. */
 function rankWithFolders(paths: readonly string[], query: string, limit: number): string[] {
@@ -47,15 +49,13 @@ export function useMobileNativeChatFileSearch(args: {
   worktreeId: string
   /** How many paths to rank (the host takes at most 32); the `@` menu shows a few, Files more. */
   limit?: number
-  /** How long a query's answer is reused; the `@` menu keeps it while it is open. */
-  maxAgeMs?: number
 }): {
   nativeChatFilePaths: string[]
   /** The normalized query the paths answer; null while a newer one is pending. */
   nativeChatFilesQuery: string | null
   loadNativeChatFiles: (query: string) => void
 } {
-  const { client, worktreeId, limit = FILE_SEARCH_RESULT_LIMIT, maxAgeMs = Infinity } = args
+  const { client, worktreeId, limit = FILE_SEARCH_RESULT_LIMIT } = args
   // The answer names the workspace it is for: until the reset below runs, it can still be another's.
   const [answer, setAnswer] = useState<SearchAnswer>(NO_ANSWER)
   const setNativeChatFilePaths = useCallback(
@@ -114,7 +114,9 @@ export function useMobileNativeChatFileSearch(args: {
       const normalizedQuery = normalizeFileSearchQuery(query)
       const cachedEntry = queryCacheRef.current.get(normalizedQuery)
       const cached =
-        cachedEntry && Date.now() - cachedEntry.at < maxAgeMs ? cachedEntry.paths : undefined
+        cachedEntry && Date.now() - cachedEntry.at < FILE_SEARCH_MAX_AGE_MS
+          ? cachedEntry.paths
+          : undefined
       if (cached) {
         // Cancel and stale pending debounce work before cached results display so late queries cannot overwrite them.
         if (timerRef.current) {
@@ -129,7 +131,8 @@ export function useMobileNativeChatFileSearch(args: {
         clearTimeout(timerRef.current)
       }
       const sequence = ++sequenceRef.current
-      setNativeChatFilePaths([])
+      const lastPaths = cachedEntry?.paths ?? []
+      setNativeChatFilePaths(lastPaths)
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         const isCurrentRequest = (): boolean =>
@@ -151,10 +154,10 @@ export function useMobileNativeChatFileSearch(args: {
           }
           setNativeChatFilePaths(paths, normalizedQuery)
         }
-        // A failed read answers the query with nothing, uncached, so a caller waiting on it stops waiting.
-        const answerNothing = (): void => {
+        // A failed read answers the query with its last paths, uncached, so a caller waiting on it stops waiting.
+        const answerLastPaths = (): void => {
           if (isCurrentRequest()) {
-            setNativeChatFilePaths([], normalizedQuery)
+            setNativeChatFilePaths(lastPaths, normalizedQuery)
           }
         }
         const loadLegacyPaths = async (): Promise<void> => {
@@ -181,7 +184,7 @@ export function useMobileNativeChatFileSearch(args: {
             inventory.commit(loaded.lease, loaded.value) !== 'committed' ||
             !isCurrentRequest()
           ) {
-            answerNothing()
+            answerLastPaths()
             return
           }
           applyPaths(rankWithFolders(loaded.value, normalizedQuery, limit))
@@ -214,9 +217,9 @@ export function useMobileNativeChatFileSearch(args: {
             await loadLegacyPaths()
             return
           }
-          answerNothing()
+          answerLastPaths()
         })()
-          .catch(answerNothing)
+          .catch(answerLastPaths)
           .finally(() => {
             // A connection cutover retired this read; the query still on screen asks again.
             if (
@@ -229,7 +232,7 @@ export function useMobileNativeChatFileSearch(args: {
           })
       }, FILE_SEARCH_DEBOUNCE_MS)
     },
-    [client, inventory, limit, maxAgeMs, setNativeChatFilePaths, worktreeId]
+    [client, inventory, limit, setNativeChatFilePaths, worktreeId]
   )
   useEffect(() => {
     loadRef.current = loadNativeChatFiles

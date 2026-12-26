@@ -3,47 +3,60 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult,
   GitUpstreamStatus,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
-import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
-import type { LocalGitProvider } from '../../../providers/git/local-provider'
+import {
+  assertRuntimeReadWslDistroRunning,
+  readRuntimeGitUnlessWslStopped
+} from './runtime-wsl-background-read-gate'
+import { prepareRuntimeRemoteSync, resolveRuntimePushTarget } from './runtime-git-push-target'
+import type {
+  LocalBaseBranchSyncRequest,
+  LocalBaseBranchSyncResult,
+  LocalBaseBranchUndoResult
+} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type {
+  LocalBaseBranchSyncScope,
+  LocalBaseBranchSyncStatus
+} from '../../../git/worktrees/creation/local-base-branch-sync-commands'
+import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import {
   localGitOptionsForTarget,
+  requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
 } from './runtime-git-command-target'
 
+/** One Sync operation as the RPC names it: the created workspace, its repo, the operation and the caller. */
+export type LocalBaseBranchSyncCall = {
+  worktree: string
+  repoId: string
+  operationId: string
+  callerId: string
+}
+
+function syncScope(
+  target: RuntimeGitTarget,
+  call: LocalBaseBranchSyncCall
+): LocalBaseBranchSyncScope {
+  return { repoPath: target.worktree.path, operationId: call.operationId, callerId: call.callerId }
+}
+
 export class RuntimeGitSyncCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
 
-  /** Materialize on the worktree host without Store ownership/refspec side effects; persist new push remotes via the resolved worktree's host callback (#17828). */
-  private async prepareRemoteSync(
-    target: RuntimeGitTarget,
-    pushTarget: GitPushTarget | undefined
-  ): Promise<{ provider: LocalGitProvider; pushTarget: GitPushTarget | undefined }> {
-    const provider = requireRuntimeGitProvider(target)
-    const materialized = pushTarget
-      ? await materializeWorktreePushTargetRemote(
-          target.worktree.path,
-          pushTarget,
-          undefined,
-          target.repo?.id,
-          localGitOptionsForTarget(target)
-        )
-      : undefined
-    if (materialized?.remoteCreated) {
-      this.host.persistMaterializedPushTarget?.(target.worktree, materialized)
-    }
-    return { provider, pushTarget: materialized }
+  private prepareRemoteSync(target: RuntimeGitTarget, pushTarget: GitPushTarget | undefined) {
+    return prepareRuntimeRemoteSync(this.host, target, pushTarget)
   }
 
   async abortRuntimeGitMerge(
@@ -88,53 +101,114 @@ export class RuntimeGitSyncCommands {
 
   async getRuntimeGitUpstreamStatus(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // A poll no user asked for: never start a stopped WSL distro (E9).
+    // A poll no user asked for: never start a stopped WSL distro.
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
-    return requireRuntimeGitProvider(target).getUpstreamStatus(target.worktree.path, pushTarget)
+    const provider = requireRuntimeGitProvider(target)
+    const effective = await resolveRuntimePushTarget(target, pushTarget)
+    return provider.getUpstreamStatus(target.worktree.path, effective, options)
   }
 
   async fetchRuntimeGit(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    forSync?: boolean
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget)
+    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget, forSync)
     return { ok: true }
   }
 
   async syncRuntimeGitForkDefaultBranch(
     worktreeSelector: string,
-    expectedUpstream: GitForkSyncExpectedUpstream
+    expectedUpstream: GitForkSyncExpectedUpstream,
+    background = false
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
+    if (background) {
+      await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
+    }
+    const localGitExecOptions = {
+      ...localGitOptionsForTarget(target),
+      admissionTier: 'interactive' as const
+    }
     return requireRuntimeGitProvider(target).syncForkDefaultBranch(
       target.worktree.path,
-      expectedUpstream
+      expectedUpstream,
+      (_originPath, signal) =>
+        fetchGitHubForkParent(target.worktree.path, null, { localGitExecOptions, signal })
     )
+  }
+
+  /** Ref-only: runs Git on this host for the created workspace's repo, never in a checkout. */
+  async syncRuntimeLocalBaseBranch(
+    call: LocalBaseBranchSyncCall,
+    request: LocalBaseBranchSyncRequest
+  ): Promise<LocalBaseBranchSyncResult> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    // The selector must still name a workspace of the repo the card was about.
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'failed', reason: 'not_eligible' }
+    }
+    const { syncLocalBaseBranch } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return syncLocalBaseBranch(syncScope(target, call), request, localGitOptionsForTarget(target))
+  }
+
+  async readRuntimeLocalBaseBranchSyncStatus(
+    call: LocalBaseBranchSyncCall
+  ): Promise<LocalBaseBranchSyncStatus> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'unknown' }
+    }
+    const { readLocalBaseBranchSyncStatus } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    // A follow-up poll after a lost Sync reply; only the Sync itself may start a stopped WSL distro.
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+    )
+  }
+
+  async undoRuntimeLocalBaseBranchSync(
+    call: LocalBaseBranchSyncCall
+  ): Promise<LocalBaseBranchUndoResult> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'failed', reason: 'not_eligible' }
+    }
+    const { undoLocalBaseBranchSyncOnHost } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return undoLocalBaseBranchSyncOnHost(syncScope(target, call), localGitOptionsForTarget(target))
   }
 
   async pullRuntimeGit(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+    pushTarget?: GitPushTarget,
+    afterFetch?: boolean
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.pullBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.pullBranch(target.worktree.path, sync.pushTarget, afterFetch)
+    return { ok: true, ...result }
   }
 
   async fastForwardRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
+    return { ok: true, ...result }
   }
 
   async rebaseRuntimeGitFromBase(

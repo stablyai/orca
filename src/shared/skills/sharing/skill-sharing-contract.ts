@@ -62,8 +62,6 @@ export type SkillShareResolvedOperation = SkillCloudOperation<{
 export type SkillShareProgress = {
   preparationId: string
   phase: 'uploading' | 'finalizing' | 'publishing'
-  bytesSent: number
-  totalBytes: number
 }
 
 export type SkillInstallProgress = {

@@ -1,4 +1,9 @@
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
+import {
+  claudeArchiveFilter,
+  type ClaudeArchiveFilter
+} from '../scanners/claude/session-scanner-claude-archive'
+import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -22,9 +27,10 @@ export type CwdBucketInventory = {
   layout: CwdBucketLayout
   // With no recency pass behind it, files a cwd probe can't place are kept for the parse to decide.
   scopeOnly: boolean
-  // unverified: a scope-only Claude bucket whose newest transcripts named no in-scope cwd.
+  // Unverified buckets need a per-session cwd check after parsing.
   directories: { paths: string[]; unverified: boolean }[]
   issues: { before: number; issue: AiVaultScanIssue }[]
+  archives?: ClaudeArchiveFilter
 }
 
 export async function yieldScanInventory(index: number, signal?: AbortSignal): Promise<void> {
@@ -41,15 +47,8 @@ type InScopeDiscoveryArgs = {
   excludedFilePaths: ReadonlySet<string>
   issues: AiVaultScanIssue[]
   scopeOnly?: boolean
+  excludeArchivedClaude?: boolean
   signal?: AbortSignal
-}
-
-export async function discoverInScopeCwdBucketFiles(
-  layout: CwdBucketLayout,
-  args: InScopeDiscoveryArgs
-): Promise<FileWithMtime[]> {
-  const inventory = await inventoryCwdBucketFiles(layout, args)
-  return selectCwdBucketFiles(inventory, args)
 }
 
 /** Freeze names only; winner-dependent header/stat decisions remain in selection. */
@@ -62,7 +61,9 @@ export async function inventoryCwdBucketFiles(
     layout,
     scopeOnly: args.scopeOnly === true,
     directories: [],
-    issues: []
+    issues: [],
+    archives:
+      layout.agent === 'claude' && args.excludeArchivedClaude ? claudeArchiveFilter() : undefined
   }
   if (args.scopePaths.length === 0 || args.limit <= 0) {
     return inventory
@@ -94,9 +95,9 @@ export async function inventoryCwdBucketFiles(
         let unverified = false
         if (layout.agent === 'claude') {
           const cwd = await cachedProjectDirCwd(directory, record, layout.agent, args.signal)
-          // No cwd found, or a folder sharing the lossy name: without a recency pass, the parse decides.
           if (!inScope(cwd, directory)) {
-            if (!args.scopeOnly) {
+            // A moved transcript still starts with its old cwd; the parser can find its new one.
+            if (!args.scopeOnly && (!cwd || claudeProjectBuckets(cwd).has(basename(directory)))) {
               continue
             }
             unverified = true
@@ -105,6 +106,7 @@ export async function inventoryCwdBucketFiles(
         const paths: string[] = []
         try {
           const entries = await wslGatedReaddir(directory, 'scan', args.signal)
+          inventory.archives?.onDirectoryEntries(directory, entries)
           for (const entry of entries) {
             await yieldScanInventory(index++, args.signal)
             if (entry.isFile() && TRANSCRIPT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
@@ -157,6 +159,7 @@ export async function selectCwdBucketFiles(
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
+      excludeFile: inventory.archives?.excludeFile,
       signal: args.signal
     })
   }

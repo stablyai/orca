@@ -1,6 +1,8 @@
 // Snapshots serialize cells, not xterm’s pending parser bytes. Carry the incomplete escape after the screen so the next live chunk completes it instead of printing it (Bug E).
 
+import { ownRetainedString } from '../../../text/own-retained-string'
 import { classifyTerminalEscapeIntroducer } from './terminal-escape-introducer'
+import { shouldDetachTerminalTail } from './terminal-mode-scan-tail'
 
 // Mirror xterm’s VT500 states; C0 controls except ESC/CAN/SUB execute without aborting the sequence.
 type ScanState =
@@ -47,34 +49,27 @@ const C1_TO_7BIT_PREFIX: Record<number, string> = {
 
 /** VT500 C1 control dispatch inside an open sequence; 0x9c (ST) and other C1 executes return to ground. */
 function stateAfterC1Byte(code: number): ScanState {
-  if (code === 0x9b) {
-    return 'csi'
-  }
-  if (code === 0x9d) {
-    return 'osc'
-  }
-  if (code === 0x90 || code === 0x98 || code === 0x9e || code === 0x9f) {
-    return 'string'
-  }
-  return 'ground'
+  return code === 0x9b
+    ? 'csi'
+    : code === 0x9d
+      ? 'osc'
+      : code === 0x90 || code === 0x98 || code === 0x9e || code === 0x9f
+        ? 'string'
+        : 'ground'
+}
+
+const ESC_STATE_BY_CLASS: Record<ReturnType<typeof classifyTerminalEscapeIntroducer>, ScanState> = {
+  csi: 'csi',
+  osc: 'osc',
+  string: 'string',
+  intermediate: 'escIntermediate',
+  execute: 'esc',
+  final: 'ground'
 }
 
 /** ESC-state transition shared by the fresh-ESC and abort-reprocess paths. */
 function stateAfterEscByte(code: number): ScanState {
-  switch (classifyTerminalEscapeIntroducer(code)) {
-    case 'csi':
-      return 'csi'
-    case 'osc':
-      return 'osc'
-    case 'string':
-      return 'string'
-    case 'intermediate':
-      return 'escIntermediate'
-    case 'execute':
-      return 'esc' // the ESC is still pending; a further ESC arrives via the callers
-    case 'final':
-      return 'ground'
-  }
+  return ESC_STATE_BY_CLASS[classifyTerminalEscapeIntroducer(code)]
 }
 
 /** Return the incomplete trailing escape (empty when clean), preserving extract(a + b) === extract(extract(a) + b) for incremental ingest. */
@@ -101,18 +96,39 @@ export function advanceTerminalEscapeBoundary(statePrefix: string, chunk: string
   return scanPartialEscapeTail(statePrefix + chunk, true)
 }
 
-function scanPartialEscapeTail(stream: string, stateOnly: boolean): string {
+export type PartialEscapeTailState = { readonly tail: string; readonly statePrefix: string }
+export const GROUND_PARTIAL_ESCAPE_TAIL_STATE: PartialEscapeTailState = {
+  tail: '',
+  statePrefix: ''
+}
+const ESC_PARTIAL_ESCAPE_TAIL_STATE: PartialEscapeTailState = { tail: '\x1b', statePrefix: '\x1b' }
+const INERT_OSC_TAIL_STATE: PartialEscapeTailState = {
+  tail: INERT_OSC_PREFIX,
+  statePrefix: '\x1b]'
+}
+const INERT_DCS_TAIL_STATE: PartialEscapeTailState = {
+  tail: INERT_DCS_PREFIX,
+  statePrefix: '\x1bP'
+}
+
+function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState {
   let state: ScanState = 'ground'
   let start = 0
+  let restartFrom = stream.length - 128
   for (let i = 0; i < stream.length; i++) {
     if (state === 'ground') {
       // Only ESC leaves ground; skip plain runs. Check dense-stream ESC directly to avoid indexOf setup per sequence.
       const escape = stream.charCodeAt(i) === ESC ? i : stream.indexOf('\x1b', i)
       if (escape === -1) {
-        return ''
+        return GROUND_PARTIAL_ESCAPE_TAIL_STATE
       }
       start = escape
-      i = escape
+      // ESC restarts even inside OSC/DCS. Wait for a second escape before probing the last 128 units.
+      if (escape < restartFrom && i > 0) {
+        start = Math.max(escape, stream.indexOf('\x1b', restartFrom))
+        restartFrom = 0
+      }
+      i = start
       state = 'esc'
       continue
     }
@@ -198,17 +214,21 @@ function scanPartialEscapeTail(stream: string, stateOnly: boolean): string {
   }
   // ESC already ends a string in xterm; replay only its pending escape state.
   if (state === 'oscEsc' || state === 'stringEsc') {
-    return '\x1b'
-  }
-  if (stateOnly) {
-    return STATE_PREFIX[state]
+    return ESC_PARTIAL_ESCAPE_TAIL_STATE
   }
   if (state === 'ground') {
-    return ''
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE
   }
+  const statePrefix = STATE_PREFIX[state]
   // Normalize C1 openers to 7-bit ESC prefixes so ground-state re-ingest preserves fold equivalence.
   const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)]
-  return c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start)
+  const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start)
+  return { tail, statePrefix }
+}
+
+function scanPartialEscapeTail(stream: string, stateOnly: boolean): string {
+  const result = scanPartialEscapeTailWithState(stream)
+  return stateOnly ? result.statePrefix : result.tail
 }
 
 const STATE_BY_PREFIX: Record<string, ScanState> = {
@@ -278,28 +298,51 @@ export function openEscapeContinuationLength(statePrefix: string, chunk: string)
   return state === 'ground' ? chunk.length : -1
 }
 
-/** Drop the part of chunk that continues the escape open in statePrefix; stillOpen carries it when the chunk ends first. */
-export function skipOpenEscapeContinuation(
-  statePrefix: string,
-  chunk: string
-): { rest: string; stillOpen: string } {
+/** Drop the part of chunk that continues the escape open in statePrefix; empty when the chunk ends first. */
+export function skipOpenEscapeContinuation(statePrefix: string, chunk: string): string {
   const length = openEscapeContinuationLength(statePrefix, chunk)
-  return length === -1
-    ? { rest: '', stillOpen: advanceTerminalEscapeBoundary(statePrefix, chunk) }
-    : { rest: chunk.slice(length), stillOpen: '' }
+  return length === -1 ? '' : chunk.slice(length)
+}
+
+/** Advance the incremental tail and boundary state prefix in one pass, capped by capPartialEscapeTail. */
+export function advancePartialEscapeTailWithState(
+  pendingTail: string,
+  chunk: string
+): PartialEscapeTailState {
+  // Only ESC leaves ground, so no tail + no ESC avoids concatenation and the full chunk walk.
+  if (pendingTail.length === 0 && !chunk.includes('\x1b')) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE
+  }
+  // An inert string stays inert until a byte that can end it, so large payloads skip the char walk.
+  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
+    return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE
+  }
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
+  if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
+    return shouldDetachTerminalTail(chunk, result.tail)
+      ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
+      : result
+  }
+  return {
+    tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
+    statePrefix: result.statePrefix
+  }
 }
 
 /** Advance the incremental tail, capped by capPartialEscapeTail. */
 export function advancePartialEscapeTail(pendingTail: string, chunk: string): string {
-  // Only ESC leaves ground, so no tail + no ESC avoids concatenation and the full chunk walk.
-  if (pendingTail.length === 0 && !chunk.includes('\x1b')) {
-    return ''
-  }
-  // An inert string stays inert until a byte that can end it, so large payloads skip the char walk.
-  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
-    return pendingTail
-  }
-  return capPartialEscapeTail(extractPartialEscapeTail(pendingTail + chunk))
+  return advancePartialEscapeTailWithState(pendingTail, chunk).tail
+}
+
+/** Reuse a pre-computed tail transition when `before` still matches `pendingTail`. */
+export function advancePreScannedPartialEscapeTail(
+  pendingTail: string,
+  chunk: string,
+  preScanned?: { before: string; after: string }
+): string {
+  return preScanned !== undefined && pendingTail === preScanned.before
+    ? preScanned.after
+    : advancePartialEscapeTail(pendingTail, chunk)
 }
 
 /** Past the cap, replace a tail with an inert prefix in the same parser state. */

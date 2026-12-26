@@ -10,10 +10,6 @@ export function wasStructuredAgentLaunchClosedByLocalCancel(sessionId: string): 
   return closedByLocalCancel.has(sessionId)
 }
 
-export function resetStructuredAgentLocalLaunchCancelsForTests(): void {
-  closedByLocalCancel.clear()
-}
-
 /** With main layout ownership, local close fences concurrent create and retires immediately without tombstone. Log retirement failure; main still remembers close. */
 export function cancelStructuredAgentLaunchOnLocalHost(
   worktreeId: string,
@@ -26,6 +22,7 @@ export function cancelStructuredAgentLaunchOnLocalHost(
     target: { kind: 'local' },
     worktreeId,
     sessionId,
+    provisional: true,
     onError: (error) => {
       // A create that has not landed has no host tab yet; main still heard the close.
       if (!hasRuntimeRpcErrorCode(error, 'tab_not_found')) {

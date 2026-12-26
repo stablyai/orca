@@ -27,7 +27,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import {
@@ -43,7 +44,7 @@ import {
   getRequiredNonNegativeIntegerFlag,
   getRequiredRepeatedStringFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import {
   formatLinearAttach,
@@ -68,6 +69,7 @@ import { runLinearListIssues } from './linear-list-issues'
 import { linearRelationWriteHandler } from './linear-relation-write'
 import { runLinearSaveIssue } from './linear-save-issue'
 import { runLinearConnect } from './linear-connect'
+import { LINEAR_VIEW_HANDLERS } from './linear-views'
 
 const ISSUE_CONTEXT_TIMEOUT_MS = 120_000
 const LINEAR_WRITE_TIMEOUT_MS = 75_000
@@ -79,6 +81,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   'linear relation add': linearRelationWriteHandler('add'),
   'linear relation remove': linearRelationWriteHandler('remove'),
   ...LINEAR_COMMENT_WRITE_HANDLERS,
+  ...LINEAR_VIEW_HANDLERS,
   'linear issue': async ({ flags, client, cwd, json }) => {
     const request = buildIssueRequest(flags, cwd, client.isRemote)
     const response = await client.call<LinearIssueContextResult>('linear.issueContext', request, {
@@ -228,8 +231,9 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearAttach)
   },
   'linear create': async ({ flags, client, cwd, json }) => {
-    rejectAllWorkspaceForWrite(flags)
-    const parentInput = getOptionalStringFlag(flags, 'parent')
+    const workspaceId = getWriteWorkspaceId(flags)
+    // An empty --parent must fail: create reads a missing parent as "top-level issue".
+    const parentInput = getPresentStringFlag(flags, 'parent')
     const parentCurrent = flags.get('parent-current') === true
     if (parentInput && parentCurrent) {
       throw new RuntimeClientError(
@@ -241,19 +245,20 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearCreateRequest = {
       title: getRequiredStringFlag(flags, 'title'),
       ...(body !== undefined ? { body } : {}),
-      teamInput: getOptionalStringFlag(flags, 'team'),
-      projectInput: getOptionalStringFlag(flags, 'project'),
+      // An empty value must fail: a missing team means the parent's, the others leave the field unset.
+      teamInput: getPresentStringFlag(flags, 'team'),
+      projectInput: getPresentStringFlag(flags, 'project'),
       state: getOptionalStringFlag(flags, 'state'),
-      assignee: getOptionalStringFlag(flags, 'assignee'),
+      assignee: getPresentStringFlag(flags, 'assignee'),
       priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
       estimate: flags.has('estimate')
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')
         : undefined,
       dueDate: flags.has('due-date') ? getDueDateFlag(flags, 'due-date') : undefined,
-      labels: getRepeatedStringFlag(flags, 'label'),
+      labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
-      workspaceId: getOptionalStringFlag(flags, 'workspace'),
+      workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)
     }

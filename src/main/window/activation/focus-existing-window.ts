@@ -1,4 +1,5 @@
 import type { App, BrowserWindow } from 'electron'
+import { cancelPendingTrayClose } from '../main-window/pending-tray-close'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
@@ -23,7 +24,7 @@ export type FocusExistingMainWindowOptions = {
   warn?: (message: string, error?: unknown) => void
 }
 
-function safelyFocusApp(app: Pick<App, 'focus'>): void {
+export function safelyFocusApp(app: Pick<App, 'focus'>): void {
   // Real second-instance reopen may claim foreground; automated launches must never do so.
   if (isBackgroundLaunch()) {
     return
@@ -43,6 +44,7 @@ export function safelyRevealWindow(window: BrowserWindow): void {
   if (window.isDestroyed() || isWindowlessLaunch()) {
     return
   }
+  cancelPendingTrayClose(window)
   if (window.isMinimized()) {
     window.restore()
   }
@@ -89,6 +91,7 @@ function activateWindow(
   background: boolean
 ): void {
   if (background) {
+    cancelPendingTrayClose(window)
     // A minimized window stays minimized: restoring it would pull the user's attention.
     if (
       !window.isDestroyed() &&

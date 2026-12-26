@@ -1,7 +1,26 @@
 import { ORCA_BROWSER_CLI_COMMAND_KEYS } from '../../shared/browser/automation/orca-browser-cli-commands'
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
-export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
+// `open-url` opens on the paired client, not in a tab, so it stays a root command.
+function browserCommandKey(key: string): string {
+  return key === 'open-url' || key.startsWith('browser ') ? key : `browser ${key}`
+}
+
+function underBrowserCommand(group: HandlerGroup): HandlerGroup {
+  return {
+    name: group.name,
+    keys: group.keys.map(browserCommandKey),
+    load: async () =>
+      Object.fromEntries(
+        Object.entries(await group.load()).map(([key, handler]) => [
+          browserCommandKey(key),
+          handler
+        ])
+      )
+  }
+}
+
+const GROUPS: readonly HandlerGroup[] = [
   {
     name: 'browser-extension',
     keys: ORCA_BROWSER_CLI_COMMAND_KEYS['browser-extension'],
@@ -53,3 +72,5 @@ export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./browser-storage.js')).BROWSER_STORAGE_HANDLERS
   }
 ]
+
+export const BROWSER_HANDLER_GROUPS = GROUPS.map(underBrowserCommand)

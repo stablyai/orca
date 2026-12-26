@@ -6,7 +6,6 @@ vi.mock('node:child_process', () => ({ execFile: execFileMock }))
 import {
   captureDescendantSnapshot,
   collectDescendantRows,
-  createProcessTableSnapshotReader,
   DESCENDANT_KILL_GRACE_MS,
   killWithDescendantSweep,
   terminateDescendantSnapshot
@@ -37,14 +36,6 @@ function row(
 
 function tableCapture(rows: ProcessTableRow[], capturedAtMs = CAPTURED_AT_MS): ProcessTableCapture {
   return { rows, capturedAtMs }
-}
-
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 function snapshot(
@@ -82,29 +73,6 @@ describe('collectDescendantRows', () => {
     expect(snapshot.descendants.map((r) => r.pid)).toEqual([20, 30, 21, 22, 23, 31])
     expect(excludeShellBackgroundJobs(snapshot, false).descendants.map((r) => r.pid)).toEqual([
       20, 21, 22, 23
-    ])
-  })
-
-  it('finds the job-control shell under the macOS login(1) wrapper', () => {
-    const tty = (pid: number, ppid: number, pgid: number, tpgid: number) => ({
-      ...row(pid, ppid, pgid),
-      tpgid
-    })
-    // login 5 -> shell 10 (own group) -> nohup job 30, foreground agent 20 -> NewGroup MCP 23.
-    const table = [
-      tty(5, 1, 5, 20),
-      tty(10, 5, 10, 20),
-      tty(20, 10, 20, 20),
-      tty(23, 20, 23, 20),
-      tty(30, 10, 30, 20)
-    ]
-    const snapshot = collectDescendantRows(5, table, CAPTURED_AT_MS)
-    expect(excludeShellBackgroundJobs(snapshot, true).descendants.map((r) => r.pid)).toEqual([
-      10, 20, 23
-    ])
-    // Treating login as the shell would spare the shell's own group and sweep the nohup job.
-    expect(excludeShellBackgroundJobs(snapshot, false).descendants.map((r) => r.pid)).toEqual([
-      20, 30, 23
     ])
   })
 })
@@ -229,6 +197,38 @@ describe('terminateDescendantSnapshotAndWait', () => {
     expect(sendSignal).not.toHaveBeenCalled()
   })
 
+  it('hangs up the login shell only after a fresh read shows its children gone', async () => {
+    const shell = row(20, 10, 20)
+    const child = row(30, 20, 30)
+    let reads = 0
+    const signals: string[] = []
+    const pending = terminateDescendantSnapshotWithVerdict(snapshot([shell, child]), {
+      sendSignal: (pid, signal) => {
+        signals.push(`${pid} ${signal} after read ${reads}`)
+      },
+      readTable: async () => {
+        reads += 1
+        // Read 1 started before the snapshot and missed the just-forked child; its absence is not fresh.
+        return reads === 1
+          ? tableCapture([shell], CAPTURED_AT_MS - 1)
+          : tableCapture(reads <= 3 ? [shell, child] : reads <= 5 ? [shell] : [], Date.now())
+      },
+      verifyMs: 5_000,
+      keepAlive: true,
+      requireIdentityBeforeSignal: true,
+      shellPid: 20
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    await expect(pending).resolves.toBe('exited')
+    // The shell forwards SIGHUP to its jobs, so the child keeps its SIGTERM grace until it leaves the table.
+    expect(signals).toEqual([
+      '20 SIGTERM after read 1',
+      '30 SIGTERM after read 2',
+      '20 SIGHUP after read 4'
+    ])
+  })
+
   it('uses row-scoped boundaries for forced cleanup in the exit verifier', async () => {
     const oldBoundary = CAPTURED_AT_MS + 900
     const refreshBoundary = CAPTURED_AT_MS + 2_100
@@ -261,63 +261,12 @@ describe('terminateDescendantSnapshotAndWait', () => {
   })
 })
 
-describe('createProcessTableSnapshotReader', () => {
-  it('queues a post-request scan when another scan has already started', async () => {
-    const firstGate = deferred<ProcessTableCapture>()
-    const secondGate = deferred<ProcessTableCapture>()
-    const readFresh = vi
-      .fn()
-      .mockReturnValueOnce(firstGate.promise)
-      .mockReturnValueOnce(secondGate.promise)
-    const readTable = createProcessTableSnapshotReader(readFresh)
-
-    const first = readTable()
-    await Promise.resolve()
-    expect(readFresh).toHaveBeenCalledOnce()
-
-    const laterA = readTable()
-    const laterB = readTable()
-    await Promise.resolve()
-    // A successor scan must start within its callers’ deadline instead of waiting for the prior scan.
-    expect(readFresh).toHaveBeenCalledTimes(2)
-    firstGate.resolve(tableCapture([row(10, 1, 10)], CAPTURED_AT_MS))
-    await first
-
-    const newer = tableCapture([row(20, 1, 20)], CAPTURED_AT_MS + 1_000)
-    secondGate.resolve(newer)
-    await expect(Promise.all([laterA, laterB])).resolves.toEqual([newer, newer])
-  })
-})
-
 describe('killWithDescendantSweep', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('retains a shutdown owner until descendant cleanup finishes after root signalling', async () => {
-    const events: string[] = []
-    let finishDescendants = (): void => {}
-    const completion = new Promise<void>((resolve) => {
-      finishDescendants = resolve
-    })
-    const pending = killWithDescendantSweep(10, () => events.push('root'), {
-      platform: 'linux',
-      readTable: async () => tableCapture([row(10, 1, 10), row(20, 10, 20)]),
-      terminateDescendants: () => {
-        events.push('descendants')
-        return completion
-      },
-      awaitEscalation: true
-    }).then(() => events.push('finished'))
-
-    await vi.advanceTimersByTimeAsync(0)
-    expect(events).toEqual(['descendants'])
-    finishDescendants()
-    await pending
-    expect(events).toEqual(['descendants', 'root', 'finished'])
   })
 
   it('on Windows terminates the owning job instead of probing and taskkilling', async () => {

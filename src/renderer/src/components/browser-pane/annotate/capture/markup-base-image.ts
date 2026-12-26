@@ -1,3 +1,4 @@
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
 import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Capture in the renderer from local webviews or streamed images so local and remote panes share markup delivery.
@@ -65,6 +66,7 @@ async function captureFromWebview(webview: Electron.WebviewTag): Promise<MarkupB
 }
 
 async function captureWebviewImage(webview: Electron.WebviewTag): Promise<MarkupBaseImage> {
+  await resetBrowserPinchZoom(webview)
   const native = await webview.capturePage()
   if (native.isEmpty()) {
     throw new Error('markup: webview capturePage returned an empty image')
@@ -89,7 +91,11 @@ export async function flattenCapturedPage(capture: {
   }
 }
 
-function captureFromImage(element: HTMLImageElement): MarkupBaseImage {
+async function captureFromImage(element: HTMLImageElement): Promise<MarkupBaseImage> {
+  // A frame committed just now is still loading, and a newer one replacing it rejects the decode.
+  for (let attempt = 0; attempt < 2 && !element.complete; attempt += 1) {
+    await element.decode?.().catch(() => {})
+  }
   const width = element.naturalWidth || element.width
   const height = element.naturalHeight || element.height
   // Reject undecoded/detached frames; drawImage would silently produce a blank PNG.

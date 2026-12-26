@@ -1,3 +1,4 @@
+import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
@@ -6,39 +7,21 @@ import {
 } from './pending-session-selection'
 import { sessionTabClose } from './mobile-session-tab-write-operations'
 import { createClosingTerminalTab } from './closing-terminal-tab-handles'
-import {
-  sessionTerminalClose,
-  sessionTerminalRename
-} from '../../terminal/session/mobile-session-terminal-operations'
+import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
-import type { MobileSessionContentCreateActionsModel } from '../use-mobile-session-content-create-actions'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
-import {
-  defineHostMutation,
-  useHostMutation,
-  type HostMutationPhase
-} from '../../query/host-mutation'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
-
-async function sendTerminalRename(
-  client: RpcClient,
-  vars: { terminal: string; title: string }
-): Promise<void> {
-  const reply = await sessionTerminalRename.request(client, vars)
-  if (!reply.ok) {
-    throw new Error(reply.error.message)
-  }
-}
-
-const terminalRename = defineHostMutation({
-  offline: 'draft',
-  send: sendTerminalRename,
-  // Renaming is idempotent, so a lost reply is settled by sending the same title again.
-  confirm: sendTerminalRename
-})
+import {
+  captureChatRenameBaseline,
+  chatRename,
+  terminalRename
+} from './mobile-session-rename-mutations'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
@@ -54,41 +37,42 @@ export function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
-export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
+export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { setTerminals, terminalsRef, closingTerminalTabsRef, terminalRowHandlesRef } =
+    scope.terminalState
   const {
-    hostId,
-    worktreeId,
-    client,
-    setTerminals,
-    terminalsRef,
     setSessionTabs,
-    setFileDocs,
-    setMarkdownDocs,
     sessionTabsRef,
-    forgetLastSessionTab,
     closedTabTombstonesRef,
-    closingTerminalTabsRef,
-    terminalRowHandlesRef,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
-    selectedSessionTabIdRef,
-    renameTarget,
-    setRenameTarget,
-    terminalRefs,
+    selectedSessionTabIdRef
+  } = scope.tabState
+  const { setFileDocs, setMarkdownDocs, setDiscardMarkdownTarget } = scope.documents
+  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
+  const { renameTarget, setRenameTarget } = scope.sheets
+  const { terminalRefs } = scope.streams
+  const {
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
     pendingBrowserFocusPageIdRef,
-    scheduleDelayedAction,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    fetchTerminals,
-    showToast,
-    switchSessionTab,
     switchSessionTabRef
-  } = scope
+  } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { fetchTerminals } = scope.terminalList
+  const { switchSessionTab } = scope.tabSwitching
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
+  const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
+  const supportsExpectedChatRename = useOptionalRouteCapability(
+    AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
+  )
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
   function showCloseFailed(code?: string) {
     showToast(
@@ -102,7 +86,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     )
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
-  async function handleRenameTerminal(
+  async function handleRename(
     value: string,
     onPhase?: (phase: HostMutationPhase) => void
   ): Promise<void> {
@@ -111,16 +95,40 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       return
     }
     const title = value.trim()
-    await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
-    setTerminals((prev) => {
-      const next = prev.map((terminal) =>
-        terminal.handle === target.handle ? { ...terminal, title: title || 'Terminal' } : terminal
-      )
-      terminalsRef.current = next
-      return next
-    })
-    scheduleDelayedAction(() => void fetchTerminals(), 300)
-    // A sheet reopened for another terminal while this one was in flight stays open.
+    if ('sessionId' in target) {
+      // The host drops what it would strip anyway; a name of only that would save nothing.
+      const name = normalizeAgentSessionConversationName(title)
+      if (name === null) {
+        throw new Error(
+          translate('session.useCloseActions.chatNameEmpty', "A chat name can't be empty")
+        )
+      }
+      try {
+        await chatRenameWrite.mutate(
+          {
+            sessionId: target.sessionId,
+            worktreeId,
+            name,
+            ...captureChatRenameBaseline(client, target.sessionId),
+            supportsExpectedName: supportsExpectedChatRename
+          },
+          { onPhase }
+        )
+      } finally {
+        scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+      }
+    } else {
+      await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
+      setTerminals((prev) => {
+        const next = prev.map((terminal) =>
+          terminal.handle === target.handle ? { ...terminal, title: title || 'Terminal' } : terminal
+        )
+        terminalsRef.current = next
+        return next
+      })
+      scheduleDelayedAction(() => void fetchTerminals(), 300)
+    }
+    // A sheet reopened for another tab while this one was in flight stays open.
     setRenameTarget((current) => (current === target ? null : current))
   }
 
@@ -152,7 +160,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
             : withoutPendingHandle(pendingSelectionRef.current)
           setActiveHandle(replacement?.handle ?? null)
           if (replacement) {
-            subscribeToTerminal(replacement.handle)
+            subscribeToTerminal(replacement.handle, { intent: 'user' })
           }
         }
       }
@@ -167,8 +175,13 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string } = {}
+    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
   ): Promise<boolean> {
+    // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
+    if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
+      setDiscardMarkdownTarget?.(tab)
+      return false
+    }
     if (!client) {
       return false
     }
@@ -203,6 +216,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         reason: 'user',
         ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
       })
+      if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
+        await fetchSessionTabs()
+        if (!sessionTabsRef.current.some((candidate) => candidate.id === tab.id)) {
+          return false
+        }
+      }
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
         keepTab(reply.ok ? undefined : reply.error.code)
@@ -284,12 +303,10 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     return closed
   }
   return {
-    handleRenameTerminal,
+    handleRename,
     terminalRenameWrite,
+    chatRenameWrite,
     handleCloseTerminal,
     handleCloseSessionTab
   }
 }
-
-export type MobileSessionCloseActionsModel = MobileSessionContentCreateActionsModel &
-  ReturnType<typeof useMobileSessionCloseActions>

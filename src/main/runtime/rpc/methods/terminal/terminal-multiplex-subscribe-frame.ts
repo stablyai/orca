@@ -1,6 +1,8 @@
 import { decodeTerminalStreamJson } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { TerminalMultiplexSubscribeFrame } from './stream-schemas'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { resolveMultiplexSubscribePty } from './terminal-multiplex-subscribe-resolution'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
@@ -14,7 +16,11 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     if (!parsed.success) {
       return
     }
-    const request = parsed.data
+    const canonicalClient = canonicalMobileViewportClient(parsed.data.client, state.pairedDeviceId)
+    const request =
+      canonicalClient === parsed.data.client
+        ? parsed.data
+        : { ...parsed.data, client: canonicalClient }
     const resolution = resolveMultiplexSubscribePty(state, request)
     const ptyId =
       typeof resolution === 'string' || resolution === null ? resolution : await resolution
@@ -36,10 +42,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         return
       }
       state.detachStream(request.streamId, null)
-      state.sendStreamError(
-        request.streamId,
-        error instanceof Error ? error.message : String(error)
-      )
+      state.sendStreamError(request.streamId, errorMessage(error))
       state.emit({ type: 'end', streamId: request.streamId })
       return
     }
@@ -58,10 +61,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         return
       }
       state.detachStream(request.streamId, null)
-      state.sendStreamError(
-        request.streamId,
-        error instanceof Error ? error.message : String(error)
-      )
+      state.sendStreamError(request.streamId, errorMessage(error))
       state.emit({ type: 'end', streamId: request.streamId })
     }
   }

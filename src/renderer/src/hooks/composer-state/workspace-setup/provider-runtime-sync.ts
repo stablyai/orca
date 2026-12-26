@@ -1,25 +1,5 @@
-import type { ComposerModel } from '../composer-model'
-
-export type ComposerProviderRuntimeSyncInput = Pick<
-  ComposerModel,
-  | 'promptCaretFrameRef'
-  | 'repoId'
-  | 'selectedRepo'
-  | 'selectedRepoExecutionHostId'
-  | 'selectedRepoHookContextKey'
-  | 'selectedRepoIsGit'
-  | 'selectedRepoPath'
-  | 'selectedRepoTarget'
-  | 'setCheckedHooksContextKey'
-  | 'setSelectedRepoSlug'
-  | 'setSetupAgentStartupPolicy'
-  | 'setYamlHooks'
-  | 'setupAgentStartupPolicyDraftRef'
-  | 'setupAgentStartupPolicyRef'
-  | 'setupAgentStartupPolicySaveRef'
-  | 'updateRepo'
->
-
+import type { HookCheckResult } from '../../../../../shared/rpc-contract/repo-rpc-results'
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useCallback, useRef } from 'react'
 import type {
   SetupAgentStartupPolicy,
@@ -29,33 +9,38 @@ import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { type HookCheckResult, checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
 import {
   getRepoSetupAgentStartupPolicy,
   buildSetupAgentStartupHookSettings
 } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 
-export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyncInput) {
+export function useComposerProviderRuntimeSync(
+  groups: Pick<
+    ComposerGroups,
+    'composerTargetStore' | 'runtimeTargetSelection' | 'asyncComposerState'
+  >
+) {
+  const { updateRepo } = groups.composerTargetStore
   const {
-    promptCaretFrameRef,
     repoId,
     selectedRepo,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
     selectedRepoIsGit,
+    selectedRepoTarget
+  } = groups.runtimeTargetSelection
+  const {
     selectedRepoPath,
-    selectedRepoTarget,
     setCheckedHooksContextKey,
     setSelectedRepoSlug,
     setSetupAgentStartupPolicy,
     setYamlHooks,
     setupAgentStartupPolicyDraftRef,
     setupAgentStartupPolicyRef,
-    setupAgentStartupPolicySaveRef,
-    updateRepo
-  } = input
+    setupAgentStartupPolicySaveRef
+  } = groups.asyncComposerState
 
   // Depend on persisted hook-policy value; refetched repo identities must not replay stale toggles.
   const persistedSetupAgentStartupPolicy = getRepoSetupAgentStartupPolicy(selectedRepo)
@@ -164,24 +149,6 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
     ]
   )
 
-  const cancelPromptCaretFrame = useCallback((): void => {
-    if (promptCaretFrameRef.current === null) {
-      return
-    }
-    cancelAnimationFrame(promptCaretFrameRef.current)
-    promptCaretFrameRef.current = null
-  }, [promptCaretFrameRef])
-
-  const handleComposerNodeChange = useCallback(
-    (node: HTMLDivElement | null): void => {
-      // Why: cancel the queued caret restoration once the composer root (its target's ancestor) leaves the DOM.
-      if (!node) {
-        cancelPromptCaretFrame()
-      }
-    },
-    [cancelPromptCaretFrame]
-  )
-
   const hookCheckRef = useRef<{
     key: string
     promise: Promise<HookCheckResult>
@@ -242,16 +209,9 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
     }
     const slugRequest =
       target.kind === 'environment'
-        ? callRuntimeRpc<GitHubRepositoryIdentity | null>(
-            target,
-            'github.repoSlug',
-            { repo: repoId },
-            { timeoutMs: 30_000 }
-          )
-        : (window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId }) as Promise<{
-            owner: string
-            repo: string
-          } | null>)
+        ? callRuntimeRpc(target, 'github.repoSlug', { repo: repoId }, { timeoutMs: 30_000 })
+        : // Opening the composer is not a user act on the repo's WSL distro.
+          window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId })
     void slugRequest
       .then((result) => {
         if (cancelled) {
@@ -277,12 +237,8 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
   ])
 
   return {
-    persistedSetupAgentStartupPolicy,
     persistSetupAgentStartupPolicy,
     handleSetupAgentStartupPolicyChange,
-    cancelPromptCaretFrame,
-    handleComposerNodeChange,
-    hookCheckRef,
     loadHookCheckForRepo,
     commitHookCheckIfCurrent
   }

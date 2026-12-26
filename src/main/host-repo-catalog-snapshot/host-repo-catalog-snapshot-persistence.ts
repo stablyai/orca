@@ -1,27 +1,17 @@
 import type { HostRepoCatalogSnapshot } from '../../shared/execution-host/host-repo-catalog-snapshot'
 import type { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import type { WriteSchedulingOperations } from '../persistence/loading-store/profile-writing/write-scheduling'
-import { scheduleSave } from '../persistence/loading-store/profile-writing/write-scheduling'
 
 type HostRepoCatalogSnapshotRuntime = Pick<StoreRuntimeState, 'state'>
 
-const hostRepoCatalogSnapshotPersistenceContext = Symbol('HostRepoCatalogSnapshotPersistence')
-type HostRepoCatalogSnapshotPersistenceContext = {
-  runtime: HostRepoCatalogSnapshotRuntime
-  scheduling: WriteSchedulingOperations
-}
-
 export class HostRepoCatalogSnapshotPersistence {
-  readonly [hostRepoCatalogSnapshotPersistenceContext]: HostRepoCatalogSnapshotPersistenceContext
-
-  constructor(runtime: HostRepoCatalogSnapshotRuntime, scheduling: WriteSchedulingOperations) {
-    this[hostRepoCatalogSnapshotPersistenceContext] = { runtime, scheduling }
-  }
+  constructor(
+    private readonly runtime: HostRepoCatalogSnapshotRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   getHostRepoCatalogSnapshots(): Record<string, HostRepoCatalogSnapshot> {
-    return (
-      this[hostRepoCatalogSnapshotPersistenceContext].runtime.state.hostRepoCatalogSnapshots ?? {}
-    )
+    return this.runtime.state.hostRepoCatalogSnapshots ?? {}
   }
 
   /** Null forgets the host. Saves only on change: every catalog refresh lands here. */
@@ -29,7 +19,7 @@ export class HostRepoCatalogSnapshotPersistence {
     environmentId: string,
     snapshot: HostRepoCatalogSnapshot | null
   ): void {
-    const { runtime, scheduling } = this[hostRepoCatalogSnapshotPersistenceContext]
+    const { runtime, scheduling } = this
     const { [environmentId]: previous, ...others } = runtime.state.hostRepoCatalogSnapshots ?? {}
     const unchanged =
       snapshot === null
@@ -41,6 +31,6 @@ export class HostRepoCatalogSnapshotPersistence {
     runtime.state.hostRepoCatalogSnapshots = snapshot
       ? { ...others, [environmentId]: snapshot }
       : others
-    scheduleSave(scheduling, ['hostRepoCatalogSnapshots'])
+    scheduling.scheduleSave(['hostRepoCatalogSnapshots'])
   }
 }

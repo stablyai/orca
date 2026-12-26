@@ -35,6 +35,7 @@ import {
   retirePaneLaunchNote,
   retiresLaunch
 } from '../../../store/slices/agent-status/launch-config/agent-status-launch-config'
+import { withoutRetiredResumeRecords } from './retired-resume-records'
 import {
   agentStatusEntryEqual,
   isAgentStatusFresh,
@@ -96,6 +97,7 @@ export function buildMirroredAgentStatusPatch(
       )
     }
   }
+  const mirroredFromHostId = toRuntimeExecutionHostId(environmentId)
   const nextByPaneKey = new Map<string, AgentStatusEntry>()
   for (const surface of terminalSurfaceTabs) {
     const retainedSurface = retainedSurfaceByHostTabAndPrunedLeafId
@@ -143,6 +145,11 @@ export function buildMirroredAgentStatusPatch(
             providerSession:
               existing.providerSession ??
               (hostIdentityPredatesCurrentTurn ? undefined : entry.providerSession),
+            executionHost: existing.providerSession
+              ? existing.executionHost
+              : hostIdentityPredatesCurrentTurn
+                ? undefined
+                : entry.executionHost,
             // Only hooks mint message content and OSC blanks it; take host-first even behind the client fence (#12906), unlike providerSession.
             lastAssistantMessage:
               (hostIdentityPredatesCurrentTurn ? undefined : entry.lastAssistantMessage) ??
@@ -153,7 +160,7 @@ export function buildMirroredAgentStatusPatch(
                 : entry.lastAssistantMessageIsToolOutput
           }
         : entry
-    // The host owns the launch fact whichever writer wins presentation.
+    // The host owns the launch fact and the user-end mark whichever writer wins presentation.
     const accepted =
       nextEntry === entry
         ? entry
@@ -162,19 +169,16 @@ export function buildMirroredAgentStatusPatch(
               ...withHostProgramStatus(nextEntry, entry.programStatus),
               ...(entry.launchAttested !== undefined
                 ? { launchAttested: entry.launchAttested }
-                : {})
+                : {}),
+              resumeRetired: entry.resumeRetired
             },
             entry
           )
     const source = { ...accepted, isReplay: true }
-    const conversation = classifyAgentPaneConversation(
-      state,
-      accepted,
-      source,
-      toRuntimeExecutionHostId(environmentId)
-    )
+    const conversation = classifyAgentPaneConversation(state, accepted, source, mirroredFromHostId)
     nextByPaneKey.set(entry.paneKey, {
       ...accepted,
+      mirroredFromHostId,
       firstStateStartedAt: conversationSessionStartedAt(accepted, existing, conversation, source)
     })
   }
@@ -228,7 +232,7 @@ export function buildMirroredAgentStatusPatch(
         conversationDraft.set(key, value)
         return conversationDraft.view()
       },
-      toRuntimeExecutionHostId(environmentId),
+      mirroredFromHostId,
       { ...entry, isReplay: true }
     )
     const existing = nextAgentStatusByPaneKey.get(paneKey)
@@ -238,7 +242,8 @@ export function buildMirroredAgentStatusPatch(
     }
     if (
       agentStatusEntryEqual(existing, entry) &&
-      existing?.firstStateStartedAt === entry.firstStateStartedAt
+      existing?.firstStateStartedAt === entry.firstStateStartedAt &&
+      existing?.mirroredFromHostId === mirroredFromHostId
     ) {
       continue
     }
@@ -272,7 +277,12 @@ export function buildMirroredAgentStatusPatch(
   }
 
   nextConversations = conversationDraft.finish()
-  if (!changed && nextConversations === originalConversations) {
+  // From retirement's copy: a launch note retired in this frame must not come back.
+  const sleepingAgentSessionsByPaneKey = withoutRetiredResumeRecords(
+    retirement.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey,
+    nextByPaneKey
+  )
+  if (!changed && nextConversations === originalConversations && !sleepingAgentSessionsByPaneKey) {
     return null
   }
 
@@ -283,7 +293,8 @@ export function buildMirroredAgentStatusPatch(
     ...(nextConversations !== originalConversations
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    ...retirement
+    ...retirement,
+    ...(sleepingAgentSessionsByPaneKey ? { sleepingAgentSessionsByPaneKey } : {})
   }
 }
 

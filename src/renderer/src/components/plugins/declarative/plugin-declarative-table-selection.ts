@@ -4,7 +4,7 @@ export type PluginDeclarativeSelectionMode = 'none' | 'single' | 'multiple'
 export function nextTableSelection(options: {
   mode: PluginDeclarativeSelectionMode
   selected: readonly string[]
-  keys: readonly string[]
+  rows: readonly { key: string; disabled?: boolean }[]
   key: string
   /** Cmd/Ctrl click or Space: add or remove one row, keeping the rest. */
   toggle: boolean
@@ -12,7 +12,7 @@ export function nextTableSelection(options: {
   extend: boolean
   anchor: string | null
 }): string[] {
-  const { mode, selected, keys, key } = options
+  const { mode, selected, rows, key } = options
   if (mode === 'none') {
     return [...selected]
   }
@@ -20,10 +20,13 @@ export function nextTableSelection(options: {
     return options.toggle && selected.includes(key) ? [] : [key]
   }
   if (options.extend && options.anchor !== null) {
-    const from = keys.indexOf(options.anchor)
-    const to = keys.indexOf(key)
+    const from = rows.findIndex((row) => row.key === options.anchor)
+    const to = rows.findIndex((row) => row.key === key)
     if (from !== -1 && to !== -1) {
-      return keys.slice(Math.min(from, to), Math.max(from, to) + 1)
+      return rows
+        .slice(Math.min(from, to), Math.max(from, to) + 1)
+        .filter((row) => !row.disabled)
+        .map((row) => row.key)
     }
   }
   if (options.toggle) {

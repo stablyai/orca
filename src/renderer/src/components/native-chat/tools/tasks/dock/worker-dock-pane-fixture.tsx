@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
+import {
+  NativeChatComposerTrayProvider,
+  NativeChatComposerTrayStack,
+  useNativeChatComposerTasksSlot
+} from '../../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatDock, NativeChatDockTranscript } from '../../../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from '../../../prompts/NativeChatQuestionCard'
+import { useNativeChatDockJoinedCard } from '../../../pane/dock/native-chat-dock-joined-card'
 import { NativeChatQueuedMessageList } from '../../../queue/NativeChatQueuedMessageList'
 import type { StructuredAgentSessionQueuedMessagesController } from '../../../queue/use-structured-agent-session-queued-messages'
 import {
@@ -70,15 +77,28 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
   const [away, setAway] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  // Starts at the end once the pill has reserved its room, as a following reader rests.
+  const following = useRef(true)
+  // Starts at the end once the pill has reserved its room, and stays there while the reader
+  // follows it and a row opens, as the chat's own list does.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const element = scroller.current
-      if (element) {
+    const element = scroller.current
+    if (!element) {
+      return
+    }
+    const toEnd = () => {
+      if (following.current) {
         element.scrollTop = element.scrollHeight
       }
-    })
-    return () => cancelAnimationFrame(frame)
+    }
+    const frame = requestAnimationFrame(toEnd)
+    const observer = new ResizeObserver(toEnd)
+    for (const child of element.children) {
+      observer.observe(child, { box: 'border-box' })
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [])
   return (
     <div
@@ -92,10 +112,12 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
         onScroll={(event) => {
           const element = event.currentTarget
-          setAway(element.scrollTop + element.clientHeight < element.scrollHeight - 4)
+          const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 4
+          following.current = atEnd
+          setAway(!atEnd)
         }}
       >
-        <div className={nativeChatTranscriptOuterClass(false)}>
+        <div className={nativeChatTranscriptOuterClass()}>
           <div
             data-native-chat-transcript-column=""
             className={`${NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS} text-sm text-chat-foreground`}
@@ -116,6 +138,7 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         onJump={() => {
           const element = scroller.current
           if (element) {
+            following.current = true
             element.scrollTop = element.scrollHeight
           }
         }}
@@ -124,10 +147,49 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
   )
 }
 
-function FixtureTasks() {
+/** The chat's own question, taking the dock's joined card as the chat's prompt slot does. */
+function FixtureQuestionCard() {
   return (
-    <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+    <NativeChatQuestionCard
+      prompt={{
+        questions: [
+          {
+            header: 'Release notes',
+            question: 'Which change should the release notes lead with?',
+            multiSelect: false,
+            options: [
+              {
+                label: 'Worker reliability',
+                description: 'Show the active work and recent failures.'
+              },
+              {
+                label: 'Composer layout',
+                description: 'Highlight changes to the message box.'
+              }
+            ]
+          }
+        ]
+      }}
+      onAnswer={() => {}}
+      onCancel={() => {}}
+      joinedAbove={useNativeChatDockJoinedCard('prompt')}
+    />
+  )
+}
+
+function FixtureTasks() {
+  const traySlot = useNativeChatComposerTasksSlot()
+  if (traySlot.hosted) {
+    return traySlot.slot
+      ? createPortal(
+          <NativeChatTaskList list={FIXTURE_TASKS} presentation="composer" />,
+          traySlot.slot
+        )
+      : null
+  }
+  return (
+    <div className="shrink-0 px-3 pb-2 sm:px-4">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) overflow-hidden rounded-lg border border-border bg-muted/30">
         <NativeChatTaskList list={FIXTURE_TASKS} presentation="composer" />
       </div>
     </div>
@@ -187,6 +249,7 @@ export function workerDockFixturePane(
    *  that stands in for the message box as a chat's does. */
   more: {
     goal?: React.ReactNode
+    mcp?: React.ReactNode
     find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
@@ -200,82 +263,68 @@ export function workerDockFixturePane(
     dockTranscript?: boolean
     /** Rows after the transcript's last line, as a notice ending the chat. */
     transcriptEnd?: React.ReactNode
+    /** Another prompt in the question card's place (an approval, a folded question). */
+    promptCard?: React.ReactNode
   } = {}
 ) {
   const prompt = sections === 'question' || sections === 'both'
   return (
     <div
       data-native-chat-root=""
-      className="native-chat-appearance flex h-[calc(100vh-2rem)] flex-col bg-chat-canvas"
+      className="native-chat-appearance flex h-[calc(100vh-2rem)] flex-col bg-chat-canvas [container-type:size]"
       style={nativeChatAppearanceStyle({})}
     >
-      {more.hosted ? (
-        <HostedMessageList
-          strip={strip}
-          find={more.find}
-          end={more.transcriptEnd}
-          tasks={more.tasks}
-          dockTranscript={more.dockTranscript}
-        />
-      ) : (
-        // As a chat's message list: the transcript, the chip's row at its end, then the task list.
-        <div className="relative flex min-h-[var(--native-chat-worker-chip-floor,0px)] flex-1 flex-col">
-          <FixtureTranscript overlay={more.find} end={more.transcriptEnd} />
-          <NativeChatWorkerDockFrame overlay>{strip}</NativeChatWorkerDockFrame>
-          {more.tasks ? <FixtureTasks /> : null}
-        </div>
-      )}
-      <Toaster />
-      <NativeChatDock>
-        {prompt ? null : more.goal}
-        {prompt ? (
-          <NativeChatQuestionCard
-            prompt={{
-              questions: [
-                {
-                  header: 'Release notes',
-                  question: 'Which change should the release notes lead with?',
-                  multiSelect: false,
-                  options: [
-                    {
-                      label: 'Worker reliability',
-                      description: 'Show the active work and recent failures.'
-                    },
-                    {
-                      label: 'Composer layout',
-                      description: 'Highlight changes to the message box.'
-                    }
-                  ]
-                }
-              ]
-            }}
-            onAnswer={() => {}}
-            onCancel={() => {}}
+      <NativeChatComposerTrayProvider>
+        {more.hosted ? (
+          <HostedMessageList
+            strip={strip}
+            find={more.find}
+            end={more.transcriptEnd}
+            tasks={more.tasks}
+            dockTranscript={more.dockTranscript}
           />
-        ) : null}
-        {sections === 'queue' || sections === 'both' ? (
-          <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
-        ) : null}
-        {prompt && more.promptReplacesComposer ? null : more.composer ? (
-          more.composer
         ) : (
-          <div
-            data-native-chat-composer-scope="fixture"
-            className="shrink-0 px-3 pt-2 pb-4 sm:px-4"
-          >
-            <div className="mx-auto max-w-(--chat-content-max-width) rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs">
-              <textarea
-                data-fixture-composer=""
-                data-native-chat-prompt-editor="true"
-                aria-label="Message"
-                className="block min-h-12 w-full resize-none bg-transparent px-2 py-2 text-sm text-chat-foreground outline-none"
-                defaultValue=""
-                placeholder="Ask anything, / for commands, @ for context"
-              />
-            </div>
+          // As a chat's message list: the transcript, the chip's row at its end, then the task list.
+          <div className="relative flex min-h-[var(--native-chat-worker-chip-floor,0px)] flex-1 flex-col">
+            <FixtureTranscript overlay={more.find} end={more.transcriptEnd} />
+            <NativeChatWorkerDockFrame overlay>{strip}</NativeChatWorkerDockFrame>
+            {more.tasks ? <FixtureTasks /> : null}
           </div>
         )}
-      </NativeChatDock>
+        <Toaster />
+        <NativeChatDock>
+          {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
+          <NativeChatComposerTrayStack>
+            {prompt ? null : more.goal}
+            {prompt ? null : more.mcp}
+            {sections === 'queue' || sections === 'both' ? (
+              <NativeChatQueuedMessageList
+                controller={queue(more.queued ?? 1)}
+                chatWorktreeId={null}
+              />
+            ) : null}
+          </NativeChatComposerTrayStack>
+          {prompt && more.promptReplacesComposer ? null : more.composer ? (
+            more.composer
+          ) : (
+            <div
+              data-native-chat-composer-scope="fixture"
+              className="shrink-0 px-3 pt-2 pb-4 sm:px-4"
+            >
+              <div className="mx-auto max-w-(--chat-content-max-width) rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs">
+                <textarea
+                  data-fixture-composer=""
+                  data-native-chat-prompt-editor="true"
+                  aria-label="Message"
+                  className="block min-h-12 w-full resize-none bg-transparent px-2 py-2 text-sm text-chat-foreground outline-none"
+                  defaultValue=""
+                  placeholder="Ask anything, / for commands, @ for context"
+                />
+              </div>
+            </div>
+          )}
+        </NativeChatDock>
+      </NativeChatComposerTrayProvider>
     </div>
   )
 }

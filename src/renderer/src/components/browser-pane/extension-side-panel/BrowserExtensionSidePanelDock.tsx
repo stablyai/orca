@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
@@ -23,12 +24,12 @@ import {
 import {
   getBrowserOverlaySlotViewport,
   subscribeBrowserOverlaySlotViewport
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import {
   getBrowserPageChromeInsetHeight,
   subscribeBrowserPageChromeInsets
-} from '../host-guest/viewport/browser-page-chrome-inset-heights'
-import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
+} from '@/lib/browser/guest/browser-page-chrome-inset-heights'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { getBrowserPagesForWorkspace } from '../assemble-chrome/browser-pane-page-selection'
 import {
   resolveVisibleBrowserExtensionSidePanel,
@@ -42,6 +43,7 @@ import {
 } from './browser-extension-side-panel-webviews'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { useServerBrowserPageProfileId } from '../assemble-chrome/profile-routing/use-server-browser-page-profile-id'
+import { appStoreActions } from '@/store/actions'
 
 // Why a cap: a wide panel must leave the page usable, as Chrome's two-thirds limit does.
 const MAX_PANE_SHARE = '66.667%'
@@ -75,8 +77,8 @@ function SidePanelResizeHandle({
   slotRoot: HTMLDivElement
 }): React.JSX.Element {
   const t = useTranslate()
-  const width = useAppStore((s) => s.browserExtensionSidePanelWidth)
-  const setWidth = useAppStore((s) => s.setBrowserExtensionSidePanelWidth)
+  const width = useAppStoreKey('browserExtensionSidePanelWidth')
+  const setWidth = appStoreActions.setBrowserExtensionSidePanelWidth
   const cleanupRef = useRef<(() => void) | null>(null)
   const [maxWidth, setMaxWidth] = useState<number | undefined>(undefined)
   useLayoutEffect(() => () => cleanupRef.current?.(), [])
@@ -230,14 +232,14 @@ function SidePanelDockBody({
     ),
     () => getBrowserOverlaySlotViewport(workspace.id)
   )
-  const activePage = useAppStore((s) => {
-    const pages = getBrowserPagesForWorkspace(s.browserPagesByWorkspace, workspace.id)
+  const activePage = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
+    const pages = getBrowserPagesForWorkspace(browserPagesByWorkspace, workspace.id)
     return pages.find((page) => page.id === workspace.activePageId) ?? pages[0] ?? null
   })
   const activeRuntimeEnvironmentId = useAppStore((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, workspace.worktreeId)
   )
-  const width = useAppStore((s) => s.browserExtensionSidePanelWidth)
+  const width = useAppStoreKey('browserExtensionSidePanelWidth')
   // Only this desktop's URL pages lay out beside the panel; streamed and document pages draw elsewhere.
   const pageIsLocal = Boolean(
     activePage &&
@@ -310,14 +312,17 @@ export function BrowserExtensionSidePanelDock({
 }): React.JSX.Element | null {
   // A This-device page's panels are keyed by the page: main has no workspace for it (see main's
   // browserExtensionSidePanelWorkspaceForPage), and it sits alone in its browser tab.
-  const clientPageId = useAppStore((s) => {
-    const handle = workspace.activePageId
-      ? s.remoteBrowserPageHandlesByPageId[workspace.activePageId]
-      : undefined
-    return handle && isClientHostedBrowserPageHandle(handle)
-      ? (workspace.activePageId ?? null)
-      : null
-  })
+  const clientPageId = useAppStoreKey(
+    'remoteBrowserPageHandlesByPageId',
+    (remoteBrowserPageHandlesByPageId) => {
+      const handle = workspace.activePageId
+        ? remoteBrowserPageHandlesByPageId[workspace.activePageId]
+        : undefined
+      return handle && isClientHostedBrowserPageHandle(handle)
+        ? (workspace.activePageId ?? null)
+        : null
+    }
+  )
   const panels = useBrowserExtensionSidePanels(clientPageId ?? workspace.id)
   return panels.length > 0 ? (
     <SidePanelDockBody

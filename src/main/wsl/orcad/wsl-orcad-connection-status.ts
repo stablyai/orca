@@ -3,13 +3,13 @@ import type {
   WslHostAddStage,
   WslHostUpdateIntent,
   WslHostDeferredUpdate,
-  WslHostPastUncountedTerminals
+  WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
 
-/** C7 publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
+/** The WSL host service publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
 export type WslOrcadConnectionStatus =
   | {
       state: 'connecting'
@@ -48,6 +48,8 @@ export type WslOrcadConnectionStatus =
       reasonCode?: string
       reasonParams?: WslHostCopyParams
       terminals: 'exited' | 'unverifiable'
+      /** Offer "Set aside old server files…". */
+      leftoverServerFiles?: true
       /** A connect the host deferred: what Update or Force would retry, since nothing serves. */
       deferredUpdate?: WslHostDeferredUpdate
     }
@@ -86,25 +88,48 @@ export function wslAddProgressReporter(publish: (status: WslOrcadConnectionStatu
 /** What a user-initiated connect asks of the host's update. */
 export type WslOrcadConnectIntent = {
   intent?: WslHostUpdateIntent
-  /** Update anyway over an uncounted census, pinned to the build the user confirmed. */
-  pastUncountedTerminals?: WslHostPastUncountedTerminals
-  /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
+  /** Update past live terminals, pinned to the build the user saw deferred. */
+  pastLiveTerminals?: WslHostPastLiveTerminals
+  /** The user's "Set aside and connect": the launch may move the last server's files aside. */
+  setAsideLeftovers?: boolean
+  /** Only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
+  /** A poll or runtime call, not the user's act: never launches past a held lasting refusal. */
+  background?: boolean
+  /** #49559: the launch connect never installs a server the distro lacks. */
+  requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */
   requireRunning?: (distro: string) => Promise<boolean>
   /** Ends the connect's deploy and its wsl.exe calls (a migration trial's cap). */
   signal?: AbortSignal
+  /** The distro was replaced (new registry GUID); pair with its new server as an Add does. */
+  freshPairing?: boolean
+  /** Refuse unless the server's identity is verified (an unanswered check is not enough). */
+  requireVerifiedIdentity?: boolean
 }
 
 /** Retain failed-connect deferrals so Update/Force remains available when nothing serves. */
 export function wslConnectFailedStatus(
   reason: string,
   deferral: WslHostDeferredUpdate | null
-): WslOrcadConnectionStatus {
+): Extract<WslOrcadConnectionStatus, { state: 'failed' }> {
   if (!deferral) {
     return { state: 'failed', reason, terminals: 'unverifiable' }
   }
+  // Keep every row hint (incumbent pin, counted chats, stopped server); dropping them re-defers Update (#52171).
   const { candidateVersion, code, reason: why, forceable } = deferral
-  const deferredUpdate = { candidateVersion, code, reason: why, forceable }
+  const { incumbentVersion, countedNoChats, incumbentStopped } = deferral
+  const deferredUpdate: WslHostDeferredUpdate = {
+    candidateVersion,
+    code,
+    reason: why,
+    forceable,
+    ...(deferral.firstBlockingChatTitle
+      ? { firstBlockingChatTitle: deferral.firstBlockingChatTitle }
+      : {}),
+    ...(incumbentVersion !== undefined ? { incumbentVersion } : {}),
+    ...(countedNoChats ? { countedNoChats } : {}),
+    ...(incumbentStopped ? { incumbentStopped } : {})
+  }
   return { state: 'failed', reason, terminals: 'unverifiable', deferredUpdate }
 }

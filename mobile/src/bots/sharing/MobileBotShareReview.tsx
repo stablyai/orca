@@ -2,20 +2,21 @@
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
-import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
+import { toolHost } from '../../../../src/shared/bots/sharing/bot-share-review-files'
+import { textLineCount } from '../../../../src/shared/bots/sharing/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
+import { BOT_HERO_FACE } from '../avatars/MobileBotAvatar'
+import { MobileBotShareHero } from './MobileBotShareHero'
+import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
 import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
@@ -112,9 +113,7 @@ export function MobileBotShareReviewOverview(props: {
   const { bot } = review
   const list = (name: ReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
-  const soulLines = t('bots.share.lines', '{{count}} lines', {
-    count: soul?.text ? textLineCount(soul.text) : 0
-  })
+  const soulLines = botShareLines(soul?.text ? textLineCount(soul.text) : 0, t)
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const none = t('bots.share.review.none', 'None')
@@ -142,23 +141,20 @@ export function MobileBotShareReviewOverview(props: {
   )
   return (
     <>
-      <View style={styles.hero}>
-        <MobileBotAvatar avatar={reviewAvatar(review)} size={64} />
-        <Text style={styles.name} numberOfLines={2}>
-          {bot.name}
-        </Text>
-        {bot.purpose ? (
-          <Text style={styles.purpose} numberOfLines={3}>
-            {bot.purpose}
-          </Text>
-        ) : null}
+      <MobileBotShareHero
+        avatar={reviewAvatar(review)}
+        faceSize={BOT_HERO_FACE}
+        name={bot.name}
+        purpose={bot.purpose || null}
+        purposeLines={3}
+      >
         <Text style={styles.byline}>
           {t('bots.share.review.byline', '{{who}} · {{date}} · Not reviewed', {
             who: review.publisher ?? t('bots.share.review.someone', 'Someone'),
             date
           })}
         </Text>
-      </View>
+      </MobileBotShareHero>
       <SettingsSection>
         {first ? (
           <ListRow
@@ -302,21 +298,7 @@ export function ReviewToolTicks(props: {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  hero: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    textAlign: 'center'
-  },
-  purpose: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, textAlign: 'center' },
-  byline: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  byline: { ...type.footnote, color: colors.textMuted, textAlign: 'center' },
   foot: { gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.md },
-  hint: { fontSize: 13, color: colors.textMuted, textAlign: 'center' }
+  hint: { ...type.footnote, color: colors.textMuted, textAlign: 'center' }
 }))

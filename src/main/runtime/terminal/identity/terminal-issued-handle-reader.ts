@@ -1,6 +1,6 @@
 import type { PtyIncarnationHandleRecord, TerminalHandleRecord } from './terminal-handle-records'
 import type { AgentSenderHandleReads } from '../../agent-senders/runtime-agent-sender-associations'
-
+import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -14,11 +14,43 @@ type IssuedHandleSource = {
   handles(): ReadonlyMap<string, TerminalHandleRecord>
   runtimeId(): string
   rendererGraphEpoch(): number
+  revision?: () => number
+  mainSurfacesRevision?: () => unknown
+}
+
+export function readIssuedTerminalHandlesFromIdentity(
+  getIdentity: () => {
+    readonly leafHandles: ReadonlyMap<string, string>
+    readonly reverse: ReadonlyMap<string, string>
+    readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord>
+    readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
+    readonly handles: ReadonlyMap<string, TerminalHandleRecord>
+    readonly rendererGraphEpoch: number
+    readonly revision: number
+    readonly bindingRevision: number
+  },
+  runtimeId: () => string,
+  mainSurfacesRevision: () => unknown
+): AgentSenderHandleReads & { terminalBindingRevision(): number } {
+  const reads = readIssuedTerminalHandles({
+    leafHandle: (leaf) => getIdentity().leafHandles.get(runtimeLeafKey(leaf.tabId, leaf.leafId)),
+    ptyHandles: () => getIdentity().reverse,
+    incarnations: () => getIdentity().incarnations,
+    ptys: () => getIdentity().ptys,
+    handles: () => getIdentity().handles,
+    runtimeId,
+    rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
+    revision: () => getIdentity().revision,
+    mainSurfacesRevision
+  })
+  return { ...reads, terminalBindingRevision: () => getIdentity().bindingRevision }
 }
 
 /** Display reads existing terminal identities without issuing, adopting or rebinding handles. */
 export function readIssuedTerminalHandles(source: IssuedHandleSource): AgentSenderHandleReads {
   return {
+    ...(source.revision ? { terminalIdentityRevision: source.revision } : {}),
+    ...(source.mainSurfacesRevision ? { mainSurfacesRevision: source.mainSurfacesRevision } : {}),
     readLeafHandle(leaf) {
       const existing = source.leafHandle(leaf)
       const record = existing ? source.handles().get(existing) : undefined

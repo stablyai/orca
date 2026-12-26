@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../validation/plain-record'
+
 /** Absolute cap for any one translation, including keys this Orca has no English text for. */
 export const PLUGIN_TRANSLATION_MAX_CHARACTERS = 8192
 // Why relative: a pack speaks with Orca's voice, so it must not turn "Retry" into a paragraph of instructions.
@@ -19,8 +21,8 @@ export function englishSourceLookup(english: Record<string, unknown>): EnglishSo
       const path = prefix ? `${prefix}.${key}` : key
       if (typeof value === 'string') {
         entries.set(path, value)
-      } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-        stack.push([Object.fromEntries(Object.entries(value)), path])
+      } else if (isPlainRecord(value)) {
+        stack.push([value, path])
       }
     }
   }

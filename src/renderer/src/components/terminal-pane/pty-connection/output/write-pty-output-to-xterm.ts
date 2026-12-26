@@ -9,10 +9,7 @@ import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { FOREGROUND_SYNCHRONIZED_FRAME_INTERACTIVE_WINDOW_MS } from './foreground-output-budgets'
 import { scanSynchronizedOutput } from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
-import {
-  containsCursorRestore,
-  containsCursorVisibilityToggle
-} from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { containsCursorRestore } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
 import { collectDiscardedBacklogQueries } from './hidden-startup-renderer-query-write'
 import {
@@ -21,8 +18,56 @@ import {
 } from './terminal-input-echo-delay'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 
-export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
+export type WritePtyOutputToXterm = {
+  synchronizedForegroundOutputActive: boolean
+  synchronizedForegroundMarkerTail: string
+  synchronizedForegroundFrameInteractive: boolean
+  synchronizedForegroundInteractivePresentPending: boolean
+  synchronizedForegroundFrameTogglesCursor: boolean
+  writePtyOutputToXterm: (
+    data: string,
+    foreground: boolean,
+    opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
+  ) => void
+}
+
+type WritePtyOutputToXtermSession = PaneSessionBase &
+  WritePtyOutputToXterm &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldRefreshForegroundSynchronously'
+    | 'idleCursorReset'
+    | 'kittyKeyboardModes'
+    | 'inputEchoDelay'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'canUseHiddenOutputSnapshot'
+    | 'shouldSnapshotHiddenCodexOutput'
+    | 'shouldProtectNativeWindowsSynchronizedOutput'
+    | 'gridDriftProbe'
+    | 'shouldForceForegroundRenderRefresh'
+    | 'shouldApplyNativeWindowsRewriteRefresh'
+    | 'lastTerminalInputAt'
+    | 'startupTiming'
+    | 'predictiveEcho'
+    | 'isLatencySensitiveForegroundOutput'
+    | 'beforeTerminalOutputWrite'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'respondToDiscardedPixelSizeQueries'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'admitRecoveryBytes'
+    | 'queueAgentIdleTerminalModeReset'
+  >
+
+export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()
 
@@ -53,7 +98,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         ? scanSynchronizedOutput(
             data,
             session.synchronizedForegroundMarkerTail,
-            session.synchronizedForegroundOutputActive
+            session.synchronizedForegroundOutputActive,
+            session.synchronizedForegroundFrameTogglesCursor === true
           )
         : null
     const synchronizedOutputStarted = synchronizedForegroundScan?.started === true
@@ -64,18 +110,6 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         synchronizedOutputStarted ||
         synchronizedOutputEnded)
     const nextSynchronizedForegroundOutputActive = synchronizedForegroundScan?.active === true
-    const trailingFrameContentOffset = synchronizedOutputEnded
-      ? (synchronizedForegroundScan?.openFrameContentOffset ?? null)
-      : null
-    // Why: a delivery can close one frame and open the next, which has its own cursor state.
-    const synchronizedFrameTogglesCursor =
-      synchronizedForegroundOutput &&
-      ((session.synchronizedForegroundOutputActive &&
-        session.synchronizedForegroundFrameTogglesCursor) ||
-        containsCursorVisibilityToggle(
-          trailingFrameContentOffset === null ? data : data.slice(0, trailingFrameContentOffset),
-          session.synchronizedForegroundOutputActive ? session.synchronizedForegroundMarkerTail : ''
-        ))
     // Why: xterm's DOM renderer draws the cursor as row content, so Windows cursor-only restores need row invalidation even outside DEC 2026.
     const nativeWindowsCursorRestore =
       session.shouldProtectNativeWindowsSynchronizedOutput &&
@@ -83,7 +117,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       containsCursorRestore(data)
     const foregroundOutput = foreground || parseHiddenStartupOutput
     if (foreground) {
-      session.scheduleForegroundGridDriftCheck()
+      session.gridDriftProbe.schedule()
     }
     const renderRefreshDecision = foregroundOutput
       ? session.shouldForceForegroundRenderRefresh(data)
@@ -114,19 +148,25 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     }
     session.synchronizedForegroundOutputActive = nextSynchronizedForegroundOutputActive
     session.synchronizedForegroundFrameTogglesCursor =
-      nextSynchronizedForegroundOutputActive &&
-      (trailingFrameContentOffset === null
-        ? synchronizedFrameTogglesCursor
-        : containsCursorVisibilityToggle(data.slice(trailingFrameContentOffset)))
+      synchronizedForegroundScan?.activeFrameTogglesCursor === true
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
-    const onParsed = presentInteractiveSynchronizedFrame
+    const holdForeground = synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+    const reconcilePredictiveEcho =
+      foregroundOutput && !holdForeground && session.predictiveEcho?.needsReconcile() === true
+    const baseOnParsed = presentInteractiveSynchronizedFrame
       ? () => {
           startupWrite?.onParsed()
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const onParsed = reconcilePredictiveEcho
+      ? () => {
+          baseOnParsed?.()
+          session.predictiveEcho?.reconcileAfterParse()
+        }
+      : baseOnParsed
     const latencySensitive =
       !foreground ||
       parseHiddenStartupOutput ||
@@ -152,10 +192,16 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           return
         }
         session.streamPosition.invalidate({ grounded: true })
+        session.predictiveEcho?.reset()
         if (firstDrop && session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
           )
+          return
+        }
+        // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
+        for (let index = startIndex; index < chunks.length; index++) {
+          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
         }
       },
       latencySensitive,
@@ -174,8 +220,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         synchronizedOutputEnded &&
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
-          synchronizedFrameTogglesCursor),
-      holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+          synchronizedForegroundScan.endedFrameTogglesCursor),
+      holdForeground
     })
   }
 
@@ -213,10 +259,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     if (options?.repairsOwnSkips !== true) {
       if (session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-      } else if (
-        !session.hiddenOutputRestoreNeeded &&
-        session.hiddenOutputRestoreInFlight === null
-      ) {
+      } else if (!session.hiddenRestore.needed && session.hiddenRestore.inFlight === null) {
         session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }

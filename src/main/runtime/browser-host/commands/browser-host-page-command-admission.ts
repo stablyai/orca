@@ -6,7 +6,8 @@ import {
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
@@ -68,11 +69,36 @@ export function assertBrowserHostPageCommandAdmission(
   if (
     command.type === 'automation' &&
     command.params.expectUrl !== undefined &&
-    !lease.hostCapabilities.includes(BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY)
+    (!lease.hostCapabilities.includes(BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY) ||
+      (command.method === 'browser.mouseClick' &&
+        !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)))
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The client hosting this page cannot check --expect-url. Update Orca on that client or drop the flag.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
+    command.agent !== false &&
+    command.method === 'browser.mouseClick' &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page is too old for atomic `orca mouse click`. Update Orca on that client.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
+    command.agent !== false &&
+    (command.method === 'browser.mouseDown' || command.method === 'browser.mouseUp') &&
+    (command.params.x !== undefined || command.params.y !== undefined) &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page is too old for positioned mouse down/up. Update Orca on that client or run `orca mouse move` first.'
     )
   }
   if (

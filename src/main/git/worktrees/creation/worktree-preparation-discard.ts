@@ -1,8 +1,12 @@
-import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
+import {
+  bumpPreparationWorktreeScanGeneration,
+  bumpWorktreeScanGeneration
+} from '../catalog/worktree-scan-cache'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import {
@@ -10,13 +14,11 @@ import {
   resolveWorktreeHostPath
 } from '../../../../shared/git/metadata/git-metadata-path'
 import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import {
-  getErrorCode,
-  gitExecOptions,
+  resolveWorktreeAddTimeoutMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   type GitExecOptionsForWorktree,
   type GitWorktreeExecOptions
@@ -30,14 +32,12 @@ import {
 } from './worktree-preparation-lock'
 import { restoreMissingGitlink } from './worktree-preparation-gitlink'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
+import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
+import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
+import { preparationPathAbsent } from './worktree-preparation-path-state'
+import { runUnderWorktreeDeleteLimit } from '../removal/worktree-delete-limit'
 
-export function gitCleanupOptions(
-  cwd: string,
-  options: GitWorktreeExecOptions
-): GitExecOptionsForWorktree {
-  // Cancellation must not strand a partial move; cleanup has its own bound.
-  return gitExecOptions(cwd, { ...options, signal: undefined })
-}
+export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 
 async function verifyDiscardPreparationOwner(
   repoPath: string,
@@ -67,9 +67,8 @@ async function verifyDiscardPreparationOwner(
     }
     const signal = AbortSignal.timeout(options.timeout ?? WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS)
     const absent = (path: string): Promise<boolean> =>
-      waitForPromiseWithSignal(pathAbsent(path), signal)
+      waitForPromiseWithSignal(preparationPathAbsent(path), signal)
     const checkoutAbsent = await absent(hostPath)
-    // A crash can leave the checkout without its gitlink; only the admin backlink can prove ownership.
     if (!checkoutAbsent && !(await absent(join(hostPath, '.git')))) {
       throw error
     }
@@ -80,7 +79,7 @@ async function verifyDiscardPreparationOwner(
       }
       if (
         originalLockPath === null ||
-        (originalLockPath && (await pathAbsent(dirname(originalLockPath))))
+        (originalLockPath && (await preparationPathAbsent(dirname(originalLockPath))))
       ) {
         return null
       }
@@ -114,22 +113,6 @@ async function verifyDiscardPreparationOwner(
 
 export type PreparationRemovalOutcome = 'removed' | 'skipped' | 'ownership-lost' | 'revoked'
 
-async function pathAbsent(path: string, options: GitWorktreeExecOptions = {}): Promise<boolean> {
-  const hostPath = resolveWorktreeHostPath(path, options)
-  if (!hostPath) {
-    throw new Error('Cannot resolve the prepared checkout path.')
-  }
-  return lstat(toHostFilesystemPath(hostPath)).then(
-    () => false,
-    (error: unknown) => {
-      if (getErrorCode(error) === 'ENOENT') {
-        return true
-      }
-      throw error
-    }
-  )
-}
-
 export type PreparationLocation = 'hidden' | 'target' | 'removed' | 'ownership-lost' | 'unknown'
 
 /** Both pointers and the original marker must agree before failed finalization can remove a path. */
@@ -146,9 +129,9 @@ export async function reconcilePreparationLocation(
   try {
     const [hiddenAbsent, targetAbsent, adminAbsent] = await read(
       Promise.all([
-        pathAbsent(hiddenPath, options),
-        pathAbsent(targetPath, options),
-        pathAbsent(gitDir)
+        preparationPathAbsent(hiddenPath, options),
+        preparationPathAbsent(targetPath, options),
+        preparationPathAbsent(gitDir)
       ])
     )
     if (hiddenAbsent && targetAbsent && adminAbsent) {
@@ -221,28 +204,35 @@ export async function performDiscardPreparedWorktree(
         originalLockPath
       )
       if (gitDir === null) {
+        await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
         return 'removed'
       }
     }
     if (cleanupGitOptions.canStart?.() === false) {
       return 'skipped'
     }
-    // Double force requires a freshly verified ownership marker.
     await gitExecFileAsync(
       [
-        ...windowsLongPathGitArgs(repoPath),
         'worktree',
         'remove',
         '--force',
         ...(expectedLockReason === undefined ? [] : ['--force']),
         worktreePath
       ],
-      cleanupGitOptions
+      {
+        ...cleanupGitOptions,
+        timeout: options.timeout ?? resolveWorktreeAddTimeoutMs(),
+        admissionExempt: true
+      }
     )
     await Promise.allSettled(writers)
-    if (!(await pathAbsent(worktreePath, options)) || (gitDir && !(await pathAbsent(gitDir)))) {
+    if (
+      !(await preparationPathAbsent(worktreePath, options)) ||
+      (gitDir && !(await preparationPathAbsent(gitDir)))
+    ) {
       throw new Error('The prepared checkout or its registration remains after removal.')
     }
+    await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
     return 'removed'
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)
@@ -287,6 +277,9 @@ export async function removeFailedFinalization(
   return true
 }
 
+// One prepared removal at a time leaves a delete slot free for the user's own deletes.
+const preparedDiscardQueues = new Map<string, Promise<void>>()
+
 export async function discardPreparedWorktree(
   repoPath: string,
   worktreePath: string,
@@ -296,15 +289,23 @@ export async function discardPreparedWorktree(
 ): Promise<PreparationRemovalOutcome> {
   try {
     return await runWithGitReadCacheInvalidation(() =>
-      performDiscardPreparedWorktree(
-        repoPath,
-        worktreePath,
-        options,
-        expectedLockReason,
-        originalLockPath
+      runKeyedSerializedOperation(preparedDiscardQueues, 'prepared-discard', () =>
+        runUnderWorktreeDeleteLimit(() =>
+          performDiscardPreparedWorktree(
+            repoPath,
+            worktreePath,
+            options,
+            expectedLockReason,
+            originalLockPath
+          )
+        )
       )
     )
   } finally {
-    bumpWorktreeScanGeneration(repoPath)
+    if (expectedLockReason) {
+      bumpPreparationWorktreeScanGeneration(repoPath)
+    } else {
+      bumpWorktreeScanGeneration(repoPath)
+    }
   }
 }

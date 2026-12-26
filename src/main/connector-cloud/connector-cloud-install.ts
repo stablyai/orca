@@ -1,6 +1,14 @@
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
+import { ConnectorBotPurposes } from './connector-bot-purposes'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import type { ConnectorBotGoogle } from './connector-bot-google'
+import {
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
+  leaveThreadCloudFeature
+} from '../../shared/connector-cloud-features'
+import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -8,20 +16,27 @@ import { ConnectorCloud } from './connector-cloud'
 import { resolveConnectorOrigin } from './connector-origin'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorBots, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, desktopConnectorTokenMint } from './connector-token-mint'
+import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
+import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
+import * as shares from '../bots/sharing/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
-import { BotPrWaker } from '../bots/bot-pr-events'
+import { BotPrWaker } from '../bots/automations/bot-pr-events'
+import {
+  handleBotItemAnswerDelivery,
+  runtimeBotItemAnswerDeps
+} from '../bots/items/bot-item-answer-admission'
+import { installRuntimeBotItemSlackDrain } from '../bots/items/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
@@ -44,6 +59,9 @@ export type ConnectorCloudHost = {
     WebhookHostService,
     'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
   >
+  google: ConnectorBotGoogle
+  /** Called right after a PUT /hello succeeds on the cloud. */
+  onHelloAnswered?: () => void
 }
 
 /** The connector acts as this host's own signed-in Orca account; null without Orca Cloud auth config. */
@@ -54,13 +72,23 @@ export function createConnectorCloud({
   kind,
   isFenced,
   gitHubInstallations,
-  webhooks
+  webhooks,
+  google,
+  onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
   const auth = getOrcaCloudAuthConfig()
   if (!auth.configured) {
     return null
   }
   const environment = getAppEnvironment()
+  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
+  // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
+  runtime.onBotsWritten(() => void purposes.refresh())
+  installConnectorStopCoverage(
+    () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
+      true
+  )
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -104,34 +132,69 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  if ((store.getBots?.() ?? []).length > 0) {
+    setImmediate(() => {
+      try {
+        if (backfillOpaqueSlackPlaces(store) > 0) {
+          runtime.notifyBotsChanged({ kinds: ['threads'] })
+        }
+      } catch (error) {
+        console.warn('[connectors] startup Slack coordinate backfill failed', error)
+      }
+    }).unref?.()
+  }
   const muteDeps = threadMuteDeps(runtime, store)
+  function botInventory() {
+    const bots = store.getBots?.() ?? []
+    const enabled = runtime.bots.enabled()
+    const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
+    return {
+      github: bots.some((bot) => bot.github),
+      project: (ids: readonly string[]) =>
+        connectorBots(
+          { getBots: () => bots },
+          enabled,
+          ids,
+          features,
+          (botId) => purposes.of(botId),
+          (botId) => google.works(botId)
+        )
+    }
+  }
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
     account: () => connectorAccount(userDataPath),
-    mintFor: (account) => desktopConnectorTokenMint(auth.config, userDataPath, account),
-    onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-    onAccountSwitched: cancelConnectorConnectsForAccountChange,
+    ...desktopConnectorCredentials(auth.config, userDataPath),
+    onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
+    onAccountSwitched: () => {
+      cancelConnectorConnectsForAccountChange()
+      slackDrain.resetForSwitch()
+    },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
+    onRefillItemAsks: () => slackDrain.refreshOpenCards(),
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),
       hostName: () => runtime.readMachineName(),
+      ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: () =>
-        connectorBots(
-          store,
-          runtime.bots.enabled(),
-          // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids() : [],
-          runtime.getConnectorCloud()?.cloudFeatures() ?? null
-        ),
+      bots: () => {
+        const { project, github } = botInventory()
+        return project(github ? gitHubInstallations.ids() : [])
+      },
+      previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.machineNameReady(),
+          purposes.refresh(),
+          google.refresh(),
           (store.getBots?.() ?? []).some((bot) => bot.github)
             ? gitHubInstallations.firstAnswer(FIRST_GITHUB_ANSWER_WAIT_MS)
             : undefined
@@ -162,9 +225,50 @@ export function createConnectorCloud({
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
-      helloAnswered: (answer) => {
-        webhooks.helloAnswered(answer)
+      shareResolved: (delivery) => shares.resolveBotShareInvite(runtime.bots, delivery),
+      shareAccept: (delivery) =>
+        shares.acceptBotShare(
+          {
+            bots: runtime.bots,
+            mintOffer: async (ask) => {
+              if (!runtime.botShareDevices) {
+                throw new Error('share_offer_unavailable')
+              }
+              return await runtime.botShareDevices.mintBotShareOffer(ask)
+            },
+            revokeDevices: async (botId, accountId) =>
+              (await runtime.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false,
+            putOffer: (...offer) => shares.putBotShareOffer(runtime.getConnectorCloud(), ...offer),
+            markAccepted: (answer) => shares.answerBotShare(runtime.bots, answer, Date.now())
+          },
+          delivery
+        ),
+      takesSharePhones: () => takesSharePhones(runtime, kind),
+      shareDeclined: (delivery) =>
+        shares.answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
+      shareSend: {
+        hostKey: () =>
+          teamSharingOn() ? (runtime.botShareDevices?.getE2EEPublicKey() ?? null) : null,
+        deliver: async (delivery) =>
+          runtime.botShareDevices
+            ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
+            : { outcome: 'refused', reason: 'unknown_device' }
+      },
+      itemAnswer: (delivery) =>
+        handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
+      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
+      helloAnswered: (answer, webhookEndsTo) => {
+        webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()
+        slackDrain.onHello()
+        if (teamSharingOn()) {
+          void shares.markReachedBotShares(
+            runtime.bots,
+            runtime.botShareDevices?.reachedAccounts() ?? new Map(),
+            Date.now()
+          )
+        }
+        onHelloAnswered?.()
       },
       wantsConnection: () =>
         hostNeedsConnector(
@@ -172,7 +276,14 @@ export function createConnectorCloud({
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
         ),
       onHelloInputsChanged: (listener) => {
-        runtime.onBotsWritten(listener)
+        // One hello per write, once Google's read has what it changed.
+        runtime.onBotsWritten(() => void google.botsWritten(listener))
+        runtime.onBotShareHostKeyReady(listener)
+        // Shares, purposes, cards, the host key and whether to hold the connection all follow
+        // sharing on or off: the purposes and cards are read again (or dropped) first.
+        onTeamSharingSwitched(
+          () => void Promise.all([purposes.refresh(), google.refresh()]).finally(listener)
+        )
         runtime.onClientEvent(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {
@@ -183,6 +294,8 @@ export function createConnectorCloud({
         )
         store.onSettingsChanged?.(() => listener())
         gitHubInstallations.onChange(listener)
+        purposes.onChange(listener)
+        google.onChange(listener)
         webhooks.onConfirmed(listener)
       }
     }
@@ -197,8 +310,8 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
-    mentionsKnown: () =>
-      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
+    mentionsKnown: (source = 'slack') =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(source)) ?? true,
     queued: (key, work) =>
       runtime.getExternalConversationSeam()?.queued(key, work) ??
       Promise.resolve(work?.()).then(() => undefined)

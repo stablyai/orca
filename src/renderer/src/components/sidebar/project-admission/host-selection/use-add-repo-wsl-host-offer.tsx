@@ -7,7 +7,7 @@ import {
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { AddRepoWslHostOffer } from './AddRepoWslHostOffer'
 import { AddRepoExistingWslHostOffer } from './AddRepoExistingWslHostOffer'
-import type { DroppedHostPath } from './add-repo-wsl-host-folder-picker'
+import type { DroppedHostPath } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import {
   existingWslHostOfferFor,
   readExistingWslHosts,
@@ -15,8 +15,8 @@ import {
   shouldOfferWslHost,
   wslHostOfferFor,
   type ExistingWslHostOffer
-} from './wsl-host-offer'
-import type { WslHostOffer } from './wsl-host-offer-actions'
+} from '@/runtime/hosts/wsl/wsl-host-offer'
+import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
 import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
 
@@ -28,16 +28,18 @@ type PendingOffer =
       source: AddRepoExistingWorkspaceSource
     } & ExistingWslHostOffer)
 
-/** Holds a local `\\wsl.localhost` (or distro-mapped drive) add to offer its distro as a host (E9). */
+/** Holds a local `\\wsl.localhost` (or distro-mapped drive) add to offer its distro as a host. */
 export function useAddRepoWslHostOffer(
   isOpen: boolean,
   {
     selectedHostId,
+    requestedHostId,
     handleSelectAddProjectHost: selectHost,
     // Starts a host that is not selectable yet; the user's click is what may start its distro.
     handleConnectAddProjectHost: connectHost
   }: {
     selectedHostId: ExecutionHostId | null
+    requestedHostId: ExecutionHostId
     handleSelectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
     handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
   },
@@ -72,11 +74,18 @@ export function useAddRepoWslHostOffer(
     setSeenDrop(droppedHostPath)
     setHostPath(null)
   }
-  // Each offer, close, reopen and host change starts a new request; only the newest may show.
+  // Each offer, close, reopen and host choice starts a new request; only the newest may show.
+  // Not the selected host settling: that would drop the add it answers for without a word.
   const requestRef = useRef(0)
+  const requestScopeRef = useRef<string | null>(null)
   useEffect(() => {
-    requestRef.current += 1
-  }, [isOpen, selectedHostId])
+    // Why compare: an effect re-run with the same scope (StrictMode, a remount) is no new request.
+    const scope = `${isOpen}:${requestedHostId}`
+    if (requestScopeRef.current !== scope) {
+      requestScopeRef.current = scope
+      requestRef.current += 1
+    }
+  }, [isOpen, requestedHostId])
   const offer = useCallback(
     async (
       path: string,
