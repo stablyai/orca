@@ -192,7 +192,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const doing = row?.activity ?? liveTool
   const subagentModel = workerDockSubagentModel(row?.kind, row?.model)
   const facts = subagentModel
-    ? [subagentModel, row?.facts === subagentModel ? '' : row?.facts].filter(Boolean).join(' · ')
+    ? [subagentModel, row?.facts].filter(Boolean).join(' · ')
     : row?.facts ||
       (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
