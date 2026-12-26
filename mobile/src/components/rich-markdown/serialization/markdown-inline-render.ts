@@ -146,8 +146,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     const end = pattern.lastIndex
     const code0 = token.charCodeAt(0)
 
-    // Only a `<br>` still reads inside raw HTML: the writer spells a literal one `&lt;br>`.
-    if (start < rawHtmlUntil && !token.endsWith('>')) {
+    // Inside raw HTML only a `<br>` (the writer spells a literal one `&lt;br>`) and a bare URL (stays tappable) still read.
+    if (start < rawHtmlUntil && code0 !== 104 /* h: https?:// */ && !token.endsWith('>')) {
       continue
     }
     if (code0 === 92 /* \ */) {
@@ -164,7 +164,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       lastWasBreak = true
       lastIndex = end
     } else if (code0 === 60 /* < */) {
-      // A raw HTML tag or comment is text as written: no `_`, link or URL inside it is markup.
+      // A raw HTML tag or comment is text as written: no `_` or link inside it is markup.
       const htmlEnd = rawHtmlEnd(text, start, rawHtmlCursor)
       if (htmlEnd === -1) {
         // Rescan from the letter: `<https://...>` still opens a URL.
