@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../execution-host/execution-host'
 
 export type HostedEntry =
   | { kind: 'bot'; bot: { hostId: ExecutionHostId } }
@@ -32,21 +32,36 @@ export function filterBotSidebarEntriesByHost<E extends HostedEntry>(
     : entries
 }
 
-/** The host picker's options that run at least one of the rows; a merged row counts by any id it stands for. */
+/** The computers Hosts lists: each running a bot, and this one once another does, so that one can be hidden. */
+export function botSidebarListedHostIds(
+  running: Iterable<ExecutionHostId>,
+  // False in a paired web window, which never lists this computer's bots.
+  listsLocalBots: boolean
+): Set<ExecutionHostId> {
+  const listed = new Set(running)
+  if (listsLocalBots && [...listed].some((hostId) => hostId !== LOCAL_EXECUTION_HOST_ID)) {
+    listed.add(LOCAL_EXECUTION_HOST_ID)
+  }
+  return listed
+}
+
+/** The host picker's options that Hosts lists; a merged row counts by any id it stands for. */
 export function botSidebarHostOptions<
   H extends { id: ExecutionHostId; aliasHostIds?: readonly ExecutionHostId[] }
 >(
   hosts: readonly H[],
   entries: readonly HostedEntry[],
-  isShared: SharedHostCheck = NONE_SHARED
+  isShared: SharedHostCheck,
+  listsLocalBots: boolean
 ): H[] {
-  const running = new Set(entries.map(entryHostId).filter((hostId) => !isShared(hostId)))
+  const running = entries.map(entryHostId).filter((hostId) => !isShared(hostId))
+  const listed = botSidebarListedHostIds(running, listsLocalBots)
   return hosts.filter(
-    (host) => running.has(host.id) || (host.aliasHostIds ?? []).some((id) => running.has(id))
+    (host) => listed.has(host.id) || (host.aliasHostIds ?? []).some((id) => listed.has(id))
   )
 }
 
-/** Hosts shows once bots run on two computers, and stays while it filters so it can be undone. */
+/** Hosts shows once it lists two computers, and stays while it filters so it can be undone. */
 export function shouldShowBotHostFilter(
   botHostRowCount: number,
   visibleHostIds: readonly ExecutionHostId[] | null
