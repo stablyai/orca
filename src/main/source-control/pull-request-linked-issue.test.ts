@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as gitExecution from '../git/command-runner/git-exec-file'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
 import { _resetKnownHostsCache } from '../gitlab/projects/gitlab-known-host-probe'
 import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
@@ -146,4 +147,22 @@ it('leaves {linkedIssue} empty while the upstream project cannot be read', async
   _resetKnownHostsCache()
   failure = '404 Project Not Found'
   expect(await number()).toBe(12)
+})
+
+it('leaves {linkedIssue} empty when reading the upstream remote times out', async () => {
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockRejectedValue(new Error('glab is not installed'))
+  const runGit = gitExecution.gitExecFileAsync
+  const upstreamRead = vi
+    .spyOn(gitExecution, 'gitExecFileAsync')
+    .mockImplementation(async (args, options) => {
+      if (args.includes('upstream')) {
+        throw new Error('git timed out')
+      }
+      return runGit(args, options)
+    })
+
+  expect(
+    await linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+  ).toBeNull()
+  expect(upstreamRead.mock.calls.some(([args]) => args.includes('upstream'))).toBe(true)
 })

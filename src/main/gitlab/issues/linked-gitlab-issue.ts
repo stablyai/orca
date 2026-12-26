@@ -1,5 +1,6 @@
 import type { GitLabIssueInfo } from '../../../shared/gitlab/gitlab-types'
 import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { assertRemoteUrlReadable } from '../../git/remotes/remote-url-probe'
 import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
@@ -71,6 +72,8 @@ export async function isLinkedGitLabIssueInOriginProject(
   let target: ProjectRef | null = linked ?? null
   if (!target) {
     // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+    // It reports a timed-out read as no project, so throw on that first: it must not count as origin.
+    await assertRemoteUrlReadable({ repoPath, connectionId, ...localGitOptions }, 'upstream')
     const upstream = await resolveRemote('upstream')
     target = upstream.project ?? (upstream.settled ? origin : null)
   }
