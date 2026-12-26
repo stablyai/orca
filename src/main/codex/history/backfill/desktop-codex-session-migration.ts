@@ -1,14 +1,12 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { createProviderAccountServices } from '../../../providers/accounts/provider-account-services'
 import { createCodexSessionMigrationScheduler } from './codex-session-migration-scheduler'
-import { startCodexSessionBackfillInBackground } from './codex-session-backfill'
-import { startCodexSessionIndexHealInBackground } from '../index/codex-session-index-heal'
 import { resolveHostCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
 import {
   getCodexPaneAccount,
   isCodexPaneHomeRouteProvenAwayFromSharedHome
 } from '../../configuration/homes/codex-pane-account-registry'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../../../ipc/pty/host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 
 type CodexRuntimeHome = ReturnType<typeof createProviderAccountServices>['codexRuntimeHome']
 
@@ -28,8 +26,15 @@ export function createDesktopCodexSessionMigration(
         newFullScanRequest
       ),
     finishScheduledRun: () => getRuntimeHome()?.finishHostSystemDefaultSessionMigrationPass(),
-    startBackfill: startCodexSessionBackfillInBackground,
-    startIndexHeal: startCodexSessionIndexHealInBackground
+    startBackfill: async (options, systemCodexHomePathOverride) => {
+      const { startCodexSessionBackfillInBackground } = await import('./codex-session-backfill')
+      return startCodexSessionBackfillInBackground(options, systemCodexHomePathOverride)
+    },
+    startIndexHeal: async (options, systemCodexHomePathOverride) => {
+      const { startCodexSessionIndexHealInBackground } =
+        await import('../index/codex-session-index-heal')
+      return startCodexSessionIndexHealInBackground(options, systemCodexHomePathOverride)
+    }
   })
 }
 

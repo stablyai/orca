@@ -1,9 +1,13 @@
+import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
 
+let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
@@ -17,30 +21,120 @@ export type ClaudeTranscriptTail = {
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
 export async function readClaudeTranscriptTail(input: {
+  signal?: AbortSignal
   filePath: string
   leafUuid: string
   maxBytes?: number
+  maxRecords?: number
+  /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
+  strictSuffix?: boolean
+  requireLinearSession?: string
+  expectedFile?: { ino: bigint; size: number; mtimeMs: number }
+  onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
+  /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
+   *  tail starts at its own rows, read again. */
+  throughMessage?: string
 }): Promise<ClaudeTranscriptTail | null> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
-  const handle = await open(input.filePath, 'r')
+  const maxRecords = input.maxRecords
+  const strictSuffix = input.strictSuffix === true
+  const { signal } = input
+  signal?.throwIfAborted()
+  if (strictSuffix && detachedReads >= 4) {
+    throw new Error('Claude transcript reads stalled')
+  }
+  const opening = open(input.filePath, 'r')
+  let pending: Promise<unknown> = opening
+  const wait = <T>(op: Promise<T>) => {
+    pending = op
+    return waitForPromiseWithSignal(op, signal)
+  }
   try {
+    const handle = await wait(opening)
     input.check()
-    const { size } = await handle.stat()
+    const info = await wait(handle.stat({ bigint: true }))
+    const size = Number(info.size)
+    const expected = input.expectedFile
+    if (
+      expected &&
+      (info.ino !== expected.ino ||
+        size !== expected.size ||
+        Number(info.mtimeNs) / 1_000_000 !== expected.mtimeMs)
+    ) {
+      throw new Error('Claude transcript changed before read')
+    }
     input.check()
     const newestFirst: Record<string, unknown>[] = []
+    // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
+    const seen: { through?: Record<string, unknown> } = {}
+    /** The tail once `row` ends it; null to read on (`row` is then part of it). */
+    const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
+      if (input.throughMessage === undefined) {
+        if (row.uuid !== input.leafUuid) {
+          return null
+        }
+        const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
+        if (input.requireLinearSession) {
+          const chain = new Set(tail.rows)
+          if (
+            row.sessionId !== input.requireLinearSession ||
+            newestFirst.some((entry) => isClaudeConversationEntry(entry) && !chain.has(entry))
+          ) {
+            tail.rewound = true
+          }
+        }
+        if (strictSuffix) {
+          const ids = createClaudeReusedMessageIdObserver()
+          const firstTurn = new Map<string, number>()
+          let turn = 0
+          for (const entry of [row, ...tail.rows]) {
+            if (isClaudeTranscriptRootPrompt(entry)) {
+              turn++
+            }
+            const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
+            if (typeof id === 'string' && id) {
+              ids.observe(entry)
+              firstTurn.set(id, firstTurn.get(id) ?? turn)
+              if (ids.has(id) || firstTurn.get(id) !== turn) {
+                delete entry.apiBlockIndex
+              }
+            }
+          }
+        }
+        return tail
+      }
+      if (claudeRecord(row.message)?.id === input.throughMessage) {
+        seen.through = row
+        return null
+      }
+      return seen.through ? mainChain(newestFirst.toReversed(), parentOf(seen.through)) : null
+    }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
     // A last line without its newline is a write still landing; it is left for the next read.
     let complete = false
+    let suffixInvalid = false
     const endLine = (): Record<string, unknown> | null => {
-      const row = complete ? parseRow(Buffer.concat(pieces.toReversed())) : null
+      const bytes = Buffer.concat(pieces.toReversed())
       pieces = []
-      complete = true
+      if (!complete) {
+        complete = true
+        if (strictSuffix && hasNonWhitespace(bytes)) {
+          suffixInvalid = true
+        }
+        return null
+      }
+      if (!hasNonWhitespace(bytes)) {
+        return null
+      }
+      const row = parseRow(bytes)
+      if (!row && strictSuffix) {
+        suffixInvalid = true
+      }
       return row
     }
-    const found = () => mainChain(newestFirst.toReversed(), input.leafUuid)
     let position = size
     while (position > 0) {
       input.check()
@@ -50,7 +144,7 @@ export async function readClaudeTranscriptTail(input: {
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
       const chunk = Buffer.alloc(length)
-      await handle.read(chunk, 0, length, position)
+      await wait(handle.read(chunk, 0, length, position))
       input.check()
       let end = length
       for (let index = length - 1; index >= 0; index -= 1) {
@@ -60,23 +154,70 @@ export async function readClaudeTranscriptTail(input: {
         pieces.push(chunk.subarray(index + 1, end))
         end = index
         const row = endLine()
-        if (row?.uuid === input.leafUuid) {
-          return found()
+        if (suffixInvalid) {
+          input.onInvalidSuffix?.()
+          return null
+        }
+        const tail = row && ends(row)
+        if (tail) {
+          return tail
         }
         if (row) {
           newestFirst.push(row)
+          if (maxRecords !== undefined && newestFirst.length > maxRecords) {
+            return null
+          }
         }
       }
       pieces.push(chunk.subarray(0, end))
     }
-    if (endLine()?.uuid === input.leafUuid) {
-      return found()
+    const first = endLine()
+    if (suffixInvalid) {
+      input.onInvalidSuffix?.()
+      return null
+    }
+    const tail = (first && ends(first)) ?? null
+    if (tail) {
+      return tail
+    }
+    if (first) {
+      newestFirst.push(first)
+      if (maxRecords !== undefined && newestFirst.length > maxRecords) {
+        return null
+      }
+    }
+    if (seen.through) {
+      return mainChain(newestFirst.toReversed(), parentOf(seen.through))
     }
     input.onLeafAbsent?.()
     return null
   } finally {
-    await handle.close()
+    const close = () => opening.then((handle) => handle.close())
+    if (signal?.aborted) {
+      detachedReads++
+      const release = () => {
+        detachedReads--
+      }
+      void pending.then(close, close).then(release, release)
+    } else {
+      await waitForPromiseWithSignal(close(), signal)
+    }
   }
+}
+
+function hasNonWhitespace(bytes: Buffer): boolean {
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index]
+    if (byte !== 0x20 && byte !== 0x09 && byte !== 0x0d && byte !== 0x0a) {
+      return true
+    }
+  }
+  return false
+}
+
+function parentOf(row: Record<string, unknown>): string {
+  const parent = typeof row.parentUuid === 'string' ? row.parentUuid : row.logicalParentUuid
+  return typeof parent === 'string' ? parent : ''
 }
 
 function parseRow(bytes: Buffer): Record<string, unknown> | null {

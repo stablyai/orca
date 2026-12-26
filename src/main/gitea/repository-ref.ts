@@ -1,5 +1,14 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import {
+  rawSshTransportHost,
+  userlessScpHost
+} from '../github/repositories/github-remote-identity-parsing'
+import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
+import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { configuredGiteaApiBaseUrlForHost } from './auth-config'
 
 export type GiteaRepoRef = {
   host: string
@@ -7,31 +16,20 @@ export type GiteaRepoRef = {
   repo: string
   apiBaseUrl: string
   webBaseUrl: string
+  // True when the remote URL itself fixed scheme, port, and subpath (HTTP/S remote).
+  explicitHttpRemote: boolean
 }
 
 type LocalGitExecOptions = {
   wslDistro?: string
 }
 
-const repoRefProbeCache = createRemoteRefProbeCache(parseGiteaRepoRef)
-
-/** @internal - exposed for tests only */
-export function _resetGiteaRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getGiteaRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
+const repoRefProbeCache = createRemoteRefProbeCache((remoteUrl) => {
+  const ref = parseGiteaRepoRef(remoteUrl)
+  // Why raw: `ref.host` is lowercased, and OpenSSH matches Host patterns case-sensitively.
+  const sshHost = rawSshTransportHost(remoteUrl) ?? userlessScpHost(remoteUrl)
+  return ref && { ref, sshHost: sshHost ?? ref.host }
+})
 
 function parsePath(pathname: string): { owner: string; repo: string; basePath: string } | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
@@ -43,8 +41,8 @@ function parsePath(pathname: string): { owner: string; repo: string; basePath: s
     return null
   }
 
-  const owner = decodeSegment(parts.at(-2) ?? '')
-  const repo = decodeSegment(parts.at(-1) ?? '')
+  const owner = decodeURIComponentOrOriginal(parts.at(-2) ?? '')
+  const repo = decodeURIComponentOrOriginal(parts.at(-1) ?? '')
   if (!owner || !repo) {
     return null
   }
@@ -60,7 +58,12 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
-function makeRepoRef(host: string, path: string, webOrigin: string): GiteaRepoRef | null {
+function makeRepoRef(
+  host: string,
+  path: string,
+  webOrigin: string,
+  explicitHttpRemote: boolean
+): GiteaRepoRef | null {
   const normalizedHost = host.toLowerCase()
   const owner = getPublicForgeProviderForHost(normalizedHost)
   if (!normalizedHost || (owner && owner !== 'gitea')) {
@@ -81,18 +84,23 @@ function makeRepoRef(host: string, path: string, webOrigin: string): GiteaRepoRe
     owner: parsed.owner,
     repo: parsed.repo,
     apiBaseUrl: apiBaseUrlFromWebBase(webBaseUrl),
-    webBaseUrl
+    webBaseUrl,
+    explicitHttpRemote
   }
 }
 
 export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {
       const host = scpLike[1]
       const path = scpLike[2]
-      return makeRepoRef(host, path, `https://${host.toLowerCase()}`)
+      return makeRepoRef(host, path, `https://${host.toLowerCase()}`, false)
     }
   }
 
@@ -108,14 +116,55 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
       return null
     }
 
-    const webOrigin =
-      protocol === 'http:' || protocol === 'https:'
-        ? `${protocol}//${url.host}`
-        : `https://${url.hostname.toLowerCase()}`
-    return makeRepoRef(url.hostname, url.pathname, webOrigin)
+    const isHttp = protocol === 'http:' || protocol === 'https:'
+    const webOrigin = isHttp ? `${protocol}//${url.host}` : `https://${url.hostname.toLowerCase()}`
+    return makeRepoRef(url.hostname, url.pathname, webOrigin, isHttp)
   } catch {
     return null
   }
+}
+
+/** `git@gitea-work:owner/repo` names a `~/.ssh/config` Host; the server is its HostName. */
+async function withSshConfigHostname(
+  ref: GiteaRepoRef,
+  sshHost: string,
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<GiteaRepoRef | null> {
+  // A real server's HostName can be an SSH-only address, such as a LAN IP.
+  if (
+    getPublicForgeProviderForHost(ref.host) === 'gitea' ||
+    (await configuredGiteaApiBaseUrlForHost(ref.apiBaseUrl))
+  ) {
+    return ref
+  }
+  const { hostname } = await resolveSshConfigHostname(sshHost, {
+    repoPath,
+    connectionId,
+    wslDistro: localGitOptions.wslDistro
+  })
+  const resolvedHost = hostname?.toLowerCase()
+  if (!resolvedHost || resolvedHost === ref.host) {
+    return ref
+  }
+  const owner = getPublicForgeProviderForHost(resolvedHost)
+  if (owner && owner !== 'gitea') {
+    return null
+  }
+  const authority = resolvedHost.includes(':') ? `[${resolvedHost}]` : resolvedHost
+  const webBaseUrl = `https://${authority}${ref.webBaseUrl.slice(`https://${ref.host}`.length)}`
+  const resolvedRef = {
+    ...ref,
+    host: resolvedHost,
+    apiBaseUrl: apiBaseUrlFromWebBase(webBaseUrl),
+    webBaseUrl
+  }
+  const aliasNamesServer =
+    owner === 'gitea' ||
+    isUnresolvedSshHostAlias(ref.host) ||
+    (await configuredGiteaApiBaseUrlForHost(resolvedRef.apiBaseUrl))
+  return aliasNamesServer ? resolvedRef : ref
 }
 
 export async function getGiteaRepoRefForRemote(
@@ -124,7 +173,11 @@ export async function getGiteaRepoRefForRemote(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GiteaRepoRef | null> {
-  return repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  const remote = await repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  if (!remote || remote.ref.explicitHttpRemote) {
+    return remote?.ref ?? null
+  }
+  return withSshConfigHostname(remote.ref, remote.sshHost, repoPath, connectionId, localGitOptions)
 }
 
 export async function getGiteaRepoRef(

@@ -1,4 +1,4 @@
-import { terminalPendingReason } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { searchAgentPickerSetups } from '../../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type {
   AgentPickerDraft,
@@ -12,14 +12,12 @@ import {
   entrySetupLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import {
-  orderAgentLaunchPickerAgents,
-  type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActiveOption } from './tab-create-entry-active-option'
+import type { Bot, BotAgent } from '../../../../../shared/bot-types'
 
 export type TabAgentLaunchOption = {
   agent: TuiAgent
@@ -33,10 +31,15 @@ export type TabAgentLaunchOption = {
   preset?: AgentPickerSetupIdentity
   pickerEntry?: AgentPickerEntry
   reason?: string
+  /** In a bot's home: a side chat with that bot on `agent`, not a bare agent. */
+  botChat?: { bot: Bot; agent: BotAgent }
 }
 
+/** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */
+export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
+
 function normalizeAgentAlias(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeMatchQuery(value)
 }
 
 function compactAgentAlias(value: string): string {
@@ -50,14 +53,6 @@ function getCatalogEntry(agent: TuiAgent): {
   searchAliases?: readonly string[]
 } | null {
   return getAgentCatalog().find((entry) => entry.id === agent) ?? null
-}
-
-export function orderTabLaunchAgents(
-  defaultAgent: TuiAgent | 'blank' | null | undefined,
-  detected: readonly TuiAgent[],
-  disabled?: Iterable<unknown> | null
-): TuiAgent[] {
-  return orderAgentLaunchPickerAgents(defaultAgent, detected, disabled)
 }
 
 export function buildTabAgentLaunchOptions(

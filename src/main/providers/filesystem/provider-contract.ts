@@ -18,6 +18,8 @@ export type FileStat = {
   mtimeMs?: number
   /** Local only: SSH hosts do not report it. */
   ctimeMs?: number
+  /** Permission bits (`mode & 0o777`). */
+  mode?: number
   dev?: number
   ino?: number
   nlink?: number
@@ -74,7 +76,12 @@ export type IFilesystemProvider = {
     options: TerminalArtifactAccessOptions
   ): Promise<FileStat>
   writeFileBase64(filePath: string, contentBase64: string): Promise<void>
-  writeFileBase64Chunk(filePath: string, contentBase64: string, append: boolean): Promise<void>
+  writeFileBase64Chunk(
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    createMode?: number
+  ): Promise<void>
   pathsExist?(filePaths: string[]): Promise<PathExistenceResult[]>
   stat(filePath: string): Promise<FileStat>
   lstat?(filePath: string): Promise<FileStat>

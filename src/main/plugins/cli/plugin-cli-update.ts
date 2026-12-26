@@ -1,9 +1,11 @@
+import { join } from 'node:path'
 import {
   compareAppVersions,
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
   PluginCliError,
@@ -13,11 +15,15 @@ import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
   localInstallCandidate,
-  type PluginCliInstallCandidate
+  type PluginCliInstallCandidate,
+  type PluginCliSettledCandidate
 } from './plugin-cli-install-candidates'
 import {
   candidateHost,
@@ -39,19 +45,19 @@ export type PluginCliUpdateOutcome =
       approval?: string
     }
 
-type Settled = { status: 'up-to-date' | 'pinned'; reason: string }
-
 async function updateCandidate(
   deps: PluginCliInstallDeps,
-  entry: PluginLockEntry
-): Promise<PluginCliInstallCandidate | Settled> {
+  entry: PluginLockEntry,
+  settleDroppedCatalog: boolean,
+  isIntact: () => Promise<boolean>
+): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const host = candidateHost(deps)
   const { source } = entry
   switch (source.kind) {
     case 'bundled':
       return { status: 'pinned', reason: 'It is bundled with Orca and updates with Orca.' }
     case 'marketplace':
-      return catalogUpdateCandidate(host, deps.catalogs, entry)
+      return catalogUpdateCandidate(host, deps.catalogs, entry, settleDroppedCatalog)
     case 'local-path':
       return localInstallCandidate(host, source.path)
     case 'git': {
@@ -63,12 +69,16 @@ async function updateCandidate(
       }
       // Why: an install from a version tag follows the newest version tag, like a fresh install.
       const followsTags = isValidAppVersion(source.ref)
-      const stopped: { settled: Settled | null } = { settled: null }
+      const intact = await isIntact()
+      const stopped: { settled: PluginCliSettledCandidate | null } = { settled: null }
       const candidate = await gitInstallCandidate(
         host,
         { url: source.url, ref: followsTags ? '' : source.ref },
         (resolved) => {
           if (resolved.commit === entry.resolvedCommit) {
+            if (!intact) {
+              return 'continue'
+            }
             stopped.settled = { status: 'up-to-date', reason: `${resolved.ref} is installed.` }
           } else if (followsTags && compareAppVersions(resolved.ref, source.ref) <= 0) {
             stopped.settled = {
@@ -85,7 +95,7 @@ async function updateCandidate(
 }
 
 function isCandidate(
-  value: PluginCliInstallCandidate | Settled
+  value: PluginCliInstallCandidate | PluginCliSettledCandidate
 ): value is PluginCliInstallCandidate {
   return 'install' in value
 }
@@ -93,7 +103,8 @@ function isCandidate(
 export async function updatePluginFromCli(
   deps: PluginCliInstallDeps,
   pluginKey: string,
-  approvalFingerprint: string | undefined
+  approvalFingerprint: string | undefined,
+  options: { settleDroppedCatalog?: boolean } = {}
 ): Promise<PluginCliUpdateOutcome> {
   assertPluginSystemEnabled(deps.service)
   const entry = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey]
@@ -109,19 +120,44 @@ export async function updatePluginFromCli(
       }
     )
   }
-  const next = await updateCandidate(deps, entry)
-  if (isCandidate(next) && next.contentHash !== entry.contentHash) {
+  // An update that brings the same bytes still replaces an installed folder damaged on disk.
+  // Lazy because pinned installs never need the full-tree read.
+  let integrity: ReturnType<typeof verifyHashAddressedPluginContent> | undefined
+  const isIntact = async (): Promise<boolean> => {
+    integrity ??= verifyHashAddressedPluginContent({
+      rootDir: join(
+        getUserPluginsDir(deps.service.options.userDataPath),
+        pluginKey,
+        entry.contentHash
+      ),
+      contentHash: entry.contentHash
+    })
+    return (await integrity).ok
+  }
+  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true, isIntact)
+  if (isCandidate(next)) {
     try {
-      return {
-        status: 'updated',
-        ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+      if (next.pluginKey !== pluginKey) {
+        throw new PluginCliError(
+          PLUGIN_INSTALL_FAILED_CODE,
+          `Cannot update ${pluginKey}: its source now contains ${next.pluginKey}.`,
+          {
+            pluginKey,
+            nextSteps: [
+              `Install ${next.pluginKey} with \`orca plugin install\`, or restore the source's plugin id to keep updating ${pluginKey}.`
+            ]
+          }
+        )
+      }
+      if (next.contentHash !== entry.contentHash || !(await isIntact())) {
+        return {
+          status: 'updated',
+          ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+        }
       }
     } finally {
       await next.dispose()
     }
-  }
-  if (isCandidate(next)) {
-    await next.dispose()
   }
   const settled = isCandidate(next)
     ? { status: 'up-to-date' as const, reason: 'Nothing newer.' }
@@ -159,7 +195,9 @@ export async function updateAllPluginsFromCli(
       continue
     }
     try {
-      result.updates.push(await updatePluginFromCli(deps, entry.pluginKey, undefined))
+      result.updates.push(
+        await updatePluginFromCli(deps, entry.pluginKey, undefined, { settleDroppedCatalog: true })
+      )
     } catch (error) {
       if (error instanceof PluginApprovalRequiredError) {
         result.approvals.push(error.data)
@@ -170,7 +208,7 @@ export async function updateAllPluginsFromCli(
             error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
               ? error.code
               : 'plugin_install_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       }
     }

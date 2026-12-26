@@ -1,28 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { subagentMessageText } from './native-chat-subagent-entry-detail'
 
-describe('subagentMessageText', () => {
-  it('strips markup around code spans and keeps their contents literal', () => {
+describe('subagentMessageText fenced code', () => {
+  it('keeps inner fence lines literal and does not close on a four-space indented delimiter', () => {
     expect(
       subagentMessageText(
-        '**Done.** Read `src/__tests__/*.ts`, [`a*b`](https://x.dev), and `[c](https://y.dev)`'
+        ['Before', '````markdown', '```ts', 'const x = 1', '```', '````', 'After'].join('\n')
       )
-    ).toBe('Done. Read src/__tests__/*.ts, a*b, and [c](https://y.dev)')
-  })
-
-  it('pairs only backtick runs of equal length', () => {
-    expect(subagentMessageText('Use `a*b` and ``a`b``')).toBe('Use a*b and a`b')
-  })
-
-  it('does not pair an unmatched backtick with one in a later block', () => {
-    expect(subagentMessageText('Run `deploy\n\nthen read `src/__tests__/*.ts`')).toBe(
-      'Run deploy\n\nthen read src/__tests__/*.ts'
+    ).toBe(['Before', '', '```ts', 'const x = 1', '```', '', 'After'].join('\n'))
+    expect(
+      subagentMessageText(
+        ['Before', '```bash', '    ```', 'echo **hi**', '```', 'After'].join('\n')
+      )
+    ).toBe(['Before', '', '    ```', 'echo **hi**', '', 'After'].join('\n'))
+    expect(subagentMessageText(['~~~bash', '```', 'echo hi', '~~~'].join('\n'))).toBe(
+      ['```', 'echo hi'].join('\n')
     )
-    expect(subagentMessageText('- run `foo\n- read **bar** `x`')).toBe('run foo\nread bar x')
-    expect(subagentMessageText('Title `a\n===\n**see** `b*c`')).toBe('Title a\n===\nsee b*c')
   })
 
-  it('does not open a code span at an escaped backtick', () => {
-    expect(subagentMessageText('Ran \\`foo and **bar** `baz`')).toBe('Ran \\foo and bar baz')
+  it.each(['    ', '\t'])('keeps the code of a fence nested in a list with indent %j', (indent) => {
+    const code = [`${indent}# comment`, '', `${indent}* __init__(**kw)`]
+    expect(
+      subagentMessageText(
+        ['- a', `${indent}\`\`\`py`, ...code, `${indent}\`\`\``, 'After **bold**'].join('\n')
+      )
+    ).toBe(['a', '', ...code, '', 'After bold'].join('\n'))
   })
 })

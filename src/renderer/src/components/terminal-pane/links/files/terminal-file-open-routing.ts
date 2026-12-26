@@ -3,7 +3,6 @@ import {
   downloadRemoteTerminalFile,
   downloadRemoteTerminalFolder
 } from './terminal-remote-file-download-open'
-import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
 import {
   activateAndRevealWorkspace,
@@ -23,49 +22,26 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import {
-  CLIENT_LOCAL_FILE_TARGET,
-  hostGrantedEditorFields,
-  resolveHostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
+import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
-import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import { htmlPageDestination, isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
-
-type TerminalFileOpenDeps = {
-  worktreeId: string
-  worktreePath: string
-  runtimeEnvironmentId?: string | null
-  wslDistro?: string | null
-  /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
-  openWithSystemDefault?: boolean
-  /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */
-  downloadOnly?: boolean
-  /** Where a local HTML file opens, chosen from its popover; otherwise link routing decides. */
-  browserDestination?: HttpLinkDestination
-  /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
-  terminalHandle?: string | null
-  hostFileOnly?: boolean
-  /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
-  onOpenFailure?: (failure: FileOpenFailure) => void
-  /** The tab that owns the link; editor opens place themselves relative to its group. */
-  sourceTabId?: string | null
-  /** "Open in new tab": pins the source tab's group at activation, or refuses. */
-  openInSourceGroup?: boolean
-  /** Opt-in menu request; the legacy flag remains editor-only. */
-  openInSourceGroupSurface?: 'internal' | 'browser'
-}
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import {
+  refuseUnresolvedTerminalHost,
+  reportTerminalFileOpenError,
+  resolveOrStatTerminalFile,
+  routeFileOpenToOwnerWindow,
+  statConfinedFile,
+  type ResolvedTerminalOpenState,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 
 export function openDetectedFilePath(
   filePath: string,
@@ -93,7 +69,14 @@ export function openDetectedFilePath(
   )
   const refuseExplicitNonEditorRoute = (): boolean =>
     refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest)
+  const explicitBrowser = deps.explicitDestination === 'orca-browser'
+  const explicitEditor = deps.explicitDestination === 'editor'
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
+  const reportBrowserOpenFailure = (): void => {
+    if (isCurrentRequest()) {
+      deps.onBrowserOpenFailure?.()
+    }
+  }
   if (explicitGroupRequest && !linkIntent) {
     refuseExplicitNonEditorRoute()
     return
@@ -107,20 +90,12 @@ export function openDetectedFilePath(
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
+    let hostGrant: ResolvedTerminalOpenState['hostGrant'] = null
     let clientLocal = false
-    if (!fileContext.sourceHostResolved) {
-      if (refuseExplicitNonEditorRoute()) {
-        return
-      }
-      // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
-      deps.onOpenFailure?.({
-        verdict: 'unverifiable',
-        error: new Error('The terminal workspace host could not be determined')
-      })
+    if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
     }
-    if (!openWithSystemDefault) {
+    if (!openWithSystemDefault && !deps.confineTo) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
         useAppStore.getState(),
@@ -142,41 +117,47 @@ export function openDetectedFilePath(
       }
     }
 
-    try {
-      const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
-        ...deps,
-        openWithSystemDefault
-      })
-      if (linkOwner?.kind === 'grant') {
-        hostGrant = hostGrantedEditorFields(linkOwner)
-        mappedFilePath = linkOwner.absolutePath
-        statResult = { isDirectory: false, escapesWorktree: true }
-      } else if (linkOwner?.kind === 'client') {
-        clientLocal = true
-        fileContext = {
-          ...fileContext,
-          target: CLIENT_LOCAL_FILE_TARGET,
-          connectionId: undefined
-        }
-        statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-      } else if (linkOwner) {
-        hostWorkspaceFile = linkOwner
-        // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-        ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
-        fileContext = { ...fileContext, worktreeId, worktreePath }
-        statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
-      } else {
-        statResult = await statUserOpenedPath(fileContext, mappedFilePath)
-      }
-    } catch (error) {
-      if (isCurrentRequest() && deps.onOpenFailure) {
-        // Why: loss of contact with the host is not evidence the file is gone.
-        deps.onOpenFailure({
-          verdict: isMissingRuntimePathError(error) ? 'missing' : 'unverifiable',
-          error
-        })
-      }
+    // Every route below asks the link's host; a distro last seen stopped is not asked. Only a
+    // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
+    if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
+    }
+    if (deps.wakeHost) {
+      await deps.wakeHost()
+    }
+    if (deps.confineTo) {
+      statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
+      if (!statResult) {
+        return
+      }
+    } else {
+      try {
+        const resolved = await resolveOrStatTerminalFile(
+          fileContext,
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          deps,
+          openWithSystemDefault,
+          isCurrentRequest
+        )
+        if (!resolved) {
+          return
+        }
+        ;({
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          fileContext,
+          hostWorkspaceFile,
+          hostGrant,
+          clientLocal,
+          statResult
+        } = resolved)
+      } catch (error) {
+        reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+        return
+      }
     }
 
     if (!isCurrentRequest()) {
@@ -196,15 +177,11 @@ export function openDetectedFilePath(
       return
     }
     // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
-    const pageDestination =
-      canOpenWithSystemDefault &&
-      !clientLocal &&
-      hostGrant === null &&
-      !explicitGroupRequest &&
-      isHtmlFilePath(mappedFilePath)
-        ? (deps.browserDestination ??
-          httpLinkDirectClickDestination(localHtmlFileDestinations(), openWithSystemDefault))
-        : null
+    const pageDestination = htmlPageDestination(mappedFilePath, deps, {
+      systemDefault: canOpenWithSystemDefault && !clientLocal && hostGrant === null,
+      explicitGroupRequest,
+      openWithSystemDefault
+    })
     const opensWithSystemDefault = pageDestination
       ? pageDestination === 'system'
       : openWithSystemDefault
@@ -227,7 +204,10 @@ export function openDetectedFilePath(
         worktreePath,
         hostWorkspaceFile,
         sourceHostId: sourceFileHostId,
-        openWithSystemDefault: canOpenWithSystemDefault,
+        runtimeEnvironmentId,
+        openWithSystemDefault: openWithSystemDefault || clientLocal,
+        canOpenWithSystemDefault,
+        isCurrentRequest,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
           if (isCurrentRequest()) {
@@ -246,9 +226,16 @@ export function openDetectedFilePath(
       }
     }
 
+    // A bot's file opens in the window that shows its workspace; that window re-resolves it.
+    const ownerOpen = { worktreeId, filePath, line, column, pageDestination, isCurrentRequest }
+    if (routeFileOpenToOwnerWindow(deps, ownerOpen)) {
+      return
+    }
+
     // Route local HTML to Orca browser, including system-browser opens OS could not launch.
     // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
-    if (isHtmlFilePath(mappedFilePath) && !hostGrant?.readOnly) {
+    // An explicit editor open skips the page route, so an HTML file really opens as source.
+    if (!explicitEditor && isHtmlFilePath(mappedFilePath) && !hostGrant?.readOnly) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return
@@ -258,15 +245,25 @@ export function openDetectedFilePath(
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
           worktreeId,
+          placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
           linkContext,
-          ...(explicitGroupRequest ? { refuseOpenInSourceGroup: refuseExplicitNonEditorRoute } : {})
+          ...(explicitGroupRequest
+            ? { refuseOpenInSourceGroup: refuseExplicitNonEditorRoute }
+            : {}),
+          ...(explicitBrowser ? { onBrowserOpenFailure: reportBrowserOpenFailure } : {})
         })
       ) {
         return
       }
+    }
+
+    if (explicitBrowser) {
+      // The action promised the Orca Browser; opening the editor instead would hide that it failed.
+      reportBrowserOpenFailure()
+      return
     }
 
     if (deps.openInSourceGroupSurface === 'browser') {
@@ -306,7 +303,7 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFileInEditor(
+    const opened = await openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,
@@ -326,7 +323,7 @@ export function openDetectedFilePath(
       { line, column },
       isCurrentRequest
     )
-    if (!opened) {
+    if (opened === null) {
       refuseExplicitNonEditorRoute()
     }
   })()

@@ -1,8 +1,7 @@
 import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
 import { useAppStore } from '@/store'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { agentChildWorkLiveness } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import { getStructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { structuredAgentSessionLaunchHasRetainedInput } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
@@ -10,13 +9,12 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
-import type { StructuredAgentSessionAdmission } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
-import type {
-  AgentSessionStatusSummary,
-  AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import type { StructuredAgentSessionAdmission } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
   return (
@@ -38,7 +36,7 @@ export function admitStructuredAgentSession(
   const pairing = (): number | undefined =>
     environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const runtime = (): string | undefined =>
-    environmentId ? readRuntimeStatuses().get(environmentId)?.status?.runtimeId : undefined
+    environmentId ? readRuntimeHostStatusEntry(environmentId)?.status?.runtimeId : undefined
   const identity = (item: Tab | undefined) => [
     item?.worktreeId,
     item?.contentType,
@@ -54,9 +52,7 @@ export function admitStructuredAgentSession(
     ).every((value, index) => value === captured[index])
   const localBusy = (): boolean | undefined => {
     const state = useAppStore.getState()
-    const status = state.agentStatusByPaneKey.get(
-      structuredAgentSessionPaneKey(tab.id, tab.entityId)
-    )?.state
+    const status = state.agentStatusByPaneKey.get(chatPaneKey(tab.entityId))?.state
     const launch = getStructuredAgentSessionLaunchLifecycle(workspaceId, tab.entityId)
     const feed = target && getStructuredAgentSessionStatusFeed(target)
     const summary = feed?.getSnapshot().get(tab.entityId)
@@ -82,7 +78,7 @@ export function admitStructuredAgentSession(
     if (!target) {
       return true
     }
-    const result = await callRuntimeRpc<AgentSessionHistoryResult>(
+    const result = await callRuntimeRpc(
       target,
       'agentSession.history',
       { sessionId: tab.entityId, direction: 'tail', limit: 1 },
@@ -99,7 +95,7 @@ export function admitStructuredAgentSession(
       signal.aborted ||
       Date.now() >= deadline ||
       page.hasNewer ||
-      page.backgroundTasks != null ||
+      structuredSessionBackgroundTasksHoldWork(page.backgroundTasks) ||
       page.nextQueuedMessageId != null ||
       page.latestTurn?.turn.state === 'running' ||
       page.latestTurn?.turn.state === 'unverifiable'

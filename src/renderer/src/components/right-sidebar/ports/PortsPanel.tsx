@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { Server } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalWorkspacePortsPanel } from './local-workspace-ports-panel'
@@ -8,6 +9,7 @@ import { SshPortsPanel } from './ssh-ports-panel'
 import { HostScopedPortsPanel } from './host-scoped-ports-panel'
 import {
   getPortsPanelOwnerKey,
+  portsPanelForwardEnvironmentId,
   portsPanelForwardTargetId,
   portsPanelHostForOwnerKey
 } from './ports-panel-host'
@@ -18,8 +20,8 @@ export default function PortsPanel({ isVisible }: { isVisible: boolean }): React
   const workspaceId = activeWorktree?.id ?? null
   const ownerKey = useAppStore((state) => getPortsPanelOwnerKey(state, workspaceId))
   const host = useMemo(() => portsPanelHostForOwnerKey(ownerKey), [ownerKey])
-  const sshForwardTargetId = useAppStore((state) =>
-    portsPanelForwardTargetId(host, state.runtimeEnvironments)
+  const sshForwardTargetId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    portsPanelForwardTargetId(host, runtimeEnvironments)
   )
   const scopedHost = useMemo(
     () =>
@@ -44,6 +46,7 @@ export default function PortsPanel({ isVisible }: { isVisible: boolean }): React
           isVisible={isVisible}
           runtimeTarget={host.target}
           sshForwardTargetId={sshForwardTargetId}
+          forwardEnvironmentId={portsPanelForwardEnvironmentId(host, sshForwardTargetId)}
         />
       )
     case 'host-scoped':

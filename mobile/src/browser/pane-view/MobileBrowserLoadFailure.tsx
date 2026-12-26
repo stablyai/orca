@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { CircleAlert, ShieldAlert } from 'lucide-react-native'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError
@@ -13,41 +14,54 @@ import {
 } from '../../../../src/shared/browser/certificate-trust/browser-certificate-failure-match'
 import type { MobileCertificateProceedFailure } from '../certificate/mobile-browser-certificate-proceed'
 import {
+  BROWSER_LOAD_FAILURE_COPY,
   describeBrowserLoadFailure,
   formatBrowserLoadFailureText,
-  isBrowserNetworkLoadFailure
+  isBrowserNetworkLoadFailure,
+  type BrowserLoadFailureCopyId
 } from '../../../../src/shared/browser/navigation/browser-load-failure'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { mobileBrowserPaneStyles } from './mobile-browser-pane-styles'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { HostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 
 type CertificateProceedState =
   | { challengeId: string; state: 'submitting' }
   | { challengeId: string; state: 'failed'; reason: MobileCertificateProceedFailure }
 
-/** The desktop failure page's words over the streamed frame, which shows only a blank page. */
-export function MobileBrowserLoadFailure({
+export type MobileBrowserLoadFailureState = {
+  title: string
+  message: string | null
+  errorName: string | null
+  certificate: boolean
+  /** Waiting for the host to load the page past its certificate warning. */
+  connecting: boolean
+  /** The certificate warning's way past; the pane offers it in ⋯, never beside Retry. */
+  proceedUnsafe: (() => void) | null
+  /** Proceeding needs a newer Orca on the computer; said once as the shared update toast. */
+  /** The refused proceed that needs a newer Orca on the computer, said once as the shared update toast. */
+  hostUpdateChallengeId: string | null
+}
+
+/** The desktop failure page's words for a failed load, and its unsafe way past a certificate warning. */
+export function useMobileBrowserLoadFailure({
   loadError,
   certificateFailure,
   browserPageId,
   certificateTrustSupported,
-  retryDisabled,
-  onRetry,
   onProceedCertificate
 }: {
-  loadError: BrowserLoadError
+  loadError: BrowserLoadError | null | undefined
   certificateFailure: BrowserCertificateFailure | null | undefined
   browserPageId: string | null
   certificateTrustSupported: boolean
-  retryDisabled: boolean
-  onRetry: () => void
   onProceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
-}) {
+}): MobileBrowserLoadFailureState | null {
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const [proceed, setProceed] = useState<CertificateProceedState | null>(null)
+  if (!loadError) {
+    return null
+  }
   const matchingCertificateFailure = matchBrowserCertificateFailure({
     loadError,
     certificateFailure,
@@ -70,85 +84,154 @@ export function MobileBrowserLoadFailure({
         description: certificateFailureDescription(
           t,
           presentationLoadError.code,
-          failure.host ?? 'this address'
+          failure.host ?? t('browser.loadFailure.thisAddress', 'this address')
         )
       }
-    : formatBrowserLoadFailureText(presentationLoadError, failure)
+    : formatBrowserLoadFailureText(presentationLoadError, failure, (id, { host }) =>
+        networkFailurePiece(t, id, host)
+      )
   const activeProceed =
     proceed?.challengeId === matchingCertificateFailure?.challengeId ? proceed : null
-  const submitting = activeProceed?.state === 'submitting'
-  const proceedCertificate = (challengeId: string) => {
-    if (submitting) {
-      return
-    }
-    setProceed({ challengeId, state: 'submitting' })
-    void onProceedCertificate(challengeId).then((reason) => {
-      // On success stay "Connecting…": the host reloads the page and this view goes away.
-      setProceed((current) =>
-        current?.challengeId === challengeId && reason
-          ? { challengeId, state: 'failed', reason }
-          : current
-      )
-    })
+  const connecting = activeProceed?.state === 'submitting'
+  const proceedUnsafe =
+    matchingCertificateFailure && !connecting
+      ? () => {
+          const { challengeId } = matchingCertificateFailure
+          setProceed({ challengeId, state: 'submitting' })
+          void onProceedCertificate(challengeId).then((reason) => {
+            // On success stay "Connecting…": the host reloads the page and this view goes away.
+            setProceed((current) =>
+              current?.challengeId === challengeId && reason
+                ? { challengeId, state: 'failed', reason }
+                : current
+            )
+          })
+        }
+      : null
+  return {
+    title: text.title,
+    message:
+      activeProceed?.state === 'failed' && activeProceed.reason !== 'host-update-needed'
+        ? certificateProceedFailureText(t, activeProceed.reason)
+        : text.description,
+    hostUpdateChallengeId:
+      activeProceed?.state === 'failed' && activeProceed.reason === 'host-update-needed'
+        ? activeProceed.challengeId
+        : null,
+    errorName: failure.errorName,
+    certificate: certificateError,
+    connecting,
+    proceedUnsafe
   }
+}
+
+/** A failed load in the app's state view, over the blank frame the host streams for it. */
+export function MobileBrowserLoadFailure({
+  failure,
+  retryDisabled,
+  onRetry,
+  showProceedUnsafe
+}: {
+  failure: MobileBrowserLoadFailureState
+  retryDisabled: boolean
+  onRetry: () => void
+  showProceedUnsafe: boolean
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  // Each refused proceed says it once; Retry then asks for a new approval anyway.
+  const [dismissedChallenge, setDismissedChallenge] = useState<string | null>(null)
+  const challenge = failure.hostUpdateChallengeId
+  const dismissToast = useCallback(() => setDismissedChallenge(challenge), [challenge])
   return (
-    <View pointerEvents="box-none" style={styles.page}>
-      <View pointerEvents="box-none" style={styles.column}>
-        <Text style={styles.title}>{text.title}</Text>
-        {text.description ? <Text style={styles.description}>{text.description}</Text> : null}
-        {failure.errorName ? <Text style={styles.code}>{failure.errorName}</Text> : null}
-        {activeProceed?.state === 'failed' ? (
-          <Text style={styles.proceedError}>
-            {certificateProceedFailureText(t, activeProceed.reason)}
-          </Text>
-        ) : null}
-        <View pointerEvents="box-none" style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={retryDisabled || submitting}
-            style={({ pressed }) => [
-              mobileBrowserPaneStyles.dialogButton,
-              mobileBrowserPaneStyles.dialogButtonPrimary,
-              pressed && mobileBrowserPaneStyles.dialogButtonPressed,
-              (retryDisabled || submitting) && mobileBrowserPaneStyles.dialogButtonDisabled
-            ]}
-            onPress={onRetry}
-          >
-            <Text
-              style={[
-                mobileBrowserPaneStyles.dialogButtonText,
-                mobileBrowserPaneStyles.dialogButtonPrimaryText
-              ]}
-            >
-              {t('browser.loadFailure.retry', 'Retry')}
-            </Text>
-          </Pressable>
-          {matchingCertificateFailure ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={submitting}
-              style={({ pressed }) => [
-                mobileBrowserPaneStyles.dialogButton,
-                styles.proceed,
-                pressed && mobileBrowserPaneStyles.dialogButtonPressed,
-                submitting && mobileBrowserPaneStyles.dialogButtonDisabled
-              ]}
-              onPress={() => proceedCertificate(matchingCertificateFailure.challengeId)}
-            >
-              <Text style={mobileBrowserPaneStyles.dialogButtonText}>
-                {submitting
-                  ? t('browser.loadFailure.connecting', 'Connecting…')
-                  : t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+    <View style={styles.page}>
+      <HostUpdateToast
+        visible={challenge !== null && challenge !== dismissedChallenge}
+        onDismiss={dismissToast}
+        bottomInset={0}
+      />
+      {failure.connecting ? (
+        <MobileStateView loading title={t('browser.loadFailure.connecting', 'Connecting…')} />
+      ) : (
+        <MobileStateView
+          icon={failure.certificate ? ShieldAlert : CircleAlert}
+          title={failure.title}
+          message={failure.message}
+          details={failure.errorName}
+          action={
+            retryDisabled
+              ? null
+              : { label: t('browser.loadFailure.retry', 'Retry'), onPress: onRetry }
+          }
+          secondaryAction={
+            showProceedUnsafe && failure.proceedUnsafe
+              ? {
+                  label: t('browser.loadFailure.proceedUnsafe', 'Proceed anyway (unsafe)'),
+                  onPress: failure.proceedUnsafe
+                }
+              : null
+          }
+        />
+      )}
     </View>
   )
 }
 
 type Translate = ReturnType<typeof useMobileTranslation>
+
+/** The desktop failure page's key and English for each piece the phone can show. */
+function networkFailurePiece(t: Translate, id: BrowserLoadFailureCopyId, host: string): string {
+  switch (id) {
+    case 'notRunningTitle':
+      return t('browser.loadFailure.notRunningTitle', 'Nothing is running on {{host}} yet', {
+        host
+      })
+    case 'notRunningDescription':
+      return t(
+        'browser.loadFailure.notRunningDescription',
+        'Start the dev server for this address.'
+      )
+    case 'refusedTitle':
+      return t('browser.loadFailure.refusedTitle', '{{host}} refused to connect', { host })
+    case 'refusedDescription':
+      return t(
+        'browser.loadFailure.refusedDescription',
+        'The site may be down, or the address may be wrong.'
+      )
+    case 'dnsTitle':
+      return t('browser.loadFailure.dnsTitle', "Couldn't find {{host}}", { host })
+    case 'dnsDescription':
+      return t('browser.loadFailure.dnsDescription', 'Check the address for typos.')
+    case 'offlineTitle':
+      return t('browser.loadFailure.offlineTitle', "You're offline")
+    case 'timeoutTitle':
+      return t('browser.loadFailure.timeoutTitle', '{{host}} took too long to respond', { host })
+    case 'resetTitle':
+      return t('browser.loadFailure.resetTitle', 'The connection to {{host}} was interrupted', {
+        host
+      })
+    case 'blockedTitle':
+      return t('browser.loadFailure.blockedTitle', '{{host}} is blocked', { host })
+    case 'blockedDescription':
+      return t(
+        'browser.loadFailure.blockedDescription',
+        'An extension blocked this page. To open it, allow this site in the extension, then retry.'
+      )
+    case 'otherTitle':
+      return t('browser.loadFailure.cantReachHost', "Can't reach {{value0}}", { value0: host })
+    case 'otherTitleWithoutHost':
+      return t('browser.loadFailure.cantLoadPage', "Can't load this page")
+    // Why: with no route the SSH host's pieces never come up, and the formatter never asks for the reload lines.
+    case 'notRunningSshDescription':
+    case 'routeDownTitle':
+    case 'routeDownDescription':
+    case 'waiting':
+    case 'waitingForServer':
+    case 'waitingForHost':
+    case 'waitingForNetwork':
+      return BROWSER_LOAD_FAILURE_COPY[id].replace('{{host}}', host)
+  }
+}
 
 function certificateFailureDescription(t: Translate, code: number, host: string): string {
   const reason = browserCertificateFailureReason(code)
@@ -182,14 +265,8 @@ function certificateFailureDescription(t: Translate, code: number, host: string)
 
 function certificateProceedFailureText(
   t: Translate,
-  reason: MobileCertificateProceedFailure
+  reason: Exclude<MobileCertificateProceedFailure, 'host-update-needed'>
 ): string {
-  if (reason === 'host-update-needed') {
-    return t(
-      'browser.loadFailure.certificateProceedNeedsHostUpdate',
-      'Update Orca on this host to accept certificate warnings from your phone.'
-    )
-  }
   const kind = browserCertificateProceedFailureKind(reason)
   if (kind === 'expired') {
     return t(
@@ -215,48 +292,9 @@ function certificateProceedFailureText(
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   page: {
     ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    backgroundColor: colors.bgBase
-  },
-  column: {
-    width: '100%',
-    maxWidth: 360,
-    gap: spacing.sm
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600'
-  },
-  description: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    lineHeight: 20
-  },
-  code: {
-    color: colors.textMuted,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    marginTop: spacing.xs
-  },
-  proceedError: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    lineHeight: 18,
-    marginTop: spacing.xs
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.md
-  },
-  proceed: {
-    backgroundColor: 'transparent'
+    backgroundColor: colors.chatCanvas
   }
 }))

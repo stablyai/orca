@@ -1,5 +1,6 @@
+import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -11,14 +12,12 @@ import {
 } from './journal-domain-database'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
-import { journalSqlRetryRows } from '../journal-sql-retry-rows.test-fixture'
+import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
-import { JournalSqlConversions } from '../journal-sql-conversions'
-import { journalSqlReaderPath } from '../journal-sql-worker-bundle.test-fixture'
+import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
+import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
-import { AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readJournalSqlDatabase } from '../journal-sql-database-read'
 
 const cleanup: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -247,157 +246,6 @@ it('fills in revisions for chats converted before they were kept, then still kee
   ).toEqual({ value: '1' })
 })
 
-/** As a build from before revisions were kept left the file: no baselines, receipt without WAL identity. */
-function asOlderChatStore(db: Database.Database): void {
-  db.exec(`DELETE FROM agent_session_store_meta
-    WHERE key LIKE 'journal.legacy-revision%' OR key = 'journal.legacy-revisions-kept.v1'`)
-  db.prepare(`UPDATE agent_session_store_meta SET value=json_remove(value,'$.wal.ino','$.wal.mtimeNs')
-    WHERE key='journal.legacy-source-copy.v1'`).run()
-}
-
-function tabbedChats(db: Database.Database): string[] {
-  return db
-    .prepare('SELECT session_id FROM agent_session_tabs ORDER BY position')
-    .all()
-    .map((row) => String(row.session_id))
-}
-
-it('keeps closed chats closed and adds no copies when a file from before revisions were kept upgrades', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
-  const { db: original } = openJournalDatabase(journalDatabasePath(root))
-  cleanup.push(() => original.close())
-  for (let index = 0; index < 100; index += 1) {
-    olderOrcaChat(original, `chat-${index}`, rows)
-  }
-  original.prepare("DELETE FROM agent_session_tabs WHERE session_id!='chat-0'").run()
-  const first = await upgrade(root)
-  expect(await first.convert('chat-1')).toBe('epoch')
-  asOlderChatStore(first.db)
-  // As in the reported profile, the copy saw the original's WAL, recorded by its size alone.
-  const receipt = first.db
-    .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-    .get('journal.legacy-source-copy.v1')!
-  expect(JSON.parse(String(receipt.value)).wal).toEqual({
-    kind: 'nonempty',
-    size: expect.any(String)
-  })
-  await first.close()
-
-  // The original stays open with its WAL unchanged: nothing was written since the copy.
-  const unchanged = await upgrade(root)
-  expect(tabbedChats(unchanged.db)).toEqual(['chat-0'])
-  expect(
-    unchanged.db.prepare('SELECT COUNT(*) AS records FROM agent_session_records').get()
-  ).toEqual({ records: 100 })
-  await unchanged.close()
-})
-
-it('keeps only what an older Orca wrote after a file from before revisions were kept copied it', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
-  const { db: original } = openJournalDatabase(journalDatabasePath(root))
-  cleanup.push(() => original.close())
-  olderOrcaChat(original, 'open', rows)
-  olderOrcaChat(original, 'closed', rows)
-  olderOrcaChat(original, 'idle', rows)
-  olderOrcaChat(original, 'converted', rows)
-  original
-    .prepare('INSERT INTO agent_session_records VALUES(?,?)')
-    .run('empty', JSON.stringify({ sessionId: 'empty', lease: { sessionId: 'empty' } }))
-  original.prepare("DELETE FROM agent_session_tabs WHERE session_id!='open'").run()
-  // As every older Orca that saves tabs leaves its index.
-  original.prepare("INSERT INTO agent_session_store_meta VALUES('session_tabs_recorded','1')").run()
-  const first = await upgrade(root)
-  expect(await first.convert('idle')).toBe('epoch')
-  expect(await first.convert('converted')).toBe('epoch')
-  // Deleted here: a chat with no history the older Orca didn't write stays deleted.
-  first.db.prepare("DELETE FROM agent_session_records WHERE session_id='empty'").run()
-  asOlderChatStore(first.db)
-  await first.close()
-
-  // The older Orca continues one converted chat and starts another.
-  insertJournalRow(original, 'converted', turn('older-turn', tip + 1))
-  olderOrcaChat(original, 'started-older', [rows[0], turn('started-turn', 2)])
-  const known = ['closed', 'converted', 'idle', 'open', 'started-older']
-  const compared = await upgrade(root)
-  // With no revision to compare, the open reads no history; a background pass compares it.
-  expect(
-    compared.db.prepare('SELECT COUNT(*) AS records FROM agent_session_records').get()
-  ).toEqual({ records: known.length })
-  await compared.compare()
-  await compared.close()
-  const later = await upgrade(root)
-  cleanup.push(later.close)
-  const [copy] = later.db
-    .prepare(
-      `SELECT session_id FROM agent_session_records WHERE session_id NOT IN (${known
-        .map(() => '?')
-        .join(',')})`
-    )
-    .all(...known)
-    .map((row) => String(row.session_id))
-  expect(await later.convert(copy!)).toBe('epoch')
-  expect(items(later.db, copy!)).toContain('older-turn')
-  expect(tabbedChats(later.db)).toEqual(['open', 'started-older', copy])
-  expect(later.db.prepare('SELECT COUNT(*) AS records FROM agent_session_records').get()).toEqual({
-    records: known.length + 1
-  })
-
-  // Baselines now exist, so a later write by the older Orca is still kept, and nothing else moves.
-  insertJournalRow(original, 'idle', turn('older-idle-turn', tip + 1))
-  await later.close()
-  cleanup.pop()
-  const again = await upgrade(root)
-  cleanup.push(again.close)
-  expect(tabbedChats(again.db)).toHaveLength(4)
-  expect(again.db.prepare('SELECT COUNT(*) AS records FROM agent_session_records').get()).toEqual({
-    records: known.length + 2
-  })
-})
-
-it('keeps a message an older Orca queued in a chat from before revisions were kept', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
-  const { db: original } = openJournalDatabase(journalDatabasePath(root))
-  cleanup.push(() => original.close())
-  olderOrcaChat(original, 'queued', rows)
-  const first = await upgrade(root)
-  expect(await first.convert('queued')).toBe('epoch')
-  asOlderChatStore(first.db)
-  await first.close()
-
-  insertJournalRow(original, 'queued', {
-    v: AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION,
-    epoch: 'epoch',
-    seq: tip + 1,
-    ts: 100,
-    fence: 1,
-    kind: 'queue',
-    messageId: 'older-queued',
-    change: {
-      op: 'queued',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'later' }] },
-      position: 1,
-      queuedAt: null
-    }
-  })
-  const compared = await upgrade(root)
-  await compared.compare()
-  await compared.close()
-  const later = await upgrade(root)
-  cleanup.push(later.close)
-  const copy = later.db
-    .prepare("SELECT session_id FROM agent_session_records WHERE session_id!='queued'")
-    .get()?.session_id
-  expect(await later.convert(String(copy))).toBe('epoch')
-  expect(
-    later.db
-      .prepare('SELECT message_id FROM journal_queue_cards WHERE session_id=?')
-      .all(String(copy))
-  ).toContainEqual({ message_id: 'older-queued' })
-})
-
 it('records a chat it cannot keep and does not retry it until the older Orca writes it again', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
@@ -435,42 +283,137 @@ it('records a chat it cannot keep and does not retry it until the older Orca wri
   expect(refusedRecord(retried.db)).toEqual({ 1: 1 })
 })
 
-it('keeps a fresh copy when another build readied a copy before its history converted here', async () => {
+it.each(['ABORT', 'ROLLBACK'] as const)(
+  'isolates a %s claim refusal and retains recovery across launches',
+  async (mode) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }))
+    const { db: original } = openJournalDatabase(journalDatabasePath(root))
+    cleanup.push(() => original.close())
+    olderOrcaChat(original, 'existing', rows)
+    await (await upgrade(root)).close()
+    for (const id of ['before', 'rejected', 'after']) {
+      olderOrcaChat(original, id, [rows[0], turn(`${id}-turn`, 2)])
+      original
+        .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+        .run(`upload-${id}`, id, 100)
+    }
+    original
+      .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+      .run('upload-retained', 'rejected', 100)
+    mkdirSync(join(agentSessionAttachmentStoreRoot(root), 'upload-retained'), { recursive: true })
+    original.pragma('wal_checkpoint(TRUNCATE)')
+    const blocked = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+    blocked.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
+    WHEN NEW.upload_id='upload-rejected' BEGIN SELECT RAISE(${mode},'upload unavailable'); END`)
+    blocked.close()
+
+    const kept = await upgrade(root)
+    expect(await kept.convert('after')).toBe('epoch')
+    expect(items(kept.db, 'after')).toEqual(['after-turn'])
+    expect(
+      kept.db
+        .prepare(
+          'SELECT upload_id,session_id FROM agent_session_attachment_claims ORDER BY upload_id'
+        )
+        .all()
+    ).toEqual([
+      { upload_id: 'upload-after', session_id: 'after' },
+      { upload_id: 'upload-before', session_id: 'before' },
+      { upload_id: 'upload-retained', session_id: 'rejected' }
+    ])
+    expect(
+      JSON.parse(
+        String(
+          kept.db
+            .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+            .get('journal.legacy-failed:rejected')?.value
+        )
+      )
+    ).toMatchObject({ error: 'upload unavailable' })
+    kept.db.exec('DROP TRIGGER refuse_claim')
+    await kept.close()
+    olderOrcaChat(original, 'later', [rows[0], turn('later-turn', 2)])
+    original.pragma('wal_checkpoint(TRUNCATE)')
+
+    const again = await upgrade(root)
+    cleanup.push(again.close)
+    expect(
+      again.db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?').get('rejected')
+    ).toBeUndefined()
+    expect(
+      again.db.prepare('SELECT session_id FROM agent_session_records ORDER BY session_id').all()
+    ).toEqual([
+      { session_id: 'after' },
+      { session_id: 'before' },
+      { session_id: 'existing' },
+      { session_id: 'later' }
+    ])
+    again.db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
+    WHEN NEW.upload_id='upload-rejected' BEGIN SELECT RAISE(${mode},'upload unavailable'); END`)
+    await again.close()
+    cleanup.pop()
+    original
+      .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+      .run('upload-added-later', 'rejected', 200)
+    mkdirSync(join(agentSessionAttachmentStoreRoot(root), 'upload-added-later'), {
+      recursive: true
+    })
+    original.pragma('wal_checkpoint(TRUNCATE)')
+    const added = await upgrade(root)
+    expect(
+      added.db
+        .prepare(
+          'SELECT upload_id FROM agent_session_attachment_claims WHERE session_id=? ORDER BY upload_id'
+        )
+        .all('rejected')
+    ).toEqual([{ upload_id: 'upload-added-later' }, { upload_id: 'upload-retained' }])
+    expect(
+      added.db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?').get('rejected')
+    ).toBeUndefined()
+    await added.close()
+    original
+      .prepare('DELETE FROM agent_session_attachment_claims WHERE upload_id=?')
+      .run('upload-rejected')
+    original.pragma('wal_checkpoint(TRUNCATE)')
+    const recovered = await upgrade(root)
+    cleanup.push(recovered.close)
+    expect(
+      recovered.db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?').get('rejected')
+    ).toBeDefined()
+    expect(
+      recovered.db
+        .prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
+        .get('journal.legacy-failed:rejected')
+    ).toBeUndefined()
+  }
+)
+
+it('keeps attachment-only claims even when the original history is unchanged', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))
   cleanup.push(() => original.close())
-  olderOrcaChat(original, 'converted', rows)
-  const first = await upgrade(root)
-  expect(await first.convert('converted')).toBe('epoch')
-  await first.close()
-  insertJournalRow(original, 'converted', turn('older-turn', tip + 1))
+  olderOrcaChat(original, 'existing', rows)
+  await (await upgrade(root)).close()
+  original
+    .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+    .run('attached-without-history', 'existing', 100)
   original.pragma('wal_checkpoint(TRUNCATE)')
 
-  const copied = await upgrade(root)
-  const copies = (db: Database.Database) =>
-    db
-      .prepare("SELECT session_id FROM agent_session_records WHERE session_id!='converted'")
-      .all()
-      .map((row) => String(row.session_id))
-  const [stranded] = copies(copied.db)
-  // An older build that can't read the copy's source founds it empty, as a new chat.
-  copied.db
-    .prepare(
-      "INSERT INTO journal_chat_state(workspace_id,session_id,epoch) VALUES('workspace',?,'founded') ON CONFLICT(session_id) DO UPDATE SET epoch='founded'"
-    )
-    .run(stranded!)
-  await copied.close()
-
-  const again = await upgrade(root)
-  cleanup.push(again.close)
-  const kept = copies(again.db).find((id) => id !== stranded)
-  expect(copies(again.db)).toHaveLength(2)
-  expect(await again.convert(kept!)).toBe('epoch')
-  expect(items(again.db, kept!)).toContain('older-turn')
+  for (let launch = 0; launch < 2; launch++) {
+    const opened = await upgrade(root)
+    try {
+      expect(
+        opened.db.prepare('SELECT upload_id,session_id FROM agent_session_attachment_claims').all()
+      ).toEqual([{ upload_id: 'attached-without-history', session_id: 'existing' }])
+    } finally {
+      await opened.close()
+    }
+  }
 })
 
-it('leaves a copy whose history failed to convert to an open, not to every idle pass', async () => {
+it('keeps the original upload custody when a forced copy cannot be adopted', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))
@@ -478,35 +421,45 @@ it('leaves a copy whose history failed to convert to an open, not to every idle 
   olderOrcaChat(original, 'converted', rows)
   const first = await upgrade(root)
   expect(await first.convert('converted')).toBe('epoch')
+  first.db
+    .prepare('INSERT INTO agent_session_store_meta VALUES(?,?)')
+    .run('journal.legacy-copy-due:converted', '1')
   await first.close()
-  insertJournalRow(original, 'converted', turn('older-turn', tip + 1))
+  original
+    .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+    .run('original-upload', 'converted', 100)
+  original
+    .prepare('UPDATE agent_session_records SET record_json=? WHERE session_id=?')
+    .run('{', 'converted')
+  original.pragma('wal_checkpoint(TRUNCATE)')
+
+  const kept = await upgrade(root)
+  cleanup.push(kept.close)
+  expect(
+    kept.db.prepare('SELECT upload_id,session_id FROM agent_session_attachment_claims').all()
+  ).toEqual([{ upload_id: 'original-upload', session_id: 'converted' }])
+  expect(kept.db.prepare('SELECT session_id FROM agent_session_records').all()).toEqual([
+    { session_id: 'converted' }
+  ])
+  expect(
+    kept.db
+      .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+      .get('journal.legacy-failed:converted')
+  ).toBeDefined()
+  await kept.close()
+  cleanup.pop()
+  original
+    .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+    .run('later-original-upload', 'converted', 200)
   original.pragma('wal_checkpoint(TRUNCATE)')
   const later = await upgrade(root)
   cleanup.push(later.close)
-  const { db } = later
-  const [copy] = db
-    .prepare("SELECT session_id FROM agent_session_records WHERE session_id!='converted'")
-    .all()
-    .map((row) => String(row.session_id))
-  const idle = () => {
-    const page = readJournalSqlDatabase(db, { kind: 'sessions', after: null })
-    return page.kind === 'sessions' ? page.sessionIds : []
-  }
-  expect(idle()).toContain(copy)
-
-  for (const sessionId of [copy!, 'converted']) {
-    runJournalTransaction(db, () =>
-      applyJournalSqlMaintenance(db, { kind: 'legacy-copy-failed', sessionId, error: 'damaged' })
-    )
-  }
-  expect(idle()).not.toContain(copy)
-  expect(idle()).toContain('converted')
-
-  expect(await later.convert(copy!)).toBe('epoch')
-  expect(items(db, copy!)).toContain('older-turn')
   expect(
-    db
-      .prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
-      .get(`journal.legacy-failed:${copy}`)
-  ).toBeUndefined()
+    later.db
+      .prepare('SELECT upload_id FROM agent_session_attachment_claims ORDER BY upload_id')
+      .all()
+  ).toEqual([{ upload_id: 'later-original-upload' }, { upload_id: 'original-upload' }])
+  expect(later.db.prepare('SELECT session_id FROM agent_session_records').all()).toEqual([
+    { session_id: 'converted' }
+  ])
 })
