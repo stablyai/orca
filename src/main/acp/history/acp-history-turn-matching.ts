@@ -5,13 +5,19 @@ import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-sessio
 import type { AcpHistoryItem } from './acp-history-journal-overlay'
 import type { AcpIdentifiedHistoryTurn } from './acp-history-replay'
 import type { AcpHistoryScope } from './acp-history-translation'
-import { acpHistoryHasOutput, type AcpNativeTurn } from './acp-history-turn-content'
-import { AcpUnansweredTurns } from './acp-history-unanswered-turns'
+import {
+  acpHistoryHasOutput,
+  type AcpNativeTurn,
+  type AcpPromptWords
+} from './acp-history-turn-content'
+import { AcpUnansweredPrompts } from './acp-history-unanswered-prompts'
 
 export type AcpHistoryCandidate = { source: AcpIdentifiedHistoryTurn; items: AcpHistoryItem[] }
 export type AcpHistoryReadJournal = {
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
+  /** What was sent while a turn ran, by that turn. */
+  followups: ReadonlyMap<string, readonly { words: AcpPromptWords }[]>
   selfOpenedTurns: ReadonlySet<string>
   latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
@@ -107,9 +113,9 @@ function firstNativeFrom(
   return low
 }
 
-/** Pairs leftover replayed prompts with same-text chat-sent turns, never crossing a turn already placed. */
+/** Pairs leftover replayed prompts with chat-sent ones of the same words, never crossing a turn already placed. */
 function matchByPromptText(
-  natives: readonly AcpNativeTurn[],
+  { natives, followups }: Pick<AcpHistoryReadJournal, 'natives' | 'followups'>,
   candidates: readonly AcpHistoryCandidate[],
   { kind, matched }: TurnMatches,
   boundaries: ReadonlyMap<string, number>,
@@ -136,13 +142,18 @@ function matchByPromptText(
       anchors.set(index, true)
     }
   }
-  const unanswered = new AcpUnansweredTurns(natives, claimed, check)
+  const unanswered = new AcpUnansweredPrompts(natives, followups, claimed, check)
   let floor = -1
   for (const [index, candidate] of candidates.entries()) {
     check()
     const id = candidate.source.turn
+    const prompt = candidate.source.words?.join('\n')
     const exact = matched.get(id)
     if (exact !== undefined) {
+      // A later prompt of the same turn was sent into it, and its answer already names it.
+      if (prompt && exact === floor) {
+        unanswered.claim(prompt, exact, exact + 1)
+      }
       floor = exact
       continue
     }
@@ -154,16 +165,14 @@ function matchByPromptText(
     if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
       continue
     }
-    const prompt = candidate.source.words?.join('\n')
     if (!prompt) {
       continue
     }
     const nextAnchor = anchors.after(index)
     const nextId = nextAnchor && candidates[nextAnchor.value].source.turn
-    const ceiling =
-      nextId === undefined
-        ? natives.length
-        : (matched.get(nextId) ?? edges.get(nextId) ?? natives.length)
+    const next = nextId === undefined ? undefined : matched.get(nextId)
+    // The next placed prompt can be one sent into the same turn.
+    const ceiling = next === undefined ? (edges.get(nextId ?? '') ?? natives.length) : next + 1
     const native = unanswered.claim(prompt, floor, ceiling)
     if (native === undefined) {
       continue
@@ -248,7 +257,7 @@ export function matchAcpHistoryTurns(
     }
   }
   if (!byPromptId) {
-    matchByPromptText(natives, candidates, { kind, matched }, boundaries, check)
+    matchByPromptText(journal, candidates, { kind, matched }, boundaries, check)
   }
   return { natives, kind, matched }
 }

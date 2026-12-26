@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -33,6 +34,7 @@ import type { AcpLoadHistoryFrame } from './acp-history-replay'
 const SESSION = 'session-acp-catch-up-batches'
 const PROVIDER_SESSION = 'ses_opencode_batches'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode')!.dialect
+const ORCA_CONTEXT = '<orca_context>\nYour other chats: none.\n</orca_context>\n'
 const journals = createTrackedJournalOpener({ legacyInputs: true })
 const cleanups: (() => Promise<void>)[] = []
 
@@ -148,7 +150,7 @@ async function openHarness(options?: { withDividerForTurn?: string }) {
 }
 
 /** A chat-sent turn that ended on Orca's own note, before the agent answered. */
-function unansweredTurn(id: string, words: string, note: string) {
+function unansweredTurn(id: string, words: string, note: string, followup?: string) {
   const scheme = createLegacyProviderTimelineIdentityScheme({
     agent: 'opencode',
     sessionId: SESSION
@@ -157,6 +159,11 @@ function unansweredTurn(id: string, words: string, note: string) {
   const turn = scheme.turn(address)
   const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(turn) }
   const user = { provider: 'orca' as const, clientMessageId: id }
+  const sent = (text: string): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  })
   return [
     journalLifecycleItemMutation(
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
@@ -167,11 +174,16 @@ function unansweredTurn(id: string, words: string, note: string) {
         userItemId: agentJournalItemKey(user)
       })
     ),
-    journalLifecycleItemMutation({ turnScope }, user, {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: words }]
-    }),
+    journalLifecycleItemMutation({ turnScope }, user, sent(words)),
+    ...(followup
+      ? [
+          journalLifecycleItemMutation(
+            { turnScope },
+            { provider: 'orca', clientMessageId: `followup:${id}` },
+            sent(followup)
+          )
+        ]
+      : []),
     journalLifecycleItemMutation(
       { turnScope },
       { provider: 'orca', clientMessageId: `note:${id}` },
@@ -193,7 +205,12 @@ describe('ACP history catch-up batch splitting', () => {
     const { journal, sink, warnings, logger } = await openHarness()
     sink.appendLifecycleBatch?.('seed-unanswered-turns', [
       ...unansweredTurn('failed', 'Fix @README.md', 'Insufficient credits.'),
-      ...unansweredTurn('stopped', 'List the open TODOs', 'Cancellation requested.')
+      ...unansweredTurn(
+        'stopped',
+        'List the open TODOs',
+        'Cancellation requested.',
+        'Start with the cart'
+      )
     ])
     expect(await sink.written?.()).toEqual({ ok: true })
 
@@ -218,12 +235,9 @@ describe('ACP history catch-up batch splitting', () => {
             }
           }
         },
-        chunkFrame(
-          'user',
-          'msg_stopped',
-          '<orca_context>\nYour other chats: none.\n</orca_context>\nList the open TODOs'
-        ),
-        chunkFrame('user', 'msg_outside', 'Asked outside Orca:\nList the open TODOs')
+        chunkFrame('user', 'msg_stopped', `${ORCA_CONTEXT}List the open TODOs`),
+        chunkFrame('user', 'msg_followup', 'Start with the cart'),
+        chunkFrame('user', 'msg_outside', `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`)
       ],
       sink,
       assertCurrent: () => {},
@@ -236,7 +250,8 @@ describe('ACP history catch-up batch splitting', () => {
       'Initial reply',
       'Fix @README.md',
       'List the open TODOs',
-      'Asked outside Orca:\nList the open TODOs'
+      'Start with the cart',
+      `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`
     ])
   })
 
