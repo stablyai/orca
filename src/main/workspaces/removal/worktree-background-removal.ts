@@ -124,8 +124,15 @@ export function startBackgroundWorktreeRemoval(
     head: worktree.head,
     requestedAt: Date.now()
   }
+  const previous = failedWorktreeRemovals.get(record.worktreeId)
+  const recovery =
+    (previous?.checkoutRootId || previous?.gitdir) &&
+    previous.gitdir === record.gitdir &&
+    (!previous.checkoutRootId || previous.checkoutRootId === record.checkoutRootId)
+      ? previous
+      : undefined
   const settlement = addPendingRemoval(record)
-  runBackgroundWorktreeRemoval(record, args, recordWorktreeRemoval(record))
+  runBackgroundWorktreeRemoval(record, args, recordWorktreeRemoval(record), recovery)
   return settlement.result
 }
 
@@ -169,7 +176,7 @@ export function retryFailedWorktreeRemoval(
         return job.run(stopSignal)
       }
     }
-    runBackgroundWorktreeRemoval(record, leftoverOnly, recordWorktreeRemoval(record))
+    runBackgroundWorktreeRemoval(record, leftoverOnly, recordWorktreeRemoval(record), failed)
     return settlement.result
   } finally {
     release()
@@ -193,7 +200,7 @@ export function resumeInterruptedWorktreeRemovals(
       pendingWorktreeRemovals.get(record.worktreeId) === record &&
       !jobsByWorktreeId.has(record.worktreeId)
     ) {
-      runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
+      runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve(), record)
     }
     return jobsByWorktreeId.get(record.worktreeId)
   }
@@ -221,7 +228,8 @@ export function stopBackgroundWorktreeRemovals(): void {
 function runBackgroundWorktreeRemoval(
   record: WorktreeRemovalRecord,
   job: BackgroundWorktreeRemovalJob,
-  recorded: Promise<void>
+  recorded: Promise<void>,
+  recovery?: WorktreeRemovalRecord
 ): void {
   const signal = worktreeRemovalLifetime.signal
   const settled: Promise<void> = settleBackgroundWorktreeRemoval(
@@ -229,7 +237,8 @@ function runBackgroundWorktreeRemoval(
     settlementsByWorktreeId.get(record.worktreeId),
     job,
     recorded,
-    signal
+    signal,
+    recovery
   ).finally(() => {
     if (jobsByWorktreeId.get(record.worktreeId) === settled) {
       jobsByWorktreeId.delete(record.worktreeId)
@@ -243,7 +252,8 @@ async function settleBackgroundWorktreeRemoval(
   settlement: RemovalSettlement | undefined,
   job: BackgroundWorktreeRemovalJob,
   recorded: Promise<void>,
-  stopSignal: AbortSignal
+  stopSignal: AbortSignal,
+  recovery?: WorktreeRemovalRecord
 ): Promise<void> {
   try {
     await recorded
@@ -289,7 +299,7 @@ async function settleBackgroundWorktreeRemoval(
     console.warn(`[worktrees] background removal of ${record.worktreePath} failed`, error)
     settle = (settlement) => settlement.reject(error)
     // Git may drop registration before file deletion fails; keep the leftover listed for an explicit retry.
-    failure = await failureLeftByGit(record, error)
+    failure = await failureLeftByGit(record, error, recovery)
   } finally {
     // A resumed job that ended before taking its own gate still holds the fence loading gave it.
     releaseStartupRemovalFence(record.worktreeId)

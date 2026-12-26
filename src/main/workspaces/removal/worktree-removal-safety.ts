@@ -207,7 +207,8 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     layoutStatPath: stat,
     readPath: (path) => readFile(path, 'utf8'),
     realPath: realpath
-  }
+  },
+  options?: { requireAdminBacklink: true }
 ): Promise<boolean> {
   // A .git file can also belong to a dotfiles home; unknown host home must never authorize deletion.
   if (!isRemovalHomeAuthorityResolved(home)) {
@@ -225,7 +226,8 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     worktreePath,
     repoPath,
     pathOps,
-    access
+    access,
+    requireAdminBacklink: options?.requireAdminBacklink
   })
 }
 

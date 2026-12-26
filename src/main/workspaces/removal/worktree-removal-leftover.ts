@@ -125,6 +125,11 @@ export async function registeredRemovalCheckout(
   )
 }
 
+export function recordedAdminPath(worktreePath: string, gitdir: string): string {
+  const hash = gitdir.lastIndexOf('#')
+  return resolve(worktreePath, hash > 0 ? gitdir.slice(0, hash) : gitdir)
+}
+
 export async function assertRetryableRegisteredCheckout(
   record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions = {}
@@ -140,14 +145,15 @@ export async function assertRetryableRegisteredCheckout(
   if (!record.gitdir) {
     return
   }
-  const hash = record.gitdir.lastIndexOf('#')
-  const recordedAdmin = hash > 0 ? record.gitdir.slice(0, hash) : record.gitdir
   const { adminDir } = await resolveLinkedWorktreeAdminDir(
     record.repoPath,
     record.worktreePath,
     options
   )
-  if (!adminDir || !areWorktreePathsEqual(adminDir, resolve(record.worktreePath, recordedAdmin))) {
+  if (
+    !adminDir ||
+    !areWorktreePathsEqual(adminDir, recordedAdminPath(record.worktreePath, record.gitdir))
+  ) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if ((await readCheckoutMarkerState(record.worktreePath)).kind === 'absent') {
@@ -168,7 +174,8 @@ export function isRecordedCheckout(
 /** A leftover folder whose `.git` still names this repo's removed worktree entry, so a retry may delete it. */
 export async function isProvenOrphanLeftover(
   repoPath: string,
-  worktreePath: string
+  worktreePath: string,
+  options?: { requireAdminBacklink: true }
 ): Promise<boolean> {
   // Recorded (retryable) removals are host-only; WSL deletes never run in the background.
   if (isDangerousWorktreeRemovalPath(worktreePath, repoPath, CLIENT_REMOVAL_HOME)) {
@@ -178,7 +185,13 @@ export async function isProvenOrphanLeftover(
   if (!isRealDirectory(await lstat(worktreePath).catch(() => null))) {
     return false
   }
-  return canSafelyRemoveOrphanedWorktreeDirectory(worktreePath, repoPath, CLIENT_REMOVAL_HOME)
+  return canSafelyRemoveOrphanedWorktreeDirectory(
+    worktreePath,
+    repoPath,
+    CLIENT_REMOVAL_HOME,
+    undefined,
+    options
+  )
 }
 
 /** lstat-style entry: a symlink never reads as a directory. */
