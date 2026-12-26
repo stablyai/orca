@@ -1,6 +1,6 @@
 import type { RuntimeAutomationCommandSurface } from './integrations/automations/runtime-automation-command-surface'
-import type { BotSessionHooks } from '../bots/bot-turn-ended'
-import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
+import type { BotSessionHooks } from '../bots/turns/bot-turn-ended'
+import { UNSET_BOT_SESSION_HOOKS } from '../bots/chats/bot-session-hooks-unset'
 import { join } from 'node:path'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/access/bot-access-request-watch'
@@ -8,10 +8,10 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
-import { BotChangeNotices } from '../bots/bot-change-notices'
+import { BotChangeNotices } from '../bots/core/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/automations/bot-automation-agent-sync'
-import { BotController } from '../bots/bot-controller'
+import { BotController } from '../bots/core/bot-controller'
 import {
   BotLookAroundStore,
   lookAroundFileIo,
@@ -37,7 +37,7 @@ import type { PhoneAccountAccess } from '../phone-account-access/phone-account-a
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
 import { RuntimeWorkspaceCommands } from './construction/runtime-workspace-commands'
 import { watchBotSettingsChangeSources } from '../bots/settings/bot-settings-change-sources'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../shared/bots/core/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/chat-tree/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/chat-tree/bot-chat-tree-worker-cache'
 import { pairedBotRosterCacheKeepingCopies } from '../bots/host-bot-copies/host-bot-copy-read'

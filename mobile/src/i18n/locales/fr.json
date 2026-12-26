@@ -1,4 +1,9 @@
 {
+  "account": {
+    "delete": {
+      "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai."
+    }
+  },
   "accounts": {
     "screen": {
       "agentLogin": "Utiliser l'authentification de l'agent",
@@ -412,7 +417,8 @@
     "card": {
       "savedForLater": "{{what}} · enregistré pour plus tard",
       "moreOptions": "Plus d’options",
-      "notNow": "Pas maintenant"
+      "notNow": "Pas maintenant",
+      "copyLink": "Copier le lien"
     },
     "botContext": {
       "soulUpdated": "Âme mise à jour",
@@ -1151,6 +1157,8 @@
       "outcomeUnknownReturned": "Orca n'a pas pu confirmer si la conversation est revenue à ce message. Votre message est de retour dans le composer, et Orca vérifie la conversation avant l'envoi de votre prochain message.",
       "timeout": "Le chat ne s'est pas actualisé après le retour à ce message. Rouvrez-le pour voir les derniers échanges.",
       "pending": "Attendez que la conversation revienne au message antérieur.",
+      "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
+      "folderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
       "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
       "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",
       "gitIndexLocked": "Git est occupé dans cet espace de travail (.git/index.lock est verrouillé). Attendez la fin de l’autre opération Git et réessayez.",
@@ -1159,6 +1167,8 @@
       "unavailableWorkspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers.",
       "unavailableCaptureFailed": "L’instantané des fichiers de ce message n’a pas pu être enregistré.",
       "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
+      "unavailableFolderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
+      "unavailableFolderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris.",
       "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
       "confirmationBase": "Supprime ce message et tout ce qui le suit. Le message revient dans la zone de saisie afin que vous puissiez le modifier et le renvoyer.",
       "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
@@ -1166,6 +1176,7 @@
       "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
       "checkingSnapshot": "Vérification de l’instantané des fichiers…",
       "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
+      "filesPartlyRestored": "Le chat a été ramené en arrière, mais les fichiers de {{folder}} n’ont peut-être été restaurés que partiellement. Une sauvegarde de vos fichiers précédents a été conservée dans {{backupDir}}.",
       "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque."
     },
     "urlRequest": {
@@ -1208,7 +1219,9 @@
         "pairedComputer": "Ordinateur appairé",
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
-        "waitingOn": "En attente d’approbation sur {{computer}}"
+        "waitingOn": "En attente d’approbation sur {{computer}}",
+        "couldNotReach": "Impossible de joindre {{name}}",
+        "waiting": "En attente de réponse"
       },
       "offer": {
         "unknownAgent": "{{bot}} utilise un agent que cette app ne connaît pas. Touchez « Modifier » pour en choisir un.",
@@ -1251,7 +1264,9 @@
         "agentOff": "Désactivé dans les paramètres des agents sur {{computer}}",
         "cantRunOn": "Ne peut pas s’exécuter sur {{computer}}",
         "respondOnDesktop": "Ouvrez ce chat sur ordinateur pour répondre.",
-        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur."
+        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur.",
+        "fallbackTitle": "Proposition de nouveau bot",
+        "createdCapsule": "{{name}} créé"
       },
       "toolAdded": {
         "added": "Ajouté",
@@ -1271,7 +1286,15 @@
         "noCalls": "Aucun appel pour l’instant",
         "lastCall": "Dernier appel {{ago}}",
         "copied": "Copié",
-        "copyFailed": "Réessayer la copie"
+        "copyFailed": "Réessayer la copie",
+        "named": "Webhook « {{name}} »",
+        "urlInSettings": "Dans les paramètres de {{bot}}, sous Webhooks",
+        "urlOnComputer": "Copiez son URL depuis Orca sur un ordinateur",
+        "ready": "{{name}} est prêt",
+        "gettingLink": "Récupération du lien…",
+        "pasteLink": "Collez son lien dans le service qui l’appelle.",
+        "linkTitle": "Lien du webhook",
+        "keyHidden": "Sa clé est masquée ici. « Copier le lien » l’inclut."
       },
       "memory": {
         "added": "Ajouté",
@@ -1417,7 +1440,14 @@
       "importDone": {
         "title": "{{name}} a été importé depuis {{app}}",
         "unchanged": "Rien n’a été modifié dans {{app}}.",
-        "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur."
+        "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur.",
+        "automations_one": "{{count}} automatisation",
+        "automations_other": "{{count}} automatisations",
+        "automations_many": "{{count}} automatisations",
+        "pausedTitle": "{{things}} en pause",
+        "pausedWhy": "Activez-les une fois l’ancien {{name}} désactivé.",
+        "openAutomations": "Ouvrir les automatisations",
+        "stayedUnchanged": "Toujours dans {{app}}, sans modification : {{things}}."
       },
       "composio": {
         "setUpTitle": "{{app}} nécessite une configuration unique dans Composio",
@@ -1446,16 +1476,70 @@
         "readyAs": "En tant que {{label}}. Vos connexions aux apps sont conservées par Composio.",
         "custody": "Vos connexions aux apps sont conservées par Composio.",
         "browseOnComputer": "Parcourez d’autres apps depuis les Outils du bot dans Orca sur votre ordinateur.",
-        "browse": "Parcourir d’autres apps"
+        "browse": "Parcourir d’autres apps",
+        "setUpFirst": "Configurer {{app}} dans Composio",
+        "notSetUpYet": "Pas encore configuré",
+        "setUpOnce": "À faire une seule fois",
+        "setUpMakeApp": "Créez une app de développeur pour {{app}}. La <b>page {{app}}</b> de Composio explique comment faire",
+        "setUpAddConfig": "Dans <b>Auth Configs</b> de Composio, ajoutez-en une pour {{app}} avec les clés de cette app",
+        "appGuideDoes": "Comment créer l’app de développeur",
+        "finishInBrowser": "Terminez dans votre navigateur",
+        "capsule": {
+          "connected": "{{app}} connecté",
+          "eventsDone": "Composio appelle {{bot}} quand « {{trigger}} » se déclenche",
+          "keyAdded": "Clé Composio ajoutée",
+          "keyAddedChange": "Clé Composio ajoutée, Modifier"
+        },
+        "eventsStart": "Lancer {{bot}} quand « {{trigger}} » se déclenche",
+        "eventsWhy": "Composio prévient {{bot}} à chaque fois.",
+        "eventsTakesOver": "Composio envoie actuellement ses événements à une autre adresse. Celle-ci ne les recevra plus.",
+        "replaceShort": "Remplacer",
+        "setUpShort": "Configurer",
+        "byHandCopyLink": "Touchez <b>Copier le lien</b>",
+        "byHandPasteUrl": "Dans les paramètres de Composio, collez-le sous <b>Webhooks</b>",
+        "byHandFinish": "Revenez et touchez <b>Terminé</b>",
+        "eventsUseButtons": "Laisser Orca le configurer",
+        "setUpByHand": "Configurer manuellement",
+        "yourComputer": "votre ordinateur",
+        "keyStopped": "L’ancienne clé ne fonctionne plus",
+        "fallbackTitle": "Configuration de Composio",
+        "connectKept": "Composio conserve la connexion, pas Orca.",
+        "keyForAll": "Pour tous vos bots. Reste sur {{host}}.",
+        "stopWaiting": "Arrêter d’attendre"
       },
       "webhookSetup": {
         "headerKey": "Clé d’en-tête",
         "copy": "Copier",
         "signingSecret": "Secret de signature",
         "sampleCall": "Appel d’exemple",
-        "send": "Envoyer"
+        "send": "Envoyer",
+        "keysShort": "Clé et secret",
+        "notSet": "Aucun",
+        "startsRealRun": "Lance une vraie exécution"
       },
-      "finishOnComputer": "Terminez dans Orca sur votre ordinateur"
+      "tool": {
+        "needsSignIn": "Connexion à {{tool}} requise",
+        "signInAgain": "Se reconnecter à {{tool}}",
+        "finishInBrowser": "Terminez la connexion à {{tool}}",
+        "finishing": "Finalisation de la connexion à {{tool}}…",
+        "cantReach": "Impossible de joindre {{tool}}",
+        "unsupported": "{{tool}} n’est pas encore pris en charge",
+        "updateNeeded": "{{tool}} nécessite une version plus récente d’Orca"
+      },
+      "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
+      "importPlan": {
+        "bringAgain": "Importer à nouveau {{name}} depuis {{app}}",
+        "bring": "Importer {{name}} depuis {{app}}",
+        "things": "{{count}} éléments seront importés.",
+        "nothingPicked": "Rien n’est sélectionné.",
+        "pick": "Choisir ce qui sera importé",
+        "bringOver": "L’importer",
+        "bringing": "Importation de {{name}}",
+        "neverCopied": "Les clés et identifiants de connexion ne sont jamais copiés.",
+        "leftOutTitle": "Exclus",
+        "alreadyTitle": "Déjà présent",
+        "staysTitle": "Reste dans {{app}}"
+      }
     },
     "eventRow": {
       "running": "En cours",
@@ -3265,6 +3349,11 @@
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
       "invites": "Invitations",
+      "listedElsewhere": "Affichés séparément : {{names}}",
+      "pinPlace": "Épinglé, {{position}} sur {{count}}",
+      "pinnedOne": "{{name}} épinglé",
+      "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
+      "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
       "allBots": "Tous les bots"
     },
@@ -3484,6 +3573,7 @@
       "unchecked": "Impossible de vérifier les modifications",
       "ignoredNamesMore": "{{names}} et d'autres",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Le script d’archivage ne s’exécutera pas : il se trouve dans le fichier orca.yaml du checkout, mais la racine du projet n’a pas de fichier orca.yaml.",
       "ignoredUnchecked": "Les fichiers ignorés n'ont pas pu être entièrement vérifiés",
       "removeTitle": "Retirer l'espace de travail",
       "removeFolderMessage": "Retirer « {{name}} » d'Orca ? Le dossier sur le disque est conservé."
@@ -3506,7 +3596,8 @@
       "status": "Statut",
       "handOff": "Transférer",
       "handOffToAgent": "À un agent",
-      "handOffToBot": "À un bot"
+      "handOffToBot": "À un bot",
+      "workspaceKept": "« {{name}} » conservé"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Vérifications : en échec",
@@ -3621,7 +3712,9 @@
       "removeHostFailed": "Impossible de supprimer l'hôte. Veuillez réessayer."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage."
+      "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
+      "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
+      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail."
     }
   },
   "navigation": {

@@ -5950,12 +5950,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "关闭固定的标签页？",
-            "0d1963f4a6": "此标签页已固定，确定要关闭它吗？",
-            "dont_ask_again": "固定标签页不再询问",
             "0b38ee2f86": "取消",
             "c337c9d75c": "关闭",
             "unsent_notes_title": "放弃未发送的注释？",
-            "unsent_notes_description": "此标签页有尚未发送的注释，关闭后这些注释将被丢弃"
+            "unsent_notes_discard": "放弃"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身份验证失败，请重新连接以继续此终端会话",
@@ -7778,7 +7776,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
-          "noMatches": "没有符合搜索条件的链接"
+          "noMatches": "没有符合搜索条件的链接",
+          "refreshFailed": "无法刷新链接"
         },
         "managedInstall": {
           "versionLabel": "版本",
@@ -20341,7 +20340,6 @@
           "2faecab10b": "立即运行",
           "13118faadf": "未知项目",
           "73f630b49d": "取消",
-          "1e2e41392f": "不要再问",
           "19a6e30eae": "刷新自动化",
           "77c2778945": "自动化",
           "e1bf9b1512": "工作区不可用",
@@ -20364,8 +20362,6 @@
           "2430fecf53": "选择运行位置并在保存前输入提示",
           "376631ef2b": "恢复",
           "b457436d6a": "暂停",
-          "8500baacb4": "外部来源",
-          "36f71740a7": "选定的工作区",
           "cd8397cc32": "每次运行新工作区",
           "paused": "已暂停",
           "missingWorkspace": "缺少工作区",
@@ -20383,8 +20379,8 @@
           "rowActions": "自动化操作",
           "tableLastRun": "最后一次运行",
           "ownerChanged": "此自动化已切换主机，请刷新后重试",
-          "deleteAutomationDescription": "删除 <name/> 及其运行历史。不会删除之前运行创建的工作区",
-          "deleteExternalAutomationDescription": "从 <host/> 上的 <provider/> 中删除 <name/>",
+          "deleteAutomationDescription": "其运行历史也会被删除。工作区会保留。",
+          "deleteExternalAutomationDescription": "来自 {{host}} 上的 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "预估 {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "设置未运行：此次运行分支中的 orca.yaml 设置命令与保存此自动化时批准的命令不同，请重新保存此自动化以审查当前命令",
           "runUsageSummaryTokens_one": "预估 {{cost}} · {{tokens}} 个 Token"
@@ -23127,6 +23123,10 @@
         "imageCount_other": "{{count}} 张图片",
         "queued": "已排队",
         "clearAll": "全部清除",
+        "autoResumes": "将自动继续",
+        "waitsForLimit": "等待上限重置",
+        "pausedStopped": "已停止",
+        "pausedFailed": "失败",
         "imageCount": "{{count}} 张图片",
         "queuedCount_other": "{{count}} 条排队中",
         "couldNotSend": "无法发送",
@@ -24651,6 +24651,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 个文件中未保存的编辑将被放弃：",
           "discarded_other": "{{count}} 个文件中未保存的编辑将被放弃：",
+          "discardedWithServer_other": "此主机上 {{count}} 个文件中未保存的编辑将被放弃",
           "moreFiles": "及另外 {{value}} 个",
           "blocked_one": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
           "blocked_other": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
@@ -24658,6 +24659,8 @@
           "closedToast_other": "已关闭 {{workspace}} 中 {{count}} 个有未保存编辑的文件",
           "reopen": "重新打开",
           "reopenFailed": "部分文件无法重新打开。请打开工作区，然后再次尝试“重新打开”",
+          "tooLargeToKeep_one": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
+          "tooLargeToKeep_other": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
           "line_one": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}",
           "line_other": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}"
         },
@@ -28077,7 +28080,8 @@
     "delete": "删除",
     "close": "关闭",
     "save": "保存",
-    "undo": "撤销"
+    "undo": "撤销",
+    "deleteNamed": "删除“{{name}}”？"
   },
   "fileExplorer": {
     "root": {
@@ -30316,6 +30320,7 @@
       "hostRow": "从此发行版移动项目…",
       "projectMenu": "移到 {{distro}} 主机…",
       "hostRowOfferMove": "移动项目…",
+      "seeWhyNot": "查看无法移动的原因…",
       "hostRowOffer_other": "{{count}} 个项目正从 Windows 打开此发行版的文件。",
       "hostRowOffer_one": "有 {{count}} 个项目从 Windows 打开此发行版的文件。"
     },
@@ -30563,6 +30568,12 @@
       "autoMovedNoticeBlocked_other": "{{count}} 个项目留在此电脑上，因为 Orca 暂时无法移动其部分已保存的数据。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
       "autoMovedNoticeUnlisted_one": "另有 {{count}} 个项目也留在此电脑上。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
       "autoMovedNoticeUnlisted_other": "另有 {{count}} 个项目也留在此电脑上。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
+      "pausedStep": {
+        "exportIncomplete": "要查看这些项目为何留在这里，请在“设置”中打开 {{distro}} 主机的菜单，然后选择“从此发行版移动项目”。",
+        "manifestTooLarge": "请关闭不需要的选项卡，或每次少移动一些项目：在“设置”中打开 {{distro}} 主机的菜单，然后选择“从此发行版移动项目”。"
+      },
+      "earlierMoveWaitsForText": "之前一次移到 {{distro}} 主机的操作正在等待未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
+      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留部分未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
       "autoLeftBehindNotice": "部分 {{distro}} 项目留在此电脑上。",
       "autoMovedNoticeSkipped_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
@@ -30627,7 +30638,10 @@
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
-      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
+      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "wsl1CannotMove": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后再次打开此菜单，查看如何在其主机上使用此项目，或将其从 Orca 中移除。",
+      "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。"
     },
     "typingLock": {
       "title": "正在完成项目移动…",
@@ -30660,7 +30674,15 @@
       "addFolderConfirm": "这会在 {{distro}} 主机上将同一文件夹打开为新的文件夹项目，不放入它在此处所属的分组；如果 {{distro}} 已停止，还会启动它。其聊天、历史记录和自动化会留在此电脑上，不会一并带过去。此处的副本会一直保留到你将其移除",
       "removeFailed": "无法从 Orca 中移除 {{name}}",
       "removeLeavesHistory": "{{distro}} 主机上不会有任何变化。此副本的标签页和终端历史记录会从 Orca 中移除，其聊天也不再显示在任何项目下。其自动化仍会列出，但会停止运行。这些都不会转移到主机上",
-      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开"
+      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开",
+      "outsideFoldersStay": "其位于 {{distro}} 之外的文件夹也不会一并带过去。Orca 不会改动磁盘上的这些文件夹"
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}（其“工作树位置”设置）",
+      "more": "及另外 {{count}} 项",
+      "changeSettingToo": "仅更改“工作树位置”还不够：上面列出的其他文件夹也不在 {{distro}} 中",
+      "changeSetting": "请在项目设置中将“工作树位置”改为 {{distro}} 内的文件夹，或将其清空。然后重新检查",
+      "openSettings": "打开项目设置"
     }
   },
   "automations": {
@@ -33474,7 +33496,7 @@
       "resumeShort": "恢复",
       "deleting": "正在删除…",
       "deleteFailed": "无法删除 {{name}}",
-      "deleteDescription": "删除 <name/> 及其运行历史",
+      "deleteDescription": "其运行历史也会被删除。",
       "nextAt": "下次 {{time}}"
     },
     "host": {
@@ -37003,6 +37025,8 @@
       "runsOnTargetHost": "克隆在存放仓库的目标机器上以非交互模式（BatchMode=yes）运行，使用目标机器上的 SSH 密钥和代理，而非本机的密钥和代理。",
       "sshPassphrase": "受口令保护的密钥无法在目标机器上提示输入口令。请在目标机器上将密钥加载到代理中（ssh-add），然后重试。",
       "untrustedHostKey": "目标机器尚未信任此主机密钥。请从目标机器的 shell 连接一次，将密钥记录到该机器的 known_hosts 中。",
+      "destinationNotEmpty": "目标文件夹已存在，且不为空。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
+      "destinationNotEmptyAtPath": "目标文件夹已存在，且不为空：{{path}}。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
       "httpsSignIn": "此克隆无法提示你登录，因此 Git 需要在执行克隆的机器上保存此主机的凭据（对于 GitHub，请先用 gh auth login 登录，再运行 gh auth setup-git）。若已保存多个账户，请在 URL 中指定要使用的账户：https://<username>@<host>/<owner>/<repo>.git"
     }
   },

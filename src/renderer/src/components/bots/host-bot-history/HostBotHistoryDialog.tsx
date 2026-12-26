@@ -13,7 +13,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +24,7 @@ import {
 } from '../../../../../shared/bots/host-bot-copy'
 import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useRunsOnChoices } from '../../automations/authoring/use-runs-on-choices'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   HostBotHistoryList,
   hostBotCopyKey,

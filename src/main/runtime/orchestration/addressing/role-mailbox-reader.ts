@@ -31,3 +31,21 @@ export function partyReadsMail(
 ): boolean {
   return party.address === mailbox || partyReadsRoleMailbox(db, mailbox, party)
 }
+
+/** The `run:<id>` and `dispatch:<id>` mailboxes `party` reads now (the reverse of `partyReadsRoleMailbox`). */
+export function roleMailboxesOf(db: OrchestrationDb, party: OrchestrationPartyIdentity): string[] {
+  const local = db.dispatchLookup.getActiveDispatchForIdentity(
+    party.address,
+    party.paneKey ?? undefined
+  )
+  // A Dispatch from a paired Orca has no local row, only an active remote attachment.
+  const dispatchId =
+    local?.id ??
+    (party.paneKey
+      ? db.remoteStops.findActiveRemoteAttachmentForPane(party.paneKey)?.dispatch_id
+      : undefined)
+  return [
+    ...db.runs.runsBoundToCoordinator(party).map((run) => `run:${run.id}`),
+    ...(dispatchId ? [`dispatch:${dispatchId}`] : [])
+  ]
+}

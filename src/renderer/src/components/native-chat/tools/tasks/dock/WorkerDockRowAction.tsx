@@ -80,7 +80,7 @@ export function WorkerDockRowAction({
   return (
     // Above the row's stretched open button, so a press here never opens the worker. The row shows
     // it on hover or focus.
-    <div className="relative z-10 flex shrink-0 items-center">
+    <div data-worker-dock-action-box="" className="relative z-10 flex shrink-0 items-center">
       {canStop && owner ? <WorkerDockMoveMenu row={row} pending={pending} /> : null}
       {canClear || canStop ? (
         <Tooltip>

@@ -24,12 +24,12 @@ import {
 import {
   getBrowserOverlaySlotViewport,
   subscribeBrowserOverlaySlotViewport
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import {
   getBrowserPageChromeInsetHeight,
   subscribeBrowserPageChromeInsets
-} from '../host-guest/viewport/browser-page-chrome-inset-heights'
-import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
+} from '@/lib/browser/guest/browser-page-chrome-inset-heights'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { getBrowserPagesForWorkspace } from '../assemble-chrome/browser-pane-page-selection'
 import {
   resolveVisibleBrowserExtensionSidePanel,

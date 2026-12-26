@@ -18,7 +18,7 @@ import {
   type BotCancelledWait,
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
-import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
+import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 

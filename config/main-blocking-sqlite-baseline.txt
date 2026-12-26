@@ -99,7 +99,7 @@
 2 src/main/runtime/orchestration/db/dispatch-context/attempt-task-settlement.ts
 20 src/main/runtime/orchestration/db/dispatch-context/batch-worker-lineage.ts
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
-16 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
+14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
 22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
 16 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts

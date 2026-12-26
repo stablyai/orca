@@ -4,7 +4,7 @@ import {
   BOT_WORK_KINDS,
   botChangeConcerns,
   readBotChangeScope
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
