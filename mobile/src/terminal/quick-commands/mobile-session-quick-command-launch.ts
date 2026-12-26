@@ -3,6 +3,7 @@ import { buildMobileQuickCommandLaunch, type MobileQuickCommandLaunch } from './
 
 import { triggerError } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
+import type { AgentStartupShell } from '../../../../src/shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
 
@@ -18,7 +19,8 @@ export function launchMobileSessionQuickCommand(
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }
   ) => Promise<unknown>,
   command: TerminalQuickCommand,
-  hostPlatform: NodeJS.Platform | undefined
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
 ): boolean {
   if (
     !scope.connection.client ||
@@ -29,7 +31,7 @@ export function launchMobileSessionQuickCommand(
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command, hostPlatform)
+  const launch = buildMobileQuickCommandLaunch(command, hostPlatform, shellFamily)
   if (!launch) {
     triggerError()
     scope.feedback.showToast(
