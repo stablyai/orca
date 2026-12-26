@@ -233,30 +233,59 @@ export function runtimeChatPermissionSetting(
     : {}
 }
 
-export function integrationVisibilityUpdates(
-  updates: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
-  const patch: Partial<GlobalSettings> = {}
-  for (const key of ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const) {
-    if (typeof updates[key] === 'boolean') {
-      patch[key] = updates[key]
-    }
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
   }
-  return patch
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
 }
 
-// Only explicitly requested visibility changes may update browser-local preferences.
-export function acknowledgedIntegrationVisibility(
-  updates: Partial<GlobalSettings>,
-  reply: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
-  const accepted = integrationVisibilityUpdates(updates)
-  for (const key of ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const) {
-    if (typeof accepted[key] === 'boolean' && reply[key] !== accepted[key]) {
-      throw new Error(`Host did not acknowledge ${key}`)
-    }
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
+    ...(typeof settings.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: settings.nestWorkspaces }
+      : {})
   }
-  return accepted
+}
+
+export function runtimeWorkspaceDirectorySettingUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
+    ...(typeof updates.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: updates.nestWorkspaces }
+      : {})
+  }
+}
+
+export function isSameRuntimeEnvironment(
+  current: { id: string; pairingRevision?: number; createdAt: number } | null,
+  requested: { id: string; pairingRevision?: number; createdAt: number }
+): boolean {
+  return (
+    current?.id === requested.id &&
+    (current.pairingRevision ?? current.createdAt) ===
+      (requested.pairingRevision ?? requested.createdAt)
+  )
+}
+
+export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
+  delete settings.worktreeCardDetailsRow
+  delete settings.experimentalWorktreeCardV2
+  delete settings.worktreeCardStyleInSettings
+  delete settings.experimentalNewWorktreeCardStyle
+  delete settings.workspaceDir
+  delete settings.nestWorkspaces
 }
 
 export function requiresWriteAck(
@@ -264,13 +293,18 @@ export function requiresWriteAck(
   runtimeUpdates: Partial<GlobalSettings>
 ): boolean {
   return (
-    Object.keys(integrationVisibilityUpdates(updates)).length > 0 ||
+    typeof updates.jiraIntegrationVisible === 'boolean' ||
+    typeof updates.linearIntegrationVisible === 'boolean' ||
+    typeof runtimeUpdates.workspaceDir === 'string' ||
+    typeof runtimeUpdates.nestWorkspaces === 'boolean' ||
     typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
   )
 }
 
 export function requiresPairedHost(updates: Partial<GlobalSettings>): boolean {
   return (
+    typeof updates.workspaceDir === 'string' ||
+    typeof updates.nestWorkspaces === 'boolean' ||
     typeof updates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
     typeof updates.jiraIntegrationVisible === 'boolean' ||
     typeof updates.linearIntegrationVisible === 'boolean' ||

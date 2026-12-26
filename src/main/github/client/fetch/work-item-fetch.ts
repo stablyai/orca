@@ -1,5 +1,6 @@
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -25,8 +26,14 @@ import {
 import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
-type PRWorkItemReadOptions = { includeChecksSummary?: boolean }
+export type PRWorkItemReadOptions = {
+  includeChecksSummary?: boolean
+  rejectOnFailure?: boolean
+  /** For callers that use neither the repository's merge settings nor the PR's stack. */
+  omitMergeSettings?: boolean
+}
 
 async function withCompletePRChecks(
   item: MainWorkItem,
@@ -75,10 +82,15 @@ export async function fetchIssueWorkItem(
     return null
   }
 
-  const { stdout } = await ghExecFileAsync(
-    ['issue', 'view', String(number), '--json', 'number,title,state,url,labels,updatedAt,author'],
-    ghOptions
-  )
+  const fields = 'number,title,state,url,labels,updatedAt,author'
+  const readIssue = (selection: string) =>
+    ghExecFileAsync(['issue', 'view', String(number), '--json', selection], ghOptions)
+  const { stdout } = await readIssue(`${fields},stateReason`).catch((error: unknown) => {
+    if (!/unknown json field: "stateReason"/i.test(extractExecError(error).stderr)) {
+      throw error
+    }
+    return readIssue(fields)
+  })
   return mapIssueWorkItem(JSON.parse(stdout) as Record<string, unknown>)
 }
 
@@ -130,8 +142,9 @@ export async function fetchPullRequestWorkItem(
     ...githubHostExecOptions(ownerRepo)
   }
   if (ownerRepo) {
+    const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
     try {
-      const { stdout } = await ghExecFileAsync(
+      const view = ghExecFileAsync(
         [
           'pr',
           'view',
@@ -143,6 +156,13 @@ export async function fetchPullRequestWorkItem(
         ],
         ghOptions
       )
+      // With no checks to wait for, the stack is read alongside the PR; the read below joins this one.
+      if (readOptions.includeChecksSummary === false && !readOptions.omitMergeSettings) {
+        void getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).catch(
+          () => undefined
+        )
+      }
+      const { stdout } = await view
       const item = JSON.parse(stdout) as Record<string, unknown>
       const mapped = await withCompletePRChecks(
         mapPullRequestWorkItem(item, ownerRepo),
@@ -151,9 +171,15 @@ export async function fetchPullRequestWorkItem(
         ghOptions,
         readOptions
       )
-      // Best-effort merge metadata must not trigger a REST fallback that drops latestReviews.
       const baseRefName = typeof item.baseRefName === 'string' ? item.baseRefName : undefined
-      const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
+      if (readOptions.omitMergeSettings) {
+        // Shared by the base branch's PRs, and still wanted once one of them is opened.
+        void detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope).catch(
+          () => undefined
+        )
+        return mapped
+      }
+      // Best-effort merge metadata must not trigger a REST fallback that drops latestReviews.
       try {
         const [mergeMetadata, stack] = await Promise.all([
           detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope),
@@ -250,6 +276,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
       readOptions
     )
   }
+  let denied: unknown
   for (const candidate of candidates) {
     try {
       return await fetchPullRequestWorkItem(
@@ -261,12 +288,17 @@ export async function fetchPullRequestWorkItemFromCandidates(
         readOptions
       )
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       const classification = classifyGhError(message).type
-      if (classification !== 'not_found' && classification !== 'permission_denied') {
+      if (classification === 'permission_denied') {
+        denied = err
+      } else if (classification !== 'not_found') {
         throw err
       }
     }
+  }
+  if (readOptions?.rejectOnFailure && denied) {
+    throw denied
   }
   return null
 }

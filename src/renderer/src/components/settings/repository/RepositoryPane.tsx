@@ -53,6 +53,7 @@ type RepositoryPaneProps = {
   yamlHooks: OrcaHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
+  hooksInspectionError?: boolean
   mayNeedUpdate: boolean
   updateRepo: (
     repoId: string,
@@ -82,6 +83,7 @@ export function RepositoryPane({
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
+  hooksInspectionError = false,
   mayNeedUpdate,
   updateRepo,
   removeProject,
@@ -186,6 +188,7 @@ export function RepositoryPane({
         yamlHooks={yamlHooks}
         hasHooksFile={hasHooksFile}
         hooksInspectionReady={hooksInspectionReady}
+        hooksInspectionError={hooksInspectionError}
         mayNeedUpdate={mayNeedUpdate}
         copiedTemplate={copiedTemplate}
         forceVisible={forceFullPaneForRepoMatch}

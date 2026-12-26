@@ -1,12 +1,11 @@
+import { hasCachedPersistedWindowsPath } from '../pty/environment/windows-environment-path'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
-import { detectWslCommandsOnPath } from '../ipc/preflight/preflight-wsl-agent-detection'
+import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
 import { detectCommandsInInstallDirs } from '../../shared/agent-launch/installation/local-agent-install-dir-detection'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
-import { findCommandsOnLocalPath } from '../ipc/command-path/command-path-resolver'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
+import { findCommandsOnLocalPath } from '../command-path/command-path-resolver'
+import { buildLocalPreflightEnv } from './preflight-local-env'
+import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 
@@ -26,10 +25,14 @@ export async function detectAgentCommandsOnHost(
   if (wslTarget) {
     return detectWslCommandsOnPath(wslTarget, commands)
   }
-  const envOptions = options.useCachedPathOnly ? { useCachedWindowsPathOnly: true } : undefined
+  // Passive scans reuse even expired snapshots, but a registry change invalidates the snapshot.
+  const envOptions =
+    options.useCachedPathOnly && hasCachedPersistedWindowsPath()
+      ? { useCachedWindowsPathOnly: true }
+      : undefined
   // Bounded directory scans avoid repeated probes for missing commands (#34636).
   const onPathCommands = await findCommandsOnLocalPath(commands, {
-    env: buildLocalPreflightEnv(undefined, envOptions)
+    env: withWindowsDiscoveryPath(await buildLocalPreflightEnv(undefined, envOptions))
   })
   // A path was already checked directly; the install-dir fallback would count any absolute path as found.
   const missedCommands = commands.filter(
@@ -40,7 +43,9 @@ export async function detectAgentCommandsOnHost(
   // The batch includes the fallback's PATH normalization and Windows executable names.
   const installDirCommands = await detectCommandsInInstallDirs(
     missedCommands,
-    guestMounts.length > 0 ? buildLocalPreflightEnv(guestMounts, envOptions)?.PATH : undefined,
+    guestMounts.length > 0
+      ? (await buildLocalPreflightEnv(guestMounts, envOptions))?.PATH
+      : undefined,
     { skipPathSearch: true, useCachedCodexAppDirs: options.useCachedPathOnly }
   )
   const foundCommands = new Set(

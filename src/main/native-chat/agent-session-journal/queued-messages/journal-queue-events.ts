@@ -1,17 +1,13 @@
 import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalMessageBody,
   type AgentJournalContentVerdict
 } from '../../../../shared/agent-session/journal/agent-session-journal-body-admission'
 import { isJournalTag } from '../../../../shared/agent-session/journal/agent-session-journal-open-union'
-import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalRowBase } from '../durable-rows/journal-row-schema'
 // Queue facts share the chat journal/reducer; no second stored copy may drift behind dispatch state.
 
@@ -49,34 +45,6 @@ export type JournalQueueRow = JournalRowBase & {
 
 /** Absent change adopts the legacy card without altering it. */
 export type JournalQueueCardChange = { messageId: string; change?: JournalQueueChange }
-
-/** Cards belong to the journal, not an execution generation, and must not expire with writer fences. */
-export function journalQueueRowBuilder(
-  state: () => JournalReducerState,
-  messageId: string,
-  change: JournalQueueChange
-): (seq: number, ts: number) => JournalQueueRow {
-  return (seq, ts) => buildJournalQueueRow(state(), messageId, change, seq, ts)
-}
-
-export function buildJournalQueueRow(
-  state: JournalReducerState,
-  messageId: string,
-  change: JournalQueueChange,
-  seq: number,
-  ts: number
-): JournalQueueRow {
-  return {
-    kind: 'queue',
-    messageId,
-    change,
-    v: AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION,
-    epoch: state.epoch,
-    seq,
-    fence: state.highestFence,
-    ts
-  }
-}
 
 /** Invalid annotations are dropped; missing essential fields are malformed, unknown ops unreadable. */
 export function journalQueueRowContent(

@@ -82,7 +82,7 @@ export function buildCapabilitySettingsSections(
       title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
       description: t(
         'settings.navigation.accounts.description',
-        'Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
+        'Switch AI accounts and track provider usage.'
       ),
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
@@ -153,6 +153,7 @@ export function buildSetupSettingsSections(
     taskIntegrationVisibility,
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
+    showSettingsFile = false,
     showRemoteServerUpdates = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
@@ -211,6 +212,7 @@ export function buildSetupSettingsSections(
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
         includeAutomaticUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
+        includeSettingsFile: showSettingsFile,
         includeRemoteServerUpdates: showRemoteServerUpdates
       }),
       group: 'interface'
@@ -222,7 +224,7 @@ export function buildSetupSettingsSections(
             title: t('components.settings.workspaceCleanup.title', 'Workspace Cleanup'),
             description: t(
               'components.settings.workspaceCleanup.description',
-              "Remove workspaces you're done with. Before removing anything, Orca checks again for unsaved work."
+              'Orca rechecks for unsaved work before removing workspaces.'
             ),
             icon: BrushCleaning,
             searchEntries: getWorkspaceCleanupSettingsSearchEntries(),

@@ -9,7 +9,6 @@ import {
   endedTurnAttribution,
   type EndedChatTurn
 } from './external-conversation-ended-turn'
-export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,11 +49,19 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
+        getConversation(
+          sessionId: string
+        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      journalDatabase?: Pick<
+        StructuredAgentSessionHost['deps']['journalDatabase'],
+        'isClosed' | 'readers'
+      >
     }
   }
 
@@ -102,7 +109,8 @@ export function sessionProviderOf(
 
 /** A chat's prompt raised or turn ended, as its host's own feed reports it. */
 export type ChatNews =
-  | { kind: 'prompt'; sessionId: string }
+  // promptId: the prompt whose attention hold ended; absent when news only asks for a re-read.
+  | { kind: 'prompt'; sessionId: string; promptId?: string }
   | { kind: 'closed'; sessionId: string }
   | {
       kind: 'turn-ended'
@@ -120,19 +128,33 @@ export type ChatNews =
 export function watchChatNews(
   chats: ConversationChatHost,
   listener: (news: ChatNews) => void,
-  id = 'external-conversations',
+  onPlan?: (sessionId: string, revision: string) => void,
   // A turn's words go out with that turn, even when its workers hold its end.
   includeHeld = true
 ): () => void {
   const subscribe = (chat: ConversationChat | null): (() => void) =>
     chat?.subscribeTurnCompletions({
-      id,
+      id: 'external-conversations',
       includePrompts: true,
+      includeReopened: true,
+      // Two writes can have the same preview and therefore no pane change.
+      onObserved: onPlan
+        ? (sessionId, running) => {
+            const revision = running && chat.publishedWork(sessionId)?.planWrite?.revision
+            if (revision) {
+              onPlan(sessionId, revision)
+            }
+          }
+        : undefined,
       includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
       emit: (event) => {
         if (event.type === 'prompt') {
-          listener({ kind: 'prompt', sessionId: event.prompt.sessionId })
+          listener({
+            kind: 'prompt',
+            sessionId: event.prompt.sessionId,
+            promptId: event.prompt.promptId
+          })
         } else if (event.type === 'completion') {
           const { sessionId, outcome, completedAt } = event.completion
           listener({
@@ -166,7 +188,7 @@ export function watchChatNews(
 
 /** Whether mail finishing its conversation's ask (isConversationReport) opened the chat's running turn;
  *  read from its journal, so it holds across watches and restarts. */
-export function runningTurnOpenedByConversationReport(
+function runningTurnOpenedByConversationReport(
   chats: ConversationChatHost | undefined,
   sessionId: string,
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'> | undefined

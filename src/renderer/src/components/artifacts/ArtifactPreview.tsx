@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { moveFocusToRendererBeforeWebviewDetach } from '@/components/browser-pane/host-guest/webview-registry'
+import { moveFocusToRendererBeforeWebviewDetach } from '@/lib/browser/guest/webview-registry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -140,29 +140,31 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
   }, [shareUrl])
 
   return (
-    <div
-      className="relative flex min-h-0 flex-1 overflow-hidden bg-editor-surface"
-      ref={containerRef}
-    >
-      {state === 'loading' ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-editor-surface">
-          <Loader2 className="size-5 animate-spin text-muted-foreground" />
-        </div>
-      ) : null}
-      {state === 'unavailable' ? (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-editor-surface px-6 text-center">
-          <AlertCircle className="size-6 text-muted-foreground" />
-          <p className="text-sm font-medium">
-            {t('auto.components.artifacts.previewUnavailable', 'Preview unavailable')}
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {t(
-              'auto.components.artifacts.previewUnavailableDescription',
-              'Open this artifact in your browser to view it.'
-            )}
-          </p>
-        </div>
-      ) : null}
+    <div className="flex min-h-0 flex-1 bg-muted/20 p-3">
+      <div
+        className="relative flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border/70 bg-editor-surface shadow-xs"
+        ref={containerRef}
+      >
+        {state === 'loading' ? (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-editor-surface">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : null}
+        {state === 'unavailable' ? (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-editor-surface px-6 text-center">
+            <AlertCircle className="size-6 text-muted-foreground" />
+            <p className="text-sm font-medium">
+              {t('auto.components.artifacts.previewUnavailable', 'Preview unavailable')}
+            </p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              {t(
+                'auto.components.artifacts.previewUnavailableDescription',
+                'Open this artifact in your browser to view it.'
+              )}
+            </p>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

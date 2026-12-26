@@ -1,11 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { DialogWarning } from '@/components/ui/dialog-parts'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { resolveWorktreeDeleteDialogError } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
@@ -15,6 +13,7 @@ import { DeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
 import { DeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
+import { DeleteWorktreeWarnings } from './DeleteWorktreeWarnings'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {
@@ -34,7 +33,7 @@ import { useDeleteWorktreeAtRiskLocalFiles } from './use-delete-worktree-at-risk
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -156,6 +155,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const lineageDeleteDescription = getDeleteWorktreeLineageDialogDescription(
     {
       childWorkspaceCount,
+      keepChildren: preserveChildrenSelected,
+      isFolderWorkspaceDelete,
       deleteTargetCount: lineageDelete.deleteAllTargets.length,
       folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
       hasTaskFolder: lineageDelete.deleteAllTargets.some((target) => target.taskFolderRoot)
@@ -309,10 +310,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const title = getDeleteWorktreeDialogTitle(
     {
       isBatchDelete,
-      deleteAllLineage,
       name: worktree?.displayName ?? '',
-      worktreeCount: worktrees.length,
-      childWorkspaceCount
+      worktreeCount: worktrees.length
     },
     t
   )
@@ -334,7 +333,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           mainWorktreeBlocker={isMainWorktree ? deleteCopy.mainWorktreeBlocker : null}
           targetClassName={deleteCopy.targetClassName}
           targetName={isBatchDelete ? undefined : worktree?.displayName}
-          description={deleteAllLineage ? lineageDeleteDescription : deleteCopy.description}
+          description={(canDeleteAllLineage && lineageDeleteDescription) || deleteCopy.description}
         />
 
         {isMainWorktree ? null : hasLineageReview && worktree ? (
@@ -374,7 +373,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           />
         ) : null}
 
-        {taskWarning ? <DialogWarning>{taskWarning}</DialogWarning> : null}
+        <DeleteWorktreeWarnings task={taskWarning} localFiles={atRiskLocalFilesByIdentity} />
         {error}
 
         <DeleteWorktreeDialogFooter

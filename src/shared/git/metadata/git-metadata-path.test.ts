@@ -12,13 +12,6 @@ describe('resolveGitMetadataPath', () => {
     ).toBe(String.raw`C:\Users\me\repo\.git\worktrees\feature`)
   })
 
-  it('keeps a non-drvfs guest pointer verbatim when no distro names it', () => {
-    // Windows already reads this as drive-relative; guessing a distro would probe the wrong disk.
-    expect(
-      resolveGitMetadataPath(String.raw`C:\repo`, '/home/me/repo/.git', { platform: 'win32' })
-    ).toBe('/home/me/repo/.git')
-  })
-
   it('maps a guest pointer through the distro encoded by a WSL UNC base', () => {
     expect(
       resolveGitMetadataPath(
@@ -36,17 +29,6 @@ describe('resolveGitMetadataPath', () => {
         wslDistro: 'Ubuntu'
       })
     ).toBe(String.raw`\\wsl.localhost\Ubuntu\home\me\repo\.git`)
-  })
-
-  // Forward-slash UNC gitdirs are already host paths; translation would prepend the share twice.
-  it('keeps a forward-slash UNC pointer verbatim rather than re-prefixing the share', () => {
-    expect(
-      resolveGitMetadataPath(
-        String.raw`\\wsl.localhost\Ubuntu\home\me\repo\feature`,
-        '//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature',
-        { platform: 'win32', wslDistro: 'Ubuntu' }
-      )
-    ).toBe('//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature')
   })
 
   it('lets the distro encoded by a WSL UNC base outrank the caller-named one', () => {

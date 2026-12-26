@@ -75,7 +75,14 @@ export function useFeatureWallTaskSourcePresentation(
   ])
 
   const taskSourceStatus = deriveIntegrationConnectionStatus({
-    preflightStatus,
+    preflightStatus: preflightStatus && {
+      ...preflightStatus,
+      gh:
+        preflightStatus.gh.fromWslCache || preflightStatus.gh.authRetryAt
+          ? undefined
+          : preflightStatus.gh,
+      glab: preflightStatus.glab?.fromWslCache ? undefined : preflightStatus.glab
+    },
     preflightStatusChecked,
     preflightStatusContextKey,
     preflightStatusError,

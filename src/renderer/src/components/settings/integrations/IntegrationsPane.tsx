@@ -20,6 +20,7 @@ import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/obse
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
@@ -28,7 +29,6 @@ import {
   type TaskIntegrationProvider
 } from '../../../../../shared/work-items/task-providers'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 
@@ -159,7 +159,7 @@ export function IntegrationsPane({
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(
             'auto.components.settings.IntegrationsPane.1683acbac4',
-            'Connect the source hosts Orca can use for pull requests, merge requests, checks, and review status.'
+            'Connect hosts for pull and merge requests, checks and reviews.'
           )}
         >
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.github}>
@@ -183,7 +183,7 @@ export function IntegrationsPane({
           title={t('auto.components.settings.IntegrationsPane.70e885705b', 'Task providers')}
           description={t(
             'auto.components.settings.IntegrationsPane.3ba07f933b',
-            'Connect issue trackers Orca can use to browse tasks and start workspaces with linked context.'
+            'Browse tasks and start workspaces with linked issue details.'
           )}
         >
           <TaskIntegrationRow

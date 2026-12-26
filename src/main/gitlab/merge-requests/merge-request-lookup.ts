@@ -21,7 +21,6 @@ import {
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import {
   hasHostedReviewLocalGitOptions,
@@ -40,16 +39,6 @@ function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
 ): [] | [HostedReviewLocalGitOptions] {
   return hasHostedReviewLocalGitOptions(options) ? [getHostedReviewLocalGitOptions(options)] : []
-}
-
-export async function getProjectSlug(
-  repoPath: string,
-  connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
-): Promise<ProjectRef | null> {
-  const localGitArgs = hostedReviewLocalGitOptionArgs(options)
-  const knownHosts = await getGlabKnownHosts(connectionId, localGitArgs[0])
-  return getProjectRef(repoPath, knownHosts, connectionId, ...localGitArgs)
 }
 
 /** Failures and confirmed absence return null. */
@@ -71,7 +60,8 @@ export async function getMergeRequest(
           ...glabHostnameArgs(projectRef, connectionId),
           `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
         ]
-      : ['mr', 'view', String(iid), '--output', 'json']
+      : // `mr view --output json` needs glab 1.37; :fullpath reads the same cwd project.
+        ['api', `projects/:fullpath/merge_requests/${iid}`]
     const { stdout } = await glabExecFileAsync(
       args,
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
@@ -252,21 +242,20 @@ export async function getMergeRequestForBranch(
       [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
     ).type
     if (
-      kind === 'not_found' ||
-      kind === 'permission_denied' ||
-      /HTTP\s+401|unauthorized/i.test(
-        [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
-      )
+      (kind === 'not_found' ||
+        kind === 'permission_denied' ||
+        /HTTP\s+401|unauthorized/i.test(
+          [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
+        )) &&
+      membershipTargetId !== undefined
     ) {
-      if (membershipTargetId !== undefined) {
-        forgetMergedMRCommitMembership({
-          targetProjectId: membershipTargetId,
-          repoPath,
-          project: projectRef,
-          connectionId,
-          localGitOptions
-        })
-      }
+      forgetMergedMRCommitMembership({
+        targetProjectId: membershipTargetId,
+        repoPath,
+        project: projectRef,
+        connectionId,
+        localGitOptions
+      })
     }
     if (throwOnFailure) {
       throw error

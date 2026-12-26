@@ -182,7 +182,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
             {stalledVisible.includes('linear')
               ? t(
                   'auto.components.settings.TasksPane.incompleteBannerBodyWithLinear',
-                  'Hide providers you do not use, or expand a card and finish its steps. For Linear: API access, the agent skill, and Show in Tasks.'
+                  'Expand a provider to connect or hide it. For Linear, set up API access, install the skill and enable Show in Tasks.'
                 )
               : t(
                   'auto.components.settings.TasksPane.incompleteBannerBody',

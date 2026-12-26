@@ -4,9 +4,15 @@ import {
   pullArgsSpecifyReconciliation,
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
-import type { GitUpstreamStatus } from '../../../shared/git/status/git-status-types'
-import { resolveEffectiveGitUpstream } from '../../../shared/git/remotes/git-effective-upstream'
+import type { GitPullResult } from '../../../shared/git/status/git-status-types'
+import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import {
+  type GitCommandRunner,
+  getGitUpstreamStatusForUpstreamName,
+  resolveEffectiveGitUpstream
+} from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 
 import {
@@ -22,20 +28,36 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
   runWithGitReadCacheInvalidation,
+  gitDiffReadDedupe,
+  invalidateGitStatusReads,
   statusReadLeaseOwner
 } from '../source-control/git-read-cache-invalidation'
-import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
-import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
-import type { UpstreamGitExecOptions } from '../source-control/upstream/diverged-upstream-probe'
 import {
+  AUTOSTASH_REAPPLY_CONFLICT,
+  readOperationInProgress
+} from '../source-control/mutations/git-conflict-operation'
+import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
+import {
+  invalidateGitUpstreamStatusReads,
   getUpstreamStatus,
-  invalidateGitUpstreamStatusReads
+  recordSyncFetch,
+  syncFetchConfig,
+  canReuseSyncComparison
 } from '../source-control/upstream/upstream'
+import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
+import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
+import { isPullRebaseConfigured } from './pull-rebase-config'
+import {
+  gitWithDanglingCheckpointRefRecovery,
+  withDanglingCheckpointRefRecovery
+} from './dangling-checkpoint-ref-recovery'
 
-function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
-  return { remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
+async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
+  // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
+  const prefix = (await getGitCurrentBranchName(runGit)) ? 'refs/heads/' : ''
+  return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
 export async function gitPush(
@@ -52,14 +74,15 @@ export async function gitPush(
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
-    // Honor configured fork push targets; use origin/HEAD only for first publication.
+    const runGit: GitCommandRunner = (args) =>
+      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
-      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
-      : await resolveConfiguredGitPushTarget((args) =>
-          gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-        )
+      ? { kind: 'target' as const, ...(await explicitPushTarget(runGit, pushTarget)) }
+      : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
-      throw new Error(resolution.message)
+      // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
+      throw new Error(`fatal: ${resolution.message}`)
     }
     const forceWithLeaseArg = options.forceWithLease
       ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
@@ -73,76 +96,15 @@ export async function gitPush(
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? 'origin', 'HEAD'])
+        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
+  } finally {
+    statusReadLeaseOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
   }
-}
-
-function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitExecOptions {
-  return {
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    divergedProbeMode: 'exact'
-  }
-}
-
-async function isPullRebaseConfigured(
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Promise<boolean> {
-  const execOptions = gitOptionsForWorktree(worktreePath, options)
-  let branchName = ''
-  try {
-    const { stdout } = await gitExecFileAsync(['symbolic-ref', '-q', 'HEAD'], execOptions)
-    const ref = stdout.trim()
-    branchName = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ''
-  } catch {
-    // Detached HEAD has no branch.<name>.rebase; fall back to pull.rebase.
-  }
-  const readRebaseBool = async (key: string): Promise<boolean | null> => {
-    try {
-      const { stdout } = await gitExecFileAsync(
-        ['config', '--type=bool', '--get', key],
-        execOptions
-      )
-      return stdout.trim() !== 'false'
-    } catch (error) {
-      // Exit 1 means unset; exit 128 covers non-bool modes (merges/interactive) and fails closed on config errors.
-      if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
-        return null
-      }
-      return true
-    }
-  }
-  if (branchName) {
-    const branchRebase = await readRebaseBool(`branch.${branchName}.rebase`)
-    if (branchRebase !== null) {
-      return branchRebase
-    }
-  }
-  return (await readRebaseBool('pull.rebase')) === true
-}
-
-function shouldMergePullForCollision(status: GitUpstreamStatus): boolean {
-  return (
-    status.hasUpstream &&
-    status.ahead > 0 &&
-    status.behind > 0 &&
-    status.hasPatchIdCollision === true
-  )
-}
-
-function shouldRefreshTrackingRefBeforePull(
-  status: GitUpstreamStatus,
-  hasPushTarget: boolean
-): boolean {
-  return (
-    status.ahead > 0 ||
-    (!status.hasUpstream && (hasPushTarget || status.hasConfiguredPushTarget === true))
-  )
 }
 
 async function runGitFetch(
@@ -169,11 +131,14 @@ async function runGitFetch(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
+        async (refspecs = []) => {
+          const args = prune ? [...targetArgs, ...refspecs] : targetArgs
+          await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+        }
       )
       return
     }
-    await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
+    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -188,60 +153,83 @@ async function gitPullWithArgs(
   worktreePath: string,
   pullArgs: string[],
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
-): Promise<void> {
+  options: GitRuntimeOptions = {},
+  afterFetch?: boolean
+): Promise<GitPullResult> {
   // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
   const operation = await readOperationInProgress(worktreePath, options)
   if (operation) {
     throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
   }
-  const runPull = async (effectiveArgs: string[]): Promise<void> => {
-    if (pushTarget) {
-      const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, '--end-of-options', target.remoteName, target.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
-    }
-    const upstream = await resolveEffectiveGitUpstream((args) =>
-      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    )
-    if (upstream && !upstream.isConfiguredUpstream) {
-      // Legacy worktrees may track origin/main; pull the effective branch shown by the UI.
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, '--end-of-options', upstream.remoteName, upstream.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
-    }
-
-    await gitExecFileAsync(['pull', ...effectiveArgs], gitOptionsForWorktree(worktreePath, options))
-  }
-
   try {
+    const execOptions = gitOptionsForWorktree(worktreePath, options)
+    const runGit = (args: string[]) => gitExecFileAsync(args, execOptions)
+    const target = pushTarget
+      ? await validateGitPushTarget(worktreePath, pushTarget, options)
+      : undefined
+    let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
     if (
       !pullArgsSpecifyReconciliation(pullArgs) &&
-      (await isPullRebaseConfigured(worktreePath, options))
+      (await isPullRebaseConfigured(runGit)) &&
+      !(
+        afterFetch &&
+        !target &&
+        pullArgs.length === 0 &&
+        (await canReuseSyncComparison(worktreePath, options, runGit, upstream))
+      )
     ) {
-      const upstreamOptions = toExactUpstreamStatusOptions(options)
-      const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-      if (shouldMergePullForCollision(initialStatus)) {
-        // Rebase skips commits sharing a whitespace-insensitive patch-id with upstream; merge keeps both via conflict flow.
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
-      } else if (shouldRefreshTrackingRefBeforePull(initialStatus, pushTarget !== undefined)) {
-        await runGitFetch(worktreePath, pushTarget, options, { prune: false })
-        const refreshedStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-        if (shouldMergePullForCollision(refreshedStatus)) {
-          effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+      const exact = { ...options, divergedProbeMode: 'exact' as const }
+      nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+      let status = upstream
+        ? await getGitUpstreamStatusForUpstreamName(runGit, upstream, (name) =>
+            probeDivergedUpstream(worktreePath, name, exact)
+          )
+        : await getUpstreamStatus(worktreePath, target, exact)
+      if (
+        !status.hasPatchIdCollision &&
+        (status.ahead > 0 || (!status.hasUpstream && (target || status.hasConfiguredPushTarget)))
+      ) {
+        // A legacy branch can track origin/main while Pull follows origin/<branch>, outside the fetch refspec.
+        const fetchTarget =
+          target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : undefined)
+        await runGitFetch(worktreePath, fetchTarget, options, { prune: false })
+        status = await getUpstreamStatus(worktreePath, fetchTarget, exact)
+        if (status.ahead && status.behind && !status.hasPatchIdCollision && !status.headOid) {
+          throw new Error('Could not compare local and upstream commits safely. Retry Pull.')
+        }
+        if (!fetchTarget) {
+          upstream = await resolveEffectiveGitUpstream(runGit)
         }
       }
+      if (status.hasPatchIdCollision) {
+        // The twin merge overrides pull.rebase; keep honoring pull.ff=only.
+        const ffOnly = status.pullFastForwardOnly ? ['--ff-only'] : []
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...ffOnly, ...pullArgs]
+      }
     }
-    await runPullWithDivergenceFallback(effectivePullArgs, runPull)
+    const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
+    // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
+    if (pullTarget?.remoteName.startsWith('-') || pullTarget?.branchName.startsWith('-')) {
+      throw new Error('Cannot pull from a remote or branch name starting with "-".')
+    }
+    const ref = pullTarget
+      ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
+      : []
+    const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
+      runPullWithDivergenceFallback(effectivePullArgs, (args) =>
+        runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
+      )
+    )
+    // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
+    // Why stderr only: stdout's diffstat lists file names that could match the message.
+    return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
+    gitDiffReadDedupe.clear()
+    invalidateGitStatusReads([worktreePath])
+    invalidateGitUpstreamStatusReads()
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }
@@ -250,21 +238,19 @@ async function gitPullWithArgs(
 export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
-): Promise<void> {
+  options: GitRuntimeOptions = {},
+  afterFetch?: boolean
+): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
+  return withRepoRefMaintenancePaused(
     'git-pull',
     () =>
       runWithGitWorktreeOperationLock(
         worktreePath,
         options.signal,
-        () =>
-          runWithGitReadCacheInvalidation(() =>
-            gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options)
-          ),
+        () => gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options, afterFetch),
         lifetime.waitForWriters
       ),
     lifetime.waitForWriters
@@ -275,10 +261,10 @@ export async function gitFastForward(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
-): Promise<void> {
+): Promise<GitPullResult> {
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
+  return withRepoRefMaintenancePaused(
     'git-fast-forward',
     () =>
       runWithGitWorktreeOperationLock(
@@ -297,17 +283,28 @@ export async function gitFastForward(
 export async function gitFetch(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  forSync?: boolean
 ): Promise<void> {
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
   try {
+    const startedAt = Date.now()
+    const config =
+      forSync && !pushTarget
+        ? await syncFetchConfig((args) =>
+            gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, lifetime.options))
+          )
+        : undefined
     await withRepoRefMaintenancePaused(
       'git-fetch',
       () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
+    if (config) {
+      recordSyncFetch(worktreePath, options, startedAt, config)
+    }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
   }

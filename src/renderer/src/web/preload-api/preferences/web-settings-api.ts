@@ -113,6 +113,8 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
         if (runtimeEnvironment) {
           delete localUpdates.worktreeVisibilityDefaults
+          delete localUpdates.workspaceDir
+          delete localUpdates.nestWorkspaces
           // Paired integration choices are persisted locally only after the host acknowledges them.
           delete localUpdates.jiraIntegrationVisible
           delete localUpdates.linearIntegrationVisible
@@ -132,7 +134,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return next
+        return settingsForActiveVisibilityOwner(next)
       },
       updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
       listFonts: () => Promise.resolve([]),
@@ -152,6 +154,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           active: false
         }
       },
+      needsScreenOn: async () => false,
       onChanged: () => noopUnsubscribe
     }
   }

@@ -2,10 +2,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner } from './web-zcode-plan-site'
-import {
-  acknowledgedIntegrationVisibility,
-  integrationVisibilityUpdates
-} from './web-preference-normalization'
 
 const visibilityKeys = ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const
 
@@ -66,4 +62,28 @@ export function captureWrite(
       return accepted
     }
   }
+}
+
+function integrationVisibilityUpdates(updates: Partial<GlobalSettings>): Partial<GlobalSettings> {
+  const patch: Partial<GlobalSettings> = {}
+  for (const key of visibilityKeys) {
+    if (typeof updates[key] === 'boolean') {
+      patch[key] = updates[key]
+    }
+  }
+  return patch
+}
+
+// Only explicitly requested visibility changes may update browser-local preferences.
+function acknowledgedIntegrationVisibility(
+  updates: Partial<GlobalSettings>,
+  reply: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const accepted = integrationVisibilityUpdates(updates)
+  for (const key of visibilityKeys) {
+    if (typeof accepted[key] === 'boolean' && reply[key] !== accepted[key]) {
+      throw new Error(`Host did not acknowledge ${key}`)
+    }
+  }
+  return accepted
 }

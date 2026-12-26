@@ -1,6 +1,9 @@
 import { getArtifactsSettingsSearchEntries } from '@/components/settings/artifacts/artifacts-settings-search'
 import { getAutomationsSettingsSearchEntries } from '@/components/settings/automations/automations-settings-search'
-import { getBrowserPaneCombinedSearchEntries } from '@/components/settings/browser/browser-pane-search'
+import {
+  getBrowserPaneCombinedSearchEntries,
+  getRemoteBrowserPaneSearchEntries
+} from '@/components/settings/browser/browser-pane-search'
 import { getCommitMessageAiPaneSearchEntries } from '@/components/settings/source-control/commit-message-ai-search'
 import { getFloatingWorkspaceSearchEntries } from '@/components/settings/floating-workspaces/floating-workspace-search'
 import { getGitProviderApiBudgetSearchEntries } from '@/components/settings/source-control/git-provider-api-budget-search'
@@ -32,9 +35,10 @@ import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-
 export function buildWorkflowSettingsSections(
   {
     isWebClient,
-    botsEnabled,
+    taskIntegrationVisibility,
     floatingWorkspaceInSettings,
-    taskIntegrationVisibility
+    skillsPageAvailable,
+    showLocalBrowserSettings
   }: SettingsNavigationBuildOptions,
   terminalPaneSearchEntries: SettingsNavSection['searchEntries'],
   t: Translate = translate
@@ -64,21 +68,26 @@ export function buildWorkflowSettingsSections(
       group: 'workflows',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
-    {
-      id: 'share-skills',
-      title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
-        'Share your skills with an unlisted link. Anyone who has it can install them.'
-      ),
-      // Match the skills sidebar/page icon in its settings entry.
-      icon: BookOpen,
-      searchEntries: getShareSkillsSettingsSearchEntries(),
-      group: 'workflows',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
-    },
+    ...(skillsPageAvailable
+      ? [
+          {
+            id: 'share-skills',
+            title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
+            description: t(
+              'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
+              'Share your skills with an unlisted link. Anyone who has it can install them.'
+            ),
+            // Match the skills sidebar/page icon in its settings entry.
+            icon: BookOpen,
+            searchEntries: getShareSkillsSettingsSearchEntries(),
+            group: 'workflows' as const,
+            badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+          }
+        ]
+      : []),
     // Bots run on this computer, so their links are managed here, beside skill links.
-    ...(botsEnabled && !isWebClient
+    // Skill links show without bots; the pane explains bot links when bots are off.
+    ...(!isWebClient
       ? [
           {
             id: 'shared-links',
@@ -90,7 +99,9 @@ export function buildWorkflowSettingsSections(
                 title: t('settings.sharedLinks.title', 'Shared links'),
                 keywords: [
                   t('settings.sharedLinks.keywordBots', 'bots'),
-                  t('settings.sharedLinks.keywordSkills', 'skills'),
+                  ...(skillsPageAvailable
+                    ? [t('settings.sharedLinks.keywordSkills', 'skills')]
+                    : []),
                   t('settings.sharedLinks.keywordShare', 'share')
                 ]
               }
@@ -104,7 +115,7 @@ export function buildWorkflowSettingsSections(
       title: t('sessionHistory.settings.title', 'Agent Session Search'),
       description: t(
         'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
+        'Search agent conversations and actions here and on paired servers.'
       ),
       icon: History,
       searchEntries: [
@@ -177,7 +188,9 @@ export function buildWorkflowSettingsSections(
               'Home page, link routing, and session cookies.'
             ),
             icon: Globe,
-            searchEntries: getBrowserPaneCombinedSearchEntries(),
+            searchEntries: showLocalBrowserSettings
+              ? getBrowserPaneCombinedSearchEntries()
+              : getRemoteBrowserPaneSearchEntries(),
             group: 'workflows'
           }
         ]
