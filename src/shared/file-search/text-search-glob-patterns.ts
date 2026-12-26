@@ -105,13 +105,17 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
-/** Path segments when the include is one root-relative folder (`packages/app/**`, as Find in Folder writes it), else null. */
+/** Path segments when the include is one root-relative path (`packages/app`, or `src/**` as Find in Folder writes it), else null. */
 export function singleIncludeFolderSegments(
   includePattern: string,
   platform: NodeJS.Platform = process.platform
 ): string[] | null {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
-  const folder = patterns.length === 1 ? patterns[0].match(/^(.+)\/\*\*$/)?.[1] : undefined
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  // Without a slash before its end, a name matches at any depth, so it is not one path.
+  const folder =
+    patterns.length === 1 && /\/[^/]/.test(patterns[0])
+      ? patterns[0].replace(/^\//, '').replace(/\/(?:\*\*|\/*)$/, '')
+      : undefined
   // An unescaped glob character, or an escaped slash, makes it more than one plain folder path.
   if (!folder || !/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
     return null

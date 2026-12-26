@@ -3223,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Preparando el archivo para compartirlo…",
-      "retry": "Volver a intentar compartir"
+      "retry": "Volver a intentar compartir",
+      "savingVideo": "Guardando vídeo…",
+      "saveVideoFailed": "No se pudo guardar el vídeo",
+      "videoTooLarge": "Los vídeos de más de 256 MB no se pueden guardar en el teléfono",
+      "videoHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para guardar vídeos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
@@ -3307,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Abrir en sesión",
-      "saveFirst": "Guarda primero los cambios"
+      "saveFirst": "Guarda primero los cambios",
+      "saveVideo": "Guardar vídeo",
+      "videoSaved": "Vídeo guardado"
     },
     "markdownFileLink": {
       "openFailed": "No se pudo abrir {{path}}",
@@ -7075,6 +7081,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. En tu equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo allí primero: {{command}}",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. En tu equipo, ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "allAutomations": "Todas las automatizaciones",
       "schedule": "Cronograma",
       "agent": "Agente",
@@ -7272,8 +7280,6 @@
         "unsupported": "El host seleccionado para la automatización no admite este proyecto."
       },
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
-      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
-      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "botsOff": "Los bots están desactivados en Ajustes, así que Orca omitió esta ejecución.",
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",

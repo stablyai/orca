@@ -15,6 +15,7 @@ import { resolveNodePartnerDaemonHost } from '../executable-host/linux/orcad-nod
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
+import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
@@ -70,10 +71,7 @@ export function createOutOfProcessLauncher(
         handle: DaemonProcessHandle,
         extra?: { expectedIdentity?: DaemonEndpointIdentity }
       ): Promise<DaemonProcessHandle> => holdDaemonAdoptionLease(handle, { ...leaseBase, ...extra })
-      const preserveDaemon = (
-        mode?: 'degraded-new-pty-fallback',
-        reusedClient?: DaemonClient
-      ): Promise<DaemonProcessHandle> =>
+      const preserveDaemon = (mode?: 'degraded-new-pty-fallback', reusedClient?: DaemonClient) =>
         holdDaemonAdoptionLease(
           (id) => createPreservedDaemonHandle(runtimeDir, pidPath, id, mode),
           { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
@@ -89,6 +87,8 @@ export function createOutOfProcessLauncher(
           resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
         let generation = resolveGeneration()
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+        // Bind before the spawn: serve unpacks the copy only after its daemon starts.
+        setRunningAppImageGenerationRoot(generation?.generationRoot)
         const launchParams = {
           entryPath,
           nodePartnerExecPath: nodePartner?.execPath,

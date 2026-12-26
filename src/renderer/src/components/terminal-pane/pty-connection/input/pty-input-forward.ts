@@ -23,6 +23,10 @@ import {
   installTerminalSelectionFitGuard,
   type TerminalSelectionFitGuard
 } from '../../viewport/terminal-selection-fit-guard'
+import {
+  createSessionStaleMouseTrackingGuard,
+  type StaleMouseTrackingSession
+} from './session-stale-mouse-tracking-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
 import type { PaneSessionBase } from '../pane-session-field-groups'
@@ -43,6 +47,7 @@ export type PtyInputForward = {
 type PtyInputForwardSession = PaneSessionBase &
   PtyInputForward &
   InterruptInputIntent &
+  StaleMouseTrackingSession &
   Pick<
     ConnectPanePtySession,
     | 'interruptedLine'
@@ -63,6 +68,7 @@ type PtyInputForwardSession = PaneSessionBase &
 
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
+  const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -97,6 +103,9 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     if (currentPtyId && isPtyLocked(currentPtyId)) {
       session.clearPendingTerminalInputIntent()
       return
+    }
+    if (wasUserInput) {
+      staleMouseTrackingGuard.observeUserInput(isXtermMouseReport(data))
     }
     if (
       session.isNativeWindowsConpty &&
