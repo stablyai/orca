@@ -6,14 +6,16 @@ import {
   type ShownBot
 } from './bot-chat-shortcuts'
 import { readLivePaletteBotScope } from '@/components/worktree-jump/state/live-palette-bot-scope'
-import type { AppCommandGroup } from '@/lib/app-commands/app-command-handlers'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 
 /** Off a bot's page the chat commands leave the key alone; Search bots works anywhere bots are on. */
-export const createBotCommandHandlers: AppCommandGroup = (claim, floatingWorkspaceFocused) => {
+export function createBotCommandHandlers(
+  claim: (actionId: KeybindingActionId, run: () => void) => boolean,
+  floatingWorkspaceFocused: boolean
+): [KeybindingActionId, () => boolean][] {
   const onShownBot =
     (actionId: KeybindingActionId, run: (shown: ShownBot) => void) => (): boolean => {
       if (

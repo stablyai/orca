@@ -1,6 +1,6 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
+import { noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
 import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
 import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
@@ -44,26 +44,26 @@ export function projectMobileNativeChatTail(
     return null
   }
   const replaced = previous.input[kept]
-  if (replaced ? replaced.id !== candidate.id : previous.sources.has(candidate.id)) {
+  if (replaced && replaced.id !== candidate.id) {
     return null
   }
   for (let index = 0; index < kept; index += 1) {
-    if (input[index] !== previous.input[index]) {
+    if (
+      input[index] !== previous.input[index] ||
+      (!replaced && input[index]!.id === candidate.id) ||
+      previous.sources[index]!.parentId === candidate.id
+    ) {
       return null
     }
   }
-  const before = previous.sources.get(candidate.id)
-  for (const source of previous.sources.values()) {
-    if (source.parentId === candidate.id && source !== before) {
-      return null
-    }
-  }
-  const sources = new Map(previous.sources)
+  const before = previous.sources[kept]
   const prepared = prepareMobileNativeChatSource(candidate, agent, before)
-  // Set before harnessing: a message may name itself as its command parent.
-  sources.set(candidate.id, prepared)
-  const source = withMobileNativeChatHarness(prepared, sources, agent, before)
-  sources.set(candidate.id, source)
+  const source = withMobileNativeChatHarness(
+    prepared,
+    (id) => (id === candidate.id ? prepared : previous.sources.find((item) => item.raw.id === id)),
+    agent,
+    before
+  )
   const oldImage = before?.harness && previous.images.at(-1)
   if (
     oldImage &&
@@ -132,12 +132,12 @@ export function projectMobileNativeChatTail(
         rebuilt.flatMap((unit) => unit.rows)
       )
   if (rows !== previous.rows) {
-    noteMobileNativeChatSetupRowsTail(rows, previous.rows, keptRows)
+    noteMobileNativeChatRowTail(rows, previous.rows, keptRows, 'all')
   }
   return {
     input,
     agent,
-    sources,
+    sources: replaceTail(previous.sources, kept, [source]),
     images: replaceTail(
       previous.images,
       previous.images.length - (oldImage ? 1 : 0),

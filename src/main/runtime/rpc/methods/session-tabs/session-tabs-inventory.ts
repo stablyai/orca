@@ -7,7 +7,7 @@ import {
 export { listSessionTabsInventory } from './session-tabs-inventory-collection'
 import { isDeepStrictEqual } from 'node:util'
 import type { RpcContext } from '../../core'
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
 import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'

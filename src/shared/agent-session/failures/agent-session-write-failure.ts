@@ -91,7 +91,7 @@ type DurableRefusalFacts = {
     expiredAttachments?: readonly AgentSessionExpiredAttachment[]
   }
   agent_session_operation_unknown: { rewindReason?: AgentSessionRewindReason }
-  /** A snapshot from when it was refused; see `agentSessionOwnerVerdictAllowsFreshOperationId`. */
+  /** A snapshot from when it was refused. */
   agent_session_ownership_unknown: { ownerVerdict?: AgentSessionOwnerVerdict }
   agent_session_identity_required: { otherFolder?: true }
   structured_agent_session_unsupported: { agentInstallation?: AgentCliInstallationProblem }

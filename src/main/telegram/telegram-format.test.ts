@@ -130,6 +130,19 @@ describe('telegram-format', () => {
     )
   })
 
+  it('sends an image as a link, since Telegram text cannot show one', () => {
+    expect(
+      markdownToTelegramHtml(
+        '![chart](https://a.example/c.png) [![CI](https://a.example/b.svg)](https://a.example/run)'
+      )
+    ).toBe('<a href="https://a.example/c.png">chart</a> <a href="https://a.example/run">CI</a>')
+  })
+
+  it('nests bold and italic that start or end together, since Telegram refuses overlapping tags', () => {
+    expect(markdownToTelegramHtml('**bold *both***')).toBe('<b>bold <i>both</i></b>')
+    expect(markdownToTelegramHtml('***both* bold**')).toBe('<i><b>both</b></i><b> bold</b>')
+  })
+
   it('keeps balanced and escaped parentheses in link destinations', () => {
     expect(
       markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')

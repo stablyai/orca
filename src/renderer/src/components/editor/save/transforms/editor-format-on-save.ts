@@ -45,7 +45,7 @@ export function editorFormatOnSave(
       if (context.target.kind === 'environment') {
         assertRemoteWriteFitsOneRequest(text)
       }
-      result = await callRuntimeRpc<EditorFormatResult>(
+      result = await callRuntimeRpc(
         context.target,
         'files.formatText',
         withSshMutationExpectation(context, {
