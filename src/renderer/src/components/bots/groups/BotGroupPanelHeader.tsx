@@ -1,5 +1,5 @@
 // The top of a group's Items tab, in a bot header's shape: the group's own picture (its sidebar row's
-// faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
+// faces) opening its member list, its name, a counts-only line, then the search, filter, gear and more.
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
@@ -26,6 +26,7 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
@@ -61,6 +62,7 @@ const PICTURE = 36
 const MENU_ROWS = 6
 /** Names the picture's label lists before "and N more". */
 const NAMED = 3
+const NO_BOT_FILTERS: readonly { bot: Bot; onRemove: () => void }[] = []
 
 function MemberRow({ bot }: { bot: Bot }): React.JSX.Element {
   const home = useAppStore((state) =>
@@ -152,6 +154,8 @@ export function BotGroupPanelHeader({
   next,
   now,
   onReturnToGroup,
+  botFilters = NO_BOT_FILTERS,
+  search = null,
   filter
 }: {
   group: BotGroup
@@ -166,6 +170,10 @@ export function BotGroupPanelHeader({
   now: number
   /** Set while the tab also lists work from outside the group. */
   onReturnToGroup?: () => void
+  /** Selected member filters, each shown as a removable chip beside Everywhere. */
+  botFilters?: readonly { bot: Bot; onRemove: () => void }[]
+  /** The Items search toggle, before the filter. */
+  search?: React.ReactNode
   filter: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -246,7 +254,7 @@ export function BotGroupPanelHeader({
               >
                 {members.length > 0 ? (
                   <BotGroupFaces
-                    faces={botGroupFaces(members, (bot) => bot.id, PICTURE / BOT_GROUP_FACE_SLOT)}
+                    faces={botGroupFaces(members, botRefKey, PICTURE / BOT_GROUP_FACE_SLOT)}
                     className="size-9"
                   />
                 ) : (
@@ -270,7 +278,7 @@ export function BotGroupPanelHeader({
             style={{ maxHeight: `${MENU_ROWS * 2.75}rem` }}
           >
             {members.map((bot) => (
-              <MemberRow key={bot.id} bot={bot} />
+              <MemberRow key={botRefKey(bot)} bot={bot} />
             ))}
           </div>
         </DropdownMenuContent>
@@ -315,6 +323,7 @@ export function BotGroupPanelHeader({
         </BotPanelHostLine>
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {search}
         {filter}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -356,12 +365,17 @@ export function BotGroupPanelHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {onReturnToGroup ? (
-        <div className="flex basis-full">
-          <BotItemsFilterChip
-            name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
-            onRemove={onReturnToGroup}
-          />
+      {onReturnToGroup || botFilters.length > 0 ? (
+        <div className="flex basis-full flex-wrap gap-1">
+          {onReturnToGroup ? (
+            <BotItemsFilterChip
+              name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
+              onRemove={onReturnToGroup}
+            />
+          ) : null}
+          {botFilters.map(({ bot, onRemove }) => (
+            <BotItemsFilterChip key={botRefKey(bot)} name={bot.name} onRemove={onRemove} />
+          ))}
         </div>
       ) : null}
       {managing ? (

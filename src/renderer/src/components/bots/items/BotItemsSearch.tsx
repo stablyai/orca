@@ -69,7 +69,7 @@ export function useBotItemsSearch({
   }
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled && !open) {
       return
     }
     const platform = getShortcutPlatform()
@@ -89,7 +89,7 @@ export function useBotItemsSearch({
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [enabled, panelRef])
+  }, [enabled, open, panelRef])
 
   const onPanelKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
     if (
@@ -218,6 +218,31 @@ export function BotItemsSearchBar({
           </Button>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+export function BotItemsSearchNoMatches({
+  query,
+  onClear
+}: {
+  query: string
+  onClear: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
+    >
+      <span className="max-w-full break-words">
+        {t('bots.items.search.noMatches', 'No items match “{{query}}”.', {
+          query: query.trim()
+        })}
+      </span>
+      <Button variant="outline" size="xs" onClick={onClear}>
+        {t('bots.search.clear', 'Clear search')}
+      </Button>
     </div>
   )
 }

@@ -16,6 +16,7 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
+import { BotItemsSearchNoMatches } from './BotItemsSearch'
 import type { BotItemsSearchResult } from '../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
@@ -102,19 +103,7 @@ export function BotItemsSection({
     }
     if (searching) {
       return searchResult.matches.size === 0 ? (
-        <div
-          role="status"
-          className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
-        >
-          <span className="max-w-full break-words">
-            {t('bots.items.search.noMatches', 'No items match “{{query}}”.', {
-              query: search!.query.trim()
-            })}
-          </span>
-          <Button variant="outline" size="xs" onClick={search!.onClear}>
-            {t('bots.search.clear', 'Clear search')}
-          </Button>
-        </div>
+        <BotItemsSearchNoMatches query={search!.query} onClear={search!.onClear} />
       ) : null
     }
     if (items.length === 0 && teammate) {

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -82,22 +83,21 @@ export function BotItemsFilterButton({
       (people !== null && !sameBotPersonPick(people.pick, botPersonPick(people.entries, null)))
   // Checked bots lead, in the order they had as the menu opened, so rows don't jump under the pointer.
   const [botOrder, setBotOrder] = useState<readonly string[]>([])
+  const bots = (group?.bots ?? []).map(({ bot, count }) => ({ bot, count, key: botRefKey(bot) }))
   const orderBots = (): void =>
     setBotOrder(
-      (group?.bots ?? [])
-        .map(({ bot }) => bot.id)
+      bots
+        .map(({ key }) => key)
         .toSorted(
           (a, b) =>
             Number(filter.botIds?.includes(b) ?? false) -
             Number(filter.botIds?.includes(a) ?? false)
         )
     )
-  const bots = group
-    ? group.bots.toSorted((a, b) => botOrder.indexOf(a.bot.id) - botOrder.indexOf(b.bot.id))
-    : []
-  const toggleBot = (id: string, checked: boolean): void => {
-    const rest = (filter.botIds ?? []).filter((entry) => entry !== id)
-    const next = checked ? [...rest, id] : rest
+  const orderedBots = bots.toSorted((a, b) => botOrder.indexOf(a.key) - botOrder.indexOf(b.key))
+  const toggleBot = (key: string, checked: boolean): void => {
+    const rest = (filter.botIds ?? []).filter((entry) => entry !== key)
+    const next = checked ? [...rest, key] : rest
     onFilter({ ...filter, botIds: next.length > 0 ? next : null })
   }
   return (
@@ -160,12 +160,12 @@ export function BotItemsFilterButton({
             ) : null}
             <DropdownMenuLabel>{t('bots.groups.items.filterBot', 'Bot')}</DropdownMenuLabel>
             <div className="scrollbar-sleek max-h-[12.5rem] overflow-y-auto">
-              {bots.map(({ bot, count }) => (
+              {orderedBots.map(({ bot, count, key }) => (
                 <DropdownMenuCheckboxItem
-                  key={bot.id}
-                  checked={filter.botIds?.includes(bot.id) ?? false}
+                  key={key}
+                  checked={filter.botIds?.includes(key) ?? false}
                   onSelect={(event) => event.preventDefault()}
-                  onCheckedChange={(checked) => toggleBot(bot.id, checked === true)}
+                  onCheckedChange={(checked) => toggleBot(key, checked === true)}
                 >
                   <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full text-[9px]" />
                   <span className="min-w-0 flex-1 truncate">{bot.name}</span>
