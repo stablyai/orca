@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
 import type { AppState } from '@/store/types'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { worktreeMatchesHost } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
 import {
-  getWorktreeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -25,8 +25,8 @@ export function resolveWorktreeVisibilityHostTarget(
     detectedForRepo && repo && requestedHostId
       ? {
           ...detectedForRepo,
-          worktrees: detectedForRepo.worktrees.filter(
-            (worktree) => getWorktreeExecutionHostId(worktree, repo) === requestedHostId
+          worktrees: detectedForRepo.worktrees.filter((worktree) =>
+            worktreeMatchesHost(worktree, requestedHostId)
           )
         }
       : detectedForRepo

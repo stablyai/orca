@@ -1,15 +1,17 @@
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts
-} from '../../../../../../shared/repository/repo-host-identity'
+} from '#shared/repository/repo-host-identity'
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   WorktreeVisibilityDefaults,
   Repo
 } from '../../../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { getNewExternalWorktreeInboxWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'

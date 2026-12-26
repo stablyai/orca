@@ -1,5 +1,5 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'

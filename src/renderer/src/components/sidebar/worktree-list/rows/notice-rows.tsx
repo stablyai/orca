@@ -1,5 +1,5 @@
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
