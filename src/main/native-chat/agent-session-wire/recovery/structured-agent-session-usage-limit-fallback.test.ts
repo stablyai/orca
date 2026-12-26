@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/consistent-type-assertions -- SAFETY: fixtures supply only the fields usage-limit recovery reads. */
 import { describe, expect, it } from 'vitest'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'

@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useFieldError } from '@/components/ui/field-error'
-import type { FallbackAgentEntry } from '../../../../../shared/settings/fallback-agent-entries'
+import type { FallbackAgentEntry } from '#shared/settings/fallback-agent-entries'
 import {
   fallbackCustomModelRefusal,
   type FallbackCustomModelRefusal

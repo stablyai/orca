@@ -3,7 +3,7 @@ import {
   FALLBACK_AGENT_CHOICES,
   FALLBACK_AGENTS_MAX,
   type FallbackAgentId
-} from '../../../../../shared/settings/shared-fallback-agents'
+} from '#shared/settings/shared-fallback-agents'
 import {
   fallbackEffortOffered,
   fallbackEntryKey,
@@ -12,7 +12,7 @@ import {
   normalizeFallbackEntryList,
   type FallbackModelRefusalReason,
   type FallbackAgentEntry
-} from '../../../../../shared/settings/fallback-agent-entries'
+} from '#shared/settings/fallback-agent-entries'
 
 type Entry = FallbackAgentEntry
 

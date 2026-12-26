@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { appStoreActions } from '@/store/actions'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   readSharedFallbackEntries,
   sharedFallbackSettingWrite,
   type FallbackAgentEntry
-} from '../../../../../shared/settings/fallback-agent-entries'
+} from '#shared/settings/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {

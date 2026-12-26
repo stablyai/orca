@@ -1,6 +1,6 @@
 // Settings > Agents: the shared fallback-agent list bot chats and workers move through on a usage limit.
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SharedFallbackAgentsSetting } from '../../fallback-agents/SharedFallbackAgentsSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'

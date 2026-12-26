@@ -13,8 +13,8 @@ import {
 import {
   fallbackEffortChoices,
   type FallbackAgentEntry
-} from '../../../../../shared/settings/fallback-agent-entries'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/settings/fallback-agent-entries'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { fallbackChoiceRepeats, fallbackRowModelChoices } from './fallback-agent-list-edit'
 import { FallbackCustomModelInput } from './FallbackCustomModelInput'
 import { useFallbackDiscoveredModels } from './use-fallback-discovered-models'
