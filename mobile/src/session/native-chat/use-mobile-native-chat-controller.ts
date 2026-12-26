@@ -16,6 +16,7 @@ import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-n
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
+import { useMobileBareGitHubReferences } from './preferences/use-mobile-native-chat-bare-github-references'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
@@ -75,8 +76,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   })
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
-  const readsCiLines = showNativeChat && activeChatStructured
-  const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
+  const readsCi = showNativeChat && activeChatStructured
   const {
     draftKey: chatDraftKey,
     setComposerText: setChatComposerText,
@@ -275,7 +275,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
-    nativeChatShowsCiResultLines: showsCiResultLines,
+    nativeChatShowsCiResultLines: useMobileNativeChatCiResultLines(args.pairedHostClient, readsCi),
+    nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
       : terminalTurn.turnActive,

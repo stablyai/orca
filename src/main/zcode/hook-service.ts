@@ -15,7 +15,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -47,9 +48,10 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       // Refresh port/token from the endpoint file so retained PTYs reach the restarted server.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookCurlPostCommand('zcode'),
       'exit /b 0',
       ''

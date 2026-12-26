@@ -60,7 +60,6 @@ export type MobileNativeChatController = {
   reportQueuedEditError?: (message: string) => void
   chatDraftKey: string | null
   setChatComposerText: Dispatch<SetStateAction<string>>
-  // Adds a line below any draft; false when no chat draft is active.
   /** Appends to the open chat's draft, or to `to` when an earlier one was captured; false once closed. */
   appendChatComposerText: (text: string, to?: MobileNativeChatDraftDestination) => boolean
   getChatComposerEditGeneration: () => number
@@ -72,6 +71,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The paired desktop's choice to link bare `#123`; true until it answers. */
+  nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */
   nativeChatTurnActive: boolean
   nativeChatAwaitingInput: NativeChatAwaitingInput | null
@@ -101,6 +102,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
+  /** The host wait's start; null for an ask known only from the transcript. */
+  nativeChatAskStartedAt?: number | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,

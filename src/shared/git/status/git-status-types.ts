@@ -79,9 +79,11 @@ export type GitSubmoduleStatus = {
   restoreRecurses?: boolean
 }
 
+export type GitExecutableBitChange = { executableBitChange?: 'added' | 'removed' }
+
 // Legacy consumers may use modified styling, but unresolved conflicts must not offer file-dependent diff/drag/edit actions: both_deleted may have no file.
 // This applies outside Source Control too (explorer/tab badges). Renderer alone stamps conflictStatusSource: git for live u rows, session for resolved locally.
-export type GitUncommittedEntry = {
+export type GitUncommittedEntry = GitExecutableBitChange & {
   path: string
   status: GitFileStatus
   area: GitStagingArea
@@ -125,6 +127,8 @@ export type GitStatusResult = {
   operationRunIdentity?: string | null
   head?: string
   branch?: string
+  // True when Git's effective core.ignorecase is enabled; omitted when false, unreadable, or on older hosts.
+  ignoreCase?: boolean
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]

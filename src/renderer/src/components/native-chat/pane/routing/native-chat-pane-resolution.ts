@@ -1,7 +1,4 @@
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isNativeChatSupportedAgent } from '../../../../../../shared/native-chat/native-chat-agent-support'
 import { nativeChatAvailabilityAgent } from '../../../../../../shared/native-chat/native-chat-availability'
@@ -11,7 +8,11 @@ export type NativeChatPaneResolutionInput = {
   paneKey: string
   /** Launch metadata supplies the label until live status reports an agent. */
   launchAgent?: TuiAgent | null
-  agentStatusEntry?: AgentStatusEntry
+  agentStatusEntry?: {
+    agentType: AgentType | undefined
+    sessionId: string | null
+    transcriptPath: string | null
+  }
   ptyId: string | null
   /** Title/foreground fallback; launch metadata and hook status take precedence. */
   resolvedAgent?: TuiAgent | null
@@ -40,8 +41,8 @@ export function resolveNativeChatSession(
   }
   return {
     agent,
-    sessionId: input.agentStatusEntry?.providerSession?.id ?? null,
-    transcriptPath: input.agentStatusEntry?.providerSession?.transcriptPath ?? null,
+    sessionId: input.agentStatusEntry?.sessionId ?? null,
+    transcriptPath: input.agentStatusEntry?.transcriptPath ?? null,
     ptyId: input.ptyId,
     paneKey: input.paneKey
   }

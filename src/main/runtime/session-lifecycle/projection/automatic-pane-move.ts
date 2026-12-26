@@ -8,19 +8,27 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
+import type { PaneRestarts } from '../pane-restarts-contract'
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
+import { startSpan } from '../../../observability/tracer'
 
 export type AutomaticPaneMoveDeps = {
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
-  capturePaneRestartWorker?: OrcaRuntimeWithRestartAgentPaneInPlace['capturePaneRestartWorker']
+  capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
+  /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  /** Whether the prompt holds unsent text once its screen has caught up; null, which still moves, when unreadable. */
+  readUnsentText?: (ptyId: string) => Promise<boolean | null>
+  onHeldForUnsentText?: (
+    provider: AutomaticSwitchProvider,
+    pane: AutomaticSwitchTerminalPane
+  ) => void
   restartAgentPaneInPlace: (
-    ...args: Required<Parameters<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>>
-  ) => ReturnType<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>
+    ...args: Required<Parameters<PaneRestarts['restartAgentPaneInPlace']>>
+  ) => ReturnType<PaneRestarts['restartAgentPaneInPlace']>
 }
 
 export type AutomaticPaneMoveResult =
@@ -42,6 +50,8 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 }
 
 export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
+
+export const UNSENT_INPUT = 'unsent_input'
 
 type Provider = AutomaticSwitchProvider
 export class AutomaticPaneMover {
@@ -118,9 +128,26 @@ export class AutomaticPaneMover {
       ) {
         return { moved: false, reason: 'not_eligible' }
       }
-      const refusal = this.deps.restartRefusalBeforeStop(pane.pty)
+      const trace = (outcome: 'moved' | typeof UNSENT_INPUT) =>
+        startSpan('accounts.pane_move', {
+          attributes: {
+            provider,
+            from: account,
+            to: target,
+            cause: options?.selected ? 'person' : 'automatic',
+            outcome
+          }
+        }).end()
+      const refuse = (reason: string): AutomaticPaneMoveResult => {
+        if (reason === UNSENT_INPUT) {
+          trace(reason)
+          this.deps.onHeldForUnsentText?.(provider, pane)
+        }
+        return { moved: false, reason }
+      }
+      let refusal = this.deps.restartRefusalBeforeStop(pane.pty)
       if (refusal !== null) {
-        return { moved: false, reason: refusal }
+        return refuse(refusal)
       }
       if (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) {
         return { moved: false, reason: 'shared_session' }
@@ -173,17 +200,31 @@ export class AutomaticPaneMover {
             return false
           }
           const check = Promise.resolve(terminal.paneStillMoves?.(pane) ?? true)
-          if (deadline === undefined) {
-            return await check
+          const result =
+            deadline === undefined
+              ? { ok: true, value: await check }
+              : await awaitWithinDeadline(check, deadline, now)
+          if (!result.ok || !result.value) {
+            return false
           }
-          const result = await awaitWithinDeadline(check, deadline, now)
-          return result.ok && result.value
+          if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
+            refusal = UNSENT_INPUT
+            return false
+          }
+          return true
         },
-        canMoveNow
+        (current) => {
+          refusal = this.deps.restartRefusalBeforeStop(current)
+          return refusal === null && canMoveNow()
+        }
       )
-      if (!result.ok || result.keptOldAccount) {
-        return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
+      if (!result.ok) {
+        return refuse(refusal ?? result.reason)
       }
+      if (result.keptOldAccount) {
+        return { moved: false, reason: 'kept_old_account' }
+      }
+      trace('moved')
       this.noteRestarted(provider, terminal, pane, result.ptyId, sameAccount() ? target : undefined)
       return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
     } catch (error) {

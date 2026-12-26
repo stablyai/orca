@@ -1,4 +1,4 @@
-import { notifyLocalPtyProviderRebound } from './local-provider-rebound'
+import { notifyLocalPtyProviderRebound } from '../../../providers/pty/local-provider-rebound'
 import type { PtyRendererDelivery } from '../session'
 
 // Re-registration must unsubscribe old provider listeners or macOS window reactivation forwards events twice.

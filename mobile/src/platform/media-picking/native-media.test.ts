@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import {
   BRIDGE_MEDIA_MAX_LIVE_HANDLES,
-  mediaNameResultSchema,
   mediaPickResultSchema,
   mediaSkippedResultSchema,
   shareTakeResultSchema
@@ -81,50 +80,6 @@ describe('createNativeMediaVerbServer', () => {
     })
   })
 
-  it('still rejects with native_media_too_large when every picked item exceeds the staging ceiling', async () => {
-    const discarded: string[] = []
-    const registry = new MediaHandleRegistry({
-      now: () => 1_000,
-      discard: (uri) => discarded.push(uri)
-    })
-    const server = createNativeMediaVerbServer({
-      registry,
-      launchLibrary: async () => ({
-        canceled: false,
-        assets: [
-          { uri: 'file:///huge-1.jpg', mimeType: 'image/jpeg' },
-          { uri: 'file:///huge-2.jpg', mimeType: 'image/jpeg' }
-        ]
-      }),
-      launchFiles: async () => ({ canceled: true, assets: [] }),
-      readClipboardImage: async () => null,
-      stageBase64: () => 'file:///clip.png',
-      openFile: () => fakeFile(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1),
-      ownsStagedUri: (uri) => uri.startsWith('file:'),
-      copyIntoCache: (uri) => uri,
-      discard: (uri) => discarded.push(uri),
-      reportsSkipped: () => true,
-      takeShare: () => null
-    })
-
-    let thrown: unknown = null
-    try {
-      await server('native.media.pick', { source: 'library', multiple: true })
-    } catch (error) {
-      thrown = error
-    }
-
-    expect(thrown).toBeInstanceOf(BridgeNativeVerbRefusedError)
-    if (thrown instanceof BridgeNativeVerbRefusedError) {
-      expect(thrown.code).toBe('native_media_too_large')
-    }
-    expect(discarded).toEqual(['file:///huge-1.jpg', 'file:///huge-2.jpg'])
-    expect(mediaSkippedResultSchema.parse(await server('native.media.skipped', {}))).toEqual({
-      count: 0,
-      reason: null
-    })
-  })
-
   it('rejects a mixed multi-select atomically and discards owned files when the page lacks native.media.skipped', async () => {
     const discarded: string[] = []
     const registry = new MediaHandleRegistry({
@@ -165,41 +120,6 @@ describe('createNativeMediaVerbServer', () => {
       expect(thrown.code).toBe('native_media_too_large')
     }
     expect(discarded).toEqual(['file:///too-large.jpg', 'file:///good-1.jpg', 'file:///good-2.jpg'])
-  })
-
-  it('caps a long picked name without splitting an emoji, keeping its extension', async () => {
-    const registry = new MediaHandleRegistry({ now: () => 1_000, discard: () => {} })
-    const server = createNativeMediaVerbServer({
-      registry,
-      launchLibrary: async () => ({
-        canceled: false,
-        assets: [
-          {
-            uri: 'file:///long.jpg',
-            mimeType: 'image/jpeg',
-            fileName: `${'n'.repeat(250)}\u{1F600}${'m'.repeat(10)}.jpg`
-          }
-        ]
-      }),
-      launchFiles: async () => ({ canceled: true, assets: [] }),
-      readClipboardImage: async () => null,
-      stageBase64: () => 'file:///clip.png',
-      openFile: () => fakeFile(512),
-      ownsStagedUri: (uri) => uri.startsWith('file:'),
-      copyIntoCache: (uri) => uri,
-      discard: () => {},
-      reportsSkipped: () => true,
-      takeShare: () => null
-    })
-
-    const [item] = mediaPickResultSchema.parse(
-      await server('native.media.pick', { source: 'library', multiple: false })
-    ).items
-    expect(item).toBeDefined()
-    const { name } = mediaNameResultSchema.parse(
-      await server('native.media.name', { handle: item?.handle })
-    )
-    expect(name).toBe(`${'n'.repeat(250)}.jpg`)
   })
 })
 

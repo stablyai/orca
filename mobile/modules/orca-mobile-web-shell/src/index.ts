@@ -31,6 +31,15 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
+  // iOS only: the focused chat composer's height, and the transcript a keyboard drag may start in, in CSS px. Null when none is focused.
+  chatDismissZone?: {
+    readonly composerHeight: number
+    readonly startBottom: number
+    readonly startLeft: number
+    readonly startRight: number
+  } | null
+  // iOS only: true while native interactive keyboard drag or its settle transition is active.
+  onInteractiveKeyboardDragChange?: (event: NativeSyntheticEvent<{ active: boolean }>) => void
 }
 
 /** What a ref on the view carries. Expo puts the view's functions on the component prototype. */

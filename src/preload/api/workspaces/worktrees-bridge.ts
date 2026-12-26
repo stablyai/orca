@@ -10,6 +10,7 @@ import type {
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
 import type { PreloadApi } from '../../api-types'
+import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { BranchAutoRenameAttemptEvent } from '../../../shared/worktree/branch-auto-rename-attempt'
 
@@ -54,8 +55,8 @@ export const worktreesApi = {
   sleepReopened: (worktreeId) => ipcRenderer.invoke('worktrees:sleepReopened', worktreeId),
   resumeSleptPane: (pane, automatic) =>
     ipcRenderer.invoke('worktrees:resumeSleptPane', pane, automatic),
-  retireStrandedSleepRecord: (args) =>
-    ipcRenderer.invoke('worktrees:retireStrandedSleepRecord', args),
+  retireStrandedSleepRecords: (args) =>
+    ipcRenderer.invoke('worktrees:retireStrandedSleepRecords', args),
 
   remove: (args) => ipcRenderer.invoke('worktrees:remove', args),
 
@@ -125,6 +126,12 @@ export const worktreesApi = {
   onMetadataSet: (callback: (set: WorkspaceMetadataSet) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, set: WorkspaceMetadataSet) => callback(set)
     return subscribeToIpc('worktrees:metadataSet', listener)
+  },
+
+  onUnreadChanged: (callback: (change: WorktreeUnreadChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, change: WorktreeUnreadChange) =>
+      callback(change)
+    return subscribeToIpc('worktrees:unreadChanged', listener)
   },
 
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void): (() => void) => {

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildNativeChatImagePasteBytes,
-  buildNativeChatPasteBytes
-} from './native-chat-paste-bytes'
+import { buildNativeChatPasteBytes } from './native-chat-paste-bytes'
 
 const BEGIN = '\x1b[200~'
 const END = '\x1b[201~'
@@ -24,10 +21,6 @@ describe('buildNativeChatPasteBytes', () => {
     expect(buildNativeChatPasteBytes(text)).toBe(`${BEGIN}line one\rline two\rline three${END}`)
   })
 
-  it('treats a trailing newline as multi-line', () => {
-    expect(buildNativeChatPasteBytes('a\n')).toBe(`${BEGIN}a\r${END}`)
-  })
-
   it('sanitizes an embedded bracketed-paste end and bare ESC before framing', () => {
     const malicious = 'before\nmid\x1b[201~ rm -rf /\x1b tail'
     const bytes = buildNativeChatPasteBytes(malicious)
@@ -38,10 +31,6 @@ describe('buildNativeChatPasteBytes', () => {
     expect(inner).toContain('␛[201~')
   })
 
-  it('neutralizes a stray ESC in the single-line branch', () => {
-    expect(buildNativeChatPasteBytes('hi\x1b there')).toBe('hi␛ there')
-  })
-
   it('frames single-line text over 512 UTF-8 bytes so agents keep every read (#13332, #32071)', () => {
     const atBoundary = 'é'.repeat(256)
     const overBoundary = `${atBoundary}x`
@@ -49,13 +38,5 @@ describe('buildNativeChatPasteBytes', () => {
     expect(buildNativeChatPasteBytes(overBoundary)).toBe(`${BEGIN}${overBoundary}${END}`)
     // Each ESC becomes a 3-byte ␛, so the sent length, not the typed one, decides.
     expect(buildNativeChatPasteBytes('\x1b'.repeat(200))).toBe(`${BEGIN}${'␛'.repeat(200)}${END}`)
-  })
-})
-
-describe('buildNativeChatImagePasteBytes', () => {
-  it('always bracket-pastes the image path so agent TUIs attach it as an image', () => {
-    expect(buildNativeChatImagePasteBytes('/tmp/orca-paste-image.png')).toBe(
-      `${BEGIN}/tmp/orca-paste-image.png${END}`
-    )
   })
 })

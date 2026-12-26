@@ -6,16 +6,22 @@ export function normalizeCertificateHostname(hostname: string): string {
   return unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
 }
 
-export function isValidDnsName(name: string): boolean {
+const INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/
+
+// A user-typed internal host can include underscores between label characters.
+export function isValidNavigationHostname(name: string): boolean {
   if (name.length === 0 || name.length > 253) {
     return false
   }
   return name
     .split('.')
     .every(
-      (label) =>
-        label.length > 0 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+      (label) => label.length > 0 && label.length <= 63 && INTERNAL_HOST_LABEL_PATTERN.test(label)
     )
+}
+
+export function isValidDnsName(name: string): boolean {
+  return !name.includes('_') && isValidNavigationHostname(name)
 }
 
 // Schemes whose `scheme:digits` form is a real URI (tel:911) or must stay rejected (javascript:1), never a host.
@@ -56,7 +62,7 @@ export function isTypedNumberPair(input: string): boolean {
  */
 export function classifySchemeLessDomainPortAddress(
   input: string,
-  options: { allowSingleLabelHost: boolean }
+  options: { typedInput: boolean }
 ): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match) {
@@ -67,7 +73,7 @@ export function classifySchemeLessDomainPortAddress(
   const label = match[1]
   if (
     !label.includes('.') &&
-    (!options.allowSingleLabelHost ||
+    (!options.typedInput ||
       label.length < 2 ||
       isTypedNumberPair(input) ||
       NON_HOST_SCHEME_LABELS.has(label.toLowerCase()))
@@ -77,12 +83,13 @@ export function classifySchemeLessDomainPortAddress(
   try {
     const url = new URL(`https://${input}`)
     const hostname = normalizeCertificateHostname(url.hostname)
-    if (!isValidDnsName(hostname)) {
+    const validHost = options.typedInput ? isValidNavigationHostname : isValidDnsName
+    if (!validHost(hostname)) {
       return null
     }
     // A single-label name is never a public host (dev servers, NAS, intranet boxes). Check the raw parsed
     // hostname: the parser rewrites 0x08080808 to dotted 8.8.8.8, and `devbox.:3000` stays absolute.
-    const singleLabelHost = options.allowSingleLabelHost && !url.hostname.includes('.')
+    const singleLabelHost = options.typedInput && !url.hostname.includes('.')
     // The parser drops a default port, so an empty one here means the input named 443.
     return url.port !== '' && (singleLabelHost || isHttpDefaultLocalHostname(hostname))
       ? new URL(`http://${input}`)

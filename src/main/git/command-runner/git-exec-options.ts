@@ -19,7 +19,7 @@ export type GitExecOptions = {
   /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
   optionalLocksDisabled?: boolean
   signal?: AbortSignal
-  /** Cancels admission only; a running child still finishes. */
+  /** Cancels the fetch lock and admission waits only; a running child still finishes. */
   admissionSignal?: AbortSignal
   /** Rechecks owner eligibility after admission, before starting the child. */
   canStart?: () => boolean
@@ -28,6 +28,9 @@ export type GitExecOptions = {
   /** Like canStart, awaited once admitted; it must not run Git itself, which could wait on this slot. */
   beforeStart?: () => Promise<boolean>
   wslDistro?: string
+  wslCheckpointIdentity?: boolean
+  /** Writes only a private index and objects, so it must not hold up other actions in the checkout. */
+  privateIndexOnly?: boolean
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean
@@ -85,6 +88,8 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
+  /** Settle only once the child has exited, also after a cancel or an early stop. */
+  terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */
   onStdout: (chunk: string) => boolean | void
 }

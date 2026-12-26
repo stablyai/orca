@@ -1,4 +1,8 @@
-import { resolveRuntimePath } from '../../../../../src/shared/file-access/cross-platform-path'
+import { useCallback } from 'react'
+import {
+  relativePathInsideRoot,
+  resolveRuntimePath
+} from '../../../../../src/shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
 import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
 import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
@@ -28,5 +32,19 @@ export function mobileNativeChatFileReference(
   return (
     (pathBase ? chatFolderFileReference(path, worktreePath, pathBase) : undefined) ??
     formatNativeChatFileReference(path)
+  )
+}
+
+/** The other way: a path in the chat's text as its workspace names it; null outside the workspace. */
+export function useWorkspaceRelativeChatPath(
+  worktreePath: string | null,
+  pathBase: string | null
+): (path: string) => string | null {
+  return useCallback(
+    (path) =>
+      worktreePath
+        ? relativePathInsideRoot(worktreePath, resolveRuntimePath(pathBase ?? worktreePath, path))
+        : path,
+    [pathBase, worktreePath]
   )
 }

@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import {
@@ -23,44 +24,49 @@ import { SHARED_DOCUMENTS_DIRECTORY } from '../../share/incoming-share'
 import { mobileNativeChatDraftDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { mobileNativeChatFileReference } from '../../session/native-chat/links/mobile-native-chat-file-reference'
 import { saveMobileWorkspaceFile } from '../mobile-workspace-file-save'
-import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
 
-export function useMobileSessionAttachments(scope: MobileSessionAccessorySelectionModel) {
+export function useMobileSessionAttachments(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'workspace'
+    | 'tabState'
+    | 'terminalState'
+    | 'diffNotes'
+    | 'sheets'
+    | 'connectionRefs'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'hostFeatures'
+    | 'feedback'
+    | 'nativeChat'
+    | 'terminalWebview'
+    | 'accessorySelection'
+  >
+) {
+  const { worktreeId, hostId, isFloatingWorkspaceRoute } = scope.route
+  const { worktreePath } = scope.workspace
+  const { client, connState, hostCapabilities } = scope.connection
+  const { activeHandle, activeSessionTabIdRef } = scope.tabState
+  const { pendingDiffNotesDelivery } = scope.diffNotes
+  const { showCreateTabDrawer } = scope.sheets
+  const { selectModeActive, setCanPaste, terminalsLoaded } = scope.terminalState
+  const { ptyModesRef, terminalRefs } = scope.streams
+  const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
+  const { showToast } = scope.feedback
   const {
-    worktreeId,
-    worktreePath,
-    isFloatingWorkspaceRoute,
-    client,
-    connState,
-    hostCapabilities,
-    activeHandle,
-    pendingDiffNotesDelivery,
-    showCreateTabDrawer,
-    selectModeActive,
-    setCanPaste,
-    ptyModesRef,
-    deviceTokenRef,
-    clientRef,
-    connStateRef,
-    terminalRefs,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    flushPendingLiveInputBeforeExternalSend,
-    canSend,
-    showToast,
     nativeChatScopeKey,
     nativeChatSendError,
     nativeChatInputLeaseReadyRef,
     nativeChatInputLeaseReady,
-    nativeChatController,
-    getActiveWorktreeConnectionId,
-    refreshCanPaste,
-    activeSessionTab,
-    activeSessionTabIdRef,
-    agentSessionHostSupport,
-    hostId,
-    terminalsLoaded
-  } = scope
+    nativeChatController
+  } = scope.nativeChat
+  const { getActiveWorktreeConnectionId, refreshCanPaste } = scope.accessorySelection
+  const { agentSessionHostSupport } = scope.hostFeatures
   const executionHost = useWorkspaceExecutionHost()
   const clipboardContents = useClipboardReader().contents
   const agent = resolveMobileImageAttachmentAgent(
@@ -74,8 +80,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     [terminalRefs]
   )
   const handlePaste = useMobileTerminalPaste({
-    sendTerminalUserInput: scope.sendTerminalUserInput,
-    sendTerminalUserInputChunks: scope.sendTerminalUserInputChunks,
+    sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
+    sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
     client,
     agent,
     activeHandle,
@@ -250,6 +256,3 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     nativeChatStructuredComposer
   }
 }
-
-export type MobileSessionAttachmentsModel = MobileSessionAccessorySelectionModel &
-  ReturnType<typeof useMobileSessionAttachments>

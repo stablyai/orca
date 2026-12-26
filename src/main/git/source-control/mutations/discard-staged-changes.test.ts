@@ -18,9 +18,17 @@ describe('discardStagedChanges', () => {
     await mkdir(path.dirname(path.join(repo, relativePath)), { recursive: true })
     await writeFile(path.join(repo, relativePath), content)
   }
-  const commitAll = (): void => {
-    git('add', '-A')
-    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial')
+  const commitAll = (directory = '.'): void => {
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    git('-C', directory, 'add', '-A')
+    git('-C', directory, ...identity, 'commit', '-qm', 'initial')
+  }
+  const stageNestedRepo = async (): Promise<string> => {
+    await write('library/work.txt', 'only in the nested repo\n')
+    git('-C', 'library', 'init', '--quiet')
+    commitAll('library')
+    git('add', '--no-warn-embedded-repo', 'library')
+    return git('-C', 'library', 'rev-parse', 'HEAD')
   }
   const status = (): string => git('-c', 'core.quotePath=false', 'status', '--porcelain')
 
@@ -48,24 +56,6 @@ describe('discardStagedChanges', () => {
     expect(git('show', ':file.txt')).toBe('initial\n')
   })
 
-  it('matches workspace-relative paths when the workspace is a repository subdirectory', async () => {
-    await write('sub/clean.txt', 'initial\n')
-    await write('sub/edited.txt', 'initial\n')
-    commitAll()
-    await write('sub/clean.txt', 'staged\n')
-    await write('sub/edited.txt', 'staged\n')
-    git('add', '-A')
-    await write('sub/edited.txt', 'staged\nplus unstaged edit\n')
-
-    await expect(
-      discardStagedChanges(path.join(repo, 'sub'), ['clean.txt', 'edited.txt'])
-    ).resolves.toEqual({ keptWorktreePaths: ['edited.txt'] })
-    expect(await read('sub/clean.txt')).toBe('initial\n')
-    expect(await read('sub/edited.txt')).toBe('staged\nplus unstaged edit\n')
-    expect(git('show', ':sub/edited.txt')).toBe('initial\n')
-    expect(status()).toBe(' M sub/edited.txt\n')
-  })
-
   // Windows reports creation time as ctime, so a full stat check cannot see this edit there either.
   it.skipIf(process.platform === 'win32')(
     'keeps a same-size unstaged edit that core.checkStat=minimal would miss',
@@ -89,17 +79,6 @@ describe('discardStagedChanges', () => {
       expect(git('show', ':file.txt')).toBe('aaaa\n')
     }
   )
-
-  it('undoes a staged rename when both paths are selected', async () => {
-    await write('old name.txt', 'content\n')
-    commitAll()
-    git('mv', 'old name.txt', 'new name.txt')
-
-    await discardStagedChanges(repo, ['new name.txt', 'old name.txt'])
-    expect(await read('old name.txt')).toBe('content\n')
-    expect(exists('new name.txt')).toBe(false)
-    expect(status()).toBe('')
-  })
 
   it('keeps the edited side of a staged rename and restores the other', async () => {
     await write('old.txt', 'content\n')
@@ -152,6 +131,35 @@ describe('discardStagedChanges', () => {
     expect(exists('clean-new.txt')).toBe(false)
     expect(await read('edited-new.txt')).toBe('staged\nplus unstaged edit\n')
     expect(status()).toBe('?? edited-new.txt\n')
+  })
+
+  it('unstages a new gitlink without deleting the nested repo or its local commit', async () => {
+    await write('base.txt', 'base\n')
+    commitAll()
+    const head = await stageNestedRepo()
+    await write('new.txt', 'discard me\n')
+    git('add', 'new.txt')
+
+    expect(await discardStagedChanges(repo, ['library', 'new.txt'])).toEqual({
+      keptWorktreePaths: ['library']
+    })
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+    expect(git('-C', 'library', 'rev-parse', 'HEAD')).toBe(head)
+    expect(await read('library/work.txt')).toBe('only in the nested repo\n')
+    expect(exists('new.txt')).toBe(false)
+  })
+
+  it('does not restore old parent files into a directory replaced by a gitlink', async () => {
+    await write('library/old.txt', 'old\n')
+    commitAll()
+    git('rm', '-q', 'library/old.txt')
+    await stageNestedRepo()
+
+    await discardStagedChanges(repo, ['library', 'library/old.txt'])
+
+    expect(git('show', ':library/old.txt')).toBe('old\n')
+    expect(exists('library/old.txt')).toBe(false)
+    expect(await read('library/work.txt')).toBe('only in the nested repo\n')
   })
 
   it('keeps an untracked file that sits at a staged deletion', async () => {

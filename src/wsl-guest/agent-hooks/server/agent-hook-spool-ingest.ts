@@ -33,6 +33,7 @@ import {
   withPrefetchedAntigravityTranscriptReads,
   type PrefetchedAntigravityTranscriptReads
 } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const MAX_SPOOL_BACKLOG = 1024
 const CLAUDE_TOOL_HOOK_EVENTS = new Set([
@@ -276,8 +277,6 @@ export async function drainRelayHookSpool(
     })
   } catch (err) {
     // Keep the listener starting on downstream failure; the intact spool can retry next restart.
-    process.stderr.write(
-      `[relay-hook-server] spool replay failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[relay-hook-server] spool replay failed: ${errorMessage(err)}\n`)
   }
 }

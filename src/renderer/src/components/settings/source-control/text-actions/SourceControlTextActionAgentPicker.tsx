@@ -26,7 +26,8 @@ import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
-  resolveThinkingLevel
+  resolveThinkingLevel,
+  withSavedPlainModel
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -203,9 +204,12 @@ const TextActionPicker = memo(
         )
         const params = inherited.ok ? inherited.value.params : undefined
         const models = new Map(
-          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-            (model) => [model.id, model]
-          )
+          [readSourceControlAiModelChoiceForHost(choice, hostKey, agent.id), params?.model]
+            .reduce(
+              (listed, savedId) => withSavedPlainModel(listed, agent.id, savedId),
+              getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id)
+            )
+            .map((model) => [model.id, model])
         )
         const effortByModel = Object.fromEntries(
           [...models.values()].map((model) => [
@@ -303,9 +307,9 @@ const TextActionPicker = memo(
     const resolvedAgent = resolveCommitMessageAgentChoice(props.agent, defaultAgent, disabledAgents)
     const activeAgent = resolvedAgent && !isCustomAgentId(resolvedAgent) ? resolvedAgent : null
     const active = entries.find((entry) => entry.agent === activeAgent)
-    const effective = active
-      ? agentPickerEffectiveChoices(active, draftForEntry(active))
-      : undefined
+    const activeDraft = active ? draftForEntry(active) : undefined
+    const effective =
+      active && activeDraft ? agentPickerEffectiveChoices(active, activeDraft) : undefined
     const model =
       active?.catalog.origin !== 'unknown'
         ? active?.catalog.models.find((model) => model.id === effective?.model)
@@ -316,20 +320,28 @@ const TextActionPicker = memo(
       'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
       'Custom command'
     )
+    const effortLabel = model?.efforts.find(
+      (effort) => effort.value === effective?.options?.effort
+    )?.label
+    const draftEffort = choice?.selectedThinkingByModel?.[effective?.model ?? '']
+    // The followed agent's draft pick, shown only where the owner says following runs it.
+    const followedPick =
+      activeAgent &&
+      props.defaultAgentRunsPick?.(activeAgent) &&
+      (activeDraft?.choices.model || (draftEffort && draftEffort === effective?.options?.effort))
+        ? [model?.label, effortLabel]
+        : []
     const triggerLabel =
       props.agent === 'custom'
         ? customLabel
         : props.agent === null && props.defaultAgentLabel
-          ? props.defaultAgentLabel
+          ? [props.defaultAgentLabel, ...followedPick].filter(Boolean).join(' · ')
           : [
               setByArguments
                 ? t('agentPicker.setByArguments', 'Set by your Arguments')
                 : model?.label,
               active?.label,
-              !setByArguments
-                ? model?.efforts.find((effort) => effort.value === effective?.options?.effort)
-                    ?.label
-                : undefined
+              !setByArguments ? effortLabel : undefined
             ]
               .filter(Boolean)
               .join(' · ')
