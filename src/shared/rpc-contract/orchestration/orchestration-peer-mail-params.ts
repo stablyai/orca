@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isTerminalHandle } from '../../terminal/terminal-handle-prefix'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 
 export const PeerMailMessageType = lazyZodSchema(() =>
@@ -10,6 +11,15 @@ const LINE = lazyZodSchema(() => z.string().max(500))
 
 /** The most agents a paired computer names on a pull as ones this Orca's agents may ask. */
 export const PAIRED_CLIENT_BOTS_MAX = 100
+
+/** A label is words: one that is itself an address would name and open an agent on the receiving Orca. */
+export function peerSenderLabel(label: string): string {
+  const word = label.trim()
+  const address =
+    !/\s/.test(word) &&
+    (isTerminalHandle(word) || /^(?:orca_session_id|dispatch|run|task):/.test(word))
+  return address ? `Agent ${word}` : label
+}
 
 /** Who sent peer mail, from the sending Orca's own records; the receiver shows it beside `senderLabel`. */
 export const PeerMailSender = lazyZodSchema(() =>
@@ -33,7 +43,7 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     conversationId: requiredString('Missing conversation ID'),
     messageId: requiredString('Missing message ID'),
     to: requiredString('Missing --to'),
-    senderLabel: requiredString('Missing sender label'),
+    senderLabel: requiredString('Missing sender label').transform(peerSenderLabel),
     subject: requiredString('Missing --subject'),
     body: OptionalString,
     type: PeerMailMessageType.optional(),
@@ -153,7 +163,7 @@ export const PeerMailAckParams = lazyZodSchema(() =>
 /** One reply on the wire: the fields the opening Orca stores as mail for its agent. */
 export const PeerMailRelayPayload = lazyZodSchema(() =>
   z.object({
-    senderLabel: z.string().min(1),
+    senderLabel: z.string().min(1).transform(peerSenderLabel),
     /** The replier on the paired Orca, where a reply to this one goes. */
     fromAddress: z.string().min(1),
     subject: z.string(),
@@ -184,7 +194,7 @@ export const ClientAskPayload = lazyZodSchema(() =>
 /** A reply an agent here sent to mail a paired computer's agent sent it, on the same conversation. */
 export const ClientReplyPayload = lazyZodSchema(() =>
   z.object({
-    senderLabel: z.string().min(1),
+    senderLabel: z.string().min(1).transform(peerSenderLabel),
     /** The agent on that computer it answers. */
     to: z.string().min(1),
     subject: z.string(),

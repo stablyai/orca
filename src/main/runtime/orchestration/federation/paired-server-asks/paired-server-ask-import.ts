@@ -8,7 +8,8 @@ import { isGeneratedId } from '../../db/generated-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   ClientAskPayload,
-  ClientReplyPayload
+  ClientReplyPayload,
+  peerSenderLabel
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { botOfAddress, parseBotAddress } from '../../../../../shared/bot-roster'
@@ -141,7 +142,7 @@ function plain<T extends { senderLabel: string; subject: string; sender?: PeerMa
   const sender = plainSender(mail.sender)
   return {
     ...mail,
-    senderLabel: toSafeDisplayLine(mail.senderLabel) || 'Agent',
+    senderLabel: peerSenderLabel(toSafeDisplayLine(mail.senderLabel)) || 'Agent',
     subject: toSafeDisplayLine(mail.subject),
     ...(sender ? { sender } : {})
   }
