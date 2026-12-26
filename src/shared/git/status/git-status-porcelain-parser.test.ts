@@ -2,16 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { StatusPorcelainParser } from './git-status-porcelain-parser'
 
 describe('StatusPorcelainParser', () => {
-  it('parses type-2 rename records with old path after the tab', () => {
+  it('keeps the old path on a staged rename with an unstaged mode change', () => {
     const parser = new StatusPorcelainParser()
-    parser.update('2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n', 0)
+    parser.update('2 RM N... 100644 100644 100755 aaaa bbbb R100 new.ts\told.ts\n', 0)
     parser.finish()
     expect(parser.entries).toEqual([
-      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts', indexOid: 'bbbb' }
+      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts', indexOid: 'bbbb' },
+      {
+        path: 'new.ts',
+        status: 'modified',
+        area: 'unstaged',
+        oldPath: 'old.ts',
+        indexOid: 'bbbb',
+        executableBitChange: 'added'
+      }
     ])
   })
 
-  it('tracks the index mode on a staged row and the index oid on both rows', () => {
+  it('compares the index mode to HEAD and the worktree independently', () => {
     const parser = new StatusPorcelainParser()
     parser.update('1 MM N... 100644 100755 100644 aaaa bbbb dir/file name.ts\n', 0)
     parser.finish()
@@ -24,7 +32,13 @@ describe('StatusPorcelainParser', () => {
         executableBitChange: 'added',
         indexOid: 'bbbb'
       },
-      { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }
+      {
+        path: 'dir/file name.ts',
+        status: 'modified',
+        area: 'unstaged',
+        indexOid: 'bbbb',
+        executableBitChange: 'removed'
+      }
     ])
   })
 
