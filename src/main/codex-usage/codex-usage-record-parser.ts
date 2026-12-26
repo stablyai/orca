@@ -5,7 +5,7 @@ import {
   resolveCodexUsageDelta,
   type CodexUsageRawUsage
 } from './codex-usage-token-delta'
-import { LONG_CONTEXT_THRESHOLD_TOKENS } from './codex-model-pricing'
+import { LONG_CONTEXT_THRESHOLD_TOKENS, labelCodexModelForTier } from './codex-model-pricing'
 import type { CodexUsageParsedEvent } from './types'
 
 type CodexUsageRawRecord = {
@@ -21,6 +21,7 @@ export type CodexUsageParseContext = {
   currentCwd: string | null
   currentModel: string | null
   currentTurnId?: string | null
+  currentServiceTier?: string | null
   previousTotals: CodexUsageRawUsage | null
   totalOnlyBaselinePending?: boolean
 }
@@ -61,6 +62,13 @@ function extractModel(value: unknown): string | null {
   }
 
   return null
+}
+
+/** Settings are a full snapshot: without a tier, Codex sends none and the standard price applies. */
+function extractServiceTier(settings: unknown): string | null {
+  return settings !== null && typeof settings === 'object' && 'service_tier' in settings
+    ? extractString(settings.service_tier)
+    : null
 }
 
 function readRootSessionId(meta: Record<string, unknown>): string | null {
@@ -104,6 +112,12 @@ export function parseCodexUsageRecord(
     return null
   }
 
+  if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
+    // A fork writes its own snapshot after the copied history, so the latest one always applies.
+    context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
+    return null
+  }
+
   if (parsed.type !== 'event_msg' || parsed.payload.type !== 'token_count' || !parsed.timestamp) {
     return null
   }
@@ -133,11 +147,16 @@ export function parseCodexUsageRecord(
     return null
   }
 
+  const cachedInputTokens = Math.min(
+    resolvedUsage.delta.cachedInputTokens,
+    resolvedUsage.delta.inputTokens
+  )
   const delta = {
     ...resolvedUsage.delta,
-    cachedInputTokens: Math.min(
-      resolvedUsage.delta.cachedInputTokens,
-      resolvedUsage.delta.inputTokens
+    cachedInputTokens,
+    cacheWriteTokens: Math.min(
+      resolvedUsage.delta.cacheWriteTokens,
+      resolvedUsage.delta.inputTokens - cachedInputTokens
     )
   }
 
@@ -169,15 +188,17 @@ export function parseCodexUsageRecord(
       lastUsage
     ),
     cwd: context.currentCwd ?? context.sessionCwd,
-    model: resolvedModel,
+    model: labelCodexModelForTier(resolvedModel, context.currentServiceTier),
     hasInferredPricing,
     inputTokens: delta.inputTokens,
     cachedInputTokens: delta.cachedInputTokens,
+    cacheWriteTokens: delta.cacheWriteTokens,
     outputTokens: delta.outputTokens,
     reasoningOutputTokens: delta.reasoningOutputTokens,
     totalTokens: delta.totalTokens,
     longContextInputTokens: isLongContext ? delta.inputTokens : 0,
     longContextCachedInputTokens: isLongContext ? delta.cachedInputTokens : 0,
+    longContextCacheWriteTokens: isLongContext ? delta.cacheWriteTokens : 0,
     longContextOutputTokens: isLongContext ? delta.outputTokens : 0
   }
 }
