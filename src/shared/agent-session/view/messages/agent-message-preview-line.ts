@@ -11,14 +11,16 @@ const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
 // Quote marks come off first: a quoted line can carry its own list or heading mark.
 const LEADING_QUOTE_MARKS = /^(?:>+\s+)+/
 const LEADING_LIST_OR_HEADING_MARK = /^(?:#{1,6}|[-*+]|\d+[.)])\s+/
-// Single emphasis, as in *Done* or *`x`*, but not a lone star such as 5 * 3.
+// Single emphasis, as in *Done.* or *`x`*, but not a lone star such as 5 * 3. A closing mark never
+// follows a space, a path separator or an opening bracket, as in cache/* and COUNT(*), and an
+// opening mark never follows a backslash, as in C:\logs\*app.*
 const SINGLE_STAR_EMPHASIS = new RegExp(
-  String.raw`(^|[^\w*])\*(?=[\p{L}\p{N}${OPEN}])([^*]*?[\p{L}\p{N}${CLOSE}])\*(?![\w*])`,
+  String.raw`(^|[^\w*\\])\*(?=[\p{L}\p{N}${OPEN}])([^*]*?[^\s*/\\\p{Ps}])\*(?![\w*])`,
   'gu'
 )
 // Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.
 const SINGLE_UNDERSCORE_EMPHASIS = new RegExp(
-  String.raw`(^|[^\p{L}\p{N}_])_(?=[\p{L}\p{N}${OPEN}])([^_]*?[\p{L}\p{N}${CLOSE}])_(?![\p{L}\p{N}_])`,
+  String.raw`(^|[^\p{L}\p{N}_\\])_(?=[\p{L}\p{N}${OPEN}])([^_]*?[^\s_/\\\p{Ps}])_(?![\p{L}\p{N}_])`,
   'gu'
 )
 

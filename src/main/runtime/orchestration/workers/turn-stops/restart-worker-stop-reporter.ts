@@ -1,10 +1,16 @@
 import { listWorkerRestartOffers } from '../../db/worker-dispatch/worker-restart-resume'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { StructuredAgentSessionLaunchContinuationOnce } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import type {
+  StructuredAgentSessionLaunchContinuation,
+  StructuredAgentSessionLaunchContinuationOnce
+} from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
 import type { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
 import {
   reportDismissedCutWorkers,
@@ -59,12 +65,10 @@ export class RestartWorkerStopReporter {
     return this.firstReport
   }
 
-  private async report(
-    launch: Promise<{ cutByLastRun: ReadonlySet<string>; automatic: boolean }>
-  ): Promise<void> {
+  private async report(launch: Promise<StructuredAgentSessionLaunchContinuation>): Promise<void> {
     try {
       // Continued chats are working again, and replayed hooks have been probed once.
-      const { cutByLastRun, automatic } = await launch
+      const { cutByLastRun, automatic, goneCut } = await launch
       const host = getStructuredAgentSessionHost()
       if (host && !this.dismissalWatched.has(host)) {
         this.dismissalWatched.add(host)
@@ -87,13 +91,45 @@ export class RestartWorkerStopReporter {
       if (!db) {
         return
       }
+      const lineageRoot = createChatOrcaSessionIdResolver()
+      const offerReads = new Map<
+        string,
+        ReturnType<StructuredAgentSessionRestartResume['offeredCuts']>
+      >()
       await reportWorkerStopsAcrossRestart({
         db,
         reportDeps: this.host.reportDeps,
         reportRestingPane: (paneKey) => this.host.getTurnStops().reportRestingPane(paneKey),
         reportUnconfirmedStart: (dispatchId) => this.host.reportUnconfirmedStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
-          this.host.getTurnStops().backgroundWaits.arm(db, dispatchId),
+          this.host.getTurnStops().backgroundWaits.arm(
+            db,
+            dispatchId,
+            host
+              ? async (sessionId) => {
+                  // An ended reattach may itself create an offer.
+                  await goneCut
+                  const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence
+                  const verdict = await chatWorkerRunLiveness(sessionId, true)
+                  if (verdict !== 'exited') {
+                    return verdict
+                  }
+                  // Agents proven gone together share one read.
+                  const offers = await dedupeInFlightRun(offerReads, 'offers', () =>
+                    host.restartResume.offeredCuts()
+                  )
+                  const current = host.deps.store.getConversation(sessionId)
+                  return !current ||
+                    clearedInto(current) ||
+                    [...offers.keys()].some((id) => lineageRoot(id) === lineageRoot(sessionId)) ||
+                    this.host.getRestartResume().isResumingThisStart(dispatchId) ||
+                    host.agentRunning(sessionId) ||
+                    current.currentFence !== fence
+                    ? 'unverifiable'
+                    : verdict
+                }
+              : undefined
+          ),
         armUsageLimitStall: this.host.reportDeps.usageLimitStall?.arm,
         armUsageLimitStallsLater: this.host.reportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.host.getRestartResume().isResumingThisStart(dispatchId),
@@ -101,8 +137,7 @@ export class RestartWorkerStopReporter {
           ? {
               // With the setting off a cut waits for its person; only a dismissal tells a coordinator.
               cutByLastRun: automatic ? cutByLastRun : new Set(),
-              lineageRoot: (sessionId) =>
-                isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId,
+              lineageRoot,
               open: (sessionId) => host.revealSession(sessionId).catch(() => null),
               lastOutput: (sessionId) => host.readStatusSummary(sessionId)?.lastAssistantMessage,
               offeredCuts: () => host.restartResume.offeredCuts(),

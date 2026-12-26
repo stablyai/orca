@@ -53,6 +53,7 @@ function unsignedMethods(prefix: 'credentialGateway') {
       name: `${prefix}.csr`,
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: 'refused' },
       params: GatewayClientCsrParams,
       handler: async (_params, ctx) => {
         coordinatorDevice(ctx)
@@ -66,6 +67,7 @@ function unsignedMethods(prefix: 'credentialGateway') {
       name: `${prefix}.toolConfig`,
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: 'refused' },
       params: GatewayClientCsrParams,
       handler: async (_params, ctx) => {
         coordinatorDevice(ctx)
@@ -78,6 +80,7 @@ function unsignedMethods(prefix: 'credentialGateway') {
       name: `${prefix}.reset`,
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: 'refused' },
       params: GatewayClientCsrParams,
       handler: async (_params, ctx) => {
         hostOwner(ctx)
@@ -96,6 +99,7 @@ export const GATEWAY_CLIENT_METHODS = [
     name: 'credentialGateway.certPut',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GatewayClientCertPutParams,
     handler: (params, ctx) => putCert(params, ctx)
   })

@@ -51,10 +51,10 @@ const MOBILE_FLEET_RPC_METHODS = [
   // A chat's Workers sheet: move a worker, or start one (here or in a pool) as the chat.
   'orchestration.workerMove',
   'orchestration.chatWorkerStart'
-]
+] as const
 
 /** Fleet and software-update routes both run on the computer the phone targets. */
 export const MOBILE_FLEET_AND_HOST_UPDATE_RPC_METHODS = [
   ...MOBILE_FLEET_RPC_METHODS,
   ...MOBILE_HOST_UPDATE_RPC_METHODS
-]
+] as const

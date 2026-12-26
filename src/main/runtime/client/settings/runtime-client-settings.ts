@@ -3,13 +3,11 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/o
 import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
 import {
   applyTerminalQuickCommandMutation,
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
@@ -17,12 +15,8 @@ import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
-import { nativeChatLinksBareGitHubReferences } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
-import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
@@ -42,7 +36,7 @@ import {
   type RuntimeHostDisplayLabelOverrides,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
-import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
+import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
@@ -66,6 +60,9 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
+    // Pulled out only to keep its place later in the reply.
+    const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
+      projectClientReadableSettings(settings)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
       ...projectHostOwnedSettings(settings, [
@@ -81,48 +78,7 @@ export class RuntimeClientSettingsController {
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-      claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
-      // Mobile honors this Copy option; absence from older hosts means on (#19770).
-      terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
-      // Mobile honors Scroll to Bottom on Input; absence from older hosts means on.
-      terminalScrollOnUserInput: settings.terminalScrollOnUserInput !== false,
-      // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
-      terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(
-        settings.terminalScrollbackRows
-      ),
-      terminalWordSeparator: settings.terminalWordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
-      defaultTaskSource: settings.defaultTaskSource ?? 'github',
-      defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
-      visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],
-      defaultRepoSelection: settings.defaultRepoSelection ?? null,
-      // Persisted settings can violate the paired client's string-array contract.
-      defaultLinearTeamSelection: Array.isArray(settings.defaultLinearTeamSelection)
-        ? settings.defaultLinearTeamSelection.filter((id): id is string => typeof id === 'string')
-        : null,
-      githubProjects: settings.githubProjects,
-      experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
-      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
-      skillsPageAvailable: settings.skillsPageAvailable === true,
-      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
-      worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
-      compactWorktreeCards: settings.compactWorktreeCards === true,
-      showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
-      minimaxGroupId: settings.minimaxGroupId ?? '',
-      minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
-      minimaxEndpoint: settings.minimaxEndpoint ?? 'overseas',
-      zcodePlanSite: settings.zcodePlanSite ?? 'zai',
-      prBotAuthorOverrides: settings.prBotAuthorOverrides ?? [],
-      // Paired clients order their Source Control lists the way this desktop does.
-      sourceControlGroupOrder: normalizeSourceControlGroupOrder(settings.sourceControlGroupOrder),
-      sourceControlCompareAgainstUpstream: settings.sourceControlCompareAgainstUpstream === true,
-      prAutoRefresh: normalizePRAutoRefreshCadence(settings.prAutoRefresh),
-      diffShowWhitespace: settings.diffShowWhitespace === true,
-      // Paired clients render the same + menu customization they can edit.
-      newTabMenuLayout: normalizeNewTabMenuLayout(settings.newTabMenuLayout),
-      floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
-        settings.floatingTerminalNewTabMenuLayout
-      ),
+      ...clientReadableSettings,
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
@@ -140,8 +96,7 @@ export class RuntimeClientSettingsController {
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
       ...projectChatPreferences(settings),
-      // Phones follow this desktop's choice; absence from older hosts means on.
-      nativeChatLinkBareGitHubReferences: nativeChatLinksBareGitHubReferences(settings),
+      nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour

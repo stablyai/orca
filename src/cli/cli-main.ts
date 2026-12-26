@@ -29,6 +29,7 @@ import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
+import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
 import {
   adoptSessionToolCaller,
   isInertAntigravityMcpConnect,
@@ -45,11 +46,17 @@ import {
   useInlineEnvironmentStoreForCli
 } from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
 
+type SshTarget = { id: string; label: string }
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
 // Defer the runtime graph until after help and validation; await it to keep ctx.client synchronous.
 async function loadRuntimeClientClass(): Promise<typeof RuntimeClient> {
   return (await import('./runtime/client.js')).RuntimeClient
+}
+
+/** This host's own Orca, whichever server the command names. */
+async function loadLocalRuntimeClient(): Promise<RuntimeClient> {
+  return new (await loadRuntimeClientClass())(undefined, undefined, null, null)
 }
 
 export async function runCliMain(
@@ -130,16 +137,14 @@ export async function runCliMain(
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
     await adoptSessionToolCaller(process.env, async (token) =>
-      tradeSessionToolToken(
-        new (await loadRuntimeClientClass())(undefined, undefined, null, null),
-        token
-      )
+      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
       fence.dropForeignTerminalHandle(process.env)
     }
+    await dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
@@ -167,9 +172,8 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const localClient = () => new RuntimeClientClass(undefined, undefined, null, null)
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
-      listSshTargets(localClient())
+    const listSshTargetsForSuggestion = async (): Promise<SshTarget[]> =>
+      listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
     const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
@@ -183,7 +187,7 @@ export async function runCliMain(
             // SSH targets belong to this machine, even when the missing name was a paired server.
             listSshTargets: listSshTargetsForSuggestion,
             verifySshTargets: async () =>
-              (await fetchSshTargetSummaries<{ id: string; label: string }>(localClient())).targets,
+              (await fetchSshTargetSummaries<SshTarget>(await loadLocalRuntimeClient())).targets,
             pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
             environmentSelector:
               typeof environmentSelector === 'string'
@@ -287,7 +291,7 @@ function runsOnCallersOrca(
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
     // Forward Claude Code arguments verbatim so new flags work without Orca changes.
-    const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
+    const client = await loadLocalRuntimeClient()
     await dispatch(['claude-teams'], {
       flags: new Map(),
       client,

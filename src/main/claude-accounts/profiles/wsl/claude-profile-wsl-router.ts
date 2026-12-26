@@ -28,8 +28,8 @@ import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  getClaudeWslSelectionKey,
-  getSelectedClaudeAccountIdForTarget
+  findSelectedClaudeAccount,
+  getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
@@ -106,11 +106,11 @@ export class ClaudeWslProfileRouter {
   }
 
   private selectedProfile(home: string, distro: string): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), {
+    const account = findSelectedClaudeAccount(this.args.getSettings(), {
       runtime: 'wsl',
       wslDistro: distro
     })
-    return id ? wslClaudeProfile(home, distro, id).profile : null
+    return account ? wslClaudeProfile(home, distro, account.id).profile : null
   }
 
   private pointerIn(home: string): string {
