@@ -8,6 +8,8 @@ import { BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpoint' as const
+/** Main-only control invoke channel for desktop-native callbacks into the backend core. */
+export const BACKEND_DESKTOP_CORE_CHANNEL = 'desktop:core' as const
 export const BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
 export const BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL = 'wsl:distroLaunched' as const
 export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const
@@ -18,6 +20,7 @@ export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS,
   'runtime:syncWindowGraph',
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
