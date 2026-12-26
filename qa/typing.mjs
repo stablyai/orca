@@ -524,4 +524,5 @@ const cases = {
   // an open input-method composition (made with the browser's own IME call, not a real Windows IME) as input closes
   ime: (tag, w) => wrap(tag, async () => { await start(tag, w); const m = await go(), W = await edit(cw(w), 'a.txt'); await chars(W, 'before '); for (const t of ['に', 'にほ', 'にほん']) { await W.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await q.sleep(200) } log('composing ' + JSON.stringify(await look(W)) + JSON.stringify(await W.raw(`${VIEW}?.innerText`))); W.close(); m.thaw(); await end(tag, w, m.done, tag); await step('open', () => open(cw(w), 'a.txt')); log('SHOWN ' + JSON.stringify(await js(`return ${VIEW}?.innerText`))) })
 }
+export { start }
 export async function run(...names) { app(); let i = 0; for (const x of names) { const [n, ...a] = [x].flat(); await cases[n](`ty${++i}${n}`, `y${i}${Date.now().toString(36).slice(-4)}`, ...a) } process.exit(0) }

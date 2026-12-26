@@ -73,7 +73,7 @@ async function autoCase(t, offline) {
   verdict(`${t}: the offline switch is as asked`, s.offline === (offline === 'on'), s.offline)
   if (movedAlready(s)) log('moved before the first look'); else await kept(t, s)
   // not offline: the terminal still works from Windows until the move; no result if the move was faster
-  if (offline === 'off' && !movedAlready(s)) { const f = await file(P.distro, 'distro', t), n = await look(TAG, W, `${t}, after opening`); verdict(`${t}: the project opens before the move`, movedAlready(n) && !f.opened ? null : f.opened && f.text && !f.offline && !f.broken, f) }
+  if (offline === 'off' && !movedAlready(s)) { const f = await file(P.distro, 'distro', t), n = await look(TAG, W, `${t}, after opening`); verdict(`${t}: the project opens before the move`, movedAlready(n) && !(f.opened && f.text) ? null : f.opened && f.text && !f.offline && !f.broken, f) }
   const m = await watch(TAG, W, 900000, (x) => x, true); verdict(`${t}: Orca moves the projects by itself`, m, record(TAG)); await q.shot(`${t}-moved`.replace(/\W+/g, '-')); if (!m) return
   await sleep(20000); await onHost(t); await windows(t); await quietStart(t, offline)
 }
