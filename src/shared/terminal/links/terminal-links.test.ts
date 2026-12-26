@@ -5,7 +5,7 @@ import {
   isPathInsideWorktree,
   toWorktreeRelativePath
 } from './terminal-links'
-import { readingsAt } from './terminal-file-link-readings.test-support'
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
@@ -170,5 +170,24 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+})
+
+describe('paths across full-width marks', () => {
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', '/tmp/【共有】資料/a.md'],
+    ['docs/一覧（最新）.md:12を確認', 'docs/一覧（最新）.md'],
+    ['/tmp/a【b　c d】.md', '/tmp/a【b　c d】.md']
+  ])('offers the whole path in %s', (lineText, whole) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toContain(whole)
+  })
+
+  it.each([
+    ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['/tmp/a【b　c) d】.md', ['/tmp/a']],
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']]
+  ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })
