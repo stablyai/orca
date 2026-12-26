@@ -9,7 +9,7 @@ import {
   folderWorkspaceRepoId,
   projectGroupIdFromRepoId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getProjectHeaderHostRepos } from '../../../../../../shared/sidebar-list/hosts/host-labels'

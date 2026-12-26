@@ -16,10 +16,8 @@ import {
   getFolderWorkspaceWorktree,
   projectGroupIdFromRepoId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  isThreadHomeRequestOrGroup,
-  isThreadHomeWorktree
-} from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
 import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
