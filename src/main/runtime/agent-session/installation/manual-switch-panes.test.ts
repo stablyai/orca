@@ -87,6 +87,7 @@ it('tells a stopped session from one that stayed and one it cannot vouch for', (
   expect(pane({ ...none, stage: 'stop_failed', stillRunning: true })).toBe('not-moved')
   expect(pane({ ...none, stage: 'stopped', reason: 'superseded' })).toBe('stopped')
   expect(pane({ ...none, ...moved, reason: 'agent_exited' })).toBe('stopped')
+  expect(pane({ ...none, ...moved, reason: 'agent_not_ready' })).toBe('unconfirmed')
   expect(pane({ ...moved, prompt: 'refused', reason: 'followup_refused' })).toBe('stopped')
   expect(pane({ ...moved, prompt: 'unconfirmed', reason: null })).toBe('unconfirmed')
   expect(pane({ ...none, ...moved })).toBeUndefined()

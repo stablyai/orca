@@ -13,7 +13,7 @@ import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut
 } from './structured-agent-session-usage-limit-send'
-import { assert, expect, it, vi } from 'vitest'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -36,6 +36,10 @@ import {
   CUT,
   reading
 } from './structured-agent-session-usage-limit-account-hold.test-fixture'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 it('targets the selected account only for a moved cut with a current witness', async () => {
   const admitted: [string, string | null | undefined][] = []
@@ -292,7 +296,6 @@ it('keeps the limit on its own account while previewing a move to the selected a
     ).toMatchObject({ kind: 'move', target: { accountId: 'b' } })
   } finally {
     accounts.uninstall()
-    vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -327,4 +330,41 @@ it('keeps its target while only the settings or shell environment around the acc
   expect(choice.target.current()).toBe(true)
   selected = 'c'
   expect(choice.target.current()).toBe(false)
+})
+
+it('settles each named chat by its own message and looks up only that chat', async () => {
+  const store = {
+    getRecord: vi.fn(() => ({ provider: 'claude' })),
+    isSessionTabVisible: (id: string) => id !== 'closed',
+    isSessionInBackground: () => false,
+    listVisibleSessionIds: vi.fn(() => []),
+    listBackgroundSessionIds: vi.fn(() => [])
+  }
+  const wake = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queueing a named chat reads only its record and whether it is open.
+  const chats = new SelectedAccountChats({
+    deps: { host: { store } },
+    wake
+  } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
+  let current = true
+  const selection = {
+    provider: 'claude',
+    switchedAt: SWITCHED,
+    current: () => current,
+    usable: () => true
+  }
+  const ids = Array.from({ length: 300 }, (_, i) => `chat-${i}`)
+  const settled: boolean[] = []
+  const waits = ids.map((id) => chats.continueOne(id, selection).then((ok) => settled.push(ok)))
+  expect(await chats.continueOne('closed', selection)).toBe(false)
+  expect(store.getRecord).toHaveBeenCalledTimes(300)
+  expect(store.listVisibleSessionIds).not.toHaveBeenCalled()
+  expect(wake.mock.calls.map(([id]) => id)).toEqual(ids)
+  chats.retain(new Set(ids))
+  await Promise.resolve()
+  expect(settled).toEqual([])
+  current = false
+  chats.retain(new Set(ids))
+  await Promise.all(waits)
+  expect(settled).toEqual(ids.map(() => false))
 })

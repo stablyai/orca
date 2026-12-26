@@ -1,7 +1,7 @@
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
 import * as telemetry from '../../../telemetry/client'
-import * as routes from '../launch/structured-agent-account-route'
+import * as moves from '../../../providers/accounts/manual-account-moves'
 import { manualSwitch, watchSelectionReceipts } from './manual-switch-offer'
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
@@ -53,7 +53,15 @@ it('does not report a chat closed since the question as left behind', async () =
   const { select, list, answer, runtime, home } = await fixture()
   try {
     await select('other')
-    const offer = await list((await select(null)).manualSwitchId!)
+    const { manualSwitchId } = await select(null)
+    vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
+    expect(await list(manualSwitchId!)).toEqual({ action: 'none' })
+    expect(track).toHaveBeenLastCalledWith('account_session_move', {
+      provider: 'codex',
+      stage: 'list_failed',
+      unread: 1
+    })
+    const offer = await list(manualSwitchId!)
     assert(offer.action === 'offer')
     await rig.store.setSessionTabVisibility(id, false)
     expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
@@ -74,6 +82,28 @@ it('does not report a chat closed since the question as left behind', async () =
       'account_session_move',
       expect.objectContaining({ stage: 'finished', offered: 1, moved: 0, gone: 1 })
     )
+  } finally {
+    rmSync(home, { force: true, recursive: true })
+  }
+})
+
+it('offers what a move left behind when the same account is picked again, and then nothing', async () => {
+  const { select, list, answer, home, store, account } = await fixture()
+  try {
+    store.updateSettings({ codexManagedAccounts: [account, { ...account, id: 'a' }] })
+    await select('other')
+    const move = vi.spyOn(rig.host, 'moveAccount')
+    move.mockResolvedValueOnce({ outcome: 'refused', reason: 'worker-changed' })
+    const pick = async () => list((await select(null)).manualSwitchId!)
+    for (const settled of [1, 2]) {
+      const offer = await pick()
+      expect(offer).toMatchObject({ action: 'offer', count: 1 })
+      assert(offer.action === 'offer')
+      expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+      await vi.waitFor(() => expect(move.mock.settledResults).toHaveLength(settled))
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(await pick()).toEqual({ action: 'none' })
   } finally {
     rmSync(home, { force: true, recursive: true })
   }
@@ -163,6 +193,7 @@ it('moves all twelve counted chats when the last turn ends while two moves are i
 })
 
 it('asks again if a sleeping chat starts before confirmation', async () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { home, select, list, answer } = await fixture()
   try {
     const h = rig.host.collaboratorsForTests()
@@ -180,6 +211,9 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     await rig.settleAccepted(rig.dispatch.mock.calls[0][0].clientMessageId, 'work')
     await sent.result
     expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
+    const asked = expect.objectContaining({ stage: 'asked', offered: 1 })
+    const counted = track.mock.calls.filter(([name]) => name === 'account_session_move')
+    expect(counted.map(([, props]) => props)).toEqual([asked, asked])
     expect(await answer(offer.offerId)).toEqual({ action: 'none' })
     expect(rig.host.reads.agentRunning(id)).toBe(true)
   } finally {
@@ -283,7 +317,7 @@ it('lets a handed-over limit recovery resolve its target inside the move', async
 })
 
 it('turns an automatic pick into a hand pick once, without undoing Move all', () => {
-  const guard = vi.spyOn(routes, 'manualAccountMovesEnabled')
+  const guard = vi.spyOn(moves, 'manualAccountMovesEnabled')
   for (const set of [setSelectedClaudeAccountIdForTarget, setSelectedCodexAccountIdForTarget]) {
     const auto = { host: 'b', wsl: {}, hostPick: { id: 'b', by: 'automatic' } } as const
     guard.mockReturnValue(false)
