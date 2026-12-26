@@ -1,4 +1,4 @@
-import { isStructuredAgentSessionCommandEntry } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   structuredAgentSessionPromptStanding,
   releasedThroughFence
