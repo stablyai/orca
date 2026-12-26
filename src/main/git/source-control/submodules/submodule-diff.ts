@@ -1,15 +1,17 @@
-import { join } from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { buildBlobDiffResult, buildDiffResult } from '../diffs/diff-result'
+import {
+  buildBlobDiffResult,
+  buildDiffResult,
+  buildReadableBlobDiffResult
+} from '../diffs/diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
   readComparedBlobAtOidPath,
-  readWorkingTreeFile,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { readWorktreeFile } from '../diffs/worktree-file-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -59,45 +61,36 @@ export async function buildSubmoduleInnerDiff(
   innerPath: string,
   fromOid: string,
   toOid: string | null,
-  options: GitDiffReadOptions
+  options: GitDiffReadOptions,
+  compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
-  const mode = toOid === null ? 'checkout' : 'textconv'
-  const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
-  const left = await readComparedBlobAtOidPath(
+  const conversion = blobConversion(
     submoduleWorktreePath,
-    fromOid,
     innerPath,
     options,
-    conversion
+    // The unstaged side is editable, so show the Git side as checkout would write it.
+    toOid === null ? 'checkout' : 'textconv'
   )
-  const right: GitBlobReadResult =
-    toOid !== null
-      ? await readComparedBlobAtOidPath(
-          submoduleWorktreePath,
-          toOid,
-          innerPath,
-          options,
-          conversion
-        )
-      : await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
-  if (toOid === null && right.failed) {
-    options.signal?.throwIfAborted()
-    throw new Error(`Unable to read submodule file for diff: ${innerPath}`)
+  const readCommit = (oid: string): Promise<GitBlobReadResult> =>
+    readComparedBlobAtOidPath(submoduleWorktreePath, oid, innerPath, options, conversion)
+  const left = await readCommit(fromOid)
+  if (toOid === null) {
+    return buildReadableBlobDiffResult(
+      left,
+      await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options),
+      innerPath,
+      options.maxContentBytes,
+      compareAgainstHead
+    )
   }
-  const result = buildBlobDiffResult(
+  const right = await readCommit(toOid)
+  return buildBlobDiffResult(
     left,
     right,
     innerPath,
     options.maxContentBytes,
     !right.exists && !right.failed
   )
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && right.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
-    if (toOid !== null) {
-      result.modifiedFromCommit = true
-    }
-  }
-  return result
 }
 
 async function readSubmoduleWorkingSide(
@@ -105,11 +98,7 @@ async function readSubmoduleWorkingSide(
   innerPath: string,
   options: GitDiffReadOptions
 ): Promise<GitBlobReadResult> {
-  const hostPath = resolveWorktreeHostPath(submoduleWorktreePath, options)
-  if (!hostPath) {
-    return { content: '', isBinary: false, exists: true, failed: true }
-  }
-  const working = await readWorkingTreeFile(join(hostPath, innerPath), options)
+  const working = await readWorktreeFile(submoduleWorktreePath, innerPath, options)
   if (!working.isDirectory) {
     return working
   }

@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -100,6 +100,20 @@ it('keeps a staged parent gitlink diff at its recorded commit', async () => {
   })
 })
 
+it.skipIf(process.platform === 'win32')(
+  'marks a local symlink so its target path is never saved over the target file',
+  async () => {
+    await rm(join(child, 'range.txt'))
+    await symlink('working.txt', join(child, 'range.txt'))
+    expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'range A\n',
+      modifiedContent: 'working.txt',
+      modifiedIsSymlink: true
+    })
+  }
+)
+
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'reports an unreadable working file without presenting its contents as deleted',
   async () => {
@@ -108,7 +122,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     await chmod(file, 0o000)
     try {
       await expect(getDiff(parent, 'vendor/range.txt', false)).rejects.toThrow(
-        'Unable to read submodule file for diff: range.txt'
+        'Could not read range.txt.'
       )
     } finally {
       await chmod(file, 0o644)
