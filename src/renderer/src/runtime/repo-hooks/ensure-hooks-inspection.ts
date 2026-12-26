@@ -42,7 +42,7 @@ export async function readHookScriptContentForApproval(args: {
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
     const repo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
-    const localScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined =
+    const localScripts: Partial<Record<OrcaScriptTrustKind, string>> | undefined =
       repo?.hookSettings?.scripts
     const localScript = localScripts?.[args.scriptKind]?.trim()
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
@@ -65,7 +65,7 @@ export async function readHookScriptContentForApproval(args: {
       }
       yamlHooks = (result.hooks as OrcaHooks | null) ?? null
     }
-    const yamlScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined = yamlHooks?.scripts
+    const yamlScripts: Partial<Record<OrcaScriptTrustKind, string>> | undefined = yamlHooks?.scripts
     const scriptContent =
       args.scriptKind === 'setup'
         ? getSetupTrustContent(yamlHooks)
