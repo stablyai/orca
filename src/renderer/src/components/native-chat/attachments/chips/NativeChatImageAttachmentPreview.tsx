@@ -12,14 +12,14 @@ import { useNativeChatImageThumbnail } from '../../media/images/native-chat-imag
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   NativeChatUploadFailedAlert,
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
-import { retryNativeChatStagedUpload } from '../../drafts/native-chat-staged-uploads'
+import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { retryNativeChatStagedUpload } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
 import {
   copyableNativeChatImageSrc,
@@ -30,7 +30,7 @@ import {
   isAgentInlineImagePath
 } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -50,7 +50,7 @@ type Props = {
   hostEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
   /** The message box draft holding this chip. Set, Annotate puts a marked copy and its notes there;
-   *  outside a chat's message box (an item comment, the browser's annotation strip) it only views. */
+   *  unset (the browser's annotation strip), it only views. */
   notesScopeKey?: string
   /** Absent where the image only shows, as an answer held to send later does. */
   onRemove?: (id: string) => void
@@ -295,7 +295,10 @@ function NativeChatImageThumbnail({
 
   return (
     <>
-      <div ref={thumbnailRef} className="relative size-14 shrink-0">
+      <div
+        ref={thumbnailRef}
+        className={isFile ? 'relative h-14 w-40 max-w-full shrink-0' : 'relative size-14 shrink-0'}
+      >
         <button
           type="button"
           aria-label={numberedLabel(
@@ -324,7 +327,12 @@ function NativeChatImageThumbnail({
           }
           className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
-          {thumbnailSrc ? (
+          {isFile ? (
+            <span className="flex w-full min-w-0 items-center gap-2 px-2 text-xs">
+              <KindIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{attachment.pendingName}</span>
+            </span>
+          ) : thumbnailSrc ? (
             <img
               src={thumbnailSrc}
               alt={label}

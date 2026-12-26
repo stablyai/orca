@@ -18,15 +18,13 @@ import {
   OrcadInstanceLockError,
   type OrcadDataRootPrivacyHooks
 } from './orcad-data-root-privacy'
-import {
-  hasErrorCode,
-  isProcessAlive
-} from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 import type { OrcadReclaimHintRuntime } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { reclaimedUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
 import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   orcadLockHolderLocality,
   orcadLockHolderUnverifiableError
@@ -38,7 +36,7 @@ import {
 } from './orcad-lock-clone-machine'
 import {
   MAX_ORCAD_LOCK_BYTES,
-  readBoundedLockFile,
+  readLockEntry,
   reclaimAndPublish,
   unlinkQuietly,
   type OrcadLockRecoveryOwner
@@ -54,6 +52,7 @@ import {
   pathIsOnRootDevice,
   type OrcadEndedPidNamespaceHooks
 } from './orcad-lock-ended-pid-namespace'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
@@ -118,7 +117,7 @@ export function acquireOrcadInstanceLock(
   } catch (error) {
     throw new OrcadInstanceLockError(
       'orcad_data_root_unusable',
-      `Cannot create the orcad data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
+      `Cannot create the orcad data root ${dataRoot}: ${errorMessage(error)}`
     )
   }
   // Desktop profiles retain existing permissions; orcad tightens its own roots.
@@ -157,7 +156,7 @@ export function acquireOrcadInstanceLock(
       }
       throw new OrcadInstanceLockError(
         'orcad_data_root_unusable',
-        `Cannot write the orcad instance lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
+        `Cannot write the orcad instance lock ${lockPath}: ${errorMessage(error)}`
       )
     } finally {
       unlinkQuietly(staged)
@@ -182,8 +181,28 @@ export function acquireOrcadInstanceLock(
         : undefined,
       onExclusivityLost: hooks.onExclusivityLost ?? (() => {})
     })
-  if (publish()) {
-    return lockFor()
+  let existingContents: string | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (publish()) {
+      return lockFor()
+    }
+    const entry = readLockEntry(lockPath)
+    if (entry.state === 'present') {
+      existingContents = entry.record
+      break
+    }
+    if (entry.state === 'unreadable') {
+      throw new OrcadInstanceLockError(
+        'orcad_instance_lock_unreadable',
+        `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`
+      )
+    }
+  }
+  if (existingContents === null) {
+    throw new OrcadInstanceLockError(
+      'orcad_instance_lock_held',
+      `The orcad instance lock at ${lockPath} changed hands during acquisition. Retry.`
+    )
   }
 
   const dataRootIsLocal = (): boolean =>
@@ -216,17 +235,6 @@ export function acquireOrcadInstanceLock(
           namespaceEnded(owner, 'recovery-owner'))
       )
     }
-  }
-
-  const existingContents = readBoundedLockFile(lockPath)
-  if (existingContents === null) {
-    // Unreadable records cannot prove their holder exited.
-    throw new OrcadInstanceLockError(
-      'orcad_instance_lock_unreadable',
-      `The orcad instance lock at ${lockPath} is unreadable or larger than ` +
-        `${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder ` +
-        'has exited. Stop orcad and remove the stale lock manually.'
-    )
   }
   const existing = parseOrcadInstanceLockRecord(existingContents)
   if (!existing) {

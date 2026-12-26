@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 import { OrcaPlayStorePresence } from '../../modules/orca-play-store-presence/src'
 import { isRetiredGithubAndroidApp } from '../app-update/app-update-runtime'
 import { loadKeptRetiredAppAt, saveKeptRetiredAppAt } from '../storage/app-update-preferences'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type AppMoveScreen = 'play' | 'download'
 
@@ -18,7 +19,7 @@ const REMIND_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 export const playStoreAvailable: boolean =
   isRetiredGithubAndroidApp && (OrcaPlayStorePresence?.isPlayStoreInstalled() ?? true)
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let state: AppMoveState = { screen: null, cameFromPlay: false }
 let keptAt: number | null = null
 let loaded = false
@@ -28,9 +29,7 @@ let started = false
 
 function setState(next: AppMoveState): void {
   state = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function deviceScreen(): AppMoveScreen {
@@ -91,11 +90,6 @@ export function keepRetiredApp(): void {
   setState({ screen: null, cameFromPlay: false })
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useAppMoveState(): AppMoveState {
-  return useSyncExternalStore(subscribe, () => state)
+  return useSyncExternalStore(listeners.subscribe, () => state)
 }

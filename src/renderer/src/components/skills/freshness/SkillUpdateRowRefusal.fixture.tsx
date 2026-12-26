@@ -6,7 +6,10 @@ import type {
 } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillPlanSkillSummary } from '../../../../../shared/skills/bundled/bundled-skill-summary'
 import { SkillUpdateRow } from './SkillUpdateRow'
-import { skillBackupLocation, type SkillBackupLocation } from './skill-backup-location'
+import {
+  skillBackupLocation,
+  type SkillBackupLocation
+} from '@/lib/skills/presentation/skill-backup-location'
 
 const SKILLS = '/Users/sam/.agents/skills'
 const LOCAL = skillBackupLocation('/Users/sam', { kind: 'local' })

@@ -1,0 +1,130 @@
+import { join, win32 } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { repairWslDriveProjectWorktreesForRuntime } from './wsl-drive-converted-worktree-links'
+import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
+
+const ADMIN = 'C:\\src\\app\\.git\\worktrees'
+const A_RECORD = join(`${ADMIN}\\a`, 'gitdir')
+const A_GIT = 'C:\\src\\a\\.git'
+const B_RECORD = join(`${ADMIN}\\b`, 'gitdir')
+const B_GIT = 'C:\\src\\b\\.git'
+
+function drive(): Map<string, string> {
+  return new Map([
+    // A: converted to its drive path, a relative `.git` WSL Git still follows.
+    [A_RECORD, 'C:/src/a/.git\n'],
+    [A_GIT, 'gitdir: ../app/.git/worktrees/a\n'],
+    // B: made later by WSL Git.
+    [B_RECORD, '/mnt/c/src/b/.git\n'],
+    [B_GIT, 'gitdir: /mnt/c/src/app/.git/worktrees/b\n']
+  ])
+}
+
+function deps(files: Map<string, string>) {
+  const io: WorktreeLinkIo = {
+    read: async (file) => {
+      const text = files.get(file)
+      if (text === undefined) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      }
+      return text
+    },
+    write: async (file, text) => void files.set(file, text),
+    driveRootExists: async () => true
+  }
+  return {
+    getProjects: () => [
+      {
+        id: 'p',
+        sourceRepoIds: ['r'],
+        localWindowsRuntimePreference: {
+          kind: 'wsl' as const,
+          distro: 'Ubuntu',
+          git: 'windows-host' as const
+        }
+      }
+    ],
+    getRepos: () => [{ id: 'r', path: 'C:\\src\\app' }],
+    runWindowsGit: async (args: string[]) => {
+      if (args[0] === 'worktree') {
+        // Git 2.48+ `worktree repair` makes every linked worktree's `.git` absolute.
+        files.set(A_GIT, 'gitdir: C:/src/app/.git/worktrees/a\n')
+        files.set(B_GIT, 'gitdir: C:/src/app/.git/worktrees/b\n')
+        files.set(B_RECORD, 'C:/src/b/.git\n')
+        return ''
+      }
+      return args[0] === '--version' ? 'git version 2.48.1' : '.git'
+    },
+    readWorktreeRecords: async () => [
+      { entry: `${ADMIN}\\a`, link: (files.get(A_RECORD) ?? '').trim() },
+      { entry: `${ADMIN}\\b`, link: (files.get(B_RECORD) ?? '').trim() }
+    ],
+    checkFolder: async (path: string) => ({
+      state: 'present' as const,
+      link: (files.get(win32.join(path, '.git')) ?? '').replace(/^gitdir:\s*/, '').trim()
+    }),
+    worktreeLinkIo: io
+  }
+}
+
+describe('Repair on a project already on Git for Windows', () => {
+  it('rewrites only the WSL Git pair, leaving a converted pair byte for byte', async () => {
+    const files = drive()
+    const before = { record: files.get(A_RECORD), git: files.get(A_GIT) }
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(deps(files), { projectId: 'p', repoId: 'r' })
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1 })
+    expect({ record: files.get(A_RECORD), git: files.get(A_GIT) }).toEqual(before)
+    expect(files.get(B_GIT)).toBe('gitdir: ../app/.git/worktrees/b\n')
+    expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
+  })
+
+  it('never calls a pair it could not rewrite repaired', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/mnt/c/src/a/.git\n')
+    const locked = deps(files)
+    const write = locked.worktreeLinkIo.write
+    locked.worktreeLinkIo.write = async (file, text) => {
+      if (file === B_GIT) {
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      }
+      await write(file, text)
+    }
+    const request = { projectId: 'p', repoId: 'r' }
+    await expect(repairWslDriveProjectWorktreesForRuntime(locked, request)).resolves.toEqual({
+      outcome: 'repaired',
+      repaired: 1,
+      remaining: ['/mnt/c/src/b']
+    })
+    await expect(repairWslDriveProjectWorktreesForRuntime(locked, request)).resolves.toEqual({
+      outcome: 'failed',
+      detail: 'links-unchanged'
+    })
+    expect(files.get(B_RECORD)).toBe('/mnt/c/src/b/.git\n')
+  })
+
+  it.each([true, false])(
+    'names records it cannot read instead of throwing (on Git for Windows: %s)',
+    async (converted) => {
+      const unreadable = deps(drive())
+      const [project] = unreadable.getProjects()
+      await expect(
+        repairWslDriveProjectWorktreesForRuntime(
+          {
+            ...unreadable,
+            getProjects: () => [
+              converted ? project : { id: project.id, sourceRepoIds: project.sourceRepoIds }
+            ],
+            readWorktreeRecords: async () => {
+              throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+            }
+          },
+          { projectId: 'p', repoId: 'r' }
+        )
+      ).resolves.toEqual({
+        outcome: 'records-unreadable',
+        path: 'C:\\src\\app\\.git\\worktrees'
+      })
+    }
+  )
+})

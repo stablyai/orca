@@ -1,11 +1,26 @@
 /** What liveness does once orcad exited or its distro restarted, the distro still running. */
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { revives } from './wsl-orcad-liveness-evidence'
+import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
+import { wasWslDistroMayHaveStoppedSince } from '../discovery/wsl-background-distro-gate'
 import {
   disarmSupervised,
+  forgetExitsWithDistro,
+  retireStoppedSupervised,
   type Supervised,
   type WslOrcadLivenessDependencies
 } from './wsl-orcad-liveness-state'
+
+/**
+ * A bridge opened before the distro's last stop, whose port then refused in a new incarnation, may
+ * have started that incarnation: the user stopped the distro, so only the user reconnects.
+ */
+function mayHaveRestartedStoppedDistro(entry: Supervised): boolean {
+  return (
+    entry.refusedBridgeOpenedAt !== null &&
+    wasWslDistroMayHaveStoppedSince(entry.distro, entry.refusedBridgeOpenedAt)
+  )
+}
 
 /**
  * Relaunches only for visible work, never after an idle stop, and never past a lasting launch
@@ -14,17 +29,26 @@ import {
 export async function settleSupervisedExit(
   entry: Supervised,
   restarted: boolean,
-  deps: Pick<WslOrcadLivenessDependencies, 'manager' | 'wasIdleStopped' | 'hasUserVisibleWork'>,
+  deps: Pick<
+    WslOrcadLivenessDependencies,
+    'manager' | 'wasIdleStopped' | 'hasUserVisibleWork' | 'deferUntilRunning'
+  >,
   publish: (status: WslOrcadConnectionStatus) => void,
   recover: () => Promise<void>
 ): Promise<void> {
+  // Without orcad's identity (the stop can kill its read) a restarted distro looks like an exited orcad.
+  const mayHaveRestarted = restarted || entry.expected.orcad === null
+  if (mayHaveRestarted && mayHaveRestartedStoppedDistro(entry)) {
+    return retireStoppedSupervised(entry, deps, publish, null)
+  }
   disarmSupervised(entry)
   if (restarted) {
     entry.launchRefusal = null
+    forgetExitsWithDistro(entry)
   }
   const refusal = entry.launchRefusal
   if (refusal) {
-    publish({ state: 'failed', reason: refusal.message, terminals: 'unverifiable' })
+    publish(wslConnectFailureStatus(refusal))
     return deps.manager.retireListener(entry.distro)
   }
   const generation = entry.generation

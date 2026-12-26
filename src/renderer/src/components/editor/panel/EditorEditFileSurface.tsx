@@ -4,6 +4,7 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import { UnreadFileSurface } from './UnreadFileSurface'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
 import {
@@ -36,10 +37,11 @@ import PluginCustomEditorFrame from '../plugin-editors/PluginCustomEditorFrame'
 import PluginBytesCustomEditorSurface from '../plugin-editors/PluginBytesCustomEditorSurface'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import { isEditorWritableView } from '../save/queue/editor-save-writer-view'
+import { matchesPendingEditorReveal } from './pending-editor-reveal-match'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
-const noopEditorContentChange = (_content: string): void => {}
+const ignoreChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -122,11 +124,7 @@ export function EditorEditFileSurface({
     return <ConflictPlaceholderView file={activeFile} />
   }
   if (!fileContent) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-        {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-      </div>
-    )
+    return <UnreadFileSurface unsavedText={editBuffer} />
   }
   if (fileContent.csvPreview) {
     return (
@@ -141,24 +139,28 @@ export function EditorEditFileSurface({
   }
   if (fileContent.loadError) {
     return (
-      <EditorFileLoadErrorView
-        message={fileContent.loadError}
-        code={fileContent.loadErrorCode}
-        worktreeId={activeFile.worktreeId}
-        onRetry={() => reloadContent(activeFile, USER_RETRY)}
-        onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
-      />
+      <UnreadFileSurface unsavedText={editBuffer}>
+        <EditorFileLoadErrorView
+          message={fileContent.loadError}
+          code={fileContent.loadErrorCode}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, USER_RETRY)}
+          onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
+        />
+      </UnreadFileSurface>
     )
   }
   if (customEditor?.contentKind === 'bytes') {
     return (
       <PluginBytesCustomEditorSurface
-        key={`${activeFile.id}\u0000${customEditor.key}`}
+        key={`${viewStateScopeId}\u0000${activeFile.id}\u0000${customEditor.key}`}
         editor={customEditor}
         file={activeFile}
         fileContent={fileContent}
         onSave={handleSave}
         reloadContent={reloadContent}
+        viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
+        viewStateOwner={viewStateOwner}
       />
     )
   }
@@ -166,7 +168,8 @@ export function EditorEditFileSurface({
     if (fileContent.mediaUrl && !fileContent.isImage) {
       return (
         <MediaViewer
-          key={fileContent.mediaUrl}
+          key={`${viewStateScopeId}\u0000${fileContent.mediaUrl}`}
+          worktreeId={activeFile.worktreeId}
           src={fileContent.mediaUrl}
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
@@ -284,9 +287,7 @@ export function EditorEditFileSurface({
         language={monacoLanguage}
         readOnly={activeFile.readOnly === true}
         liveTail={activeFile.liveTail === true}
-        onContentChange={
-          activeFile.readOnly === true ? noopEditorContentChange : handleContentChange
-        }
+        onContentChange={activeFile.readOnly === true ? ignoreChange : handleContentChange}
         onSave={
           activeFile.readOnly === true
             ? noopEditorSave
@@ -307,9 +308,11 @@ export function EditorEditFileSurface({
 
   const editorSurface = customEditor ? (
     <PluginCustomEditorFrame
-      key={`${activeFile.id}\u0000${customEditor.key}`}
+      key={`${viewStateScopeId}\u0000${activeFile.id}\u0000${customEditor.key}`}
       editor={customEditor}
       fileId={activeFile.id}
+      viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
+      viewStateOwner={viewStateOwner}
       content={currentContent}
       readOnly={activeFile.readOnly === true}
       onContentChange={handleContentChange}
@@ -366,7 +369,7 @@ export function EditorEditFileSurface({
     />
   ) : isNotebook && mdViewMode === 'rich' ? (
     <IpynbViewer
-      key={activeFile.id}
+      key={`${viewStateScopeId}\u0000${activeFile.id}`}
       content={currentContent}
       fileId={activeFile.id}
       filePath={activeFile.filePath}
@@ -402,13 +405,4 @@ export function EditorEditFileSurface({
       <div className="min-h-0 flex-1 relative">{editorSurface}</div>
     </div>
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  const sameView = reveal !== null && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
-  return sameView && (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
 }

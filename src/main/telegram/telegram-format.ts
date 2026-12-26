@@ -1,5 +1,6 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
@@ -9,7 +10,14 @@ export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+const SAFE_SCHEME = '(?:https?:|mailto:|tg:)'
+const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
+// `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
+// An outer link that is escaped, titled or not one Telegram can open stays text, so its image keeps a
+// link of its own.
+const LINKED_IMAGE = String.raw`(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(`
+const LINKED_IMAGE_OPEN = new RegExp(String.raw`${LINKED_IMAGE}(?=<?${SAFE_SCHEME}[^\s)]+\))`, 'gi')
+const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
@@ -27,45 +35,59 @@ function escapeAttr(url: string): string {
 }
 
 function formatInlineMarkdown(raw: string): string {
-  const codePlaceholders: string[] = []
+  const codeSpans: string[] = []
   let text = replaceInlineCodeSpans(raw, (code) => {
-    const idx = codePlaceholders.length
-    codePlaceholders.push(`<code>${escapeTelegramHtml(code)}</code>`)
+    const idx = codeSpans.length
+    codeSpans.push(escapeTelegramHtml(code))
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = replaceInlineLinks(text, (label, url) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return label
-    }
-    const idx = linkPlaceholders.length
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
-    return `\uE000LINK${idx}\uE001`
-  })
+  text = replaceInlineLinks(
+    text.replace(LINKED_IMAGE_OPEN, '[$1]('),
+    (label, url) => {
+      if (!SAFE_LINK_PROTOCOL.test(url)) {
+        return label
+      }
+      const idx = linkPlaceholders.length
+      // Why: Telegram takes only one of code and a link on the same text, and drops the link.
+      const plainLabel = formatInlineEmphasis(label).replace(
+        CODE_PLACEHOLDER,
+        (_m, i: string) => codeSpans[Number(i)] ?? ''
+      )
+      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      return `\uE000LINK${idx}\uE001`
+    },
+    { includeImages: true }
+  )
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,
     (_m, i: string) => linkPlaceholders[Number(i)] ?? ''
   )
   text = text.replace(
-    /\uE000CODE(\d+)\uE001/g,
-    (_m, i: string) => codePlaceholders[Number(i)] ?? ''
+    CODE_PLACEHOLDER,
+    (_m, i: string) => `<code>${codeSpans[Number(i)] ?? ''}</code>`
   )
   return text
 }
 
 function formatInlineEmphasis(raw: string): string {
-  let out = escapeTelegramHtml(raw)
+  // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
+  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out
+  // Why: each pass above matches on its own, so their tags can overlap.
+  return nestEmphasisTags(out).replaceAll('\v', '\n')
 }
 
 function parseTableRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  const trimmed = line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
@@ -80,7 +102,9 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
-  const headers = parseTableRow(headerLine)
+  const headers = parseTableRow(headerLine).map((header) =>
+    formatInlineMarkdown(header).replaceAll('\n', ' ')
+  )
   const cards: string[] = []
   for (const rowLine of bodyLines) {
     const cells = parseTableRow(rowLine)
@@ -91,13 +115,9 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
         continue
       }
       const key = headers[i] ?? ''
-      const formatted = formatInlineMarkdown(value)
+      const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
       lines.push(
-        i === 0
-          ? `• <b>${formatted}</b>`
-          : key
-            ? `  ${escapeTelegramHtml(key)}: ${formatted}`
-            : `  ${formatted}`
+        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
       )
     }
     if (lines.length > 0) {

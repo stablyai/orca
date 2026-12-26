@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -13,7 +12,7 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
   newAgentPromptOutcome
@@ -21,7 +20,8 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
+import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -37,6 +37,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
+  onPromptDeliveryUnconfirmed?: () => void
   /** Given the launch's own delivery result while the prompt is still on its way. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   /** Nothing to send: e.g. every note is already on its way, so no agent is started. */
@@ -56,6 +57,7 @@ export function useTabAgentMenuLaunch({
   launchSource,
   canSendPrompt,
   onPromptDelivered,
+  onPromptDeliveryUnconfirmed,
   onPromptHandedOff,
   disabled,
   onFocusHostTerminal,
@@ -86,7 +88,6 @@ export function useTabAgentMenuLaunch({
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(onFocusHostTerminal ? { autoFocus: false } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
@@ -103,7 +104,8 @@ export function useTabAgentMenuLaunch({
               },
               pickerEntry
             )
-          : {}),
+          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
@@ -111,6 +113,7 @@ export function useTabAgentMenuLaunch({
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),
         ...(launchSource !== undefined ? { launchSource } : {}),
         ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+        ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
         // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
         ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
       })
@@ -141,13 +144,6 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
-        if (onFocusHostTerminal && result.terminalCompletion) {
-          const settle = claimMenuTerminalCreate(worktreeId)
-          void result.terminalCompletion.then(
-            ({ outcome, tabId }) => settle?.(outcome.status === 'created' ? (tabId ?? null) : null),
-            () => settle?.(null)
-          )
-        }
       } else {
         onFocusTerminal(result.surface.tabId)
       }
@@ -163,6 +159,7 @@ export function useTabAgentMenuLaunch({
       launchSource,
       canSendPrompt,
       onPromptDelivered,
+      onPromptDeliveryUnconfirmed,
       onPromptHandedOff,
       disabled,
       onFocusHostTerminal,

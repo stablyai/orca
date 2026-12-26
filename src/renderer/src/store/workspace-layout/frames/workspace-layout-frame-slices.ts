@@ -1,4 +1,4 @@
-// Build main-owned frame slices through Serializer/restore builders (E2a); global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
+// Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
@@ -54,6 +54,7 @@ export type LayoutFrameSlices = Pick<
   | 'layoutByWorktree'
   | 'openFiles'
   | 'editorDrafts'
+  | 'strandedEditorDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
@@ -149,7 +150,9 @@ function buildLayoutFrameSlicesTitledBy(
   const workspaceKeys = new Set(Object.keys(layouts))
 
   // Restore resets agent titles because a prior session's agents have exited; a live one has not.
-  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, liveTitles)
+  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, {
+    liveTitleTabIds: liveTitles
+  })
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),
@@ -215,6 +218,7 @@ function buildLayoutFrameSlicesTitledBy(
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
+    strandedEditorDrafts: editor.state.strandedEditorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,

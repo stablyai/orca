@@ -43,6 +43,7 @@ export function sendSharedControlSubscription(args: {
         ? { executionHost: args.subscription.executionHost }
         : {}),
       ...(args.subscription.idlePassive ? { idlePassive: true } : {}),
+      ...(args.subscription.personAsked ? { personAsked: true } : {}),
       ...(args.subscription.binaryChannel === undefined
         ? {}
         : {

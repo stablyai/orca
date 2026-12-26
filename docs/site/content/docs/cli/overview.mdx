@@ -16,7 +16,7 @@ The Orca CLI is the `orca` command-line interface for scripting a running Orca e
 
 It ships with the desktop app; register it under [Settings → General → Orca CLI](/docs/settings). On Linux the command is `orca-ide`, because GNOME Orca's screen reader already owns `/usr/bin/orca` — see [Install → Linux](/docs/install#linux). Orca keeps its own `orca` command first on a terminal's `PATH` even when a shell startup file adds an older global install, so scripts and agents call the CLI that matches the running app.
 
-Agents can install the matching Orca CLI skill with:
+Agents can install the matching Orca CLI skill with the commands below. The `npx` command requires [Node.js 22.20 or later](/docs/cli/skills#installable-orca-skills).
 
 ```bash
 npx skills add https://github.com/stablyai/orca --skill orca-cli
@@ -80,7 +80,7 @@ Use `--worktree <selector>` when the shell's current directory is not inside the
 
 ## Browser profiles
 
-Browser profiles isolate tab session state, so a script or agent can test with different cookies, local storage, and logged-in identities. The CLI exposes profile commands under `orca tab profile`; start with `orca tab profile list --json`, then use `create`, `set`, `clone`, or `use-default` as needed.
+Browser profiles isolate tab session state, so a script or agent can test with different cookies, local storage, and logged-in identities. The CLI exposes profile commands under `orca browser tab profile`; start with `orca browser tab profile list --json`, then use `create`, `set`, `clone`, or `use-default` as needed.
 
 ## Scheduled automations
 
@@ -95,18 +95,18 @@ Share HTML or Markdown as public view links through the signed-in Orca account (
 The CLI also drives the built-in browser with a snapshot-interact-re-snapshot loop:
 
 ```
-orca goto --url https://example.com --json
-orca snapshot --json     # returns refs like @e1, @e3
-orca click --element @e3 --json
-orca fill --element @e1 --value "user@example.com" --json
-orca screenshot --json
+orca browser goto --url https://example.com --json
+orca browser snapshot --json     # returns refs like @e1, @e3
+orca browser click --element @e3 --json
+orca browser fill --element @e1 --value "user@example.com" --json
+orca browser screenshot --json
 ```
 
 For responsive browser checks, switch the active tab to a named device profile:
 
 ```
-orca set device --name "iPhone 12" --json
-orca screenshot --json
+orca browser set device --name "iPhone 12" --json
+orca browser screenshot --json
 ```
 
 ## Mobile emulator

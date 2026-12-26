@@ -48,7 +48,8 @@ export function createStructuredAgentSessionHostContexts(
       serialize: (sessionId, task) => read().serialize(sessionId, task),
       openProviderChild: host.eventRecovery.openProviderChild,
       openConversation: host.conversationDelivery.open,
-      trackPendingGoneRunRepair: host.conversationDelivery.pendingGoneRunRepairs.track
+      trackPendingGoneRunRepair: host.conversationDelivery.pendingGoneRunRepairs.track,
+      awaitKeptRun: (id, open) => host.conversationDelivery.keptOpens.adopted(id, open, true)
     }
   }
 
@@ -56,9 +57,9 @@ export function createStructuredAgentSessionHostContexts(
     const host = read()
     return {
       ...lifetimeContext(),
-      serialize: host.serialize,
+      ...collaborators(),
       seal: (id: string) => read().runtimeState.sealEventSink(id),
-      clientDelivery: host.clientDelivery,
+      retireIdleChild: host.lifetime.idleSweep.retireIdleChild,
       conversation: (sessionId: string) => read().lifetime.conversation(sessionId)
     }
   }

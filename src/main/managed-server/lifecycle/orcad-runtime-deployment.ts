@@ -15,7 +15,7 @@ import {
   type OrcadManagedDeployResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   closeOrcadManagedTunnel,
@@ -26,7 +26,6 @@ import { recoverInterruptedOrcadActivation } from '../activation/orcad-activatio
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
-import { deployOrcad } from '../install/orcad-remote-deploy'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
   adoptRunningOrcadVersion,
@@ -35,6 +34,7 @@ import {
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import { deployOrcadForHost } from './orcad-bun-deploy'
 import { pruneManagedOrcadVersions } from './orcad-managed-version-gc'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { resolveOrcadMigrationFence } from '../../ssh/migration-source/orcad-migration-source-fence'
@@ -126,7 +126,7 @@ export async function createManagedOrcadEnvironment(
         signal: args.signal
       })
       // Adopt before upload: only the paired incumbent can count terminals; redeploy would defer.
-      const localVersion = readLocalFullVersion(localOrcadDir)
+      const localVersion = await readLocalFullVersion(localOrcadDir)
       const adopted = args.force
         ? null
         : await adoptRunningOrcadVersion(slot, context.activationRecord, localVersion)
@@ -199,7 +199,7 @@ async function deployHeldOrcad(
   args: { force?: boolean; signal?: AbortSignal }
 ): Promise<DeployedOrcad | OrcadManagedDeferral> {
   const appVersion = getAppEnvironment().getVersion()
-  const deployResult = await deployOrcad({
+  const { result: deployResult, localOrcadDir: deployedDir } = await deployOrcadForHost({
     ...slot,
     localOrcadDir,
     target: context.serverTarget,
@@ -225,7 +225,7 @@ async function deployHeldOrcad(
     await wakeAlreadyActiveOrcad(slot)
   }
   const reprobe = () =>
-    probeManagedOrcadReadiness(context, localOrcadDir, deployResult.fullVersion, args.signal)
+    probeManagedOrcadReadiness(context, deployedDir, deployResult.fullVersion, args.signal)
   const readiness = await reprobe()
   await pruneManagedOrcadVersions({
     slot,
