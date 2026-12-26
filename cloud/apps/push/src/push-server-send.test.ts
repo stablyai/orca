@@ -1,7 +1,8 @@
 import { PushNotificationSchema } from '@orca-cloud/push-contract'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPushHostKeypair } from './host-challenge-answering.test-fixture.js'
+import { HostTurnsFull } from './host-turns.js'
 import {
   APNS_TOKEN,
   createPushServerHarness,
@@ -187,6 +188,25 @@ describe('push gateway send route', () => {
       ]
     })
     expect(await harness.server.deliveryStore.pendingCount(registrationId)).toBe(0)
+  })
+
+  it('tells a host whose line is full to retry, and accepts the retry', async () => {
+    const sessionToken = await harness.signIn(createPushHostKeypair(22))
+    const registrationId = await harness.registerAndroid(sessionToken)
+    const send = () =>
+      harness.post(
+        '/v1/send',
+        { v: 1, registrationIds: [registrationId], notification: notification() },
+        sessionToken
+      )
+    vi.spyOn(harness.server.deliveryStore, 'accept').mockRejectedValueOnce(new HostTurnsFull())
+    const refused = await send()
+    expect(refused.status).toBe(503)
+    expect(refused.headers.get('retry-after')).toBe('1')
+    expect(await refused.json()).toEqual({ error: 'busy' })
+    expect(await (await send()).json()).toEqual({
+      results: [{ registrationId, status: 'queued' }]
+    })
   })
 
   it('rate limits a host that exhausted its 15-minute allowance', async () => {

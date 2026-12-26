@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HostTurns } from './host-turns.js'
+import { HostTurns, HostTurnsFull, MAX_WAITING_PER_HOST } from './host-turns.js'
 import { DurablePushStore } from './durable-push-store.js'
 import type { PushDatabase } from './push-database.js'
 
@@ -21,6 +21,20 @@ describe('HostTurns', () => {
     finishFirst()
     await Promise.all([first, second, third])
     expect(started).toEqual(['a1', 'b1', 'a2', 'a3'])
+    expect(turns.activeHosts).toBe(0)
+  })
+
+  it('refuses a host whose line is full, without refusing others, until the line moves', async () => {
+    const turns = new HostTurns()
+    let finishFirst = (): void => undefined
+    const first = turns.run('a', () => new Promise<void>((resolve) => (finishFirst = resolve)))
+    const line = Array.from({ length: MAX_WAITING_PER_HOST }, () => turns.run('a', async () => 'ok'))
+    await expect(turns.run('a', async () => 'late')).rejects.toBeInstanceOf(HostTurnsFull)
+    await expect(turns.run('b', async () => 'other')).resolves.toBe('other')
+    finishFirst()
+    await first
+    await expect(Promise.all(line)).resolves.toHaveLength(MAX_WAITING_PER_HOST)
+    await expect(turns.run('a', async () => 'again')).resolves.toBe('again')
     expect(turns.activeHosts).toBe(0)
   })
 

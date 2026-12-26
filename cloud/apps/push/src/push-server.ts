@@ -16,6 +16,7 @@ import { createApnsHttp2Transport, type ApnsTransport } from './apns-http2-trans
 import { clientIpRateLimit, ClientIpRateLimiter, readClientIp } from './client-ip-rate-limit.js'
 import { DurablePushStore } from './durable-push-store.js'
 import { DurablePushWorker } from './durable-push-worker.js'
+import { HostTurnsFull } from './host-turns.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './device-registry-store.js'
 import { createFcmAccessTokenProvider } from './fcm-access-token.js'
@@ -121,6 +122,12 @@ export function createPushServer(
   app.use('*', requestDrain.middleware)
   // Default Hono logging exposes pg row detail; log only error names.
   app.onError((error, context) => {
+    if (error instanceof HostTurnsFull) {
+      // Hosts retry a 503 once, and an alert already queued for one of its phones is not queued twice.
+      observability.record('send_busy')
+      context.header('Retry-After', '1')
+      return context.json({ error: 'busy' }, 503)
+    }
     observability.record('request_error')
     console.warn(
       JSON.stringify({
