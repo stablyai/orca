@@ -1,3 +1,6 @@
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,6 +17,9 @@ import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/ro
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import * as codexHarness from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { makeReading } from '../../../providers/accounts/automatic-switch.test-fixture'
 import * as managedSwitch from '../../../providers/accounts/automatic-account-switch'
 import { switchAntigravityAfterLimit } from '../../../providers/accounts/automatic-antigravity-account-switch'
 import * as agyFixture from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
@@ -24,7 +30,13 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import { switchTargetHold } from '../../agent-session/installation/switch-target-hold'
-import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
+import {
+  activePatch,
+  delayedDelivery,
+  paneRestartMover,
+  type PaneRestartOptions
+} from './terminal-usage-limit-restart-cases.test-fixture'
 import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
 import * as detect from './terminal-usage-limit-detect'
 import type * as telemetryClient from '../../../telemetry/client'
@@ -55,16 +67,6 @@ const CLAUDE_TOK = JSON.stringify({
 })
 const tempDirs: string[] = []
 const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
-const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
-  p === 'claude'
-    ? {
-        activeClaudeManagedAccountId: id,
-        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-      }
-    : {
-        activeCodexManagedAccountId: id,
-        activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
-      }
 const LIMIT_FN = {
   claude: detect.detectClaudeTerminalUsageLimit,
   codex: detect.detectCodexTerminalUsageLimit,
@@ -86,24 +88,7 @@ afterEach(() => {
   }
 })
 
-async function setup(o: {
-  provider: 'claude' | 'codex' | 'antigravity'
-  order?: readonly string[]
-  host?: string | null
-  paneCount?: number
-  accounts?: readonly string[]
-  models?: readonly string[]
-  resets?: readonly number[]
-  noReset?: boolean
-  spent?: readonly string[]
-  extraCd?: Record<string, number>
-  launchEnv?: NodeJS.ProcessEnv
-  resumes?: boolean
-  cannotFollow?: boolean
-  onSelect?: () => Promise<void> | void
-  onSwitchStart?: () => Promise<void> | void
-  onMoveCheck?: () => Promise<void> | void
-}) {
+async function setup(o: PaneRestartOptions) {
   const { provider } = o
   const isAgy = provider === 'antigravity'
   const host = o.host === undefined ? 'b' : o.host
@@ -182,7 +167,10 @@ async function setup(o: {
   const paneAccts = new Map<string, string | null | undefined>()
   const rows = new Map<string, ReturnType<typeof makeRow>>()
   const failure = {
-    claude: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" },
+    claude: {
+      error: 'rate_limit',
+      message: o.noReset ? "You've hit your limit" : "You've hit your limit · resets 8pm (UTC)"
+    },
     codex: {
       error: 'usage_limit_exceeded',
       message: "You've hit your usage limit.",
@@ -193,7 +181,7 @@ async function setup(o: {
   const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
     const acct = o.accounts?.[i] ?? order[0] ?? 'a'
     const paneKey = n === 1 ? PANE_KEY : `tab-1:leaf-${i + 1}`
-    const pty = makePty(`pty-${i}`)
+    const pty = { ...makePty(`pty-${i}`), launchToken: `launch-${i}` }
     const session = isAgy
       ? { key: 'conversation_id' as const, id: `conv-${i}` }
       : {
@@ -241,21 +229,26 @@ async function setup(o: {
     return path ? { variable, path } : null
   }
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: isEnabled,
-    continuesAfterUsageLimit: () => true,
-    phaseOf: () => 'done',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
-      if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
-        return { ok: false, reason: 'busy' }
-      }
-      const nextId = `${ptyId}-next`
-      const i = panes.findIndex((p) => p.pty.ptyId === ptyId)
-      panes[i] = { ...panes[i]!, pty: makePty(nextId) }
-      return { ok: true, ptyId: nextId, followupAccepted: Promise.resolve(true) }
-    }
-  })
+  const runFacts = new TerminalRunFactsRegister()
+  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
+  const usage =
+    o.room && !isAgy
+      ? {
+          cachedAccountUsage: () =>
+            indexAccountUsageObservations(
+              null,
+              order.map((accountId) => ({
+                accountId,
+                rateLimits: makeReading(provider, accountId, {
+                  weekly: [accountId === 'c' ? 100 : 99, B_CD],
+                  updatedAt: NOW
+                })
+              }))
+            ),
+          cachedUsageRevision: () => 1,
+          cachedAntigravityAccounts: () => []
+        }
+      : null
   const baseDeps = { settings: getSettings, saveState: updateSettings, now }
   const switchSpy = vi.fn<AutomaticSwitchAdapter['switch']>(async (input) => {
     await o.onSwitchStart?.()
@@ -281,7 +274,7 @@ async function setup(o: {
       {
         ...baseDeps,
         lane: managedSwitch.MANAGED_ACCOUNT_LANES[provider],
-        rateLimits: null,
+        rateLimits: usage,
         launchEnv: () => o.launchEnv ?? {},
         launchHome: hostHome,
         hostLaunchHome: hostHome,
@@ -305,15 +298,18 @@ async function setup(o: {
   const adapter: AutomaticSwitchAdapter = {
     provider,
     label: isAgy ? 'Antigravity' : provider === 'claude' ? 'Claude' : 'Codex',
-    after: () => automaticAccountSwitchAfter(settings, provider),
+    ...(isAgy
+      ? { after: () => automaticAccountSwitchAfter(settings, provider) }
+      : managedSwitchHistory(provider, getSettings, () => usage)),
     idle: () => true,
     stateKey: () => 'k',
     targetHold: switchTargetHold(
       provider,
       getSettings,
-      () => null,
+      () => usage,
       isAgy ? undefined : hostAccount
     ),
+    ...onwardAdapterMethods(provider, getSettings),
     followHostMove,
     switch: switchSpy,
     terminal: {
@@ -333,25 +329,54 @@ async function setup(o: {
     }
   }
   const trigger = new TerminalUsageLimit({
+    runFacts,
     isSwitchingEnabled: isEnabled,
     adapters: () => new Map([[provider, adapter]]),
     paneMover: () => mover,
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: () => settings.accountCooldowns?.[provider],
+    readCooldowns: () => effectiveProviderCooldowns(settings, provider, usage, NOW),
     now
   })
   return {
+    send: (kind: 'driving' | 'orchestration') =>
+      runFacts.recordInput(panes[0]!.pty.ptyId, kind, kind === 'driving' ? '\x1b[A' : 'New mail'),
     switchSpy,
     noteOffHostLimit,
     hostAccount,
     settings: getSettings,
     setSettings: updateSettings,
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
-    stop: (i = 0) => {
+    stop: (i = 0, turn = 0, signedOut = false) => {
+      const row = rows.get(panes[i]!.paneKey)!
+      if (signedOut && provider === 'claude') {
+        const pane = panes[i]!
+        row.providerSession = pane.session!
+        row.launchToken = pane.pty.launchToken ?? undefined
+        row.turnStartedAt = at(i) + turn - 1
+        row.prompt = CONTINUE_PROMPT
+        row.observation = {
+          origin: 'hook',
+          authorityId: 'test',
+          incarnation: 1,
+          revision: 1,
+          observedAt: NOW
+        }
+        rows.set(pane.paneKey, {
+          ...row,
+          mainAgent: { state: 'working', stateStartedAt: row.turnStartedAt }
+        })
+        trigger.observe(movedToDone({ paneKey: pane.paneKey, from: 'done', to: 'working' }))
+        rows.set(pane.paneKey, row)
+      }
+      if (signedOut) {
+        const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
+        row.mainAgent!.failure = { error, message: 'Login expired · Please run /login' }
+      }
+      row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
-      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i)))
+      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, row.stateStartedAt))
     }
   }
 }
@@ -524,3 +549,149 @@ it.each(['normal end', 'new prompt', 'retired launch', 'restart'])(
     }
   }
 )
+
+it.each([
+  ['both refuse', 'b', 1, 'codex'],
+  ['both refuse', 'b', 1, 'claude'],
+  ['driving', 'a', 1, 'codex'],
+  ['orchestration', 'a', 1, 'codex'],
+  ['rejected', 'a', 1, 'codex'],
+  ['early refusal', 'b', 1, 'codex'],
+  ['b signs out', 'a', 1, 'codex'],
+  ['b signs out', 'a', 1, 'claude'],
+  ['fresh pane joins', 'b', 2, 'codex'],
+  ['fresh pane joins', 'a', 3, 'codex'],
+  ['fresh pane joins', 'a', 4, 'codex'],
+  ['fresh pane joins', 'a', 6, 'codex'],
+  ['host moved', 'a', 1, 'codex'],
+  ['person picked', 'a', 1, 'codex']
+] as const)(
+  'keeps pane refusals local when %s (%s, %i panes, %s)',
+  async (scenario, expected, count, provider) => {
+    const signedOut = scenario === 'b signs out'
+    const foreign = scenario === 'driving' || scenario === 'orchestration'
+    const early = scenario === 'early refusal'
+    const rejected = scenario === 'rejected'
+    const delivery = foreign || rejected || early ? delayedDelivery() : undefined
+    const extra = count > 3
+    const moved = scenario === 'host moved' || scenario === 'person picked'
+    let gate: PromiseWithResolvers<void> | undefined
+    const h = await setup({
+      provider,
+      host: 'a',
+      order: moved || extra ? ['a', 'b', 'c'] : ['a', 'b'],
+      spent: [],
+      noReset: true,
+      room: true,
+      resets: signedOut ? [NOW + 3 * HOUR] : undefined,
+      paneCount: count,
+      delivery,
+      accounts: count === 2 ? ['a', 'b'] : extra ? ['c'] : undefined,
+      onSwitchStart: () => gate?.promise
+    })
+    if (extra) {
+      // The first pane has one more refusal, so the fresh pane has to wait twice.
+      expect(await h.stop(0, -40)).toEqual(MOVED)
+      h.setSettings({ accountCooldowns: { codex: { 'v1:m:c:all': B_CD } } })
+    }
+    const older = Array.from({ length: Math.max(1, count - 1) }, (_, i) => i)
+    const stopOlder = (turn: number) => Promise.all(older.map((i) => h.stop(i, turn)))
+    const first = stopOlder(0)
+    if (delivery) {
+      await delivery.started.promise
+      expect(h.paneAccount()).toBe('b')
+      if (foreign) {
+        h.send(scenario)
+      }
+      if (early) {
+        expect(await h.stop(0, 10)).toMatchObject({ outcome: 'unmoved' })
+      }
+      delivery.accepted.resolve(!rejected)
+    }
+    expect(await first).toEqual(older.map(() => ({ ...MOVED, continued: !rejected })))
+    expect(h.paneAccount()).toBe('b')
+    if (moved) {
+      h.setSettings({
+        ...activePatch('codex', 'a'),
+        ...(scenario === 'person picked' && { automaticAccountSwitchFloors: { codex: NOW - 995 } })
+      })
+    }
+    if (count > 1) {
+      if (count > 2) {
+        h.setSettings(activePatch('codex', 'a'))
+        expect(await stopOlder(40)).toEqual(older.map(() => MOVED))
+      }
+      gate = Promise.withResolvers<void>()
+      const pending = stopOlder(80)
+      await tick()
+      const fresh = h.stop(count - 1)
+      await tick()
+      gate.resolve()
+      expect(await pending).toMatchObject(older.map(() => ({ outcome: 'unmoved' })))
+      expect(await fresh).toEqual(MOVED)
+      expect(h.paneAccount(count - 1)).toBe(count === 2 ? 'a' : 'b')
+    } else if (!early) {
+      if (signedOut || scenario === 'both refuse') {
+        h.send('driving')
+        h.send('orchestration')
+      }
+      if (signedOut || provider === 'claude') {
+        h.setSettings({ accountCooldowns: {} })
+      }
+      const result = await h.stop(0, 10, signedOut)
+      expect(result).toMatchObject(
+        expected === 'a' ? { outcome: 'moved', continued: !rejected } : { outcome: 'unmoved' }
+      )
+      expect(h.hostAccount()).toBe(expected)
+    }
+    expect(h.paneAccount()).toBe(expected)
+  }
+)
+
+describe('Claude continuation ownership', () => {
+  const LOGIN_EXPIRED = 'Login expired · Please run /login'
+  it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
+    for (const variant of ['person-before-ack', 'same-words-after-ack'] as const) {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        if (variant === 'person-before-ack') {
+          await g.clearAndResume(PANE)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'different work' })
+          await g.accept(PANE, 0)
+        } else {
+          await g.followupAndAccept(PANE, 0)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        }
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.host()).toBe('acc-b')
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  })
+
+  it.each(['other token', 'missing token', 'no tokens', 'other session'])(
+    'ignores an unowned failure with %s',
+    async (variant) => {
+      const g = await createClaudeHookGate([PANE], {
+        processless: true,
+        tokenless: variant === 'no tokens',
+        otherFailureSession: variant === 'other session'
+      })
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: variant !== 'other session',
+          promptId: '',
+          omitToken: variant === 'missing token'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+})

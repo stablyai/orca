@@ -84,6 +84,7 @@ function makeClaudeHarness(options?: {
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+  replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
@@ -153,7 +154,14 @@ function makeClaudeHarness(options?: {
         }
         Reflect.apply(
           AgentTerminalLaunches.prototype.deliverFollowup,
-          { host: { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) } },
+          {
+            host: {
+              deliverStartupFollowup: async (handle: string) => {
+                await s.followupBeforePaste?.(handle)
+                return options?.followup?.deliver(handle) ?? true
+              }
+            }
+          },
           [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
         )
       }
@@ -201,7 +209,8 @@ function makeClaudeHarness(options?: {
     adapters: () => adapters,
     paneMover: () => paneMover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () => (currentPane.pty.ptyId === PTY_ID ? (row ?? null) : null),
+    readHookRow: () =>
+      currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => 'done',
     readCooldowns: () => cooldowns,
     now: () => NOW
@@ -269,10 +278,16 @@ describe('TerminalUsageLimit', () => {
           switchImpl: early ? async () => undefined : undefined,
           continuesAfterLimit: delivery !== 'off',
           laterPaneRestart: laterPane?.promise,
+          replacementRow: () => replacementRow,
           followup: {
             adopted: delivery === 'adopted',
             deliver: (handle) => {
               if (accepts) {
+                replacementRow = makeRow({
+                  state: 'working',
+                  stateStartedAt: NOW,
+                  turnStartedAt: NOW
+                })
                 continuations.push(handle)
               }
               return delivery === 'timeout'
@@ -645,51 +660,6 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
     })
   })
 
-  it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
-    for (const variant of ['person-before-ack', 'same-words-after-ack'] as const) {
-      const g = await createClaudeHookGate()
-      try {
-        await g.triggerQuotaOnA(PANE)
-        if (variant === 'person-before-ack') {
-          await g.clearAndResume(PANE)
-          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'different work' })
-          await g.accept(PANE, 0)
-        } else {
-          await g.followupAndAccept(PANE, 0)
-          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
-        }
-        await g.stopAuth(PANE, LOGIN_EXPIRED)
-        expect(g.host()).toBe('acc-b')
-        expect(g.moves).toEqual(['1:acc-b'])
-      } finally {
-        g.cleanup()
-      }
-    }
-  })
-
-  it.each(['other token', 'missing token', 'no tokens', 'other session'])(
-    'ignores an unowned failure with %s',
-    async (variant) => {
-      const g = await createClaudeHookGate([PANE], {
-        processless: true,
-        tokenless: variant === 'no tokens',
-        otherFailureSession: variant === 'other session'
-      })
-      try {
-        await g.triggerQuotaOnA(PANE)
-        await g.followupAndAccept(PANE)
-        await g.stopAuth(PANE, LOGIN_EXPIRED, {
-          oldProcess: variant !== 'other session',
-          promptId: '',
-          omitToken: variant === 'missing token'
-        })
-        expect(g.moves).toEqual(['1:acc-b'])
-      } finally {
-        g.cleanup()
-      }
-    }
-  )
-
   it('does not arm a delivery superseded by working activity during the cleared gap', async () => {
     await withTelemetryCapture(true, async (events) => {
       const g = await createClaudeHookGate()
@@ -781,6 +751,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
             pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
             account: target
           }
+          opts?.beforeFollowup?.(pane.pty.ptyId)
           if (target === 'acc-b') {
             movedToB.resolve()
           }
@@ -802,7 +773,16 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
         })
         trigger.observe(movedToDone())
         expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
-        row = stampChanged ? makeRow({ agentType: provider, stateStartedAt: NOW - 500 }) : null
+        row = stampChanged
+          ? makeRow({
+              agentType: provider,
+              stateStartedAt: NOW - 500,
+              mainAgent: { state: 'done', stateStartedAt: NOW - 500 }
+            })
+          : null
+        if (stampChanged) {
+          trigger.observe(movedToDone())
+        }
         gate.resolve(true)
         await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
         row = failRow(NOW, provider === 'codex' ? 'unauthorized' : 'authentication_failed')

@@ -123,6 +123,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   signal?: AbortSignal
   beforePaste?: (ptyId: string) => Promise<string | undefined>
   writeBeforePaste?: (ptyId: string, data: string) => void
+  /** Leaves the text out while the input box holds unsent text. */
+  refuseComposerDraft?: boolean
   assertBeforePromptWrite?: () => void
   assertContinuation?: () => void
 }): Promise<boolean> {
@@ -194,6 +196,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
+      ...(args.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
       beforeWrite,
       // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
       acceptQueued: true,

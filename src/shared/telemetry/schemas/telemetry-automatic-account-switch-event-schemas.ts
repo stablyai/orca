@@ -177,7 +177,13 @@ const terminalHolds = {
     'create_failed'
   ],
   timeout: ['move_timeout', 'history_timeout', 'followup_timeout'],
-  launch: ['launch_foreground', 'launch_dialog', 'launch_unready', 'launch_binding'],
+  launch: [
+    'launch_foreground_shell',
+    'launch_foreground_unknown',
+    'launch_dialog',
+    'launch_unready',
+    'launch_binding'
+  ],
   delivery: ['new_input', 'submit_withheld', 'send_failed']
 } as const
 const terminalHoldReasons = Object.values(terminalHolds).flat()
@@ -236,6 +242,7 @@ export const automaticAccountSwitchLimitReachedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       runtime: automaticAccountSwitchRuntimeSchema,
+      repeat_account: z.literal(true).optional(),
       automatic_switching_enabled: z.boolean()
     })
     .strict()
