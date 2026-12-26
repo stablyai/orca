@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -61,6 +61,7 @@ export function useAddRepoWslHostOffer(
   /** The newest of "Add on host" and a drop onto a host, prefilled once that host is selected. */
   hostPath: DroppedHostPath | null
 } {
+  const t = useTranslate()
   const [pending, setPending] = useState<PendingOffer | null>(null)
   const [hostPath, setHostPath] = useState<DroppedHostPath | null>(null)
   const [wasOpen, setWasOpen] = useState(isOpen)
@@ -182,7 +183,7 @@ export function useAddRepoWslHostOffer(
     )
     if (!target) {
       throw new Error(
-        translate(
+        t(
           'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
           'Couldn’t start the WSL host.'
         )
