@@ -16,12 +16,7 @@ import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeli
 import { isSettledCompactionTurn } from '../turns/acp-compaction-turn'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
-import {
-  acpExtensionSideEvents,
-  isAcpSubstantiveUpdate,
-  translatePreparedAcpSessionUpdate,
-  type AcpPreparedSessionUpdateContext
-} from './acp-session-update'
+import * as updates from './acp-session-update'
 import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
 import { AcpTimelineOwnership } from './acp-timeline-ownership'
@@ -66,7 +61,7 @@ export class AcpTimelineTranslator {
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
-  private readonly updateContext: AcpPreparedSessionUpdateContext
+  private readonly updateContext: updates.AcpPreparedSessionUpdateContext
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
     this.dialect = options.dialect ?? GENERIC_ACP_DIALECT
@@ -117,6 +112,7 @@ export class AcpTimelineTranslator {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
+    this.context.beginPrompt()
     this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
     this.agentTurns.resume()
@@ -138,15 +134,15 @@ export class AcpTimelineTranslator {
   agentTurnCalls = () => this.agentTurns.calls(this.activeTurn)
 
   promptResult(
-    clientMessageId: string,
-    { stopReason, _meta }: PromptResponse,
+    id: string,
+    r: PromptResponse,
     at: number,
     cancel?: AcpPromptCancel,
     nextTurn?: string
   ): ProviderTimelineEvent[] {
-    const hookBlock = this.dialect.hookBlock?.(_meta)
-    const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
-    return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
+    const hookBlock = this.dialect.hookBlock?.(r._meta)
+    const e = this.finishPrompt(id, { stopReason: r.stopReason, at, hookBlock, cancel, nextTurn })
+    return [...e, ...this.context.promptResult(r, at, this.dialect, this.providerSessionId)]
   }
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */
@@ -225,7 +221,7 @@ export class AcpTimelineTranslator {
     const update = standard?.update
     this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
     const opens =
-      (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
+      (update !== undefined && updates.isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
       extension?.started === true
     const wakes = opens && extension?.opensWakeTurn !== false
@@ -249,7 +245,9 @@ export class AcpTimelineTranslator {
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
-    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
+    events.push(
+      ...updates.acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting)
+    )
     const frame = { turn, at, standard, update, extension, join }
     const absorbed = settledCommand ? [] : this.prompts.absorb(compacting, frame)
     if (absorbed) {
@@ -312,7 +310,7 @@ export class AcpTimelineTranslator {
 
   private emitStandardUpdate = (
     entry: Pick<PendingAcpFailureNotice, 'standard' | 'at' | 'join'> & { turn: string | undefined }
-  ): ProviderTimelineEvent[] => translatePreparedAcpSessionUpdate(entry, this.updateContext)
+  ): ProviderTimelineEvent[] => updates.translatePreparedAcpSessionUpdate(entry, this.updateContext)
 
   protected start(
     turn: string,

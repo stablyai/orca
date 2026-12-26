@@ -1,3 +1,4 @@
+import { restorableSessionSpend } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import { noteStructuredAgentSessionCompacted } from '../host/structured-agent-session-compacted-context'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
@@ -140,6 +141,13 @@ async function runAttachUnderAbort(
   const { fenceBefore, priorRecord, priorDeathEvidence, probe, launchDirectory } = prepared
   // Attempt sinks become session-owned only on successful attach; failures close their buffered writes.
   const attemptSink = context.runtimeState.mintEventSink(sessionId)
+  if (priorRecord) {
+    attemptSink.sink.readSessionSpend = async () => {
+      const conversation = await context.openConversation(sessionId, { acquisition: true })
+      const saved = await conversation?.journal.reads.optionsContext('spend')
+      return saved ? restorableSessionSpend(saved.contextUsage) : null
+    }
+  }
   const attempt: AttachAttempt = {
     candidate: null,
     committed: false,

@@ -9,7 +9,6 @@ import {
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
   type SessionOptionsCliUpdate,
-  type SessionOptionsSurface,
   type SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -38,53 +37,18 @@ import {
 } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
+import { ModelSwitchCostGuardDialog } from './ModelSwitchCostWarningDialog'
+import {
+  NO_PENDING_SESSION_OPTION_PICKS,
+  withPendingSessionOptionValue,
+  type NativeChatSessionOptionPickersProps,
+  type PendingSessionOptionPick
+} from './native-chat-session-option-pending'
+export type { NativeChatSessionOptionPickersProps } from './native-chat-session-option-pending'
+import { useModelSwitchCostGuard } from './use-model-switch-cost-guard'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 import { useNativeChatShownChat } from '../../../pane/ownership/use-native-chat-shown-chat'
-
-export type NativeChatSessionOptionPickersProps = {
-  surface: SessionOptionsSurface | null
-  snapshot: SessionOptionDescriptor[]
-  isWorking: boolean
-  pickerRequest?: NativeChatOptionPickerRequest | null
-  /** Where focus lands after a visit that changed something; see `useNativeChatPickerFocusReturn`. */
-  focusComposer?: () => void
-  /** Present on structured chats that can switch harnesses in place. */
-  harnessSwitch?: NativeChatHarnessSwitchControl | null
-  /** The chat's agent, whose logo the compact pill shows when no switch picks another. */
-  agent?: string
-  /** Fixtures only: open the popover on initial mount. */
-  defaultOpen?: boolean
-}
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
-}
 
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
@@ -101,6 +65,9 @@ function SessionOptionPopover(props: {
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   agent?: string
+  contextUsage?: NativeChatContextUsageSummary | null
+  onCompactBeforeSwitch?: () => Promise<boolean> | void
+  onStartFreshBeforeSwitch?: () => Promise<boolean> | void
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -192,6 +159,13 @@ function SessionOptionPopover(props: {
       ? nativeChatSessionOptionDisabledReason(options[0]?.disabledReason, say)
       : null
 
+  const switchGuard = useModelSwitchCostGuard({
+    contextUsage: props.contextUsage,
+    onCommit: props.onSet,
+    onCompactBeforeSwitch: props.onCompactBeforeSwitch,
+    onStartFreshBeforeSwitch: props.onStartFreshBeforeSwitch
+  })
+
   const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     if (pendingIds.has(descriptor.id)) {
       return
@@ -202,6 +176,10 @@ function SessionOptionPopover(props: {
       descriptor.valueSource === 'default' ||
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
     ) {
+      if (switchGuard.interceptModelPick(descriptor, value)) {
+        setOpen(false)
+        return
+      }
       props.onSet(descriptor, value)
     }
   }
@@ -322,6 +300,8 @@ function SessionOptionPopover(props: {
                 busy={pendingIds.has(model.id)}
                 onSelect={(value) => set(model, value)}
                 cliUpdate={props.cliUpdate}
+                promptTokens={props.contextUsage?.usedTokens ?? null}
+                billingKind={null}
               />
             ) : (
               <NativeChatSessionOptionWriteGroup
@@ -353,6 +333,11 @@ function SessionOptionPopover(props: {
           </>
         )}
       </PopoverContent>
+      <ModelSwitchCostGuardDialog
+        guard={switchGuard}
+        canCompact={Boolean(props.onCompactBeforeSwitch)}
+        canStartFresh={Boolean(props.onStartFreshBeforeSwitch)}
+      />
     </Popover>
   )
 }
@@ -367,7 +352,10 @@ function NativeChatSessionOptionPickersInner({
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
   useUiLanguageRevision()
   // Kept with the chat tab: a view released while a pick is being set returns still showing it pending.
-  const [pending, setPending] = useNativeChatViewGuard('session-option-picks', NO_PENDING_PICKS)
+  const [pending, setPending] = useNativeChatViewGuard(
+    'session-option-picks',
+    NO_PENDING_SESSION_OPTION_PICKS
+  )
   const shownChat = useNativeChatShownChat()
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
@@ -375,12 +363,14 @@ function NativeChatSessionOptionPickersInner({
   if (!surface || !reportedModel) {
     return null
   }
-  const model = withPendingValue(reportedModel, pending.get(reportedModel.id) ?? null)
+  const model = withPendingSessionOptionValue(reportedModel, pending.get(reportedModel.id) ?? null)
   const options = sortNativeChatSessionOptions(snapshot)
     .filter((descriptor) => descriptor.id !== 'interactionMode')
-    .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
+    .map((descriptor) =>
+      withPendingSessionOptionValue(descriptor, pending.get(descriptor.id) ?? null)
+    )
 
-  const markPending = (id: string) => (pick: PendingPick | null) =>
+  const markPending = (id: string) => (pick: PendingSessionOptionPick | null) =>
     setPending((current) => {
       const next = new Map(current)
       if (pick === null) {
@@ -388,7 +378,7 @@ function NativeChatSessionOptionPickersInner({
       } else {
         next.set(id, pick)
       }
-      return next.size === 0 ? NO_PENDING_PICKS : next
+      return next.size === 0 ? NO_PENDING_SESSION_OPTION_PICKS : next
     })
 
   return (

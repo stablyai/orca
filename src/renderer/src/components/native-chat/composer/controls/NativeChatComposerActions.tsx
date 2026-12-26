@@ -73,6 +73,8 @@ export type NativeChatComposerActionsProps = {
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
   contextUsage?: NativeChatContextUsageSummary | null
+  onCompactBeforeSwitch?: () => Promise<boolean> | void
+  onStartFreshBeforeSwitch?: () => Promise<boolean> | void
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
   /** A launch prompt: dictation is its only control; launching is the panel's. */
@@ -110,6 +112,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   harnessSwitch,
   onExitGoalMode,
   contextUsage,
+  onCompactBeforeSwitch,
+  onStartFreshBeforeSwitch,
   focusComposer,
   agent,
   launchPrompt = false
@@ -298,6 +302,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           isWorking={isWorking}
           pickerRequest={sessionOptionsPickerRequest}
           harnessSwitch={harnessSwitch}
+          contextUsage={contextUsage}
+          onCompactBeforeSwitch={onCompactBeforeSwitch}
+          onStartFreshBeforeSwitch={onStartFreshBeforeSwitch}
           {...(agent ? { agent } : {})}
           focusComposer={focusComposer}
         />

@@ -25,6 +25,8 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
+import type { AgentSessionBillingKind } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { modelPickerCostFlag } from '#shared/native-chat/model-switch-cost'
 import {
   NativeChatModelCliUpdatePrompt,
   resolveModelCliUpdatePrompt
@@ -44,6 +46,10 @@ type NativeChatModelComboboxProps = {
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
   placeholder?: string
+  /** Current session prompt tokens, used to flag models whose higher pricing tier is exceeded. */
+  promptTokens?: number | null
+  /** Observed billing kind for this session (e.g. API key vs subscription). */
+  billingKind?: AgentSessionBillingKind | null
 }
 
 export function NativeChatModelCombobox({
@@ -54,7 +60,9 @@ export function NativeChatModelCombobox({
   busy,
   onSelect,
   cliUpdate,
-  placeholder
+  placeholder,
+  promptTokens,
+  billingKind
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const searchLabel =
@@ -100,12 +108,21 @@ export function NativeChatModelCombobox({
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
+    const costFlag = current
+      ? null
+      : modelPickerCostFlag({
+          promptTokens,
+          fromModelId: currentValue,
+          targetModelId: choice.value,
+          billingKind
+        })
     return (
       <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
         label={label}
         detail={duplicateDetails.get(choice.value)}
+        costFlag={costFlag}
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}

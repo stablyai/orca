@@ -24418,7 +24418,23 @@
           "autocompactBuffer": "Autocompact buffer",
           "compactBuffer": "Compact buffer",
           "freeSpace": "Free space"
-        }
+        },
+        "billingApiKey": "API key",
+        "billingSubscription": "Subscription",
+        "billingUnknown": "Billing unknown",
+        "shortRequestCount": "{{count}} req",
+        "shortSubscription": "Plan",
+        "costShortUnavailable": "cost n/a",
+        "sessionSpendTitle": "Session spend",
+        "runningCostLabel": "Running cost",
+        "includedInPlan": "Included in plan",
+        "costUnavailable": "Unavailable",
+        "requestsLabel": "Requests",
+        "cacheReadLabel": "Cache read",
+        "cacheWriteLabel": "Cache write",
+        "inputTokensLabel": "Input tokens",
+        "outputTokensLabel": "Output tokens",
+        "pricingUnavailableNote": "Session cost is unavailable; showing observed requests and tokens."
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
@@ -25761,6 +25777,19 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "modelSwitchCost": {
+        "tierTitle": "Prompt exceeds long-context pricing tier",
+        "expensiveTitle": "Cold-cache cost before switching models",
+        "description": "Switching to {{model}} on this {{tokens}}-token prompt will not reuse the previous model’s prompt cache.",
+        "exceedsTierLine": "Current prompt ({{tokens}}) exceeds {{model}}’s {{threshold}} higher-tier threshold.",
+        "firstRequestEstimateLabel": "Est. first request input cost (cold cache)",
+        "assumptionsWithRate": "Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request at {{rate}} / 1M input or cache-write tokens for {{tokens}} prompt tokens. API usage estimate before credits, not a card charge.",
+        "assumptionsBasic": "Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.",
+        "dontWarnAgain": "Don’t warn before expensive model switches",
+        "compactFirst": "Compact first",
+        "startFresh": "Clear chat, then choose a model",
+        "continueSwitch": "Switch anyway"
       }
     },
     "tab": {
