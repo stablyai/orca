@@ -6773,6 +6773,11 @@
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "copilot": {
+              "cached": {
+                "label": "キャッシュされた使用量"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe を実行して更新",
@@ -24955,6 +24960,8 @@
         "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} は無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} は {{host}} で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -26691,6 +26698,7 @@
         "count_one": "{{count}} 件のサイトを選択しました。",
         "cookieCount_one": "Cookie {{count}} 件"
       },
+      "detectFailed": "インストール済みのブラウザを検索できませんでした。",
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
@@ -28616,6 +28624,10 @@
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
     },
+    "manualRecoveryBanner": {
+      "title": "このターミナルは応答しなくなりました",
+      "body": "Orca は過去数分間にすでに何度か再接続しました。"
+    },
     "newerDaemonBanner": {
       "failedTitle": "このターミナルを再度開けませんでした",
       "title": "このターミナルは新規バージョンの Orca で開かれました",
@@ -30392,7 +30404,8 @@
       "changed": "以前に移動した後、古いバージョンの Orca によってここで変更されました。再び移動されることはありません。",
       "chatsStay": "既存のチャットはこのコンピューターに残ります。このプロジェクトの新しいチャットは WSL ホストで開始されます。",
       "browserLoginsConflict": "ホストのブラウザープロファイルがすでに使用中のため、ブラウザーのサインイン状態は引き継がれません。移動後、ホストのブラウザータブで再度サインインしてください。",
-      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。"
+      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。",
+      "relayedPhones": "別のコンピューター経由で接続しているスマートフォンでは、移動後にこれらのプロジェクトが表示されなくなります。"
     },
     "cancel": "キャンセル",
     "progress": {
@@ -32975,6 +32988,7 @@
         "replyingTo": "返信先:",
         "hideReplyingTo": "非表示",
         "replyingToShow": "返信先: {{question}}。質問を表示",
+        "replyingToSelected": "「返信先」を選択しました。もう一度 Backspace を押すと非表示になります。",
         "showQuestion": "質問を表示",
         "replyTo": "{{name}} に返信…"
       },
@@ -33005,6 +33019,7 @@
       "group": {
         "closed": "クローズ",
         "new": "新着 {{count}} 件",
+        "showFewer": "表示数を減らす",
         "showMore": "さらに {{count}} 件を表示",
         "stale": "停滞中",
         "snoozed": "スヌーズ中"
