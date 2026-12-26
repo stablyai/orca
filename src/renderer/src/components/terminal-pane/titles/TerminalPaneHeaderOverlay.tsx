@@ -131,7 +131,7 @@ export default function TerminalPaneHeaderOverlay({
   const t = useTranslate()
   const recentImagesEnabled =
     useAppStoreKey('settings', (s) => s?.terminalDroppedImagesPreview) !== false
-  const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
+  const tabSources = usePaneHeaderTabSources({ tabId, worktreeId, paneCount })
 
   const renderPaneHeader = (
     pane: ManagedPane,
