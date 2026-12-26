@@ -16,6 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
@@ -246,16 +247,27 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
       setProjectMutating(true)
       setProjectRowDetailError('')
       try {
-        const reply = await githubProjectCommentWrite.request(
+        const { number } = row.content
+        const { reply } = await sendRememberedWrite(
           client,
           {
-            owner: slug.owner,
-            repo: slug.repo,
-            host: activeGitHubProjectHost,
-            number: row.content.number,
-            body
+            method: githubProjectCommentWrite.operation.method,
+            options: { timeoutMs: 30_000 },
+            reconnectWaitMs: 30_000
           },
-          { timeoutMs: 30_000 }
+          (host, clientWriteId) =>
+            githubProjectCommentWrite.request(
+              host,
+              {
+                owner: slug.owner,
+                repo: slug.repo,
+                host: activeGitHubProjectHost,
+                number,
+                body,
+                clientWriteId
+              },
+              { timeoutMs: 30_000 }
+            )
         )
         const result = githubProjectCommentWrite.interpret(reply)
         if (!result.ok) {
@@ -266,19 +278,27 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         }
         setProjectCommentDraft('')
         if (result.comment) {
-          patchOpenProjectRowDetail(row, (detail) => ({
-            ...detail,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-            comments: [...detail.comments, result.comment as DetailComment]
-          }))
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
+          const posted = result.comment as DetailComment
+          // The thread reloads after a reconnect, so it may already show the comment.
+          patchOpenProjectRowDetail(row, (detail) =>
+            detail.comments.some((comment) => String(comment.id) === String(posted.id))
+              ? detail
+              : { ...detail, comments: [...detail.comments, posted] }
+          )
         }
       } catch (err) {
         triggerError()
         reportProjectRowError(
           row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          isWriteUnconfirmed(err)
+            ? translate(
+                'tasks.commentSend.unconfirmed',
+                'Not confirmed. Check the thread before sending again.'
+              )
+            : err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
         )
       } finally {
         setProjectMutating(false)
