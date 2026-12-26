@@ -345,6 +345,11 @@ it('keeps a view this computer answers, and its browser host, when removed serve
 
   expect(open.closed()).toBe(false)
   expect(clientHostRouteIdentities.has(view.selector)).toBe(true)
+
+  // The same view reached through a paired server goes with that server.
+  bindPairedTeammateView(view.K, removed)
+  noteRuntimeEnvironmentTransportPublished(removed)
+  await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
 })
 
 it('stamps what the owner types in a teammate’s workspace as his own', () => {
