@@ -279,6 +279,7 @@ describe('settleFailedWorkerTurn', () => {
     'starting',
     'agent_starting',
     'after idle restart',
+    'third failed start',
     'retried',
     'reassigned'
   ] as const)(
@@ -287,6 +288,10 @@ describe('settleFailedWorkerTurn', () => {
       const stage = scenario === 'starting' || scenario === 'agent_starting' ? scenario : 'ready'
       const w = seed(false, stage)
       const failed = scenario !== 'retried' && scenario !== 'reassigned'
+      const broken = scenario === 'third failed start'
+      if (broken) {
+        w.d.db.prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?').run(w.id)
+      }
       const failure = deferred<StructuredAgentSessionRequestFailure>()
       rig = await createQueuedMessageTestRig({
         sessionId: SESSION,
@@ -334,9 +339,14 @@ describe('settleFailedWorkerTurn', () => {
         expect(w.cur().status).toBe('pending')
         expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe('starting')
         w.d.workerDispatches.failWorkerStart(w.id, 'dispatch_input', 'Provider startup expired')
-        expect(w.cur()).toMatchObject({ status: 'failed', failure_count: 1 })
       }
-      expect(w.cur().status).toBe(failed ? 'failed' : 'dispatched')
+      expect(w.cur()).toMatchObject(
+        broken
+          ? { status: 'circuit_broken', failure_count: 3 }
+          : failed
+            ? { status: 'failed', failure_count: 1 }
+            : { status: 'dispatched', failure_count: 0 }
+      )
       expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe(failed ? 'failed' : 'ready')
       expect(w.d.tasks.getTask(w.task.id)?.status).toBe(failed ? 'failed' : 'dispatched')
       expect(w.d.runDeliveries.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(
