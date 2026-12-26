@@ -209,6 +209,10 @@ function storedWebScope(url: string | null | undefined): string | undefined {
     .replace(/\/$/, '')
 }
 
+function gitLabPath({ namespace, project }: Extract<TaskProviderIdentity, { provider: 'gitlab' }>) {
+  return namespace && project && `${namespace}/${project}`.toLowerCase()
+}
+
 function matchesSavedProject(
   scope: string,
   web: string,
@@ -226,8 +230,7 @@ function matchesSavedProject(
     return false
   }
   const stored = storedWebScope(item.webUrl)
-  const project =
-    item.namespace && item.project && `${item.namespace}/${item.project}`.toLowerCase()
+  const project = gitLabPath(item)
   if (web && web !== (stored ?? scope)) {
     return false
   }
@@ -253,13 +256,10 @@ function matchesGitLabProject(
   ssh: boolean,
   { host, path, subfolder }: GitLabProjectRef
 ): boolean {
-  if (
-    typeof host !== 'string' ||
-    !host ||
-    typeof path !== 'string' ||
-    !path ||
-    (subfolder !== undefined && typeof subfolder !== 'string')
-  ) {
+  if (!host || typeof host !== 'string' || !path || typeof path !== 'string') {
+    return false
+  }
+  if (subfolder !== undefined && typeof subfolder !== 'string') {
     return false
   }
   const site = normalizeGitLabRemoteHost(host)
@@ -285,13 +285,10 @@ function matchesGitLabProject(
 }
 
 function matchesWebScheme(scheme: string | undefined, url: string, saved?: string | null): boolean {
-  if (!scheme) {
-    return true
-  }
-  if (url && !url.startsWith(scheme)) {
+  if (scheme && url && !url.startsWith(scheme)) {
     return false
   }
-  return !saved || (typeof saved === 'string' && saved.toLowerCase().startsWith(scheme))
+  return !scheme || !saved || (typeof saved === 'string' && saved.toLowerCase().startsWith(scheme))
 }
 
 function matchesProject(
@@ -340,16 +337,40 @@ function matchesProject(
   return !web || scope === web
 }
 
-function gitLabWebScope(
-  scope: string,
-  remote: TaskRepo['gitRemoteIdentity'],
+type ProjectEntry = {
+  key: string
+  alternateKey?: string
+  nested: boolean
+  project: string
+  scope: string
+  scheme?: string
+  remote: TaskRepo['gitRemoteIdentity']
+}
+
+function gitLabProjectKeys(
+  { key, scope, remote, nested }: ProjectEntry,
+  web: string,
   item?: HostedItem | TaskProviderIdentity | null
-): string | undefined {
-  const ref = item?.provider === 'gitlab' && 'source' in item && item.source.projectRef
-  if (ref) {
-    return [scope.split('/')[0], ref.subfolder, ref.path].filter(Boolean).join('/').toLowerCase()
+) {
+  const identity = item?.provider === 'gitlab' && !('source' in item) ? item : undefined
+  const httpKey = nested ? `${key}\0http` : undefined
+  const ref = item?.provider === 'gitlab' && 'source' in item ? item.source.projectRef : null
+  const http = remote && /^https?:/i.test(remote.remoteUrl)
+  // Only HTTP clone paths include the installation prefix. The API path omits it.
+  if (http && httpKey) {
+    const path = ref?.path.toLowerCase() ?? (identity && gitLabPath(identity))
+    if (!path) {
+      return { key: httpKey }
+    }
+    if (path !== scope.slice(scope.indexOf('/') + 1)) {
+      return { key: `${httpKey}\0${path}`, httpKey }
+    }
   }
-  return remote && /^https?:/i.test(remote.remoteUrl) ? scope : undefined
+  const prefix =
+    ref?.subfolder && `${scope.split('/')[0]}/${ref.subfolder}/${ref.path}`.toLowerCase()
+  const site = web || storedWebScope(identity?.webUrl) || prefix || ((http || ref) && scope)
+  const alternateKey = site ? `${key}\0${site}` : undefined
+  return { key, alternateKey, httpKey: http || web === scope ? httpKey : undefined }
 }
 
 function gitHubProjectKeys(repo: SourceRepo, key: string) {
@@ -366,17 +387,7 @@ export function taskWorkspaceProjectLookup(
   githubRepoSources?: Readonly<Record<string, GitHubRepoSources>>
 ) {
   // Two forks can share an upstream while using different issue numbers.
-  const projects = new Map<
-    string,
-    {
-      key: string
-      alternateKey?: string
-      project: string
-      scope: string
-      scheme?: string
-      remote: TaskRepo['gitRemoteIdentity']
-    } | null
-  >()
+  const projects = new Map<string, ProjectEntry | null>()
   return (
     id: string,
     provider: 'github' | 'gitlab',
@@ -384,7 +395,7 @@ export function taskWorkspaceProjectLookup(
     url: string | null,
     item?: HostedItem | TaskProviderIdentity | null,
     savedProjectId?: string
-  ) => {
+  ): { key: string; alternateKey?: string; httpKey?: string } | undefined => {
     if (!reposById || url === null) {
       return
     }
@@ -401,15 +412,10 @@ export function taskWorkspaceProjectLookup(
       const scheme = remoteWebScheme(remote)
       const endpoint = scope && sourceEndpoint(remote, scope, scheme)
       if (project && !isRepoKeyedProjectId(project) && scope && endpoint !== null) {
-        // A self-hosted GitLab HTTP path can include a web prefix that SSH treats as a namespace.
-        const webPath =
-          kind === 'gitlab' &&
-          !scope.startsWith('gitlab.com/') &&
-          scope.split('/').length > 3 &&
-          remote &&
-          /^https?:/i.test(remote.remoteUrl)
-        const key = `project\0${project}\0${scope}${endpoint}${webPath ? '\0http' : ''}`
+        const key = `project\0${project}\0${scope}${endpoint}`
         entry = {
+          nested:
+            kind === 'gitlab' && !scope.startsWith('gitlab.com/') && scope.split('/').length > 3,
           ...(repo && provider === 'github' ? gitHubProjectKeys(repo, key) : { key }),
           project,
           scope,
@@ -436,12 +442,6 @@ export function taskWorkspaceProjectLookup(
         alternateKey: entry.alternateKey && `${entry.alternateKey}\0http:`
       }
     }
-    // Two GitLab installations can share the same SSH clone URL. Compare their web paths when both are known.
-    if (provider !== 'gitlab') {
-      return entry
-    }
-    const installation =
-      web || storedWebScope(saved) || gitLabWebScope(entry.scope, entry.remote, item)
-    return installation ? { key: entry.key, alternateKey: `${entry.key}\0${installation}` } : entry
+    return provider === 'gitlab' ? gitLabProjectKeys(entry, web, item) : entry
   }
 }

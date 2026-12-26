@@ -261,9 +261,12 @@ export function indexTaskWorkspaces(
       const project =
         byRepo && projectKey(item.source.repoId, item.provider, item.source.type, listedScope, item)
       const fallback = item.provider === 'github' ? byRepo : bucket.byRepoWithoutUrl
-      const twin = project?.alternateKey
+      let twin = project?.alternateKey
         ? pickBetter(byRepo?.get(project.alternateKey), fallback?.get(project.key))
         : project && byRepo?.get(project.key)
+      if (project?.httpKey) {
+        twin = pickBetter(twin, byRepo?.get(project.httpKey))
+      }
       // Keep agent priority across a verified project, preferring the selected host on ties.
       const linked = twin && (!exact || twin.rank > exact.rank) ? twin : exact
       const best = listedScope ? pickBetter(bucket.byUrlScope?.get(listedScope), linked) : linked
