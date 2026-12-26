@@ -22,12 +22,12 @@ const FREEHAND_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
-// freehand adds the folder's AGENTS.md to its first message in a folder the user trusts.
+// freehand sends the folder's AGENTS.md in a session's first message (in a folder the user trusts);
+// a reopened session keeps the text it began with.
 const deliverFreehandInstructions: AcpInstructionsDelivery = {
-  eachStart: true,
+  eachStart: false,
   launch: async ({ text, cwd }) => {
-    await writeFolderContextFile(cwd, 'AGENTS.md', 'Freehand', text)
-    return {}
+    return (await writeFolderContextFile(cwd, 'AGENTS.md', 'Freehand', text)) ? {} : null
   }
 }
 

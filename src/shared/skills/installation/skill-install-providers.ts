@@ -287,7 +287,8 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'freehand',
     displayName: 'Freehand',
-    globalSegments: null,
+    // Freehand reads $FREEHAND_HOME/skills globally, and the canonical .agents/skills in trusted folders.
+    globalSegments: ['.freehand', 'skills'],
     workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
