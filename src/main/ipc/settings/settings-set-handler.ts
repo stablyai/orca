@@ -69,6 +69,7 @@ export async function handleSettingsSet(
   // Cooldowns, handled cut identities and floors are written only by the host's account operations.
   delete sanitizedArgs.accountCooldowns
   delete sanitizedArgs.accountFallbackCooldowns
+  delete sanitizedArgs.accountCooldownRefusedAt
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory

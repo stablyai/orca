@@ -7,6 +7,7 @@ import {
   AntigravitySelectionSuperseded,
   type AntigravityAutomaticSelectionBlock
 } from '../../antigravity/credentials/native-account-selection-commit'
+import { agyRefusalPatch } from '../../antigravity/accounts/agy-quota-group'
 import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
 import type {
   AutomaticAccountSwitchCut,
@@ -289,7 +290,7 @@ export async function saveLateAgyCooldowns(
   while (scanned.size < waiting.size && deps.now() < deadline) {
     const settings = deps.settings()
     const now = deps.now()
-    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(
+    const { resets, refusals, walkUpdates } = quotaCuts.queuedAgyChanges(
       waiting,
       source,
       home,
@@ -301,6 +302,7 @@ export async function saveLateAgyCooldowns(
       return
     }
     deps.saveState({
+      ...agyRefusalPatch(settings, refusals),
       ...(Object.keys(resets).length && {
         accountCooldowns: {
           ...settings.accountCooldowns,

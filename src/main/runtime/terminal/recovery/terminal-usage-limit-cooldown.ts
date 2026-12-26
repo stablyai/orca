@@ -1,4 +1,5 @@
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
+import { agyRefusalPatch } from '../../../antigravity/accounts/agy-quota-group'
 import type { AccountCooldowns } from '../../../../shared/settings/host-owned-settings'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import {
@@ -13,6 +14,7 @@ import type {
 type CooldownPatch = {
   accountCooldowns?: AccountCooldowns
   accountFallbackCooldowns?: AccountCooldowns
+  accountCooldownRefusedAt?: AccountCooldowns
 }
 export type CooldownStore<T = unknown> = {
   getSettings(): T & CooldownPatch
@@ -42,9 +44,18 @@ export function offHostLimitRecorder(
         }
       }
     }
-    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, ex, gu, now)
-    if (patch) {
-      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
+    const settings = store.getSettings()
+    const patch = applyManagedCooldownUpdates(settings, provider, ex, gu, now)
+    if (!agy) {
+      return patch ? store.updateSettings(patch) : undefined
+    }
+    const refusals = Object.fromEntries(Object.keys(ex).map((key) => [key, cut.turnEndedAt]))
+    const agyPatch = {
+      ...(patch && { accountCooldowns: patch.accountCooldowns }),
+      ...agyRefusalPatch(settings, refusals)
+    }
+    if (Object.keys(agyPatch).length > 0) {
+      store.updateSettings(agyPatch)
     }
   }
 }

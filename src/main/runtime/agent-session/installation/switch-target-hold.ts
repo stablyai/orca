@@ -9,6 +9,7 @@ import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { standingAgyCooldowns } from '../../../antigravity/accounts/agy-quota-group'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -52,14 +53,13 @@ export function switchTargetHold(
   }
   const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
-    const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
       typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
     const evalHold = (
       selected: string | null,
       reading: ProviderRateLimits | null,
-      cd = raw,
+      cd: codec.CooldownMap | undefined,
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
@@ -84,7 +84,8 @@ export function switchTargetHold(
         const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
         agy = { accounts, id: account, reading }
       }
-      return evalHold(account, agy.reading)
+      const marks = standingAgyCooldowns(s, account, agy.reading, now, STALE_THRESHOLD_MS)
+      return evalHold(account, agy.reading, marks)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const obs = observations(service)

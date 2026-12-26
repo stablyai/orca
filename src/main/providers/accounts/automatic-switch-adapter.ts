@@ -54,6 +54,16 @@ export const agyCutAccount = ({
   return launch.route === 'unknown' ? undefined : launch.accountId
 }
 
+/** The quota refusal this stop reports; an onward stop reports the account it moved to. */
+export const agyQuotaLimit = ({ cut, onward }: AutomaticAccountSwitchCut) =>
+  onward
+    ? onward.cause === 'quota'
+      ? { resetsAt: onward.resetsAt, turnEndedAt: onward.signedOutAt }
+      : null
+    : cut.switchOnly
+      ? null
+      : cut
+
 export const isProvenChargeCut = (cut: Pick<AutomaticAccountSwitchCut, 'sourceProof'>): boolean =>
   cut.sourceProof === undefined ||
   cut.sourceProof.kind === 'managed' ||

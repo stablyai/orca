@@ -11,6 +11,7 @@ import {
   agyReadingVetoesGroup,
   isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
+  standingAgyCooldowns,
   type AgyQuotaGroup
 } from '../../antigravity/accounts/agy-quota-group'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -32,6 +33,7 @@ import {
 } from './automatic-account-switch'
 import {
   agyCutAccount,
+  agyQuotaLimit,
   isProvenChargeCut,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchResult,
@@ -109,11 +111,13 @@ export function queuedAgyChanges(
   settings: AccountSwitchSettings,
   now: number,
   scanned: Set<QueuedCuts>,
-  prepared?: Readonly<Record<string, number>>
+  prepared?: Readonly<Record<string, number>>,
+  preparedRefusals?: Readonly<Record<string, number>>
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const resets = { ...prepared }
+  const refusals = { ...preparedRefusals }
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
   const existing = settings.accountCooldowns?.antigravity
   for (const request of waiting) {
@@ -132,13 +136,7 @@ export function queuedAgyChanges(
       ) {
         continue
       }
-      const quotaCut = trigger.onward
-        ? trigger.onward.cause === 'quota'
-          ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
-          : null
-        : trigger.cut.switchOnly
-          ? null
-          : trigger.cut
+      const quotaCut = agyQuotaLimit(trigger)
       const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
       if (!trigger.onward && quotaCut && at <= now) {
         continue
@@ -152,12 +150,15 @@ export function queuedAgyChanges(
         continue
       }
       const key = agyCooldownKey(source, group)
+      if (at > now) {
+        refusals[key] = Math.max(refusals[key] ?? 0, quotaCut.turnEndedAt)
+      }
       if (Number.isFinite(at) && at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0)) {
         resets[key] = at
       }
     }
   }
-  return { resets, walkUpdates }
+  return { resets, refusals, walkUpdates }
 }
 
 export type AgySwitchCandidateResolution =
@@ -166,7 +167,7 @@ export type AgySwitchCandidateResolution =
 
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  marks: Parameters<typeof standingAgyCooldowns>[0],
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
@@ -177,7 +178,7 @@ export function createAgyCandidatePicker(
     const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
     let picked = cache.get(key)
     if (!picked) {
-      picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+      picked = resolveAgySwitchCandidate(backups, marks, group, target, now, staleMs, {
         isCurrent,
         visited
       })
@@ -191,7 +192,7 @@ export function createAgyCandidatePicker(
 
 export function resolveAgySwitchCandidate(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  marks: Parameters<typeof standingAgyCooldowns>[0],
   group: AgyQuotaGroup,
   target: RateLimitRuntimeTarget,
   now: number,
@@ -211,6 +212,7 @@ export function resolveAgySwitchCandidate(
       stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
+    const cooldowns = standingAgyCooldowns(marks, account.id, stored, now, staleMs)
     if (
       isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
       agyReadingVetoesGroup(freshReading, group, now, staleMs)

@@ -5,7 +5,10 @@ import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
-import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
+import {
+  cutCooldownResetAt,
+  type AutomaticAccountSwitchSettings
+} from '../../../shared/settings/host-owned-settings'
 import {
   isOnwardSwitchCutEligible,
   readHandledSwitchRoot
@@ -120,6 +123,76 @@ export const isAgyAccountCoolingDown = (
   group: AgyQuotaGroup,
   now: number
 ): boolean => agyCooldownUntil(cooldowns, accountId, group, now) !== undefined
+
+type AgyMarks = Pick<
+  AutomaticAccountSwitchSettings,
+  'accountCooldowns' | 'accountCooldownRefusedAt'
+>
+
+// Usage can lag a refusal, so a reading taken sooner after it proves nothing.
+const REFUSAL_MARGIN_MS = 10 * 60_000
+const ROOM_BELOW_PERCENT = 90
+const GEMINI_BUCKETS = ['gemini-5h', 'gemini-weekly']
+const THIRD_PARTY_BUCKETS = ['3p-5h', '3p-weekly']
+const GROUP_BUCKETS: readonly (readonly [AgyQuotaGroup, readonly string[]])[] = [
+  ['gemini', GEMINI_BUCKETS],
+  ['3p', THIRD_PARTY_BUCKETS],
+  ['all', [...GEMINI_BUCKETS, ...THIRD_PARTY_BUCKETS]]
+]
+
+/** The saved marks without those of `accountId` that a reading after its last refusal disproves. */
+export function standingAgyCooldowns(
+  marks: AgyMarks,
+  accountId: string,
+  reading: ProviderRateLimits | null | undefined,
+  now: number,
+  staleMs: number
+): Readonly<Record<string, number>> | undefined {
+  const cooldowns = marks.accountCooldowns?.antigravity
+  const refusedAt = marks.accountCooldownRefusedAt?.antigravity
+  if (
+    !cooldowns ||
+    !refusedAt ||
+    reading?.status !== 'ok' ||
+    reading.error !== null ||
+    reading.updatedAt > now ||
+    now - reading.updatedAt > staleMs
+  ) {
+    return cooldowns
+  }
+  const hasRoom = (id: string) =>
+    (reading.buckets?.find((bucket) => bucket.id === id)?.usedPercent ?? 100) < ROOM_BELOW_PERCENT
+  const recovered = new Set(
+    GROUP_BUCKETS.flatMap(([group, buckets]) => {
+      const key = agyCooldownKey(accountId, group)
+      return key in cooldowns &&
+        reading.updatedAt >= (refusedAt[key] ?? Infinity) + REFUSAL_MARGIN_MS &&
+        buckets.every(hasRoom)
+        ? [key]
+        : []
+    })
+  )
+  return recovered.size
+    ? Object.fromEntries(Object.entries(cooldowns).filter(([key]) => !recovered.has(key)))
+    : cooldowns
+}
+
+/** Saves refusals newer than the noted ones, even when their mark keeps its reset date. */
+export function agyRefusalPatch(
+  marks: AgyMarks,
+  refusals: Readonly<Record<string, number>>
+): Pick<AgyMarks, 'accountCooldownRefusedAt'> {
+  const noted = marks.accountCooldownRefusedAt?.antigravity
+  const newer = Object.entries(refusals).filter(([key, at]) => at > (noted?.[key] ?? 0))
+  return newer.length
+    ? {
+        accountCooldownRefusedAt: {
+          ...marks.accountCooldownRefusedAt,
+          antigravity: { ...noted, ...Object.fromEntries(newer) }
+        }
+      }
+    : {}
+}
 
 export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,

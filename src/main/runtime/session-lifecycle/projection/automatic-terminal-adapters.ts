@@ -5,9 +5,14 @@ import {
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import type { AntigravityAccountUsage } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { isAgyAccountCoolingDown } from '../../../antigravity/accounts/agy-quota-group'
+import {
+  isAgyAccountCoolingDown,
+  standingAgyCooldowns
+} from '../../../antigravity/accounts/agy-quota-group'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
@@ -174,7 +179,8 @@ export function createClaudeAutomaticTerminalAdapter(
 }
 
 export function createAntigravityAutomaticTerminalAdapter(
-  rt: AutomaticTerminalRuntime
+  rt: AutomaticTerminalRuntime,
+  cachedAccounts: () => readonly AntigravityAccountUsage[] | undefined
 ): AutomaticSwitchTerminalAdapter {
   const explicitlyNotedPtyIds = new Set<string>()
   const toAgyPane = (terminal: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
@@ -194,7 +200,16 @@ export function createAntigravityAutomaticTerminalAdapter(
     isAccountSpent: (accountId, cooldowns, now, group) =>
       !!accountId &&
       isAgyAccountCoolingDown(
-        cooldowns,
+        standingAgyCooldowns(
+          {
+            accountCooldowns: { antigravity: cooldowns },
+            accountCooldownRefusedAt: rt.store()?.getSettings().accountCooldownRefusedAt
+          },
+          accountId,
+          cachedAccounts()?.find((account) => account.accountId === accountId)?.rateLimits,
+          now,
+          STALE_THRESHOLD_MS
+        ),
         accountId,
         group === 'gemini' || group === '3p' ? group : 'all',
         now

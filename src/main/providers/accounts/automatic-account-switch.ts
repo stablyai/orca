@@ -61,7 +61,10 @@ export type AutomaticAccountSwitchRequest = Omit<HostAutomaticAccountSwitchReque
 }
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
+  | 'accountCooldowns'
+  | 'automaticAccountSwitchHandledCuts'
+  | 'accountFallbackCooldowns'
+  | 'accountCooldownRefusedAt'
 >
 export { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder }
 type Deps = {

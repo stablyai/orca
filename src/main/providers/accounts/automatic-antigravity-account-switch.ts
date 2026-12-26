@@ -37,6 +37,7 @@ import {
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
 import {
+  agyQuotaLimit,
   isProvenChargeCut,
   type AutomaticAccountSwitchResult,
   type AutomaticAccountSwitchSkip,
@@ -128,7 +129,7 @@ export async function switchAntigravityAfterLimit(
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
-      settings.accountCooldowns?.antigravity,
+      settings,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,
@@ -215,13 +216,8 @@ export async function switchAntigravityAfterLimit(
       if (!current()) {
         return run.settle(input.stop?.('person_or_newer_work'))
       }
-      const triggerResetAt = onward
-        ? onward.cause === 'quota'
-          ? cutCooldownResetAt({ resetsAt: onward.resetsAt, turnEndedAt: onward.signedOutAt }, now)
-          : 0
-        : cut.switchOnly
-          ? 0
-          : cutCooldownResetAt(cut, now)
+      const limit = agyQuotaLimit(trigger)
+      const triggerResetAt = limit ? cutCooldownResetAt(limit, now) : 0
       const resets = collectAgyGroupResets(
         eligibleCuts,
         source,

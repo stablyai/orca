@@ -7,12 +7,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/credentials/native-file-credential-stage'
+import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
+import { resolveAgySwitchCandidate } from './automatic-antigravity-quota-cuts'
 import {
   DESTINATION,
   RESET,
   SOURCE,
   THIRD,
   createAgyHarness as createHarness,
+  storedAccount,
   stopAgyHarnessRateLimits
 } from './automatic-antigravity-account-switch.test-fixture'
 
@@ -98,4 +102,80 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
   // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+})
+
+const weekly = RESET + 48 * 3_600_000
+const at = RESET + 12 * 60_000
+
+const bucket = (id: string, usedPercent: number) => ({
+  id,
+  name: id,
+  usedPercent,
+  windowMinutes: 300,
+  resetsAt: weekly,
+  resetDescription: null
+})
+const usage = {
+  provider: 'antigravity' as const,
+  session: null,
+  weekly: null,
+  buckets: [bucket('gemini-5h', 0), bucket('gemini-weekly', 64)],
+  updatedAt: at,
+  error: null,
+  status: 'ok' as const
+}
+
+it('returns to an account whose quota came back before its saved reset', async () => {
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE, usage), storedAccount('b', DESTINATION)]
+  })
+  const first = await h.makeCut('chat-a', 'a', 'gemini-4-neon-high', weekly)
+  expect(await h.runSwitch([first])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.settings().accountCooldownRefusedAt?.antigravity).toEqual({
+    'v1:m:a:a.gemini': first.cut.turnEndedAt
+  })
+  const second = await h.makeCut('chat-b', 'b', 'gemini-4-neon-high', weekly)
+  second.cut.turnEndedAt = at - 1
+  expect(await h.runSwitch([second], at)).toMatchObject({ movedTo: 'a@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('a')
+  const hold = switchTargetHold('antigravity', h.settings, () => ({
+    cachedAccountUsage: () => new Map(),
+    cachedAntigravityAccounts: () => [
+      { accountId: 'a', email: null, active: true, rateLimits: usage }
+    ],
+    cachedUsageRevision: () => 1
+  }))
+  expect(hold('a', 'gemini', at)).toBeUndefined()
+})
+
+it('keeps a recovered account blocked after it refuses the stop that moved to it', async () => {
+  const b = storedAccount('b', DESTINATION, usage)
+  const h = await createAgyHarness({ accounts: [storedAccount('a', SOURCE), b] })
+  Object.assign(h.settings(), {
+    accountCooldowns: { antigravity: { 'v1:m:b:a.gemini': weekly } },
+    accountCooldownRefusedAt: { antigravity: { 'v1:m:b:a.gemini': RESET } }
+  })
+  const stop = await h.makeCut('chat-a', 'a', undefined, weekly)
+  expect(await h.runSwitch([stop], at)).toMatchObject({ movedTo: 'b@example.invalid' })
+
+  const refusedAt = at + 60_000
+  const onward = {
+    accountId: 'b',
+    signedOutAt: refusedAt,
+    cause: 'quota' as const,
+    resetsAt: weekly
+  }
+  expect(await h.runSwitch([{ ...stop, launchedAccountId: 'b', onward }], refusedAt)).toMatchObject(
+    { reasons: [{ reason: 'no-other-account' }] }
+  )
+  expect(
+    resolveAgySwitchCandidate(
+      [{ account: b }],
+      h.settings(),
+      'all',
+      { runtime: 'host', wslDistro: null },
+      refusedAt,
+      STALE_THRESHOLD_MS
+    )
+  ).toEqual({ reason: 'all-cooling-down' })
 })
