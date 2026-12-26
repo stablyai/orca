@@ -285,11 +285,14 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     ]
   )
 
-  // Lets rail navigation outside Settings ask the same discard question before leaving: one registration per
-  // mount, always calling the latest committed check so drafts dirtied after mount are still asked about.
-  const latestConfirmLeaveRef = useRef(confirmDiscardSourceControlAiPromptChanges)
+  // A rail command may still decline to leave after confirmation (e.g. its workspace changed).
+  // Only ask here. A successful exit unmounts Settings and drops its local drafts.
+  const confirmRailExit = hasUnsavedSourceControlAiPromptChanges
+    ? promptDiscardSourceControlAiPromptChanges
+    : () => Promise.resolve(true)
+  const latestConfirmLeaveRef = useRef(confirmRailExit)
   useLayoutEffect(() => {
-    latestConfirmLeaveRef.current = confirmDiscardSourceControlAiPromptChanges
+    latestConfirmLeaveRef.current = confirmRailExit
   })
   useLayoutEffect(
     () => registerSettingsLeaveGuard((signal) => latestConfirmLeaveRef.current(signal)),
