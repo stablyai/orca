@@ -120,10 +120,10 @@ export async function handleRunningClaudeSessionsAfterSwitch(
         return
       }
       if (status.done) {
-        const { failed = 0, unconfirmed = 0, ...left } = status.skipped
+        const { stopped = 0, unconfirmed = 0, ...left } = status.skipped
         const stayed = Object.values(left).reduce<number>((n, m) => n + (m ?? 0), 0)
         warnNotMoved(stayed, left.busy ?? 0, accountLabel)
-        warnMayHaveStopped(failed + unconfirmed)
+        warnMayHaveStopped(stopped + unconfirmed)
         return
       }
     }
