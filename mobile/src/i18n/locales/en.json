@@ -8491,6 +8491,7 @@
       "changesHeading": "Changes",
       "homeChatContinuesOn": "Home Chat continues on {{agent}}",
       "newChatsUse": "New chats and automations use {{agent}}",
+      "groupsSwitchToo": "Groups switch too",
       "staysSameHeading": "Stays the same",
       "keptItems": "Home Chat history, memory, skills and tools",
       "otherChatsKeep": "Other chats keep their agent"
