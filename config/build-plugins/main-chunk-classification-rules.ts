@@ -133,6 +133,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
   '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
+  // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
+  '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
