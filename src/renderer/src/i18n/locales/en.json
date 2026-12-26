@@ -6135,6 +6135,8 @@
         "linearOverdue": "Overdue · {{date}}",
         "linearOpenAttachedWorkspace": "Open workspace attached to {{value0}}",
         "linearWorktreesColumn": "Workspaces",
+        "linearNoProject": "No project",
+        "linearChangeProject": "Change project for {{value0}} from {{value1}}",
         "jiraBoardEmptyColumn": "No issues",
         "backToPullRequests": "Pull requests",
         "backToGitHubList": "GitHub list",
