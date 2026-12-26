@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { collectWslDriveUncScope, wslDriveUncRefusedSplitBy } from './wsl-drive-unc-project-scope'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
@@ -46,6 +46,67 @@ describe('collectWslDriveUncScope with escaping /mnt/<drive> repo paths', () => 
         () => ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\worktrees']
       )
     ).toEqual(expect.arrayContaining(['escaped']))
+  })
+
+  it('resolves dot segments in overlap comparison roots for aliased and re-entering paths', () => {
+    const escapedWithDotBase = makeRepo(
+      'escaped-dot-base',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\home\\proj',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\a\\..\\b'
+    )
+    const aliased = makeRepo('aliased', '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\b')
+    const reentered = makeRepo('reentered', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\c\\project')
+    const wholeDrive = makeRepo('whole-drive', '\\\\wsl.localhost\\Ubuntu\\mnt\\c')
+    const state = {
+      repos: [escapedWithDotBase, aliased, reentered, wholeDrive],
+      folderWorkspaces: [],
+      projectGroups: []
+    }
+
+    const scope = collectWslDriveUncScope(state, 'Ubuntu', [
+      { mountPoint: '/mnt/c', windowsRoot: 'C:\\' },
+      { mountPoint: '/mnt/d', windowsRoot: 'D:\\' }
+    ])
+
+    expect(scope.repoIds).toEqual([])
+    expect(scope.refused).toContainEqual({
+      kind: 'repo',
+      id: 'escaped-dot-base',
+      reason: 'not-windows-drive-mount'
+    })
+    expect(scope.refused).toContainEqual({
+      kind: 'repo',
+      id: 'aliased',
+      reason: 'overlaps-refused-project'
+    })
+    expect(scope.refused).toContainEqual({
+      kind: 'repo',
+      id: 'reentered',
+      reason: 'not-windows-drive-mount'
+    })
+    expect(scope.refused).toContainEqual({
+      kind: 'repo',
+      id: 'whole-drive',
+      reason: 'overlaps-refused-project'
+    })
+    expect(
+      wslDriveUncRefusedSplitBy(
+        state,
+        scope,
+        'Ubuntu',
+        { repoIds: ['aliased'], folderWorkspaceIds: [] },
+        () => ['\\\\wsl.localhost\\Ubuntu\\mnt\\d\\b']
+      )
+    ).toEqual(expect.arrayContaining(['escaped-dot-base']))
+    expect(
+      wslDriveUncRefusedSplitBy(
+        state,
+        scope,
+        'Ubuntu',
+        { repoIds: ['whole-drive'], folderWorkspaceIds: [] },
+        () => ['\\\\wsl.localhost\\Ubuntu\\mnt\\c']
+      )
+    ).toEqual(expect.arrayContaining(['reentered']))
   })
 
   it('still skips non-drvfs Linux repos and uppercase /MNT paths without adding refusals', () => {

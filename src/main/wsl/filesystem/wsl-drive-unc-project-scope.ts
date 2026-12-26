@@ -3,6 +3,7 @@
  * the mover refuses: each is converted in place to the same folder's drive path (`C:\x`) on this
  * computer. This is the scope and the path map; nothing here writes.
  */
+import { posix } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -13,6 +14,7 @@ import type { ProjectGroup } from '../../../shared/project/groups/project-group-
 import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
+  toWindowsWslUncPath,
   wslUncDrivePathToWindows,
   wslUncPathToLinux
 } from '../../../shared/file-access/wsl-paths'
@@ -313,7 +315,14 @@ export function wslDriveUncRefusedSplitBy(
 
 function driveRoots(paths: readonly string[], distro: string): string[] {
   return paths.flatMap((path) => {
-    const drive = wslUncDrivePathToWindows(path, distro)
+    const linux = wslUncPathToLinux(path, distro)
+    if (!linux) {
+      return []
+    }
+    // Resolve dot segments only for overlap comparisons so `/mnt/d/a/../b` matches `/mnt/d/b`
+    // and `/mnt/c/../c/project` still protects `C:\project` without changing converter output.
+    const normalized = posix.normalize(linux)
+    const drive = wslUncDrivePathToWindows(toWindowsWslUncPath(normalized, distro), distro)
     return drive ? [normalizeRuntimePathForComparison(drive)] : []
   })
 }
