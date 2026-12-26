@@ -13,10 +13,12 @@ type PendingFill = {
 }
 
 const FILL_REPLY_TIMEOUT_MS = 3000
+const MAX_LATE_PICKS = 10
 
 export class BrowserPasswordGuestFills {
   private readonly pending = new Map<string, PendingFill>()
   private pickedId?: string
+  private readonly latePicks = new Set<string>()
 
   send(
     frame: WebFrameMain,
@@ -31,6 +33,10 @@ export class BrowserPasswordGuestFills {
         timer: setTimeout(() => {
           // The renderer can still apply a delayed fill after the caller has given up.
           if (this.pending.get(requestId)?.username) {
+            this.latePicks.add(requestId)
+            if (this.latePicks.size > MAX_LATE_PICKS) {
+              this.latePicks.delete(this.latePicks.values().next().value!)
+            }
             onPickerTimeout()
           }
           this.finish({ requestId, ok: false, reason: 'field-gone' })
@@ -49,6 +55,11 @@ export class BrowserPasswordGuestFills {
       this.pickedId = matches ? requestId : undefined
       return matches ? username : null
     }
+    // After timeout only an edit can invalidate the choice. A late reply cannot confirm it.
+    if (this.latePicks.delete(requestId)) {
+      this.pickedId = matches ? requestId : undefined
+      return matches ? undefined : null
+    }
     if (!matches && this.pickedId === requestId) {
       this.pickedId = undefined
       return null
@@ -62,10 +73,13 @@ export class BrowserPasswordGuestFills {
       this.pending.delete(result.requestId)
       clearTimeout(pending.timer)
       pending.resolve(result)
+    } else {
+      this.latePicks.delete(result.requestId)
     }
   }
 
   clear(): void {
+    this.latePicks.clear()
     this.pickedId = undefined
     for (const requestId of this.pending.keys()) {
       this.finish({ requestId, ok: false, reason: 'field-gone' })

@@ -40,7 +40,7 @@ export class BrowserPasswordUsernames {
     const prior = this.unresolvedPicks.get(site)
     this.usernameCandidates.delete(site)
     this.unresolvedPicks.set(site, {
-      at: this.now(),
+      at: matchesRetry && prior ? prior.at : this.now(),
       matchesRetry: matchesRetry && prior?.matchesRetry !== false
     })
   }
