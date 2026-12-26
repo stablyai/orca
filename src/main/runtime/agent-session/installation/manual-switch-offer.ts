@@ -16,7 +16,12 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { offerId: string }
   | { statusId: string }
 )
-type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
+type Offer = {
+  id: string
+  keys: Map<string, string>
+  turns: Map<string, string>
+  running?: Batch['running']
+}
 const lane = (p: Provider) =>
   p === 'claude'
     ? 'activeClaudeManagedAccountIdsByRuntime'
@@ -157,7 +162,7 @@ async function execute(
 async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) {
   const { pick, sessions, queue } = receipt
   const { runtime } = pick
-  const batch: Batch = { rows: new Map() }
+  const batch: Batch = { rows: new Map(), asked: previous?.turns }
   try {
     const pending = queue.movesFinished
     if (!admitted && pending) {
@@ -177,6 +182,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       return none
     }
     const keys = new Map<string, string>()
+    const turns = new Map<string, string>()
     let liveCount = 0
     let unread = 0
     for (const [id, check] of batch.rows) {
@@ -186,6 +192,9 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       unread += Number(!read.ok)
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
+        if (row.turn) {
+          turns.set(id, row.turn)
+        }
         liveCount += Number(row.live)
       }
     }
@@ -197,7 +206,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     trackAccountSessionMove({ provider: pick.provider, stage: 'asked', offered: keys.size })
     const offerId = randomUUID()
-    receipt.offer = { id: offerId, keys, running: liveCount ? undefined : batch.running }
+    receipt.offer = { id: offerId, keys, turns, running: liveCount ? undefined : batch.running }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
     const counts = { count: keys.size, liveCount, ...batch.counts?.(keys) }

@@ -94,6 +94,23 @@ export async function moveAccount(
     !session?.child?.close &&
     !session?.child?.outcomeLost
   const vacant = () => quiet() && !session?.child && same(authority(read()), authority(released))
+  const otherWork = async () => {
+    const work = await host.currentWork(id)
+    const active = work?.activeTurn()
+    return active
+      ? active.item.itemId !== turn?.itemId
+      : !work || work.working() || !!input.queue?.pending || (current() && !quiet())
+  }
+  /** Delivery replaces the agent before its next turn. */
+  const saveForNextStart = async (): Promise<Result> => {
+    const check = () => {
+      if (!current() || !same(authority(read()), authority(record))) {
+        throw new RestartContinuationSupersededError()
+      }
+    }
+    await commitAccountMove(store, record, { accountId }, check, true)
+    return { outcome: 'assigned' }
+  }
   const prepare = async (): Promise<Result | undefined> => {
     if (signal.aborted) {
       return stale
@@ -101,6 +118,10 @@ export async function moveAccount(
     const refusal = admitMove(input, deps, session, worker)
     if (refusal) {
       return refusal
+    }
+    // A bot may be answering someone elsewhere, so its chats are never stopped.
+    if (child && (deps.isBotHome?.(record.location.workspaceId) || (await otherWork()))) {
+      return saveForNextStart()
     }
     if (!quiet()) {
       return { outcome: 'refused', reason: 'send-in-progress' }
@@ -135,10 +156,13 @@ export async function moveAccount(
       session?.lastEndedChild?.outcomeLost ||
       !same(record.providerHandleChain, released.providerHandleChain) ||
       !same(record.launchedAccount, released.launchedAccount) ||
-      !same(record.pendingAccountMove, released.pendingAccountMove) ||
-      !(await moveExitProved(released, remaining(), record))
+      !same(record.pendingAccountMove, released.pendingAccountMove)
     ) {
       return refused
+    }
+    if (!(await moveExitProved(released, remaining(), record))) {
+      // A failed start leaves no proof of the run before it. Any start proves that itself.
+      return child ? refused : saveForNextStart()
     }
     exitProven = true
     if (!vacant()) {
@@ -146,7 +170,7 @@ export async function moveAccount(
     }
     if (turn && session) {
       const state = await moveTurnState(session.journal, turn, record.lease.runtimeFence)
-      if (state === 'interrupted') {
+      if (state === 'cancellation') {
         return
       }
       if (state !== 'success') {
@@ -198,7 +222,7 @@ export async function moveAccount(
       async () =>
         ready() &&
         (await held.unchanged(true)) &&
-        (await moveTurnState(journal, turn, record.lease.runtimeFence)) === 'interrupted' &&
+        (await moveTurnState(journal, turn, record.lease.runtimeFence)) === 'cancellation' &&
         ready(),
       {
         move: {
@@ -217,9 +241,8 @@ export async function moveAccount(
       }
     )
     options.liftRestartHold = async () => {}
-    const note = options.note
-    options.note = (sessionId, _, tone) =>
-      tone ? Promise.resolve() : note(sessionId, 'This chat was moved to another account.')
+    // The person who asked for the move hears of a failure there, not in the conversation.
+    options.note = async () => {}
     const started = await startStructuredAgentSessionContinuation(
       options,
       id,

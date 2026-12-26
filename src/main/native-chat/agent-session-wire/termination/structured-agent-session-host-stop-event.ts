@@ -27,6 +27,8 @@ export type StructuredAgentSessionStopEnding =
       quit?: AgentSessionResumeTrigger
       /** Idle retirement of unanswered sends records no active-work Stop. */
       resting?: true
+      /** The person asked for what stops it, so the cut turn ends as their own Stop would. */
+      asked?: true
       /** Decided at the instant the child would be marked closing: false, or provider work still
        *  entering the journal, leaves it running. */
       onlyIf?: () => boolean
@@ -124,7 +126,14 @@ export function recordStopEvent(
   }
   const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
   return session.journal
-    .appendStopEvent({ reason: ending.cause, ...(turnId !== null ? { turnId } : {}) }, fence)
+    .appendStopEvent(
+      {
+        reason: ending.cause,
+        ...(turnId !== null ? { turnId } : {}),
+        ...(ending.asked ? { asked: true } : {})
+      },
+      fence
+    )
     .then(
       () => (ending.cause === 'user-close' ? session.journal.stopMarks.beginSettle() : null),
       (error: unknown) => {

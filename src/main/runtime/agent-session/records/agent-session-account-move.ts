@@ -54,6 +54,8 @@ export type AccountMoveCommand = {
   launchFence: number
   expected: Move | undefined
   destination: { accountId: string | null } | null
+  /** Nothing is stopped for it: the chat's next start takes the move. */
+  live?: true
 }
 
 function checkMove(record: AgentSessionRecord, command: AccountMoveCommand): void {
@@ -62,8 +64,8 @@ function checkMove(record: AgentSessionRecord, command: AccountMoveCommand): voi
     record.provider !== command.provider ||
     (record.provider !== 'claude' && record.provider !== 'codex') ||
     record.location.wslDistro !== null ||
-    record.lease.ownerProcess !== null ||
-    record.lease.claimStatus !== 'released' ||
+    (!command.live &&
+      (record.lease.ownerProcess !== null || record.lease.claimStatus !== 'released')) ||
     provenAccountId(record) === undefined ||
     record.launchedAccount?.fence !== command.launchFence ||
     prior?.launchFence !== command.expected?.launchFence ||
@@ -95,14 +97,16 @@ export async function commitAccountMove(
   store: Pick<AgentSessionRecordStore, 'updateRecord' | 'requireWritableRecord'>,
   expected: AgentSessionRecord,
   destination: AccountMoveCommand['destination'],
-  check: () => void
+  check: () => void,
+  live?: true
 ): Promise<Move | undefined> {
   const command: AccountMoveCommand = {
     kind: 'account-move',
     provider: expected.provider,
     launchFence: expected.launchedAccount?.fence ?? 0,
     expected: pendingAccountMove(expected),
-    destination
+    destination,
+    ...(live ? { live } : {})
   }
   const record = await store.updateRecord(expected.sessionId, command, () => {
     check()

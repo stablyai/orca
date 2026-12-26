@@ -112,7 +112,9 @@ const createCommonRows = () => {
       kind: z.literal('tombstone'),
       itemId: value,
       revision: value,
-      stopEvent: z.object({ reason: value, turnId: value, at: value, caller: value }).optional(),
+      stopEvent: z
+        .object({ reason: value, turnId: value, at: value, caller: value, asked: value })
+        .optional(),
       queueResume: value,
       queueReopen: value,
       queueReopenSince: value,
