@@ -97,6 +97,8 @@ jobs:
           retention-days: 1
   qa:
     needs: [plan, server]
+    # one failed server build must not skip the other cases
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
