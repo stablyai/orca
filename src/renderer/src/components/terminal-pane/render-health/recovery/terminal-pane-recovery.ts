@@ -127,6 +127,15 @@ function isCurrentTerminalRecoveryRequest(request: RecoveryRequest): boolean {
   )
 }
 
+/** The requesting xterm is still mounted and, for a Reconnect click, its offer still stands. */
+function isRequestingPaneStillWaiting(request: RecoveryRequest): boolean {
+  if (request.terminalRecoveryInstanceId === undefined) {
+    return true
+  }
+  const instance = activeRecoveryInstances.get(request.terminalRecoveryInstanceId)
+  return instance !== undefined && (request.trigger !== 'user' || instance.cappedRequest !== null)
+}
+
 function scheduleRecoveryRetry(request: RecoveryRequest, delayMs: number): void {
   if (!isCurrentTerminalRecoveryRequest(request)) {
     return
@@ -242,10 +251,7 @@ function handleDeclinedRecovery(request: RecoveryRequest, decline: TerminalRecov
 
 /** Remount over the existing PTY and return whether requested. Probe input-undeliverable first so dead-session teardown owns actual process death; owner-certified write rejection needs no local probe. */
 export async function requestTerminalPaneRecovery(request: RecoveryRequest): Promise<boolean> {
-  if (
-    request.terminalRecoveryInstanceId !== undefined &&
-    !activeRecoveryInstances.has(request.terminalRecoveryInstanceId)
-  ) {
+  if (!isRequestingPaneStillWaiting(request)) {
     return false
   }
   const state = useAppStore.getState()
@@ -279,6 +285,10 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
     if (request.trigger === 'user') {
       withdrawCappedRequest(request.terminalRecoveryInstanceId)
     }
+    return false
+  }
+  // Why: the pane may have detached or healed during the probe, and the remount rebuilds its siblings.
+  if (!isRequestingPaneStillWaiting(request)) {
     return false
   }
   // Why before the remount: it retires the transports that know what was typed.

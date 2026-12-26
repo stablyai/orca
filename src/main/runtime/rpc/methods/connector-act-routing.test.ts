@@ -10,10 +10,10 @@ let wakingTarget: {
   turnId?: number
 } | null = null
 
-vi.mock('../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => sessionBot
 }))
-vi.mock('../../../bots/bot-turn-for', () => ({ botTurnFor: async () => 'owner' }))
+vi.mock('../../../bots/turns/bot-turn-for', () => ({ botTurnFor: async () => 'owner' }))
 vi.mock('../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -37,7 +37,7 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
       },
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
-      getOrchestrationDb: () => ({ getBotRequest: () => undefined })
+      getOrchestrationDb: () => ({ botRequests: { getBotRequest: () => undefined } })
     }
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }

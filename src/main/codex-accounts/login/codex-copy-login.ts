@@ -16,6 +16,7 @@ import {
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import type { LoginCancellation } from './codex-login-types'
+import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
 
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
@@ -32,7 +33,7 @@ export async function copyCodexLoginLink(options: {
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
   const controller = new AbortController()
-  const completion = Promise.withResolvers<boolean>()
+  const completion = Promise.withResolvers<'ok' | 'refused' | null>()
   let loginId: string | null = null
   let finished = false
   cancellation.setSpawnedCancel(() => {
@@ -56,7 +57,8 @@ export async function copyCodexLoginLink(options: {
             const result = readRecord(params)
             if (result.loginId === loginId) {
               finished = true
-              completion.resolve(result.success === true)
+              const refused = hasOAuthDenialText(readString(result, 'error') ?? '')
+              completion.resolve(result.success === true ? 'ok' : refused ? 'refused' : null)
             }
           }
         }
@@ -69,10 +71,12 @@ export async function copyCodexLoginLink(options: {
           throw new Error('Codex did not return a sign-in link.')
         }
         rpc.signal?.throwIfAborted()
-        rpc.signal?.addEventListener('abort', () => completion.resolve(false), { once: true })
+        rpc.signal?.addEventListener('abort', () => completion.resolve(null), { once: true })
         options.onAuthUrl(url)
-        if (!(await completion.promise)) {
-          throw new Error('Codex sign-in failed. Please try again.')
+        const done = await completion.promise
+        if (done !== 'ok') {
+          const msg = 'Codex sign-in failed. Please try again.'
+          throw done === 'refused' ? signInError(msg, 'refused') : new Error(msg)
         }
       }
     )

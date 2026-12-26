@@ -1,6 +1,7 @@
 import React from 'react'
 import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -34,7 +35,7 @@ import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-
 // Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
 const PRFilesCombinedDiffViewer = lazyWithPreload(
   () =>
-    import('../files/combined-diff-viewer').then((module) => ({
+    loadAfterMonacoUiLocale(() => import('../files/combined-diff-viewer')).then((module) => ({
       default: module.PRFilesCombinedDiffViewer
     })),
   { reloadKey: 'pull-request-page-files' }

@@ -13,7 +13,7 @@ import {
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
@@ -158,11 +158,11 @@ function QueuedMessageCardContents({
               </>
             ) : typist ? (
               <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-            ) : card.automationRun ? (
+            ) : card.sender ? (
               <Text style={styles.metaText} numberOfLines={1}>
-                {t('session.queuedMessageCardRow.automation', 'Automation')}
+                {card.sender}
               </Text>
-            ) : (
+            ) : card.orca ? null : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
               </Text>

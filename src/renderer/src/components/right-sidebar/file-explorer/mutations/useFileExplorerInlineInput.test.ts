@@ -12,11 +12,11 @@ import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
   undoFileExplorer
-} from './fileExplorerUndoRedo'
-import type * as UndoRedoModule from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
+import type * as UndoRedoModule from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { useFileExplorerInlineInput } from './useFileExplorerInlineInput'
 
-vi.mock('./fileExplorerUndoRedo', async (importOriginal) => {
+vi.mock('@/lib/files/explorer/fileExplorerUndoRedo', async (importOriginal) => {
   const actual = await importOriginal<typeof UndoRedoModule>()
   return { ...actual, commitFileExplorerOp: vi.fn(actual.commitFileExplorerOp) }
 })
@@ -37,6 +37,10 @@ function renderInlineInput(): {
   const dirs = new Set<string>()
   const isInside = (path: string, dir: string): boolean => path.startsWith(`${dir}/`)
   vi.stubGlobal('api', {
+    ui: {
+      onAppMenuPaste: () => () => {},
+      onWindowShortcutConsumed: () => () => {}
+    },
     fs: {
       createFile: async ({ filePath }: { filePath: string }) => {
         files.set(filePath, initialContentForNewFile(basename(filePath)))
