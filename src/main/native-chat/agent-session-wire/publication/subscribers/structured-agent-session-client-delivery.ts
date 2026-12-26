@@ -149,6 +149,8 @@ export class StructuredAgentSessionClientDelivery {
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     this.statusFeed.journalProjection.usageLimitCut(id, sweep)
+  readHiddenUsageLimitCut = (id: string) =>
+    this.statusFeed.journalProjection.hiddenUsageLimitCut(id)
   reobserveTurnEnd = (id: string): void =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
 

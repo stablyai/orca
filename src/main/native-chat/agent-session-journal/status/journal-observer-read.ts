@@ -82,6 +82,8 @@ export type JournalObserverResult = {
     restatedSubmissions: AgentJournalSubmission[]
     viewKey: string
     workViewKey: string
+    /** The newest request is a message nobody has answered. Only a full status read sets this. */
+    unansweredRequest?: true
   }
 }
 

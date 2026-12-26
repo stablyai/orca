@@ -33,11 +33,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
-import {
-  readPressUsageLimit,
-  structuredQueueHold,
-  usageLimitRefusal
-} from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -98,7 +94,6 @@ export function sendAllQueuedStructuredAgentMessages(
       binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' }
     },
     run: async (ctx) => {
-      const limit = await readPressUsageLimit(context, ctx)
       const stopping = await context.readStopping(ctx.sessionId)
       if (stopping) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.stopping)
@@ -139,7 +134,7 @@ export function sendAllQueuedStructuredAgentMessages(
       }
       const limited = switchesAgent
         ? null
-        : usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId), limit)
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
       if (limited) {
         return limited
       }

@@ -26,11 +26,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import {
-  readPressUsageLimit,
-  structuredQueueHold,
-  usageLimitRefusal
-} from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -126,7 +122,6 @@ export async function sendQueuedStructuredAgentMessage(
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionSendResult>> => {
       // Send-now overrides working/FIFO/stored holds, preserving stronger gates.
-      const limit = await readPressUsageLimit(context, ctx)
       const record = context.deps.store.getRecord(ctx.sessionId)
       const work = await contextStructuredAgentSessionCurrentWork(ctx)
       const hold = structuredQueueHold({ record, work })
@@ -158,7 +153,7 @@ export async function sendQueuedStructuredAgentMessage(
       const sent = staged ? { ...row, targetSelection: staged } : row
       const limited = queuedCardLeavesProvider(context, record, sent)
         ? null
-        : usageLimitRefusal(context, ctx, record, limit)
+        : await usageLimitRefusal(context, ctx, record)
       if (limited) {
         return limited
       }

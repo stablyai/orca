@@ -7,7 +7,11 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
-import { latestRequestBoundary, usageLimitCutForBoundary } from '../journal-sql-status-cuts'
+import {
+  isUnansweredRequestRow,
+  latestRequestBoundary,
+  usageLimitCutForBoundary
+} from '../journal-sql-status-cuts'
 import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
 import { readJournalSqlGoalRows } from '../history/journal-sql-item-reads'
 import { agentSessionThreadGoalStartsTurns } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
@@ -36,6 +40,10 @@ export function readJournalSqlObserver(
     )
   const latest = latestRequestBoundary(context, 0)
   const usageLimitCut = usageLimitCutForBoundary(context, latest, 0)
+  const unanswered =
+    latest.kind === 'user'
+      ? isUnansweredRequestRow(context, latest.candidate.item)
+      : latest.kind === 'none' && latest.unanswered
   return {
     cursor: { epoch: context.epoch, sequence: context.sequence },
     physicalCursor: { epoch: context.scope.epoch, sequence: context.sequence },
@@ -64,6 +72,7 @@ export function readJournalSqlObserver(
         input.authority,
         state.summary.openAsyncQuestion?.itemId ?? null
       ),
+      ...(unanswered ? { unansweredRequest: true as const } : {}),
       ...(state.toolCommand ? { toolCommand: state.toolCommand } : {}),
       ...(state.planWrite ? { planWrite: state.planWrite } : {})
     }

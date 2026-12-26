@@ -149,6 +149,7 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.onSwept?.(id)
     const read = activeCut(id, rawRead)
+    const hidden = read ? null : activeCut(id, (await deps.readHiddenCut?.(id)) ?? null)
     resetContinue?.observe(id, read)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
@@ -161,6 +162,9 @@ export async function runUsageLimitContinueSweep(args: {
         resetContinue?.report(id, 'switch_pending')
         continue
       }
+    } else if (hidden) {
+      // Only a press uses this limit; nothing below acts on it.
+      await holds.attribute(id, deps.host, hidden, deps.now()).then(() => attributionCurrent(id))
     }
     args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)

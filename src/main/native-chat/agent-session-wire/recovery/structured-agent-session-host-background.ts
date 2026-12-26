@@ -47,6 +47,8 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
+  /** The limit an unanswered message hides in a loaded chat. */
+  readHiddenCut?: (id: string) => Promise<HostUsageLimitCut | null>
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
 }
@@ -57,7 +59,6 @@ export type UsageLimitDeliveryHooks = {
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
   holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
-  lookUpAccount?: StructuredAgentSessionUsageLimitContinue['lookUpAccount']
 }
 
 export function start(
@@ -74,7 +75,8 @@ export function start(
     clientDelivery: Pick<
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
-    >
+    > &
+      Partial<Pick<StructuredAgentSessionClientDelivery, 'readHiddenUsageLimitCut'>>
     conversationDelivery: {
       hasPendingWake(id: string): boolean
       pendingGoneRunRepairs?: {
@@ -110,6 +112,8 @@ export function start(
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,
+    readHiddenCut: async (id) =>
+      (await delivery.readHiddenUsageLimitCut?.(id).catch(() => null)) ?? null,
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
@@ -291,7 +295,7 @@ export function closeStatus(
 type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
   usageLimitContinue?: Pick<
     StructuredAgentSessionUsageLimitContinue,
-    'readState' | 'switchHoldsEnd' | 'lookUpAccount'
+    'readState' | 'switchHoldsEnd'
   >
 }
 
@@ -304,10 +308,6 @@ export function published(host: PublishedHost, id: string, cut: HostUsageLimitCu
 export function deliveryHooks(host: PublishedHost): UsageLimitDeliveryHooks {
   return {
     read: (id, cut) => published(host, id, cut),
-    holdsEnd: (id, cut) => host.usageLimitContinue?.switchHoldsEnd(id, cut) ?? false,
-    lookUpAccount: async (id, cut) =>
-      isUsageLimitChatOpen(host.deps.store, id)
-        ? host.usageLimitContinue?.lookUpAccount(id, cut)
-        : undefined
+    holdsEnd: (id, cut) => host.usageLimitContinue?.switchHoldsEnd(id, cut) ?? false
   }
 }
