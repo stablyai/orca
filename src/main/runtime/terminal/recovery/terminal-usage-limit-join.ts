@@ -230,6 +230,7 @@ export async function continueLimitedTerminal(
     return accepted
   }
   const switched = await joinOrRunTerminalSwitch({
+    reportAttempt: args.reportAttempt,
     inFlightMap: args.inFlightMap,
     paneKey,
     pane,

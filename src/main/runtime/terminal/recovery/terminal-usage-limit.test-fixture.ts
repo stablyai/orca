@@ -287,6 +287,15 @@ export function observeTerminalLimit(
   return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
 }
 
+export const makeCompletedTurn = (prompt: string) =>
+  makeRow({
+    prompt,
+    mainAgent: { state: 'done', stateStartedAt: NOW },
+    stateStartedAt: NOW,
+    turnStartedAt: NOW - 10,
+    turnEndedAt: NOW
+  })
+
 export const makeEarlyLimit = () =>
   makeRow({
     turnStartedAt: NOW,
