@@ -11,8 +11,8 @@ const CARDS = `[...document.querySelectorAll('button')].filter(b=>/^(Not now|Dis
 const strip = () => js(`const e=${STRIP};return e?{text:e.innerText.replace(/\\n+/g,' | '),buttons:[...e.querySelectorAll('button')].map(b=>(b.innerText.trim()||b.getAttribute('aria-label'))+(b.disabled?' [disabled]':''))}:null`)
 const hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`)
 const repos = () => js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)
-const marks = () => js(`return [...document.querySelectorAll('[data-worktree-card-wsl-offline-indicator]')].filter(e=>e.getClientRects().length).length`)
-const body = () => js(`return {issue:/file an issue|report (this|an) issue/i.test(document.body.innerText),retry:[...document.querySelectorAll('button')].filter(b=>/^Retry$/.test(b.innerText.trim())&&b.getClientRects().length).length,refusals:(document.body.innerText.match(/opened from Windows are offline/g)||[]).length}`)
+const marks = () => js(`return [...document.querySelectorAll('[data-repo-wsl-bridge-offline],[data-worktree-card-wsl-offline-indicator]')].filter(e=>e.getClientRects().length).length`)
+const body = () => js(`const err=[...document.querySelectorAll('[data-terminal-error-toast]')].filter(e=>e.getClientRects().length).map(e=>e.innerText);return {err,issue:/file an issue|report (this|an) issue/i.test(document.body.innerText),retry:[...document.querySelectorAll('button')].filter(b=>/^Retry$/.test(b.innerText.trim())&&b.getClientRects().length).length,refusals:(document.body.innerText.match(/opened from Windows are offline/g)||[]).length}`)
 const tab = (re) => q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&new RegExp(A.re,'i').test(e.innerText));if(!e)return [...document.querySelectorAll('[data-tab-id]')].map(e=>e.innerText).join();const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`, { re })
 const up = () => q.running().split(',').includes('qarun')
 async function until(read, ms) { for (const t = Date.now(); Date.now() - t < ms; await q.sleep(700)) { const v = await read().catch(() => null); if (v) return v } return null }
@@ -41,9 +41,9 @@ async function wayOut() {
   verdict('the open workspace shows the strip with Move', !!ready, ready ?? await strip()); if (!ready) return
 
   log('terminal tab ' + await tab('@|Terminal|bash|PowerShell')); await q.sleep(5000); const term = { ...await body(), red: await js(`return [...document.querySelectorAll('*')].some(e=>e.children.length===0&&e.innerText?.trim()==='Terminal error'&&e.getClientRects().length)`) }; await q.shot('strip-terminal')
-  verdict('terminal: strip there, no issue line, refusal not repeated', !!(await strip()) && !term.issue && !term.red, term)
+  verdict('terminal: strip there, no issue line, refusal not repeated', !!(await strip()) && !term.issue && !term.red && term.err.length === 0 && term.retry === 0, term)
   log('file tab ' + await tab('a\\.txt')); await q.sleep(5000); const EDITOR = `[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length&&/^Unable to load file/.test(e.innerText?.trim()||'')).at(0)`, file = { ...await body(), editor: await js(`return ${EDITOR}?.innerText.replace(/\\n+/g,' | ').slice(0,400)??'NO ERROR CARD'`) }, shown = file.editor; await q.shot('strip-file')
-  verdict('file: strip there, no Retry', !!(await strip()) && /^Unable/.test(file.editor) && !/Retry/.test(file.editor), file); verdict('the unsaved text can be read', JSON.stringify(shown).includes(KEPT), shown)
+  verdict('file: strip there, no Retry', !!(await strip()) && /^Unable/.test(file.editor) && file.retry === 0, file); verdict('the unsaved text can be read', JSON.stringify(shown).includes(KEPT), shown)
   await q.sleep(60000); verdict('nothing started qarun or added a host in a minute', !up() && !(await hosts()).some(([d]) => /^qarun$/i.test(d)), [q.running(), await hosts()])
 
   log('Move in the strip: ' + await q.click(q.rect(`[...(${STRIP})?.querySelectorAll('button')||[]].find(b=>/^Move to qarun host/.test(b.innerText.trim())&&!b.disabled)`)))
