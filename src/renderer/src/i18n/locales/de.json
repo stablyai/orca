@@ -3884,13 +3884,13 @@
           "localBaseRefRefreshDisable": "Deaktivieren",
           "localBaseRefRefreshDisableTooltip": "{{value0}} nicht mehr prüfen",
           "localBaseRefClose": "Schließen",
-          "localBaseRefRefreshTurnOffTooltip": "Deaktiviert die Orca-Einstellung {{value0}}. Orca aktualisiert den lokalen Branch {{value1}} beim Erstellen eines Arbeitsbereichs nicht mehr, und diese Warnung wird nicht mehr angezeigt. Neue Arbeitsbereiche sind davon nicht betroffen. Die Einstellung lässt sich jederzeit unter Einstellungen › Git wieder aktivieren.",
+          "localBaseRefRefreshTurnOffTooltip": "Deaktiviert die Orca-Einstellung „{{value0}}“. Orca aktualisiert den lokalen Branch {{value1}} beim Erstellen eines Arbeitsbereichs nicht mehr, und diese Warnung wird nicht mehr angezeigt. Neue Arbeitsbereiche sind davon nicht betroffen. Die Einstellung lässt sich jederzeit unter Einstellungen › Git und Review wieder aktivieren.",
           "localBaseRefUnshallow": "Vollständigen Verlauf laden",
           "localBaseRefUnshallowFailed": "Für diesen Arbeitsbereich konnte kein Terminal geöffnet werden",
           "localBaseRefUnshallowFailedDescription": "Stattdessen {{value0}} in einem Terminal in diesem Repository ausführen.",
           "localBaseRefRefreshTurnedOff": "Orca aktualisiert den lokalen Branch {{value0}} nicht mehr",
-          "localBaseRefRefreshTurnedOffDescription": "Unter Einstellungen › {{value0}} wieder aktivieren.",
-          "localBaseRefRefreshTurnOffFailed": "{{value0}} konnte nicht deaktiviert werden",
+          "localBaseRefRefreshTurnedOffDescription": "„{{value0}}“ unter Einstellungen › Git und Review wieder aktivieren.",
+          "localBaseRefRefreshTurnOffFailed": "„{{value0}}“ konnte nicht deaktiviert werden",
           "c6cf133786": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
@@ -9032,7 +9032,7 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "84c62e4d7f": "{{value0}} konnte nicht aktiviert werden",
+                  "84c62e4d7f": "„{{value0}}“ konnte nicht aktiviert werden",
                   "442552c656": "Einstellungen öffnen und erneut versuchen.",
                   "dismiss": "Schließen",
                   "confirmedTitle": "Auto-Sync ist aktiviert",
@@ -18233,7 +18233,7 @@
                   "4cbd0cd9d2": "Commit läuft…",
                   "e7876a2bde": "Mindestens eine Datei zum Commit vormerken, um eine Nachricht zu generieren.",
                   "0904be2505": "Nachricht leeren, um sie neu zu generieren.",
-                  "1ea9ba37aa": "Unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen Agenten auswählen."
+                  "1ea9ba37aa": "Unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen Agenten auswählen."
                 },
                 "completeMergeFailed": "Merge konnte nicht abgeschlossen werden"
               }
@@ -25619,8 +25619,8 @@
         "preview": "Vorschau des Anhangs anzeigen"
       },
       "lookAround": {
-        "turnedOff_one": "Umschauen deaktiviert: Der letzte {{count}} Versuch ist fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
-        "turnedOff_other": "Umschauen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder."
+        "turnedOff_one": "Umsehen deaktiviert: Zuletzt ist {{count}} Versuch fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
+        "turnedOff_other": "Umsehen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder."
       },
       "sharedHeld": {
         "waiting": "Warten auf den Computer von {{owner}}",
@@ -27748,16 +27748,16 @@
         "commandTemplateEmptyPullRequest": "Die Befehlsvorlage für Pull-Request-Details ist leer.",
         "commandTemplateEmptyBranchName": "Die Befehlsvorlage für Branch-Namen ist leer.",
         "commandTemplateEmptyChatName": "Die Befehlsvorlage für Chat-Namen ist leer.",
-        "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+        "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
         "chatNameAgentUnsupported": "Für diese Aktion unter Einstellungen -> Chat -> Chat-Namen einen unterstützten Agenten für Chat-Namen auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
-        "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen hinzufügen.",
+        "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
         "chatNameCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Chat -> Chat-Namen einen hinzufügen.",
         "agentCannotGenerateCommitMessage": "Agent „{{agent}}“ unterstützt keine Commit-Nachrichten über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
         "agentCannotGeneratePullRequest": "Agent „{{agent}}“ unterstützt keine Pull-Request-Details über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
         "agentCannotGenerateBranchName": "Agent „{{agent}}“ unterstützt keine Branch-Namen über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
         "agentCannotGenerateChatName": "Agent „{{agent}}“ unterstützt keine Chat-Namen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
         "noModelForAgent": "Für {{label}} ist kein Modell verfügbar.",
-        "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git → KI-Commit-Nachrichten einen hinzufügen.",
+        "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git und Review → KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
         "planAgentUnsupported": "Agent „{{agent}}“ unterstützt keine KI-generierten Commit-Nachrichten.",
         "planModelUnavailable": "Modell „{{model}}“ ist für {{label}} nicht verfügbar.",
         "planModelWithoutThinking": "Modell „{{model}}“ unterstützt keine Einstellung des Denkaufwands.",
@@ -27802,7 +27802,7 @@
         "branchNameEmptyAfterSanitization": "Der generierte Branch-Name war nach der Bereinigung leer.",
         "dictationReturnedNoText": "{{agent}} hat keinen Text zurückgegeben."
       },
-      "enableSourceControlAi": "KI für die Quellcodeverwaltung unter Einstellungen -> Git aktivieren.",
+      "enableSourceControlAi": "„KI-Aktionen der Quellcodeverwaltung anzeigen“ unter Einstellungen -> Git und Review aktivieren.",
       "chooseBaseBranch": "Vor dem Generieren einen Basis-Branch auswählen.",
       "savedDraftRepo": "Der frühere Entwurf wurde für dieses Repository gespeichert.",
       "savedDraftGlobal": "Der frühere Entwurf wurde als globaler Standard gespeichert.",
