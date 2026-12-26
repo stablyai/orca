@@ -1,4 +1,4 @@
-export const MAX_JSON_SCHEMA_BYTES = 2 * 1024 * 1024
+export const MAX_JSON_SCHEMA_BYTES = 5 * 1024 * 1024
 const CACHE_TTL_MS = 10 * 60_000
 const MAX_CACHED_SCHEMAS = 32
 const MAX_INFLIGHT_REMOTE = 16
@@ -155,7 +155,7 @@ export function createJsonSchemaCache(
       const content = Promise.race([load(targetUri, controller.signal), aborted])
         .then((text) => {
           if (new TextEncoder().encode(text).byteLength > MAX_JSON_SCHEMA_BYTES) {
-            throw new Error('JSON schema exceeds the 2 MB limit')
+            throw new Error('JSON schema exceeds the 5 MB limit')
           }
           JSON.parse(text)
           return text
@@ -214,7 +214,7 @@ export async function fetchJsonSchema(uri: string, signal: AbortSignal): Promise
   const declaredLength = Number(response.headers.get('content-length'))
   if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_SCHEMA_BYTES) {
     await response.body?.cancel().catch(() => {})
-    throw new Error('JSON schema exceeds the 2 MB limit')
+    throw new Error('JSON schema exceeds the 5 MB limit')
   }
   const reader = response.body?.getReader()
   if (!reader) {
@@ -232,7 +232,7 @@ export async function fetchJsonSchema(uri: string, signal: AbortSignal): Promise
       }
       length += value.byteLength
       if (length > MAX_JSON_SCHEMA_BYTES) {
-        throw new Error('JSON schema exceeds the 2 MB limit')
+        throw new Error('JSON schema exceeds the 5 MB limit')
       }
       chunks.push(value)
     }
