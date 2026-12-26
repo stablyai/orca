@@ -17,7 +17,7 @@ import {
   useNativeChatTurnMembership,
   type NativeChatTurnRows
 } from '../conversation/slots/use-native-chat-turn-membership'
-import type { NativeChatSubagentView } from './native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { nativeChatSubagentHistoryStep } from './native-chat-subagent-history'
 import {
   nativeChatSubagentChain,
@@ -34,6 +34,7 @@ import {
 } from './native-chat-subagent-ending'
 import {
   NativeChatSubagentNeedsYouLine,
+  NativeChatSubagentReadOnlyBar,
   NativeChatSubagentSheetHeader
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
@@ -285,6 +286,11 @@ export function useNativeChatSubagentView({
           onOpen={open}
           controls={view.sheet}
         />
+      ) : null,
+    /** Below a subagent's transcript in its sheet, until its own waiting prompt takes the place. */
+    footer:
+      agentId !== null && view?.sheet && sheetWaiting !== agentId ? (
+        <NativeChatSubagentReadOnlyBar entry={entry} />
       ) : null,
     /** Drawn above a subagent's own transcript where it opens in place (a bot group's turn). */
     bar:

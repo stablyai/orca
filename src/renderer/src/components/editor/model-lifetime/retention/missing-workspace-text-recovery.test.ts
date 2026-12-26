@@ -10,7 +10,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { persistedOpenFileSchema } from '../../../../../../shared/workspace-session/workspace-session-editor-schema'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
+import { showClosedUnsavedFilesToast } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -34,7 +34,8 @@ const catalog = {
   activeWorktreeId: main.id,
   activeWorkspaceExecutionHostId: 'local' as const,
   workspaceSessionReady: true,
-  hydrationSucceeded: true
+  hydrationSucceeded: true,
+  startupWorktreeRefreshCompleted: true
 }
 
 const savedRow = {
@@ -205,6 +206,17 @@ it('keeps no copy of a text that the notice reopened', async () => {
   scan([main, away])
   await settled()
   expect(created).toEqual([main.id])
+})
+
+it('opens a text once when its workspace returns while Reopen still runs', async () => {
+  open('typed')
+  scan([main])
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  const reopen = Object.assign({ onClick: () => {} }, notice!.action).onClick
+  Reflect.apply(reopen, undefined, [{ preventDefault() {} }])
+  scan([main, away])
+  await settled()
+  expect(created).toHaveLength(1)
 })
 
 it('drops the text when the workspace was removed here, before or after it went missing', async () => {

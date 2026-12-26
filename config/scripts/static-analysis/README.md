@@ -98,9 +98,19 @@ Also part of the changed-code check, with no list. A change fails when it
 
 - makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
   in `src/main` and `src/shared`;
-- makes a layer import more modules of the layer above ([script](../preflight/changed-checks/upward-import-growth.mjs)):
-  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/` (except `components/ui/`), or
-  `src/main/runtime` importing `src/main/ipc`.
+- touches a file in a finished folder that imports the layer above, even if the import was already there or replaced
+  another;
+- makes the unfinished folders of a layer import more modules of the layer above than before.
+
+The layers are:
+
+- renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
+  `app-shell/app-commands`, `ipc-events` and `window-ownership`;
+- `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
+  `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`.
+
+Upward imports in tests are not checked. The `unfinished` lists in the [script](../preflight/changed-checks/upward-import-growth.mjs)
+name the folders that still import up. They may only shrink: delete a folder once nothing in it does.
 
 If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
 above the import.

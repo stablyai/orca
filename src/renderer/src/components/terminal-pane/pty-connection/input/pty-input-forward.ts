@@ -5,7 +5,7 @@ import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime
 import { useAppStore } from '@/store/index'
 import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   isXtermMouseReport,
   isXtermWheelCursorKey

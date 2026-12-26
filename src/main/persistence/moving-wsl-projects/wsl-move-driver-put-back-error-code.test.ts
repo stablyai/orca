@@ -21,9 +21,8 @@ vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
     blockers: []
   })
 }))
-vi.mock('./execution/wsl-move-driver-pause', () => ({
-  pauseWslMoveScope: async () => ({ panes: [] })
-}))
+const pauseWslMoveScope = vi.hoisted(() => vi.fn(async () => ({ panes: [] })))
+vi.mock('./execution/wsl-move-driver-pause', () => ({ pauseWslMoveScope }))
 vi.mock('./terminal-state/wsl-move-slept-scrollback', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readSleptScrollback: async () => ({ buffers: new Map(), problems: [], dispose: () => {} })
@@ -42,10 +41,11 @@ vi.mock('./execution/wsl-move-driver-finish', () => ({ finishWslMove: async () =
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
 describe('a run put back after it reached the host', () => {
-  const run = async (): Promise<WslMoveResult> => {
+  const run = async (distro: 'present' | 'replaced' = 'present'): Promise<WslMoveResult> => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
     const deps = {
       newMigrationId: () => 'move-1',
+      checkDistro: async () => distro,
       now: () => new Date(0),
       progress: () => {},
       resumePausedWorkspaces: () => {},
@@ -75,5 +75,11 @@ describe('a run put back after it reached the host', () => {
   it('keeps it when the host does not answer the reset', async () => {
     resetWslMoveToZero.mockRejectedValueOnce(new Error('host unreachable'))
     expect(await run()).toMatchObject({ outcome: 'waiting-for-host', errorCode: 'EBUSY' })
+  })
+
+  it('pauses nothing when the distro was replaced while the host connected', async () => {
+    pauseWslMoveScope.mockClear()
+    expect(await run('replaced')).toEqual({ outcome: 'refused', code: 'wsl_move_distro_replaced' })
+    expect(pauseWslMoveScope).not.toHaveBeenCalled()
   })
 })

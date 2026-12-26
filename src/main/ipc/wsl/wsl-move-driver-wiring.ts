@@ -52,6 +52,7 @@ import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-r
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
+import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
@@ -59,6 +60,7 @@ import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
 import { readWslMovePaneShellCwds } from './wsl-move-pane-shell-cwds'
+import { PhoneHoldStart } from './wsl-move-phone-hold-start'
 import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
@@ -101,7 +103,8 @@ export function registerWslMoveWiring(
   runtime: OrcaRuntimeService,
   pairedDevices: () => RelayedPhoneRegistry | null
 ): void {
-  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now())
+  const holdStart = new PhoneHoldStart(app.getPath('userData'))
+  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now(), holdStart)
   const moveDeps = (hostConnect: WslMoveHostConnectMode): WslMoveDriverDeps => ({
     ...createWslMoveDriverDeps(store, runtime, hostConnect, 'move'),
     relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
@@ -197,6 +200,7 @@ export function createWslMoveDriverDeps(
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
+    checkDistro: (distro) => checkWslMoveDistroNow(userDataPath, distro),
     exportManifest: (request) => exportWslMoveManifest(store, request),
     crossProjectRows: () => ({
       automations: store.listAutomations(),
