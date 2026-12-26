@@ -8,16 +8,19 @@ export function SortableTabCloseButton({
   tabTitle,
   isActive,
   isPinned,
+  tabIndex,
   onClose
 }: {
   tabTitle: string
   isActive: boolean
   isPinned: boolean
+  tabIndex: number
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <button
+      tabIndex={tabIndex}
       className={cn(
         'relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0',
         // A pinned tab's pin stays visible at rest, active or not.

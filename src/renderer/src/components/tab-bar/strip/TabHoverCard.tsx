@@ -53,21 +53,53 @@ export function TabHoverCard({
     return () => observer.disconnect()
   }, [open, interactive, showWhenUnclipped, title])
 
+  const pendingPreview = useRef<number | null>(null)
+  const cancelPreview = (): void => {
+    if (pendingPreview.current !== null) {
+      cancelAnimationFrame(pendingPreview.current)
+      pendingPreview.current = null
+    }
+  }
+  const handleOpenChange = (nextOpen: boolean): void => {
+    cancelPreview()
+    const tab = nextOpen ? triggerRef.current?.querySelector('[role="tab"]:focus-visible') : null
+    const strip = tab?.closest('[data-tab-strip-scroller]')
+    if (!strip || strip.scrollWidth <= strip.clientWidth) {
+      setOpen(nextOpen && canOpen())
+      return
+    }
+    // The queued scroll from revealing the tab would dismiss a tooltip opened during focus.
+    setOpen(false)
+    const left = strip.scrollLeft
+    pendingPreview.current = requestAnimationFrame(() => {
+      pendingPreview.current = null
+      if (document.activeElement === tab && strip.scrollLeft === left) {
+        setOpen(canOpen())
+      }
+    })
+  }
+
   return (
-    <Tooltip
-      open={open}
-      onOpenChange={(nextOpen) => setOpen(nextOpen && canOpen())}
-      disableHoverableContent={!interactive}
-    >
+    <Tooltip open={open} onOpenChange={handleOpenChange} disableHoverableContent={!interactive}>
       <TooltipTrigger
         ref={(node) => {
           triggerRef.current = node
         }}
         asChild
+        onBlur={cancelPreview}
+        onPointerDown={cancelPreview}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            cancelPreview()
+          }
+        }}
         onFocus={(event) => {
           // Nested controls own their focus hints.
-          if (event.target !== event.currentTarget) {
+          if (event.target !== event.currentTarget && !event.target.matches('[role="tab"]')) {
             event.preventDefault()
+          } else if (open && event.target.matches(':focus-visible')) {
+            // An already hovered tab gets no new open request on focus.
+            handleOpenChange(true)
           }
         }}
       >
