@@ -62,7 +62,8 @@ export function codexHookEventForEphemeralThread(
       ? recordFork()
       : 'SessionStart'
   }
-  if (source === 'startup' || source === 'clear') {
+  // A resume is the user choosing the thread this pane runs now, so it replaces whatever the row held.
+  if (source === 'startup' || source === 'resume' || source === 'clear') {
     return eventName
   }
   return rowHoldsOtherCodexThread(row, sessionId) ? undefined : eventName
