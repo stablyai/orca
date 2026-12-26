@@ -42,6 +42,16 @@ function withoutLeadingMarker(message: string): string {
 
 const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
 
+const ATX_HEADING = /^#{1,6}(?:[ \t]|$)/
+const SETEXT_UNDERLINE = /^(?:=+|-+)[ \t]*$/
+const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
+
+// A spaced thematic break such as "- - -" takes precedence over a list marker.
+function listItemPrefix(line: string): string | undefined {
+  const prefix = LIST_ITEM_PREFIX.exec(line)?.[0]
+  return prefix && !THEMATIC_BREAK.test(line.trimStart()) ? prefix : undefined
+}
+
 function columnWidth(prefix: string): number {
   let col = 0
   for (let i = 0; i < prefix.length; i += 1) {
@@ -52,10 +62,9 @@ function columnWidth(prefix: string): number {
 
 const indentWidth = (line: string): number => columnWidth(/^[ \t]*/.exec(line)![0])
 
-// Indented code needs a blank line (or the message's start) above it, and four columns past the
-// text of the list item it is in.
-function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
-  const indent = indentWidth(line)
+// Fast path for code at the start of a message or after a blank line. Code immediately
+// after another block needs the forward scan below to identify the preceding block.
+function isIndentedCodeBlock(message: string, start: number, indent: number): boolean {
   if (indent < 4) {
     return false
   }
@@ -67,7 +76,7 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
     if (!prev) {
       sawBlank = true
     } else if (sawBlank) {
-      const itemPrefix = LIST_ITEM_PREFIX.exec(prev)?.[0]
+      const itemPrefix = listItemPrefix(prev)
       const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
       if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
         return indent >= itemColumn + 4
@@ -83,17 +92,18 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
 // Return the end of the last code line in a run of potential markers. A marker inside code can
 // precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
 function lastCodeEnd(message: string, first: number, limit: number): number {
-  // Keep the existing last-line check, including the fast path for a single marker.
   const last = message.lastIndexOf('\n', limit - 1) + 1
-  if (isIndentedCodeBlock(message, last, message.slice(last, limit))) {
+  const lastIndent = indentWidth(message.slice(last, limit))
+  if (isIndentedCodeBlock(message, last, lastIndent)) {
     return limit
   }
-  if (first === last && !message.includes('```') && !message.includes('~~~')) {
+  if (first === last && lastIndent < 4 && !message.includes('```') && !message.includes('~~~')) {
     return 0
   }
   let codeEnd = 0
-  let afterBlank = true
-  let indented = false
+  // The last line's blank-line/list indentation was already decided above. Only a
+  // completed block can additionally start code there. Earlier markers need both checks.
+  let indentOrigin: 'blank' | 'block' | null = 'blank'
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
@@ -112,7 +122,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       let content = text.trimStart()
       const itemPrefix =
         !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
-          ? LIST_ITEM_PREFIX.exec(text)?.[0]
+          ? listItemPrefix(text)
           : undefined
       if (itemPrefix) {
         indent = columnWidth(itemPrefix)
@@ -120,17 +130,22 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
         content = text.slice(itemPrefix.length)
       }
       const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
-      // Four columns past the list text starts code only after a blank, never mid-paragraph.
-      indented = codeIndent && (afterBlank || indented)
-      if (pos >= first && (fences.insideFence || (pos < last && indented))) {
+      const indented = codeIndent && (pos < last ? indentOrigin !== null : indentOrigin === 'block')
+      if (pos >= first && (fences.insideFence || indented)) {
         codeEnd = pos + text.trimEnd().length
       }
       if (!codeIndent) {
-        fences.consume(content)
+        const delimiter = fences.consume(content)
+        const heading: boolean =
+          ATX_HEADING.test(content) ||
+          (!itemPrefix && indentOrigin === null && SETEXT_UNDERLINE.test(content))
+        indentOrigin =
+          !fences.insideFence && (delimiter || heading || THEMATIC_BREAK.test(content))
+            ? 'block'
+            : null
       }
-      afterBlank = false
     } else {
-      afterBlank = true
+      indentOrigin = 'blank'
     }
     pos = skipMarkdownLineBreak(message, end)
   }
