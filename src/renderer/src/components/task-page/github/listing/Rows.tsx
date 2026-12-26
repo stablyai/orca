@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo } from 'react'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   buildGithubWorkItemWorkspaceAttachmentIndex,
   findGithubWorkItemWorkspaceAttachment
@@ -28,8 +28,7 @@ import { cn } from '@/lib/class-names'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
-  GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
-  formatRelativeTime
+  GITHUB_TASK_STICKY_TITLE_CELL_CLASS
 } from '../../task-page-source-context'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -52,35 +51,35 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-
-function TaskPageGitHubUpdatedLabel({ updatedAt }: { updatedAt: string }): React.JSX.Element {
-  // The shared clock can trail a just-fetched item, so read the real time on each tick.
-  const label = useNowSnapshot(60_000, () => formatRelativeTime(updatedAt))
-  return <>{label}</>
-}
+import { TaskPageGitHubUpdatedLabel } from './task-page-github-updated-label'
 
 export function TaskPageGitHubRows({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'codeHostDetail'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const { repos, allWorktrees } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
+  const { openGitHubDetailPage } = groups.codeHostDetail
+  const { githubWorkItemMutation } = groups.githubMutations
   const {
-    repos,
-    allWorktrees,
-    selectedRepos,
-    openGitHubDetailPage,
-    githubWorkItemMutation,
     filteredWorkItems,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
-    ensurePRChecksLoaded,
-    handleUseWorkItem,
-    handleOpenOrUseGitHubWorkItem
-  } = model
+    ensurePRChecksLoaded
+  } = groups.githubListing
+  const { handleUseWorkItem, handleOpenOrUseGitHubWorkItem } = groups.workspaceActions
   const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
   const attachmentIndex = useMemo(
     () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
