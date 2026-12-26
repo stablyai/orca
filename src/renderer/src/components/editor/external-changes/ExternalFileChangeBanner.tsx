@@ -252,8 +252,7 @@ export function ExternalFileChangeBanner({
             currentContent={modelDraft ?? currentContent}
             open={compareOpen}
             onOpenChange={setCompareOpen}
-            onReload={handleReload}
-            onKeepEdits={handleKeepEdits}
+            conflict={{ onReload: handleReload, onKeepEdits: handleKeepEdits }}
           />
         )}
       </div>

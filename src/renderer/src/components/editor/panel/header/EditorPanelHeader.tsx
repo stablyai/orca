@@ -30,6 +30,7 @@ import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
+import { useEditorCompareWithSavedControls } from '../../external-changes/EditorCompareWithSavedControls'
 import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 import { appStoreActions } from '@/store/actions'
 
@@ -114,6 +115,7 @@ export function EditorPanelHeader({
   const t = useTranslate()
   const headerRef = useRef<HTMLDivElement>(null)
   const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
+  const compareControls = useEditorCompareWithSavedControls(activeFile)
   const { owner: commentOwner, comments: diffComments } = useVisibleWorktreeDiffComments(
     activeFile.worktreeId,
     activeFile
@@ -190,6 +192,7 @@ export function EditorPanelHeader({
       )}
       {clearNotes.dialog}
       {reloadControls.headerControls}
+      {compareControls.dialog}
       {canOpenPreview && (
         <TooltipProvider>
           <EditorHeaderIconButton
@@ -241,6 +244,7 @@ export function EditorPanelHeader({
           ) : undefined
         }
         reloadAction={reloadControls.menuItem}
+        compareAction={compareControls.menuItem}
         isDiffSurface={isDiffSurface}
         diffWordWrap={diffWordWrap}
         diffShowWhitespace={diffShowWhitespace}
