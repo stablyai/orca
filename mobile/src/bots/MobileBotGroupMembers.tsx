@@ -128,14 +128,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer
-      visible
-      onClose={() => {
-        if (!busy) {
-          onClose()
-        }
-      }}
-    >
+    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
       <SheetHeader
         title={
           group
