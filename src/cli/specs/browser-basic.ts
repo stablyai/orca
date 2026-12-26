@@ -1,6 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { withBrowserPageTarget } from './browser-page-target'
+import { BROWSER_TAB_COMMAND_SPECS } from './browser-tab'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
 
@@ -223,65 +224,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
       'orca browser upload (--element <ref|selector> | --selector <css|xpath>) --files <path,...> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'files', 'worktree']
   },
-  {
-    path: ['browser', 'tab', 'list'],
-    retiredPaths: [['tab', 'list']],
-    summary: 'List open browser tabs',
-    usage: 'orca browser tab list [--worktree <selector|all>] [--show-profile] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile'],
-    notes: [
-      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree.'
-    ]
-  },
-  {
-    path: ['browser', 'tab', 'show'],
-    retiredPaths: [['tab', 'show']],
-    summary: 'Show one browser tab by page id',
-    usage: 'orca browser tab show --page <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
-  },
-  {
-    path: ['browser', 'tab', 'annotations'],
-    retiredPaths: [['tab', 'annotations']],
-    summary: "Show the notes the user left on a browser tab and hasn't sent yet",
-    usage: 'orca browser tab annotations [--page <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
-  },
-  {
-    path: ['browser', 'tab', 'current'],
-    retiredPaths: [['tab', 'current']],
-    summary: 'Show the current browser tab',
-    usage: 'orca browser tab current [--worktree <selector|all>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
-  },
-  {
-    path: ['browser', 'tab', 'switch'],
-    retiredPaths: [['tab', 'switch']],
-    summary: 'Switch the active browser tab',
-    usage:
-      'orca browser tab switch (--index <n> | --page <id>) [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'page', 'worktree', 'focus']
-  },
-  {
-    path: ['browser', 'tab', 'create'],
-    retiredPaths: [['tab', 'create']],
-    summary: 'Create a new browser tab in the current worktree',
-    usage:
-      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
-    booleanFlags: ['headless'],
-    notes: [
-      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
-    ]
-  },
-  {
-    path: ['browser', 'tab', 'close'],
-    retiredPaths: [['tab', 'close']],
-    destructive: true,
-    summary: 'Close a browser tab',
-    usage: 'orca browser tab close [--index <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree']
-  },
+  ...BROWSER_TAB_COMMAND_SPECS,
   {
     path: ['browser', 'exec'],
     retiredPaths: [['exec']],
