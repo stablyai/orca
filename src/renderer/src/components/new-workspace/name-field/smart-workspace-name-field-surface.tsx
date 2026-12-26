@@ -117,7 +117,7 @@ function SmartWorkspaceSourcePopover({
         {sourcesOpen || SourceResults.isLoaded() ? (
           <SourceResults.WithFallback
             fallback={
-              // Suspense can hold even a fast Retry for 300 ms before revealing the results.
+              // Avoid flashing a loading state on a fast load or Retry.
               <DelayedLoadingStatus
                 label={t('common.loading', 'Loading…')}
                 delayMs={350}

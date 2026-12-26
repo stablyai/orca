@@ -296,7 +296,7 @@ function toEntriesPatch(save: WorkspaceSessionState): WorkspaceSessionEntriesPat
 
 function freshStore(): Store {
   const store = createStore()
-  store.setWorkspaceSession(ownSave(), 'local')
+  store.parts.sessionSnapshots.setWorkspaceSession(ownSave(), 'local')
   return store
 }
 
@@ -513,7 +513,7 @@ describe('a window save', () => {
     expect(windowSessionWrite(PAIRED_HOST, pairedSave, pairedSave)).toBe(pairedSave)
 
     const baselineStore = freshStore()
-    baselineStore.setWorkspaceSession(pairedSave, PAIRED_HOST)
+    baselineStore.parts.sessionSnapshots.setWorkspaceSession(pairedSave, PAIRED_HOST)
     const directSet = JSON.stringify(baselineStore.getWorkspaceSession(PAIRED_HOST))
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })

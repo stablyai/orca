@@ -35,7 +35,7 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
       AS_OWNER,
       "A Gmail link with /u/N/ (the browser's account slot) needs --account when more than one Google account is connected.",
       'A long thread comes in pages of about 16,000 characters; the last line gives the --offset for the next.',
-      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 2.9 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
+      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 25 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: [
