@@ -293,7 +293,7 @@ export async function moveAccount(
       }
       moving.delete(key)
       if (session) {
-        host.wakeQueuedMessages(id)
+        host.queued.refresh(id)
       }
     }
   }
