@@ -20,6 +20,7 @@ import { removeHostAndCloseClient } from '../src/host-catalog/host-removal-lifec
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { useHostDisplay } from '../src/host-descriptors/use-host-display'
 import { useOpenMobileHostEdit } from '../src/host-screen/identity/use-open-mobile-host-edit'
+import { HostAutoConnectLimitSection } from '../src/settings/HostAutoConnectLimitSection'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import {
   SettingsEmptyRow,
@@ -305,14 +306,17 @@ export default function HostSettingsScreen() {
         )}
       </SettingsSection>
       {!id ? (
-        <SettingsSection>
-          <ListRow
-            title={t('home.computers.pairComputer', 'Pair a computer')}
-            accent
-            leading={<Plus size={18} color={colors.accentBlue} />}
-            onPress={() => router.push('/pair-scan')}
-          />
-        </SettingsSection>
+        <>
+          <HostAutoConnectLimitSection />
+          <SettingsSection>
+            <ListRow
+              title={t('home.computers.pairComputer', 'Pair a computer')}
+              accent
+              leading={<Plus size={18} color={colors.accentBlue} />}
+              onPress={() => router.push('/pair-scan')}
+            />
+          </SettingsSection>
+        </>
       ) : null}
     </SettingsScreen>
   )

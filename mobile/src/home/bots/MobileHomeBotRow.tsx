@@ -74,7 +74,7 @@ function HomeBotRowComponent(props: {
       unread={row.unread}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
-        (props.nameComputer || row.offline) && row.kind !== 'shared'
+        (props.nameComputer || row.offline || row.notConnected) && row.kind !== 'shared'
           ? [row.hostLabel, said].filter(Boolean).join(' · ')
           : said
       }

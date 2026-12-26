@@ -25,7 +25,6 @@ import {
 } from '../../bots/mobile-bot-row-line'
 import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { waitsLine } from './home-bot-row-words'
 import {
   agentDotState,
@@ -62,6 +61,8 @@ export type HomeRowBase = {
   activityAt: number
   /** Kept from before its computer went offline: dimmed, and tapping it says so. */
   offline?: true
+  /** Kept from a paired computer Home has not auto-connected to yet: shows Not connected and connects on tap. */
+  notConnected?: true
 }
 
 /** A bot, or a group room as the computer's Bots list shows it among its bots. */
@@ -289,53 +290,4 @@ export function groupRow(
   }
 }
 
-/** A computer's kept bots and rooms: no dot, no line and no Needs you; offline, dimmed with how long
- *  ago each was last active. */
-export function keptRows(
-  place: Place,
-  answer: Extract<BotComputerAnswer['answer'], { kind: 'bots' }>,
-  mode: 'pending' | 'offline',
-  groups: readonly BotGroup[],
-  lastActivity: Readonly<Record<string, number>>,
-  now: number,
-  t: Translate
-): HomeBotRow[] {
-  const offline = mode === 'offline'
-  const kept = (key: string, title: string) => {
-    const at = lastActivity[key] ?? 0
-    return {
-      key,
-      placeKey: place.placeKey,
-      computerKey: place.computerKey,
-      pairedHostId: place.pairedHostId,
-      executionHost: place.executionHost,
-      hostLabel: place.hostLabel,
-      title,
-      // The row adds its computer's name, so the line says why its picture is dimmed.
-      preview: offline ? botsOfflineWord(t) : '',
-      age: offline && at > 0 ? formatTimeAgo(at, now, t) : null,
-      unread: false,
-      needsYou: 0,
-      activityAt: at,
-      ...(offline ? { offline: true as const } : {})
-    }
-  }
-  const bots = answer.bots
-  return [
-    ...bots.map((bot): HomeBotRow => ({
-      ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
-      kind: 'bot',
-      bot,
-      dot: null,
-      line: null,
-      asking: false
-    })),
-    ...groups.map((group): HomeBotRow => ({
-      ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
-      kind: 'group',
-      group,
-      faces: mobileBotGroupFaces(group, bots, place.computerKey),
-      dot: null
-    }))
-  ]
-}
+export { keptRows } from './home-bot-kept-rows'

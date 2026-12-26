@@ -3,8 +3,10 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { RPC_RECONNECT_ATTEMPT_LIMIT } from '../rpc/rpc-client-reconnect-schedule'
 import type { HostProfile } from '../../host-catalog/host-profile'
 
-export const HOME_AUTO_CONNECT_LIMIT = 3
-// Cap spillover admissions when many paired hosts are offline while admitting reachable hosts past slot 3.
+export type HomeAutoConnectLimit = number | null
+
+export const HOME_AUTO_CONNECT_LIMIT = 6
+// Cap spillover admissions when many paired hosts are offline while admitting reachable hosts past the active limit.
 export const HOME_AUTO_CONNECT_MAX_HOSTS = HOME_AUTO_CONNECT_LIMIT * 2
 // Cold direct hosts need 3 attempts for v1 fallback / keychain load; previously-connected ones get 6 (~30s) for restarts.
 const DIRECT_COLD_STALL_ATTEMPTS = 3
@@ -84,11 +86,11 @@ export function reconcileHomeStallState(
   previous: HomeAutoConnectStallState,
   clients: readonly HomeAutoConnectClientSnapshot[],
   hosts: readonly HostProfile[],
-  limit = HOME_AUTO_CONNECT_LIMIT,
+  limit: HomeAutoConnectLimit = HOME_AUTO_CONNECT_LIMIT,
   deviceConnected = true
 ): HomeAutoConnectStallState {
   const connectable = hosts.filter(isConnectable)
-  if (connectable.length <= limit) {
+  if (limit === null || connectable.length <= limit) {
     return previous === EMPTY_STALL_STATE ? previous : EMPTY_STALL_STATE
   }
 
@@ -203,15 +205,19 @@ export function reconcileHomeStallState(
 
 export function selectHomeAutoConnectHostIds(
   hosts: readonly HostProfile[],
-  limit = HOME_AUTO_CONNECT_LIMIT,
+  limit: HomeAutoConnectLimit = HOME_AUTO_CONNECT_LIMIT,
   stalledHostIds?: ReadonlySet<string>,
-  maxHosts = Math.max(limit, HOME_AUTO_CONNECT_MAX_HOSTS)
+  maxHosts?: number
 ): string[] {
+  const ordered = hosts.filter(isConnectable).sort(byRecency)
+  if (limit === null) {
+    return ordered.map((host) => host.id)
+  }
   const activeLimit = Math.max(0, limit)
-  const totalLimit = Math.max(0, maxHosts)
+  const totalLimit = Math.max(activeLimit, maxHosts ?? HOME_AUTO_CONNECT_MAX_HOSTS)
   const selected: string[] = []
   let activeSlots = 0
-  for (const host of hosts.filter(isConnectable).sort(byRecency)) {
+  for (const host of ordered) {
     if (
       selected.length >= totalLimit ||
       (selected.length >= activeLimit && activeSlots >= activeLimit)

@@ -13,6 +13,8 @@ export type HomeComputerEntry = KeptComputerAnswer & {
   mode: HomeComputerMode
   /** A settled failure can still hold a kept answer, just like a read in progress. */
   readFailed?: true
+  /** Home never dialed this computer (beyond the auto-connect limit); keep distinct from offline. */
+  notConnected?: true
 }
 
 export type HomeComputerProblem = 'update' | 'off' | 'unreachable' | 'failed' | 'discovery'
@@ -31,7 +33,7 @@ export function homeComputerProblem(
     return 'update'
   }
   if (answer.kind === 'unreachable') {
-    return 'unreachable'
+    return entry.notConnected ? null : 'unreachable'
   }
   if (answer.kind !== 'bots') {
     return null
@@ -39,7 +41,7 @@ export function homeComputerProblem(
   if (!answer.enabled) {
     return 'off'
   }
-  if (entry.mode === 'offline' && answer.bots.length === 0) {
+  if (entry.mode === 'offline' && !entry.notConnected && answer.bots.length === 0) {
     return 'unreachable'
   }
   return own && discoveryFailed ? 'discovery' : null
@@ -211,4 +213,25 @@ export function bestHomeRoutes(entries: readonly HomeComputerEntry[]): HomeCompu
   return entries.filter(
     (entry) => !entry.installationId || chosen.get(entry.installationId) === entry
   )
+}
+
+export function resolveHomeHostInstallations<T extends { id: string }>(
+  hosts: readonly T[],
+  pairings: ReadonlyMap<string, { installationId: string; runtimeId?: string | null }>
+): (T & { installationId?: string })[] {
+  const runtimesByInstall = new Map<string, Set<string>>()
+  for (const host of hosts) {
+    const pairing = pairings.get(host.id)
+    if (pairing?.runtimeId) {
+      const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
+      set.add(pairing.runtimeId)
+      runtimesByInstall.set(pairing.installationId, set)
+    }
+  }
+  return hosts.map((host) => {
+    const installationId = pairings.get(host.id)?.installationId
+    return installationId && (runtimesByInstall.get(installationId)?.size ?? 0) <= 1
+      ? { ...host, installationId }
+      : host
+  })
 }

@@ -36,7 +36,8 @@ export function useHomeActiveAgents(
   hostAttempts: Readonly<Record<string, number>>,
   unreachableHosts: ReadonlySet<string>,
   /** Until the catalog read lands, an empty host list says nothing, so Active can't settle on it. */
-  hostCatalogLoaded: boolean
+  hostCatalogLoaded: boolean,
+  notConnectedHosts?: ReadonlySet<string>
 ): {
   activeAgents: ReturnType<typeof selectActiveAgents>
   activePending: boolean
@@ -45,8 +46,12 @@ export function useHomeActiveAgents(
 } {
   const { hostStates, hosts, worktreeInfo } = agentList
   const activeAgents = useMemo(
-    () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),
-    [agentList, unreachableHosts]
+    () =>
+      selectActiveAgents(
+        agentList,
+        (hostId) => !unreachableHosts.has(hostId) && !(notConnectedHosts?.has(hostId) ?? false)
+      ),
+    [agentList, notConnectedHosts, unreachableHosts]
   )
   const stateOf = (hostId: string) =>
     resolveHomeHostConnectionState(hostId, hostStates[hostId], autoConnectHostIds)
@@ -54,6 +59,7 @@ export function useHomeActiveAgents(
     const state = stateOf(hostId)
     return (
       unreachableHosts.has(hostId) ||
+      (notConnectedHosts?.has(hostId) ?? false) ||
       (hostAttempts[hostId] ?? 0) > 0 ||
       !(state === 'connecting' || state === 'handshaking' || state === 'connected') ||
       landed(worktreeInfo[hostId])
@@ -92,7 +98,10 @@ export function useHomeActiveAgents(
     setSettled(true)
   }
   const activeKnown = hosts.some(
-    (host) => !unreachableHosts.has(host.id) && listed(worktreeInfo[host.id])
+    (host) =>
+      !unreachableHosts.has(host.id) &&
+      !(notConnectedHosts?.has(host.id) ?? false) &&
+      listed(worktreeInfo[host.id])
   )
   return { activeAgents, activePending: holding && !settled, activeKnown }
 }
