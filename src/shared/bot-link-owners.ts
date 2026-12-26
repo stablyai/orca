@@ -59,14 +59,22 @@ export function stampBotLinkOwners(
   }
 }
 
-/** The accounts this bot's links were made under; null stands for a link with no recorded owner. */
-export function botLinkOwners(bot: Bot): (string | null)[] {
+/** Accounts that own this bot's cloud connectors (Slack, Linear, Discord, GitHub). */
+export function botCloudLinkOwners(bot: Bot): (string | null)[] {
   return [
     ...botSlackApps(bot),
     ...botLinearWorkspaces(bot),
     ...botDiscordServers(bot),
-    ...botTelegramBots(bot),
-    ...botLarkApps(bot),
     ...(bot.github ? [bot.github] : [])
   ].map((link) => link.ownerUserId ?? null)
+}
+
+/** Accounts that own this bot's local connectors (Telegram, Feishu/Lark). */
+export function botLocalLinkOwners(bot: Bot): (string | null)[] {
+  return [...botTelegramBots(bot), ...botLarkApps(bot)].map((link) => link.ownerUserId ?? null)
+}
+
+/** The accounts this bot's links were made under; null stands for a link with no recorded owner. */
+export function botLinkOwners(bot: Bot): (string | null)[] {
+  return [...botCloudLinkOwners(bot), ...botLocalLinkOwners(bot)]
 }

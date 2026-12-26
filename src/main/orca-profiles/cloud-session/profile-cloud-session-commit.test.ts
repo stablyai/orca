@@ -82,6 +82,8 @@ import {
   getCurrentOrcaProfileAuthStatus,
   signOutCurrentOrcaProfile
 } from '../cloud-auth/profile-cloud-service'
+import { botAccountSwitchBlocker } from '../../bots/chats/bot-account-switch-blocker'
+import { BotSchema, type Bot } from '#shared/bot-types'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revoke is mocked; nothing reads an endpoint.
 const config = {} as OrcaCloudAuthConfig
@@ -450,6 +452,78 @@ describe('commitExchangedCloudSession', () => {
       currentUserId: 'user-a'
     })
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
+      status: 'committed'
+    })
+  })
+
+  it('allows first-time sign-in with an unowned local connector while keeping legacy cloud and owned links fail-closed', async () => {
+    const makeBot = (overrides: Partial<Bot>): Bot =>
+      BotSchema.parse({
+        id: 'bot-1',
+        name: 'Loom PMO',
+        hostId: 'local',
+        folder: 'loom-pmo',
+        folderWorkspaceId: 'folder:loom-pmo',
+        agent: 'claude',
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: false, couldNotFinish: true },
+        members: [],
+        slack: null,
+        linear: null,
+        github: null,
+        createdAt: 1,
+        updatedAt: 1,
+        ...overrides
+      })
+
+    let bots: Bot[] = [
+      makeBot({
+        name: 'Legacy Cloud Bot',
+        github: {}
+      })
+    ]
+    const blocker = botAccountSwitchBlocker({
+      bots: () => ({ list: () => bots }),
+      profileId: () => profileId
+    })
+    const mayCommit = ({
+      nextUserId,
+      currentUserId
+    }: {
+      nextUserId: string
+      currentUserId: string | null
+    }) => blocker.refusal(nextUserId, currentUserId)
+
+    // Move profile to local signed-out state (currentUserId === null).
+    expect((await signOutCurrentOrcaProfile(userDataPath)).status).toBe('signed-out')
+
+    // Legacy unowned cloud connector on a signed-out profile stays fail-closed.
+    await expect(commit(exchangeFor('user-b', 'b-legacy'), { mayCommit })).resolves.toEqual({
+      status: 'refused',
+      error: "Remove these bots' connectors or move the bots first: Legacy Cloud Bot."
+    })
+
+    // Owned local connector stays fail-closed for another account even after sign-out.
+    bots = [
+      makeBot({
+        name: 'Owned Lark Bot',
+        larkApps: [{ appId: 'cli_owned', region: 'feishu', ownerUserId: 'user-a' }]
+      })
+    ]
+    await expect(commit(exchangeFor('user-b', 'b-owned'), { mayCommit })).resolves.toEqual({
+      status: 'refused',
+      error: "Remove these bots' connectors or move the bots first: Owned Lark Bot."
+    })
+
+    // Unowned local connector created before first sign-in does not block first-time sign-in.
+    bots = [
+      makeBot({
+        name: 'Loom PMO',
+        larkApps: [{ appId: 'cli_local', region: 'feishu' }]
+      })
+    ]
+    await expect(commit(exchangeFor('user-a', 'a-first'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'
     })
   })
