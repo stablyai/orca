@@ -1815,7 +1815,7 @@
         "unsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung auf {{host}} konnte nicht aktualisiert werden."
       },
-      "installCliForTerminal": "Installiere die {{value0}}-CLI, um es in einem Terminal zu öffnen.",
+      "installCliForTerminal": "Installiere die {{value0}}-CLI, um den Agenten in einem Terminal zu öffnen.",
       "chatRuntime": "Chat-Laufzeit",
       "chatChoiceTitle": "Als Chat oder CLI öffnen",
       "chatChoiceDescription": "Jeden Agenten im Chat oder in seiner CLI öffnen.",
@@ -4644,7 +4644,7 @@
           "registeredAt": "Registriert unter {{path}}.",
           "registeredInDistroAt": "In {{distro}} unter {{path}} registriert.",
           "registrationUnavailable": "Die CLI-Registrierung ist in diesem Build nicht verfügbar.",
-          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Registriere erneut, um das Problem zu beheben.",
+          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Führe die Registrierung erneut aus, um das Problem zu beheben.",
           "windowsLauncherMissing": "Der Windows-Orca-CLI-Launcher fehlt.",
           "windowsPathCheckFailed": "Der Orca-Launcher ist vorhanden, aber Orca konnte deinen Windows-Benutzer-PATH nicht prüfen.",
           "windowsPathTimedOut": "Der Windows-PATH-Befehl hat nach {{ms}} ms das Zeitlimit überschritten.",
@@ -15515,7 +15515,7 @@
           "differentServer": "Dieser Link ist für einen anderen Server",
           "differentServerHelp": "Dieser Kopplungslink ist für einen anderen Server. Den Link auf dem Server erstellen, der erneut gekoppelt werden soll.",
           "loopbackRecoveryTunnel": "Auf dem anderen Computer „Diesen Computer freigeben“ öffnen und einen Link für „Anderes Gerät“ mit dessen Tailscale- oder LAN-Adresse erstellen. Bei Zugriff über einen SSH-Tunnel die folgende Option aktivieren.",
-          "sshTunnelReach": "Diese Adresse über einen SSH-Tunnel erreichen",
+          "sshTunnelReach": "Ich erreiche diese Adresse über einen SSH-Tunnel",
           "addServerWithTunnel": "Per Tunnel hinzufügen",
           "addServer": "Server hinzufügen",
           "nameLabel": "Name",
@@ -15853,7 +15853,7 @@
           "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}"
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} wird unverschlüsselt gespeichert – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
+          "body": "Unverschlüsselt gespeichert: {{credential}} – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca läuft auf {{label}}. Unter „Entfernte Orca-Server“ das Menü ⋯ von {{label}} öffnen und „Stoppen…“ wählen, um Orca vom Host zu entfernen, oder „Vergessen…“, wenn der Host nicht mehr vorhanden ist. Danach lässt sich dieser SSH-Host entfernen.",
@@ -15937,7 +15937,7 @@
             "terminals": "Auf diesem Host laufen noch Terminals ({{count}}). Diese zuerst schließen.",
             "portForwards": "Gespeicherte Portweiterleitungen verbleiben beim SSH-Host.",
             "dependents": "Noch nicht verschiebbare Zustandsdaten: {{kinds}}.",
-            "unverifiable": "Orca konnte die gespeicherten {{sources}} nicht lesen und daher nicht feststellen, was verschoben würde."
+            "unverifiable": "Orca konnte gespeicherte Daten nicht lesen ({{sources}}) und daher nicht feststellen, was verschoben würde."
           },
           "kind": {
             "portForward": "Portweiterleitungen",
