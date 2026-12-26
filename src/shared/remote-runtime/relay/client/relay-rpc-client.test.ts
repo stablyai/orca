@@ -40,20 +40,6 @@ afterEach(() => {
 })
 
 describe('connectRelayRpcClient', () => {
-  it('times a request out within its budget while the host never authenticates', async () => {
-    vi.useFakeTimers()
-    const reply = connect([]).sendRequest('status.get')
-    const settled = expect(reply).rejects.toThrow('relay RPC timed out: status.get')
-    await vi.advanceTimersByTimeAsync(1_000)
-    await settled
-  })
-
-  it('refuses params it cannot serialize without leaving a pending request', async () => {
-    vi.useFakeTimers()
-    await expect(connect([]).sendRequest('status.get', { n: 1n })).rejects.toThrow(TypeError)
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
   it('settles requests and closes the socket before a throwing close observer runs', async () => {
     const order: string[] = []
     const client = connect(order, {

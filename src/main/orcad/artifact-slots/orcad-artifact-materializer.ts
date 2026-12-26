@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
@@ -169,13 +171,34 @@ export async function assembleOrcadArtifact(args: {
       }
     }
     await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
-    if (!(await verifyCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes, nowMs))) {
+    const verify = (dir: string) =>
+      verifyCompleteArtifact(dir, fullVersion, sources, sourceHashes, nowMs)
+    if (!(await verify(stagingDir))) {
       throw new Error('Orcad artifact sources changed while copying')
     }
+    let firstAttempt = true
     try {
-      await rename(stagingDir, targetDir)
+      await renameFileWithWindowsRetryAsync(
+        stagingDir,
+        targetDir,
+        async () => {
+          if (firstAttempt) {
+            firstAttempt = false
+            return true
+          }
+          // Another writer may have won or a scanner may have changed staging during backoff.
+          if (await verify(targetDir)) {
+            return false
+          }
+          if (!(await verify(stagingDir))) {
+            throw new Error('Orcad artifact changed before retrying publication')
+          }
+          return true
+        },
+        { attempts: 3 }
+      )
     } catch (error) {
-      if (!(await verifyCompleteArtifact(targetDir, fullVersion, sources, sourceHashes, nowMs))) {
+      if (!(await verify(targetDir))) {
         throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })
@@ -185,7 +208,15 @@ export async function assembleOrcadArtifact(args: {
     await remember(null)
     return targetDir
   } finally {
-    await rm(stagingDir, { recursive: true, force: true })
+    await rm(stagingDir, { recursive: true, force: true }).catch((error: unknown) => {
+      if (process.platform !== 'win32') {
+        throw error
+      }
+      // A locked private copy must not delay or mask a verified competing publication.
+      void removeTree(stagingDir).catch((cause: unknown) =>
+        console.warn('[orcad] Could not remove staging directory', cause)
+      )
+    })
   }
 }
 

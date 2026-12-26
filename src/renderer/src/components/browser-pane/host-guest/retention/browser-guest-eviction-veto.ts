@@ -1,8 +1,8 @@
 import { useAppStore } from '../../../../store/index'
 import { hasActiveBrowserPageDownload } from '../../navigate/browser-page-download-activity'
 import { browserPageNeedsPaintRetention } from './browser-page-paint-retention-terms'
-import { browserGuestActivity } from '../browser-guest-activity'
-import { isBrowserPageRendererRecoveryPending } from '../webview-registry'
+import { browserGuestActivity } from '@/lib/browser/guest/browser-guest-activity'
+import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 
 export function browserPageVetoesGuestEviction(pageId: string): boolean {
   const protection = browserGuestActivity.get(pageId)?.protection

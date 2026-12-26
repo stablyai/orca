@@ -1,7 +1,9 @@
 // Local bot Slack app record writes, guarded against concurrent account switches and replacements.
 import {
   BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
+  slackTeamState,
+  type BotSlackResult,
+  type ConnectorBotSlackStateResponse
 } from '../../../../shared/connector-bot-slack-contract'
 import {
   botSlackApps,
@@ -21,6 +23,9 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
 
 export type SlackRecordChange =
   | { set: BotSlackApp }
+  | { pending: string; accountChanged: () => boolean }
+  /** `before`: the bot as it was when the state was asked for. */
+  | { added: readonly BotSlackApp[]; before: Bot; accountChanged: () => boolean }
   | {
       remove: string | undefined
       expected: readonly BotSlackLink[]
@@ -57,9 +62,36 @@ export async function recordSlack(
           }
           return !inSnapshot
         })
-        return next.length === apps.length ? null : { slackApps: next }
+        const done =
+          bot.slackPending !== undefined &&
+          (change.remove === undefined || change.remove === bot.slackPending)
+        return next.length === apps.length && !done
+          ? null
+          : { slackApps: next, ...(done ? { slackPending: undefined } : {}) }
       }
-      return { slackApps: nextSlackApps(bot, change.set) }
+      if ('pending' in change) {
+        // Its app can be in the record already while Orca still adds the bot.
+        const made = botSlackApps(bot).some((app) => app.teamId === change.pending)
+        return made || bot.slackPending === change.pending || change.accountChanged()
+          ? null
+          : { slackPending: change.pending }
+      }
+      if ('added' in change) {
+        const { added, before } = change
+        // A setup removed meanwhile stays removed.
+        if (bot.slackPending !== before.slackPending || change.accountChanged()) {
+          return null
+        }
+        const has = new Set(botSlackApps(bot).map((app) => app.teamId))
+        const slackApps = [...botSlackApps(bot), ...added.filter((app) => !has.has(app.teamId))]
+        const done = slackApps.some((app) => app.teamId === bot.slackPending)
+        return { slackApps, ...(done ? { slackPending: undefined } : {}) }
+      }
+      const { set } = change
+      return {
+        slackApps: nextSlackApps(bot, set),
+        ...(bot.slackPending === set.teamId ? { slackPending: undefined } : {})
+      }
     })
   } catch (cause) {
     if (!(cause instanceof Error && cause.message === 'bot_not_found')) {
@@ -68,4 +100,32 @@ export async function recordSlack(
     }
   }
   return error === undefined ? { ok: true, value: undefined } : { ok: false, error }
+}
+
+/** Orca adds a bot in the cloud after its person allowed it, maybe with this app closed and in more
+ *  than one workspace: the first read that shows its apps records them. */
+export async function recordAddedSlack(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  before: Bot | undefined,
+  state: BotSlackResult<ConnectorBotSlackStateResponse>,
+  accountChanged: () => boolean
+): Promise<void> {
+  if (!before || !state.ok) {
+    return
+  }
+  const { value } = state
+  const has = new Set(botSlackApps(before).map((app) => app.teamId))
+  // `allow`: a colleague's approval, which adds nothing for this account.
+  const own = (value.viaOrca ?? []).flatMap(({ teamId, step }) => (step === 'allow' ? [] : teamId))
+  const added = [...new Set([...own, ...(before.slackPending ? [before.slackPending] : [])])]
+    .filter((teamId) => !has.has(teamId))
+    .map((teamId) => slackTeamState(value, teamId))
+    .flatMap((team) =>
+      team.state === 'created' || team.state === 'installed'
+        ? { appId: team.appId, teamId: team.teamId }
+        : []
+    )
+  if (added.length > 0) {
+    await recordSlack(runtime, before.id, { added, before, accountChanged })
+  }
 }

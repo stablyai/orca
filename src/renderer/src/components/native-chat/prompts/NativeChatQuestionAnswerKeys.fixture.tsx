@@ -8,7 +8,7 @@ function AnswerCard({ multiline }: { multiline: boolean }): React.JSX.Element {
     <div className="native-chat-appearance bg-chat-canvas p-4">
       <NativeChatQuestionCard
         prompt={{ questions: [{ question: 'پاسخ را بنویسید', options: [], multiSelect: false }] }}
-        freeTextInputs={[{ multiline }]}
+        freeTextInputs={multiline ? [{ multiline }] : undefined}
         shouldFocus={false}
         onAnswer={(answers) => setSubmitted(JSON.stringify(answers))}
         onCancel={() => {}}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,7 +11,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { emulatorDeviceDescription, groupEmulatorDevices } from './emulator-device-picker-groups'
 
 type Props = {
@@ -20,6 +20,10 @@ type Props = {
   disabled?: boolean
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
+  /** Opens, with every group of usable devices expanded, once the devices are listed. */
+  openOnMount?: boolean
+  /** False while the pane is hidden behind another tab, which a popover would cover. */
+  isActive?: boolean
   onSelectDevice: (id: string) => void
 }
 
@@ -28,12 +32,33 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
+  openOnMount = false,
+  isActive = true,
   onSelectDevice
 }: Props) {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [wantsOpen, setOpen] = useState(openOnMount)
+  const open = wantsOpen && isActive && devices.length > 0
+  const waitingForDevices = wantsOpen && devices.length === 0
+  useEffect(() => {
+    if (!waitingForDevices) {
+      return
+    }
+    // Opening takes focus, so someone who has moved on to another pane keeps it.
+    const onInput = (event: Event): void => {
+      if (!(event.target instanceof Element && event.target.closest('[data-emulator-pane]'))) {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onInput, true)
+    window.addEventListener('keydown', onInput, true)
+    return () => {
+      window.removeEventListener('pointerdown', onInput, true)
+      window.removeEventListener('keydown', onInput, true)
+    }
+  }, [waitingForDevices])
   const [search, setSearch] = useState('')
-  const [otherOpen, setOtherOpen] = useState(false)
+  const [otherOpen, setOtherOpen] = useState(openOnMount)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
   const groups = groupEmulatorDevices(devices, selectedUdid)
   const selected = devices.find((device) => device.udid === selectedUdid)

@@ -1,4 +1,6 @@
 import {
+  foldDottedI,
+  LOWERCASE_DOTTED_I,
   mapNormalizedRange,
   mergeMatchRanges,
   normalizePaletteText,
@@ -18,6 +20,7 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 // Text below U+0300 (the first combining mark) is NFC-stable; V8 rejects this class on one-byte
 // strings without a scan.
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
+const NON_FINAL_I = /i./
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -25,11 +28,12 @@ export type WorkspaceTabAgentSnippetMatch = {
   rank: PaletteDocumentRank
 }
 
+// A numeric result identifies the first missing token without allocating a miss object.
 function coverTokens(
   haystack: string,
   tokens: readonly PaletteQueryToken[],
   folded: NormalizedText | null
-): MatchRange[] | null {
+): MatchRange[] | number | null {
   const ranges: MatchRange[] = []
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
@@ -37,7 +41,7 @@ function coverTokens(
     }
     const index = haystack.indexOf(token.text)
     if (index === -1) {
-      return null
+      return ranges.length
     }
     const end = index + token.text.length
     ranges.push(folded ? mapNormalizedRange(folded, index, end) : { start: index, end })
@@ -50,7 +54,8 @@ function coverFoldedTokens(
   tokens: readonly PaletteQueryToken[]
 ): MatchRange[] | null {
   const folded = normalizePaletteText(text)
-  return coverTokens(folded.normalized, tokens, folded)
+  const result = coverTokens(folded.normalized, tokens, folded)
+  return typeof result === 'number' ? null : result
 }
 
 function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
@@ -60,23 +65,46 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     return coverFoldedTokens(text, tokens)
   }
   const plain = coverTokens(lowered, tokens, null)
-  if (
-    plain ||
-    !tokens.some((token) => NON_ASCII.test(token.text)) ||
-    !MAY_CHANGE_UNDER_NFC.test(text)
-  ) {
-    return plain
-  }
-  // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
-  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
-  const composed = text.normalize('NFC')
-  if (composed === text) {
+  if (plain === null) {
     return null
   }
-  const composedLower = composed.toLowerCase()
+  if (typeof plain !== 'number') {
+    // Why: a range ending inside a decomposed İ splits its grapheme; folded ranges cover it whole.
+    if (!plain.some((range) => lowered.startsWith(LOWERCASE_DOTTED_I, range.end - 1))) {
+      return plain
+    }
+    return coverFoldedTokens(text, tokens) ?? plain
+  }
+  // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
+  const failedIndex = plain
+  const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
+  if (!hasNonAsciiToken && !NON_FINAL_I.test(tokens[failedIndex].text)) {
+    return null
+  }
+  const composed =
+    !hasNonAsciiToken || !MAY_CHANGE_UNDER_NFC.test(text) ? text : text.normalize('NFC')
+  if (composed === text && !hasLowercaseDottedI(lowered)) {
+    return null
+  }
+  if (!hasNonAsciiToken) {
+    for (let i = failedIndex + 1; i < tokens.length; i++) {
+      const token = tokens[i]
+      if (!NON_FINAL_I.test(token.text) && !lowered.includes(token.text)) {
+        return null
+      }
+    }
+  }
+  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
+  const composedLower = foldDottedI(composed === text ? lowered : composed.toLowerCase())
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null
+}
+
+// Why: the dot is rare, so a one-character scan rejects most text before the two-character search.
+function hasLowercaseDottedI(lowered: string): boolean {
+  const dot = lowered.indexOf('\u0307', 1)
+  return dot !== -1 && lowered.includes(LOWERCASE_DOTTED_I, dot - 1)
 }
 
 export function matchWorkspaceTabAgentSnippet(
