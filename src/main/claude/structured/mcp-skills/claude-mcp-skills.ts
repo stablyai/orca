@@ -11,6 +11,8 @@ export type ClaudeOAuthMetadata = Pick<
   ClaudeOAuthCredentialReadResult,
   'planType' | 'mcpOAuthServers'
 >
+type Cmds = readonly AgentSessionSlashCommand[] | undefined
+type Aliases = ReadonlyMap<string, string> | undefined
 
 export type ClaudeMcpSkillsSources = {
   status: () => Promise<McpServerStatus[]>
@@ -110,10 +112,32 @@ function disambiguatedSkillTokens(serverName: string, skills: readonly McpSkillE
   })
 }
 
+function relocatedMcpAliases(
+  base: Cmds,
+  aliases: Aliases,
+  shouldRelocate: (name: string) => boolean
+): Map<string, string> {
+  const relocated = new Map<string, string>()
+  if (!base?.length || !aliases?.size) {
+    return relocated
+  }
+  const taken = new Set(base.map((c) => c.name))
+  for (const row of base) {
+    const alias = aliases.get(row.name)
+    if (!alias || !shouldRelocate(row.name) || taken.has(alias)) {
+      continue
+    }
+    taken.delete(row.name)
+    taken.add(alias)
+    relocated.set(row.name, alias)
+  }
+  return relocated
+}
+
 export class ClaudeMcpSkills {
   private rows: readonly AgentSessionSlashCommand[] = []
   private offers = new Map<string, McpSkillOffer>()
-  private merged?: { base: unknown; rows: unknown; result: AgentSessionSlashCommand[] | undefined }
+  private merged?: [unknown, unknown, unknown, AgentSessionSlashCommand[] | undefined]
   private refreshing: Promise<boolean> | null = null
   private queued: Promise<boolean> | null = null
   private queuedSources: ClaudeMcpSkillsSources | undefined
@@ -129,22 +153,41 @@ export class ClaudeMcpSkills {
     this.checkedServers.delete(server)
   }
 
-  withRows(base: AgentSessionSlashCommand[] | undefined): AgentSessionSlashCommand[] | undefined {
-    if (this.merged && this.merged.base === base && this.merged.rows === this.rows) {
-      return this.merged.result
+  private isSkillOwned = (name: string) => this.offers.has(name) || this.offeredServers.has(name)
+
+  private relocatedFor = (base: Cmds, aliases?: Aliases) =>
+    relocatedMcpAliases(base, aliases, this.isSkillOwned)
+
+  claudeOwns = (name: string, base: Cmds, aliases?: Aliases) => {
+    const relocated = this.relocatedFor(base, aliases)
+    return base?.some((c) => (relocated.get(c.name) ?? c.name) === name) === true
+  }
+
+  withRows(base: AgentSessionSlashCommand[] | undefined, aliases?: Aliases) {
+    const m = this.merged
+    if (m && m[0] === base && m[1] === this.rows && m[2] === aliases) {
+      return m[3]
     }
-    const claudes = new Set(base?.map((c) => c.name))
-    const own = this.rows.filter((r) => !claudes.has(r.name))
-    const result = own.length === 0 ? base : [...(base ?? []), ...own]
-    this.merged = { base, rows: this.rows, result }
+    const relocated = this.relocatedFor(base, aliases)
+    const kept =
+      relocated.size > 0
+        ? base?.map((row) => {
+            const alias = relocated.get(row.name)
+            return alias ? { ...row, name: alias } : row
+          })
+        : base
+    const taken = new Set(kept?.map((c) => c.name))
+    const own = this.rows.filter((r) => !taken.has(r.name))
+    const result = own.length === 0 ? kept : [...(kept ?? []), ...own]
+    this.merged = [base, this.rows, aliases, result]
     return result
   }
 
-  offerFor = (name: string, base: readonly AgentSessionSlashCommand[] | undefined) =>
-    base?.some((c) => c.name === name) ? undefined : this.offers.get(name)
+  offerFor = (name: string, base: Cmds, aliases?: Aliases) =>
+    this.claudeOwns(name, base, aliases) ? undefined : this.offers.get(name)
 
-  formerServerOf = (name: string, base: readonly AgentSessionSlashCommand[] | undefined) =>
-    this.offers.has(name) || base?.some((c) => c.name === name)
+  formerServerOf = (name: string, base: Cmds, aliases?: Aliases) =>
+    this.offers.has(name) || this.claudeOwns(name, base, aliases)
       ? undefined
       : this.offeredServers.get(name)
 
