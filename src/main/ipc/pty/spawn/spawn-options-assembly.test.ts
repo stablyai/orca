@@ -243,7 +243,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     }
     pinClaudeResume(cmd, auth, 'cmd')
     expect(cmd.command).toContain(
-      '"claude" "--model" "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+      'claude "--model" "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
     )
     for (const arg of ['say "q" & a | b > c', 'line\nbreak', '%PATH%', 'a\\"b']) {
       expect(() =>

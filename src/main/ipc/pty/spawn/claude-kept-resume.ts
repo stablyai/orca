@@ -6,7 +6,7 @@ import { dirname } from 'node:path'
 import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   tokenizeStartupCommand,
-  buildShellCommandFromArgv,
+  quoteStartupArg,
   type AgentStartupShell
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
@@ -225,7 +225,12 @@ export function pinClaudeResume(
     ) {
       throw new ClaudeResumeAccountError('cannot_check')
     }
-    const quoted = buildShellCommandFromArgv(parsed.tokens, 'cmd')
+    // Quoting a bare batch launcher can make cmd resolve its %~dp0 against the workspace.
+    const quoted = parsed.tokens
+      .map((word, i) =>
+        i === 0 && word && !/[\s"&|<>^()%!]/.test(word) ? word : quoteStartupArg(word, 'cmd')
+      )
+      .join(' ')
     if (/%[^%]+%/.test(quoted) || quoted.length > 3700) {
       throw new ClaudeResumeAccountError('cannot_check')
     }
