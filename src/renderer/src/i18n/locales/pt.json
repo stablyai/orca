@@ -11904,8 +11904,8 @@
           "setUpRecipes": "Configurar receitas"
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Parar a limpeza?",
-          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar a limpeza novamente depois.",
+          "title": "Parar a limpeza de {{name}}?",
+          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar novamente depois.",
           "cancel": "Continuar limpando",
           "stopping": "Interrompendo…",
           "confirm": "Parar limpeza"
@@ -12370,6 +12370,7 @@
           "automationsLeftDisabled_one": "O servidor do Orca deste host assumiu {{count}} automação, mas não conseguiu reativá-la. Ative-a em Automações.",
           "automationsLeftDisabled_other": "O servidor do Orca deste host assumiu {{count}} automações, mas não conseguiu reativá-las. Ative-as em Automações.",
           "automationsLeftDisabled_many": "O servidor do Orca deste host assumiu {{count}} automações, mas não conseguiu reativá-las. Ative-as em Automações.",
+          "unsavedEditsAfterRestart": "Suas alterações não salvas nos projetos movidos aparecerão depois que você reiniciar o Orca.",
           "windowsBuildUnsupported": "Este host executa uma versão do Windows anterior ao Windows 10 e ao Windows Server 2016, então não consegue executar o servidor do Orca. Use um host com uma versão mais recente do Windows, ou um host Linux ou macOS.",
           "windowsNoExtractor": "Este host Windows não tem tar.exe nem o Expand-Archive do PowerShell, então o Orca não consegue descompactar o servidor nele. Instale o Windows PowerShell 5.1 no host e conecte novamente.",
           "setupFreeHostSpace": "Este host não tem espaço livre em disco suficiente para que o Orca mantenha um backup dos dados do servidor ao iniciá-lo. Libere espaço no host e conecte-se novamente.",
@@ -12604,7 +12605,11 @@
           "title": "Restaurar hosts removidos?",
           "description": "Restaure hosts removidos de ~/.ssh/config nas Configurações e em todos os seletores de host.",
           "none": "Nenhum host removido de ~/.ssh/config.",
-          "confirm": "Restaurar"
+          "confirm": "Restaurar",
+          "showHosts": "Mostrar hosts",
+          "titleCount_one": "Restaurar {{count}} host removido?",
+          "titleCount_many": "Restaurar {{count}} hosts removidos?",
+          "titleCount_other": "Restaurar {{count}} hosts removidos?"
         },
         "SshTargetList": {
           "addedInOrca": "Adicionado no Orca",
@@ -17962,7 +17967,7 @@
           "copy": "Copiar"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Substituir pela cópia do Orca (mantém um backup)"
+          "replaceWithOrca": "Substituir pela cópia desta versão do Orca (mantém um backup)"
         },
         "SkillCard": {
           "d25a1b8ae6": "Compartilhar skill",
@@ -27041,6 +27046,9 @@
           "discarded_one": "As alterações não salvas em {{count}} arquivo serão descartadas:",
           "discarded_other": "As alterações não salvas em {{count}} arquivos serão descartadas:",
           "discarded_many": "As alterações não salvas em {{count}} arquivos serão descartadas:",
+          "discardedWithServer_one": "As alterações não salvas em {{count}} arquivo neste host serão descartadas.",
+          "discardedWithServer_many": "As alterações não salvas em {{count}} arquivos neste host serão descartadas.",
+          "discardedWithServer_other": "As alterações não salvas em {{count}} arquivos neste host serão descartadas.",
           "moreFiles": "e mais {{value}}",
           "blocked_one": "Primeiro, salve ou feche {{count}} arquivo não salvo em {{name}}",
           "blocked_other": "Primeiro, salve ou feche {{count}} arquivos não salvos em {{name}}",
