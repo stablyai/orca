@@ -46,7 +46,7 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
     if (ch === '(') {
       // Stop before the next link so adjacent malformed destinations don't rescan the suffix.
       if (firstClose !== -1 && line[i - 1] === ']') {
-        LINK_SCHEME.lastIndex = skipWhitespace(line, i + 1)
+        LINK_SCHEME.lastIndex = i + 1
         if (LINK_SCHEME.test(line)) {
           break
         }
