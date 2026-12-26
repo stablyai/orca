@@ -204,7 +204,7 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = legacyAlreadyPlacedInGroup
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
-      publishCreatedTerminalSelectionTabId(selection, createdTabId)
+      publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
       if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
         await callEnvironment({
           method: 'session.tabs.move',
@@ -229,7 +229,7 @@ export async function createWebRuntimeSessionTerminalResult(
       hostCreated = true
       createdTabId = created.tab.id
       createdLeafId = created.tab.leafId
-      publishCreatedTerminalSelectionTabId(selection, createdTabId)
+      publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
     }
     if (args.targetGroupId && createdTabId) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
