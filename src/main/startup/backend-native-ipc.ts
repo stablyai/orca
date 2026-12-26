@@ -252,7 +252,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
   registerLazyNativeChatFrameCaptureHandler()
-  const disposeDesktopActions = registerBackendDesktopActions(state.backend)
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
