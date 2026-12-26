@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
@@ -37,17 +37,14 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
     }
     setTarget(null)
     setProjectRowItem(null)
-    router.push(
-      hostStackRouteHref(
-        mobileSessionRouteTarget({
-          hostId,
-          worktreeId: botHomeWorktreeId(bot),
-          name: bot.name,
-          paneKey: chatPaneKey(sessionId),
-          ...(host.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { executionHost: host.hostId })
-        })
-      )
-    )
+    const route = mobileSessionRouteTarget({
+      hostId,
+      worktreeId: botHomeWorktreeId(bot),
+      name: bot.name,
+      paneKey: chatPaneKey(sessionId),
+      ...(host.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { executionHost: host.hostId })
+    })
+    router.push(hostStackRouteHref(route))
   }
   const sheet = { picker, busy, setBusy, onSent: openChat, onClose: () => setTarget(null) }
   return {

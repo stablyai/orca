@@ -9,11 +9,9 @@ import { botSessionStart } from '../core/bot-sheet-operations'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { readHostBots } from '../core/host-bots-read'
 import type { TaskBotComputer } from './task-bot-hosts'
-
-export type SendTaskOutcome =
+type SendTaskOutcome =
   | { ok: true; bot: PhoneBot; sessionId: string }
   | { ok: false; failure: string }
-
 /** One picker's Send. Null for a second tap while its send is out. */
 export function createTaskSend() {
   let sending = false
@@ -25,7 +23,6 @@ export function createTaskSend() {
     return sendTaskToBot(...args).finally(() => void (sending = false))
   }
 }
-
 async function sendTaskToBot(
   { client, hostKey }: TaskBotComputer,
   picked: Pick<PhoneBot, 'id' | 'name'>,
@@ -33,10 +30,9 @@ async function sendTaskToBot(
   note: string
 ): Promise<SendTaskOutcome> {
   const names = { bot: picked.name }
-  const notSent: SendTaskOutcome = {
-    ok: false,
-    failure: translate('bots.sendTask.notSent', "Couldn't send this to {{bot}}. Try again.", names)
-  }
+  const fail = (failure: string): SendTaskOutcome => ({ ok: false, failure })
+  const retry = "Couldn't send this to {{bot}}. Try again."
+  const notSent = fail(translate('bots.sendTask.notSent', retry, names))
   const message = formatBotTaskHandoff(task, note)
   if (!message) {
     return notSent
@@ -49,14 +45,8 @@ async function sendTaskToBot(
   })
   const bot = listed.kind === 'bots' && listed.bots.find((entry) => entry.id === picked.id)
   if (!bot || bot.paused) {
-    return {
-      ok: false,
-      failure: translate(
-        'bots.sendTask.unavailable',
-        "{{bot}} can't take this now. Pick another bot.",
-        names
-      )
-    }
+    const unavailable = "{{bot}} can't take this now. Pick another bot."
+    return fail(translate('bots.sendTask.unavailable', unavailable, names))
   }
   let sessionId: string
   try {
@@ -65,14 +55,12 @@ async function sendTaskToBot(
     sessionId = botSessionStart.interpret(reply).sessionId
   } catch (error) {
     const refusal = readAgentSessionErrorRefusal(error)
-    return {
-      ok: false,
-      failure:
-        botFailureMessage(error) ??
+    return fail(
+      botFailureMessage(error) ??
         (refusal
           ? mobileAgentSessionRefusalText(refusal, translate)
           : translate('bots.chatStartFailed', 'Couldn’t start the chat'))
-    }
+    )
   }
   const outcome = await sendMobileStructuredAgentSessionMessage({
     client,
@@ -84,7 +72,6 @@ async function sendTaskToBot(
     clientMessageId: structuredSessionOperationId(),
     onError: () => {}
   })
-  // A refused message leaves the empty chat, which its host gives back as the next new one. An
-  // unconfirmed one may have arrived, so its chat opens instead of a retry sending it twice.
+  // An unconfirmed message may have arrived. Open its chat to avoid sending twice.
   return outcome === 'rejected' ? notSent : { ok: true, bot, sessionId }
 }

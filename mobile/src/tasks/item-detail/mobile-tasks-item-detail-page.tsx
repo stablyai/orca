@@ -292,14 +292,10 @@ function StartWorkspaceBar({
   const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
     model
   const workspace = model.workspaceFor(item)
+  const inset = { paddingBottom: Math.max(insets.bottom, spacing.md) }
+  const send = () => sendToBot.open(taskItemSendTarget(item))
   return (
-    <View
-      style={[
-        styles.bar,
-        { paddingBottom: Math.max(insets.bottom, spacing.md) },
-        sendToBot.offered && styles.split
-      ]}
-    >
+    <View style={[styles.bar, inset, sendToBot.offered && styles.split]}>
       <SheetPrimaryButton
         label={
           workspace
@@ -327,12 +323,7 @@ function StartWorkspaceBar({
           openWorkspaceCreate(item)
         }}
       />
-      {sendToBot.offered ? (
-        <SendToBotMenuButton
-          attachedTo="button"
-          onSend={() => sendToBot.open(taskItemSendTarget(item))}
-        />
-      ) : null}
+      {sendToBot.offered ? <SendToBotMenuButton attachedTo="button" onSend={send} /> : null}
     </View>
   )
 }

@@ -61,6 +61,7 @@ export function MobileTasksItemDetailPush({
       setActionItem(null)
     })
   }
+  const detail = { model, sendToBot, onBack: back }
   return (
     <OptionPager
       fill
@@ -69,13 +70,7 @@ export function MobileTasksItemDetailPush({
       page={
         page !== null && shown ? (
           // Keyed so a sub-issue opened from this page starts on its own main page.
-          <MobileTasksItemDetailPage
-            key={shown.key}
-            model={model}
-            sendToBot={sendToBot}
-            item={shown}
-            onBack={back}
-          />
+          <MobileTasksItemDetailPage key={shown.key} item={shown} {...detail} />
         ) : null
       }
     />

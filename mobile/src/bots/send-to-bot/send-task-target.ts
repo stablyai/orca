@@ -1,10 +1,7 @@
 import type { BotTask } from '../../../../src/shared/bots/bot-task-handoff'
 import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../../tasks/mobile-tasks-view-state-types'
-
-/** `title` is shown in the picker only; the bot reads the task itself from its link. */
 export type SendTaskTarget = { task: BotTask; title: string }
-
 export function taskItemSendTarget({ provider, source }: ActionableTaskItem): SendTaskTarget {
   const { title, url } = source
   switch (provider) {
@@ -20,11 +17,8 @@ export function taskItemSendTarget({ provider, source }: ActionableTaskItem): Se
       return { title, task: { provider, url, identifier: source.key } }
   }
 }
-
-/** Null for a draft, which has no link to send. */
-export function projectRowSendTarget({
-  content
-}: Pick<GitHubProjectRow, 'content'>): SendTaskTarget | null {
+type Row = { content: Pick<GitHubProjectRow['content'], 'title' | 'url' | 'number'> }
+export function projectRowSendTarget({ content }: Row): SendTaskTarget | null {
   const { title, url, number } = content
   return url && number !== null ? { title, task: { provider: 'github', url, number } } : null
 }

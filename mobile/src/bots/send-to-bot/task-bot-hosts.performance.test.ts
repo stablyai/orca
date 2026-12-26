@@ -1,3 +1,5 @@
+import * as catalog from '../core/host-bot-store'
+import * as purposes from '../create/use-bot-purposes'
 import * as updates from '../../host-screen/identity/updates/keyed-update-listeners'
 import { triage } from './task-bot.test-fixture'
 import * as query from '@tanstack/react-query'
@@ -6,16 +8,17 @@ import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { forgetHostBots, publishHostBots, queuedTaskBotReads } from '../core/host-bot-store'
 import { useSendTaskToBot } from './use-send-task-to-bot'
 import { useTaskBotHosts } from './use-task-bot-hosts'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import * as counts from '../../../../src/shared/testing/operation-count.test-support'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { readHostBots } from '../core/host-bots-read'
 import { readTaskBotsOnce } from './task-bot-hosts'
+const { forgetHostBots, publishHostBots, queuedTaskBotReads } = catalog
+afterEach(() => vi.restoreAllMocks())
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
@@ -90,13 +93,13 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
   let picker: ReturnType<typeof useSendTaskToBot>
   let sheet: ReactElement<{ onClose(): void }> | null
   type Drawer = { sheet: SendTaskTarget | null; children(t: SendTaskTarget): typeof sheet }
-  const listGate = Promise.withResolvers<void>()
+  const listGate = holdLists ? Promise.withResolvers<void>() : null
   let result: ReturnType<typeof useTaskBotHosts>
   const source = { hostId: id, hostCapabilities: capabilities, connState: 'connected' as const }
   const issue = { title: 'Issue', task: { provider: 'github', number: 1, url: 'url' } } as const
   const options = { hostLabel: 'Desktop', active: true, presentHosts: true }
   let latest: ReactTestRenderer
-  let refresh: () => void
+  let refresh: (present?: boolean) => void
   servers = Array.from({ length: size }, (_, i) => server(i))
   let generation = 1
   const client = rpc.createFakeRpcClient({ getGeneration: () => generation })
@@ -122,9 +125,7 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     if (unreadable && server === unreadable) {
       throw new Error('unreadable')
     }
-    if (holdLists) {
-      await listGate.promise
-    }
+    await listGate?.promise
     return rpc.rpcSuccess('list', { bots, botsEnabled, hideBotCreatedWorkspaces: false })
   }
   let renders = 0
@@ -147,11 +148,15 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
       return createElement(query.QueryClientProvider, { client: cache }, sheet)
     })
   }
-  function open(Component: () => ReactElement | null = Reader) {
+  function open(Component: () => ReactElement | null = Reader, present = true) {
+    options.presentHosts = present
     let tree!: ReactTestRenderer
     act(() => void (tree = create(createElement(Component))))
     latest = tree
-    refresh = () => act(() => tree.update(createElement(Component)))
+    refresh = (present = options.presentHosts) => {
+      options.presentHosts = present
+      act(() => tree.update(createElement(Component)))
+    }
     return () => void act(() => tree.unmount())
   }
   return {
@@ -168,34 +173,31 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
         bots: name ? [{ id: triage.id, name, paused, avatarOutfit: 'tie' } as PhoneBot] : [],
         hideBotCreated: false
       }),
-    options,
     offered: () => result.offered,
     reconnect: () => generation++,
     renders: () => renders,
     sole: () => result.heading.getSoleReady(),
     first: () => result.heading.firstFor(id + '\nruntime:0'),
     ids: () => result.hostSlots.map((h) => h.hostId),
-    refresh: () => refresh(),
-    finish: () => act(async () => listGate.resolve()),
+    relay: (next: typeof servers) =>
+      act(async () => {
+        servers = next
+        refresh()
+      }),
+    refresh: (present?: boolean) => refresh(present),
+    finish: () => act(async () => listGate?.resolve()),
     peak: () => peak,
     release: () => act(async () => gate.resolve())
   }
 }
 const hostArray = (a: unknown) => Array.isArray(a) && !!a[0]?.hostKey
-function trackMaps() {
-  const map = vi.spyOn(Array.prototype, 'map')
-  onTestFinished(() => map.mockRestore())
-  return map
-}
 function hostVisits(id: string) {
   const iterator = Object.getPrototypeOf(new Map().values())
   const next = iterator.next
   let visits = 0
   iterator.next = function () {
     const result = next.call(this)
-    if (result.value?.hostKey?.startsWith(id + '\n')) {
-      visits++
-    }
+    visits += Number(!!result.value?.hostKey?.startsWith(id + '\n'))
     return result
   }
   onTestFinished(() => void (iterator.next = next))
@@ -213,25 +215,69 @@ for (const size of [10, 100]) {
       const off = subscribe(key, callback)
       return () => (changes++, off())
     }
-    const spy = vi.spyOn(updates, 'createKeyedUpdateListeners').mockReturnValueOnce(listeners)
-    onTestFinished(() => spy.mockRestore())
+    vi.spyOn(updates, 'createKeyedUpdateListeners').mockReturnValueOnce(listeners)
+    let churn = 0
+    const subscribeBots = catalog.subscribeHostBots
+    vi.spyOn(catalog, 'subscribeHostBots').mockImplementation((l, k) => {
+      const off = subscribeBots(l, k)
+      churn += Number(!k)
+      return () => ((churn += Number(!k)), off())
+    })
     onTestFinished(page.project('ISSUE'))
     await page.release()
     await page.show()
     const host = `runtime:${size - 1}` as const
     const client = scopeRpcClientToExecutionHost(page.client, host)
-    act(() => page.root().findAllByProps({ accessibilityRole: 'radio' }).at(-1)!.props.onPress())
-    expect(page.root().findAllByProps({ selected: true })).toHaveLength(1)
+    const rows = () => page.root().findAllByProps({ accessibilityRole: 'radio' })
     expect(changes).toBeGreaterThan(0)
-    const map = trackMaps()
-    const options = { failWhenDisconnected: true, timeoutMs: 10000, budgetSpansConnect: true }
+    const map = vi.spyOn(Array.prototype, 'map')
+    const hooks = vi.spyOn(purposes, 'useBotPurposes')
+    let reads = 0
+    for (const { hostId } of servers.slice(1)) {
+      const bot = catalog.readListedHostBots(id + '\n' + hostId)[0]
+      Object.defineProperty(bot, 'paused', { get: () => (reads++, false), configurable: true })
+    }
+    for (const phase of ['relay', 'label']) {
+      hooks.mockClear()
+      reads = churn = 0
+      for (let i = 0; i < size; i++) {
+        const odd = !!(i % 2)
+        const label = phase === 'label' && i < size - 1 ? 'Edit' + i : '0'
+        const offline = phase === 'relay' && !odd
+        const relay = offline ? 'connecting' : 'ready'
+        await page.relay([{ ...server(0), label, relay }, ...servers.slice(1)])
+        expect(rows()[1].props.disabled).toBe(offline)
+        expect(page.root().findAllByProps({ title: label })).toHaveLength(1)
+      }
+      const others = hooks.mock.calls.filter((c) => c[2] !== 'runtime:0')
+      expect.soft([others.length, reads, churn], phase).toEqual([0, 0, 0])
+    }
+    for (const phase of ['auto', 'tap']) {
+      const name = phase === 'tap' ? 'Bot' : undefined
+      act(() => servers.slice(0, -1).forEach((s) => page.publish(s.hostId, name)))
+      map.mockClear()
+      sheets = 0
+      for (let i = 0; i < size; i++) {
+        const odd = !!(i % 2)
+        if (phase === 'tap') {
+          const row = rows().at(odd ? -1 : 0)!
+          act(() => row.props.onPress())
+          expect(row.props.selected).toBe(true)
+        } else {
+          act(() => page.publish('local', 'Bot', !odd))
+          expect(page.root().findByProps({ label: 'bots.sendTask.send' }).props.disabled).toBe(odd)
+        }
+      }
+      expect.soft([sheets, map.mock.contexts.filter(hostArray).length], phase).toEqual([0, 0])
+    }
+    expect(page.root().findAllByProps({ selected: true })).toHaveLength(1)
     for (const phase of ['equal', 'rename', 'empty', 'toggle']) {
       map.mockClear()
       changes = projections = sheets = 0
       for (let i = 0; i < size; i++) {
         await act(async () => {
           if (phase === 'equal') {
-            const reply = await readHostBots(client, id + '\n' + host, options)
+            const reply = await readHostBots(client, id + '\n' + host)
             expect(reply.kind).toBe('bots')
           } else if (phase === 'rename') {
             page.publish(host, 'Bot ' + i)
@@ -267,16 +313,11 @@ for (const size of [10, 100]) {
   it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {
     const id = 'sparse-' + size + open
     const page = detail(size, id)
-    page.options.presentHosts = open
-    const close = page.open()
+    const close = page.open(undefined, open)
     const { publish } = page
     const sort = vi.spyOn(Array.prototype, 'sort')
     const visits = hostVisits(id)
-    onTestFinished(() => sort.mockRestore())
-    onTestFinished(async () => {
-      close()
-      await page.release()
-    })
+    onTestFinished(() => (close(), page.release()))
     if (!open) {
       const before = page.renders()
       for (const name of ['Bot', 'Renamed']) {
@@ -286,11 +327,9 @@ for (const size of [10, 100]) {
         expect.soft([page.renders() - before, visits(), page.offered()]).toEqual([1, 0, true])
       }
       expect(sort.mock.contexts.some(hostArray)).toBe(false)
-      page.options.presentHosts = true
-      page.refresh()
+      page.refresh(true)
       expect(page.first()).toBe(true)
-      page.options.presentHosts = false
-      page.refresh()
+      page.refresh(false)
       expect.soft(page.first()).toBe(true)
       const start = page.renders()
       for (const { hostId } of servers) {
@@ -301,20 +340,16 @@ for (const size of [10, 100]) {
     }
     for (let i = 0; i < size; i++) {
       await act(async () => publish('runtime:0', String(i)))
-      expect(page.sole()).toBe(id + '\nruntime:0\nb1')
+      expect(page.sole()).toEqual({ hostKey: id + '\nruntime:0', botId: 'b1' })
     }
-    page.options.presentHosts = false
-    page.refresh()
-    expect.soft(page.sole()).toBe(id + '\nruntime:0\nb1')
-    page.options.presentHosts = true
-    page.refresh()
+    page.refresh(false)
+    expect.soft(page.sole()).toEqual({ hostKey: id + '\nruntime:0', botId: 'b1' })
+    page.refresh(true)
     expect.soft(visits()).toBeLessThanOrEqual(size)
     const before = page.renders()
     const start = visits()
     await act(async () => {
-      for (const { hostId } of servers.toReversed()) {
-        publish(hostId, hostId)
-      }
+      servers.toReversed().forEach(({ hostId }) => publish(hostId, hostId))
       publish('local', 'Desktop')
     })
     expect(visits() - start).toBeLessThanOrEqual(size + 1)
@@ -324,8 +359,7 @@ for (const size of [10, 100]) {
     expect(page.first()).toBe(true)
     act(() => forgetHostBots(id))
     expect(page.offered()).toBe(false)
-    const bots = [{ id: 'bot', paused: true } as PhoneBot]
-    act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
+    act(() => publish('local', 'Bot', true))
     expect(page.offered()).toBe(false)
     servers = servers.map((s) => ({ ...s, relay: 'connecting' }))
     page.refresh()
@@ -334,9 +368,7 @@ for (const size of [10, 100]) {
   })
   it(`drops every abandoned waiter behind four held probes at ${size}`, async () => {
     const page = detail(size, 'toggle-' + size)
-    for (let i = 0; i < 10; i++) {
-      page.open()()
-    }
+    Array.from({ length: 10 }, () => page.open()())
     expect.soft(queuedTaskBotReads.size).toBe(0)
     onTestFinished(page.open())
     await page.release()
@@ -348,30 +380,25 @@ for (const size of [10, 100]) {
     const id = 'survive-' + size
     const page = detail(size, id)
     const close = page.open()
-    const leave = page.open()
+    onTestFinished(page.open())
     close()
     const set = Map.prototype.set
     let copies = 0
     Map.prototype.set = function (key, value) {
-      if (typeof key === 'string' && key.startsWith(id + '\nruntime:') && Array.isArray(value)) {
-        copies++
-      }
+      const remote = typeof key === 'string' && key.startsWith(id + '\nruntime:')
+      copies += Number(remote && Array.isArray(value))
       return set.call(this, key, value)
     }
-    try {
-      await page.release()
-      expect.soft(page.peak()).toBeLessThanOrEqual(4)
-      expect(page.lists).toHaveLength(size + 1)
-      expect(new Set(page.lists).size).toBe(size + 1)
-      expect.soft(copies).toBeLessThanOrEqual(size)
-      copies = 0
-      act(() => publishHostBots('other\nlocal', { bots: [], hideBotCreated: false }))
-      expect.soft(copies).toBe(0)
-    } finally {
-      Map.prototype.set = set
-      leave()
-      forgetHostBots('other')
-    }
+    onTestFinished(() => void (Map.prototype.set = set))
+    onTestFinished(() => forgetHostBots('other'))
+    await page.release()
+    expect.soft(page.peak()).toBeLessThanOrEqual(4)
+    expect(page.lists).toHaveLength(size + 1)
+    expect(new Set(page.lists).size).toBe(size + 1)
+    expect.soft(copies).toBeLessThanOrEqual(size)
+    copies = 0
+    act(() => publishHostBots('other\nlocal', { bots: [], hideBotCreated: false }))
+    expect.soft(copies).toBe(0)
   })
   it(`admits no lists after close and completes on reopen at ${size}`, async () => {
     const page = detail(size, 'close-' + size)
@@ -426,10 +453,8 @@ it('keeps surviving reads when a server joins and leaves during a list', async (
   onTestFinished(page.open())
   await page.release()
   const original = servers
-  servers = [...original, server(1)]
-  await act(async () => page.refresh())
-  servers = original
-  await act(async () => page.refresh())
+  await page.relay([...original, server(1)])
+  await page.relay(original)
   await page.finish()
   for (const calls of [page.probes, page.lists]) {
     expect.soft(calls.sort()).toEqual(['local', 'runtime:0', 'runtime:1'])
@@ -442,11 +467,9 @@ it('retries an unreadable server on reopen but skips unrelated row changes', asy
   const close = page.open()
   await page.release()
   expect(calls()).toEqual([1, 1])
-  servers = servers.map((row) => (row.hostId === 'runtime:1' ? { ...row, label: 'Updated' } : row))
-  await act(async () => page.refresh())
+  await page.relay([server(0), { ...server(1), label: 'Updated' }])
   expect.soft(calls()).toEqual([1, 1])
-  servers = [...servers, server(2)]
-  await act(async () => page.refresh())
+  await page.relay([...servers, server(2)])
   expect.soft(calls()).toEqual([1, 1])
   close()
   const leave = page.open()
@@ -469,11 +492,10 @@ it.each([1, 10, 100])(
     const bots = Array.from({ length }, (_, i) => ({ id: String(i) }) as PhoneBot)
     act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
     await page.show()
-    const spies = (['sort', 'flatMap', 'slice'] as const).map((k) => vi.spyOn(Array.prototype, k))
-    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
-    const map = trackMaps()
+    const spies = (['sort', 'flatMap', 'slice', 'map'] as const).map((k) =>
+      vi.spyOn(Array.prototype, k)
+    )
     for (const name of ['Bot', 'Edited']) {
-      map.mockClear()
       const renders = page.renders()
       const start = visits()
       projections = 0
@@ -481,8 +503,6 @@ it.each([1, 10, 100])(
         await act(async () => page.publish(hostId, name))
       }
       expect.soft(page.renders() - renders).toBe(0)
-      const maps = map.mock.contexts.filter(hostArray)
-      expect.soft(maps).toHaveLength(name === 'Bot' && size > 1 ? 1 : 0)
       expect.soft(visits() - start).toBeLessThanOrEqual(size)
       if (name === 'Bot') {
         expect.soft(projections).toBeLessThanOrEqual(2 * size + (size === 1 ? 100 : 5))

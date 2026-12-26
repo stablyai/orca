@@ -7,21 +7,22 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-
-/** The ⌄ attached to a task's start control, with Send to bot… in its menu. */
-export function SendToBotMenuButton({
-  attachedTo,
-  onSend
-}: {
-  attachedTo: 'button' | 'row'
-  onSend: () => void
-}) {
+type MenuProps = { attachedTo: 'button' | 'row'; onSend: () => void }
+export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const anchor = useRef<HostInstance | null>(null)
   const [open, setOpen] = useState(false)
   const onButton = attachedTo === 'button'
+  const color = onButton ? colors.bgBase : colors.textPrimary
+  const close = () => setOpen(false)
+  const action = {
+    label: t('bots.sendTask.menu', 'Send to bot…'),
+    renderIcon: () => <MobileBotFaceIcon size={17} color={colors.textPrimary} />,
+    closeBeforePress: true,
+    onPress: onSend
+  }
   return (
     <>
       <Pressable
@@ -41,32 +42,12 @@ export function SendToBotMenuButton({
         {onButton || !open ? (
           <View style={onButton ? styles.buttonDivider : styles.rowDivider} />
         ) : null}
-        <ChevronDown
-          size={17}
-          strokeWidth={2.2}
-          color={onButton ? colors.bgBase : colors.textPrimary}
-        />
+        <ChevronDown size={17} strokeWidth={2.2} color={color} />
       </Pressable>
-      <PullDownMenu
-        visible={open}
-        anchorRef={anchor}
-        onClose={() => setOpen(false)}
-        groups={[
-          [
-            {
-              label: t('bots.sendTask.menu', 'Send to bot…'),
-              renderIcon: () => <MobileBotFaceIcon size={17} color={colors.textPrimary} />,
-              // Opens a sheet, so the menu's own modal must be gone first.
-              closeBeforePress: true,
-              onPress: onSend
-            }
-          ]
-        ]}
-      />
+      <PullDownMenu visible={open} anchorRef={anchor} onClose={close} groups={[[action]]} />
     </>
   )
 }
-
 const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     width: 48,

@@ -7,12 +7,10 @@ import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes
 import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
 import { projectRowSendTarget, taskItemSendTarget } from './send-task-target'
 import { createTaskSend } from './send-task-to-bot'
-
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
 }))
-
 const issueUrl = 'https://github.example.com/acme/web/issues/4'
 const task: BotTask = { provider: 'github', url: issueUrl, number: 4 }
 let hosts = 0
@@ -21,7 +19,6 @@ const accepted = () =>
     ok: true,
     value: { clientMessageId: 'm1', submission: { dispatchState: 'accepted' } }
   })
-
 /** A computer answering at the wire, so the real list, start and send run against it. */
 type Answers = { bots?: unknown[]; start?: RpcResponse[]; send?: RpcResponse[] }
 function computer(answers: Answers = {}) {
@@ -43,20 +40,18 @@ function computer(answers: Answers = {}) {
         throw new Error(`unexpected ${method}`)
     }
   }
-  hosts += 1
+  const host = { hostId: 'local' as const, hostKey: `desk-${++hosts}\nlocal`, client }
+  const send = createTaskSend()
   return {
-    host: { hostId: 'local' as const, hostKey: `desk-${hosts}\nlocal`, client },
+    tap: (note = '', target = task) => send(host, triage, target, note),
     calls: (method: string) =>
       sent.filter((entry) => entry.method === method).map((entry) => entry.params)
   }
 }
-
 describe('sending a task to a bot from the phone', () => {
   it('sends the link and note to a new chat, once for two taps', async () => {
-    const { host, calls } = computer()
-    const send = createTaskSend()
-    const tap = () => send(host, triage, task, ' Find it ')
-    const [first, second] = await Promise.all([tap(), tap()])
+    const { tap, calls } = computer()
+    const [first, second] = await Promise.all([tap(' Find it '), tap(' Find it ')])
     expect(first).toMatchObject({ ok: true, sessionId: 'chat-1', bot: { id: 'b1' } })
     expect(second).toBeNull()
     expect(calls('bots.session.start')).toEqual([{ botId: 'b1' }])
@@ -65,51 +60,45 @@ describe('sending a task to a bot from the phone', () => {
     const body = expect.objectContaining({ blocks: [{ type: 'text', text }] })
     expect(calls('agentSession.send')).toEqual([expect.objectContaining({ envelope, body })])
   })
-
   it('starts nothing for a bot deleted or paused since it was picked', async () => {
     for (const bots of [[], [{ ...triage, paused: true }]]) {
-      const { host, calls } = computer({ bots })
-      expect(await createTaskSend()(host, triage, task, '')).toEqual({
+      const { tap, calls } = computer({ bots })
+      expect(await tap()).toEqual({
         ok: false,
         failure: "Triage can't take this now. Pick another bot."
       })
       expect(calls('bots.session.start')).toEqual([])
     }
   })
-
   it('starts nothing for a link that carries credentials', async () => {
-    const { host, calls } = computer()
+    const { tap, calls } = computer()
     const url = 'https://user:token@github.example.com/acme/web/issues/4'
-    expect(await createTaskSend()(host, triage, { ...task, url }, '')).toMatchObject({ ok: false })
+    expect(await tap('', { ...task, url })).toMatchObject({ ok: false })
     expect(calls('bots.session.start')).toEqual([])
   })
-
   it('reports a failed start and a refused message, and can send again after', async () => {
     const error = { code: 'invalid_argument', message: 'no' } as const
     const refused: RpcResponse = { id: '1', ok: false, error }
-    const { host } = computer({ start: [refused], send: [refused] })
-    const send = createTaskSend()
-    expect(await send(host, triage, task, '')).toEqual({
+    const { tap } = computer({ start: [refused], send: [refused] })
+    expect(await tap()).toEqual({
       ok: false,
       failure: 'Couldn’t start the chat'
     })
-    expect(await send(host, triage, task, '')).toEqual({
+    expect(await tap()).toEqual({
       ok: false,
       failure: "Couldn't send this to Triage. Try again."
     })
-    expect(await send(host, triage, task, '')).toMatchObject({ ok: true })
+    expect(await tap()).toMatchObject({ ok: true })
   })
-
   it('opens the chat for an unconfirmed message, so a retry never sends the task twice', async () => {
     const send = [rpc.rpcSuccess('1', { ok: true, value: { clientMessageId: 'm1' } })]
-    const { host } = computer({ send })
-    expect(await createTaskSend()(host, triage, task, '')).toMatchObject({
+    const { tap } = computer({ send })
+    expect(await tap()).toMatchObject({
       ok: true,
       sessionId: 'chat-1'
     })
   })
 })
-
 describe('the task a start control sends', () => {
   it('keeps what tells one task from another on every tracker', () => {
     const item = (provider: string, source: object) =>
@@ -126,19 +115,8 @@ describe('the task a start control sends', () => {
       { provider: 'jira', url: 'https://j.example.com/browse/PROJ-412', identifier: 'PROJ-412' }
     ])
   })
-
   it('has nothing to send for a project draft', () => {
-    const content = {
-      number: null,
-      title: 'Draft',
-      body: null,
-      url: null,
-      state: null,
-      isDraft: null,
-      repository: null,
-      labels: [],
-      assignees: []
-    }
+    const content = { number: null, title: 'Draft', url: null }
     expect(projectRowSendTarget({ content })).toBeNull()
   })
 })
