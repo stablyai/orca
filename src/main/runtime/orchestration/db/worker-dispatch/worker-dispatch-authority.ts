@@ -16,7 +16,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
     effects: unknown[]
     setupState: string
     hostScope?: string | null
-    stage?: typeof RETAINED_CHAT_BEFORE_BRIEF_STAGE
+    stage?: typeof RETAINED_CHAT_BEFORE_BRIEF_STAGE | 'dispatch_input'
     // Created terminals acquire custody; external reuse transfers only an exact owned settled resource.
     terminalOwnership?: 'created' | 'external'
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
