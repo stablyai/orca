@@ -88,14 +88,9 @@ export function browserExtensionHostLabel(pattern: string): string | null {
   return host
 }
 
-function hostLabelCovers(granted: string, candidate: string): boolean {
-  if (granted === candidate) {
-    return true
-  }
-  if (!granted.startsWith('*.') || granted.length <= 2 || granted.startsWith('*.*.')) {
-    return false
-  }
-  return candidate === granted.slice(2) || candidate.endsWith(granted.slice(1))
+/** `*.example.com` covers `example.com`; any other subdomain asks again. */
+function wildcardLabelCovers(label: string, labels: ReadonlySet<string>): boolean {
+  return !label.startsWith('*.') && labels.has(`*.${label}`)
 }
 
 export type BrowserExtensionHostWarning =
@@ -113,12 +108,10 @@ export function browserExtensionHostWarning(
   if (labels.includes(null)) {
     return { kind: 'allSites' }
   }
-  const unique = [...new Set(labels.filter((label): label is string => label !== null))]
+  const unique = new Set(labels.filter((label): label is string => label !== null))
   return {
     kind: 'sites',
-    hosts: unique.filter(
-      (label) => !unique.some((other) => other !== label && hostLabelCovers(other, label))
-    )
+    hosts: [...unique].filter((label) => !wildcardLabelCovers(label, unique))
   }
 }
 
@@ -146,6 +139,7 @@ export function newBrowserExtensionWarnings(
     return warning !== null && !permissionWarningCovered(warning, grantedWarnings)
   })
   const grantedHosts = browserExtensionHostWarning(granted.hostPermissions)
+  const grantedLabels = new Set(grantedHosts?.kind === 'sites' ? grantedHosts.hosts : [])
   const hostPermissions =
     grantedHosts?.kind === 'allSites'
       ? []
@@ -153,7 +147,7 @@ export function newBrowserExtensionWarnings(
           const label = browserExtensionHostLabel(pattern)
           return (
             label === null ||
-            !grantedHosts?.hosts.some((grantedLabel) => hostLabelCovers(grantedLabel, label))
+            !(grantedLabels.has(label) || wildcardLabelCovers(label, grantedLabels))
           )
         })
   return { permissions, hostPermissions }

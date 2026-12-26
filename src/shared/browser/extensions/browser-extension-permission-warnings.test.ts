@@ -42,33 +42,25 @@ describe('newBrowserExtensionWarnings', () => {
     expect(newBrowserExtensionWarnings(candidate, granted)).toEqual(candidate)
   })
 
-  it('covers apex and subdomains under a granted wildcard without covering lookalike domains', () => {
+  it('covers only the apex, in any letter case, under a granted wildcard', () => {
     const granted = { permissions: [], hostPermissions: ['https://*.example.com/*'] }
+    const held = [
+      'http://docs.example.com/*',
+      'https://*.sub.example.com/*',
+      'https://notexample.com/*'
+    ]
     expect(
       newBrowserExtensionWarnings(
         {
           permissions: [],
-          hostPermissions: [
-            'https://EXAMPLE.COM/*',
-            'https://docs.example.com/*',
-            'https://*.sub.example.com/*'
-          ]
+          hostPermissions: ['https://example.com/*', 'https://EXAMPLE.COM/*', ...held]
         },
         granted
       ).hostPermissions
-    ).toEqual([])
-    expect(
-      newBrowserExtensionWarnings(
-        {
-          permissions: [],
-          hostPermissions: ['https://notexample.com/*', 'https://*.notexample.com/*']
-        },
-        granted
-      ).hostPermissions
-    ).toEqual(['https://notexample.com/*', 'https://*.notexample.com/*'])
+    ).toEqual(held)
   })
 
-  it('does not treat a malformed bare wildcard host as allSites or a universal grant', () => {
+  it('does not let a malformed wildcard host cover other sites', () => {
     expect(browserExtensionHostWarning(['https://*./*'])).toEqual({
       kind: 'sites',
       hosts: ['*.']
@@ -76,5 +68,8 @@ describe('newBrowserExtensionWarnings', () => {
     const granted = { permissions: [], hostPermissions: ['https://*./*'] }
     const candidate = { permissions: [], hostPermissions: ['https://evil.example/*'] }
     expect(newBrowserExtensionWarnings(candidate, granted)).toEqual(candidate)
+    const doubled = { permissions: [], hostPermissions: ['https://*.*.example.com/*'] }
+    const widened = { permissions: [], hostPermissions: ['https://*.example.com/*'] }
+    expect(newBrowserExtensionWarnings(widened, doubled)).toEqual(widened)
   })
 })
