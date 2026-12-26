@@ -57,6 +57,7 @@ import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
   const autoSaveTimers = new Map<string, number>()
   const autoSaveScheduledContent = new Map<string, string>()
+  let disposed = false
 
   const recordKeyOf = (fileId: string): string => editorBufferIdOfView(store.getState(), fileId)
 
@@ -310,10 +311,12 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     autoSaveScheduledContent,
     clearScheduledAutoSave,
     captureRequest,
-    enqueueSave
+    enqueueSave,
+    () => disposed
   )
 
   const dispose = (): void => {
+    disposed = true
     for (const timerId of autoSaveTimers.values()) {
       window.clearTimeout(timerId)
     }

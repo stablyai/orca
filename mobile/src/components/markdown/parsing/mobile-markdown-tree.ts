@@ -20,7 +20,8 @@ import {
   mathFenceNode,
   withoutMath
 } from '../math/mobile-markdown-math-nodes'
-import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
+import { htmlPieces, restoreImageTokens } from './mobile-markdown-html-images'
+import { normalizeHtmlPiece } from './mobile-markdown-html-indentation'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { configureProseLinkify } from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
@@ -280,7 +281,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = splitTagLines(unindentImages(normalizeMobileMarkdownPreviewHtml(piece)))
+      const text = splitTagLines(normalizeHtmlPiece(piece, !inline && !nested, markdown, env))
       if (!text) {
         return []
       }
