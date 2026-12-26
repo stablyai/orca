@@ -1,6 +1,7 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
 import { findRemoteRejection } from './git-push-remote-rejection'
+import { addSshGitNextStep } from './git-ssh-failure'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
@@ -313,7 +314,7 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
       ? findRemoteRejection(stderrTail(raw))
       : null
   if (!rejection) {
-    return diagnostic
+    return addSshGitNextStep(diagnostic, stderrTail(raw))
   }
   const reason = extractDiagnosticLine(rejection.reason)
   const refStatus = extractDiagnosticLine(rejection.refStatus)

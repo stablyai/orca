@@ -4,6 +4,7 @@ import {
   normalizeGitErrorMessage,
   stripCredentialsFromMessage
 } from './git-remote-error'
+import { parseSshGitFailureMessage } from './git-ssh-failure'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -59,6 +60,60 @@ describe('normalizeGitErrorMessage', () => {
         "error: failed to push some refs to 'origin'"
       ].join('\n')
     )
+  })
+
+  // OpenSSH 9.6 stderr; ssh ends its own lines with CRLF.
+  it.each([
+    ['a rejected key', ['git@github.com: Permission denied (publickey).'], 'keyRejected'],
+    ['an unknown host key', ['Host key verification failed.'], 'hostKeyUntrusted'],
+    [
+      'a changed host key',
+      [
+        '@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @',
+        'Host key for github.com has changed and you have requested strict checking.',
+        'Host key verification failed.'
+      ],
+      'hostKeyMismatch'
+    ],
+    [
+      'a host key marked @revoked in known_hosts',
+      [
+        '@       WARNING: REVOKED HOST KEY DETECTED!               @',
+        'Host key verification failed.'
+      ],
+      'hostKeyMismatch'
+    ],
+    [
+      'a host key listed in RevokedHostKeys',
+      [
+        'Host key ED25519 SHA256:lfk9CxSC revoked by file /etc/ssh/revoked_keys',
+        'Host key verification failed.'
+      ],
+      'hostKeyMismatch'
+    ],
+    [
+      'a changed host key with StrictHostKeyChecking=no',
+      [
+        '@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @',
+        'git@github.com: Permission denied (publickey).'
+      ],
+      'hostKeyMismatch'
+    ]
+  ])('keeps the ssh cause and classifies %s', (_case, sshLines, failure) => {
+    const error = new Error(
+      [
+        'Command failed: git fetch --prune',
+        ...sshLines.map((line) => `${line}\r`),
+        'fatal: Could not read from remote repository.',
+        '',
+        'and the repository exists.'
+      ].join('\n')
+    )
+
+    expect(parseSshGitFailureMessage(normalizeGitErrorMessage(error, 'fetch'))).toEqual({
+      cause: sshLines.at(-1),
+      failure
+    })
   })
 })
 

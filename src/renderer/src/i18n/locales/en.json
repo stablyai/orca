@@ -27965,7 +27965,12 @@
       },
       "authenticationFailed": "Authentication failed. Check your remote credentials.",
       "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
-      "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
+      "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing.",
+      "ssh": {
+        "keyRejected": "Check that the server accepts your SSH key. If the key has a passphrase, Orca can't ask for it: load the key with ssh-add on the machine that runs Git.",
+        "hostKeyUntrusted": "Connect once with ssh on the machine that runs Git, and add the server's key to known_hosts only after confirming its fingerprint.",
+        "hostKeyMismatch": "The host's key changed or was revoked. Ask the server's owner for the correct key before you connect again from the machine that runs Git."
+      }
     },
     "submodule": {
       "worktreeOnlyLabel": "Stage inside submodule",
