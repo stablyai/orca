@@ -93,6 +93,19 @@ describe('parseAuthStatus', () => {
       false
     ],
     [
+      'a later timed-out login on the same host',
+      [
+        'github.com',
+        '  ✓ Logged in to github.com account alice (keyring)',
+        '  - Active account: true',
+        '  X Timeout trying to log in to github.com account bob (keyring)',
+        '  - Active account: false'
+      ],
+      'github.com',
+      'alice',
+      true
+    ],
+    [
       'metadata under a later host header',
       [
         'ghe.corp',

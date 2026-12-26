@@ -43,8 +43,11 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
       currentHost = hostMatch[1]
       continue
     }
-    // Failed entries still emit `Active account:` lines that must not bleed into a prior account.
-    if (/Failed to log in\b/i.test(line)) {
+    // Non-logged-in `X` entries (failed, timeout, expired, rejected refresh) still emit `Active account:`.
+    if (
+      /^\s*[X✗]\s+(?!Token scopes:)/i.test(line) ||
+      /(?:Failed|Timeout trying) to log in\b/i.test(line)
+    ) {
       flushCurrent()
       continue
     }
