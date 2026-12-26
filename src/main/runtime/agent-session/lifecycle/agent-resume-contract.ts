@@ -1,3 +1,4 @@
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
@@ -38,6 +39,10 @@ export type AgentResume = {
   /** A phone's wake, queued: it waits out a sleep still running, and a delete cancels it. Never rejects. */
   queueSleepingAgentWake(worktreeId: string): Promise<void>
   inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T>
+  wakeRecordsForWorktree(worktreeId: string): SleepingAgentSessionRecord[]
+  resumeSleptWorkspaceAgents(worktreeId: string): Promise<void>
+  /** The window's wake of its own completed-agent hibernation, which main does not hold. */
+  wakeWindowHibernatedAgents(worktreeId: string): void
   sleepingMailRecord(paneKey: string): SleptMailRecord | null
   owesAnySleepingMail(): boolean
   publishSleepingMail(scope?: SleepingMailScope): void
@@ -75,31 +80,3 @@ export type AgentResumeDeps = {
 
   workspaces: Late<RuntimeWorkspaces, 'workspaceSleep'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_RESUME_API = [
-  'agentSessionResumeClaims',
-  'assertAgentSleepAdmitted',
-  'forgetHookStatusResume',
-  'forgetRefusedSavedResume',
-  'inResumeRecordOrder',
-  'quitResumeRecordsFor',
-  'readSavedResumeSource',
-  'readSleepingMailHold',
-  'recordHookStatusResume',
-  'resendSleepingMailWorktrees',
-  'resolveTerminalResumeScopeByPtyId',
-  'resolveTerminalResumeScopeForHandle',
-  'resumeSleptPane',
-  'resumeSleptWorkspaceAgents',
-  'retireExitedPaneResume',
-  'retireStrandedSleepRecords',
-  'retrySleptMailboxWakes',
-  'shutdownReconnectFactsFor',
-  'sleptAgentHandleForPane',
-  'sleptAgentWakes',
-  'sleptAgents',
-  'wakeRecordsForWorktree',
-  'wakeSleptAgentHandle',
-  'wakeWindowHibernatedAgents'
-] as const
