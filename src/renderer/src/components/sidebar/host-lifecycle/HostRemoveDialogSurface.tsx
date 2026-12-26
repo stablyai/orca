@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -24,6 +25,7 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
+import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
@@ -45,10 +47,7 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
-  /**
-   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
-   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
-   */
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
   allowWorkspaceCleanup?: boolean
 }
 
@@ -104,7 +103,7 @@ function HostRemoveDialogBody({
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
 
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const detectedWorktreesByRepo = useAppStore(selectDetectedWorktreesByRepo)
 
@@ -189,7 +188,8 @@ function HostRemoveDialogBody({
                   'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
                   'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
                   { count: result.failedIds.length }
-                )
+                ),
+                { description: result.cleanupError }
               )
               return
             }
@@ -279,12 +279,14 @@ function HostRemoveDialogBody({
               advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
             )}
             aria-hidden={!advancedOpen}
+            inert={!advancedOpen}
           >
             <div className="min-h-0">
               <div className="flex items-start gap-3 px-1 pt-1">
                 <button
                   type="button"
                   role="switch"
+                  aria-label={deleteOptionLabel}
                   aria-checked={deleteWorkspaces}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -307,6 +309,9 @@ function HostRemoveDialogBody({
       ) : null}
 
       <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+      {target.kind === 'wsl' ? (
+        <ServerUnsavedTextsNotice environmentId={target.environmentId} />
+      ) : null}
 
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>

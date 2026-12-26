@@ -6,7 +6,6 @@ import {
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../../shared/file-access/path-existence-batch'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
@@ -48,7 +47,7 @@ import {
 
 export function registerFilesystemReadHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
   registerSymlinkReadHandlers(context, ipc)
@@ -220,6 +219,7 @@ export function registerFilesystemReadHandlers(
               size: Number(entry.size),
               isDirectory: entry.isDirectory(),
               mtime: Number(entry.mtimeNs) / 1e6,
+              ctime: Number(entry.ctimeNs) / 1e6,
               ...(entry.isFile() && entry.ino !== 0n
                 ? { fileIdentity: `${entry.dev}:${entry.ino}` }
                 : {})
@@ -230,6 +230,7 @@ export function registerFilesystemReadHandlers(
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
+            ctime: stats.ctimeMs,
             mode: stats.mode & 0o777
           }
         },
@@ -242,12 +243,12 @@ export function registerFilesystemReadHandlers(
   ipc.handle(
     'fs:saveConvertedImage',
     async (
-      _event,
+      event,
       args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
     ) => {
-      const { saveConvertedAgentImage } =
+      const { saveConvertedImageForSender } =
         await import('../../../native-chat/image-conversion/converted-agent-image-save')
-      return saveConvertedAgentImage(args)
+      return saveConvertedImageForSender(event.sender, args)
     }
   )
   ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {

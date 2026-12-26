@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
 import type { GitPushTarget } from '../../../../shared/worktree/types'
@@ -27,7 +26,7 @@ import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-
 
 export function registerGitRemoteSyncHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -43,7 +42,7 @@ export function registerGitRemoteSyncHandlers(
       }
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+      // Background poll: its Git or UNC read would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -70,6 +69,7 @@ export function registerGitRemoteSyncHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        forSync?: boolean
       }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -95,10 +95,15 @@ export function registerGitRemoteSyncHandlers(
           admissionTier: 'interactive'
         })
       }
-      await gitFetch(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      await gitFetch(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.forSync
+      )
     }
   )
 
@@ -110,18 +115,26 @@ export function registerGitRemoteSyncHandlers(
         worktreePath: string
         connectionId?: string
         expectedUpstream: GitForkSyncExpectedUpstream
+        background?: boolean
       }
     ): Promise<GitForkSyncResult> => {
       const expectedUpstream = validateGitForkSyncExpectedUpstream(args.expectedUpstream, {
         required: true
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
+      if (args.background === true) {
+        await assertWslUncPathRunning(args.worktreePath)
+      }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
+      if (args.background === true) {
+        await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
+      }
       const syncGitOptions = {
         ...gitOptions,
         admissionTier: 'interactive' as const

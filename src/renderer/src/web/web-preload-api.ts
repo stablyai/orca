@@ -22,6 +22,7 @@ import { createCliApi } from './preload-api/host-capabilities/web-cli-api'
 import { createWebDiagnosticsApi } from './preload-api/diagnostics/web-diagnostics-api'
 import { withFallback } from './preload-api/web-fallback-api'
 import { createFileApi } from './preload-api/filesystem/web-filesystem-api'
+import { createWebExportApi } from './preload-api/filesystem/web-export-api'
 import { createGitApi } from './preload-api/git/web-git-api'
 import { createWebGithubCacheApi } from './preload-api/github/web-github-cache-api'
 import { createGitHubApi } from './preload-api/github/web-github-api'
@@ -60,6 +61,7 @@ import { createUpdaterApi } from './preload-api/app/web-updater-api'
 import { createWebWorkspacePortsApi } from './preload-api/host-capabilities/web-workspace-ports-api'
 import { createWebLinkPreviewApi } from './preload-api/browser/web-link-preview-api'
 import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspace-cleanup-api'
+import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspace-space-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
@@ -116,7 +118,9 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
     workspaceCleanup: createWorkspaceCleanupApi(),
+    workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
+    export: createWebExportApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
     emulator: createEmulatorApi(),
@@ -190,6 +194,9 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       start: () => Promise.resolve({ outcome: 'refused', code: 'wsl_move_unavailable' }),
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
+      listKeptEdits: () => Promise.resolve([]),
+      listStayedWorkspaces: () => Promise.resolve([]),
+      onStayedWorkspaces: () => () => {},
       distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>

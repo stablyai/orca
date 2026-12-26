@@ -1,11 +1,15 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
-import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
+import { antigravityOrcaHomeFolder } from '../../antigravity/orca-home/antigravity-agy-orca-home'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import {
+  openCodeLaunchConfigLocations,
+  openCodeDiscoveryConfigLocations
+} from './opencode-mcp-config-locations'
 
 /** The agents whose own MCP config Orca reads, in the order merged rows name them. */
 export const MCP_CONFIG_AGENTS = [
@@ -29,6 +33,8 @@ export type AgentMcpConfigLocation = {
   format: 'json' | 'toml'
   /** A repo's own file is shared with the team, so Orca never moves servers out of it. */
   scope: 'user' | 'project'
+  /** In-memory config text read from env (e.g. `OPENCODE_CONFIG_CONTENT`) instead of disk. */
+  inlineText?: string
 }
 
 export type AgentMcpConfigContext = {
@@ -39,18 +45,19 @@ export type AgentMcpConfigContext = {
   forLaunch?: boolean
 }
 
-const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
-  env[name]?.trim() || undefined
+const envDir = (context: AgentMcpConfigContext, name: string): string | undefined =>
+  readEnvironmentVariable(context.env, name, context.platform)?.trim() || undefined
 
 /** Codex's own home: a CODEX_HOME the user set, never one Orca launched this process with. */
 export function codexSourceHome(context: AgentMcpConfigContext): string {
-  return hasCustomCodexHomeOverride(context.env) && context.env.CODEX_HOME
-    ? context.env.CODEX_HOME.trim()
+  const codexHome = readEnvironmentVariable(context.env, 'CODEX_HOME', context.platform)?.trim()
+  return codexHome && hasCustomCodexHomeOverride(context.env, context.platform)
+    ? codexHome
     : join(context.homeDir, '.codex')
 }
 
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
-  envDir(context.env, 'XDG_CONFIG_HOME') ?? join(context.homeDir, '.config')
+  envDir(context, 'XDG_CONFIG_HOME') ?? join(context.homeDir, '.config')
 
 /** Claude's global config file for `configDir` (its default when undefined), as Claude picks it. */
 export async function claudeGlobalConfigFile(
@@ -71,7 +78,10 @@ export async function claudeGlobalConfigFile(
   })
 }
 
-async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext): Promise<string[]> {
+async function userFiles(
+  agent: Exclude<McpConfigAgent, 'opencode'>,
+  context: AgentMcpConfigContext
+): Promise<string[]> {
   const { homeDir, env } = context
   switch (agent) {
     case 'claude':
@@ -79,32 +89,25 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       return [await claudeGlobalConfigFile(context, readUserClaudeConfigDir(env, context.platform))]
     case 'codex':
       return [join(codexSourceHome(context), 'config.toml')]
-    case 'opencode': {
-      const dir = envDir(env, 'OPENCODE_CONFIG_DIR') ?? join(xdgConfigHome(context), 'opencode')
-      const explicit = envDir(env, 'OPENCODE_CONFIG')
-      return [
-        join(dir, 'opencode.json'),
-        join(dir, 'opencode.jsonc'),
-        ...(explicit ? [explicit] : [])
-      ]
-    }
     case 'gemini':
       return [join(homeDir, '.gemini', 'settings.json')]
     case 'copilot':
-      return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
+      return [join(envDir(context, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':
-      return [join(envDir(env, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')]
+      return [
+        join(envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')
+      ]
     case 'grok':
-      return [join(envDir(env, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
+      return [join(envDir(context, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
     case 'cursor':
-      return [join(envDir(env, 'CURSOR_CONFIG_DIR') ?? join(homeDir, '.cursor'), 'mcp.json')]
+      return [join(envDir(context, 'CURSOR_CONFIG_DIR') ?? join(homeDir, '.cursor'), 'mcp.json')]
     case 'droid':
-      return [join(envDir(env, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
+      return [join(envDir(context, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
     case 'antigravity': {
       // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
-      const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      const geminiHome = context.forLaunch ? env.GEMINI_HOME?.trim() : undefined
       const chatHome =
         geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
           ? geminiHome
@@ -121,10 +124,12 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
     case 'codex':
       return [join(projectPath, '.codex', 'config.toml')]
     case 'opencode':
-      return ['opencode.json', 'opencode.jsonc'].flatMap((name) => [
-        join(projectPath, name),
-        join(projectPath, '.opencode', name)
-      ])
+      return [
+        join(projectPath, 'opencode.json'),
+        join(projectPath, 'opencode.jsonc'),
+        join(projectPath, '.opencode', 'opencode.json'),
+        join(projectPath, '.opencode', 'opencode.jsonc')
+      ]
     case 'gemini':
       return [join(projectPath, '.gemini', 'settings.json')]
     case 'pi':
@@ -159,12 +164,26 @@ export function agentMcpProjectConfigLocations(
   }))
 }
 
-/** The agent's user files, plus its files in `projectPath`'s repo when one is given. */
+/** How one launch reads the agent's files, where its release decides. */
+export type AgentMcpLaunchRead = { openCodeRelease: 1 | 2 }
+
+/**
+ * The agent's user files, plus its files in `projectPath`'s repo when one is given. OpenCode 2 reads
+ * `OPENCODE_CONFIG_DIR` instead of its global folder; a `launch` of OpenCode 1 reads both, in order.
+ */
 export async function agentMcpConfigLocations(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  projectPath?: string
+  projectPath?: string,
+  launch?: AgentMcpLaunchRead
 ): Promise<AgentMcpConfigLocation[]> {
+  if (agent === 'opencode' && launch) {
+    return openCodeLaunchConfigLocations(context, launch, projectPath)
+  }
+  const project = projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : []
+  if (agent === 'opencode') {
+    return openCodeDiscoveryConfigLocations(context, projectPath, project)
+  }
   const format = formatOf(agent)
   return [
     ...(await userFiles(agent, context)).map((path) => ({
@@ -173,7 +192,7 @@ export async function agentMcpConfigLocations(
       format,
       scope: 'user' as const
     })),
-    ...(projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : [])
+    ...project
   ]
 }
 

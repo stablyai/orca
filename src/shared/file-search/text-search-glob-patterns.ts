@@ -71,11 +71,6 @@ function expandSearchGlob(glob: string): string[] {
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
 }
 
-export function toGitGlobPathspecs(glob: string, exclude?: boolean): string[] {
-  const magic = exclude ? ':(exclude,glob)' : ':(glob)'
-  return expandSearchGlob(glob).map((pattern) => `${magic}${pattern}`)
-}
-
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''
@@ -84,11 +79,19 @@ function rootDotSlashGlob(glob: string): string {
   return rooted === rest || !rooted ? glob : `${negation}/${rooted}`
 }
 
+// Why: macOS often stores names decomposed (NFD) while typed globs are composed (NFC), and rg matches
+// glob bytes exactly; a class is left alone because renormalizing would change its members.
+function withUnicodeSpellings(globs: string[]): string[] {
+  return globs.flatMap((glob) =>
+    glob.includes('[') ? [glob] : [...new Set([glob, glob.normalize('NFC'), glob.normalize('NFD')])]
+  )
+}
+
 export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
-  return splitSearchGlobPatterns(excludePattern, 'rg')
-    .map(rootDotSlashGlob)
-    .flatMap((pat) => (withDescendants ? expandSearchGlob(pat) : [pat]))
-    .map((pat) => `!${pat}`)
+  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  return withUnicodeSpellings(
+    (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
+  )
 }
 
 export function toRgIncludeGlobs(includePattern: string): string[] {
@@ -99,7 +102,7 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
     return ['!*']
   }
   // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
-  return globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob))
+  return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
 /** Path segments when the include is one root-relative folder (`packages/app/**`, as Find in Folder writes it), else null. */

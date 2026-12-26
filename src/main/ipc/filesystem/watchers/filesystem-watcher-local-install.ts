@@ -13,8 +13,9 @@ import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,
   isWatcherSubscribeTimeoutFailure,
+  isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
@@ -26,6 +27,7 @@ import {
 import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
+  clearLocalSetupAttempts,
   registerWatcherSenderCleanup,
   rememberUnwatchableRoot,
   retainLocalWatcherPhysicalFailure,
@@ -33,32 +35,40 @@ import {
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
 import {
+  waitForLocalWatcherCooldown,
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
+import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import {
   noteWslDistroMayHaveStopped,
   deferUntilWslDistroRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
+function countConsecutiveFailure(attemptsByRoot: Map<string, number>, rootKey: string): number {
+  const attempts = (attemptsByRoot.get(rootKey) ?? 0) + 1
+  setBoundedMapEntry(attemptsByRoot, rootKey, attempts, UNWATCHABLE_ROOT_CACHE_MAX)
+  return attempts
+}
+
 function consumeSubscribeTimeoutRetry(rootKey: string): boolean {
   const { localSubscribeTimeoutAttempts } = watcherLifecycleState
-  const attempts = (localSubscribeTimeoutAttempts.get(rootKey) ?? 0) + 1
-  if (attempts >= RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS) {
+  if (
+    countConsecutiveFailure(localSubscribeTimeoutAttempts, rootKey) >=
+    RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
+  ) {
     localSubscribeTimeoutAttempts.delete(rootKey)
     return false
   }
-  localSubscribeTimeoutAttempts.delete(rootKey)
-  localSubscribeTimeoutAttempts.set(rootKey, attempts)
-  while (localSubscribeTimeoutAttempts.size > UNWATCHABLE_ROOT_CACHE_MAX) {
-    const oldest = localSubscribeTimeoutAttempts.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    localSubscribeTimeoutAttempts.delete(oldest)
-  }
   return true
+}
+
+// Why escalate: each retry re-crawls the root and spends the user's whole inotify budget, starving other apps' watches.
+function waitAfterWatchLimit(rootKey: string): WaitForLocalWatcherRetry {
+  const attempts = countConsecutiveFailure(watcherLifecycleState.localWatchLimitAttempts, rootKey)
+  return waitForLocalWatcherCooldown(crashFuseCooldownMs(attempts - 1))
 }
 
 export async function installLocalWatcher(
@@ -83,13 +93,14 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
-  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
-  // The gate is fixed for the run, so nothing waits to retry it.
-  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
-    rememberUnwatchableRoot(rootKey)
-    return 'unavailable'
-  }
   try {
+    // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher.
+    // The gate is fixed for the run, so nothing waits to retry it. Inside the try: the finally
+    // must clear the in-flight install, or the result stays "deferred" and no pause is published.
+    if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     if (isFilesystemDriveRoot(rootPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
@@ -163,6 +174,10 @@ export async function installLocalWatcher(
                   scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
                   return true
                 }
+                if (isWatcherWatchLimitFailure(error)) {
+                  scheduleRetry(listeners, waitAfterWatchLimit(rootKey))
+                  return true
+                }
                 if (isWatcherSubscribeTimeoutFailure(error)) {
                   if (consumeSubscribeTimeoutRetry(rootKey)) {
                     scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
@@ -211,11 +226,17 @@ export async function installLocalWatcher(
         scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
         return 'capacity'
       }
-      if (!wslPath && isWatcherSubscribeTimeoutFailure(error)) {
-        if (consumeSubscribeTimeoutRetry(rootKey)) {
-          scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
-          return 'capacity'
-        }
+      if (!wslPath && isWatcherWatchLimitFailure(error)) {
+        scheduleRetry(cancelToken.listeners, waitAfterWatchLimit(rootKey))
+        return 'capacity'
+      }
+      if (
+        !wslPath &&
+        isWatcherSubscribeTimeoutFailure(error) &&
+        consumeSubscribeTimeoutRetry(rootKey)
+      ) {
+        scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+        return 'capacity'
       }
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
@@ -236,7 +257,7 @@ export async function installLocalWatcher(
   }
 
   root.listeners = liveListeners
-  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  clearLocalSetupAttempts(rootKey)
   watcherLifecycleState.watchedRoots.set(rootKey, root)
   for (const listener of liveListeners.values()) {
     registerWatcherSenderCleanup(listener)

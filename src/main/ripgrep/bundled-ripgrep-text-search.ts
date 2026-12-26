@@ -5,8 +5,10 @@ import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-di
 import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
 import {
   throwIfSignalAborted,
-  abortSignalReason
+  abortSignalReason,
+  waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   buildRgArgs,
   createAccumulator,
@@ -41,42 +43,10 @@ function ignoreCompletedSearchTerminationError(): void {}
 
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
-// Why: rg lets an include --glob override .gitignore, so `app/**` would also search app/node_modules; a path argument does not.
-// rg follows a link named as a path, so only a real folder inside the root qualifies.
-async function includedFolderTarget(
-  rootPath: string,
-  includePattern: string | undefined
-): Promise<string | null> {
-  const segments = singleIncludeFolderSegments(includePattern ?? '')
+async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise<boolean> {
   // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
   const fsRoot = windowsFsPath(rootPath)
-  const realRoot = segments && (await realpath(fsRoot).catch(() => null))
-  return realRoot && (await realFolderUnderRoot(fsRoot, realRoot, segments)) === 'real'
-    ? segments.join('/')
-    : null
-}
-
-/** A stalled disk must not hold the search: cancelling ends the wait, and a failed or slow check keeps the include glob. */
-async function checkIncludedFolder(
-  rootPath: string,
-  includePattern: string | undefined,
-  signal: AbortSignal | undefined
-): Promise<string | null> {
-  let stopWaiting = (): void => {}
-  const stopped = new Promise<null>((resolve) => {
-    stopWaiting = () => resolve(null)
-  })
-  const timer = setTimeout(stopWaiting, FOLDER_CHECK_TIMEOUT_MS)
-  signal?.addEventListener('abort', stopWaiting, { once: true })
-  try {
-    return await Promise.race([
-      includedFolderTarget(rootPath, includePattern).catch(() => null),
-      stopped
-    ])
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', stopWaiting)
-  }
+  return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
 }
 
 export async function runBundledRipgrepTextSearch({
@@ -101,11 +71,18 @@ export async function runBundledRipgrepTextSearch({
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
-  const folder = await checkIncludedFolder(rootPath, options.includePattern, signal)
+  const folder = singleIncludeFolderSegments(options.includePattern ?? '')
+  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
+  const searchesFolder =
+    folder !== null &&
+    (await waitForPromiseWithSignal(
+      withTimeout(isRealFolderInRoot(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, false),
+      signal
+    ))
   throwIfSignalAborted(signal)
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = folder
-      ? buildRgArgs(options.query, folder, { ...options, includePattern: undefined })
+    const rgArgs = searchesFolder
+      ? buildRgArgs(options.query, folder.join('/'), { ...options, includePattern: undefined })
       : buildRgArgs(options.query, '.', options)
 
     const acc = createAccumulator()

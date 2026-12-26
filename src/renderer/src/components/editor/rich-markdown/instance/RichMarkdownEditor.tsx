@@ -2,12 +2,13 @@ import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owne
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLocalImagePick } from '../images/useLocalImagePick'
 import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { useLinkBubble } from '../links/useLinkBubble'
 import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
+import { useRichMarkdownSelectionSnapshot } from '../viewport/rich-markdown-selection-restore'
 import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
@@ -63,11 +64,12 @@ export default function RichMarkdownEditor({
 }: RichMarkdownEditorProps): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const richMarkdownSpellcheckEnabled = useAppStore(
-    (s) => s.settings?.richMarkdownSpellcheckEnabled ?? true
+  const richMarkdownSpellcheckEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
   )
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
-  const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
+  const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
   const activateMarkdownLink = appStoreActions.activateMarkdownLink
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const noteSource = { runtimeEnvironmentId, externalSshTargetId, operationProvenance }
@@ -162,6 +164,7 @@ export default function RichMarkdownEditor({
     htmlSuperscriptLinkContext,
     content,
     filePath,
+    scrollCacheKey,
     worktreeId,
     worktreeRoot,
     externalSshTargetId,
@@ -247,6 +250,7 @@ export default function RichMarkdownEditor({
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useRichMarkdownSelectionSnapshot(editor, scrollCacheKey, fileId, viewStateId)
 
   useModifierHeldClass(rootRef, isMac)
 
@@ -288,7 +292,6 @@ export default function RichMarkdownEditor({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     toggleLinkFromToolbar,
     cancelHoverBubble,
     onBubblePointerEnter,
@@ -383,7 +386,6 @@ export default function RichMarkdownEditor({
         handleLinkSave,
         handleLinkRemove,
         handleLinkEditCancel,
-        handleLinkCopy,
         onBubblePointerEnter,
         onBubblePointerLeave,
         setIsEditingLink

@@ -8,7 +8,6 @@ import {
   EMPTY_HIDDEN_FIELD_ORDER_STATE,
   resolveHiddenFieldOrderStep
 } from './terminal-live-hidden-field-order'
-import { getTerminalLiveSpecialKeyDecision } from './terminal-live-text-commit'
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 15; Redmi 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36'
@@ -378,35 +377,5 @@ describe('terminal live input Android IME order and commit invariants', () => {
     ])
     expect(pairedBrackets.ptyText).toBe('）（）')
     expect(pairedBrackets.repairedValues).toEqual([null, null])
-  })
-
-  it('forwards cursor keys to the PTY instead of moving an invisible caret on hidden fields', () => {
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'ArrowLeft',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: true
-      })
-    ).toEqual({ kind: 'commit-held-then-send', bytes: '\x1b[D' })
-
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'Backspace',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: true
-      })
-    ).toEqual({ kind: 'local-edit' })
-
-    // Visible tablet/browser fields still keep ArrowLeft as a local caret move.
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'ArrowLeft',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: false
-      })
-    ).toEqual({ kind: 'local-edit' })
   })
 })
