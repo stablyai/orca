@@ -24,5 +24,6 @@ export type PetWindowHost = {
   fit: (size: { width: number; height: number }) => Promise<void>
   drag: (grabbed: { x: number; y: number }) => Promise<void>
   endDrag: () => Promise<void>
+  openOrca: () => Promise<void>
   openMenu: () => Promise<void>
 }
