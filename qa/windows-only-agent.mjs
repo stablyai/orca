@@ -16,6 +16,30 @@ const enter = async () => { const W = await q.win(), e = { key: 'Enter', code: '
 export async function run(mode) {
   app(); try { await parts(mode) } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
+/** #84264: a refused CLI launch leaves no tab behind, a launch that works adds one. Tabs are read in the window and on the host */
+async function leftover({ made, repo, w, H, state, type, selector }) {
+  const tabs = (id) => js(`return (g().unifiedTabsByWorktree[A.id]||[]).map(t=>[t.id,t.contentType,t.label])`, { id }), hostTabs = async (id) => { const r = (await rpc('session.tabs.list', { worktree: `id:${id}` })); return r?.ok ? (r.result?.tabs ?? r.result?.snapshot?.tabs ?? r.result) : r?.error }
+  const ids = (l) => Array.isArray(l) ? l.map((t) => Array.isArray(t) ? t[0] : t.id ?? t.tabId ?? JSON.stringify(t)).sort().join() : JSON.stringify(l), seen = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null; true').split('\n').filter(Boolean).map((x) => x.slice(0, 240))
+  const first = await tabs(made.id), own = first.find((t) => t[1] === 'terminal')?.[0]; log('SETUP tabs ' + short(first)); if (!own) throw new Error('SETUP: no terminal tab')
+  // back to the terminal that was open before, whatever tab a launch put in front
+  const front = async () => { await js(`g().setActiveWorktree(A.id);await zz(1500);return 1`, { id: made.id }); if ((await tabs(made.id)).length > 1) await q.shot(`more-tabs-${Date.now()}`); await js(`const t=(g().unifiedTabsByWorktree[A.id]||[]).find(t=>t.id===A.own);if(t)g().activateTab?.(t.id);await zz(500);g().setActiveTab?.(t?.entityId??A.own);await zz(2500);return 1`, { id: made.id, own }); log('terminal focus ' + await q.click(q.rect(`[...document.querySelectorAll('.xterm-screen,.xterm')].find(e=>e.getClientRects().length)`))) }
+  await type('mark', 'QAV=same; echo set', 15000)
+  const launch = async (name, sel, json, watch) => {
+    await front(); const flash = new Set(), before = [await tabs(watch), await hostTabs(watch), await state()], start = seen().length; let on = true; const poll = (async () => { while (on) { for (const t of await tabs(watch).catch(() => [])) flash.add(JSON.stringify(t)); await sleep(700) } })()
+    const got = await type(name, `$O agent launch --agent claude --surface terminal --worktree '${sel}' --prompt "hi"${json}`, 150000); await sleep(15000); on = false; await poll; const after = [await tabs(watch), await hostTabs(watch), await state()]; await q.shot('left-' + name)
+    log(`RESULT ${name}: exit ${got.exit}\n--- output\n${got.out.slice(0, 2500)}\n--- error output\n${got.err.slice(0, 2500)}\n---\n  tabs before ${short(before[0])}\n  tabs after  ${short(after[0])}\n  ever shown  ${short([...flash], 1500)}\n  host before ${short(before[1], 1500)}\n  host after  ${short(after[1], 1500)}\n  processes ${short(before[2])} -> ${short(after[2])}`)
+    return { got, before, after, agent: seen().slice(start) }
+  }
+  const verdict = (t, ok, x) => log(`VERDICT ${ok === null ? 'NO RESULT' : ok ? 'PASS' : 'FAIL'} ${t} | ${short(x, 700)}`), same = (x) => ids(x.before[0]) === ids(x.after[0]) && ids(x.before[1]) === ids(x.after[1]), why = (x) => /only on Windows|agent_unconfigured/i.test(x.got.out + x.got.err)
+  const works = async (name) => { await front(); const a = await type(name, 'echo $QAV-$((6*7))', 20000); verdict(`${name}: the terminal from before still works, same shell`, a.out === 'same-42', a) }
+  for (const [n, json] of [['1a', ' --json'], ['1b', '']]) { const x = await launch(n, selector, json, made.id); verdict(`${n} refused with the Windows-only reason`, x.got.exit !== 'NOT ENDED' ? x.got.exit !== '0' && why(x) : null, [x.got.exit, x.got.err || x.got.out]); verdict(`${n} the tab list is the same as before`, same(x), [x.before[0], x.after[0]]); await works(`${n}-shell`) }
+  const more = await rpc('worktree.create', { repo, name: `empty-${w}` }), e = more?.result?.worktree; log('second workspace ' + short(more)); if (e?.id) {
+    const x = await launch('3a', `id:${e.id}`, '', e.id); verdict('3a a workspace that was never opened: refused, still no tab', why(x) && !x.before[0].length ? same(x) : null, [x.got.exit, x.got.err || x.got.out, x.before[1], x.after[1]])
+    await js(`await g().fetchWorktrees(A.repo);g().setActiveWorktree(A.id);await zz(6000);for(let i=0;i<4;i++){for(const t of g().unifiedTabsByWorktree[A.id]||[])t.contentType==='terminal'?g().closeTab(t.entityId):g().closeUnifiedTab(t.id);await zz(2000)}return 1`, { repo, id: e.id }); await sleep(3000); const b = [await tabs(e.id), await hostTabs(e.id)]; await q.shot('empty-before')
+    const a = await rpc('agent.launch', { agent: 'claude', surface: 'terminal', prompt: { text: 'hi', delivery: 'submit' }, target: { kind: 'existing', worktree: `id:${e.id}` } }); await sleep(15000); const c = [await tabs(e.id), await hostTabs(e.id)]; await q.shot('empty-after'); verdict('3b an open workspace with every tab closed, launch over RPC: refused, still no tab', b[0].length ? null : !a?.ok && !c[0].length && ids(b[1]) === ids(c[1]), { answer: a?.error ?? a, before: b, after: c, toasts: await js(`return [...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText)`) })
+  }
+  linuxAgent(); log('claude in the distro now: ' + user('command -v claude')); await sleep(3000); const y = await launch('2', selector, '', made.id); verdict('2 with Claude in the distro: one new tab, Claude runs', y.got.exit === '0' && y.after[0].length === y.before[0].length + 1 && y.agent.length > 0, [y.got.exit, y.after[0], y.agent]); await works('2-shell')
+}
 /** #83969: the New Workspace window for a Git project, Claude as CLI and as Chat, first only on Windows, then in the distro */
 async function gitWindow(repo, w, H, state) {
   const DLG = `[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length&&/Create worktree/.test(e.innerText))`, POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
@@ -27,10 +51,11 @@ async function gitWindow(repo, w, H, state) {
     log(`\n##### ${title}`); await js(`g().closeModal();await zz(800);g().openModal('new-workspace-composer',{initialRepoId:A.repo,telemetrySource:'sidebar'});await zz(7000);return 1`, { repo }); log('name ' + await q.click(q.rect(NAME))); await q.type(name); await sleep(1200)
     log('agent field ' + await js(`return (${FIELD})?.innerText??'NO FIELD'`) + ' ' + await q.click(q.rect(FIELD))); await sleep(5000)
     log('Claude ' + await q.click(q.rect(`${POP}.flatMap(e=>[...e.querySelectorAll('[role=tab],[role=menuitem],[role=menuitemradio],[role=option]')]).find(e=>/^Claude/.test((e.getAttribute('aria-label')||e.title||e.innerText).trim()))`))); await sleep(2000)
-    if (!await js(`return ${POP}.length>0`)) { await q.click(q.rect(FIELD)); await sleep(3000) }
-    const WAY = `${POP}.flatMap(e=>[...e.querySelectorAll('[role=radio],[role=menuitemradio],[role=tab],button')]).filter(e=>e.innerText.trim()===${JSON.stringify(how)}).at(-1)`; log(`open in ${how}: ` + await q.click(q.rect(WAY))); await sleep(1500); const chosen = await js(`const e=${WAY};return e?[e.getAttribute('aria-checked'),e.getAttribute('aria-selected'),e.getAttribute('data-state'),e.getAttribute('aria-pressed')]:null`); await q.shot(`git-${name}-picker`)
-    if (await js(`return ${POP}.length>0`)) { await q.esc(); await sleep(1000) } const field = await js(`return [(${FIELD})?.innerText,(${NAME})?.value]`); await q.shot(`git-${name}-filled`); log(`chosen ${short(chosen)}, field and name ${short(field)}`)
-    if (!/Claude/.test(field?.[0] ?? '') || field[1] !== name || !/true|on|active|checked/.test(short(chosen) ?? '')) { log(`RESULT ${title}: NO RESULT, the window was not filled in as wanted`); await js(`g().closeModal();await zz(1000);return 1`); return false }
+    // choosing where it opens closes the list; the icon in the field then says which one it is
+    const WAY = `${POP}.flatMap(e=>[...e.querySelectorAll('[role=radio],button')]).filter(e=>e.innerText.trim()===${JSON.stringify(how)}).at(-1)`, chosen = () => js(`const c=[...(${FIELD})?.querySelectorAll('svg')||[]].map(e=>e.getAttribute('class')).join(' ');return /message-square/.test(c)?'Chat':/square-terminal/.test(c)?'Terminal':c`), openList = () => js(`return ${POP}.length>0`)
+    for (let i = 0; i < 4 && (await chosen() !== how || await openList()); i++) { if (!await openList()) { await q.click(q.rect(FIELD)); await sleep(3000) } await q.shot(`git-${name}-picker-${i}`); log(`open in ${how}: ` + await q.click(q.rect(WAY))); await sleep(2000); if (await openList()) { await q.esc(); await sleep(1000) } }
+    const surface = await chosen(), field = await js(`return [(${FIELD})?.innerText,(${NAME})?.value]`); await q.shot(`git-${name}-filled`); log(`opens as ${short(surface)}, field and name ${short(field)}`)
+    if (!/Claude/.test(field?.[0] ?? '') || field[1] !== name || surface !== how) { log(`RESULT ${title}: NO RESULT, the window was not filled in as wanted`); await js(`g().closeModal();await zz(1000);return 1`); return false }
     const was = seen().length; log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
     const said = new Set(); for (let i = 0; i < 50; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.slice(0,700))`).catch(() => [])) said.add(m); await sleep(500) }
     await q.shot(`git-${name}-after`); log(`RESULT ${title}: on disk ${disk(name)}, notices ${short([...said], 2500)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}\n  processes ${short(await state(), 900)}`); return true
@@ -55,12 +80,13 @@ async function parts(mode) {
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
   if (mode === 'gitwin') return gitWindow(repo, w, H, state)
-  if (mode === 'cli') {
+  if (mode === 'cli' || mode === 'leftover') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
     await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
     const type = async (name, line, ms) => { await q.type(`${line} > ${F}-${name}.out 2> ${F}-${name}.err; echo $? > ${F}-${name}.exit`); await enter(); for (const t = Date.now(); Date.now() - t < ms; await sleep(2000)) if (root(`cat ${F}-${name}.exit 2>/dev/null; true`)) break; return { exit: root(`cat ${F}-${name}.exit 2>/dev/null; true`) || 'NOT ENDED', out: root(`cat ${F}-${name}.out; true`), err: root(`cat ${F}-${name}.err; true`) } }
     await type('name', 'O=$(command -v orca-ide || command -v orca); echo $O', 20000); const list = await type('list', '$O worktree list --json', 60000); log(`SETUP CLI, worktree list: exit ${list.exit} ${list.out.slice(0, 1500)} ${list.err.slice(0, 500)}`)
     let rows = []; try { const j = JSON.parse(list.out); rows = j.result?.worktrees ?? j.worktrees ?? [] } catch {} const row = rows.find((x) => x.path === `${H}/cw`); if (!row) throw new Error('SETUP: the CLI does not list the workspace'); const selector = row.selector ?? `id:${row.id}`; log('selector ' + selector)
+    if (mode === 'leftover') return leftover({ made, repo, w, H, state, type, selector })
     for (const [name, json] of [['json', ' --json'], ['text', '']]) { const was = await state(), got = await type(name, `$O agent launch --agent claude --surface terminal --worktree '${selector}' --prompt "hi"${json}`, 150000); await sleep(10000); log(`RESULT agent launch${json}: exit ${got.exit}\n--- output\n${got.out}\n--- error output\n${got.err}\n---\n  before ${short(was)}\n  after  ${short(await state())}\n  tabs ${short(await js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label])`))}`); await q.shot('cli-' + name) }
     return
   }

@@ -96,7 +96,12 @@ Object.assign(all, {
 all.stoppedstrip = async () => {
   back(TAG); const t = 'distro stopped, Move in the strip'
   for (let i = 0; i < 5 && up(); i++) await q.stopDistro('qarun'); if (up()) throw new Error('SETUP: the distro does not stay stopped')
-  const s = await firstAuto(t, 'on'); verdict(`${t}: Orca really is offline for WSL`, s.offline === true, s.offline); await kept(t, s); await offlineScreens(t)
+  use(NEW); asPrerelease(); await step(`first start, ${t}`, () => q.startApp(TAG, { ...AUTO, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' })); await sleep(5000)
+  // before anything of the distro is opened in this run: is its project marked in the sidebar?
+  log('plain project in front ' + short(await openIt(P.plain).catch(String), 200)); const marks = {}
+  for (const by of ['none', 'repo']) { await js(`g().setGroupBy?.(A.by);await zz(4000);return 1`, { by }); marks[by] = await js(`return {groupBy:g().groupBy,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),marks:[...document.querySelectorAll('[data-repo-wsl-bridge-offline]')].filter(e=>e.getClientRects().length).map(e=>(e.getAttribute('aria-label')||e.title||'')+' | '+(e.closest('[data-worktree-id],[data-repo-id],[role=treeitem],li')?.innerText??'').replace(/\\n+/g,' ').slice(0,80)),sidebar:[...document.querySelectorAll('[data-worktree-id]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' ').slice(0,60))}`); await q.shot(`never-opened-${by}`) }
+  log('RESULT offline marks before the project was opened: ' + short(marks, 3000)); verdict(`${t}: marked as offline in the sidebar before it is ever opened in this run`, marks.none.marks.length + marks.repo.marks.length > 0, [marks.none.marks, marks.repo.marks]); if (up()) log('the distro runs already ' + q.running())
+  const s = await look(TAG, W, t); verdict(`${t}: Orca really is offline for WSL`, s.offline === true, s.offline); await kept(t, s); await offlineScreens(t)
   await move(t, 'strip'); await windows(`${t}, after the move`)
 }
 all.stoppedclick = async () => {
