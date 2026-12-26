@@ -1,11 +1,11 @@
 // What a teammate's share connection sees through each method that names nothing, and through the reads
 // of the shared bot that show less to them: the one place that decides it, so no handler hides details
 // its own way.
-import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
-import type { BotShareScopedMethod } from '../../../shared/bots/bot-share-rpc-methods'
+import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
@@ -13,7 +13,7 @@ import { botShareListedBots } from './bot-share-access'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
-import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
+import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'

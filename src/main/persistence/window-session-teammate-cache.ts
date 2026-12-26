@@ -43,7 +43,8 @@ export function entryChangesForField(
   entries: WorkspaceSessionEntriesPatch | undefined,
   field: string
 ): WorkspaceSessionFieldEntryChanges | undefined {
-  const map = entries && isWorkspaceSessionRecord(entries.entries) ? entries.entries : undefined
+  const map: Record<string, unknown> | undefined =
+    entries && isWorkspaceSessionRecord(entries.entries) ? entries.entries : undefined
   const changes = map && Object.hasOwn(map, field) ? map[field] : undefined
   return isFieldEntryChanges(changes) ? changes : undefined
 }

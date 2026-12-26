@@ -20,9 +20,10 @@ import {
   retirePurgedTabLaunches
 } from './purged-structured-launch-retirement'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
+import { dropKeptLateEdits } from '../../editor/buffers/editor-buffer-kept'
 
 /**
  * Purges one host's attributable surfaces under ids a twin still publishes. Worktree-keyed
@@ -142,6 +143,10 @@ export function buildHostTwinPurgeState(
       ))
   const patch: Partial<AppState> = {
     editorBufferKeepRequest,
+    editorBufferKept: dropKeptLateEdits(
+      s.editorBufferKept,
+      (kept) => twinIds.has(kept.worktreeId) && canonical(kept.worktreeId)(kept.hostId) === hostId
+    ),
     ...layout,
     // Why: a group may now show a surviving tab of another kind, so selection is derived again.
     ...(selectionRemoved ? buildActiveSurfacePatch({ ...s, ...layout }, active) : {}),

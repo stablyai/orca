@@ -26,7 +26,7 @@ export async function getRuntimeGitBlame(
     if (!(await runtimeEnvironmentSupportsCapability(target.environmentId, GIT_BLAME_CAPABILITY))) {
       return UNAVAILABLE
     }
-    return await callRuntimeRpc<GitBlameResult>(
+    return await callRuntimeRpc(
       target,
       'git.blame',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath, knownHeadOid },

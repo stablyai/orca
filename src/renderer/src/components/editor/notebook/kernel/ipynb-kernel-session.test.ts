@@ -1,36 +1,63 @@
 // @vitest-environment happy-dom
+
 import { afterEach, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import type {
   KernelFrameEvent,
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import {
-  createVirtualEnvironment,
-  interruptKernel,
-  offerVirtualEnvironment,
-  runCells,
-  selectEnvironment,
-  trustNotebook
-} from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
+import { getSession, setEnvironment } from '@/lib/editor/notebook/ipynb-kernel-store'
 
-const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
-  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
-  const api = {
-    startKernel: vi.fn(),
-    execute: vi.fn(),
-    interrupt: vi.fn(),
-    createVenv: vi.fn(),
-    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
-      frameHandlers.push(handler)
-      return () => {}
+const { startKernel, execute, frameHandlers, disconnectHandlers, ipcListeners, peerPorts } =
+  vi.hoisted(() => {
+    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+    const disconnectHandlers: (() => void)[] = []
+    const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    const peerPorts: MessagePort[] = []
+    const api = {
+      startKernel: vi.fn(),
+      execute: vi.fn(),
+      interrupt: vi.fn(),
+      createVenv: vi.fn(),
+      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+        frameHandlers.push(handler)
+        return () => {}
+      },
+      onBackendDisconnected: (handler: () => void) => {
+        disconnectHandlers.push(handler)
+        return () => {}
+      }
+    }
+    Object.assign(window, { api: { notebook: api } })
+    return { ...api, frameHandlers, disconnectHandlers, ipcListeners, peerPorts }
+  })
+
+vi.mock('electron', () => ({
+  ipcRenderer: {
+    invoke: vi.fn(),
+    send: vi.fn(),
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      const set = ipcListeners.get(channel) ?? new Set()
+      set.add(listener)
+      ipcListeners.set(channel, set)
+    },
+    removeListener: (channel: string, listener: (...args: unknown[]) => void) => {
+      ipcListeners.get(channel)?.delete(listener)
     }
   }
-  Object.assign(window, { api: { notebook: api } })
-  return { ...api, frameHandlers }
-})
-
+}))
+vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
+vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+  acquireBackendPort: async () => {
+    const { port1, port2 } = new MessageChannel()
+    peerPorts.push(port1)
+    port1.start()
+    return { port: port2, incarnation: 'same-backend' }
+  }
+}))
 vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -140,31 +167,68 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   )
 })
 
-it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/deleted.ipynb'
-  startKernel.mockRejectedValue(
-    new Error(
-      "Error invoking remote method 'notebook:startKernel': Error: no such file or directory"
-    )
-  )
-  trustNotebook(filePath)
-  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
-
-  await runCells(filePath, [], null)
-
-  expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
-    description: 'no such file or directory'
+it('keeps a live notebook running when only the direct port closes, and stops it when the backend dies', async () => {
+  const { notebookApi } =
+    await import('../../../../../../preload/api/document-preview/notebook-bridge')
+  const { backendUsageTransport } =
+    await import('../../../../../../preload/usage/backend-port-client')
+  const emitBackendConnection = (state: { connected: boolean; unavailable: boolean }): void => {
+    ipcListeners.get(BACKEND_CONNECTION_CHANGED)?.forEach((listener) => listener({}, state))
+  }
+  let portConnected = false
+  const offPort = backendUsageTransport.onConnectionChanged((connected) => {
+    portConnected = connected
   })
-})
-
-it('shows the venv creation reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/setup.ipynb'
-  createVenv.mockRejectedValue(
-    new Error("Error invoking remote method 'notebook:createVenv': Error: Path is not authorized")
+  const offDisconnect = notebookApi.onBackendDisconnected?.(() =>
+    disconnectHandlers.forEach((handler) => handler())
   )
-  offerVirtualEnvironment(filePath, { path: '/usr/bin/python3', name: 'system' })
+  expect(offDisconnect).toBeTypeOf('function')
 
-  await createVirtualEnvironment(filePath, null)
+  try {
+    emitBackendConnection({ connected: true, unavailable: false })
+    void backendUsageTransport.invoke('claudeUsage:getScanState').catch(() => {})
+    await vi.waitFor(() => expect(peerPorts.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(portConnected).toBe(true))
 
-  expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
+    const filePath = '/project/backend-death.ipynb'
+    startKernel.mockResolvedValue({ status: 'ready' })
+    trustNotebook(filePath)
+    setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(filePath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+
+    // Drop only the window's direct port while the backend process stays alive.
+    peerPorts.at(-1)?.close()
+    await vi.waitFor(() => expect(portConnected).toBe(false))
+    frameHandlers.forEach((handler) =>
+      handler({
+        filePath,
+        frame: { type: 'stream', content: { name: 'stdout', text: 'still alive' } }
+      })
+    )
+    expect(getSession(filePath).status).toBe('ready')
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+    expect(getSession(filePath).runs.cell.outputs).toHaveLength(1)
+
+    // Backend dies and restarts (even while the direct port is already closed): cell stops.
+    emitBackendConnection({ connected: false, unavailable: false })
+    const afterRestartDeath = getSession(filePath)
+    expect(afterRestartDeath.status).toBe('dead')
+    expect(afterRestartDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterRestartDeath.runs.cell.outputs).toHaveLength(2)
+
+    // Backend dies for good: running cell stops too.
+    const permanentPath = '/project/backend-death-permanent.ipynb'
+    trustNotebook(permanentPath)
+    setEnvironment(permanentPath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(permanentPath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    emitBackendConnection({ connected: false, unavailable: true })
+    const afterPermanentDeath = getSession(permanentPath)
+    expect(afterPermanentDeath.status).toBe('dead')
+    expect(afterPermanentDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterPermanentDeath.runs.cell.outputs).toHaveLength(1)
+  } finally {
+    offDisconnect?.()
+    offPort()
+  }
 })

@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { readGitConfigSnapshot } from '../../../../shared/git/commands/git-config-snapshot-runner'
+import { isRemoteDefaultBranch } from '../../../../shared/git/remotes/git-configured-branch-target'
+import { gitRefTargetsBranchOnRemote } from '../../../../shared/git/remotes/git-remote-branch-name'
+import { resolveGitDefaultPushRemote } from '../../../../shared/git/remotes/preferred-git-remote'
 import type { LocalBaseRefRefreshResult } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
@@ -209,4 +213,40 @@ export async function trackSameNameRemoteBase(
     console.warn(`addWorktree: failed to track ${effectiveBase} for ${branch}`, error)
     return false
   }
+}
+
+/** Track a reused branch's same-name remote base unless that would change where it pushes. */
+export async function trackReusedBranchRemoteBase(
+  worktreePath: string,
+  branch: string,
+  options: AddWorktreeOptions
+): Promise<void> {
+  const { remoteTrackingBase } = options
+  if (remoteTrackingBase?.branch !== branch) {
+    return
+  }
+  const { base, ref } = remoteTrackingBase
+  const runGit = (args: string[]) => gitExecFileAsync(args, gitExecOptions(worktreePath, options))
+  try {
+    const config = await readGitConfigSnapshot(runGit)
+    if (config.has(`branch.${branch}.remote`) || config.has(`branch.${branch}.merge`)) {
+      return
+    }
+    const remote = await resolveGitDefaultPushRemote(runGit)
+    if (ref !== `refs/remotes/${remote}/${branch}`) {
+      return
+    }
+    // Push refuses an upstream equal to the recorded base, except a non-default branch on origin.
+    const recordedBase = config.get(`branch.${branch}.base`)?.at(-1)
+    if (
+      gitRefTargetsBranchOnRemote(recordedBase, remote, branch) &&
+      (remote !== 'origin' || (await isRemoteDefaultBranch(runGit, remote, branch)))
+    ) {
+      return
+    }
+  } catch (error) {
+    console.warn(`addWorktree: failed to read the push setup of ${branch}`, error)
+    return
+  }
+  await trackSameNameRemoteBase(worktreePath, branch, base, ref, options)
 }

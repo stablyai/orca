@@ -10,14 +10,6 @@ import {
 } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TextField } from '../../components/composer-input/TextField'
-import {
-  LIST_FACE_INSET,
-  LIST_FACE_SLOT,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
-import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -28,9 +20,8 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
 import {
@@ -38,8 +29,8 @@ import {
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX,
   botNameFromExportFolder
-} from '../../../../src/shared/bots/bot-import'
-import { botImportPickDetail, pickKey } from './bot-import-picks'
+} from '../../../../src/shared/bots/create/bot-import'
+import { pickKey } from './bot-import-picks'
 import type { BotCreateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
 import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
@@ -49,12 +40,9 @@ import { MobileBotImportHero } from './MobileBotImportHero'
 import { HostFolderBrowserPage, type HostFolder } from '../../host-folders/HostFolderBrowserPage'
 import { MobileBotImportExportSteps } from './MobileBotImportExportSteps'
 import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
+import { MobileBotImportPickList } from './MobileBotImportPickList'
 
 export type BotImportFrom = NonNullable<BotCreateParams['importFrom']>
-
-// A 32 slot with the app's mark in it, so names sit on the sheet's face edge.
-const TILE = LIST_FACE_SLOT
-const APP_MARK = 24
 
 export function MobileBotImportSheet(props: {
   visible: boolean
@@ -84,7 +72,6 @@ export function MobileBotImportSheet(props: {
 }) {
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const pager = useOptionPager<'folder'>()
@@ -192,61 +179,6 @@ export function MobileBotImportSheet(props: {
     )
   }
 
-  const pickList = (
-    <>
-      <SectionHeader
-        title={t('bots.import.bringOver', 'Bring over')}
-        trailing={
-          read.status === 'loading'
-            ? t('bots.import.lookingOn', 'Looking on {{host}}…', { host: props.hostLabel })
-            : t('bots.import.foundOn', '{{count}} found on {{host}}', {
-                count: picks.length,
-                host: props.hostLabel
-              })
-        }
-      />
-      <ListGroup separatorInset={LIST_FACE_INSET}>
-        {picks.map((entry) => {
-          const key = pickKey(entry)
-          return (
-            <ListRow
-              key={key}
-              // The app it comes from, so OpenClaw and Hermes bots tell apart at a glance.
-              leading={
-                <View style={styles.tile}>
-                  <MobileAgentIcon agentId={entry.source.app} size={APP_MARK} />
-                </View>
-              }
-              title={entry.bot.name}
-              emphasis="content"
-              subtitle={botImportPickDetail(entry, t)}
-              selected={pick !== null && key === pickKey(pick)}
-              onPress={() => {
-                setPickedKey(key)
-                setTypedName(null)
-                setCopying(false)
-              }}
-            />
-          )
-        })}
-        <ListRow
-          key="other-app"
-          leading={
-            <View style={[styles.tile, styles.dashed]}>
-              <Plus size={14} color={colors.textMuted} />
-            </View>
-          }
-          title={t('bots.import.otherApp', 'Another app…')}
-          navigates
-          onPress={() => {
-            setTypedName(null)
-            setView('export')
-          }}
-        />
-      </ListGroup>
-    </>
-  )
-
   const main = (
     <View style={styles.page}>
       <SheetHeader
@@ -293,7 +225,21 @@ export function MobileBotImportSheet(props: {
             onChooseFolder={props.client ? () => pager.open('folder') : null}
           />
         ) : (
-          pickList
+          <MobileBotImportPickList
+            picks={picks}
+            loading={read.status === 'loading'}
+            hostLabel={props.hostLabel}
+            pickedKey={pick && pickKey(pick)}
+            onPick={(key) => {
+              setPickedKey(key)
+              setTypedName(null)
+              setCopying(false)
+            }}
+            onOtherApp={() => {
+              setTypedName(null)
+              setView('export')
+            }}
+          />
         )}
         {again ? null : (
           <SettingsSection>
@@ -399,15 +345,7 @@ export function MobileBotImportSheet(props: {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   page: { flex: 1 },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderSubtle },
   foot: { paddingTop: spacing.md }
 }))

@@ -9,7 +9,7 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { PrMarkdown } from '../PrMarkdown'
@@ -56,7 +56,7 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useKeyboardOcclusion()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
   if (!thread) {
     return (
       <ScreenFrame
