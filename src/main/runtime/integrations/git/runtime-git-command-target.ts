@@ -103,15 +103,19 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffContent'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent'> & {
+    /** The read targets a repository nested inside the workspace: its own config decides shared links. */
+    nestedRepository?: boolean
+  }
 ): LocalGitProvider {
+  const { nestedRepository = false, ...providerOptions } = options ?? {}
   const { repo } = target
   const local = localGitOptionsForTarget(target)
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...local,
-    ...options,
+    ...providerOptions,
     getSharedLinkPaths: async (purpose) => {
-      if (!repo) {
+      if (nestedRepository || !repo) {
         return []
       }
       if (getRepoExecutionHostId(repo) === target.executionHostId) {

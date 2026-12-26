@@ -2,6 +2,7 @@ import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-f
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
+import { MOBILE_GIT_RPC_METHODS } from './runtime-rpc-mobile-git-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
@@ -129,43 +130,7 @@ export const EXECUTION_HOST_METHODS = [
   'files.statTerminalArtifact',
   // Phone edits of workspace files; the host's disk precondition refuses a save over a newer desktop change.
   'files.writeTerminalArtifact',
-  'git.abortMerge',
-  'git.abortRebase',
-  // Read-only: the delete confirm names ignored files (.env) that removing the worktree would lose.
-  'git.atRiskLocalFiles',
-  'git.branchCompare',
-  'git.branchDiff',
-  'git.bulkStage',
-  'git.bulkUnstage',
-  'git.cancelGenerateCommitMessage',
-  'git.cancelGeneratePullRequestFields',
-  'git.checkIgnored',
-  'git.checkout',
-  'git.commit',
-  'git.commitCompare',
-  'git.commitDiff',
-  'git.completeMerge',
-  'git.diff',
-  'git.discard',
-  'git.discoverCommitMessageModels',
-  'git.fastForward',
-  'git.fetch',
-  'git.forkSync',
-  'git.generateCommitMessage',
-  'git.generatePullRequestFields',
-  'git.history',
-  'git.localBranches',
-  'git.pull',
-  'git.push',
-  'git.rebaseFromBase',
-  'git.remoteCommitUrl',
-  'git.resolveConflict',
-  'git.stage',
-  'git.status',
-  'git.taskFolderStatus',
-  'git.taskFolderMemberDiff',
-  'git.unstage',
-  'git.upstreamStatus',
+  ...MOBILE_GIT_RPC_METHODS,
   // Repo-scoped provider calls run where the desktop runs them: on the repo's host, with its login.
   'github.addIssueComment',
   'github.addPRReviewComment',

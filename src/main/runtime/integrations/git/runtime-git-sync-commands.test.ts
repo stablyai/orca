@@ -129,6 +129,17 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     }
   }
 
+  it('does not apply the outer push target to a nested repository on the same branch', async () => {
+    const s = setupForkPrWorktree()
+    const nested = join(s.wt, 'nested')
+    s.git(s.wt, 'init', '-q', '-b', 'fix-typo', nested)
+    s.commit(nested, 'nested head')
+    const status = await s.status.getRuntimeGitStatus(s.sel, undefined, 'nested')
+    expect(status.head).toBe(s.git(nested, 'rev-parse', 'HEAD').trim())
+    expect(status.upstreamStatus).toMatchObject({ hasUpstream: false })
+    expect(status.upstreamStatus?.hasConfiguredPushTarget).not.toBe(true)
+  })
+
   it('defaults untargeted status, push, upstreamStatus, fetch, fastForward, and pull to the fork PR branch', async () => {
     const s = setupForkPrWorktree()
     const unmat = {

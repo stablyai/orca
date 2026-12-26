@@ -85,6 +85,16 @@ export abstract class RuntimeWorkspaceCatalogEvents extends RuntimeWorkspaceChan
     this.emitClientEvent({ type: 'gitStatusChanged', repoId, ...(worktreeIds && { worktreeIds }) })
   }
 
+  /** 事件未指明工作树时，仅通知该本地仓库已列出的工作树。 */
+  repoWorktreeIds(repoId: string): string[] | null {
+    const repo = this.soleLocalRepo(repoId)
+    if (!repo) {
+      return null
+    }
+    const listing = this.repoScans.peekListing(repo)
+    return listing?.worktrees.map((worktree) => composeWorktreeId(repo.id, worktree.path)) ?? null
+  }
+
   // Watcher events carry only a repo id, so one shared with an SSH repo would be owner-blind.
   private soleLocalRepo(repoId: string): Repo | null {
     const matchingRepos = this.store?.getRepos().filter((repo) => repo.id === repoId) ?? []
