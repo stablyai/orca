@@ -1,5 +1,6 @@
 // Resolve tab conversations through Session History so both surfaces share switch eligibility.
 
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
@@ -66,7 +67,12 @@ export function resolvePaneResumeInNewChatOffer(
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
-  if (!conversation || workerDispatchHidesChatResume(state, conversation)) {
+  if (
+    !conversation ||
+    // The row lookup behind this offer has no floating folder.
+    isFloatingWorkspaceId(conversation.worktreeId) ||
+    workerDispatchHidesChatResume(state, conversation)
+  ) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(
