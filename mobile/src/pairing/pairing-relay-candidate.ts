@@ -2,6 +2,7 @@ import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mo
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
 import { RelayOuterError } from '../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import { RelayDirectorMoveNotNewerError } from './mobile-relay-invite-director'
 import {
@@ -26,27 +27,68 @@ export function createRecoveringPairingRelayCandidate(args: {
   let relay = pairingRelayFromJournal(args.journal)
   let client = args.connect(relay, args.onLog)
   let closed = false
+  let busyRetried = false
+  let endBusyRest: (() => void) | null = null
 
   return {
     async sendRequest(method, params) {
       try {
-        return await client.sendRequest(method, params)
+        return await sendWithRecovery(method, params)
       } catch (error) {
         if (
           method !== hostStatusProbe.operation.method ||
-          closed ||
-          relay.inviteExpiresAt <= args.now() ||
-          !isDirectorRecoverable(error)
+          busyRetried ||
+          !mayRedial() ||
+          !isBusyInvite(error)
         ) {
           throw error
         }
-        return recoverThroughDirector(method, params, error)
+        busyRetried = true
+        client.close()
+        log('info', 'Relay: invite busy, one more dial', `in ${BUSY_INVITE_REST_MS}ms`)
+        await restBusyInvite()
+        if (!mayRedial()) {
+          throw error
+        }
+        client = args.connect(relay, args.onLog)
+        return client.sendRequest(method, params)
       }
     },
     getTranscriptHashB64: () => client.getTranscriptHashB64?.() ?? null,
     close() {
       closed = true
+      endBusyRest?.()
       client.close()
+    }
+  }
+
+  function mayRedial(): boolean {
+    return !closed && relay.inviteExpiresAt > args.now()
+  }
+
+  // Ended early by close(), so a pairing that timed out or was cancelled never waits for it.
+  function restBusyInvite(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, BUSY_INVITE_REST_MS)
+      endBusyRest = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+  }
+
+  async function sendWithRecovery(method: string, params: unknown) {
+    try {
+      return await client.sendRequest(method, params)
+    } catch (error) {
+      if (
+        method !== hostStatusProbe.operation.method ||
+        !mayRedial() ||
+        !isDirectorRecoverable(error)
+      ) {
+        throw error
+      }
+      return recoverThroughDirector(method, params, error)
     }
   }
 
@@ -141,6 +183,17 @@ export function createRecoveringPairingRelayCandidate(args: {
 // Floor confirmed-assignment retries so near-zero jitter cannot hammer the refusing cell.
 const NOT_NEWER_RETRY_FLOOR_MS = 250
 
+// The relay rests an invite 2 s after a connection that presented it died; redialed sooner it is still busy.
+const BUSY_INVITE_REST_MS = 2_300
+
+function isBusyInvite(error: unknown): boolean {
+  return (
+    error instanceof RelayOuterError &&
+    error.rejectedByRelayHello &&
+    error.code === MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED
+  )
+}
+
 function directorEchoedCurrentAssignment(error: unknown, relay: PairingRelay): boolean {
   return (
     error instanceof RelayDirectorMoveNotNewerError &&
@@ -162,6 +215,6 @@ function isDirectorRecoverable(error: unknown): boolean {
   if (!(error instanceof RelayOuterError)) {
     return true
   }
-  // Retry only failures before invite reservation (4409/4503) or cell arrival (1006); 4429 consumes attempts and must not redial.
+  // Retry only failures before invite reservation (4409/4503) or cell arrival (1006); 4429 consumes attempts: it gets one later redial, not this loop.
   return error.code === 4409 || error.code === 4503 || error.code === 1006
 }

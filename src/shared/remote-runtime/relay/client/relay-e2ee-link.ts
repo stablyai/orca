@@ -109,7 +109,8 @@ export class RelayE2eeLink {
           }),
         onClose: (code, reason) => wired(() => this.handleClose(code, reason))
       },
-      upgradeHeaders
+      upgradeHeaders,
+      options.expectedCredentialKind
     )
     // Overlap Curve25519 ECDH with the OS TCP/TLS handshake so acceptReady() only runs HKDF.
     queueMicrotask(() => {
