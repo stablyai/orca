@@ -2,12 +2,15 @@ import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-revi
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
 import { readReviewProjectIdentity } from './review-project-identity'
-import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
 import {
   getGlabHostsForSshHost,
   type LocalGitExecOptions
 } from '../projects/gitlab-known-host-probe'
-import { resolveGitLabSshAliasProjectRef } from '../projects/glab-ssh-project-ref'
+import {
+  isSshTransportRemote,
+  resolveGitLabRemoteProjectPath,
+  resolveGitLabSshAliasProjectRef
+} from '../projects/glab-ssh-project-ref'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
 export async function resolveReviewSourceProject(args: {
@@ -26,12 +29,18 @@ export async function resolveReviewSourceProject(args: {
     if (!candidate) {
       throw new Error('Review source is unavailable')
     }
-    const resolvedCandidate = await resolveGitLabSshAliasProjectRef(
-      candidate,
-      args.repoPath,
-      args.connectionId,
-      args.localGitOptions
-    )
+    const resolution = isSshTransportRemote(url)
+      ? await resolveGitLabSshAliasProjectRef(
+          candidate,
+          args.repoPath,
+          args.connectionId,
+          args.localGitOptions
+        )
+      : { project: candidate, settled: true }
+    if (!resolution.settled || !resolution.project) {
+      throw new Error('Review source alias is unresolved')
+    }
+    const resolvedCandidate = resolution.project
     const http = /^https?:\/\//i.test(url.trim())
     const targetHost = normalizeGitLabHost(args.target.host)
     const host = normalizeGitLabHost(resolvedCandidate.host)

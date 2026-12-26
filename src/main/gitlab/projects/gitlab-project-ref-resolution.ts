@@ -4,7 +4,12 @@ import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { resolveGitLabSshAliasProjectRef, resolveSshProject } from './glab-ssh-project-ref'
+import {
+  isSshTransportRemote,
+  resolveGitLabRemoteCandidate,
+  resolveGitLabRemoteProjectPath,
+  resolveSshProject
+} from './glab-ssh-project-ref'
 import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
@@ -24,10 +29,11 @@ import {
   normalizeGitLabHost,
   parseGitLabProjectRef,
   parseGitLabProjectRefCandidate,
-  stripGitLabSubfolder,
   type ProjectRef,
   type ProjectRefResolution
 } from './project-ref-parser'
+
+export { resolveGitLabRemoteProjectPath } from './glab-ssh-project-ref'
 
 export async function getProjectRefForRemote(
   repoPath: string,
@@ -147,35 +153,38 @@ async function resolveProjectRefForRemote(
       return publishProject(result)
     }
     const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
-    const resolvedRemoteCandidate = remoteCandidate
-      ? await resolveGitLabSshAliasProjectRef(
-          remoteCandidate,
-          repoPath,
-          connectionId,
-          localGitOptions
-        )
-      : null
+    const resolvedRemoteCandidate = await resolveGitLabRemoteCandidate(
+      stdout,
+      remoteCandidate,
+      repoPath,
+      connectionId,
+      localGitOptions
+    )
+    if (!resolvedRemoteCandidate.settled) {
+      return { project: null, settled: false }
+    }
+    const resolvedCandidate = resolvedRemoteCandidate.project
     // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.
     if (
-      resolvedRemoteCandidate &&
-      getPublicForgeProviderForHost(resolvedRemoteCandidate.host) !== 'github' &&
+      resolvedCandidate &&
+      getPublicForgeProviderForHost(resolvedCandidate.host) !== 'github' &&
       (await isGlabConfiguredForRemoteHost(
         repoPath,
-        resolvedRemoteCandidate,
+        resolvedCandidate,
         connectionId,
         localGitOptions
       ))
     ) {
-      rememberGlabKnownHosts([resolvedRemoteCandidate.host], connectionId, localGitOptions)
-      return publishProject(resolvedRemoteCandidate)
+      rememberGlabKnownHosts([resolvedCandidate.host], connectionId, localGitOptions)
+      return publishProject(resolvedCandidate)
     }
     const mappedHosts =
-      remoteCandidate && !/^(?:https?|git):\/\//i.test(stdout.trim())
-        ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
+      resolvedCandidate && isSshTransportRemote(stdout)
+        ? getGlabHostsForSshHost(resolvedCandidate.host, connectionId, localGitOptions)
         : []
-    if (remoteCandidate && mappedHosts.length > 0) {
+    if (resolvedCandidate && mappedHosts.length > 0) {
       const { project, settled } = await resolveSshProject(
-        remoteCandidate,
+        resolvedCandidate,
         mappedHosts,
         knownHostsExecutionKey(connectionId, localGitOptions),
         (host) => glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
@@ -203,21 +212,6 @@ async function resolveProjectRefForRemote(
   }
   publish(null)
   return { project: null, settled: true }
-}
-
-/** HTTP clone URLs include the instance's relative URL root; the API project path starts after it. */
-export function resolveGitLabRemoteProjectPath(
-  project: ProjectRef,
-  remoteUrl: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): ProjectRef {
-  // SSH paths already start at the namespace.
-  if (!/^https?:\/\//i.test(remoteUrl.trim())) {
-    return project
-  }
-  const subfolder = getGlabHostWebLocation(project.host, connectionId, localGitOptions)?.subfolder
-  return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }
 
 export async function getProjectRef(
