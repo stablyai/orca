@@ -1,6 +1,6 @@
 // Emit future turn completions and opted-in prompts only; unlike status snapshots, missed edges never replay.
 
-import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import {
   requireStructuredCapability,
@@ -10,9 +10,6 @@ import {
   AcknowledgeAttentionParams,
   SubscribeTurnCompletionsParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { structuredAgentSessionTurnCompletionSubscriptionId } from './structured-agent-session-subscription-id'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
@@ -74,6 +71,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         : (sessionId: string) => isOwnerWorkSession(ctx.runtime, sessionId)
       const stopCompletions = host.subscribeTurnCompletions({
         id: subscriptionId,
+        userNotifications: true,
         // A client that cannot read an agent's rows is not told that agent's edges either.
         emit: (event) => {
           const deliver = (): void => {

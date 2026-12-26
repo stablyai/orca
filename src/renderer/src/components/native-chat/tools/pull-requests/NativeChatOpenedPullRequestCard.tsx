@@ -103,6 +103,7 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     held.key === key ? held : { key, item: null, settled: target === null, failures: 0 }
   const [tick, setTick] = useState(0)
   const readKey = useRef<string | null>(null)
+  const readTick = useRef(tick)
   const read = useEffectEvent((onSettled: (item: GitHubWorkItem | null) => void) => {
     if (!target) {
       return
@@ -110,10 +111,12 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     // The first read may use a fresh cached answer; later ones follow a change and must ask again.
     const fresh = readKey.current !== key
     readKey.current = key
-    void (fresh ? loadGitHubLinkPreview : reloadGitHubLinkPreview)(target.repo, target.link).then(
-      onSettled,
-      () => onSettled(null)
-    )
+    // The timer's reread is no use of an idle WSL host; opening the chat or a new change is.
+    const background = readTick.current !== tick
+    readTick.current = tick
+    void (fresh ? loadGitHubLinkPreview : reloadGitHubLinkPreview)(target.repo, target.link, {
+      background
+    }).then(onSettled, () => onSettled(null))
   })
   useEffect(() => {
     if (!chatVisible) {

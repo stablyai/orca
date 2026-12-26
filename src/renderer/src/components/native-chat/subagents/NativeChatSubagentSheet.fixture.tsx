@@ -10,7 +10,7 @@ import {
 } from '../appearance/native-chat-appearance-style'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import { openNativeChatSubagent } from './native-chat-open-subagent'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import {
   NativeChatSubagentSheetLayer,
   NativeChatSubagentSheetPromptSlot

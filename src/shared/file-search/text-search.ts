@@ -1,4 +1,4 @@
-/** Share pure rg/git-grep construction and parsing across main/SSH relay so result handling cannot drift (docs/design/share-text-search.md).
+/** Share pure rg/git-grep construction and parsing across main/SSH relay so result handling cannot drift.
  * Callers own process execution and transport-specific path translation. */
 import {
   parseRipgrepMatchJson,

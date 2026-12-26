@@ -12,23 +12,23 @@ import {
   resetPendingSubscribeAttempt,
   takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { isFilesystemDriveRoot } from '../../../../../shared/file-watch/filesystem-drive-root'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../../shared/file-watch/runtime-file-watch-limits'
 import {
   rewriteWatcherEvents,
   resolveWatcherRootPaths
-} from '../root-paths/watcher-event-root-path-rewrite'
+} from '../../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import type {
   HostToWatcherMessage,
   WatcherProcessSubscribeOptions
-} from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription,
   WatcherProcessSubscriptionRecord
-} from '../parcel-watcher-process-subscription'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 type WatcherSupervisorSubscribeOptions = {
   dir: string

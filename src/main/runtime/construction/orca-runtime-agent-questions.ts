@@ -1,7 +1,9 @@
 // The runtime layer that decides when an agent question's asker is told its taker stopped without
 // answering: it reads each party's chat, terminal and deliveries for the question reconciler.
 import { OrcaRuntimeWithAgentTransitions } from './orca-runtime-agent-transitions'
-import { OrcaRuntimeWithSidebarTemporal } from '../sidebar-inputs/orca-runtime-sidebar-temporal'
+import { SidebarFacts } from '../sidebar-inputs/sidebar-facts'
+import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import {
@@ -17,34 +19,65 @@ import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mai
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
 import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
 import { isOwnerWorkPane } from '../../bots/team-share/work-person'
-import { botIdsForAgentListPanes } from '../../bots/bot-change-notices'
+import { botIdsForAgentListPanes } from '../../bots/core/bot-change-notices'
 import { readAgentSessionRecordStore } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
-const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
-  ? OrcaRuntimeWithSidebarTemporal
-  : OrcaRuntimeWithAgentTransitions
+export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeWithAgentTransitions {
+  abstract readonly workspaceRows: WorkspaceRowsProducer | null
+  protected abstract resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string
 
-export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBase {
+  /** What main tells the sidebar; null unless ORCA_SIDEBAR_INPUTS=main. */
+  readonly sidebarFacts = ORCA_SIDEBAR_INPUTS_IS_MAIN
+    ? new SidebarFacts({
+        store: this.store,
+        terminals: {
+          tabs: () => this.tabs,
+          leaves: () => this.leaves,
+          leavesByPtyId: () => this.leavesByPtyId,
+          getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+          ptysById: this.ptysById,
+          getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
+          isPtyStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+          mobileSessionTabsByWorktree: this.mobileSessionTabsByWorktree,
+          sessionTabsPublication: this.sessionTabsPublication,
+          countLivePtys: (worktreeId) => this.getLivePtyIdsForWorktree(worktreeId, 'host').size,
+          isSlept: (worktreeId) => this.terminalLeases.sleepStates.hasWorktree(worktreeId)
+        },
+        worktrees: {
+          listDetected: (repo) => this.listDetectedWorktreesForResolvedRepo(repo),
+          listResolved: () => this.listResolvedWorktreeSnapshot(),
+          invalidateResolved: () => this.invalidateResolvedWorktreeCache()
+        },
+        workspaceRows: () => this.workspaceRows,
+        workspaceLifecycle: this.workspaceLifecycle,
+        resolveWorkspaceIdentity: (...workspace) => this.resolveWorkspaceIdentity(...workspace),
+        resolveWorkspaceOwner: (...tab) => this.resolveWorkspaceOwner(...tab),
+        agentTransitions: this.agentTransitions,
+        terminalActivity: this.terminalActivity,
+        terminalRunFacts: this.terminalRunFacts,
+        onClientEvent: (...args) => this.onClientEvent(...args),
+        onUnreadStateWritten: (listener) => this.onUnreadStateWritten(listener),
+        registerSubscriptionCleanup: (...args) => this.registerSubscriptionCleanup(...args)
+      })
+    : null
+
   /** Decides when an agent question's asker is told its taker stopped without answering. */
   questionReconciler: QuestionReconciler | null = null
   private stopQuestionReconciler: (() => void) | undefined
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
     super(...args)
-    // Why here: this layer is in every build's chain (the sidebar-inputs layers are not). Both
-    // host-list ownership gates must run unconditionally before any status store attaches, and a
-    // window whose session mirrors are parked hears an agent finish or need input through this event.
+    // Both host-list ownership gates must be set before any status store attaches, and a window whose
+    // session mirrors are parked hears an agent finish or need input through this event.
     this.agentTransitions.isOwnerWorkPane = (paneKey, worktreeId) =>
       isOwnerWorkPane(this, paneKey, worktreeId)
     this.terminalAgentPhonePush.isHostListPane = this.agentTransitions.isHostListPane
     publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
   }
 
-  protected override agentListChangedBotIds(
-    paneKeys: ReadonlySet<string> | null
-  ): string[] | undefined {
+  protected agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined {
     const bots = this.bots.list()
     if (bots.length === 0) {
       return []
@@ -87,7 +120,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       reads: this.questionPartyReads(),
       notices,
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
-      terminalOfPty: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId)?.handle ?? null,
+      terminalOfPty: (ptyId) => this.mailboxTerminals.forPty(ptyId)?.handle ?? null,
       terminalOfPane: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
       subscribePtys: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       subscribePanes: (listener) => this.agentTransitions.subscribe(listener)
@@ -103,12 +136,12 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       chatReceiving: (mailbox) => structured.receiving(mailbox),
       chatHandingOver: (mailbox) => structured.handingOver(mailbox),
       terminal: (handle) => {
-        const terminal = this.getOrchestrationMailboxTerminalForHandle(handle)
+        const terminal = this.mailboxTerminals.forHandle(handle)
         return terminal
           ? {
               ptyId: terminal.ptyId,
               paneKeys: terminal.paneKeys,
-              asking: this.isPtyAwaitingUserInput(terminal.ptyId),
+              asking: this.terminalInputHolds.isAwaitingUserInput(terminal.ptyId),
               takesInput: isMailboxTerminalTakingInput(terminal),
               working: terminal.paneKeys.some(
                 (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working'
@@ -116,7 +149,12 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
             }
           : null
       },
-      terminalHandingOver: (ptyId) => this.orchestrationMailboxPointerDelivery.handingOver(ptyId)
+      terminalHandingOver: (ptyId) => this.orchestrationMailboxPointerDelivery.handingOver(ptyId),
+      botDeleted: (botId) => {
+        // Not `bots.list()`: it is also empty while no store is loaded.
+        const bots = this.store?.getBots?.()
+        return bots !== undefined && !bots.some((bot) => bot.id === botId)
+      }
     }
   }
 }

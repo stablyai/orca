@@ -6,6 +6,7 @@ import {
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { app, session, type BrowserWindow } from 'electron'
+import { sendToSenderWindow } from '../app-window-routing'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import {
@@ -29,13 +30,14 @@ import {
   browserRouteSessionRegistry,
   browserRouteWebContentsRegistry
 } from '../../browser/routing/sessions/browser-route-session-runtime'
-import '../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../shared/browser/browser-blank-page'
+import {
+  BROWSER_CLIENT_HISTORY_RESTORE_SRC,
+  ORCA_BROWSER_BLANK_URL
+} from '../../../shared/browser/browser-blank-page'
 import {
   DOC_PREVIEW_PARTITION,
   parseDocPreviewUrl
 } from '../../../shared/document-preview/doc-preview-scheme'
-import { setDocPreviewFailureSink } from '../../browser/document-preview/doc-preview-failure-notice'
 import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
@@ -119,18 +121,16 @@ export function installBrowserWebviewHostPolicy(
   }
   activeWebviewHostCount += 1
   const mainWebContentsId = mainWindow.webContents.id
-  mainWindow.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) {
-      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
-    }
-  })
+  // Not did-start-navigation: it also fires for blocked links, whose document and previews survive.
+  mainWindow.webContents.on('did-navigate', () =>
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+  )
   mainWindow.webContents.on('destroyed', () => {
     closeBrowserMemoryRenderer(mainWebContentsId)
     revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
     if (activeWebviewHostCount === 0) {
       app.off('web-contents-created', associateCreatedGuest)
-      setDocPreviewFailureSink(null)
       revokeAllDocPreviewGrants()
     }
   })
@@ -156,6 +156,7 @@ export function installBrowserWebviewHostPolicy(
         return
       }
     }
+    const isHistoryRestoreAttach = isRoutePartition && src === BROWSER_CLIENT_HISTORY_RESTORE_SRC
     const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
     const extensionProfileId =
       profileId ??
@@ -184,6 +185,7 @@ export function installBrowserWebviewHostPolicy(
       !isDocPreviewAttach &&
       !isExtensionPageAttach &&
       !isSidePanelAttach &&
+      !isHistoryRestoreAttach &&
       ((!normalizedSrc && !attachArgument) ||
         (!isProfilePartition && !isRoutePartition && !isLocalSshPartition) ||
         (isRoutePartition && normalizedSrc !== ORCA_BROWSER_BLANK_URL && !attachArgument))
@@ -209,12 +211,12 @@ export function installBrowserWebviewHostPolicy(
     delete (webPreferences as Record<string, unknown>).preloadURL
     // Electron 43 omits inherited arguments; clear defensively so future inheritance cannot leak browser-host identity.
     delete webPreferences.additionalArguments
-    if (attachArgument || isSidePanelAttach) {
+    if (attachArgument || isSidePanelAttach || isHistoryRestoreAttach) {
       delete params.src
     }
     webPreferences.nodeIntegration = false
-    // Iframes need the passkey watch and framed extension pages; sandboxed, it only runs the preloads per frame.
-    webPreferences.nodeIntegrationInSubFrames = !isDocPreviewAttach
+    // Run the sandboxed edit observer in document frames too, so they can veto idle discard.
+    webPreferences.nodeIntegrationInSubFrames = true
     webPreferences.enableBlinkFeatures = ''
     webPreferences.disableBlinkFeatures = ''
     webPreferences.webSecurity = true
@@ -251,8 +253,7 @@ export function installBrowserWebviewHostPolicy(
       return
     }
     if (isDocPreviewSession(guest.session)) {
-      // workspace-doc guests cannot use browser routing/popups/auth identity; attach this live host as their read-failure sink.
-      setDocPreviewFailureSink(mainWindow.webContents)
+      // workspace-doc guests cannot use browser routing/popups/auth identity.
       browserManager.attachGuestPolicies(guest, null, {
         profile: 'workspace-doc',
         host: mainWindow.webContents
@@ -270,6 +271,13 @@ export function installBrowserWebviewHostPolicy(
     // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for direct local profiles.
     if (!routeGuest) {
       syncLocalBrowserWebRtcPolicyForGuest(guest)
+    } else {
+      // A detached webview stops receiving Electron's destroyed event.
+      const host = mainWindow.webContents
+      const id = guest.id
+      guest.once('destroyed', () =>
+        sendToSenderWindow(host, 'browser:clientPageGuestDestroyed', id)
+      )
     }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {

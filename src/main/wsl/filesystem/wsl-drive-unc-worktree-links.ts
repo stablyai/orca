@@ -1,10 +1,10 @@
 /**
- * D1c's worktree links: WSL Git wrote a linked worktree's links as `/mnt/<x>/…`, which Git for
- * Windows (Orca's Git once converted) can't follow. The run plans each pair, only for a live drive
- * folder whose `.git` points back at its record: the worktree's `.git` becomes relative, which both
- * Gits follow, and the record names the drive path, as Git for Windows writes it. The startup
- * applies them after the profile commit, a pair at a time, never over a link the user changed since.
- * Only drive-letter files are ever read or written here, never a distro share (E9).
+ * The conversion's worktree links: WSL Git wrote a linked worktree's links as `/mnt/<x>/…`, which
+ * Git for Windows (Orca's Git once converted) can't follow. The run plans each pair, only for a
+ * live drive folder whose `.git` points back at its record: the worktree's `.git` becomes relative,
+ * which both Gits follow, and the record names the drive path, as Git for Windows writes it. The
+ * startup applies them after the profile commit, a pair at a time, never over a link the user
+ * changed since. Only drive-letter files are ever read or written here, never a distro share.
  */
 import { readFile, stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
@@ -15,6 +15,8 @@ import type {
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslWorktreeRepairBlockedRecord } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   checkWslAuthoredWorktreeRecords,
   type WslDriveProjectRepairDeps
@@ -44,7 +46,15 @@ export async function planWslDriveUncWorktreeLinks(
   if (!isDriveLetterPath(commonDir)) {
     return { links: [], blocked: [{ path: commonDir, reason: 'out-of-reach' }] }
   }
-  const checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  let checked: Awaited<ReturnType<typeof checkWslAuthoredWorktreeRecords>>
+  try {
+    checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  } catch (error) {
+    if (getErrorCode(error) === undefined) {
+      throw error
+    }
+    throw new WorktreeLinksUnreadableError(win32.join(commonDir, 'worktrees'), { cause: error })
+  }
   const { reachable } = checked
   const blocked = await withoutInertRecords(
     checked.blocked,
@@ -125,7 +135,7 @@ async function sideState(
   side: WslDriveUncWorktreeLinkSide,
   gitFile: boolean
 ): Promise<SideState> {
-  // Only drive-letter files, never a distro share (E9).
+  // Only drive-letter files, never a distro share.
   if (!isDriveLetterPath(side.file)) {
     return 'gone'
   }

@@ -9,7 +9,7 @@ import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
 import {
   assertPreflightUnlocked,
   verifyStaleRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
