@@ -11,12 +11,10 @@ import {
 } from '../../../../shared/bots/items/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
-  BotItemChatOpenTarget,
   BotItemsList,
   BotItemsOwnerReassign,
   BotItemsReassign,
-  BotItemsShow,
-  type BotItemChatOpenTargetResult
+  BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/items/bot-item-error'
@@ -25,7 +23,8 @@ import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { assertBotItemVersion } from '../../../bots/items/bot-items-edits'
 import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/items/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
-import { botHomeMailSession, botItemChatOpenTarget } from '../../../bots/chats/bot-mail-chat'
+import { CHAT_OPEN_TARGET } from './bots-item-chat-open-target'
+import { botHomeMailSession } from '../../../bots/chats/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/chats/bot-own-chat'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -283,19 +282,6 @@ const OWNER_REASSIGN = defineMethod({
       target = await resolveBotReassignTarget(runtime, item, bot)
     }
     return runReassign(context, item, target, actor, { note: params.note })
-  }
-})
-
-const CHAT_OPEN_TARGET = defineMethod({
-  name: 'bots.items.chatOpenTarget',
-  permission: 'workspace',
-  share: 'not-shared',
-  params: BotItemChatOpenTarget,
-  handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
-    runtime.bots.assertEnabled()
-    const item = await resolveItem(runtime.botItems.store(), params.item)
-    const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
-    return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
   }
 })
 
