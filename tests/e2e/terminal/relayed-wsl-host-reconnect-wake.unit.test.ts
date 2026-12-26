@@ -25,17 +25,17 @@ vi.mock('../../../src/renderer/src/store/index', () => ({
   useAppStore: { getState: () => ({ tabsByWorktree: {} }) }
 }))
 vi.mock(
-  '../../../src/main/ipc/runtime-environments/connections/runtime-environment-request-connections',
+  '../../../src/main/runtime/environments/connections/runtime-environment-request-connections',
   () => ({
     getRuntimeEnvironmentStatusSnapshot: () => machine.snapshot
   })
 )
 vi.mock(
-  '../../../src/main/ipc/runtime-environments/connections/runtime-environment-relay-link',
+  '../../../src/main/runtime/environments/connections/runtime-environment-relay-link',
   () => ({ clearRelayDialHolds: () => {} })
 )
 vi.mock(
-  '../../../src/main/ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect',
+  '../../../src/main/runtime/environments/connectivity/runtime-environment-manual-disconnect',
   () => ({ isRuntimeEnvironmentManuallyDisconnected: () => false })
 )
 vi.mock(
@@ -53,29 +53,26 @@ vi.mock('../../../src/shared/remote-runtime/host-catalog/runtime-environments', 
   ...(await actual<object>()),
   getPreferredPairedRuntimeConnection: () => ({})
 }))
-vi.mock(
-  '../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-connection',
-  () => ({
-    relayedWslHostConnection: () => ({
-      request: async (
-        method: string,
-        params: unknown,
-        _timeoutMs: number,
-        envelope: { personAsked?: boolean },
-        _signal: unknown,
-        { idlePassive }: { idlePassive: boolean }
-      ) => {
-        machine.requests.push({ idlePassive, personAsked: envelope.personAsked === true })
-        if (machine.host === 'idle' && !idlePassive) {
-          machine.host = 'running'
-        }
-        return machine.host === 'running'
-          ? answerAsHost.call!({ method, params })
-          : { ok: false, error: { code: 'remote_runtime_unavailable', message: 'unavailable' } }
+vi.mock('../../../src/main/runtime/environments/relayed-wsl/relayed-wsl-host-connection', () => ({
+  relayedWslHostConnection: () => ({
+    request: async (
+      method: string,
+      params: unknown,
+      _timeoutMs: number,
+      envelope: { personAsked?: boolean },
+      _signal: unknown,
+      { idlePassive }: { idlePassive: boolean }
+    ) => {
+      machine.requests.push({ idlePassive, personAsked: envelope.personAsked === true })
+      if (machine.host === 'idle' && !idlePassive) {
+        machine.host = 'running'
       }
-    })
+      return machine.host === 'running'
+        ? answerAsHost.call!({ method, params })
+        : { ok: false, error: { code: 'remote_runtime_unavailable', message: 'unavailable' } }
+    }
   })
-)
+}))
 
 const connected = {
   verification: 'verified',
@@ -103,7 +100,7 @@ beforeEach(async () => {
       ? readyHostSessionInventoryResponse('terminal-1')
       : answer(request)
   const { relayedWslHostCall } =
-    await import('../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls')
+    await import('../../../src/main/runtime/environments/relayed-wsl/relayed-wsl-host-calls')
   bridge.runtimeCall.mockImplementation((call) => relayedWslHostCall('', call))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -117,7 +114,7 @@ async function paneConnects(streams: number): Promise<void> {
 
 async function listHost(host: 'idle' | 'stopped'): Promise<void> {
   const { noteRelayedWslHostsListed } =
-    await import('../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
+    await import('../../../src/main/runtime/environments/relayed-wsl/relayed-wsl-host-idle-marks')
   noteRelayedWslHostsListed('server', [
     {
       environmentId: wsl,
