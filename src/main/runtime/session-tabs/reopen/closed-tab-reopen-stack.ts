@@ -12,6 +12,8 @@ import type {
 /** Where the tab sat: its group and index, and the tab before it (null: first). */
 export type ClosedTabPlace = { groupId: string; index: number; afterTabId: string | null }
 
+export type ClosedBrowserPage = { url: string; profileId?: string; clientHosted?: boolean }
+
 type ClosedTabFields = {
   /** The id the tab had, so one close is recorded once whichever path took it. */
   closedTabId: string
@@ -38,6 +40,7 @@ export type ClosedTabRecord = ClosedTabFields &
         /** Empty only for a desktop's own tab whose page the close did not carry. */
         url: string
         profileId?: string
+        serverHosted?: true
         /** The browser record's id, which a desktop's own reopen list names its tab by. */
         browserTabId: string
         /** A desktop's own tab: only that paired desktop reopens it, in its own window. */
@@ -68,7 +71,7 @@ export function closedTabRecordOf(
   workspace: WorkspaceLayout,
   tabId: string,
   /** The page the closing client showed, else the server's own page row. */
-  browserPage?: { url: string; profileId?: string }
+  browserPage?: ClosedBrowserPage
 ): ClosedTabRecord | null {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
   if (!tab) {
@@ -94,6 +97,7 @@ export function closedTabRecordOf(
     const browserTab = workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
     const clientHost = browserTab?.clientHost
     const clientView = clientHost?.desktopOnly ? clientHost.pairedDeviceId : undefined
+    const serverHosted = browserTab && !clientHost && !browserPage?.clientHosted
     const profileId = browserPage?.profileId ?? browserTab?.sessionProfileId ?? undefined
     // A desktop's own tab reopens from that desktop's list, so it is kept without its page too.
     return browserPage || clientView
@@ -102,6 +106,7 @@ export function closedTabRecordOf(
           kind: 'browser',
           url: browserPage?.url ?? '',
           ...(profileId ? { profileId } : {}),
+          ...(serverHosted ? { serverHosted: true as const } : {}),
           browserTabId: tab.entityId,
           ...(clientView ? { clientView } : {})
         }
