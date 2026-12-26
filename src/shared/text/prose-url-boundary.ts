@@ -49,7 +49,7 @@ const URL_TITLE_PARENS = new RegExp(URL_TITLE_PARENS_SOURCE, 'gu')
 const URL_RUN = /(?:https?:\/\/|www\.)[^\s<>]*/gi
 const PROSE_URL_END = new RegExp(
   String.raw`${URL_TITLE_PARENS_SOURCE}|\s|${PROSE_URL_CUT_SOURCE}`,
-  'giu'
+  'gu'
 )
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_CUT_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
