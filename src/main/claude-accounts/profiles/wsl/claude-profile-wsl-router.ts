@@ -32,6 +32,21 @@ import {
   getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
+const REMOVE_SAVED_PROFILE = `
+set -e
+home="$1/home"
+if [ -L "$1" ] || [ -L "$home" ] || { [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; }; then
+  rm -rf -- "$1"
+  exit
+fi
+for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
+  [ "$entry" = "$home" ] && continue
+  case "$entry" in
+    "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
+  esac
+  rm -rf -- "$entry"
+done`
+
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
@@ -223,7 +238,12 @@ export class ClaudeWslProfileRouter {
     await this.checks.remove(accountId)
     const { home } = await this.resolve(distro, 'remove')
     const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    const saved = findClaudeAccount(this.args.getSettings(), accountId)
+    await runGuest(distro, {
+      script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
+      args: [folder],
+      loginPath: 'none'
+    })
   }
 
   /** Falling back would run the wrong account. */

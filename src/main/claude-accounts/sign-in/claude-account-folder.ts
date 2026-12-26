@@ -1,6 +1,7 @@
+import { removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { readdirSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { lstat, readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -261,7 +262,8 @@ async function readObservedLogin(
 /** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
-  accountId: string
+  accountId: string,
+  keepHistory: boolean
 ): Promise<void> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
@@ -282,44 +284,37 @@ export async function removeClaudeAccountFolder(
       }
     }
   }
-  await unlinkLinks(folder)
-  await rm(folder, { recursive: true, force: true })
+  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
+  await removeProfileTree(folder, links)
 }
 
-// Unlink shared history before recursive deletion can follow Windows junctions.
-async function unlinkLinks(dir: string): Promise<void> {
-  let names: string[]
+// A running Claude reopens its transcript by path. Never descend into links, including junctions.
+async function removeProfileTree(path: string, links: string[]): Promise<boolean> {
   try {
-    names = await readdir(dir)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return
-    }
-    throw error
-  }
-  for (const name of names) {
-    const path = join(dir, name)
-    // Entries may vanish after listing; non-absence errors must abort before recursive rm.
-    let entry
-    try {
-      entry = await lstat(path)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        continue
-      }
-      throw error
-    }
+    const entry = await lstat(path)
     if (entry.isSymbolicLink()) {
-      try {
-        await unlink(path)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          // A Windows directory link is removed as a directory.
-          await rmdir(path)
+      if (links.includes(path)) {
+        return true
+      }
+      await removeDirectoryLink(path)
+      return false
+    }
+    if (entry.isDirectory()) {
+      let kept = false
+      for (const name of await readdir(path)) {
+        if (await removeProfileTree(join(path, name), links)) {
+          kept = true
         }
       }
-    } else if (entry.isDirectory()) {
-      await unlinkLinks(path)
+      if (kept) {
+        return true
+      }
+    }
+    await rm(path, { recursive: true, force: true })
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
     }
   }
+  return false
 }

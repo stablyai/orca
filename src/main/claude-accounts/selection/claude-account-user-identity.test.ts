@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -203,7 +212,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
         mkdirSync(home(id), { recursive: true })
         return { configDir: home(id), readPath: home(id) }
       }),
-      removeAccountFolder: vi.fn(async () => {}),
+      removeAccountFolder: (id) => router.removeAccount(id),
       getRuntimeConfigDir: () => join(root, '.claude')
     },
     login
@@ -222,6 +231,25 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
   }
 }
 const known = { claudeUser: { id: 'user-secret', organizationUuid: 'org-a' } }
+
+it('keeps the end of an answer in shared history when its account is removed mid-turn', async () => {
+  const { service, home, router } = savedAccounts([{}, { email: 'b@example.test' }])
+  writeLogin(home('0'), 'a@example.test')
+  writeLogin(home('1'), 'b@example.test')
+  const shared = join(router.systemDefaultHome(), 'projects')
+  mkdirSync(shared, { recursive: true })
+  for (const id of ['0', '1']) {
+    symlinkSync(shared, join(home(id), 'projects'), 'junction')
+  }
+  const transcript = join(home('0'), 'projects', 'chat.jsonl')
+  writeFileSync(transcript, 'start\n')
+  await service.removeAccount('0')
+  expect(existsSync(join(home('0'), '.credentials.json'))).toBe(false)
+  expect(existsSync(join(home('1'), '.credentials.json'))).toBe(true)
+  mkdirSync(dirname(transcript), { recursive: true })
+  appendFileSync(transcript, 'end\n')
+  expect(readFileSync(join(home('1'), 'projects', 'chat.jsonl'), 'utf8')).toBe('start\nend\n')
+})
 
 it('keeps the observed System default when a legacy login appears mid-listing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'claude-default-'))
