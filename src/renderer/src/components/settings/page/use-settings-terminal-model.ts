@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   isWindowsTerminalCapabilityHost,
@@ -21,6 +21,7 @@ import {
 export function useSettingsTerminalModel(
   model: Pick<
     SettingsStoreModel,
+    | 'settings'
     | 'settingsHostScope'
     | 'isWindows'
     | 'isWebClient'
@@ -96,6 +97,13 @@ export function useSettingsTerminalModel(
     ? localWindowsRuntimeCapabilities
     : windowsTerminalCapabilities
 
+  // Kept until Settings closes, so clicking another shell can be undone.
+  const wslIsDefaultShell = model.settings?.terminalWindowsShell === 'wsl.exe'
+  const [offersWslDefaultShell, setOffersWslDefaultShell] = useState(wslIsDefaultShell)
+  if (wslIsDefaultShell && !offersWslDefaultShell) {
+    setOffersWslDefaultShell(true)
+  }
+
   if ([...navigation.neededSectionIds].some((id) => !model.mountedSectionIds.has(id))) {
     // Record needed sections during render to avoid a blank pass before an effect.
     model.setMountedSectionIds(navigation.neededSectionIds)
@@ -143,6 +151,7 @@ export function useSettingsTerminalModel(
     runtimeWslSupportedPlatform,
     localWslSupportedPlatform,
     terminalWindowsShellCapabilities,
+    offersWslDefaultShell,
     neededRepos
   }
 }

@@ -4,9 +4,9 @@ import {
   botLookAround,
   lookAroundSupported,
   type BotLookAround
-} from '../../../../src/shared/bots/bot-look-around'
+} from '../../../../src/shared/bots/look-around/bot-look-around'
 import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { botTidyUp, type BotTidyUp } from '../../../../src/shared/bots/bot-tidy-up'
+import { botTidyUp, type BotTidyUp } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { tidyUpSupported } from '../../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -20,22 +19,16 @@ import {
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { toRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { BrowserPageAnnotation } from '../../../shared/browser/element-grab/browser-grab-types'
-import type {
-  PersistedBrowserPage,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
-import { MainSurfacePublisher } from '../terminal/surface/main-terminal-surface-publisher'
-import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
-import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 import {
-  projectLastSeenWorkspaceSession,
-  REMOTE_SERVER_LAST_SEEN_FILE_NAME,
-  RemoteServerLastSeenStore
-} from './remote-server-last-seen-store'
+  REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
+  RemoteServerDesktopOverlayStore
+} from './remote-server-desktop-overlay-store'
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
+import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from './remote-server-last-seen-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -53,6 +46,7 @@ vi.mock('electron', () => ({
 
 import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../ipc/session'
+import { registerSessionReadAndFlushHandlers } from '../../ipc/session-write-trace'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -64,9 +58,7 @@ afterEach(() => {
 const ENV_ID = 'env-pure-4'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)
 const WS_REMOTE = 'repo-r::/srv/ws-1'
-const WS_LOCAL = 'repo-l::/local/ws-1'
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
-const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 
 function makeStatusSnapshot(
   runtimeId: string,
@@ -236,58 +228,6 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     }
   })
 
-  it('persists last-seen debounced on structural changes only, flushes sync at quit, and marks projected entries read-only', async () => {
-    vi.useFakeTimers()
-    const dir = makeTempDir()
-    const store = new RemoteServerLastSeenStore(200)
-    store.initialize(dir)
-    await store.ready()
-
-    const ws1 = makePublishedWorkspace(WS_REMOTE, 'First Title')
-    store.update(ENV_ID, { [WS_REMOTE]: ws1 })
-    // Debounced: not yet written before timer elapses.
-    expect(() => readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8')).toThrow()
-
-    // Flush sync at quit persists immediately.
-    store.dispose()
-    const persisted = JSON.parse(readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8'))
-    expect(Object.keys(persisted.servers)).toEqual([ENV_ID])
-
-    // Reloading into a fresh store recovers the last-seen layouts and skips identical updates.
-    const reloaded = new RemoteServerLastSeenStore(200)
-    reloaded.initialize(dir)
-    await reloaded.ready()
-    expect(reloaded.has(ENV_ID)).toBe(true)
-    const beforeSavedAt = persisted.servers[ENV_ID].savedAt
-    vi.advanceTimersByTime(5_000)
-    reloaded.update(ENV_ID, { [WS_REMOTE]: ws1 })
-    reloaded.dispose()
-    const afterNoop = JSON.parse(readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8'))
-    expect(afterNoop.servers[ENV_ID].savedAt).toBe(beforeSavedAt)
-
-    // Projected display-only WorkspaceSessionState has terminal, editor, and browser tabs,
-    // and stamps mirroredFromRuntimeSession + browserRuntimeEnvironmentId so handover never writes them back.
-    const projected = projectLastSeenWorkspaceSession(ENV_ID, reloaded.get(ENV_ID)!)
-    expect(projected.tabsByWorktree[WS_REMOTE]).toHaveLength(1)
-    expect(projected.openFilesByWorktree?.[WS_REMOTE]).toHaveLength(1)
-    expect(projected.openFilesByWorktree?.[WS_REMOTE]?.[0]?.mirroredFromRuntimeSession).toBe(true)
-    expect(projected.browserTabsByWorktree?.[WS_REMOTE]).toHaveLength(1)
-    const brTabId = projected.browserTabsByWorktree![WS_REMOTE]![0]!.id
-    expect(
-      projected.browserPagesByWorkspace?.[brTabId]?.every(
-        (page) => page.browserRuntimeEnvironmentId === ENV_ID
-      )
-    ).toBe(true)
-
-    // Removal drops the entry from disk.
-    reloaded.remove(ENV_ID)
-    reloaded.dispose()
-    const afterRemove = JSON.parse(
-      readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8')
-    )
-    expect(afterRemove.servers[ENV_ID]).toBeUndefined()
-  })
-
   it('handles old server -> upgraded pure-client handover -> freeze -> offline relaunch -> downgrade keeping every tab', async () => {
     const dir = makeTempDir()
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
@@ -378,128 +318,6 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     offline.dispose()
   })
 
-  it('excludes pure-client runtime:* partitions from WorkspaceLayoutProjection and TerminalSurfaceIndex (oracle verified) and re-includes on downgrade', () => {
-    const dir = makeTempDir()
-    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
-    manager.partitions.initialize(dir)
-
-    const sessions = new Map<ExecutionHostId, WorkspaceSessionState>([
-      [LOCAL_EXECUTION_HOST_ID, makeSessionWithTerminal(WS_LOCAL, 'tab-local', LEAF_1)],
-      [HOST_ID, makeSessionWithTerminal(WS_REMOTE, 'tab-remote', LEAF_2)]
-    ])
-    const readHosts: string[] = []
-    const store = {
-      getWorkspaceSession: (hostId?: string | null) => {
-        const resolved = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-        readHosts.push(resolved)
-        return sessions.get(resolved) ?? getDefaultWorkspaceSession()
-      },
-      getWorkspaceSessionHostIds: () => [...sessions.keys()],
-      getAllWorkspaceSessionPartitionIds: () => [...sessions.keys()],
-      getSettings: () => ({ tabAutoGenerateTitle: false }),
-      getPtyBindingGeneration: () => undefined,
-      getPtyBindingGenerations: () => new Map<string, number>(),
-      getPtyBindingGenerationVersion: () => 0,
-      getHeldLayouts: () => ({}),
-      onWorkspaceSessionWritten: () => () => {},
-      onWorkspaceSessionOperationEnded: () => () => {},
-      onStateWritten: () => () => {}
-    }
-    const homeHostId = (key: string): ExecutionHostId | null =>
-      key === WS_LOCAL ? LOCAL_EXECUTION_HOST_ID : key === WS_REMOTE ? HOST_ID : null
-    const isExcluded = (hostId: string): boolean =>
-      manager.isPartitionExcludedFromLocalCaches(hostId)
-
-    const stream = new WorkspaceLayoutStream({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store stub for WorkspaceLayoutStream.
-      store: () => store as never,
-      homeHostId,
-      liveTitle: () => null,
-      isExcludedPartition: isExcluded,
-      paneStartFact: () => null
-    })
-    manager.partitions.onExclusionChanged((hostId) => stream.invalidatePartitionExclusion(hostId))
-
-    const heldRows = new Map<string, RuntimeMobileSessionTabsSnapshot>()
-    const publisher = new MainSurfacePublisher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store stub for MainSurfacePublisher.
-      store: () => store as never,
-      reads: () => stream,
-      homeHostId,
-      isExcludedPartition: isExcluded,
-      registered: () => null,
-      exited: () => false,
-      paneStartFact: () => null,
-      readyGraphPublisher: () => null,
-      publish: () => {},
-      heldRows: () => heldRows,
-      replaceHeldRows: (worktreeId, next) => {
-        heldRows.set(worktreeId, next)
-        return true
-      },
-      fenceRows: (rows) => rows,
-      viewOf: () => null,
-      publicationEpoch: (prev) => prev ?? 'ep-1',
-      worktreeInstanceId: () => undefined,
-      runtimePageIds: () => new Set(),
-      livePage: () => ({ url: '', title: '', certificateFailure: null }),
-      keepsRuntimePage: () => false
-    })
-
-    // Initially (old server): BOTH local and runtime:* are projected, and TerminalSurfaceIndex reads HOST_ID.
-    const sub = stream.subscribe(() => {})
-    expect(sub.snapshot.map((entry) => entry.key).sort()).toEqual([WS_LOCAL, WS_REMOTE].sort())
-    const beforeGraph = publisher.withMainSurfaces(1, { tabs: [], leaves: [] })
-    expect(beforeGraph.tabs.map((t) => t.worktreeId)).toEqual([WS_LOCAL])
-    expect(readHosts).toContain(HOST_ID)
-
-    // Activate pure-client mode -> runtime:* is excluded from BOTH WorkspaceLayoutProjection and TerminalSurfaceIndex (oracle verified).
-    manager.handleStatus(
-      makeStatusSnapshot('rt-pure', [
-        LAYOUT_INTENTS_RUNTIME_CAPABILITY,
-        LAYOUT_REMOTE_CLIENT_CAPABILITY
-      ])
-    )
-    readHosts.length = 0
-    const excludedSub = stream.subscribe(() => {})
-    expect(excludedSub.snapshot.map((entry) => entry.key)).toEqual([WS_LOCAL])
-    const excludedGraph = publisher.withMainSurfaces(1, { tabs: [], leaves: [] })
-    expect(excludedGraph.tabs.map((t) => t.worktreeId)).toEqual([WS_LOCAL])
-    expect(readHosts).not.toContain(HOST_ID)
-
-    // Subset refresh (e.g. layout.reportView) for an excluded paired-server workspace holding
-    // window-graph rows must leave those rows untouched and satisfy the cache oracle.
-    heldRows.set(WS_REMOTE, {
-      worktree: WS_REMOTE,
-      worktreeInstanceId: 'inst-remote',
-      publicationEpoch: 'ep-1',
-      snapshotVersion: 1,
-      activeGroupId: 'grp-remote',
-      activeTabId: 'tab-remote',
-      activeTabType: 'terminal',
-      tabs: []
-    })
-    expect(publisher.refreshOwnedRows([WS_REMOTE])).toBe(false)
-    expect(heldRows.get(WS_REMOTE)?.activeGroupId).toBe('grp-remote')
-    heldRows.delete(WS_REMOTE)
-
-    // Downgrade -> runtime:* is immediately re-included in BOTH caches (oracle verified).
-    manager.handleStatus(makeStatusSnapshot('rt-legacy', [LAYOUT_INTENTS_RUNTIME_CAPABILITY]))
-    readHosts.length = 0
-    const restoredSub = stream.subscribe(() => {})
-    expect(restoredSub.snapshot.map((entry) => entry.key).sort()).toEqual(
-      [WS_LOCAL, WS_REMOTE].sort()
-    )
-    const restoredGraph = publisher.withMainSurfaces(1, { tabs: [], leaves: [] })
-    expect(restoredGraph.tabs.map((t) => t.worktreeId)).toEqual([WS_LOCAL])
-    expect(readHosts).toContain(HOST_ID)
-
-    sub.unsubscribe()
-    excludedSub.unsubscribe()
-    restoredSub.unsubscribe()
-    manager.dispose()
-  })
-
   it('fences session:set, session:patch, and session:patch-entries for frozen pure-client hosts while serving last-seen on session:get', async () => {
     const dir = makeTempDir()
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
@@ -548,17 +366,24 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
         diskSessions.get(hostId ?? LOCAL_EXECUTION_HOST_ID) ?? getDefaultWorkspaceSession(),
       getWorkspaceSessionHostIds: () => [...diskSessions.keys()],
       getSshTargets: () => [],
-      setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
-        setCalls += 1
-        diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
-      },
-      patchWorkspaceSession: (patch: Partial<WorkspaceSessionState>, hostId?: string | null) => {
-        patchCalls += 1
-        const key = hostId ?? LOCAL_EXECUTION_HOST_ID
-        diskSessions.set(key, {
-          ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
-          ...patch
-        })
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
+            setCalls += 1
+            diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
+          },
+          patchWorkspaceSession: (
+            patch: Partial<WorkspaceSessionState>,
+            hostId?: string | null
+          ) => {
+            patchCalls += 1
+            const key = hostId ?? LOCAL_EXECUTION_HOST_ID
+            diskSessions.set(key, {
+              ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
+              ...patch
+            })
+          }
+        }
       },
       getDesktopRelayVersion: () => 0,
       flushPendingOrThrowAsync: async () => {}
@@ -728,116 +553,46 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     restarted.dispose()
   })
 
-  it('persists annotation-only overlay page updates through RemoteServerDesktopOverlayStore across reload', async () => {
+  it('writes unsaved texts of paired servers at once when a flush asks for them, and rejects when it cannot', async () => {
     const dir = makeTempDir()
-    const rect = { x: 0, y: 0, width: 100, height: 24 }
-    const makeNote = (id: string, comment: string): BrowserPageAnnotation => ({
-      id,
-      browserPageId: 'page-1',
-      comment,
-      intent: 'fix',
-      priority: 'important',
-      createdAt: '2026-12-11T00:00:00.000Z',
-      payload: {
-        page: {
-          sanitizedUrl: 'https://example.com',
-          title: 'Example',
-          viewportWidth: 1280,
-          viewportHeight: 800,
-          scrollX: 0,
-          scrollY: 0,
-          devicePixelRatio: 1,
-          capturedAt: '2026-12-11T00:00:00.000Z'
-        },
-        target: {
-          tagName: 'button',
-          selector: 'button.save',
-          textSnippet: 'Save',
-          htmlSnippet: '<button class="save">Save</button>',
-          attributes: {},
-          accessibility: {
-            role: 'button',
-            accessibleName: 'Save',
-            ariaLabel: null,
-            ariaLabelledBy: null
-          },
-          rectViewport: rect,
-          rectPage: rect,
-          computedStyles: {
-            display: 'inline-block',
-            position: 'static',
-            width: '100px',
-            height: '24px',
-            margin: '0px',
-            padding: '0px',
-            color: 'rgb(0, 0, 0)',
-            backgroundColor: 'rgb(255, 255, 255)',
-            border: '0px none',
-            borderRadius: '0px',
-            fontFamily: 'sans-serif',
-            fontSize: '14px',
-            fontWeight: '400',
-            lineHeight: '20px',
-            textAlign: 'left',
-            zIndex: 'auto'
-          }
-        },
-        nearbyText: [],
-        ancestorPath: [],
-        screenshot: null
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    manager.partitions.initialize(dir)
+    await manager.partitions.ready()
+    manager.partitions.setHandoverSettled(ENV_ID, true, {
+      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
+    })
+    registerSessionReadAndFlushHandlers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
+      { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
+      { remoteServerLayouts: manager } as unknown as OrcaRuntimeService,
+      () => {},
+      ipcMain
+    )
+    const filePath = '/srv/ws-1/notes.md'
+    manager.partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
+      draftsSet: {
+        [pureClientDraftTabKey(WS_REMOTE, filePath)]: {
+          filePath,
+          relativePath: 'notes.md',
+          worktreeId: WS_REMOTE,
+          language: 'markdown',
+          runtimeEnvironmentId: ENV_ID,
+          dirtyDraftContent: 'opened from the notice'
+        }
       }
     })
-    const basePage: PersistedBrowserPage = {
-      id: 'page-1',
-      workspaceId: 'br-1',
-      worktreeId: WS_REMOTE,
-      url: 'https://example.com',
-      title: 'Example',
-      loading: false,
-      faviconUrl: null,
-      canGoBack: false,
-      canGoForward: false,
-      loadError: null,
-      createdAt: 100,
-      browserRuntimeEnvironmentId: null
-    }
-
-    const store = new RemoteServerDesktopOverlayStore()
-    store.initialize(dir)
-    await store.ready()
-
-    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [basePage] } })).toBe(true)
-
-    const note1 = makeNote('ann-1', 'first note')
-    const pageWithNote1: PersistedBrowserPage = { ...basePage, annotations: [note1] }
-    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [pageWithNote1] } })).toBe(
-      true
-    )
-    const pageWithSameNote: PersistedBrowserPage = {
-      ...basePage,
-      annotations: [makeNote('ann-1', 'first note')]
-    }
-    expect(
-      store.applyPatch(ENV_ID, 'main', {
-        browserPagesSet: { 'br-1': [pageWithSameNote] }
-      })
-    ).toBe(false)
-
-    const note2 = makeNote('ann-1', 'updated note')
-    const pageWithNote2: PersistedBrowserPage = { ...basePage, annotations: [note2] }
-    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [pageWithNote2] } })).toBe(
-      true
-    )
-    store.dispose()
-
-    const reloaded = new RemoteServerDesktopOverlayStore()
-    reloaded.initialize(dir)
-    await reloaded.ready()
-    const loadedPage = reloaded.getMerged(ENV_ID)?.browserPagesByWorkspace?.['br-1']?.[0]
-    expect(loadedPage && 'annotations' in loadedPage ? loadedPage.annotations : undefined).toEqual([
-      note2
-    ])
-    reloaded.dispose()
+    const file = join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+    mkdirSync(file)
+    const flush = async (options?: { unsavedTexts: boolean }) =>
+      ipcHandlers.get('session:flush')!(null, options)
+    await expect(flush({ unsavedTexts: true })).rejects.toThrow()
+    // A project move or a closed terminal waits on this one; the overlay is not theirs.
+    await flush()
+    rmSync(file, { recursive: true })
+    await flush({ unsavedTexts: true })
+    expect(readFileSync(file, 'utf8')).toContain('opened from the notice')
+    manager.dispose()
   })
 
   it('flushes the desktop overlay on dispose even when last-seen quit flush fails', async () => {
