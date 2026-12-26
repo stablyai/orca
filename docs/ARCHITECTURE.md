@@ -141,6 +141,15 @@ defineMethod({
 
 To check a change to who may call what, compare the output of `node config/scripts/plugin-authoring/rpc-catalog/print-rpc-caller-access.mjs` before and after. It prints what every kind of caller may do with every method.
 
+#### Moving an IPC copy onto its RPC method
+
+Some features exist twice: as an RPC method for phones, the CLI and paired clients, and as an IPC channel plus a web client copy for the desktop window. To keep only the method (example: the shell checks in [`host-capabilities.ts`](../src/main/runtime/rpc/methods/host-management/host-capabilities.ts), read by [`windows-terminal-capability-read.ts`](../src/renderer/src/runtime/hosts/capabilities/windows-terminal-capability-read.ts)):
+
+1. Compare both paths: who may call, how input is checked, which host or repo is picked, when the call returns, which events follow, and what the UI shows when the call fails. The web copy often turns a failure into an empty answer. If they differ, change the method first or keep both.
+2. Call the method with `callRuntimeRpc` for every target, and give the caller the failure answer the old copy gave.
+3. Time the first call in a built app. A method the window never called before can pull in every lazily loaded feature; if so, add its file to [`main-chunk-classification-rules.ts`](../config/build-plugins/main-chunk-classification-rules.ts).
+4. Delete the handler and its entry in any channel list, the bridge and its type, and the web copy. The type checker then finds the callers left.
+
 ### Adding an IPC channel
 
 If the CLI, a phone or another computer could want it too, add an RPC method instead.
