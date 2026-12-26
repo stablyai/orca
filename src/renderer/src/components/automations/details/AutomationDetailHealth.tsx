@@ -5,7 +5,7 @@ import type { AutomationRun } from '../../../../../shared/automations/history/au
 import {
   getAutomationTokenBreakdown,
   type AutomationTokenBreakdown
-} from '../../../../../shared/automations/history/automation-token-breakdown'
+} from '#shared/automations/history/automation-token-breakdown'
 import { summarizeAutomationRunUsage } from '../../../../../shared/automations/history/automation-usage-summary'
 import { formatAutomationDateTime, formatAutomationRelativeTime } from '../automation-page-parts'
 import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-last-run'

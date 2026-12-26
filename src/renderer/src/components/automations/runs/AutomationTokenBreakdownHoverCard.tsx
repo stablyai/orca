@@ -1,7 +1,7 @@
 import React, { useId } from 'react'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { AutomationTokenBreakdown } from '../../../../../shared/automations/history/automation-token-breakdown'
+import type { AutomationTokenBreakdown } from '#shared/automations/history/automation-token-breakdown'
 import { formatAutomationTokens } from './automation-usage-model'
 
 /** Explains a token total; renders the plain text when the run's parts are unknown. */
