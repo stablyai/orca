@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { BOT_HOME_NAME } from '../../../shared/bots/chats/bot-home-of'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -21,7 +23,10 @@ const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const FOLDER_ID = 'bot-home-1'
 const WORKSPACE_ID = folderWorkspaceKey(FOLDER_ID)
 
-function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionState>) {
+function makeWindowlessHeadlessRig(
+  workspaceSession?: Partial<WorkspaceSessionState>,
+  recordFields?: Partial<Omit<AgentSessionRecord, 'location' | 'sessionId'>>
+) {
   const mail = new OrchestrationDb(':memory:')
   const botFields = {
     id: 'bot-1',
@@ -38,6 +43,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
     agentSessionRecordFixture({
       sessionId: HOME,
       provider: 'codex',
+      ...recordFields,
       location: { workspaceId: WORKSPACE_ID }
     })
   )
@@ -158,6 +164,45 @@ describe('windowless headless bot Home tab publication invariant', () => {
       const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
       expect(after.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal', 'markdown'])
       expect(after.tabs[0]).toEqual(expect.objectContaining({ sessionId: HOME, isPinned: true }))
+    } finally {
+      rig.mail.close()
+    }
+  })
+
+  it('titles the owner’s Home tab by the bot’s name, so phones can tell the bots apart', async () => {
+    // Orca names the owner's Home "Home"; a phone reads this list without the bot around it.
+    const rig = makeWindowlessHeadlessRig(undefined, {
+      conversationName: BOT_HOME_NAME,
+      conversationNameSource: 'user'
+    })
+    try {
+      await openBotChatHandler()(
+        { botId: rig.bot.id },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.chat.open reads only runtime from RpcContext.
+        { runtime: rig.runtime } as never
+      )
+      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
+      const home = after.tabs.find((tab) => tab.type === 'agent-session')
+      expect(home).toEqual(expect.objectContaining({ sessionId: HOME, title: 'Server Bot' }))
+    } finally {
+      rig.mail.close()
+    }
+  })
+
+  it('keeps a Home the owner renamed themselves', async () => {
+    const rig = makeWindowlessHeadlessRig(undefined, {
+      conversationName: 'Standup',
+      conversationNameSource: 'user'
+    })
+    try {
+      await openBotChatHandler()(
+        { botId: rig.bot.id },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.chat.open reads only runtime from RpcContext.
+        { runtime: rig.runtime } as never
+      )
+      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
+      const home = after.tabs.find((tab) => tab.type === 'agent-session')
+      expect(home).toEqual(expect.objectContaining({ sessionId: HOME, title: 'Standup' }))
     } finally {
       rig.mail.close()
     }

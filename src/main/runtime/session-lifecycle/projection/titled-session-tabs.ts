@@ -5,6 +5,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BOT_HOME_NAME, ownerHomeName } from '#shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { hostOwnerName } from '../../../bots/team-share/bot-share-scoped-view'
 import { botHomeSessionId } from '../../session-tabs/chat/bot-home-snapshot'
 import { readerOfTabList } from '../../session-tabs/person/person-workspace-target'
@@ -32,11 +33,19 @@ export function titledSessionTabs(
   const namer = structuredConversationTabNamer(home, savedTabs)
   // On a teammate's list the owner's Home goes by the owner's name, unless renamed.
   const ownersHome = of === 'owner' ? null : botHomeSessionId(store, home)
+  // On the owner's own list the bot's Home goes by the bot's name, unless renamed: phones read
+  // these titles without the bot around them, where every bot's Home reads bare "Home".
+  const botsHome = of === 'owner' ? botHomeSessionId(store, home) : null
+  const homeBot = botsHome !== null ? botOfHomeWorkspace(store?.getBots?.() ?? [], home) : null
   const named = (sessionId: string): string | null => {
     const name = namer(sessionId)
-    return sessionId === ownersHome && name === BOT_HOME_NAME
-      ? ownerHomeName(hostOwnerName())
-      : name
+    if (name !== BOT_HOME_NAME) {
+      return name
+    }
+    if (sessionId === ownersHome) {
+      return ownerHomeName(hostOwnerName())
+    }
+    return sessionId === botsHome && homeBot ? homeBot.name : name
   }
   const titled = titleStructuredConversationTabs(snapshot, named, structuredConversationForked)
   const pinned = projectTabsWithBotHomePins(store, titled, getProjectionHost(), {
