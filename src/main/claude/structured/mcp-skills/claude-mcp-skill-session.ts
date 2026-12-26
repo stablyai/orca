@@ -19,6 +19,7 @@ import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
 import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
+import { claudeMcpPromptName, connectClaudeMcpPromptServer } from './claude-mcp-prompt-server'
 
 const SETTINGS_TIMEOUT_MS = 15_000
 const INVOKE_REFRESH_BUDGET_MS = 3_000
@@ -173,10 +174,13 @@ export async function withClaudeMcpSkill(
 ): Promise<{ content: unknown[]; clientComposed: boolean }> {
   const pass = () => ({ content: [...content], clientComposed: false })
   const last = E.record(content.at(-1))
-  const inv =
-    last?.type === 'text' && typeof last.text === 'string'
-      ? S.claudeMcpSkillInvocation(last.text)
-      : null
+  const text = last?.type === 'text' && typeof last.text === 'string' ? last.text : ''
+  const mcpPrompt = claudeMcpPromptName(text)
+  if (mcpPrompt) {
+    await connectClaudeMcpPromptServer(session, mcpPrompt, signal)
+    return pass()
+  }
+  const inv = S.claudeMcpSkillInvocation(text)
   if (
     !inv ||
     !claudeVersionReaches(
@@ -236,6 +240,9 @@ export async function withClaudeMcpSkill(
     }
     throw skillNoLongerOffered(inv.name, offer.server.name)
   }
-  const text = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
-  return { content: [...content.slice(0, -1), { type: 'text', text }], clientComposed: true }
+  const prompt = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
+  return {
+    content: [...content.slice(0, -1), { type: 'text', text: prompt }],
+    clientComposed: true
+  }
 }

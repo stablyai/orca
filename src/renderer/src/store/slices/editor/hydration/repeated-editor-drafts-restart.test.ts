@@ -9,6 +9,7 @@ import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspa
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
+import { holdsMovedEdit } from './moved-project-edits'
 
 const WORKTREE = 'repo::/repo'
 
@@ -138,4 +139,18 @@ it("strands a moved project's unsaved file that no tab of its workspace shows", 
   expect(texts(hydrateWithTabs([], 'repo::/other'))).toEqual({ tabs: ['moved'], stranded: [] })
   // Any other draft keeps its file: a crash can leave the saved layout older than the draft.
   expect(texts(hydrateWithTabs([], WORKTREE, unmoved))).toEqual({ tabs: ['moved'], stranded: [] })
+})
+
+it('still knows after a restart which unsaved text came with a project move', () => {
+  const heldAfterRestart = (file: PersistedOpenFile): boolean[] => {
+    const parsed = parseWorkspaceSessionSalvaging(JSON.parse(JSON.stringify(session([file]))))
+    if (!parsed.ok) {
+      throw new Error(parsed.error)
+    }
+    const state = hydrate(parsed.value.openFilesByWorktree?.[WORKTREE] ?? [])
+    return state.openFiles.map((open) => holdsMovedEdit(open, state.editorDrafts))
+  }
+  const typed = record({ dirtyDraftContent: 'text', runtimeEnvironmentId: 'server' })
+  expect(heldAfterRestart({ ...typed, fromProjectMove: true })).toEqual([true])
+  expect(heldAfterRestart(typed)).toEqual([false])
 })

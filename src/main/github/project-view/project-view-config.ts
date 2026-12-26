@@ -198,6 +198,7 @@ export async function fetchViewFieldsContinuation(
   const collected: RawProjectV2Field[] = []
   let cursor: string | null = after
   while (cursor !== null) {
+    const vars: GraphqlVars = { viewId, after: cursor }
     const res = await runGraphql<{
       node?: {
         id?: string
@@ -206,7 +207,7 @@ export async function fetchViewFieldsContinuation(
           nodes?: (RawProjectV2Field | null)[]
         }
       } | null
-    }>(query, { viewId, after: cursor }, projectGhExecOptions(host))
+    }>(query, vars, projectGhExecOptions(host))
     if (!res.ok) {
       return res
     }

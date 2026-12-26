@@ -99,7 +99,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         taskId: params.taskId
       })
       try {
-        db.createRemoteDispatchAttachment({
+        db.remoteAttachments.createRemoteDispatchAttachment({
           runId: params.runId,
           dispatchId: params.dispatchId,
           taskId: params.taskId,
@@ -248,7 +248,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           id: terminalHandle,
           state: 'accepted'
         })
-        const attachment = db.markRemoteAttachmentReady(params.dispatchId, effects)
+        const attachment = db.remoteAuthority.markRemoteAttachmentReady(params.dispatchId, effects)
         monitorFederatedSetup({ ...setupStage, runtime })
         return {
           dispatchId: params.dispatchId,

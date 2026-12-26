@@ -37,7 +37,7 @@ import { isPathInsideWorktree } from '../../../../../shared/terminal/links/termi
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../native-chat/links/actions/native-chat-file-link-context'
-import { showFileLinkUnresolvedToast } from '../../native-chat/links/actions/native-chat-file-link-toasts'
+import { showFileLinkUnresolvedToast } from '@/lib/files/open/native-chat-file-link-toasts'
 import { nativeChatFileOpenDeps } from '../../native-chat/links/actions/native-chat-link-target-actions'
 import { nativeChatPlainLinkClickBehavior } from '../../native-chat/links/actions/native-chat-link-click-behavior'
 import type { NativeChatLinkActionRequestHost } from '../../native-chat/links/actions/native-chat-link-click-context'

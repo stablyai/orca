@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FileExplorerTreeRefreshOutcome } from '../tree/file-explorer-types'
+import type { FileExplorerTreeRefreshOutcome } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerCoverageDebtController,
   createFileExplorerCoverageDebtLedger,

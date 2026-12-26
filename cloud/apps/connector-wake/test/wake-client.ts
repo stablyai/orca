@@ -24,22 +24,40 @@ export type WakeSocketState = {
   openedAt: number | null
 }
 
-export type WakeSocket = { state: WakeSocketState; ws: WebSocket; send: (frame: string) => void; close: () => void }
+export type WakeSocket = {
+  state: WakeSocketState
+  ws: WebSocket
+  send: (frame: string) => void
+  close: () => void
+}
 
 export function dialWake(
   origin: string,
   token: string,
   opts: { gapMs?: number; keepaliveMs?: number; onWake?: () => void } = {}
 ): WakeSocket {
-  const state: WakeSocketState = { open: false, refused: null, closed: null, wakes: [], frames: [], acks: 0, openedAt: null }
+  const state: WakeSocketState = {
+    open: false,
+    refused: null,
+    closed: null,
+    wakes: [],
+    frames: [],
+    acks: 0,
+    openedAt: null
+  }
   const headers: Record<string, string> = { authorization: `Bearer ${token}` }
-  if (opts.gapMs !== undefined) { headers[CONNECTOR_WAKE_GAP_HEADER] = String(opts.gapMs) }
+  if (opts.gapMs !== undefined) {
+    headers[CONNECTOR_WAKE_GAP_HEADER] = String(opts.gapMs)
+  }
   const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}${CONNECTOR_WAKE_PATH}`, { headers })
   const interval = opts.keepaliveMs ?? CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS
   let lastAckAt = 0
   let timer: ReturnType<typeof setInterval> | undefined
   ws.on('unexpected-response', (_req, res) => {
-    state.refused = { status: res.statusCode ?? 0, retryAfter: (res.headers['retry-after'] as string | undefined) ?? null }
+    state.refused = {
+      status: res.statusCode ?? 0,
+      retryAfter: (res.headers['retry-after'] as string | undefined) ?? null
+    }
     ws.terminate()
   })
   ws.on('open', () => {
@@ -52,7 +70,9 @@ export function dialWake(
         ws.terminate()
         return
       }
-      if (ws.readyState === WebSocket.OPEN) { ws.send(CONNECTOR_WAKE_KEEPALIVE_FRAME) }
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(CONNECTOR_WAKE_KEEPALIVE_FRAME)
+      }
     }, interval)
   })
   ws.on('message', (data) => {
@@ -69,7 +89,9 @@ export function dialWake(
   ws.on('close', (code) => {
     clearInterval(timer)
     state.open = false
-    if (!state.refused) { state.closed = { code, action: connectorWakeCloseAction(code) } }
+    if (!state.refused) {
+      state.closed = { code, action: connectorWakeCloseAction(code) }
+    }
   })
   ws.on('error', () => {})
   return {

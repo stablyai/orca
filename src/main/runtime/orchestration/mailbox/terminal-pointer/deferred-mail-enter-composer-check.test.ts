@@ -103,11 +103,13 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(0)
-      expect(db.getMessageById(message.id)).toMatchObject({
+      expect(db.inbox.getMessageById(message.id)).toMatchObject({
         delivered_at: null,
         pointer_enter_pending: 0
       })
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        false
+      )
       expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
       // Once the user submits/clears their draft, the armed recheck stages and submits the unread mail cleanly.
@@ -125,7 +127,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       expect(pointerCount(write)).toBe(2)
       expect(enterCount(write)).toBe(1)
-      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }
@@ -167,7 +169,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(1_500)
       expect(enterCount(write)).toBe(0)
       expect(pointerCount(write)).toBe(2)
-      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
       // The freshly re-staged pointer then submits cleanly 500 ms later (sequence: [PTR, PTR, ENTER]).
       await vi.advanceTimersByTimeAsync(3_000)
@@ -178,7 +180,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         'PTR',
         'ENTER'
       ])
-      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }
@@ -211,14 +213,14 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
-      db.markAsRead([message.id], { kind: 'terminal', handle: TERMINAL_HANDLE })
+      db.inbox.markAsRead([message.id], { kind: 'terminal', handle: TERMINAL_HANDLE })
       runtime.onPtyData(PTY_ID, agyComposer(), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(0)
-      expect(db.getMessageById(message.id)).toMatchObject({
+      expect(db.inbox.getMessageById(message.id)).toMatchObject({
         read: 1,
         delivered_at: null,
         pointer_enter_pending: 0
@@ -255,7 +257,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       // Inject a live keystroke while prepareScreenBeforeEnter is awaiting catch-up on the next resume.
       let injectedKeystroke = false
-      const holds = runtime['terminalInputHolds']
+      const holds = runtime.parts.input.terminalInputHolds
       const originalPrepare = holds.prepareScreenBeforeEnter.bind(holds)
       vi.spyOn(holds, 'prepareScreenBeforeEnter').mockImplementation(
         async (ptyId: unknown, options: unknown) => {
@@ -280,8 +282,10 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(1_600)
       expect(injectedKeystroke).toBe(true)
       expect(enterCount(write)).toBe(0)
-      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        true
+      )
     } finally {
       db.close()
     }

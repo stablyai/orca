@@ -15,6 +15,7 @@ import {
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -102,7 +103,7 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(raw)
+    const parsed = parseJsonWithoutByteOrderMark(raw)
     if (!isPlainRecord(parsed)) {
       return null
     }

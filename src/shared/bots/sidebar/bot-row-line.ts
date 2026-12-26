@@ -10,7 +10,7 @@ import type { BotListWait } from '../automations/bot-list-waits'
 import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
 import { chatPaneKey, chatPaneKeySessionId } from '../../agent-session/view/chat-pane-address'
-import { isBotGroupMemberSession } from '../bot-group'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** Where a turn is: a thread's service and place as people name it, or (no service) a group chat's room. */
 export type BotRowPlace = { source: ConnectorSource | null; label: string }

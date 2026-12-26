@@ -5,7 +5,7 @@ import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import type { SourceControlRebaseModel } from '../panel/base-rebase-state'
-import { resolveCommitAreaPrimaryAction } from './source-control-primary-action'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import { resolveCreatePrHeaderAction } from './primary-create-pr-intent-action'
 import { resolveVisibleCreatePrHeaderAction } from './create-pr-intent-state'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'

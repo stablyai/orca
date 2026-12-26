@@ -1,5 +1,5 @@
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/groups/bot-group-status'
 import {
   foldBotStatus,

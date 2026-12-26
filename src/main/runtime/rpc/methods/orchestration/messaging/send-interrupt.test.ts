@@ -58,10 +58,10 @@ function wireStructuredDelivery(
     senderSnapshot: () => ({ name: null, agent: null }),
     host: createStructuredMailboxPointerHost()
   })
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation((handle) => {
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation((handle) => {
     delivery.deliverForHandle(handle)
   })
-  // Mirror terminal-pane-mail-routing's idle-edge wake on status transition.
+  // Mirror StructuredSessionMail's idle-edge wake on status transition.
   const unsub = rig.host.subscribeStatus({
     id: 'test-mail-wake',
     emit: (event) => {
@@ -100,7 +100,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
 
-    const task = db.createTask({ spec: 'long chat task' })
+    const task = db.tasks.createTask({ spec: 'long chat task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${dispatch.id}`)
     cleanups.push(unsub)
@@ -122,7 +122,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     })
 
     const startsBefore = rig.starts.mock.calls.length
-    const cancelSpy = vi.spyOn(rig.host, 'cancel')
+    const cancelSpy = vi.spyOn(rig.host.mutations, 'cancel')
 
     const receipt = await harness.call(
       'orchestration.send',
@@ -145,7 +145,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         fence: 1
       })
     )
-    // Never invokes chat Stop (host.cancel), never closes or restarts the provider process, never pauses queued prompts.
+    // Never invokes chat Stop (host.mutations.cancel), never closes or restarts the provider process, never pauses queued prompts.
     expect(cancelSpy).not.toHaveBeenCalled()
     expect(rig.cancelTurn).not.toHaveBeenCalled()
     expect(rig.closeSession).not.toHaveBeenCalled()
@@ -178,7 +178,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.closeSession).not.toHaveBeenCalled()
     expect(rig.starts.mock.calls.length).toBe(startsBefore)
 
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     const chatSessionId = parseOrcaSessionAddress(CHAT_ASSIGNEE)!
     await expect(
       harness.call(
@@ -213,9 +213,9 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'burst interrupt task' })
+    const task = db.tasks.createTask({ spec: 'burst interrupt task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
@@ -276,9 +276,9 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    const nudges = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const nudges = vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'unpublished turn task' })
+    const task = db.tasks.createTask({ spec: 'unpublished turn task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')

@@ -14,9 +14,9 @@ import {
   parseCsvTextDocument,
   type CsvTextDocument,
   type CsvTableMutation
-} from '../document/csv-text-document'
+} from '@/lib/editor/csv/csv-text-document'
 import { useCsvPendingCell } from './useCsvPendingCell'
-import { CsvPreviewError } from '../csv-preview-error'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'

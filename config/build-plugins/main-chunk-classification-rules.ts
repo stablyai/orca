@@ -107,6 +107,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
+  '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
   '/src/main/notifications/execution-host-push-coverage.ts',
   '/src/main/star-nag/service.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
@@ -124,7 +125,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Desktop maintenance and worker recovery.
   '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
   '/src/main/agent-cli-update/agent-cli-auto-update.ts',
-  '/src/main/acp/text-task/acp-text-task-homes-at-launch.ts',
+  '/src/main/agent-acp/acp-text-task-homes-at-launch.ts',
   '/src/main/memory/hydrate-local-pty-registry.ts',
   '/src/main/pty/history/history-gc-worktree-ids.ts',
   '/src/main/workspaces/catalog/repo-git-remote-identity-enrichment.ts',
@@ -184,7 +185,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
-  '/src/main/bots/bot-chat-status-line.ts',
+  '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
   // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.

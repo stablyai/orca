@@ -1,4 +1,3 @@
-import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
@@ -11,12 +10,7 @@ export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
 export type BackendConnectionPurpose = 'demand' | 'recovery'
 export type BackendSupervisorRole = 'usage' | 'runtime'
-export type BackendConnectionPhase =
-  | 'stopped'
-  | 'starting'
-  | 'ready'
-  | 'reconnecting'
-  | 'unavailable'
+type BackendConnectionPhase = 'stopped' | 'starting' | 'ready' | 'reconnecting' | 'unavailable'
 export type BackendConnectionState = {
   connected: boolean
   unavailable: boolean
@@ -55,28 +49,18 @@ export type BackendPortDelivery = {
   fatal?: boolean
 }
 export type BackendConnectionStatus = { connected: boolean; unavailable?: boolean }
-export type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
+type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
 export type BackendConnectionListener = (
   connected: boolean,
   detail?: BackendConnectionDetail
 ) => void
 
 export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
-export type UsageAction =
-  | 'getScanState'
-  | 'setEnabled'
-  | 'refresh'
-  | 'getSnapshot'
-  | 'getSummary'
-  | 'getDaily'
-  | 'getBreakdown'
-  | 'getRecentSessions'
 export type UsageCall = {
   method: string
   params?: unknown
 }
-export type BackendResponse = RuntimeRpcResponse<unknown>
-export type BackendService = 'usage' | 'runtime'
+type BackendService = 'usage' | 'runtime'
 
 export type BackendDesktopOwner = {
   pid: number
@@ -107,7 +91,7 @@ export type BackendBootstrap = {
   desktopOwner?: BackendDesktopOwner
 }
 
-export const BACKEND_USAGE_CAPABILITIES = [
+const BACKEND_USAGE_CAPABILITIES = [
   'usage',
   'usage.catalog',
   'usage.claudeProfileDirs',

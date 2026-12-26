@@ -85,7 +85,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
-      return requireSessionHost(ctx, params.envelope.sessionId).rewind(callerFor(ctx), params)
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.rewind(
+        callerFor(ctx),
+        params
+      )
     }
   }),
   defineMethod({
@@ -247,7 +250,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
             ctx
           ),
           ctx,
-          host.sessionAgent(params.sessionId)
+          host.reads.sessionAgent(params.sessionId)
         ),
         ctx
       )

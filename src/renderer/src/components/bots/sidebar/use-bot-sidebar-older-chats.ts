@@ -20,7 +20,7 @@ import {
   splitOlderBotSidebarChats,
   type OlderBotSidebarChats
 } from '../../../../../shared/bots/sidebar/bot-sidebar-older-chats'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { createWorkspaceOriginChatResolver } from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { BotSidebarChatView } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'

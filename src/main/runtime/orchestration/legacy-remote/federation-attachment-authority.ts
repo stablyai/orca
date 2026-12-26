@@ -34,7 +34,7 @@ export function recordCreatedFederatedTerminalCustody(
       `Terminal ${stage.terminalHandle} no longer runs the process Remote Dispatch ${stage.dispatchId} started.`
     )
   }
-  stage.db.recordCreatedRemoteAttachmentTerminalCustody({
+  stage.db.remoteAuthority.recordCreatedRemoteAttachmentTerminalCustody({
     dispatchId: stage.dispatchId,
     handle: stage.terminalHandle,
     paneKey: authority.paneKey,
@@ -56,7 +56,7 @@ export function prepareFederatedAttachmentAuthority(args: {
 }): void {
   const { runtime, terminalHandle } = args
   const authority = requireWorkerAuthority(runtime, terminalHandle)
-  args.db.prepareRemoteAttachmentAuthority({
+  args.db.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId: args.dispatchId,
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,

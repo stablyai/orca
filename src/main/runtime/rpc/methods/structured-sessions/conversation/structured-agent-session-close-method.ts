@@ -5,7 +5,7 @@ import {
   requireStructuredCapability,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {

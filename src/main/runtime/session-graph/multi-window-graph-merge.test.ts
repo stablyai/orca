@@ -25,7 +25,7 @@ function setupTwoWorkspaces() {
   registerBoundPty(runtime, 'pty-b2', WORKTREE_B, null, { tabId: TAB_B2, leafId: LEAF_B2 })
   const store = storeOf(runtime)!
   const session = store.getWorkspaceSession!('local')!
-  store.setWorkspaceSession!(
+  store.parts!.sessionSnapshots!.setWorkspaceSession!(
     {
       ...session,
       tabGroups: {
@@ -57,7 +57,9 @@ function readFirstPaneSize(
   runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'],
   pane: { workspaceId: string; groupId?: string }
 ) {
-  return runtime['terminalStarts'].inputs.firstPaneSize(pane)
+  return runtime.parts.launches['terminalStarts'].mainPaneSplits['starts'].inputs.firstPaneSize(
+    pane
+  )
 }
 
 describe('multi-window graph merge', () => {

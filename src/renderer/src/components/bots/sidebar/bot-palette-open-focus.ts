@@ -5,7 +5,7 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 // Cmd+K asks the opened destination's composer for focus outright; the sidebar reveal waits on that focus.

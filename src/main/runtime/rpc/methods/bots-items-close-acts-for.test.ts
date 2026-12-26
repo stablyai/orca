@@ -3,8 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import { journalCloseLabel } from '../../../bots/bot-memory-journal'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import { journalCloseLabel } from '../../../bots/soul-memory/bot-memory-journal'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { closingChatActsFor } from './bots-items-close-acts-for'
@@ -33,7 +33,7 @@ const host = {
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => host
 }))
-vi.mock('../../../bots/bot-chat-session', () => ({ requireStructuredHost: async () => host }))
+vi.mock('../../../bots/chats/bot-chat-session', () => ({ requireStructuredHost: async () => host }))
 
 const DANA: BotRequestAsker = {
   kind: 'person',

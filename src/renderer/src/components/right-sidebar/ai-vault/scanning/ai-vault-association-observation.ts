@@ -6,7 +6,7 @@ import {
   type ExecutionHostScope,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { invalidateAiVaultSessionResults } from './ai-vault-session-result-cache'
+import { invalidateAiVaultSessionResults } from '@/lib/agent-session/history/ai-vault-session-result-cache'
 
 /** List and search activate the same host feeds, independently of open chat tabs. */
 export function useAiVaultAssociationObservation(scope: ExecutionHostScope | null) {

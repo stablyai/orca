@@ -63,8 +63,12 @@ async function askWindows(
   const deadline = performance.now() + timeoutMs
   while (lane.pending) {
     const { pending } = lane
+    // Before attaching to it: a hung lookup would keep every caller's callback.
+    if (pending.overdue) {
+      return 'unanswered'
+    }
     const settled = pending.settled.then(() => true)
-    if (pending.overdue || !(await withTimeout(settled, deadline - performance.now(), false))) {
+    if (!(await withTimeout(settled, deadline - performance.now(), false))) {
       return 'unanswered'
     }
   }

@@ -33,7 +33,7 @@ import {
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
 type LocalCliPresence =
   | { state: 'found'; executablePath: string }
-  | { state: Exclude<LocalCliPresenceState, 'found'> }
+  | { state: Exclude<LocalCliPresenceState, 'found'>; executablePath?: undefined }
 export type LocalCliPresenceByAgent<K extends string = AgentHookTarget> = Partial<
   Record<K, LocalCliPresence>
 >
@@ -60,7 +60,10 @@ type DetectOptions = {
   guestWindowsDriveMounts?: readonly string[]
 }
 
-type CommandOverrideSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined
+export type CommandOverrideSettings =
+  | Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+  | null
+  | undefined
 
 const DEFAULT_WINDOWS_EXTENSIONS = ['.COM', '.EXE', '.BAT', '.CMD']
 const CANDIDATE_PROBE_CONCURRENCY = 8

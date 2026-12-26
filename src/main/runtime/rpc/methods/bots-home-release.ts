@@ -42,7 +42,7 @@ export function releaseDeletedBotLinks(
   bot: { id?: string; folderWorkspaceId: string }
 ): void {
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  runtime.releaseBotHome(homeKey, undefined, bot.id)
+  runtime.parts.workspaces.metadataUpdates.releaseBotHome(homeKey, undefined, bot.id)
   void releaseBotHomeOnServers(runtime, homeKey, undefined, bot.id)
 }
 
@@ -50,11 +50,17 @@ export const WORKTREE_RELEASE_BOT_HOME_METHOD = defineMethod({
   name: 'worktree.releaseBotHome',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorktreeReleaseBotHome,
   handler: ({ botHomeKey, installationId, botId }, { runtime }) =>
     isWorkspaceKey(botHomeKey)
-      ? runtime.releaseBotHome(botHomeKey, installationId, installationId ? botId : undefined, {
-          remote: true
-        })
+      ? runtime.parts.workspaces.metadataUpdates.releaseBotHome(
+          botHomeKey,
+          installationId,
+          installationId ? botId : undefined,
+          {
+            remote: true
+          }
+        )
       : { released: 0 }
 })

@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from './ipynb-parse'
+import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 
 export type NotebookSource = string | ParsedIpynb

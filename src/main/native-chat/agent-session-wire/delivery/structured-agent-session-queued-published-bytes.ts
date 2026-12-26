@@ -6,10 +6,6 @@ import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
 } from '../../agent-session-journal/queued-messages/queued-message-published-bytes'
-export {
-  QUEUED_MESSAGES_PUBLISHED_MAX_BYTES,
-  QUEUED_MESSAGES_PERSON_RESERVE_BYTES
-} from '../../agent-session-journal/queued-messages/queued-message-published-bytes'
 
 /** Refuse frame overflow without trimming; edits replace old body bytes and agent cards preserve user reserve. */
 export async function queuedMessagesPublishedBytesRefusal(

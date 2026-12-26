@@ -4,7 +4,7 @@ import {
 } from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
 import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
-import { resolveBotMcpWorkspaceKey } from '../../../../../bots/bot-project-session-context'
+import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
   refuseRemovedOrcaReconnect,
@@ -41,7 +41,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
       // While a start flight is still opening its process, don't probe cold (Codex would spawn a
       // second app-server without the chat's Orca servers) — treat it as resting until it attaches.
       const starting = host.reads?.agentStarting(sessionId) === true
-      const running = host.agentRunning(sessionId) && !starting
+      const running = host.reads.agentRunning(sessionId) && !starting
       // An agent at rest is managed on the account its next turn launches on, as /usage reads it.
       const accountHome = await host.deps.launchAccountHome?.(saved).catch(() => null)
       const record = accountHome ? { ...saved, accountHome } : saved

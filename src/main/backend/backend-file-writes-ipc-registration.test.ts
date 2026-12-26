@@ -10,7 +10,7 @@ vi.mock('electron', () => {
 vi.mock('../window/app-window-routing', () => {
   throw new Error('Backend file write handlers loaded desktop window routing')
 })
-vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 

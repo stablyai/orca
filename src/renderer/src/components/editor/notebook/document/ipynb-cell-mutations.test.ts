@@ -7,7 +7,7 @@ import {
   updateIpynbCellSource,
   withIpynbCellIds
 } from './ipynb-cell-mutations'
-import { parseIpynb } from './ipynb-parse'
+import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
 
 function notebook(minor: number): string {

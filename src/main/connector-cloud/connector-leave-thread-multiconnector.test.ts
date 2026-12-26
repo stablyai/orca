@@ -20,11 +20,11 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
 
 const journalState = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
-vi.mock('../bots/bot-session-tabs', () => ({
+vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'sess-bot1' ? { id: 'bot1', name: 'Scout' } : null
 }))
-vi.mock('../bots/bot-chat-session', () => ({
+vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => ({ snapshot: { items: journalState.items, submissions: [] } })

@@ -1,12 +1,6 @@
 import { existsSync } from 'node:fs'
 import * as RowPlan from './keyed-json-row-plan'
-export {
-  parseKeyedJsonRows,
-  type KeyedJsonRow,
-  type KeyedJsonRowCacheOptions,
-  type KeyedJsonRowLoad,
-  type KeyedJsonRowStreamedLoad
-} from './keyed-json-row-plan'
+export { parseKeyedJsonRows, type KeyedJsonRow } from './keyed-json-row-plan'
 import SyncDatabase from '../sync-database'
 import * as VersionedDb from '../versioned-cache-database'
 import { hardenSqliteDatabaseFiles } from '../harden-database-files'

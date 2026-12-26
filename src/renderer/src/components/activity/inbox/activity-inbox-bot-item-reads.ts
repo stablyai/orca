@@ -14,7 +14,7 @@ import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import {
   botItemEventId,
   isBotItemSnoozed,

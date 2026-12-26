@@ -4,20 +4,20 @@ import type { Bot } from '../../../../shared/bot-types'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { isBotBackgroundRun } from '../../../bots/automations/bot-background-run-records'
 import { botOfCaller } from '../../../bots/access/bot-of-caller'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemBotActor } from '../../../bots/bot-items-input'
-import type { BotItemSource } from '../../../bots/bot-items-schema'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
+import type { BotItemSource } from '../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
-import { isBotOwnChat } from '../../../bots/bot-own-chat'
+import { isBotOwnChat } from '../../../bots/chats/bot-own-chat'
 import {
   botItemAccessOfCaller,
   botItemPeopleOfChat,
   type BotItemAccess
-} from '../../../bots/bot-item-access'
+} from '../../../bots/items/bot-item-access'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 
@@ -59,6 +59,18 @@ export function itemsAccess(
         ? { handle: terminal.terminalHandle ?? '', paneKey: terminal.paneKey ?? null }
         : null
   })
+}
+
+/** The chat session the host verified behind a call; null for a Look around or Tidy-up run. */
+export function attendedChatOf(
+  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>
+): string | null {
+  const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (!sessionId) {
+    return null
+  }
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId) ?? { sessionId }
+  return isBotBackgroundRun(context.runtime.lookAround, record) ? null : sessionId
 }
 
 const ONLY_BOT_CHATS =

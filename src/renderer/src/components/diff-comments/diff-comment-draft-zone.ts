@@ -6,12 +6,12 @@ import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
   captureDetachingDiffCommentSubmissions,
-  dismissQueuedDraftToast,
   runProtectedDiffCommentSubmit,
   useFailedDiffCommentSubmitQueue,
   type InFlightDiffCommentSubmission,
   type QueuedDiffCommentDraft
 } from './diff-comment-draft-submit'
+import { useUnmountedDiffCommentDrafts } from './diff-comment-unmounted-drafts'
 import {
   createDiffCommentDraftZoneEntry,
   resizeDiffCommentZone,
@@ -22,9 +22,9 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = DraftZoneEntry['draft']
-
 export type UseDiffCommentDraftZoneArgs = {
+  /** Names the diffed file; a half-typed note outlives its editor under this key. */
+  draftKey?: string
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
   canOpenDraft?: boolean
@@ -36,8 +36,7 @@ export type UseDiffCommentDraftZoneArgs = {
   onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
 }
 
-export type DiffCommentDraftZoneHandle = {
-  disposeDraftZone: (focusEditor?: boolean) => void
+type DiffCommentDraftZoneHandle = {
   isDraftOpen: () => boolean
   onAddCommentClickRef: React.RefObject<
     (args: { lineNumber: number; startLine?: number; top: number }) => void
@@ -45,6 +44,7 @@ export type DiffCommentDraftZoneHandle = {
 }
 
 export function useDiffCommentDraftZone({
+  draftKey,
   editor,
   monacoModelIdentity,
   canOpenDraft = true,
@@ -92,19 +92,23 @@ export function useDiffCommentDraftZone({
 
   useEffect(() => {
     unmountedRef.current = false
-    const inFlight = inFlightSubmissionsRef.current
-    const failedQueue = failedSubmitQueueRef.current
     return () => {
       unmountedRef.current = true
-      inFlight.clear()
-      failedQueue.forEach(dismissQueuedDraftToast)
-      failedQueue.length = 0
     }
   }, [])
   useEffect(() => {
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
   }, [onAddCommentClick, onCreateComment])
+  const keepUnmountedDraft = useUnmountedDiffCommentDrafts({
+    draftKey,
+    editor: canOpenDraft ? editor : null,
+    draftZoneRef,
+    pendingDraftRef,
+    inFlightSubmissionsRef,
+    failedSubmitQueueRef,
+    onCreateCommentRef
+  })
   const isDraftOpen = useCallback((): boolean => draftZoneRef.current !== null, [])
   const cancelReanchorFrame = useCallback((): void => {
     if (reanchorFrameRef.current !== null) {
@@ -128,6 +132,7 @@ export function useDiffCommentDraftZone({
   const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
   const { promoteNextFailedSubmit, restoreFailedSubmit } = useFailedDiffCommentSubmitQueue({
     unmountedRef,
+    keepUnmountedDraft,
     draftZoneRef,
     pendingDraftRef,
     failedSubmitQueueRef,
@@ -325,5 +330,5 @@ export function useDiffCommentDraftZone({
     }
   }, [cancelReanchorFrame, disposeDraftZone, editor])
 
-  return { disposeDraftZone, isDraftOpen, onAddCommentClickRef }
+  return { isDraftOpen, onAddCommentClickRef }
 }

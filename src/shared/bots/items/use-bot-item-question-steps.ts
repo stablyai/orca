@@ -43,7 +43,7 @@ export function botItemHeldAnswersScope(itemScope: string, askId: string): strin
   return `bot-item-answers:${itemScope}:${askId}`
 }
 
-export type BotItemQuestionSteps = {
+type BotItemQuestionSteps = {
   askId: string
   shape: BotItemQuestionShape
   /** Per line, the answer held here until the set posts. */
@@ -59,19 +59,6 @@ export type BotItemQuestionSteps = {
   heldCount: number
   /** "send anyway": the held answers post as one comment; the other lines close as skipped. */
   sendHeld: () => void
-}
-
-export type BotItemQuickReplyActions = {
-  send: (text: string) => void
-  edit: (text: string) => void
-  /** Into the box as a comment of its own, answering no line: answers held for an earlier ask. */
-  recover: (text: string) => void
-  /** Type your answer: the comment box takes focus, naming the question. */
-  type: () => void
-  /** The waiting ask of several questions, one line at a time. */
-  steps?: BotItemQuestionSteps | null
-  /** Answers just posted as one comment. */
-  sent?: BotItemSentAnswers | null
 }
 
 /** Answers just posted as one comment: shown on their lines until the host's read has the comment.

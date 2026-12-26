@@ -39,14 +39,3 @@ export function isClaudeTaskNotificationTurnStart(frame: Record<string, unknown>
     frame.isCompactSummary !== true
   )
 }
-
-/** A delivered cross-session peer message (SendMessage): Claude saves it with isMeta and origin.kind "peer" (#78746). */
-export function isClaudePeerMessageTurnStart(frame: Record<string, unknown>): boolean {
-  return (
-    frame.type === 'user' &&
-    frame.isMeta === true &&
-    asRecord(frame.origin)?.kind === 'peer' &&
-    frame.isSynthetic !== true &&
-    frame.isCompactSummary !== true
-  )
-}

@@ -1,3 +1,4 @@
+import { automaticDueAt } from './pr-refresh-automatic-due'
 import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { HostedPRReadJob } from './hosted-pr-read-jobs'
 import type { PRWatchPlan } from './pr-refresh-watch-jobs'
@@ -8,7 +9,6 @@ import type {
 } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   aliasFromCandidate,
-  automaticDueAt,
   bypassesFreshnessDelay,
   freshRetryAt,
   POST_PUSH_DELAY_MS,

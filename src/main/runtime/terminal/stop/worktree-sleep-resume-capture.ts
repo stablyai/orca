@@ -8,6 +8,7 @@ import type { AgentResumeRecords } from './agent-resume-records'
 import {
   applyWorktreeSleepResumeRecords,
   captureWorktreeSleepResumeRecords,
+  paneSleepResumeTarget,
   type WorktreeSleepResumeCapture,
   type WorktreeSleepResumeRecorder
 } from './worktree-sleep-resume-records'
@@ -44,6 +45,13 @@ export class WorktreeSleepResumeCapturer implements WorktreeSleepResumeRecorder 
     private readonly host: WorktreeSleepResumeCapturerHost,
     private readonly records: AgentResumeRecords
   ) {}
+
+  /** Whether a sleep could resume this terminal's agent, read without probing its process. */
+  mayResume(ptyId: string): boolean {
+    return [...this.host.collectPaneKeysForPty(ptyId)].some(
+      (paneKey) => paneSleepResumeTarget(this.host.readPaneAgentIdentity(paneKey)) !== null
+    )
+  }
 
   async capture(
     worktreeId: string,

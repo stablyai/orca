@@ -3,9 +3,7 @@ import {
   setBrowserGrabMode,
   cancelBrowserGrabMode,
   captureCleanBrowserPage,
-  isCurrentBrowserGrabRequest,
-  disposeGrabModeStateForPage,
-  resetGrabModeState
+  isCurrentBrowserGrabRequest
 } from '../../browser/element-grab/browser-grab-mode-sequencer'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -38,9 +36,6 @@ import type {
 } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 
 const GRAB_REGISTRATION_WAIT_MS = 1_000
-// The doc-preview grant-revocation subscription lives in lazy-browser-grab-and-dictation-ipc:
-// runtime grab commands populate the shared grab state before this module ever loads.
-export { disposeGrabModeStateForPage, resetGrabModeState }
 
 export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {

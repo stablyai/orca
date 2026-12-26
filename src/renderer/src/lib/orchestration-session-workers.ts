@@ -187,10 +187,6 @@ export function disposeOrchestrationSessionWorkers(
   }
 }
 
-export function orchestrationSessionWorkersFeedCountForTests(): number {
-  return feeds.size
-}
-
 /** A new transcript row may be the command that started a worker; only an older host, which
  *  announces no worker events, needs the re-read. */
 export function rereadOrchestrationSessionWorkersOnNewRow(

@@ -181,7 +181,7 @@ export function hostBotWorkerLines(args: {
   allLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
   /** The shown workers, each with its line and its children's, which a chat lists together. */
-  branches: HostBotWorkerBranch[]
+  chatBranches: (place: (line: WorkspaceListItem) => WorkspaceListItem) => HostBotWorkerBranch[]
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
@@ -255,10 +255,13 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) =>
-      root
-        ? [{ id: root.worktreeId, botOwner: root.botOwner && { how: root.botOwner.how }, lines }]
-        : []
-    )
+    chatBranches: (place) =>
+      shown.flatMap(({ root, lines }) => {
+        if (!root) {
+          return []
+        }
+        const botOwner = root.botOwner && { how: root.botOwner.how }
+        return { id: root.worktreeId, botOwner, lines: lines.map(place) }
+      })
   }
 }

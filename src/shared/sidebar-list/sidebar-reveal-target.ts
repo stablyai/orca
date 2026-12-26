@@ -52,11 +52,9 @@ export type SidebarRevealOwner = {
   home: Pick<FolderWorkspace, 'id' | 'connectionId' | 'executionHostId'>
   /** Optional bot identity for matching stamped `row.botOwner` before falling back to lineage. */
   botId?: string
-  hostId?: ExecutionHostId
+  hostId: ExecutionHostId
   installationId?: string
-  /** Left out of the list by Bot options (paused and hidden). */
-  hidden: boolean
-  hostDown: boolean
+  paused: boolean
 }
 
 /** The bot row a worker line sits under, and the lines between them. */
@@ -115,7 +113,9 @@ export type SidebarWorkspaceOwnerInputs = {
   /** Hide bot workspaces: on, the Bots section is a worker's only listing. */
   hideBotCreatedWorkspaces: boolean
   owners: readonly SidebarRevealOwner[]
-  workerOwners: ReadonlyMap<string, BotWorkerOwnership>
+  isHidden: (owner: SidebarRevealOwner) => boolean
+  isHostDown: (hostId: ExecutionHostId) => boolean
+  getWorkerOwners: () => ReadonlyMap<string, BotWorkerOwnership>
 }
 
 export type SidebarWorkspaceOwner =
@@ -176,28 +176,28 @@ export function resolveSidebarWorkspaceOwner(
     if (!input.botsEnabled) {
       return { section: 'none', reason: 'bots-off' }
     }
-    if (home.hidden) {
+    if (input.isHidden(home)) {
       return { section: 'none', reason: 'bot-hidden' }
     }
-    return { section: 'bots', entryKey: home.entryKey, hostDown: home.hostDown }
+    return { section: 'bots', entryKey: home.entryKey, hostDown: input.isHostDown(home.hostId) }
   }
   // Bots off or Hide bot workspaces off: the worker's project lists it, as any workspace.
   if (!input.botsEnabled || !input.hideBotCreatedWorkspaces) {
     return { section: 'projects' }
   }
-  const worker = ownerOfWorker(input.workerOwners, workspaceId, hostId)
+  const worker = ownerOfWorker(input.getWorkerOwners(), workspaceId, hostId)
   if (!worker) {
     return { section: 'projects' }
   }
   const owner = input.owners.find((candidate) => candidate.entryKey === worker.entryKey)
-  if (!owner || owner.hidden) {
+  if (!owner || input.isHidden(owner)) {
     return { section: 'none', reason: 'bot-hidden' }
   }
   return {
     section: 'bots',
     entryKey: owner.entryKey,
     worker: { id: workspaceId, hostId, identity: worker.identity, ancestors: worker.ancestors },
-    hostDown: owner.hostDown
+    hostDown: input.isHostDown(owner.hostId)
   }
 }
 

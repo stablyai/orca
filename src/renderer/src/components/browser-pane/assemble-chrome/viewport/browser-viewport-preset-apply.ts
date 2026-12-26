@@ -5,7 +5,7 @@ import {
   browserViewportPresetToOverride,
   getBrowserViewportPreset
 } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
-import { setBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { setBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { reportBrowserPageViewportScrollState } from '../../host-guest/viewport/browser-page-viewport-load-reapply'
 import type { BrowserAgentViewportEvent } from '../../../../../../shared/browser/automation/browser-agent-activity-contract'
 

@@ -12,7 +12,7 @@ export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_METHODS = [
     params: OptionsParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return { accepted: host.regenerateConversationName(params.sessionId) }
+      return { accepted: host.mutations.regenerateConversationName(params.sessionId) }
     }
   })
 ]

@@ -70,6 +70,8 @@ it('copies exactly the ignored paths the patterns name', async () => {
     'svc-a/node_modules',
     'svc-b/node_modules'
   ])
+  write(' spaced.log')
+  expect(await resolveLines('*.log')).toEqual([' spaced.log', 'debug.log', 'keep-out.log'])
 })
 
 it('reads one leading slash on a literal line as the repo root', async () => {

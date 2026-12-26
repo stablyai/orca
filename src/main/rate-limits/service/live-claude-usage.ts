@@ -13,9 +13,7 @@ import {
   type ClaudeLiveUsageWindowKind
 } from '../providers/claude/claude-live-usage-session-reports'
 import {
-  isSameClaudeUsageReset,
   isSameClaudeUsageWindow,
-  isStaleClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
 import type { ActiveReadings } from './active-readings'
@@ -23,13 +21,108 @@ import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FailureBackoff } from './failure-backoff'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
-import { liveSince } from './service-live-merge'
+import { liveClaudeResetGrants } from './live-claude-reset-grants'
+import { admitClaudeLiveWindow, type ClaudeStatusLineReport } from './live-claude-window-admission'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 import type { UsageStatePublisher } from './usage-state-publisher'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
+
+type ReportedClaudeLogin = Pick<
+  NonNullable<ClaudeUsageAccount['login']>,
+  'configDir' | 'home' | 'provenance' | 'readingAccount'
+>
+
+function isReadingOf(
+  reading: ProviderRateLimits | null | undefined,
+  account: LiveUsageAccount['account']
+): boolean {
+  const metadata = reading?.usageMetadata
+  return isSameUsageSlot(metadata?.readingAccount ?? metadata?.attemptedAccount, account)
+}
+
+/** Pairs paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset. */
+function statusLineReporterKey({ paneKey, sessionId }: ClaudeStatusLineRateLimits): string | null {
+  if (!sessionId) {
+    return null
+  }
+  return paneKey ? JSON.stringify([paneKey, sessionId]) : sessionId
+}
+
+function describeReport(
+  event: ClaudeStatusLineRateLimits,
+  { configDir, provenance }: ReportedClaudeLogin,
+  slot: LiveUsageAccount | undefined,
+  checkedAt: number | undefined,
+  now: number
+): ClaudeStatusLineReport {
+  const reporter = {
+    reporterKey: statusLineReporterKey(event),
+    now,
+    turnEndedAt: event.turnEndedAt
+  }
+  if (slot) {
+    return {
+      ...reporter,
+      home: configDir
+        ? (liveUsageHomeKey(configDir) ?? configDir)
+        : JSON.stringify([provenance, configDir]),
+      boundToAccount: true,
+      checkedAt: undefined,
+      sessionStartedAt: undefined
+    }
+  }
+  return {
+    ...reporter,
+    home: JSON.stringify([provenance, configDir]),
+    boundToAccount: false,
+    checkedAt,
+    sessionStartedAt: event.durationMs === undefined ? undefined : now - event.durationMs
+  }
+}
+
+/** Statusline posts carry no plan, Fable scope or credits; keep the ones read for this same login, with its account. */
+function liveClaudeReading(
+  windows: Pick<ProviderRateLimits, 'session' | 'weekly'>,
+  login: ReportedClaudeLogin,
+  previous: ProviderRateLimits | null,
+  inherited: ProviderRateLimits | null,
+  now: number
+): ProviderRateLimits {
+  const kept = inherited?.usageMetadata?.authProvenance === login.provenance ? inherited : undefined
+  const readingAccount = login.readingAccount ?? kept?.usageMetadata?.readingAccount
+  const fableWeekly = kept?.fableWeekly ?? null
+  return {
+    provider: 'claude',
+    ...windows,
+    fableWeekly,
+    extraUsage: kept?.extraUsage ?? null,
+    ...(kept?.planType ? { planType: kept.planType } : {}),
+    ...(kept?.claudeResetGrants
+      ? {
+          claudeResetGrants: liveClaudeResetGrants(
+            kept.claudeResetGrants,
+            { ...windows, fableWeekly },
+            previous
+          )
+        }
+      : {}),
+    ...(kept?.rateLimitResetCredits ? { rateLimitResetCredits: kept.rateLimitResetCredits } : {}),
+    updatedAt: now,
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'live-session',
+      lastSuccessfulSource: 'live-session',
+      credentialSource: previous?.usageMetadata?.credentialSource,
+      retryAtMs: previous?.usageMetadata?.retryAtMs,
+      authProvenance: login.provenance,
+      ...(readingAccount ? { readingAccount } : {})
+    }
+  }
+}
 
 /** Usage that running Claude terminals report in their status line. */
 export class LiveClaudeUsage {
@@ -71,9 +164,74 @@ export class LiveClaudeUsage {
   }
 
   ingest(event: ClaudeStatusLineRateLimits, slot?: LiveUsageAccount): void {
-    const { claude, isStopped, gate, inactiveClaude, readings } = this.deps
+    const { claude, inactiveClaude, readings } = this.deps
+    const login = this.reportedLogin(event, slot)
+    if (!login) {
+      return
+    }
+    const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
+    const cached = cacheId ? inactiveClaude.cache.get(cacheId) : readings.current.claude
+    const previous = (!slot || isReadingOf(cached, slot.account) ? cached : null) ?? null
+    const now = Date.now()
+    const report = describeReport(event, login, slot, claude.login?.checkedAt, now)
+    const incoming = {
+      session: mapClaudeUsageWindow(event.fiveHour ?? undefined, 300),
+      weekly: mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
+    }
+    const admit = (kind: ClaudeLiveUsageWindowKind) =>
+      admitClaudeLiveWindow(
+        this.claudeSessionReports,
+        report,
+        kind,
+        incoming[kind],
+        previous && { window: previous[kind], updatedAt: previous.updatedAt }
+      )
+    const fresh = { session: admit('session'), weekly: admit('weekly') }
+    if (report.reporterKey !== null) {
+      this.claudeSessionReports.remember(report.reporterKey, report.home, incoming, now)
+    }
+    if (!fresh.session && !fresh.weekly) {
+      return
+    }
+    // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
+    const inherited = previous ? withoutResetWindows(previous, now) : null
+    // Partial statusline payloads leave unreported windows unchanged.
+    const session = fresh.session ?? inherited?.session ?? null
+    const weekly = fresh.weekly ?? inherited?.weekly ?? null
+    const repeatsPrevious =
+      isSameClaudeUsageWindow(previous?.session ?? null, session) &&
+      isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
+    // Stale posts that repeat the surviving window must not refresh live-feed age.
+    const droppedStale = (incoming.session && !fresh.session) || (incoming.weekly && !fresh.weekly)
+    if (droppedStale && repeatsPrevious) {
+      return
+    }
+    if (cacheId === null) {
+      this.rememberLiveUsage(login, fresh, now)
+    }
+    if (
+      repeatsPrevious &&
+      previous?.status === 'ok' &&
+      previous.usageMetadata?.source === 'live-session' &&
+      (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS)
+    ) {
+      return
+    }
+    this.apply(
+      liveClaudeReading({ session, weekly }, login, previous, inherited, now),
+      cacheId,
+      !slot
+    )
+  }
+
+  /** The login a post speaks for, or null when it may not update usage now. */
+  private reportedLogin(
+    event: ClaudeStatusLineRateLimits,
+    slot: LiveUsageAccount | undefined
+  ): ReportedClaudeLogin | null {
+    const { claude, isStopped, gate } = this.deps
     const configDir = normalizeClaudeConfigDir(event.configDir)
-    const snapshot = slot
+    const login = slot
       ? {
           configDir,
           home: event.configDir ?? undefined,
@@ -83,211 +241,42 @@ export class LiveClaudeUsage {
       : claude.login
     // Raw status-line receipts carry no launch revision and stay scoped to the selected home.
     if (
-      !snapshot ||
+      !login ||
       isStopped() ||
-      configDir !== snapshot.configDir ||
+      configDir !== login.configDir ||
       !gate.isEnabled('claude') ||
       (slot?.selectedOnHost && claude.target.runtime !== 'host')
     ) {
-      return
+      return null
     }
-    const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
-    const cached = cacheId ? inactiveClaude.cache.get(cacheId) : readings.current.claude
-    const previous =
-      !slot ||
-      isSameUsageSlot(
-        cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
-        slot.account
-      )
-        ? cached
+    return login
+  }
+
+  private rememberLiveUsage(
+    login: ReportedClaudeLogin,
+    fresh: Record<ClaudeLiveUsageWindowKind, RateLimitWindow | null>,
+    now: number
+  ): void {
+    const { claude } = this.deps
+    const prior =
+      claude.liveUsage?.usageMetadata?.authProvenance === login.provenance
+        ? withoutResetWindows(claude.liveUsage, now)
         : null
-    const now = Date.now()
-    const reportHome =
-      slot && configDir
-        ? (liveUsageHomeKey(configDir) ?? configDir)
-        : JSON.stringify([snapshot.provenance, configDir])
-    // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
-    const reporterKey = event.sessionId
-      ? event.paneKey
-        ? JSON.stringify([event.paneKey, event.sessionId])
-        : event.sessionId
-      : null
-    const sessionReports = this.claudeSessionReports
-    const checkedAt = slot ? undefined : claude.login?.checkedAt
-    const startedAt = !slot && event.durationMs !== undefined ? now - event.durationMs : undefined
-    const newSession = startedAt !== undefined && previous && startedAt > previous.updatedAt
-    const oldSession = checkedAt !== undefined && startedAt !== undefined && startedAt < checkedAt
-    const turnEnd = event.turnEndedAt
-    const keepIfNewer = (
-      kind: ClaudeLiveUsageWindowKind,
-      incoming: RateLimitWindow | null,
-      current: RateLimitWindow | null | undefined
-    ): RateLimitWindow | null => {
-      if (!incoming || (incoming.resetsAt !== null && incoming.resetsAt <= now)) {
-        return null
+    claude.liveUsage = {
+      provider: 'claude',
+      session: fresh.session ?? prior?.session ?? null,
+      weekly: fresh.weekly ?? prior?.weekly ?? null,
+      updatedAt: now,
+      error: null,
+      status: 'ok',
+      usageMetadata: {
+        source: 'live-session',
+        lastSuccessfulSource: 'live-session',
+        authProvenance: login.provenance,
+        ...(login.readingAccount ? { readingAccount: login.readingAccount } : {})
       }
-      const same = isSameClaudeUsageWindow(current ?? null, incoming)
-      const last = sessionReports.lastWindow(reporterKey, reportHome, kind)
-      const repeat = isSameClaudeUsageWindow(last, incoming)
-      const stale = slot
-        ? repeat && sessionReports.isResetWindow(reportHome, kind, incoming, now)
-        : turnEnd !== undefined && checkedAt !== undefined
-          ? turnEnd < checkedAt || (repeat && current && turnEnd < (liveSince.get(current) ?? 0))
-          : repeat || (oldSession && reporterKey && !last && incoming.usedPercent < 100)
-      if (current && !same && stale) {
-        return null
-      }
-      const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
-      if (
-        (isStaleClaudeUsageWindow(current, incoming, now) ||
-          (current && incoming.resetsAt === null && incoming.usedPercent < current.usedPercent)) &&
-        !(
-          (reset || newSession) &&
-          isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt)
-        )
-      ) {
-        return null
-      }
-      const window = same && current ? current : incoming
-      if (!liveSince.has(window)) {
-        liveSince.set(window, now)
-      }
-      return window
     }
-    const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
-    const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
-    const freshSession = keepIfNewer('session', incomingSession, previous?.session)
-    const freshWeekly = keepIfNewer('weekly', incomingWeekly, previous?.weekly)
-    if (reporterKey !== null) {
-      sessionReports.remember(
-        reporterKey,
-        reportHome,
-        {
-          session: incomingSession,
-          weekly: incomingWeekly
-        },
-        now
-      )
-    }
-    if (!freshSession && !freshWeekly) {
-      return
-    }
-    // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
-    const inherited = previous ? withoutResetWindows(previous, now) : null
-    // Statusline posts carry no plan; keep the one read for this same login, with its account.
-    const sameLogin = inherited?.usageMetadata?.authProvenance === snapshot.provenance
-    // Partial statusline payloads leave unreported windows unchanged.
-    const session = freshSession ?? inherited?.session ?? null
-    const weekly = freshWeekly ?? inherited?.weekly ?? null
-    // Stale posts that repeat the surviving window must not refresh live-feed age.
-    const droppedStale = (incomingSession && !freshSession) || (incomingWeekly && !freshWeekly)
-    if (
-      droppedStale &&
-      isSameClaudeUsageWindow(previous?.session ?? null, session) &&
-      isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
-    ) {
-      return
-    }
-    const readingAccount =
-      snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
-    if (cacheId === null) {
-      const priorLive =
-        claude.liveUsage?.usageMetadata?.authProvenance === snapshot.provenance
-          ? withoutResetWindows(claude.liveUsage, now)
-          : null
-      claude.liveUsage = {
-        provider: 'claude',
-        session: freshSession ?? priorLive?.session ?? null,
-        weekly: freshWeekly ?? priorLive?.weekly ?? null,
-        updatedAt: now,
-        error: null,
-        status: 'ok',
-        usageMetadata: {
-          source: 'live-session',
-          lastSuccessfulSource: 'live-session',
-          authProvenance: snapshot.provenance,
-          ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
-        }
-      }
-      claude.rememberReadingSource(claude.target, snapshot.home, snapshot.provenance)
-    }
-    if (
-      previous?.status === 'ok' &&
-      previous.usageMetadata?.source === 'live-session' &&
-      (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
-      isSameClaudeUsageWindow(previous.session, session) &&
-      isSameClaudeUsageWindow(previous.weekly, weekly)
-    ) {
-      return
-    }
-    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
-    const liveByLimit = new Map([
-      ['five_hour', [session, previous?.session]],
-      ['seven_day', [weekly, previous?.weekly]],
-      ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
-    ])
-    const didWindowRollOver = (
-      next: RateLimitWindow | null,
-      prev: RateLimitWindow | null | undefined
-    ): boolean =>
-      Boolean(
-        next &&
-        prev &&
-        (next.usedPercent < prev.usedPercent ||
-          (typeof prev.resetsAt === 'number' &&
-            typeof next.resetsAt === 'number' &&
-            next.resetsAt > prev.resetsAt + 60_000))
-      )
-    const didWindowReset = (
-      next: RateLimitWindow | null,
-      prev: RateLimitWindow | null | undefined
-    ): boolean => Boolean(next && (next.usedPercent <= 0 || didWindowRollOver(next, prev)))
-    const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
-    const retainedExhausted = inheritedExhausted.filter((limit) => {
-      const pair = liveByLimit.get(limit)
-      return !pair || (pair[0] ? !didWindowReset(pair[0], pair[1]) : !pair[1])
-    })
-    const clearedExhausted =
-      inheritedExhausted.length > 0
-        ? retainedExhausted.length === 0
-        : didWindowRollOver(session, previous?.session) ||
-          didWindowRollOver(weekly, previous?.weekly)
-    const claudeResetGrants =
-      sameLogin && inherited.claudeResetGrants
-        ? {
-            ...inherited.claudeResetGrants,
-            exhausted: retainedExhausted,
-            ...(clearedExhausted ? { atLimit: false } : {})
-          }
-        : undefined
-    this.apply(
-      {
-        provider: 'claude',
-        session,
-        weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly,
-        extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
-        ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
-        ...(claudeResetGrants ? { claudeResetGrants } : {}),
-        ...(sameLogin && inherited.rateLimitResetCredits
-          ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
-          : {}),
-        updatedAt: now,
-        error: null,
-        status: 'ok',
-        usageMetadata: {
-          source: 'live-session',
-          lastSuccessfulSource: 'live-session',
-          credentialSource: previous?.usageMetadata?.credentialSource,
-          retryAtMs: previous?.usageMetadata?.retryAtMs,
-          authProvenance: snapshot.provenance,
-          ...(readingAccount ? { readingAccount } : {})
-        }
-      },
-      cacheId,
-      !slot
-    )
+    claude.rememberReadingSource(claude.target, login.home, login.provenance)
   }
 
   private apply(

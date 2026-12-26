@@ -1,6 +1,6 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
-import type { ClaudeUsagePersistedState } from './types'
+import type { ClaudeUsagePersistedState, ClaudeUsageSession } from './types'
 import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
 import {
   addBillableTokens,
@@ -49,6 +49,24 @@ function waitWithAbort(delayMs: number, signal?: AbortSignal): Promise<boolean> 
     timer.unref?.()
     signal?.addEventListener('abort', onAbort, { once: true })
   })
+}
+
+/** Prices each model's own tokens; tokens with no known price use the session's model. */
+function estimateLocationsCostUsd(
+  sessionModel: string | null,
+  locations: ClaudeUsageSession['locationBreakdown']
+): number | null {
+  let costUsd = 0
+  for (const location of locations) {
+    for (const row of location.byModel ?? [{ ...location, model: sessionModel }]) {
+      const rowCostUsd = estimateCostUsd(row.model, row) ?? estimateCostUsd(sessionModel, row)
+      if (rowCostUsd === null) {
+        return null
+      }
+      costUsd += rowCostUsd
+    }
+  }
+  return costUsd
 }
 
 export async function resolveAutomationRunUsage(
@@ -182,7 +200,7 @@ export async function resolveAutomationRunUsage(
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
-  const estimatedCostUsd = estimateCostUsd(session.model, totals)
+  const estimatedCostUsd = estimateLocationsCostUsd(session.model, locations)
 
   return {
     status: 'known',

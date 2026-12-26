@@ -9,7 +9,7 @@ import {
   clearHostQuitPending,
   markHostQuitPending,
   markHostShuttingDown
-} from './host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,

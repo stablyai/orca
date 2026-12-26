@@ -1,12 +1,12 @@
 import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { structuredAgentSessionSendsHeld } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionSendOutcome,
   StructuredAgentSessionSent
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
 import type { AgentMessageTarget } from './agent-message-target'
 import {

@@ -11,7 +11,7 @@ import {
   type BotRemoteOfferReceipt,
   type BotRemoteOfferReservation
 } from '../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotOfferStore } from '../bot-controller-store'
+import type { BotOfferStore } from '../core/bot-controller-store'
 
 export function botOfferCreateDigest(create: BotRemoteOfferCreateParams): string {
   return createHash('sha256').update(serializeOrcadMigrationValue(create)).digest('hex')
@@ -25,7 +25,7 @@ function sameReservation(
 }
 
 export function readBotOfferSource(store: BotOfferStore, offer: BotOfferKey) {
-  return store.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
+  return store.parts.bots.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
 }
 
 export function reserveBotOffer(
@@ -67,7 +67,7 @@ export function reserveBotOffer(
     ...proposer,
     acceptedOffers: withAcceptedOffer(proposer, offer.offerId, state.reservation.attemptId)
   })
-  store.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
+  store.parts.bots.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
   return { state, changed: true }
 }
 
@@ -97,7 +97,7 @@ export function settleBotOffer(
         )
       })
     }
-    store.saveBotOfferRow('botOfferSource', key)
+    store.parts.bots.saveBotOfferRow('botOfferSource', key)
     return { state: null, changed: true }
   }
   if (current.result) {
@@ -109,7 +109,7 @@ export function settleBotOffer(
     }
   }
   const settled = { reservation, result }
-  store.saveBotOfferRow('botOfferSource', key, settled)
+  store.parts.bots.saveBotOfferRow('botOfferSource', key, settled)
   return { state: settled, changed: true }
 }
 
@@ -125,7 +125,10 @@ export function readBotOfferDestination(
   store: BotOfferStore,
   reservation: BotRemoteOfferReservation
 ) {
-  const current = store.getBotOfferRow('botOfferDestination', botOfferDestinationKey(reservation))
+  const current = store.parts.bots.getBotOfferRow(
+    'botOfferDestination',
+    botOfferDestinationKey(reservation)
+  )
   if (current && !sameReservation(current.reservation, reservation)) {
     throw new Error('The request does not match the saved reservation.')
   }
@@ -138,11 +141,11 @@ export function writeBotOfferDestination(
   draft?: Bot
 ): void {
   const key = botOfferDestinationKey(next.reservation)
-  const previous = store.getBotOfferRow('botOfferDestination', key)
+  const previous = store.parts.bots.getBotOfferRow('botOfferDestination', key)
   if (draft) {
     store.saveBotOfferDraft(draft)
   } else if (previous?.state === 'pending' && next.state !== 'pending') {
     store.saveBotOfferDraft(previous)
   }
-  store.saveBotOfferRow('botOfferDestination', key, next)
+  store.parts.bots.saveBotOfferRow('botOfferDestination', key, next)
 }

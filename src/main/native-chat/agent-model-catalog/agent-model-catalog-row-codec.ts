@@ -237,10 +237,6 @@ export function catalogRowKey(
   return `${entry.agent}\u0000${entry.fingerprint}`
 }
 
-export function catalogRow(entry: AgentModelCatalogEntry): KeyedJsonRow {
-  return { key: catalogRowKey(entry), json: JSON.stringify(persistedEntry(entry)) }
-}
-
 export async function encodeCatalogRow(entry: AgentModelCatalogEntry): Promise<KeyedJsonRow> {
   return {
     key: catalogRowKey(entry),

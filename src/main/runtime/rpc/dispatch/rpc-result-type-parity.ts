@@ -3,16 +3,18 @@ import type { RegisteredRpcMethod } from '../methods/rpc-method-registry'
 
 type IsAny<T> = 0 extends 1 & T ? true : false
 
-type HostResult<Name extends keyof RpcResultByMethod> = Awaited<
-  ReturnType<Extract<RegisteredRpcMethod, { readonly name: Name }>['handler']>
->
+type HostResults = {
+  [Method in RegisteredRpcMethod as Method['name']]: Awaited<ReturnType<Method['handler']>>
+}
 
 type MismatchedResult = {
-  [Name in keyof RpcResultByMethod]: IsAny<HostResult<Name>> extends true
-    ? Name
-    : [HostResult<Name>] extends [RpcResultByMethod[Name]]
-      ? never
-      : Name
+  [Name in keyof RpcResultByMethod]: Name extends keyof HostResults
+    ? IsAny<HostResults[Name]> extends true
+      ? Name
+      : [HostResults[Name]] extends [RpcResultByMethod[Name]]
+        ? never
+        : Name
+    : Name
 }[keyof RpcResultByMethod]
 
 type AssertNever<T extends never> = T

@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import { getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import { translateSmartWorkspaceEmptyHint } from './smart-workspace-empty-hint'
 import { RowIcon, RowLabel } from './smart-workspace-source-row-content'
-import type { RowEntry } from '../name-field/smart-workspace-name-field-model'
+import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { WorkItemSourceSearch } from './use-work-item-source-search'
 
 export function SmartWorkspaceSourceResultList({

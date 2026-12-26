@@ -10,26 +10,33 @@ import {
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
-import {
-  withStrandedEditorDrafts,
-  type StrandedEditorDrafts
-} from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  drawsServerWorkspaceFrames,
+  frameDrawnServerWorkspaceIds
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { heldDraftEntries, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
-export type TrackedDraft = { readonly draft: string; readonly entry: PersistedOpenFile }
+export type TrackedDraft = {
+  readonly draft: string
+  readonly entry: PureClientDraft
+  /** An open tab holds the text, not only the stranded ones. */
+  readonly inTab: boolean
+}
 export type TrackedPages = {
   readonly pagesRef: readonly BrowserPage[]
   readonly handlesRef: AppState['remoteBrowserPageHandlesByPageId']
   readonly annotationsRef: AppState['browserAnnotationsByPageId']
 }
 
-function sameDraftMeta(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+function sameDraftMeta(a: PureClientDraft, b: PureClientDraft): boolean {
   return (
+    a.waiting === b.waiting &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&
@@ -51,57 +58,23 @@ function sameTabMeta(
   )
 }
 
-type DraftState = Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
-
-/** The server's unsaved texts this window holds, one entry per file; stranded ones travel on it. */
-function heldDraftEntries(
-  state: DraftState,
-  environmentId: string
-): { drafts: Map<string, PersistedOpenFile>; cleanKeys: string[] } {
-  const live: Record<string, PersistedOpenFile[]> = {}
-  const cleanKeys: string[] = []
-  for (const file of state.openFiles) {
-    if (
-      file.mode !== 'edit' ||
-      file.runtimeEnvironmentId !== environmentId ||
-      file.readOnly === true
-    ) {
-      continue
-    }
-    const draft =
-      file.isDirty && !isEditDroppedOnClose(file.id) ? state.editorDrafts[file.id] : undefined
-    if (draft === undefined) {
-      cleanKeys.push(pureClientDraftTabKey(file.worktreeId, file.filePath))
-      continue
-    }
-    ;(live[file.worktreeId] ??= []).push({
-      filePath: file.filePath,
-      relativePath: file.relativePath,
-      worktreeId: file.worktreeId,
-      language: file.language,
-      ...(file.isPreview ? { isPreview: true } : {}),
-      ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
-      runtimeEnvironmentId: environmentId,
-      dirtyDraftContent: draft,
-      ...(file.lastKnownDiskSignature
-        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-        : {})
-    })
-  }
-  const stranded: StrandedEditorDrafts = {}
-  for (const [ownerKey, files] of Object.entries(state.strandedEditorDrafts)) {
-    const own = files.filter((file) => file.runtimeEnvironmentId === environmentId)
-    if (own.length > 0) {
-      stranded[ownerKey] = own
-    }
-  }
-  const drafts = new Map<string, PersistedOpenFile>()
-  for (const [worktreeId, files] of Object.entries(withStrandedEditorDrafts(live, stranded))) {
-    for (const file of files) {
-      drafts.set(pureClientDraftTabKey(worktreeId, file.filePath), { ...file, worktreeId })
-    }
-  }
-  return { drafts, cleanKeys }
+/** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
+export function goneWorkspaces(
+  state: Pick<AppState, 'groupsByWorktree'>,
+  environmentId: string,
+  sentDrafts: ReadonlyMap<string, TrackedDraft>,
+  sentPages: ReadonlyMap<string, TrackedPages>
+): string[] {
+  const sent = new Set([
+    ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
+    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
+  ])
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  return [...sent].filter(
+    (key) =>
+      !drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
+  )
 }
 
 /** What main still has to forget of `recovered`, whose texts other tabs hold now. */
@@ -113,13 +86,17 @@ export function recoveredDraftPatches(
   const environmentIds = new Set(recovered.flatMap((file) => file.runtimeEnvironmentId ?? []))
   for (const environmentId of environmentIds) {
     const { drafts } = heldDraftEntries(state, environmentId)
-    const draftsSet: Record<string, PersistedOpenFile> = {}
+    const draftsSet: Record<string, PureClientDraft> = {}
     const draftsRemove: string[] = []
+    const draftsRecovered: Record<string, string[]> = {}
     for (const file of recovered) {
       if (file.runtimeEnvironmentId !== environmentId) {
         continue
       }
       const key = pureClientDraftTabKey(file.worktreeId, file.filePath)
+      if (file.dirtyDraftContent !== undefined) {
+        ;(draftsRecovered[key] ??= []).push(file.dirtyDraftContent)
+      }
       const held = drafts.get(key)
       if (held) {
         draftsSet[key] = held
@@ -127,7 +104,12 @@ export function recoveredDraftPatches(
         draftsRemove.push(key)
       }
     }
-    patches.set(environmentId, { draftsSet, draftsRemove, draftsEnded: draftsRemove })
+    patches.set(environmentId, {
+      draftsSet,
+      draftsRemove,
+      draftsEnded: draftsRemove,
+      draftsRecovered
+    })
   }
   return patches
 }
@@ -136,21 +118,27 @@ export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  forgetsCleanFiles: boolean,
+  forgetsCleanFile: (tabKey: string) => boolean,
   ended: ReadonlySet<string>,
   started: Set<string>
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
-  const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
+  const { drafts, cleanKeys, tabKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {
     const draft = entry.dirtyDraftContent ?? ''
     const prev = sentDrafts.get(tabKey)
     if (prev && prev.draft === draft && sameDraftMeta(prev.entry, entry)) {
       continue
     }
-    sentDrafts.set(tabKey, { draft, entry })
-    draftsSet[tabKey] = started.has(tabKey) ? { ...entry, startedHere: true } : entry
+    const inTab = tabKeys.has(tabKey)
+    sentDrafts.set(tabKey, { draft, entry, inTab })
+    // The tab left with its text; those still to be recovered here are no newer copy of it.
+    const tabLeft = prev?.inTab === true && !inTab && !ended.has(tabKey)
+    if (tabLeft) {
+      draftsRemove.push(tabKey)
+    }
+    draftsSet[tabKey] = started.has(tabKey) || tabLeft ? { ...entry, startedHere: true } : entry
   }
   for (const tabKey of sentDrafts.keys()) {
     if (!drafts.has(tabKey)) {
@@ -159,7 +147,7 @@ export function diffDraftOverlayEntries(
     }
   }
   // One that ended before it was sent may still be the text main handed this window, unless it started here.
-  for (const tabKey of [...ended, ...(forgetsCleanFiles ? cleanKeys : [])]) {
+  for (const tabKey of [...ended, ...cleanKeys.filter(forgetsCleanFile)]) {
     if (!drafts.has(tabKey) && !started.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }

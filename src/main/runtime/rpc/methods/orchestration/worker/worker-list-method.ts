@@ -174,7 +174,7 @@ type WorkerListPageArgs = {
   runtime: OrcaRuntimeService
   params: WorkerListPageParams
   limit: number
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
   snapshotCursor: WorkerListCursor | null
   snapshot?: Exclude<WorkerListCursor, { version: 3 }>['snapshot']
   completeProjection?: boolean
@@ -220,7 +220,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
         ? carried
         : {
             ...(args.prefetchedInventory ??
-              db.countWorkerTerminalInventory({
+              db.terminalListing.countWorkerTerminalInventory({
                 runId: params.run,
                 terminalState: params.terminalState,
                 snapshot: args.snapshot

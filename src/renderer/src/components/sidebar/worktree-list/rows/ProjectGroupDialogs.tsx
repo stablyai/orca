@@ -143,6 +143,7 @@ export function SidebarWorktreeListDialogs({
             groupName={deleteDialog?.groupName ?? ''}
             projectCount={dialogs.deleteProjectCount}
             projectNames={dialogs.deleteProjectNames}
+            touchesRecipeVm={dialogs.deleteTouchesRecipeVm}
             removeContainedProjects={dialogs.removeContainedProjects}
             onRemoveContainedProjectsChange={(removeContainedProjects) => {
               setDeleteDialog((current) =>

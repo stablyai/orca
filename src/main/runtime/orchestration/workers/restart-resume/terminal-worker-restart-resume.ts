@@ -194,7 +194,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     }
     const worker: HeldWorker = { claim, fail }
     this.held.set(dispatchId, worker)
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const paneKey = dispatch?.assignee_pane_key ?? ''
     const handle = paneKey ? this.deps.handleForPane(paneKey) : null
     const authority = handle ? this.deps.terminalAuthority(handle) : null

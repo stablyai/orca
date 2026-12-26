@@ -68,8 +68,8 @@ function collectWorkspaceIds(
   skip: (workspaceId: string) => boolean
 ): Set<string> {
   const collected = new Set<string>()
-  const consider = (value: string | null | undefined): void => {
-    if (!value) {
+  const consider = (value: unknown): void => {
+    if (typeof value !== 'string' || !value) {
       return
     }
     const workspaceId = normalizeWorkspaceSessionKeyToWorkspaceId(value)
@@ -77,16 +77,22 @@ function collectWorkspaceIds(
       collected.add(workspaceId)
     }
   }
-  // Tab/pane/file rows route through worktree-keyed owners already counted here.
-  const none = new Map<string, string>()
+  // Tab, pane and file IDs depend on workspace tables already covered here.
   for (const field of SESSION_FIELDS) {
-    const workspaceOf = entryWorkspaceResolver(field, none, none)
     const value: unknown = host[field]
-    const entries = Array.isArray(value)
-      ? value.map((id: unknown) => [id, id] as const)
-      : Object.entries(asRecord(value) ?? {})
-    for (const [key, entry] of entries) {
-      consider(typeof key === 'string' ? workspaceOf?.(key, entry) : null)
+    if (!value) {
+      continue
+    }
+    const ownership = WORKSPACE_SESSION_FIELD_OWNERSHIP[field]
+    if (ownership === 'worktreeKeyed' || ownership === 'worktreeArray') {
+      const keys = Array.isArray(value) ? value : Object.keys(asRecord(value) ?? {})
+      keys.forEach(consider)
+    } else if (ownership === 'browserWorkspaceKeyed') {
+      Object.values(asRecord(value) ?? {}).forEach((pages) =>
+        consider(browserPagesWorkspaceId(pages))
+      )
+    } else if (ownership === 'sleepingAgentKeyed' || ownership === 'surfaceTombstoneKeyed') {
+      Object.values(asRecord(value) ?? {}).forEach((row) => consider(recordWorkspaceId(row)))
     }
   }
   return collected

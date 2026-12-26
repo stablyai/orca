@@ -13,8 +13,8 @@ import { folderLayoutHere, withoutFoldersElsewhere } from '../folders/bot-folder
 import type { BotAskPanes } from '../folders/bot-folder-attention'
 import { arrangeFolders } from '../folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
-import { arrangePins, canPin, useBotPins } from '../bot-pins'
-import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../bot-sidebar-entry-keys'
+import { arrangePins, canPin, useBotPins } from './ordering/bot-pins'
+import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
   type BotPreviewSignal

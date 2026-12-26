@@ -56,10 +56,11 @@ export function agentLaunchWorkspaceFactory(
       launchSource,
       paneKey,
       options,
-      accountEnv
+      accountEnv,
+      listedEfforts
     }) => {
       const startupLaunchPreferences =
-        startupAgent && toAgentLaunchPreferences(options, startupAgent)
+        startupAgent && toAgentLaunchPreferences(options, startupAgent, listedEfforts)
       const startupSessionOptions =
         startupAgent && toTerminalSessionOptionValues(options, startupAgent)
       let promptRodeLaunchCommand = false

@@ -35,7 +35,7 @@ export function storePeerReply(
     runtime,
     db,
     handle,
-    keepLegacyAttachedRouting: true
+    noSenderToRefuse: true
   })
   const sender = options?.stripBotIdentity
     ? stripPeerMailSenderBotIdentity(payload.sender)

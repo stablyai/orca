@@ -2,6 +2,7 @@ import React from 'react'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -29,7 +30,9 @@ import {
 // Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
 const PRFilesCombinedDiffViewer = lazyWithPreload(
   () =>
-    import('../inspect-pull-request/pr-files-combined-diff-viewer').then((module) => ({
+    loadAfterMonacoUiLocale(
+      () => import('../inspect-pull-request/pr-files-combined-diff-viewer')
+    ).then((module) => ({
       default: module.PRFilesCombinedDiffViewer
     })),
   { reloadKey: 'github-item-dialog-files' }

@@ -1,4 +1,4 @@
-import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../host/host-shutdown-state'
 import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-restart-state'
 import * as preparedLaunch from './provider-relay-prepared-no-write'
 import { connectedRelayClient } from './provider-relay-connected-client'

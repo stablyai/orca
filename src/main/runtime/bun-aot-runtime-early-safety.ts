@@ -40,6 +40,7 @@ import {
   startStagedBunAotHelperPolicyLiveUpdates
 } from './bun-aot-staged-rollout'
 import { startDaemonJitDelivery } from './daemon-jit-delivery'
+import { startLinuxServerSelection } from './linux-server-selection'
 
 export function evaluateStoreBunAotRollout(
   store: Store,
@@ -180,6 +181,14 @@ export async function runBunAotBootPreparation(options: {
     ? await readCachedBunAotRolloutPolicy(userDataPath, appVersion).catch(() => null)
     : null
   const decision = evaluateStoreBunAotRollout(store, policy)
+  startLinuxServerSelection({
+    store,
+    userDataPath,
+    appVersion,
+    isAdmittedByRollout: () =>
+      evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
+        .enabled
+  })
   const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
   const boot = await initializeInstalledBunAotRuntime({
     enabled: decision.enabled,

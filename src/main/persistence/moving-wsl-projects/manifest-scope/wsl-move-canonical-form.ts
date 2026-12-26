@@ -94,6 +94,14 @@ export function createWslMoveStringNormalizer(
   return normalize
 }
 
+/** Its text holds saved keys, which can be paths: report it by class only. */
+export class WslMoveKeyCollisionError extends Error {
+  constructor(earlier: string, key: string) {
+    super(`Two keys name the same thing after the move: ${earlier} and ${key}`)
+    this.name = 'WslMoveKeyCollisionError'
+  }
+}
+
 /** Normalize identities and sorted keys; refuse collisions unless their values match. */
 export function canonicalizeWslMoveValue(
   value: unknown,
@@ -128,7 +136,7 @@ export function canonicalizeWslMoveValue(
       // Equal aliases can collapse; conflicting rows must refuse.
       const kept = entries.find(([existing]) => existing === normalizedKey)?.[1]
       if (JSON.stringify(kept) !== JSON.stringify(canonical)) {
-        throw new Error(`Two keys name the same thing after the move: ${earlier} and ${key}`)
+        throw new WslMoveKeyCollisionError(earlier, key)
       }
       continue
     }

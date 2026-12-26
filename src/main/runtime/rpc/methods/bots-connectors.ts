@@ -14,7 +14,7 @@ import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { larkConnectorOn } from '../../../lark/lark-switch'
 import {
   listLocalChatActions,

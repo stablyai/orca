@@ -6,7 +6,7 @@ import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contr
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import type { ClaudeAgentTeamsService } from '../agent-teams/claude-agent-teams-service'
 import type { TerminalLaunchRecords } from './terminal-launch-records'
 import type { AgentTerminalLaunches } from './agent-terminal-launches'
@@ -27,7 +27,7 @@ export type TerminalCreationHost = {
   ): Promise<RuntimeTerminalCreate>
 }
 
-export type TerminalCreationParts = TerminalStartParts & {
+export type TerminalCreationStarts = TerminalStarts & {
   launchRecords: TerminalLaunchRecords
   agentTeams: ClaudeAgentTeamsService
   agentLaunches: AgentTerminalLaunches

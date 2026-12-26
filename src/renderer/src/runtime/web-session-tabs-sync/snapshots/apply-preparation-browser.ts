@@ -201,7 +201,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
       .filter(
         (file) =>
           file.runtimeEnvironmentId === environmentId &&
-          (file.mode === 'edit' || file.mode === 'markdown-preview') &&
+          (file.mode === 'edit' || file.mode === 'markdown-preview' || file.mode === 'diff') &&
           // Cull only host-mirrored files; locally opened tabs have no host counterpart to list them.
           file.mirroredFromRuntimeSession === true &&
           !mirroredEditorFileIds.has(file.id) &&
@@ -253,7 +253,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
         !mirroredBrowserWorkspaceIds.has(tab.entityId)
       )
     }
-    if (tab.contentType === 'editor') {
+    if (tab.contentType === 'editor' || tab.contentType === 'diff') {
       return (
         !removedEditorFileIds.has(tab.entityId) &&
         !mirroredEditorFileIds.has(tab.entityId) &&

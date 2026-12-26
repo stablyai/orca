@@ -52,6 +52,7 @@ export type StructuredAgentSessionRestartResume = {
   passOverAutomatic: (recordedBy: number) => Promise<void>
   /** Every chat's offered cut, from one read of the offers. */
   offeredCuts: () => Promise<ReadonlyMap<string, StructuredAgentSessionRestartCut>>
+  stoppedTurn?: (sessionId: string) => Promise<string | undefined>
   /** The cut a restart left in this chat: its offer (from `offered` when read already), else the
    *  journal's own stop row. */
   cutOf: (

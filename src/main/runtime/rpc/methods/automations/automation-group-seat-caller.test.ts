@@ -10,7 +10,7 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Bot } from '../../../../../shared/bot-types'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { RuntimeAutomationController } from '../../../integrations/automations/runtime-automation-controller'

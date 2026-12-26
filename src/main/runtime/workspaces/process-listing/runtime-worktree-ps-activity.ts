@@ -5,6 +5,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -246,7 +247,8 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, args.readChatStatus)) {
+    const lookup = hostId === LOCAL_EXECUTION_HOST_ID ? args.readChatStatus : undefined
+    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, lookup)) {
       const summary = getSummary(worktreeId)
       if (summary) {
         summary.hasHostSidebarActivity = true

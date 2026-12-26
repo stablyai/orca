@@ -7,7 +7,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { axTreeOrientation, requireSingleAxMatch } from './emulator-ax-match'
-import { EMULATOR_AX_FRAME_TAP_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_AX_FRAME_TAP_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { assertHostCapability } from '../accounts/host-sign-in-driver'
 import { waitForAxLabel } from './emulator-label-wait'

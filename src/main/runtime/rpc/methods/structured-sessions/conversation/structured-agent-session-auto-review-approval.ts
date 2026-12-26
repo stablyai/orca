@@ -16,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS = [
         return { status: 'refused' }
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
-      return host.approveAutoReviewDenial(sessionId, itemId)
+      return host.mutations.approveAutoReviewDenial(sessionId, itemId)
     }
   })
 ]

@@ -12,6 +12,7 @@ import type {
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   repairWslDriveProjectWorktrees,
   type WslDriveProjectRepairDeps
@@ -62,6 +63,20 @@ export async function convertedWslAuthoredWorktreePaths(
 
 /** Repair on the user's click: the pair rewrite for a project on Git for Windows, else Git's own. */
 export async function repairWslDriveProjectWorktreesForRuntime(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest
+): Promise<WslWorktreeRepairResult> {
+  try {
+    return await repairWorktreesForRuntime(deps, request)
+  } catch (error) {
+    if (!(error instanceof WorktreeLinksUnreadableError)) {
+      throw error
+    }
+    return { outcome: 'records-unreadable', path: error.adminPath }
+  }
+}
+
+async function repairWorktreesForRuntime(
   deps: ConvertedWorktreeLinkDeps,
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {

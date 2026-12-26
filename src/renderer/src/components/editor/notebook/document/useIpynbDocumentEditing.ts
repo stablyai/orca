@@ -21,7 +21,7 @@ import {
   updateIpynbCellSources,
   type NotebookSource
 } from './ipynb-cell-mutations'
-import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from './ipynb-parse'
+import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import {
   getIpynbCellKey,
   rebaseIpynbSourceDrafts,

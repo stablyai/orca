@@ -189,7 +189,7 @@ describe('phone reconnect label refresh performance contract', () => {
 
     const uiPairedDevicesChanged = vi.fn()
     server.setOnPairedDevicesChanged(uiPairedDevicesChanged)
-    const republishBrowserRows = vi.spyOn(runtime, 'republishClientHostedBrowserRows')
+    const republishBrowserRows = vi.spyOn(runtime.parts.browser, 'republishClientHostedBrowserRows')
 
     await server.start()
     try {

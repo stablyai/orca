@@ -25,18 +25,9 @@ import type {
   LarkInboundMessageEvent
 } from './lark-ws-events'
 
-export type {
-  LarkBufferedLine,
-  LarkPendingPrompt,
-  LarkRoutedMessage,
-  LarkRouterDeps
-} from './lark-router-types'
-export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
-export {
-  DEFAULT_PAIRING_CODE_TTL_MS,
-  MAX_PAIRING_ATTEMPTS_PER_CODE,
-  MAX_PAIRING_ATTEMPTS_PER_SENDER
-} from './lark-pairing-codes'
+export type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
+export { larkConversationExternalId } from './lark-message-text'
+export { DEFAULT_PAIRING_CODE_TTL_MS } from './lark-pairing-codes'
 
 const mentionsApp = (app: LarkAppCredential, event: LarkInboundMessageEvent): boolean =>
   Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
@@ -192,6 +183,10 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
+      return
+    }
+    if (await this.deps.isMessageGone?.(event)) {
+      decision.restoreTeammateContext()
       return
     }
     try {

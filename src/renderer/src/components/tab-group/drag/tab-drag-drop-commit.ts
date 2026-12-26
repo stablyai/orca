@@ -24,8 +24,11 @@ import {
   type HeldTabDragEnd
 } from '../../../runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
 import { moveTabToGroup } from '../../tab-bar/pane-actions/tab-move-to-pane-column'
-import { readHomeBotLookup, reconciledTabOrder } from '../../bots/home-chat/bot-home-tab-order'
-import { withBotHomeFirstTabIds } from '../../tab-bar/model/pinned-home-tab'
+import {
+  readHomeBotLookup,
+  reconciledTabOrder
+} from '@/lib/workspace/tabs/order/bot-home-tab-order'
+import { withBotHomeFirstTabIds } from '@/lib/workspace/tabs/order/pinned-home-order'
 import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop

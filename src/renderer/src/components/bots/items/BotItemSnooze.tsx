@@ -19,7 +19,7 @@ import {
   botItemSnoozePresetName,
   botItemSnoozePresets
 } from '../../../../../shared/bots/items/bot-item-snooze'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { BotItemSnoozeDialog, initialSnoozePicker, type SnoozePicker } from './BotItemSnoozeDialog'

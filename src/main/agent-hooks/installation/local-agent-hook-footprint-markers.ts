@@ -1,7 +1,7 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
-import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES } from '../../antigravity/hook-events'
-import { ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES } from '../../antigravity/tui-state-settings'
+import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES } from '../../antigravity/hooks/hook-events'
+import { ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES } from '../../antigravity/hooks/tui-state-settings'
 import {
   CURSOR_HOOK_RESPONSE_ENV,
   CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME

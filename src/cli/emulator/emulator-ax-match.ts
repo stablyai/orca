@@ -93,9 +93,16 @@ export function requireSingleAxMatch(tree: unknown, label: string): AxMatch {
   }
   if (matches.length > 1) {
     const centers = matches.map(({ x, y }) => `${x.toFixed(4)} ${y.toFixed(4)}`).join(', ')
+    const orientation = axTreeOrientation(tree)
+    // Coordinate taps ignore iOS rotation, and an upside-down app's tree also says portrait.
+    const advice =
+      orientation === 'portrait'
+        ? 'Unless the simulator is upside down, tap one by its coordinates.'
+        : 'Tap one by its coordinates.'
+    const hint = orientation === 'landscape' ? '.' : `, centered at: ${centers}. ${advice}`
     throw new RuntimeClientError(
       'emulator_element_ambiguous',
-      `${matches.length} elements are labelled "${label}", centered at: ${centers}. Tap one by its coordinates.`
+      `${matches.length} elements are labelled "${label}"${hint}`
     )
   }
   if (!match.enabled) {

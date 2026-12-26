@@ -97,7 +97,7 @@ export async function startRelayTopology(
   desktop.setMobileDesktopRelayHosts(hosts)
   // What the host's own router is handed, per frame, on any connection.
   const atHost: TerminalStreamFrame[] = []
-  const router = host['binaryMessageRouter']
+  const router = host['parts'].binaryStreams['router']
   const dispatch = router.dispatch.bind(router)
   vi.spyOn(router, 'dispatch').mockImplementation((connectionId, bytes) => {
     const frame = decodeTerminalStreamFrame(bytes)
@@ -111,6 +111,6 @@ export async function startRelayTopology(
       scope: 'runtime',
       clientCapabilities: [RUNTIME_BINARY_CHANNELS_CAPABILITY]
     })
-  const relayLinks = () => [...desktop['mobileDesktopRelay']!['links'].values()]
+  const relayLinks = () => [...desktop['parts'].serverRelay.relay!['links'].values()]
   return { desktop, atHost, client, relayLinks }
 }

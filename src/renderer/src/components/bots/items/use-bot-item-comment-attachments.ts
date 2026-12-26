@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { botTarget } from '@/lib/bot-hosts'
-import type { NativeChatStructuredAttachmentSession } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
+import type { NativeChatStructuredAttachmentSession } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY

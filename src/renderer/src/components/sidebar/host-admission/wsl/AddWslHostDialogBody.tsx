@@ -6,7 +6,7 @@ import { useWslHostServerFilesMissing } from '../../../../runtime/hosts/wsl/use-
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { wslHostAddProgressMessage } from './add-wsl-host-progress-text'
-import { addWslHostDistro } from './add-wsl-host-distro'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { WslHostSetAsideDialog } from '../../../wsl-host-set-aside/WslHostSetAsideDialog'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -41,6 +41,10 @@ export function AddWslHostDialogBody({
     : addable.length === 1
       ? addable[0].name
       : ''
+  if (confirmingSetAside && leftoverDistro !== selectedDistro) {
+    // A list refresh took the distro away; confirming would act on another one.
+    setConfirmingSetAside(false)
+  }
 
   // Main names what a long Add waits for (e.g. another install's lock) instead of a bare spinner.
   // Every window hears every Add's progress; only this dialog's distro may change its text.

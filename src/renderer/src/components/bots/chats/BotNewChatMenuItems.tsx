@@ -11,7 +11,7 @@ import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/ne
 import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 

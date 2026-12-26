@@ -218,8 +218,8 @@ async function launchDesktopMode(
       // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
       if (
         store &&
-        store.getOnboarding().closedAt !== null &&
-        store.getOnboardingProgress().onboardingSettled !== false
+        store.parts.preferences.getOnboarding().closedAt !== null &&
+        store.parts.preferences.getOnboardingProgress().onboardingSettled !== false
       ) {
         triggerStartupNotificationRegistration(store)
       }

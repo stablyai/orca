@@ -2,7 +2,7 @@
 // that predates them reads agent records with a closed schema and would save them back without their
 // shares; it leaves a profile key it doesn't know as it was.
 import type { Bot } from '../../bot-types'
-import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from '../bot-team-shares'
+import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */

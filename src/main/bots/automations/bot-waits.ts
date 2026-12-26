@@ -11,8 +11,8 @@ import {
 import type { AutomationOnceEffects } from '../../automations/automation-trigger-runs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
-import { runtimeBotChats } from '../bot-chat-session'
-import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chats'
+import { runtimeBotChats } from '../chats/bot-chat-session'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chat-reach'
 import { automationHome } from '../access/bot-conversation-acts-for'
 
 export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffects {

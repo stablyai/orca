@@ -29,7 +29,7 @@ import {
   unlistedWorkerActivityBadge,
   type WorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
-import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'

@@ -1,6 +1,6 @@
 // A bot's Tidy-up as its host has it: the setting, the last run's summary, Tidy now and Undo.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BOT_VIEW_KINDS } from '../../../../../shared/bots/bot-change-scope'
+import { BOT_VIEW_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'

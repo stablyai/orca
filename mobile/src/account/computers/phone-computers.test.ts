@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { sealComputerCode } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as primitives } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
@@ -472,7 +473,11 @@ it('keeps a scanned computer when an older opening of it is finished later', asy
 it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)
-  computer.beforeAnswer = () => Promise.reject(new Error('unreachable'))
+  // What the relay says of a computer that is off; a plain error would send the scan to the real network.
+  const { RelayOuterError } =
+    await import('../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link')
+  computer.beforeAnswer = () =>
+    Promise.reject(new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE))
   await expect(scan(STUDIO.publicKey)).rejects.toThrow()
   await app.phoneAccount.signOut()
   expect(await app.hosts()).toEqual([])

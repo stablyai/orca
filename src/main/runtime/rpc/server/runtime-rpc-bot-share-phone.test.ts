@@ -24,12 +24,12 @@ const HASH = 'h'.repeat(43)
 
 class PhoneShareServer extends OrcaRuntimeRpcServer {
   callAs(device: BotShareDevice, method: string, params: unknown): Promise<unknown> {
-    return this.callAsBotShareDevice(device, method, params)
+    return this.parts.shareRequests.callAs(device, method, params)
   }
 
   /** A call from a phone paired to this computer, directly or through another computer. */
   callAsPhone(deviceId: string, delegated: boolean, method: string, params: unknown) {
-    return this.dispatcher.dispatch(
+    return this.parts.dispatcher.dispatch(
       { id: randomUUID(), authToken: '', method, params },
       {
         pairedDeviceId: deviceId,
@@ -82,7 +82,7 @@ beforeEach(async () => {
   cloudCalls = []
   cloudAnswers = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential calls use only call.
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue({
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue({
     call: fakeCloudCall
   } as unknown as ConnectorCloud)
   server = new PhoneShareServer({ runtime, userDataPath, enableWebSocket: true, wsPort: 0 })

@@ -223,6 +223,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           run: treeOpen ? undefined : workflow
         }
       : null
+  // Open, the tree says which phase the run is in, so the title keeps the room.
+  const workflowPlace = treeOpen ? workflowSummary?.status : workflowSummary?.visible
   return (
     <div
       data-worker-dock-row={rowId}
@@ -294,16 +296,18 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 }
                 detail={
                   workflowSummary ? (
-                    // The failure count comes first, so it is never what is cut.
-                    <>
-                      {workflowSummary.failed ? (
-                        <span className="text-destructive">{workflowSummary.failed}</span>
-                      ) : null}
-                      <span className="@max-[24rem]/dock-row:hidden">
-                        {workflowSummary.failed && workflowSummary.visible ? ' · ' : null}
-                        {workflowSummary.visible}
-                      </span>
-                    </>
+                    workflowSummary.failed || workflowPlace ? (
+                      // The failure count comes first, so it is never what is cut.
+                      <>
+                        {workflowSummary.failed ? (
+                          <span className="text-destructive">{workflowSummary.failed}</span>
+                        ) : null}
+                        <span className="@max-[24rem]/dock-row:hidden">
+                          {workflowSummary.failed && workflowPlace ? ' · ' : null}
+                          {workflowPlace}
+                        </span>
+                      </>
+                    ) : null
                   ) : failure && lead ? (
                     // Only the state is red; the reason reads as text.
                     <>
@@ -359,7 +363,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
                 // hover: none with a mouse attached, and the action would then be focus-only.
-                'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>*:not(svg)]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
+                'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>[data-worker-dock-action-box]]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>[data-worker-dock-action-box]]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>[data-worker-dock-action-box]]:pointer-events-auto'
           )}
         >
           {row && !expandedDetail ? (

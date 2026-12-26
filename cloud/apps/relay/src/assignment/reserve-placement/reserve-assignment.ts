@@ -190,8 +190,7 @@ export class ReserveAssignment {
     const seats = directory.seatsOf(identity.userId, identity.relayHostId)
     const left = directory
       .recentlyLeftOf(identity.userId, identity.relayHostId, now)
-      .filter((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
-      .at(-1)
+      .findLast((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
     const booking = directory.bookingOf(identity.userId, identity.relayHostId)
     const rowFloor = this.rowFloor(identity, now)
     const drainedFrom = this.drainSource(identity, seats, left, booking)

@@ -14,6 +14,7 @@ import {
   markWorktreeSleepIntent,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { notePanesPausedInView } from '@/lib/workspace/sleep/move-paused-view'
 import { noteWorkspaceSleepStarted } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
@@ -117,13 +118,16 @@ export function followWorkspaceSleep(
     const paneKeysInView = staysShown
       ? markRunningTabsSleepingInView(worktreeId)
       : new Map<string, string[]>()
+    if (notice.projectMovePauseId !== undefined) {
+      notePanesPausedInView(worktreeId, paneKeysInView)
+    }
     if (wasActive) {
       const restoreSidebarPosition = preserveSidebarWorktreePosition(worktreeId)
       state.setActiveWorktree(null)
       restoreSidebarPosition()
     }
     if (!options.keepBrowserTabs && !staysShown) {
-      state.shutdownWorktreeBrowsers(worktreeId)
+      state.shutdownWorktreeBrowsers(worktreeId, { keepPairedDesktopTabs: true })
     }
     let settle!: (stop: HostTerminalStop) => void
     const hostStop = new Promise<HostTerminalStop>((resolve) => (settle = resolve))

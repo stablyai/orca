@@ -21,7 +21,7 @@ export {
   clearFailedWorktreeRemovalRecord,
   failedWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
-export { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+export { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 export { archiveMarkStep } from '../archive/workspace-archive-checkout'
 export {
   assertRuntimeWorktreeRemovalRepoUnchanged,

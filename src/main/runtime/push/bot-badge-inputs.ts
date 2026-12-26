@@ -1,6 +1,9 @@
 // Bot badge subtotal fingerprinting and botsChanged notice parsing.
 import type { BotItemsStale } from '../../../shared/bot-types'
-import { BOT_CHANGE_KINDS, type BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import {
+  BOT_CHANGE_KINDS,
+  type BotNeedsYouCounts
+} from '../../../shared/bots/core/bot-change-scope'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 
 const KNOWN_BOT_CHANGE_KINDS: ReadonlySet<string> = new Set(BOT_CHANGE_KINDS)

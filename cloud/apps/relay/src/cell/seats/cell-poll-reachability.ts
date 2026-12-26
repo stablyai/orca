@@ -52,7 +52,11 @@ export class CellPollReachability {
   }
 
   forget(cellIds: ReadonlySet<string>): void {
-    for (const cellId of this.streaks.keys()) if (!cellIds.has(cellId)) this.streaks.delete(cellId)
+    for (const cellId of this.streaks.keys()) {
+      if (!cellIds.has(cellId)) {
+        this.streaks.delete(cellId)
+      }
+    }
   }
 
   // Count even young failure streaks or staggered partition starts can make the first dead verdict outrun its neighbors.
@@ -73,17 +77,25 @@ export class CellPollReachability {
 
   // Regional directors share cross-region partitions; half a region failing cannot prove individual cell death.
   verdict(cellId: string, polled: readonly PolledCell[], now: number): DeadCellVerdict | null {
-    if (!this.unreachable(cellId, now)) return null
+    if (!this.unreachable(cellId, now)) {
+      return null
+    }
     const region = polled.find((cell) => cell.cellId === cellId)?.region
     let fleetFailing = 0
     let regionFailing = 0
     let regionPolled = 0
     for (const cell of polled) {
       const down = this.failing(cell.cellId, now)
-      if (down) fleetFailing += 1
-      if (cell.region !== region) continue
+      if (down) {
+        fleetFailing += 1
+      }
+      if (cell.region !== region) {
+        continue
+      }
       regionPolled += 1
-      if (down) regionFailing += 1
+      if (down) {
+        regionFailing += 1
+      }
     }
     const counts = { fleetFailing, fleetPolled: polled.length, regionFailing, regionPolled }
     const withheld =

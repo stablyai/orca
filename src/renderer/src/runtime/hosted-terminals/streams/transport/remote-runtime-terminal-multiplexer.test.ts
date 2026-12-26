@@ -12,6 +12,7 @@ import {
   type RecordedRuntimeSubscriptionCallbacks
 } from '../../../rpc/testing/runtime-environment-bridge-fixture'
 import { subscribeToRuntimeTerminalData } from '../runtime-terminal-data-subscription'
+import { getRemoteRuntimeTerminalMultiplexer } from '../registry/remote-runtime-terminal-multiplexer-registry'
 import { RemoteRuntimeTerminalMultiplexer } from './remote-runtime-terminal-multiplexer'
 
 afterEach(() => {
@@ -52,6 +53,49 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
     /pairing changed|removed or replaced/
   )
   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
+})
+
+it('lets a terminal reattach when a relay answers that it lost the host', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge({
+    subscribe: (...args: Parameters<typeof transport.subscribe>) => {
+      const handle = transport.subscribe(...args)
+      transport.respond({ ok: true, result: { type: 'ready' } })
+      return handle
+    }
+  })
+  const closes: unknown[] = []
+  await subscribeToRuntimeTerminalData(
+    toRemoteRuntimePtyId('term_123', 'server'),
+    'observer',
+    () => {},
+    { onTransportClose: (event) => closes.push(event) }
+  )
+  transport.respond({
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+  })
+  expect(closes).toEqual([{ recoverable: true }])
+})
+
+it('reattaches a terminal opened before its host was listed, whose input would never be sent', async () => {
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge(transport)
+  const closes: unknown[] = []
+  const opened = getRemoteRuntimeTerminalMultiplexer('server').subscribeTerminal({
+    terminal: 'term_123',
+    client: { id: 'pane', type: 'desktop' },
+    callbacks: {
+      onData: () => {},
+      onSnapshot: () => {},
+      onTransportClose: (event) => closes.push(event)
+    }
+  })
+  transport.respond({ ok: true, result: { type: 'ready' } })
+  await opened
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  expect(closes).toEqual([{ recoverable: true }])
 })
 
 it.each(['end', 'error', 'close'])(

@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { useAppStore } from '@/store/index'
 import {
   holdPaneTabMove,

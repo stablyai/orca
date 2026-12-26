@@ -14,7 +14,7 @@ import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/ro
 import { isCurrentTabWindowWorkspace } from '@/lib/workspace/ownership/window-ownership-client'
 import { isHttpLinkBackgroundOpen } from '@/lib/browser/navigation/http-link-browser-placement'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
-import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
+import { useBotGroupFileContexts } from '../groups/BotGroupTranscriptOwner'
 import { createBotItemOwnerRoute } from './bot-item-file-open'
 
 const noFolders: never[] = []

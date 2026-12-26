@@ -5,11 +5,11 @@
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   slicePromptDocument,
   withoutImageReferenceNodes
-} from '../../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 
 /** What one hand-off put in the draft: its marked images and the notes text after the message. */

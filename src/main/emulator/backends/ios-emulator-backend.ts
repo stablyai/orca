@@ -201,7 +201,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
-    return rawArgs.includes('paste') ? runSimulatorPasteCommand(udid, run) : run()
+    // serve-sim takes its own options before the subcommand, so only a leading option leaves it unknown.
+    const mayPaste =
+      rawArgs[0] === 'paste' || (rawArgs[0]?.startsWith('-') && rawArgs.includes('paste'))
+    return mayPaste ? runSimulatorPasteCommand(udid, run) : run()
   }
 
   async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {

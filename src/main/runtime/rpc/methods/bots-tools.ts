@@ -1,5 +1,5 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
@@ -12,17 +12,17 @@ import {
   BotToolsList,
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { resolveBotMcpWorkspaceKey } from '../../../bots/bot-project-session-context'
-import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { resolveBotMcpWorkspaceKey } from '../../../bots/workspaces/bot-project-session-context'
+import { forgetBotToolCredentialsAsync } from '../../../bots/tools/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
-import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
+import { botOwnTool, readBotToolServers } from '../../../bots/tools/bot-tools-file'
 import {
   addSortedBotTool,
   connectOwnedBotTool,
   ownedBotToolSignInStatus
 } from '../../../bots/tool-oauth/bot-tool-owned-sign-in'
-import { ClaudeMirrorScrubs } from '../../../bots/bot-tool-secret-scrub'
+import { ClaudeMirrorScrubs } from '../../../bots/tools/bot-tool-secret-scrub'
 import { existsSync } from 'node:fs'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -33,20 +33,20 @@ import {
   updateBotTool,
   type BotToolsFolder,
   type BotToolsHome
-} from '../../../bots/bot-tools-host'
-import { forgetBotTools, removeBotTool } from '../../../bots/bot-tools-removal'
+} from '../../../bots/tools/bot-tools-host'
+import { forgetBotTools, removeBotTool } from '../../../bots/tools/bot-tools-removal'
 import {
   botToolSignInStatus,
   connectBotTool,
   forgetBotToolSignIns,
   finishBotToolSignIn
-} from '../../../bots/bot-tools-sign-in'
+} from '../../../bots/tools/bot-tools-sign-in'
 import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../mcp-servers/mcp-host-list-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
-import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
+import { readBotToolDetails, resolveBotToolInput } from '../../../bots/tools/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { lazyAgentAccountLaunchContext } from '../../agent-session/launch/structured-agent-account-launch-env'
 import { structuredAgentHostLaunchSources } from '../../agent-session/launch/structured-agent-launch-support'

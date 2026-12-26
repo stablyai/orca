@@ -12,6 +12,7 @@ import type {
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -171,7 +172,11 @@ export function ManagedDataAccountsSection({
               void window.api.ui
                 .writeClipboardText(command)
                 .then(() => setCopied(true))
-                .catch((cause: unknown) => setError(String(cause)))
+                .catch((cause: unknown) => {
+                  if (!isSupersededClipboardWriteError(cause)) {
+                    setError(String(cause))
+                  }
+                })
             }}
           >
             <Copy />
@@ -266,29 +271,34 @@ export function ManagedDataAccountsSection({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent size="confirm" showCloseButton scrollable>
           <DialogHeader>
             <DialogTitle>
               {t('accounts.managedData.removeTitle', 'Remove managed account?')}
             </DialogTitle>
-            {removing && (
-              <p className="text-sm font-medium break-words">
-                {joinAccountDetails([name, removing.label])}
-              </p>
-            )}
-            <DialogDescription>
-              {t(
-                'accounts.managedData.removeDescription',
-                'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
-              )}
+            <DialogDescription asChild>
+              <div className="space-y-2">
+                {removing && (
+                  <p className="font-medium break-words text-foreground">
+                    {joinAccountDetails([name, removing.label])}
+                  </p>
+                )}
+                <p>
+                  {t(
+                    'accounts.managedData.removeDescription',
+                    'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                  )}
+                </p>
+              </div>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRemoveId(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setRemoveId(null)}>
               {t('accounts.managedData.cancel', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
+              size="sm"
               onClick={() => {
                 const id = removeId
                 setRemoveId(null)

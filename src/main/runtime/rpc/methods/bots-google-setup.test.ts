@@ -67,7 +67,7 @@ vi.mock('../../../bots/access/bot-of-caller', () => ({
   botOfToken: (_runtime: unknown, token?: string) =>
     token ? { kind: 'bot', bot: BOT } : { kind: 'owner' }
 }))
-vi.mock('../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === BOT.chatSessionId ? BOT : null
 }))
@@ -91,7 +91,7 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
     }
   }
 })
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   runtimeBotChats: () => ({
     sendToChat: async (_botId: string, of: unknown, line: string) => {
       state.lines.push(line)

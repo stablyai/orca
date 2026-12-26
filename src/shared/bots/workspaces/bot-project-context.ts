@@ -1,4 +1,4 @@
-import type { Bot } from '../bot-record-schemas'
+import type { Bot } from '../core/bot-record-schemas'
 import type {
   Project,
   ProjectAgentDefaults,

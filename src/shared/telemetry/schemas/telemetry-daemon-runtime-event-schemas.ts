@@ -4,17 +4,14 @@ import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
-export {
-  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
-  type RustNativeDaemonLaunchDetail
-} from './rust-native-daemon-launch-details'
+export type { RustNativeDaemonLaunchDetail } from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
   z.object({ error_class: errorClassSchema }).strict()
 )
 
-export const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>
+const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>
   z.enum(['permission_denied', 'address_in_use', 'storage_unavailable', 'invalid_path', 'unknown'])
 )
 export type RuntimeRpcStartErrorClass = z.infer<typeof runtimeRpcStartErrorClassSchema>
@@ -244,7 +241,7 @@ export const profileStateAuthoritySelectedSchema = lazyZodSchema(() =>
 )
 
 // Managed-hook installer label from `AGENT_HOOK_TARGETS`, distinct from `AGENT_KIND_VALUES`; `claude` (not `claude-code`) is intentional.
-export const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
+const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
 export type HookInstallAgent = z.infer<typeof hookInstallAgentSchema>
 
 // Why (#21492): field name kept for dashboards, but it holds an errno code or 'unknown', never the raw message (home-dir paths).
@@ -252,7 +249,8 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
   z
     .object({
       agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
+      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)]),
+      step: z.enum(['folder', 'temp', 'backup', 'replace', 'unknown']).optional()
     })
     .strict()
 )

@@ -83,7 +83,8 @@ export async function resolveGitHubPrStartPoint(
           'pr',
           args.connectionId ?? null,
           args.localGitOptions ?? {},
-          args.issueSourcePreference
+          args.issueSourcePreference,
+          { includeChecksSummary: false, omitMergeSettings: true }
         )
         if (!item || item.type !== 'pr') {
           return reviewStartPointFailure('github.prNotFound', { number: args.prNumber })

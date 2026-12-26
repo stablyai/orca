@@ -5,7 +5,7 @@ import {
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping,
   type KeyboardRedirectEvent
-} from '@/components/native-chat/composer/focus/native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 

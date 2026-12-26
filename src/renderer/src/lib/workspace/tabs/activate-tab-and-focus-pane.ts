@@ -3,13 +3,16 @@ import { resolveActiveTabOwnerWorktreeId } from '@/store/terminals/ownership/act
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
 import { FOCUS_TERMINAL_PANE_EVENT, type FocusTerminalPaneDetail } from '@/constants/terminal'
 
-let pendingFocusPaneFrameId: number | null = null
+let cancelPendingPaneFocus: (() => void) | null = null
 
-function cancelPendingFocusPaneFrame(): void {
-  if (pendingFocusPaneFrameId !== null) {
-    cancelAnimationFrame(pendingFocusPaneFrameId)
-    pendingFocusPaneFrameId = null
+function runAfterNextFrame(callback: () => void): () => void {
+  // A covered or minimized window draws no frames.
+  if (globalThis.document?.visibilityState === 'hidden') {
+    const timer = setTimeout(callback)
+    return () => clearTimeout(timer)
   }
+  const frameId = requestAnimationFrame(callback)
+  return () => cancelAnimationFrame(frameId)
 }
 
 export function activateTabAndFocusPane(
@@ -30,14 +33,15 @@ export function activateTabAndFocusPane(
     resolveActiveTabOwnerWorktreeId(tabsByWorktree, activeWorktreeId, tabId) ?? activeWorktreeId
   )
   setActiveTab(tabId)
-  cancelPendingFocusPaneFrame()
+  cancelPendingPaneFocus?.()
+  cancelPendingPaneFocus = null
   if (leafId === null) {
     return
   }
   endSidebarListKeyboardNavigation()
   // Wait one frame for the new TerminalPane’s focus-event listener to mount.
-  pendingFocusPaneFrameId = requestAnimationFrame(() => {
-    pendingFocusPaneFrameId = null
+  cancelPendingPaneFocus = runAfterNextFrame(() => {
+    cancelPendingPaneFocus = null
     const detail: FocusTerminalPaneDetail = {
       tabId,
       leafId,

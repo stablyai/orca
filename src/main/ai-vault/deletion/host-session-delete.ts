@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/antigravity-session-slot-lookup'
+import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { getAiVaultWslHomeDirs } from '../discovery/ai-vault-scan-roots'
 import { invalidateAiVaultSessionListCache } from '../listing/cached-session-list'
@@ -31,11 +31,7 @@ import {
   type HostAiVaultSessionDeleteDeps
 } from './ai-vault-remote-delete-registry'
 
-export {
-  configureRemoteAiVaultSessionDelete,
-  removeAiVaultSessionPathPermanently,
-  type HostAiVaultSessionDeleteDeps
-} from './ai-vault-remote-delete-registry'
+export { configureRemoteAiVaultSessionDelete } from './ai-vault-remote-delete-registry'
 
 /** A paired client's delete: never trust its host stamp, only this host's own files. */
 export function deleteAiVaultSessionForRemoteClient(

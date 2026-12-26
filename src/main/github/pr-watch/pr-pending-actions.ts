@@ -5,6 +5,7 @@ import type { JournalWriterCommit } from '../../native-chat/agent-session-journa
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
+import type { PRActionOutput } from './pr-action-output'
 import type { GitPushUpdate } from './git-push-update-lines'
 import {
   finishedShellCall,
@@ -49,14 +50,30 @@ export function finishesPRActionCall(commit: JournalWriterCommit | undefined): b
 }
 
 /** The call's obligations: each PR it created and each ref its own output says it updated. */
-function obligationsOf(chatId: string, item: ItemWrite, finishedAt: number): PRPendingObligation[] {
+function obligationsOf(
+  chatId: string,
+  item: ItemWrite,
+  finishedAt: number,
+  output?: PRActionOutput
+): PRPendingObligation[] {
   const call = finishedShellCall(chatId, item, finishedAt)
   if (!call) {
     return []
   }
+  const opened =
+    output?.urls === null
+      ? []
+      : pullRequestsOpenedByCall(output ? { ...call, output: output.urls } : call)
+  const pushed =
+    output?.updates === null
+      ? []
+      : pushUpdatesByCall(output ? { ...call, output: output.updates } : call)
   return [
-    ...pullRequestsOpenedByCall(call).map((target) => ({ kind: 'opened' as const, target })),
-    ...pushUpdatesByCall(call).map(({ branch, ...evidence }) => ({
+    ...opened.map((target) => ({
+      kind: 'opened' as const,
+      target
+    })),
+    ...pushed.map(({ branch, ...evidence }) => ({
       kind: 'pushed' as const,
       target: { branch },
       evidence
@@ -70,7 +87,8 @@ export function capturePRPendingAction(
   sessionId: string,
   item: ItemWrite,
   committedAt: number,
-  previous: AgentJournalItemBody | undefined
+  previous: AgentJournalItemBody | undefined,
+  prActionOutput?: PRActionOutput
 ): void {
   if (
     item.body.kind !== 'tool-call' ||
@@ -81,7 +99,7 @@ export function capturePRPendingAction(
     return
   }
   try {
-    const obligations = obligationsOf(sessionId, item, committedAt)
+    const obligations = obligationsOf(sessionId, item, committedAt, prActionOutput)
     if (obligations.length === 0 || hasPRChatActionFrom(db, sessionId, item.itemId)) {
       return
     }

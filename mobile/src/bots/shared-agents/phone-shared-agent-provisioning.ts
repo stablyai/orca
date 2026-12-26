@@ -10,7 +10,7 @@ import {
   SharedBotsPhoneList,
   type SharedBotPhoneShare
 } from '../../../../src/shared/bots/sharing/bot-share-phone'
-import { openBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
+import { openBotTeamShareOffer } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   hashRelayCredential,
   mintRelayCredential

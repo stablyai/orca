@@ -90,6 +90,7 @@ type TerminalTurnWriteOptions = Pick<
   | 'expectedBinding'
   | 'withholdSubmitOnDialog'
   | 'refuseComposerDraft'
+  | 'assertContinuation'
   | 'onHeldPromptRetry'
 >
 
@@ -139,6 +140,7 @@ export function sendAgentTurn<TReceipt>(
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
         ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
         ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
         ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
@@ -155,7 +157,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }

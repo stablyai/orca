@@ -10,12 +10,11 @@ import { BrowserCertificateTrustController } from '../../certificate-trust/brows
 import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 import type { BrowserSiteDisplayController } from '../../site-settings/display/browser-site-display-controller'
 import { safeOrigin } from '../browser-event-origin'
+import type { BuildExtensionPageContextMenu } from '../input/browser-guest-context-menu'
 import type { BrowserPopupPage } from '../popups/browser-popup-ownership'
 import type { BrowserPagePromptTarget } from '../prompts/browser-page-prompts'
 import { BrowserManagerParts } from './browser-manager-parts'
 import type { BrowserManagerSettings } from './browser-manager-settings'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { buildBrowserExtensionPageContextMenu } from '../../extensions/context-menus/browser-extension-context-menu-host'
 
 type Parts = BrowserManagerParts
 
@@ -25,11 +24,12 @@ export class BrowserManager {
   private shouldForwardDictationShortcut: (() => boolean) | null = null
   private certificateTrustController: BrowserCertificateTrustController | null = null
   private siteDisplayController: BrowserSiteDisplayController | null = null
+  private extensionMenuBuilder: BuildExtensionPageContextMenu | null = null
 
   private readonly parts = new BrowserManagerParts({
     settings: () => this.settingsResolver?.(),
     shouldForwardDictationShortcut: () => this.shouldForwardDictationShortcut?.() ?? false,
-    buildExtensionMenu: (guest, params) => buildBrowserExtensionPageContextMenu(guest, params),
+    buildExtensionMenu: (guest, params) => this.extensionMenuBuilder?.(guest, params) ?? null,
     certificateTrust: () => this.certificateTrustController,
     siteDisplay: () => this.siteDisplayController
   })
@@ -70,6 +70,11 @@ export class BrowserManager {
 
   setDictationShortcutForwardingPredicate(predicate: (() => boolean) | null): void {
     this.shouldForwardDictationShortcut = predicate
+  }
+
+  /** Extensions depend on this manager, so the browser hub hands their page menu in. */
+  setExtensionMenuBuilder(builder: BuildExtensionPageContextMenu): void {
+    this.extensionMenuBuilder = builder
   }
 
   setCertificateTrustController(controller: BrowserCertificateTrustController): void {

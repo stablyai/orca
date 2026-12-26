@@ -4,20 +4,20 @@
 // between the two leaves mail naming an item never made.
 import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../shared/rpc-contract/bots-items-params'
-import { BotItemError } from '../../../bots/bot-item-error'
+import { BotItemError } from '../../../bots/items/bot-item-error'
 import { BOT_ITEM_LIMITS } from '../../../../shared/bots/items/bot-items'
-import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
+import { botItemRequestMail } from '../../../bots/items/bot-items-mail-text'
 import {
   assertBotItemAddable,
   uniqueBotItemLinks,
   type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
-import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
+import type { BotItemSlackOrigin } from '../../../bots/items/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
@@ -29,7 +29,7 @@ import {
   writerOf,
   type BotItemWriteResult
 } from './bots-items-write-support'
-import { botItemPeopleOfChat } from '../../../bots/bot-item-access'
+import { botItemPeopleOfChat } from '../../../bots/items/bot-item-access'
 
 export async function addItem(
   params: BotItemsAddParams,
@@ -182,7 +182,7 @@ export async function sendItemRequest(
       chatPicked: mail.chatPicked
     }
   )
-  const message = sent ? db.getMessageById(mail.messageId) : undefined
+  const message = sent ? db.inbox.getMessageById(mail.messageId) : undefined
   if (!sent) {
     throw new BotItemError('invalid_argument', `${mail.to} reaches no bot on this computer.`)
   }

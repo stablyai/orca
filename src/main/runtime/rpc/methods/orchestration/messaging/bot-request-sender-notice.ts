@@ -25,7 +25,7 @@ import {
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
-import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
+import { resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
 import {
   peerMailSender,
@@ -47,7 +47,6 @@ import {
 import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
-import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -213,9 +212,10 @@ function deliverNotice(
     if (!notice.claim() || sender === 'gone') {
       return null
     }
-    return db.insertMessage({
+    return db.messages.insertMessage({
       from: request.to_handle,
       to: sender.to,
+      redirectedDispatchId: sender.redirectedDispatchId,
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
@@ -250,28 +250,12 @@ function reachableSender(
       originalFrom: request.from_handle,
       originalRunId: request.run_id,
       // A bot request comes from a chat or a worker, never a terminal agent.
-      terminalRecipient: null
+      terminalRecipient: null,
+      noSenderToRefuse: true
     })
   } catch (error) {
     if (error instanceof OrchestrationError) {
-      const from = request.from_handle
-      // The notice keeps main's routing for a sender working another Orca's Task: it reads it after.
-      // Only a bare sender's resolution gives these codes for an attachment.
-      const bare = !from.startsWith('run:') && !from.startsWith('dispatch:')
-      if (bare && isLegacyAttachmentRefusal(error)) {
-        const kept = resolveBareOrchestrationRecipient({
-          runtime,
-          db,
-          handle: from,
-          senderRunId: request.run_id,
-          terminalRecipient: null,
-          keepLegacyAttachedRouting: true
-        })
-        if (kept.ok) {
-          return { to: kept.to, runId: kept.runId ?? request.run_id }
-        }
-      }
-      return senderLineageUnproven(from) ? 'unverified' : 'gone'
+      return senderLineageUnproven(request.from_handle) ? 'unverified' : 'gone'
     }
     throw error
   }

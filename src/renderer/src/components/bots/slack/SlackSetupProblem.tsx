@@ -17,8 +17,6 @@ import {
   type SlackSetupProblem
 } from '../../../../../shared/bots/connectors/slack-setup-problem-details'
 
-export type { SlackSetupProblem }
-
 /** Slack refused the saved token itself; `slack_refused` is any refusal, so it keeps its own words. */
 const TOKEN_REJECTED = 'grant_expired'
 

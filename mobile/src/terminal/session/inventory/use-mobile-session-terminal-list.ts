@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useRef, useCallback, useEffect, useMemo } from 'react'
 import { sessionTerminalListRead } from '../mobile-session-terminal-operations'
 import type { TerminalRecord as Terminal } from './mobile-terminal-records'
@@ -11,62 +12,43 @@ import {
   createTerminalPrunePredicate,
   pruneTerminalHandleMap
 } from './mobile-terminal-prune-decision'
-import type { MobileSessionTerminalStreamDisplayModel } from '../streaming/use-mobile-session-terminal-stream-display'
 import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-request'
 import type { MobileTerminalInventoryRefreshOptions } from './use-mobile-terminal-inventory-recovery'
 import { recomputeOn } from '../../../hooks/recompute-on'
 
-type MobileSessionTerminalListScope = Pick<
-  MobileSessionTerminalStreamDisplayModel,
-  | 'hostId'
-  | 'worktreeId'
-  | 'client'
-  | 'setTerminals'
-  | 'terminalsRef'
-  | 'sessionTabsRef'
-  | 'setTerminalKeyboardMetrics'
-  | 'setTerminalModes'
-  | 'ptyModesRef'
-  | 'terminalCwdRef'
-  | 'subscribeSeqRef'
-  | 'initialModesSeenRef'
-  | 'webReadyHandlesRef'
-  | 'terminalResume'
-  | 'terminalRefs'
-  | 'terminalUnsubsRef'
-  | 'viewportResubscribeBudgetRef'
-  | 'activeHandleRef'
-  | 'pendingSelectionRef'
-  | 'showNativeChatRef'
-  | 'unsubscribeTerminal'
-  | 'nativeChatStream'
->
-
-export function useMobileSessionTerminalList(scope: MobileSessionTerminalListScope) {
+export function useMobileSessionTerminalList(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'streams'
+    | 'selection'
+    | 'nativeChat'
+    | 'subscriptions'
+    | 'streamDisplay'
+  >
+) {
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { setTerminals, terminalsRef, setTerminalKeyboardMetrics, setTerminalModes } =
+    scope.terminalState
+  const { sessionTabsRef } = scope.tabState
   const {
-    hostId,
-    worktreeId,
-    client,
-    setTerminals,
-    terminalsRef,
-    sessionTabsRef,
-    setTerminalKeyboardMetrics,
-    setTerminalModes,
     ptyModesRef,
     terminalCwdRef,
     subscribeSeqRef,
     initialModesSeenRef,
     webReadyHandlesRef,
-    terminalResume,
     terminalRefs,
     terminalUnsubsRef,
-    viewportResubscribeBudgetRef,
-    activeHandleRef,
-    pendingSelectionRef,
-    showNativeChatRef,
-    unsubscribeTerminal,
-    nativeChatStream
-  } = scope
+    viewportResubscribeBudgetRef
+  } = scope.streams
+  const { terminalResume, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef, pendingSelectionRef } = scope.selection
+  const { showNativeChatRef } = scope.nativeChat
+  const { nativeChatStream } = scope.streamDisplay
   const lastKnownTerminalCountRef = useRef(0)
   const terminalInventoryRequest = useMemo(
     () => recomputeOn([client, hostId, worktreeId], () => new MobileTerminalInventoryRequest()),
@@ -203,6 +185,3 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
     fetchTerminals
   }
 }
-
-export type MobileSessionTerminalListModel = MobileSessionTerminalStreamDisplayModel &
-  ReturnType<typeof useMobileSessionTerminalList>

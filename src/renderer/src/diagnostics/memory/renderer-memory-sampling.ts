@@ -4,7 +4,7 @@ import type { RendererProcessMemory } from '../../../../shared/crash-reporting/r
 import {
   getBrowserWebviewMemoryProfile,
   type BrowserWebviewMemoryProfile
-} from '../../components/browser-pane/host-guest/webview-registry'
+} from '@/lib/browser/guest/webview-registry'
 import { recordRendererCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-recorder'
 import { compactBreadcrumbData, toMegabytes } from '../crash-reporting/crash-breadcrumb-data'
 import { collectRendererMemoryProfileCounts } from './renderer-memory-profile'

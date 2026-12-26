@@ -10,7 +10,10 @@ export function isCommand(call: AgentJournalToolCallItem): boolean {
 }
 
 // Old rows omit the turn ID. A sparse snapshot can also omit command classification and output.
-function matchesOldCall(saved: AgentJournalToolCallItem, incoming: AgentJournalToolCallItem) {
+export function matchesOldCall(
+  saved: AgentJournalToolCallItem,
+  incoming: AgentJournalToolCallItem
+) {
   const prior = readRecord(saved.input)
   const next = readRecord(incoming.input)
   const same = saved.name === incoming.name

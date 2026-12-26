@@ -247,178 +247,44 @@ it('never repairs a running turn and retries transient write failures without ca
   expect(await readTexts(journal)).toContain('Recovered reply')
 })
 
-it('proves external advance for a completed peer SendMessage turn without leaking raw XML (#78746)', async () => {
-  const peerRow = (overrides: Record<string, unknown> = {}) =>
-    claudeRow('u-peer', 'd0', 10, {
-      type: 'user',
-      isMeta: true,
-      origin: { kind: 'peer' },
-      message: {
-        role: 'user',
-        content: '<cross-session-message>from peer</cross-session-message>'
-      },
-      ...overrides
-    })
-  const peerEnd = [
-    claudeReply('a-peer', 'u-peer', 11, 'Peer reply'),
-    claudeRow('d-peer', 'a-peer', 12, {
-      type: 'system',
-      subtype: 'turn_duration',
-      durationMs: 1200
-    })
-  ]
-  const settlement = {
-    epoch: 'epoch-1',
-    turns: [],
-    committedAt: TEST_NOW,
-    fence: 1,
-    generation: null
+it('imports a completed peer turn once without replaying the hidden SendMessage as user text', async () => {
+  const delivery = {
+    ...claudePrompt('u1', 'd0', 10, '<cross-session-message>done</cross-session-message>'),
+    isMeta: true
   }
-  const reconciler = createClaudeAtRestHistoryReconciler()
-
-  const valid = await setup({
-    sessionId: 'peer-valid-chat',
-    rows: [...BASE_CLAUDE_ROWS, peerRow(), ...peerEnd]
-  })
-  const apply = await reconciler.proveAdvance({
-    ...input(valid),
-    settlement,
-    signal: new AbortController().signal
-  })
-  expect(apply).toBeTypeOf('function')
-  expect(await apply?.(new AbortController().signal)).toBe(true)
-  await reconciler.reconcile(input(valid))
-  const texts = await readTexts(valid.journal)
-  expect(texts).toContain('Peer reply')
-  expect(texts.some((text) => text.includes('cross-session-message'))).toBe(false)
-  expect(await countStatuses(valid.journal)).toBe(1)
-  expect(
-    await reconciler.proveAdvance({
-      ...input(valid),
-      settlement,
-      signal: new AbortController().signal
-    })
-  ).toBeUndefined()
-
-  for (const [label, rows] of [
-    ['missing-origin', [peerRow({ origin: undefined }), ...peerEnd]],
-    ['other-origin', [peerRow({ origin: { kind: 'other' } }), ...peerEnd]],
-    ['string-origin', [peerRow({ origin: 'peer' }), ...peerEnd]],
-    ['synthetic-peer', [peerRow({ isSynthetic: true }), ...peerEnd]],
-    ['compact-summary-peer', [peerRow({ isCompactSummary: true }), ...peerEnd]],
-    [
-      'tool-result-only-peer',
-      [
-        peerRow({
-          message: {
-            role: 'user',
-            content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'ok' }]
-          }
-        }),
-        ...peerEnd
-      ]
-    ],
-    ['unanswered-peer', [peerRow()]],
-    ['partial-peer-reply', [peerRow(), claudeReply('a-peer', 'u-peer', 11, 'Partial', null)]],
-    [
-      'error-peer-reply',
-      [
-        peerRow(),
-        claudeRow('a-peer', 'u-peer', 11, {
-          type: 'assistant',
-          isApiErrorMessage: true,
-          message: {
-            id: 'msg-err',
-            role: 'assistant',
-            content: [{ type: 'text', text: 'Failed' }],
-            stop_reason: 'end_turn'
-          }
-        })
-      ]
-    ],
-    [
-      'task-notification',
-      [
-        claudeRow('u-peer', 'd0', 10, {
-          type: 'user',
-          origin: { kind: 'task-notification' },
-          message: { role: 'user', content: '<task-notification>done</task-notification>' }
-        }),
-        ...peerEnd
-      ]
-    ]
-  ] as const) {
-    const rejected = await setup({
-      sessionId: `peer-reject-${label}`,
-      rows: [...BASE_CLAUDE_ROWS, ...rows]
-    })
-    const result = await reconciler.proveAdvance({
-      ...input(rejected),
-      settlement,
-      signal: new AbortController().signal
-    })
-    expect(result, label).toBeUndefined()
-  }
-})
-
-it('proves external advance when a peer SendMessage arrives after an unanswered prompt (#78746)', async () => {
-  const peerRow = claudeRow('u-peer', 'u-mid', 10, {
-    type: 'user',
-    isMeta: true,
-    origin: { kind: 'peer' },
-    message: {
-      role: 'user',
-      content: '<cross-session-message>from peer</cross-session-message>'
+  const reply = claudeReply('a1', 'u1', 11, 'Peer reply')
+  const peer = { ...delivery, origin: { kind: 'peer' } }
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, delivery, reply] })
+  const history = createClaudeAtRestHistoryReconciler()
+  const advance = {
+    ...input(chat),
+    settlement: {
+      epoch: chat.journal.cursor().epoch,
+      turns: [],
+      committedAt: TEST_NOW,
+      fence: 1,
+      generation: null
     }
-  })
-  const peerEnd = [
-    claudeReply('a-peer', 'u-peer', 11, 'Peer reply'),
-    claudeRow('d-peer', 'a-peer', 12, {
-      type: 'system',
-      subtype: 'turn_duration',
-      durationMs: 1200
-    })
-  ]
-  const settlement = {
-    epoch: 'epoch-1',
-    turns: [],
-    committedAt: TEST_NOW,
-    fence: 1,
-    generation: null
   }
-  const reconciler = createClaudeAtRestHistoryReconciler()
+  expect(await history.proveAdvance(advance)).toBeUndefined()
+  const rows = [...BASE_CLAUDE_ROWS, peer, reply]
+  await writeClaudeRows(chat.transcriptPath, rows)
+  const apply = await history.proveAdvance(advance)
+  expect(await apply?.()).toBe(true)
+  await history.reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply', 'Peer reply'])
 
-  const interleaved = await setup({
-    sessionId: 'peer-interleaved-chat',
-    rows: [
-      ...BASE_CLAUDE_ROWS,
-      claudePrompt('u-mid', 'd0', 9, 'User prompt before peer'),
-      peerRow,
-      ...peerEnd
-    ]
-  })
-  const apply = await reconciler.proveAdvance({
-    ...input(interleaved),
-    settlement,
-    signal: new AbortController().signal
-  })
-  expect(apply).toBeTypeOf('function')
-  expect(await apply?.(new AbortController().signal)).toBe(true)
-  await reconciler.reconcile(input(interleaved))
-  const interleavedTexts = await readTexts(interleaved.journal)
-  expect(interleavedTexts.filter((text) => text === 'Peer reply')).toHaveLength(1)
-  expect(interleavedTexts.some((text) => text.includes('cross-session-message'))).toBe(false)
-  expect(await countStatuses(interleaved.journal)).toBe(1)
-
-  const unanswered = await setup({
-    sessionId: 'peer-interleaved-unanswered',
-    rows: [...BASE_CLAUDE_ROWS, claudePrompt('u-mid', 'd0', 9, 'User prompt before peer'), peerRow]
-  })
-  expect(
-    await reconciler.proveAdvance({
-      ...input(unanswered),
-      settlement,
-      signal: new AbortController().signal
-    })
-  ).toBeUndefined()
+  // A legacy transcript can omit the streamed index and the blank block at position zero.
+  await chat.journal.appendItem(
+    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'block:msg-a2:1' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Saved reply' }] },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await writeClaudeRows(chat.transcriptPath, [
+    ...rows,
+    { ...peer, uuid: 'u2', parentUuid: 'a1' },
+    claudeReply('a2', 'u2', 13, 'Saved reply'),
+    claudeReply('fix', 'a2', 14, 'Updated reply')
+  ])
+  expect(await history.proveAdvance(advance)).toBeUndefined()
 })

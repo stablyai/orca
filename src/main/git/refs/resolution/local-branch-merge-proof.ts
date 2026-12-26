@@ -1,3 +1,4 @@
+import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
@@ -53,7 +54,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
       const execOptionsForCwd = gitExecOptions(cwd, options)
       if (
         options.backgroundBranchProof &&
-        (argv[0] === 'merge-tree' || execOptions?.discardWrittenObjects)
+        (argv[findGitSubcommandIndex(argv)] === 'merge-tree' || execOptions?.discardWrittenObjects)
       ) {
         execOptionsForCwd.timeout = Math.min(
           execOptionsForCwd.timeout ?? Infinity,

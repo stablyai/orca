@@ -1,4 +1,8 @@
 import type {
+  OptionalStorePartsPick,
+  StoreParts
+} from '../../../persistence/loading-store/store-parts'
+import type {
   OrcadMigrationCatalogAbortResult,
   OrcadMigrationCatalogReference,
   OrcadMigrationCatalogReferenceAbortResult,
@@ -12,28 +16,26 @@ import type { Store } from '../../../persistence/loading-store/store'
 type WorktreeHasLiveShells = (worktreeId: string) => boolean
 
 type OrcadMigrationCatalogFlushStore = Partial<Pick<Store, 'flushPendingOrThrowAsync'>>
-type OrcadMigrationCatalogStageStore = OrcadMigrationCatalogFlushStore &
-  Partial<Pick<Store, 'stageOrcadMigrationCatalog'>>
-type OrcadMigrationCatalogCommitStore = OrcadMigrationCatalogFlushStore &
-  Partial<Pick<Store, 'commitStagedOrcadMigrationCatalog' | 'installOrcadMigrationReceivedBlobs'>>
-type OrcadMigrationCatalogAbortStore = OrcadMigrationCatalogFlushStore &
-  Partial<Pick<Store, 'abortStagedOrcadMigrationCatalog'>>
-type OrcadMigrationCatalogAbortByReferenceStore = OrcadMigrationCatalogFlushStore &
-  Partial<Pick<Store, 'abortStagedOrcadMigrationCatalogByReference'>>
+type OrcadMigrationBlobInstallStore = OptionalStorePartsPick<{
+  orcadBlobInstalls: 'installOrcadMigrationReceivedBlobs'
+}>
+type OrcadMigrationCatalogImportStore<Method extends keyof StoreParts['orcadCatalogImports']> =
+  OrcadMigrationCatalogFlushStore & OptionalStorePartsPick<{ orcadCatalogImports: Method }>
 
 export async function stageOrcadMigrationCatalogDurably(args: {
-  store: OrcadMigrationCatalogStageStore
+  store: OrcadMigrationCatalogImportStore<'stageOrcadMigrationCatalog'>
   manifest: OrcadMigrationManifest
   signal?: AbortSignal
 }): Promise<OrcadMigrationCatalogState> {
   // SAFETY: Returned or mutable Store slots retain their original native missing-method failure.
-  const result = args.store.stageOrcadMigrationCatalog!(args.manifest)
+  const result = args.store.parts!.orcadCatalogImports!.stageOrcadMigrationCatalog!(args.manifest)
   await flushMigrationState(args.store, args.signal)
   return result
 }
 
 export async function commitStagedOrcadMigrationCatalogDurably(args: {
-  store: OrcadMigrationCatalogCommitStore
+  store: OrcadMigrationCatalogImportStore<'commitStagedOrcadMigrationCatalog'> &
+    OrcadMigrationBlobInstallStore
   manifest: OrcadMigrationManifest
   signal?: AbortSignal
   expectedBlobs?: readonly OrcadMigrationBlobDescriptor[]
@@ -41,7 +43,7 @@ export async function commitStagedOrcadMigrationCatalogDurably(args: {
   worktreeHasLiveShells?: WorktreeHasLiveShells
 }): Promise<OrcadMigrationCatalogState> {
   // SAFETY: Returned or mutable Store slots retain their original native missing-method failure.
-  const result = args.store.commitStagedOrcadMigrationCatalog!(
+  const result = args.store.parts!.orcadCatalogImports!.commitStagedOrcadMigrationCatalog!(
     args.manifest,
     args.expectedBlobs ? { expectedBlobs: args.expectedBlobs } : {}
   )
@@ -53,12 +55,14 @@ export async function commitStagedOrcadMigrationCatalogDurably(args: {
 
 /** After the durable commit, on its retries and state queries; the store load retries too. */
 function installReceivedBlobs(
-  store: Partial<Pick<Store, 'installOrcadMigrationReceivedBlobs'>>,
+  store: OrcadMigrationBlobInstallStore,
   manifest: OrcadMigrationManifest,
   worktreeHasLiveShells: WorktreeHasLiveShells | undefined
 ): void {
   try {
-    store.installOrcadMigrationReceivedBlobs?.(manifest, { worktreeHasLiveShells })
+    store.parts?.orcadBlobInstalls?.installOrcadMigrationReceivedBlobs?.(manifest, {
+      worktreeHasLiveShells
+    })
   } catch (error) {
     // The catalog is committed; a failed install keeps its blob for the next retry.
     console.error('[orcad-migration] installing received blobs failed:', error)
@@ -66,12 +70,14 @@ function installReceivedBlobs(
 }
 
 export async function abortStagedOrcadMigrationCatalogDurably(args: {
-  store: OrcadMigrationCatalogAbortStore
+  store: OrcadMigrationCatalogImportStore<'abortStagedOrcadMigrationCatalog'>
   manifest: OrcadMigrationManifest
   signal?: AbortSignal
 }): Promise<OrcadMigrationCatalogAbortResult> {
   // SAFETY: Returned or mutable Store slots retain their original native missing-method failure.
-  const result = args.store.abortStagedOrcadMigrationCatalog!(args.manifest)
+  const result = args.store.parts!.orcadCatalogImports!.abortStagedOrcadMigrationCatalog!(
+    args.manifest
+  )
   // An already-absent retry may follow an in-memory abort whose flush failed.
   if (result.state === 'absent') {
     await flushMigrationState(args.store, args.signal)
@@ -81,12 +87,13 @@ export async function abortStagedOrcadMigrationCatalogDurably(args: {
 }
 
 export async function abortStagedOrcadMigrationCatalogByReferenceDurably(args: {
-  store: OrcadMigrationCatalogAbortByReferenceStore
+  store: OrcadMigrationCatalogImportStore<'abortStagedOrcadMigrationCatalogByReference'>
   reference: OrcadMigrationCatalogReference
   signal?: AbortSignal
 }): Promise<OrcadMigrationCatalogReferenceAbortResult> {
   // SAFETY: Returned or mutable Store slots retain their original native missing-method failure.
-  const result = args.store.abortStagedOrcadMigrationCatalogByReference!(args.reference)
+  const result = args.store.parts!.orcadCatalogImports!
+    .abortStagedOrcadMigrationCatalogByReference!(args.reference)
   await flushMigrationState(args.store, args.signal)
   // Either answer is flushed first, so a source that cannot re-send the manifest may act on it.
   return result.state === 'absent'
@@ -95,14 +102,15 @@ export async function abortStagedOrcadMigrationCatalogByReferenceDurably(args: {
 }
 
 export function getOrcadMigrationCatalogState(args: {
-  store: Partial<
-    Pick<Store, 'getOrcadMigrationCatalogState' | 'installOrcadMigrationReceivedBlobs'>
-  >
+  store: OrcadMigrationCatalogImportStore<'getOrcadMigrationCatalogState'> &
+    OrcadMigrationBlobInstallStore
   manifest: OrcadMigrationManifest
   worktreeHasLiveShells?: WorktreeHasLiveShells
 }): OrcadMigrationCatalogState {
   // SAFETY: Returned or mutable Store slots retain their original native missing-method failure.
-  const result = args.store.getOrcadMigrationCatalogState!(args.manifest)
+  const result = args.store.parts!.orcadCatalogImports!.getOrcadMigrationCatalogState!(
+    args.manifest
+  )
   if (result.state === 'committed') {
     installReceivedBlobs(args.store, args.manifest, args.worktreeHasLiveShells)
   }

@@ -12,7 +12,7 @@ import type {
   PeerMailSender
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
@@ -232,7 +232,7 @@ export function queuePeerMailReply(
   messageId: string,
   reply: z.infer<typeof PeerMailRelayPayload> & { replyTo: string }
 ): void {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',
@@ -254,7 +254,7 @@ export function queuePeerMailNotice(
   >
 ): void {
   const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',

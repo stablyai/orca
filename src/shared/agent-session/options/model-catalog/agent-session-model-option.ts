@@ -9,6 +9,8 @@ export type AgentSessionModelOption = {
   isDefault: boolean
   /** A running model its listing lacks; never folded, nor counted when folding listed rows. */
   runningOnly?: true
+  /** Outside the agent's own model scope in the asking context; pickers list it only when current or searched. */
+  hidden?: true
   defaultEffort?: string
   /** Transient display declaration; null is observed unknown, absence supplies no evidence. */
   declaredDefaultEffort?: string | null

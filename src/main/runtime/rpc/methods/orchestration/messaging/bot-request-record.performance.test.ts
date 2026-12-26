@@ -13,7 +13,7 @@ it('classifies a worker report in one read regardless of mailbox size', async ()
   const db = new OrchestrationDb(':memory:')
   const io = countIo()
   try {
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'reports',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -24,7 +24,7 @@ it('classifies a worker report in one read regardless of mailbox size', async ()
       (size) => {
         let id = ''
         for (let i = 0; i < size; i++) {
-          id = db.insertMessage({
+          id = db.messages.insertMessage({
             from: 'term_worker',
             to: 'orca_session_id:chat',
             subject: 'done',

@@ -10,6 +10,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
@@ -70,16 +71,19 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const trimmedPrompt = prompt.trim()
   const config = TUI_AGENT_CONFIG[agent]
   const usesQuery = config.promptInjectionMode === 'hermes-query' && Boolean(trimmedPrompt)
-  const baseCommand = resolveAgentLaunchCommand({
+  const commandInputs = {
     agent,
     cmdOverrides,
     platform,
     shell,
-    agentArgs: usesQuery ? null : args.agentArgs,
     sessionOptions: args.sessionOptions,
     listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
-    isRemote: args.isRemote,
+    isRemote: args.isRemote
+  }
+  const baseCommand = resolveAgentLaunchCommand({
+    ...commandInputs,
+    agentArgs: usesQuery ? null : args.agentArgs,
     suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
     // Agent View on Start takes whatever Orca types or pastes after start; an argv prompt reaches the composer.
     suppressAntigravityAgentView:
@@ -93,14 +97,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
   // Hermes query launches splice agentArgs themselves; record them anyway so a resume keeps them.
   const recordedCommand = usesQuery
-    ? resolveAgentLaunchCommand({
-        agent,
-        cmdOverrides,
-        platform,
-        shell,
-        agentArgs: args.agentArgs,
-        isRemote: args.isRemote
-      })
+    ? resolveAgentLaunchCommand({ ...commandInputs, agentArgs: args.agentArgs })
     : baseCommand
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
@@ -194,7 +191,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-prompt-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -206,7 +203,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} -i ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,

@@ -62,7 +62,7 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  /** `error`: why the host would not connect. */
+  /** `error`: why the host would not connect. `detail`: the refusal's own, which says what the user can do. */
   | {
       kind: 'backoff'
       nextAttemptAt: number
@@ -70,6 +70,7 @@ export type WslMoveOrchestratorState =
       waits?: number
       retries?: number
       error?: string
+      detail?: string
     }
   | {
       kind: 'parked'
@@ -233,6 +234,8 @@ export type WslMoveOrchestratorAnswer =
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction =
   | 'retry'
+  /** The user took the offer to move to a replaced distro's host; `retry` never does. */
+  | 'move-to-new-host'
   | 'not-now'
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */

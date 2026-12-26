@@ -8,17 +8,15 @@ import { gitSyncForkDefaultBranch } from '../../../git/remotes/fork-sync'
 import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import {
   type GitForkSyncExpectedUpstream,
   type GitForkSyncResult,
   validateGitForkSyncExpectedUpstream
 } from '../../../../shared/git/remotes/git-fork-sync'
-import {
-  ipcGitWorktreeTarget,
-  materializeWorktreePushTargetRemote
-} from '../../worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { ipcGitWorktreeTarget } from './ipc-git-worktree-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'

@@ -17,7 +17,8 @@ export default defineConfig({
       '**/*.spec.*',
       '**/__tests__/**',
       '**/__snapshots__/**',
-      '**/assets/**'
+      '**/assets/**',
+      'src/packages/xterm/**'
     ],
     output,
     defaultNS: false,

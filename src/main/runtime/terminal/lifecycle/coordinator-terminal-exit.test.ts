@@ -26,8 +26,12 @@ describe("a Run whose coordinator's terminal ended", () => {
     let session = getDefaultWorkspaceSession()
     const store = withDurableRuntimeStore({
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({}),
       flushOrThrow: () => undefined
@@ -40,26 +44,26 @@ describe("a Run whose coordinator's terminal ended", () => {
       leafId: LEAF,
       terminalHandle: 'term_c'
     })
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'o',
       coordinatorHandle: 'term_c',
       coordinatorPaneKey: PANE,
       coordinatorOrcaSessionId: null
     }).id
-    const task = db.createTask({ spec: 'w', runId })
-    dispatchId = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'w', runId })
+    dispatchId = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     }).dispatch.id
-    db.markWorkerDispatchReady(dispatchId)
+    db.workerDispatches.markWorkerDispatchReady(dispatchId)
   })
   afterEach(() => db.close())
 
   /** As ask admission does. */
   function ask(): string {
-    const { message } = db.createQuestion({
+    const { message } = db.questions.createQuestion({
       runId,
       dispatchId,
       askerHandle: 'term_w',
@@ -78,7 +82,7 @@ describe("a Run whose coordinator's terminal ended", () => {
     expect(getQuestionTaker(db, open)).toBe('dropped:no-reader')
     expect(getQuestionTaker(db, ask())).toBe('dropped:no-reader')
     // Still unread, so a coordinator that takes the Run over can answer it.
-    expect(db.getQuestionRaw(open)?.status).toBe('pending')
+    expect(db.questions.getQuestionRaw(open)?.status).toBe('pending')
   })
 
   it('keeps its coordinator through a restart in place', async () => {
@@ -91,13 +95,13 @@ describe("a Run whose coordinator's terminal ended", () => {
     const CONVERSATION = '4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37'
     const CHAT = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
     const coordinator = () => {
-      const run = db.getRun(runId)
+      const run = db.runs.getRun(runId)
       return [run?.coordinator_pane_key, run?.coordinator_orca_session_id]
     }
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+      vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([
         {
           paneKey: PANE,
           connectionId: null,
@@ -139,7 +143,7 @@ describe("a Run whose coordinator's terminal ended", () => {
 
       await runtime.onPtyExit('pty-c', 0)
       const taken = `tab_n:${OTHER_LEAF}`
-      db.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
+      db.runBindings.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
       runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([taken, null])
     })
@@ -177,8 +181,12 @@ describe("a Run whose coordinator's terminal ended", () => {
     }
     const store = withDurableRuntimeStore({
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({}),
       flushOrThrow: () => undefined
@@ -186,7 +194,11 @@ describe("a Run whose coordinator's terminal ended", () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a renderer close reaches.
     const window = new OrcaRuntimeService(store as never)
     window.setOrchestrationDb(db)
-    db.bindRun({ runId, coordinatorHandle: null, coordinatorPaneKey: `tab_s:${OTHER_LEAF}` })
+    db.runBindings.bindRun({
+      runId,
+      coordinatorHandle: null,
+      coordinatorPaneKey: `tab_s:${OTHER_LEAF}`
+    })
     if (sleptTerminal) {
       // Slept in place: its record and pane stay, disconnected, and the sleep keeps its Runs.
       registerBoundPty(window, 'pty-s', 'wt', null, { tabId: 'tab_s', leafId: OTHER_LEAF })

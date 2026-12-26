@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupTranscriptAction } from '../../../src/shared/bots/groups/bot-group-transcript'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { unconfirmedSendRestoredMessage } from '../session/native-chat/composer/delivery/use-mobile-native-chat-unconfirmed-sends'

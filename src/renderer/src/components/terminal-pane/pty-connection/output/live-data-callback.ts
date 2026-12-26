@@ -39,7 +39,7 @@ type LiveDataCallbackSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'admitRecoveryBytes'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'hasReceivedPtyOutput'
     | 'agentCompletionCoordinator'
     | 'observeStartupDraftPasteReadiness'
@@ -99,9 +99,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
     }
-    if (session.deferredReattachLiveData !== null) {
+    if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.deferredReattachLiveData.enqueue({
+      session.reattachDeferral.defer({
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,
@@ -129,7 +129,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Discarded sentinel bytes must not enter the PTY writer and consume pending restore; snapshot reset releases DEC 2026 when recovery arrives.
         if (data) {
-          // The sentinel can carry query bytes carved from the bulk drop (extractDroppedPtyQueryBytes in main); replies must still flow.
+          // The sentinel can carry query bytes carved from the bulk drop (extractCompleteRendererQueryData in main); replies must still flow.
           session.salvageRendererQueriesFromDiscardedRestoreData(data)
         }
         return

@@ -3,7 +3,7 @@ import {
   type AgentStatusRuntimeEnrichment,
   type ObservedAgentStatusPaneIdentity
 } from '../../../agent-hooks/observations/agent-status-ipc-boundary'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import type { AgentStatusClearIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {

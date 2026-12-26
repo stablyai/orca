@@ -56,6 +56,8 @@ export type DaemonPtyAdapterOptions = {
   ) => Promise<boolean>
   /** Test seam; production reads the shared, coalesced `wsl --list --running`. */
   readRunningWslDistros?: ReadRunningWslDistros
+  /** Test seam; production asks systemd, on Linux only. */
+  readHostStopping?: () => Promise<boolean>
   /** Test seam; production reads each distro's boot id through the background-work gate. */
   wslBridgeBootIdentity?: WslPaneBootIdentity
   /** Test seam; delays before each reconnect attempt to a dead daemon that cannot respawn. */
@@ -69,3 +71,4 @@ export type DaemonRespawnReason =
   | 'unhealthy_resolver'
   | 'stale_bundle'
   | 'severed_tcc_attribution'
+  | 'failed_health_check'

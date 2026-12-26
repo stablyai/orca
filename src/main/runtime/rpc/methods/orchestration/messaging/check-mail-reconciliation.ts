@@ -121,7 +121,7 @@ export class CheckMailReconciliation {
             this.deadline.signal,
             ...(this.signal ? [this.signal] : [])
           ])
-          hold = await this.within(() => source.holdMailSources(cards, signal))
+          hold = await this.within(() => source.reads.holdMailSources(cards, signal))
           this.assertCurrent(args.revalidate)
           // The deadline may win just as acquisition returns; the aborted signal releases that hold.
           if (hold && !hold.current()) {
@@ -157,7 +157,7 @@ export class CheckMailReconciliation {
               (!args.direct || source === getStructuredAgentSessionHost()) &&
               (!args.direct || (hold?.current() ?? attempts.length === 0))
             for (const original of args.selected) {
-              const message = this.db.getMessageById(original.id)
+              const message = this.db.inbox.getMessageById(original.id)
               if (
                 message &&
                 !message.read &&
@@ -170,7 +170,7 @@ export class CheckMailReconciliation {
             if (evidenceCurrent) {
               attempts.forEach((attempt, index) => {
                 const selected = selectedById.get(attempt.message_id)
-                const currentMessage = this.db.getMessageById(attempt.message_id)
+                const currentMessage = this.db.inbox.getMessageById(attempt.message_id)
                 if (
                   !selected ||
                   !currentMessage ||
@@ -203,7 +203,7 @@ export class CheckMailReconciliation {
               })
             }
             const messages = args.selected.flatMap((original) => {
-              const current = this.db.getMessageById(original.id)
+              const current = this.db.inbox.getMessageById(original.id)
               return current &&
                 !current.read &&
                 current.to_handle === original.to_handle &&
@@ -239,7 +239,7 @@ export class CheckMailReconciliation {
       ...args,
       direct: true,
       finalize: (messages) => {
-        this.db.markAsRead(
+        this.db.inbox.markAsRead(
           messages.map((message) => message.id),
           this.taker
         )
@@ -261,7 +261,7 @@ export class CheckMailReconciliation {
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
     const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
-    const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
+    const select = () => this.db.mailboxDeliveries.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {
       return undefined
@@ -297,7 +297,7 @@ export class CheckMailReconciliation {
         return args.wake ? args.wake.share(key, takeOrResetCache) : takeOrResetCache()
       },
       finalize: (messages) => {
-        const batch = this.db.finalizeMailboxDelivery({
+        const batch = this.db.mailboxDeliveries.finalizeMailboxDelivery({
           ...args.mailbox,
           claim,
           messages,

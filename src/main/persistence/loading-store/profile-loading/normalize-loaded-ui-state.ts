@@ -1,3 +1,7 @@
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
@@ -23,6 +27,7 @@ import type { OnboardingState } from '../../../../shared/onboarding/onboarding-s
 
 /** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
 const ONE_SHOT_UI_STAMPS = [
+  '_agentsReadFilterDefaultedToUnread',
   '_explorerDisplayRootMigrated',
   '_workspaceStatusesDefaultOrderMigrated',
   '_workspaceStatusesReorderedDefaultRepaired',
@@ -145,6 +150,10 @@ export function normalizeLoadedUiState(
     // Persist pending notices before windows exist so a crash cannot discard them.
     osc52ClipboardDefaultOnNoticePending: osc52ClipboardNoticePending,
     sortBy: migratesRecentSort ? ('smart' as const) : normalizeSortBy(ui?.sortBy),
+    agentsReadFilter:
+      ui?._agentsReadFilterDefaultedToUnread === true
+        ? normalizeThreadReadFilter(ui?.agentsReadFilter)
+        : DEFAULT_AGENTS_READ_FILTER,
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree: migrateExplorerDisplayRoots(
       ui?.explorerDisplayRootByWorktree,

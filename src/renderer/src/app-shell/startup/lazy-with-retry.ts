@@ -25,6 +25,7 @@ import {
   waitForInFlightRecovery,
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
+import { waitForWebServer } from './wait-for-web-server'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
@@ -112,14 +113,27 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = errorMessage(lastError)
-  const reloadGuardState = readChunkReloadGuardState()
-
   if (canRecover?.() === false) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
     // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
     throw containedChunkFailure(lastError, reloadKey, bundleReplaced)
   }
+
+  // While the server is down, a reload would replace the page with the browser's error page.
+  const server = await waitForWebServer()
+  if (server === 'returned') {
+    return loadChunkWithRetry(factory, options)
+  }
+  if (server === 'slow') {
+    // Once only: a server that is always slow must still reach the reload.
+    try {
+      return await factory()
+    } catch (error) {
+      lastError = error
+    }
+  }
+  const failureMessage = errorMessage(lastError)
+  const reloadGuardState = readChunkReloadGuardState()
 
   if (
     typeof window !== 'undefined' &&

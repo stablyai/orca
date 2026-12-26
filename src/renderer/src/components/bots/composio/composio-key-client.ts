@@ -7,7 +7,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ComposioEventsPlace, ComposioKey } from '../../../../../shared/composio/composio-apps'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
-import { botFailureOf } from '../bot-presentation'
+import { botFailureOf } from '../core/bot-presentation'
 
 /** The key was made without a permission the call needs: the one Composio named, when it did. */
 export type ComposioKeyScope = { permission: string | null }

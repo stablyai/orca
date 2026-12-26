@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { switchBotSortToManualAfterDrop, type BotSortSwitchGuard } from './bot-manual-sort-switch'
-import { botErrorMessage } from '../../bot-presentation'
+import { botErrorMessage } from '../../core/bot-presentation'
 
 /** Shows the dropped order while it is saved. */
 export async function previewBotOrder(

@@ -4,10 +4,13 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/workspaces/bot-made-for-workspaces'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
-import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
+import {
+  botTemplateCreation,
+  createBotFromTemplate
+} from '../../../bots/create/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
 import { defineMethod, InvalidArgumentError } from '../core'
 

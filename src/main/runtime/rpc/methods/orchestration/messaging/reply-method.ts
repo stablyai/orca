@@ -22,8 +22,10 @@ import {
   replayMutationNudge
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
-import { resolveCheckedReplyRecipient } from './reply-follow-up'
+import { botRequestRecord } from './bot-request-record'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
+import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
+import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
 import { replyOverPeerMail } from './peer-mail-reply'
@@ -49,6 +51,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -80,18 +83,23 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const answerWithHold = <T>(
       receipt: T,
       question: { message_id: string; dispatch_id: string },
-      duplicate: boolean
+      duplicate: boolean,
+      continuesWorker = false
     ) => {
-      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
-      )
+      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
+        const taken = deliverQuestionAnswer(runtime, question)
+        if (continuesWorker) {
+          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+        }
+        return taken
+      })
       const taken = recorded.nudge()
       const target = `dispatch:${question.dispatch_id}`
       return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
     }
     if (access.kind === 'helper') {
       const { question, answerer } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
@@ -106,12 +114,16 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const receipt = { ...answered, message: exposeMessage(answered.message) }
+      const receipt = {
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      }
       return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
       const { question, run } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
@@ -126,14 +138,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const federated = db.getFederatedDispatch(question.dispatch_id)
+      const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
       const receipt = withAnswerNext({
         message: exposeMessage(answered.message),
         question: answered.question,
         duplicate: answered.duplicate
       })
       if (federated) {
-        db.enqueueFederationRelay({
+        db.relayQueue.enqueueFederationRelay({
           dispatchId: question.dispatch_id,
           direction: 'to_worker',
           kind: 'reply',
@@ -151,7 +163,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return answerWithHold(receipt, question, answered.duplicate)
+      return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
 
     const peerRoute = db.peerMail.getPeerMailMessage(original.id)
@@ -173,22 +185,23 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false }
       )
     }
-    if (db.getRun(original.run_id)?.home_database === 'remote') {
+    if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
     const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
-    const reportDispatchId = completionReportDispatchId(db, original)
-    const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
-    if (reportDispatchId && followUp) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        formatFinishedReportReplyRefusal(reportDispatchId, followUp),
-        { effectsApplied: false, followUp }
-      )
+    const refuseFinished: RefuseFinished = (dispatchId, format) => {
+      const followUp = dispatchId ? reportFollowUpAction(db, dispatchId) : undefined
+      if (dispatchId && followUp) {
+        throw new OrchestrationError('dispatch_inactive', format(dispatchId, followUp), {
+          effectsApplied: false,
+          followUp
+        })
+      }
     }
-    const recipient = refuseFinishedSenderOnUnreachable(db, original, () =>
+    refuseFinished(completionReportDispatchId(db, original), formatFinishedReportReplyRefusal)
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
       resolveCheckedReplyRecipient(runtime, db, original, {
         from: params.from,
         caller: sessionCallerOf(orchestrationCaller),
@@ -202,7 +215,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
-    const senderDispatchId = db.getActiveDispatchForIdentity(
+    const inGroup = botRequestRecord(db, original.thread_id ?? original.id)?.group !== undefined
+    const bindGroupMail = answerTurn
+      ? (messageId: string) =>
+          runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
+      : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
+    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
@@ -211,11 +229,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
+      assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
-      const stored = db.insertMessage({
+      const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
+        redirectedDispatchId: recipient.redirectedDispatchId,
         subject: replySubject(original.subject),
         body: params.body,
         threadId: original.thread_id ?? original.id,
@@ -224,7 +244,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
-      db.markAsRead([original.id], { kind: 'reply' })
+      bindGroupMail(stored.id)
+      db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
@@ -247,10 +268,17 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   }
 })
 
+/** Throws `dispatch_inactive` when that Dispatch's worker has finished. */
+type RefuseFinished = (
+  dispatchId: string | undefined,
+  format: typeof formatFinishedReportReplyRefusal
+) => void
+
 // Mail an ended worker sent before closing (question, escalation) names a gone terminal: say the worker ended.
 function refuseFinishedSenderOnUnreachable<T>(
   db: OrchestrationDb,
   original: MessageRow,
+  refuseFinished: RefuseFinished,
   resolve: () => T
 ): T {
   try {
@@ -259,16 +287,11 @@ function refuseFinishedSenderOnUnreachable<T>(
     if (!(error instanceof OrchestrationError) || error.code !== 'terminal_not_found') {
       throw error
     }
-    const senderDispatchId = readMessageSenderDispatch(db, original.id)?.dispatchId
-    const followUp = senderDispatchId ? reportFollowUpAction(db, senderDispatchId) : undefined
-    if (!senderDispatchId || !followUp) {
-      throw error
-    }
-    throw new OrchestrationError(
-      'dispatch_inactive',
-      formatFinishedSenderReplyRefusal(senderDispatchId, followUp),
-      { effectsApplied: false, followUp }
+    refuseFinished(
+      readMessageSenderDispatch(db, original.id)?.dispatchId,
+      formatFinishedSenderReplyRefusal
     )
+    throw error
   }
 }
 

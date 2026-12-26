@@ -10,17 +10,21 @@ import {
   updateIpynbCellRuns,
   withIpynbCellIds
 } from '../document/ipynb-cell-mutations'
-import { markRunCommitted, patchStoredDisplays } from './ipynb-display-updates'
-import { toStoredOutputs, type NotebookOutput } from './ipynb-kernel-outputs'
-import { forgetFinishedRuns } from './ipynb-kernel-runs'
+import { markRunCommitted, patchStoredDisplays } from '@/lib/editor/notebook/ipynb-display-updates'
+import { toStoredOutputs, type NotebookOutput } from '@/lib/editor/notebook/ipynb-kernel-outputs'
+import { forgetFinishedRuns } from '@/lib/editor/notebook/ipynb-kernel-runs'
 import { runCells, trustNotebook } from './ipynb-kernel-session'
 import {
   getSession,
   uncommittedRuns,
   useUncommittedRunKeys,
   type QueuedCell
-} from './ipynb-kernel-store'
-import { parseIpynb, parseIpynbWithRawCells, type ParsedIpynb } from '../document/ipynb-parse'
+} from '@/lib/editor/notebook/ipynb-kernel-store'
+import {
+  parseIpynb,
+  parseIpynbWithRawCells,
+  type ParsedIpynb
+} from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from '../document/ipynb-source-drafts'
 
 function executionRefusal(host: NotebookExecutionHost, language: string): string | null {

@@ -6,7 +6,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemChatOpenTargetResult } from '../../../../../shared/rpc-contract/bots-items-params'
-import { openBotSession } from '../bot-session-open'
+import { openBotSession } from '../chats/bot-session-open'
 
 const OPEN_TARGET_TIMEOUT_MS = 2_000
 

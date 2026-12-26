@@ -102,6 +102,7 @@ export const SIDEBAR_INPUT_METHODS = [
     name: 'sidebarSession.begin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SidebarSessionBeginParams,
     handler: async ({ sessionId }, { runtime }) => {
       requireSwitchedOn(runtime.sidebarFacts).beginSidebarListSession(sessionId)
