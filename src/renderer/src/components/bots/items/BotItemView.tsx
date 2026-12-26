@@ -14,8 +14,6 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
-import { botItemOtherDraftsScope } from './bot-item-other-drafts'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
 import '../../native-chat/appearance/native-chat-appearance.css'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -64,6 +62,8 @@ import { botItemChatTarget } from './bot-item-chat-target'
 import { useBotItemLinkHost } from './bot-item-link-opened'
 import { useBotItemOffline } from './bot-item-offline-context'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { useBotItemQuickAnswerReport } from './bot-item-quick-answer'
+import { useBotItemQuickReplyActions } from './use-bot-item-quick-reply-actions'
 
 type BotItemViewChrome = {
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
@@ -211,35 +211,23 @@ export function BotItemBody(
     }),
     [fileLinkContext, runtimeContext]
   )
+  const questionSteps = useBotItemQuestionSteps(
+    viewBot,
+    item,
+    view.events,
+    sendLatest,
+    pending.shown,
+    view.eventsRead
+  )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
-  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
-  const quickReplies = useMemo(
-    () =>
-      deleted
-        ? undefined
-        : {
-            send: quick,
-            sendDisabled: offline,
-            edit: (text: string) => {
-              answerWaiting()
-              comment.current?.fill(text)
-            },
-            restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
-              // A comment of its own answers no line, whatever the box names next.
-              ;(plain ? answerNone : answerWaiting)()
-              return comment.current?.restore(answer, plain) ?? false
-            },
-            type: (words?: string) => {
-              answerWaiting()
-              comment.current?.answer(words)
-            },
-            steps,
-            sent,
-            // The bot the steps and sends key by, not the card's owning bot, for a reassigned item.
-            otherDraftsScope: (askId: string) => botItemOtherDraftsScope(viewBot, item.uid, askId)
-          },
-    [deleted, comment, quick, offline, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
+  const { fromBox, waitingLine, replyMark } = questionSteps
+  const quickReplies = useBotItemQuickReplyActions(
+    comment,
+    deleted,
+    offline,
+    questionSteps,
+    viewBot,
+    item.uid
   )
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
@@ -249,6 +237,7 @@ export function BotItemBody(
     follow.scrollMessageToTop
   )
   const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
+  useBotItemQuickAnswerReport(item, view.events, quickReplies, pending.shown)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)
   return (

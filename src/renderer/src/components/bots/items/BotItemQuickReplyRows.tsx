@@ -11,6 +11,7 @@ import {
   botItemPicksText,
   type BotItemQuickReply
 } from '../../../../../shared/bots/items/bot-item-ask'
+import { botItemRepliesInRowOrder } from '../../../../../shared/bots/items/bot-item-digit-reply'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 import { QUICK_REPLY_ROW, QuickReplyKey } from './BotItemQuickReplyKey'
 import { BotItemQuickReplyOption } from './BotItemQuickReplyOption'
@@ -28,10 +29,7 @@ const BOT_ITEM_OPEN_QUESTION_BLOCK =
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-2.5 font-semibold [&_p]:font-semibold'
 
-/** Recommended first; the others keep the agent's order. */
-export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
-  return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
-}
+export { botItemRepliesInRowOrder as orderedReplies }
 
 export function BotItemQuickReplyRows({
   question,
@@ -86,7 +84,7 @@ export function BotItemQuickReplyRows({
   const otherRow = useRef<HTMLDivElement | null>(null)
   const field = useRef<HTMLTextAreaElement | null>(null)
   const isMac = getShortcutPlatform() === 'darwin'
-  const replies = orderedReplies(quickReplies)
+  const replies = botItemRepliesInRowOrder(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const otherKey = replies.length + 1
   const canSubmitMulti = checked.size > 0 || other.trim().length > 0
