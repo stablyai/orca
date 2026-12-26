@@ -147,3 +147,23 @@ const COPILOT_MODEL_SETTINGS = ['model', 'autoTier'] as const
 export function copilotSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, COPILOT_MODEL_SETTINGS)
 }
+
+const DROID_MODEL_SETTINGS = ['model', 'reasoningEffort'] as const
+
+export function droidSettingsMayPickModel(text: string): boolean {
+  const errors: ParseError[] = []
+  const settings = record(
+    parseJsonc(text.replace(/^\uFEFF/, ''), errors, { allowTrailingComma: true })
+  )
+  if (errors.length > 0 || settings === null) {
+    return true
+  }
+  if (setsAny(settings, DROID_MODEL_SETTINGS)) {
+    return true
+  }
+  if (settings.sessionDefaultSettings === undefined) {
+    return false
+  }
+  const sessionDefaults = record(settings.sessionDefaultSettings)
+  return sessionDefaults === null || setsAny(sessionDefaults, DROID_MODEL_SETTINGS)
+}

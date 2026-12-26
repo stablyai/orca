@@ -10,6 +10,7 @@ import {
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
+  droidSettingsMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -62,6 +63,8 @@ type ProjectModelLayers = {
   codeFolders?: readonly string[]
   /** Include ancestors above the project root. */
   wholeAncestry?: boolean
+  /** Subdirectory inside `accountHomePath` holding account config when `accountHomePath` is `$HOME`. */
+  accountSubdir?: string
 }
 
 const files = (
@@ -117,6 +120,14 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
     files: files(
       ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
       copilotSettingsMayPickModel
+    )
+  },
+  // Droid layers project settings over ~/.factory/settings.json.
+  droid: {
+    accountSubdir: '.factory',
+    files: files(
+      ['.factory/settings.json', '.factory/settings.local.json'],
+      droidSettingsMayPickModel
     )
   }
 }
@@ -182,15 +193,16 @@ async function directoryMayOverride(
   accountHomePath: string | null
 ): Promise<boolean> {
   const home = accountHomePath === null ? null : resolve(accountHomePath)
+  const accountConfigDir = home && layers.accountSubdir ? join(home, layers.accountSubdir) : home
   const found = await Promise.all([
     ...layers.files
-      .filter((file) => dirname(join(dir, file.path)) !== home)
+      .filter((file) => dirname(join(dir, file.path)) !== accountConfigDir)
       .map((file) => fileMayPickModel(join(dir, file.path), file.mayPickModel)),
     ...(layers.agentFolders ?? []).map((folder) =>
       agentFolderMayPickModel(join(dir, folder.path), folder.recursive)
     ),
     ...(layers.codeFolders ?? [])
-      .filter((folder) => dirname(join(dir, folder)) !== home)
+      .filter((folder) => dirname(join(dir, folder)) !== accountConfigDir)
       .map((folder) => codeFolderMayPickModel(join(dir, folder)))
   ])
   return found.some(Boolean)

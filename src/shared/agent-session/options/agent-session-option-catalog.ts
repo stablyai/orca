@@ -1,4 +1,5 @@
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
+import { DROID_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-droid'
 import { OPENCODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-opencode'
 import { CODEBUDDY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-codebuddy'
 import { COPILOT_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-copilot'
@@ -97,11 +98,13 @@ export function getAgentSessionOptionLaunchCatalog(
 ): AgentSessionOptionCatalog | null {
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
-    : agent === 'opencode'
-      ? OPENCODE_LAUNCH_OPTION_CATALOG
-      : agent === 'pi'
-        ? PI_LAUNCH_OPTION_CATALOG
-        : agent === 'dsh'
-          ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+    : agent === 'droid'
+      ? DROID_LAUNCH_OPTION_CATALOG
+      : agent === 'opencode'
+        ? OPENCODE_LAUNCH_OPTION_CATALOG
+        : agent === 'pi'
+          ? PI_LAUNCH_OPTION_CATALOG
+          : agent === 'dsh'
+            ? DSH_LAUNCH_OPTION_CATALOG
+            : getAgentSessionOptionCatalog(agent)
 }
