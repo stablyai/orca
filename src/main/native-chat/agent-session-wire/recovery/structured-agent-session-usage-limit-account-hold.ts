@@ -96,6 +96,7 @@ export class UsageLimitAccountHolds {
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto
+    const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
       launchFence: record?.launchedAccount?.fence,
@@ -135,18 +136,19 @@ export class UsageLimitAccountHolds {
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
-        savedMove =
-          !movedTo && (hit.home || hitAccount !== undefined)
-            ? this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
-            : null
+        savedMove = movedTo
+          ? null
+          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
+        const payer = hit.route === 'system' ? null : hitAccountId
+        const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
+        savedMove ??= renewed ? { account: payer ?? '', renewed } : null
         movedTo =
-          savedMove ||
-          (!movedTo && isSignedOutReSignInMove(host, id, record.launchedAccount?.fence, limited))
+          savedMove || (!movedTo && isSignedOutReSignInMove(host, id, binding.launchFence, limited))
             ? home
             : movedTo
         // The agent that hit the limit keeps its account while its work is open: no send replaces it.
         const failedFence = limited.signedOut?.fence ?? limited.fence
-        if (movedTo && (await this.cutAgentHasOpenWork(id, failedFence))) {
+        if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, failedFence))) {
           home = hit.home ?? home
           movedTo = null
           savedMove = null
@@ -184,10 +186,7 @@ export class UsageLimitAccountHolds {
       savedMove,
       selected,
       group: demand ?? group,
-      targetHold:
-        record && !scope?.nonSubscription
-          ? auto?.automaticSwitchAdapters?.get(record.provider)?.targetHold
-          : undefined,
+      targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -195,7 +194,8 @@ export class UsageLimitAccountHolds {
 
   attributionBinding = (id: string) => this.bindings.get(id)
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
-    this.movedSince.get(id)?.cut === switchFreeIdentity(cut) &&
+    this.isSwitchedMove(id, cut) &&
+    !this.movedSince.get(id)?.renewed &&
     (await this.cutAgentHasOpenWork(id, cut.signedOut?.fence ?? cut.fence))
   private cutAgentHasOpenWork = async (id: string, fence: number | undefined) =>
     fence !== undefined && (await this.agentHasOpenWork?.(id, fence).catch(() => true)) === true
