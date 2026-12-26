@@ -26148,6 +26148,8 @@
       "remotePreviewUnavailable": "このリモートセッションにはプレビューがありません。ワークスペースを開いてターミナルを表示してください。"
     },
     "close": "ダッシュボードを閉じる",
+    "overWorkspace": "ワークスペースの上に表示",
+    "escClose": "閉じる",
     "settingsTooltip": "ボード設定",
     "filters": {
       "remove": "{{label}} フィルターを削除",

@@ -27246,6 +27246,8 @@
     "title": "Agenten",
     "total": "{{count}} insgesamt",
     "close": "Dashboard schließen",
+    "overWorkspace": "Über dem Arbeitsbereich",
+    "escClose": "Schließen",
     "settings": {
       "showIdle": "Inaktive Agenten anzeigen",
       "showIdleCopy": "Agenten einbeziehen, die seit 30 Minuten keine Aktivität zeigen, ohne den Abschluss gemeldet zu haben. Standardmäßig ausgeblendet."

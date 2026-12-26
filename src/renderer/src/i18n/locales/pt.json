@@ -1450,6 +1450,8 @@
     "title": "Agentes",
     "total": "{{count}} no total",
     "close": "Fechar painel",
+    "overWorkspace": "Sobreposto ao seu espaço de trabalho",
+    "escClose": "Fechar",
     "settings": {
       "showIdle": "Mostrar agentes inativos",
       "showIdleCopy": "Inclui agentes que ficaram inativos por 30 minutos sem relatar conclusão. Ocultos por padrão."
