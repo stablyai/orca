@@ -155,6 +155,7 @@ export function useSidebarExternalWorktreeCards(args: {
       let detected = detectedWorktreesForNotice(detectedWorktreesByRepo[projectId], repo, repos)
       // Why: baseline seeding needs authoritative hidden paths, so don't dismiss on a stale snapshot.
       if (hasTwin || detected?.authoritative !== true) {
+        setImportedWorktreeCardState(key, { pending: true, error: null })
         const refreshed = await fetchWorktrees(projectId, {
           requireAuthoritative: true,
           executionHostId: hostId
