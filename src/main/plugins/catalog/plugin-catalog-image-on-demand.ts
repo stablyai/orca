@@ -33,26 +33,26 @@ const CATALOG_READ_RETRY_MS = 30_000
 
 export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
-const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, CatalogImageSlot[]>>()
+const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, Map<string, CatalogImageSlot>>>()
 
 /** Every place a cached catalog lists `sha256`; each parsed catalog is indexed once. */
 function findCatalogImages(
   marketplace: PluginMarketplace,
   sha256: string
-): readonly CatalogImageSlot[] {
+): Iterable<CatalogImageSlot> {
   let slots = slotsByCatalog.get(marketplace)
   if (!slots) {
-    const index = new Map<string, CatalogImageSlot[]>()
+    const index = new Map<string, Map<string, CatalogImageSlot>>()
     const add = (image: CatalogImage | undefined, kind: PluginImageKind): void => {
       if (!image) {
         return
       }
-      const known = index.get(image.sha256)
       const slot = { image, kind }
-      if (!known) {
-        index.set(image.sha256, [slot])
-      } else if (!known.some((other) => slotKey(other) === slotKey(slot))) {
-        known.push(slot)
+      const known = index.get(image.sha256)
+      if (known) {
+        known.set(slotKey(slot), slot)
+      } else {
+        index.set(image.sha256, new Map([[slotKey(slot), slot]]))
       }
     }
     for (const plugin of marketplace.plugins) {
@@ -67,7 +67,7 @@ function findCatalogImages(
     slotsByCatalog.set(marketplace, index)
     slots = index
   }
-  return slots.get(sha256) ?? []
+  return slots.get(sha256)?.values() ?? []
 }
 
 function slotKey({ image, kind }: CatalogImageSlot): string {
