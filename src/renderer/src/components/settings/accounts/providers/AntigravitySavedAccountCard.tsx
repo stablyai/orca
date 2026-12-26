@@ -96,7 +96,9 @@ export function AntigravitySavedAccountCard({
     current || rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
         accountLabel={label}
-        reapply={current ? { disabled: busy || isEditing, onSelect } : undefined}
+        reapply={
+          current ? { disabled: busy || isEditing, pending: selecting, onSelect } : undefined
+        }
         t={t}
         rename={
           rename

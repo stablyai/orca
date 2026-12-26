@@ -101,8 +101,11 @@ export function AccountCard({
   const switchText = t('accounts.directory.switch', 'Switch')
   const rowActions =
     actions ??
-    (active && onSelect && !selectDisabled ? (
-      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
+    (active && onSelect && (selecting || !selectDisabled) ? (
+      <AccountRowMoreMenu
+        accountLabel={identity}
+        reapply={{ disabled: selectDisabled, pending: selecting, onSelect }}
+      />
     ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -114,7 +117,9 @@ export function AccountCard({
       >
         {title}
       </span>
-      {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
+      {(renaming || (active && selecting)) && !editing ? (
+        <LoadingSpinner className="size-3" />
+      ) : null}
       {active && <Badge variant="accountTag">{currentText}</Badge>}
       {tags}
       {typeof attention === 'string' ? (

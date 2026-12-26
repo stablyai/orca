@@ -79,6 +79,12 @@ function showRetry(provider: Provider, owner: RuntimeClientTarget, error: unknow
   })
 }
 
+function announceSetActiveAgain(account: string): void {
+  toast.success(
+    translate('accounts.directory.activeAgain', '{{account}} set as active again', { account })
+  )
+}
+
 type SharedActionContext = {
   /** Host whose roster the action writes. */
   accountOwner: RuntimeClientTarget
@@ -121,7 +127,7 @@ export function createCodexAccountActionRunner(
     before: CodexRateLimitAccountsState,
     next: CodexRateLimitAccountsState,
     runtimes: readonly ProviderAccountRuntimeView[]
-  ): Promise<void> => {
+  ): Promise<{ promptedRestart: boolean }> => {
     await syncCodexAccounts(next)
     context.recordFeatureInteraction('codex-account-switching')
     const changed = runtimes.flatMap((runtime) => {
@@ -139,7 +145,7 @@ export function createCodexAccountActionRunner(
     // One prompt per action: several lanes share one owner's panes, so per-lane calls would rescan and overwrite.
     const shown = changed.at(-1)
     if (!shown) {
-      return
+      return { promptedRestart: false }
     }
     const { runtime, previousActiveAccountId, nextActiveAccountId } = shown
     // Find the newly created account’s concrete distro from the roster diff; the row may say WSL default and active-ID lookup becomes ambiguous across distro slots.
@@ -168,6 +174,7 @@ export function createCodexAccountActionRunner(
       // Clearing distro-less WSL resets every distro slot.
       clearsEveryWslDistro: action === 'select:system'
     })
+    return { promptedRestart: true }
   }
 
   // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
@@ -175,7 +182,13 @@ export function createCodexAccountActionRunner(
     context.setCodexAction(action)
     const before = current
     try {
-      await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
+      const next = await operation()
+      const runtimes = toRuntimeList(actionRuntime)
+      const { promptedRestart } = await applyCodexResult(action, before, next, runtimes)
+      const activeId = getProviderAccountActiveIdForView(next, runtimes.at(-1) ?? accountRuntime)
+      if (!promptedRestart && action === `select:${activeId ?? 'system'}`) {
+        announceSetActiveAgain(resolveCodexRestartPromptAccountLabel(next.accounts, activeId))
+      }
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
@@ -244,6 +257,7 @@ export function createClaudeAccountActionRunner(
       context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId
+      const setActiveAgain = !switched && action === `select:${nextActiveAccountId ?? 'system'}`
       const showUpdatedToast = (): void => {
         toast.info(
           translate('auto.components.settings.AccountsPane.f921d32606', 'Claude account updated.'),
@@ -273,12 +287,19 @@ export function createClaudeAccountActionRunner(
           after: { state: next, accountId: nextActiveAccountId },
           ...(runningSessions ? { hostMove: runningSessions } : {})
         }).then((outcome) => {
-          if (outcome === 'show-confirmation' && switched) {
+          if (outcome !== 'show-confirmation') {
+            return
+          }
+          if (switched) {
             showUpdatedToast()
+          } else if (setActiveAgain) {
+            announceSetActiveAgain(getClaudeAccountLabel(next, nextActiveAccountId))
           }
         })
       } else if (action === 'adding') {
         showUpdatedToast()
+      } else if (setActiveAgain) {
+        announceSetActiveAgain(getClaudeAccountLabel(next, nextActiveAccountId))
       }
     } catch (error) {
       if (errors.isClaudeAccountCancellation(error)) {
