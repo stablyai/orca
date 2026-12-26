@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../claude/structured/launch/claude-chat-account'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeAccountSelectionChange,
@@ -76,7 +77,9 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
       isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters: adapters,
-      ...accountSources
+      ...accountSources,
+      launchAccountId: (record) =>
+        claudeChatAccount(record)?.accountId ?? accountSources.launchAccountId(record)
     }
   }
 

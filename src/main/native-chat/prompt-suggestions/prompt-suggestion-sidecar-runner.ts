@@ -8,11 +8,7 @@ import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-en
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { getCommitMessageAgentSpec } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
-import {
-  buildSidecarPromptSuggestionTaskPrompt,
-  PROMPT_SUGGESTION_SYSTEM_INSTRUCTION,
-  sanitizeSidecarPromptSuggestion
-} from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
+import * as prompts from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
 import { runGenerationRequest } from '../../text-generation/agent-generation-request'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -51,7 +47,7 @@ type CandidateResult =
   | { kind: 'cancelled' }
 
 export type SidecarPromptSuggestionRunInput = {
-  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'accountHome' | 'location'>
+  record: AgentSessionRecord
   cwd: string
   stateDirectory?: string
   conversationStateXml: string
@@ -79,7 +75,7 @@ export async function runSidecarPromptSuggestion(
     })
     return null
   }
-  const fullPrompt = buildSidecarPromptSuggestionTaskPrompt(input.conversationStateXml)
+  const fullPrompt = prompts.buildSidecarPromptSuggestionTaskPrompt(input.conversationStateXml)
   const hostTag = input.record.location.wslDistro ?? 'local'
 
   for (const candidate of candidates) {
@@ -121,7 +117,9 @@ export async function runSidecarPromptSuggestion(
       continue
     }
     autoPredictorBreakers.delete(breakerKey)
-    return sanitizeSidecarPromptSuggestion(outcome.output, { lastUserPrompt: input.lastUserPrompt })
+    return prompts.sanitizeSidecarPromptSuggestion(outcome.output, {
+      lastUserPrompt: input.lastUserPrompt
+    })
   }
   return null
 }
@@ -260,7 +258,8 @@ async function runSingleCandidate(
     hostBase,
     input.agentEnvResolvers,
     wslDistro,
-    input.signal
+    input.signal,
+    binaryOverride ? undefined : input.record
   )
   if (isCancelled()) {
     return { kind: 'cancelled' }
@@ -288,7 +287,7 @@ async function runSingleCandidate(
       prompt: isClaude
         ? `${input.conversationStateXml}\n\nPredicted next user message:`
         : fullPrompt,
-      ...(isClaude ? { systemPrompt: PROMPT_SUGGESTION_SYSTEM_INSTRUCTION } : {}),
+      ...(isClaude ? { systemPrompt: prompts.PROMPT_SUGGESTION_SYSTEM_INSTRUCTION } : {}),
       target: {
         kind: 'local',
         cwd: targetCwd,

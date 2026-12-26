@@ -1,8 +1,8 @@
+import { chatLaunchAccount } from './claude-chat-account'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
-  prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
   prepareClaudeLaunchAccount
@@ -31,18 +31,12 @@ import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
-import {
-  deliverHostMcpServers,
-  noteSessionIgnoresHostMcp
-} from '../../../mcp-servers/session-host-mcp-delivery'
+import * as mcp from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  claudeLastLaunchedHome,
-  claudeLaunchResumesTranscript
-} from './claude-structured-launch-home'
+import * as history from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
@@ -156,9 +150,14 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    const bound = basis.targetAccount
-      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
-      : undefined
+    const { resumeAccount, bound } = await chatLaunchAccount(
+      basis,
+      sources,
+      cwd,
+      deps.cliFlags,
+      !!keptAccountHome,
+      followDesktopSelection
+    )
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,
@@ -177,7 +176,7 @@ export function claudeStructuredLaunchPart(
     const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
-    noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
+    mcp.noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
@@ -193,7 +192,7 @@ export function claudeStructuredLaunchPart(
     // Each start appends a resume, so what began the conversation is the link before them.
     const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
-    const launchedHome = claudeLastLaunchedHome(record)
+    const launchedHome = history.claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
@@ -203,7 +202,7 @@ export function claudeStructuredLaunchPart(
       followDesktopSelection
     }
     const resumes = (claudeConfigDir: string): Promise<boolean> =>
-      claudeLaunchResumesTranscript({
+      history.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         adopted: continuesChain && origin === 'adopted',
@@ -249,7 +248,7 @@ export function claudeStructuredLaunchPart(
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
-      await claudeLaunchResumesTranscript({
+      await history.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
@@ -259,8 +258,11 @@ export function claudeStructuredLaunchPart(
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
-      claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
+    const delivered = await mcp.deliverHostMcpServers(
+      record.sessionId,
+      'Claude Code',
+      offered,
+      () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     if (!refused.mcpConfig) {
       void forgetClaudeNeedsAuth(
@@ -274,6 +276,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(resumeAccount ? { resumeAccount } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

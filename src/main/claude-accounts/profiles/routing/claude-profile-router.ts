@@ -28,11 +28,7 @@ import {
 } from '../claude-profile-paths'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import {
-  findClaudeAccount,
-  findSelectedClaudeAccount,
-  type ClaudeAccountSelectionTarget
-} from '../../selection/runtime-selection'
+import * as selection from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   ClaudeProfileHomesCache,
@@ -129,8 +125,12 @@ export class ClaudeProfileRouter {
     return this.args.userHome ?? homedir()
   }
 
+  hostSelection = () => selection.normalizeClaudeRuntimeSelection(this.args.getSettings())
+
   selectedProfile(): ClaudeProfileDescriptor | null {
-    const account = findSelectedClaudeAccount(this.args.getSettings(), { runtime: 'host' })
+    const account = selection.findSelectedClaudeAccount(this.args.getSettings(), {
+      runtime: 'host'
+    })
     return account ? this.describe(account.id) : null
   }
 
@@ -167,7 +167,7 @@ export class ClaudeProfileRouter {
   }
 
   savedAccount(accountId: string): ClaudeManagedAccount | undefined {
-    return findClaudeAccount(this.args.getSettings(), accountId)
+    return selection.findClaudeAccount(this.args.getSettings(), accountId)
   }
 
   systemDefaultHome(): string {
@@ -297,7 +297,7 @@ export class ClaudeProfileRouter {
   }
 
   /** A broken account selection must not prevent opening a terminal. */
-  terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
+  terminalEnv(target?: selection.ClaudeAccountSelectionTarget): ClaudeEnvPatch {
     // Pass the pointer without waiting on the guest.
     if (target?.runtime === 'wsl') {
       return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }

@@ -15,10 +15,7 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
-import {
-  sealStructuredLaunchChildAsync,
-  STRUCTURED_CHILD_ENV_TO_DELETE
-} from '../environment/structured-session-child-env'
+import * as env from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import type { SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -75,7 +72,7 @@ export type StructuredAgentLaunchSources = {
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
 export type StructuredAgentLaunchBasis = Pick<
   StructuredLaunchRequest,
-  'start' | 'accountFence' | 'targetAccount'
+  'start' | 'accountFence' | 'targetAccount' | 'resumeAccount'
 > & {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
@@ -189,7 +186,8 @@ async function composedPart<L>(
     record,
     start,
     accountFence,
-    ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
+    targetAccount: input.targetAccount,
+    resumeAccount: input.resumeAccount,
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -251,11 +249,11 @@ async function composedPart<L>(
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
-  const composed = await part(basis, identity)
+  const partOut = await part(basis, identity)
   return {
-    ...composed,
+    ...partOut,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
-    inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
+    inheritedEnvToDelete: [...env.STRUCTURED_CHILD_ENV_TO_DELETE, ...partOut.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
     explicitLaunchEnv: launchEnv()
   }
@@ -279,7 +277,7 @@ export function composeStructuredLaunch<L>(
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
       const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
-      const child = await sealStructuredLaunchChildAsync({
+      const child = await env.sealStructuredLaunchChildAsync({
         agent: definition.agent,
         sessionId: identity.sessionId,
         spawnToken,

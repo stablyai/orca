@@ -1,8 +1,6 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
-import {
-  isSignedOutReSignInMove,
-  signedOutCutFence
-} from '../../../providers/accounts/automatic-switch-onward'
+import * as onward from '../../../providers/accounts/automatic-switch-onward'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -91,7 +89,7 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
-      signedOutCutFence(record?.launchedAccount?.fence, limited),
+      onward.signedOutCutFence(record?.launchedAccount?.fence, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
@@ -121,8 +119,8 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        const kept = claudeChatAccount(record)
+        const target = JSON.stringify([binding.witness, record.provider, kept && [kept.accountId]])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -143,7 +141,8 @@ export class UsageLimitAccountHolds {
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
         movedTo =
-          savedMove || (!movedTo && isSignedOutReSignInMove(host, id, binding.launchFence, limited))
+          savedMove ||
+          (!movedTo && onward.isSignedOutReSignInMove(host, id, binding.launchFence, limited))
             ? home
             : movedTo
         // The agent that hit the limit keeps its account while its work is open: no send replaces it.

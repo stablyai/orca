@@ -35,10 +35,11 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
+  launchedManagedSignInAccountId,
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
-import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
+import { useKeptSignIn, useSavedAccountChat } from './use-native-chat-failed-turn-setup'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
@@ -124,7 +125,7 @@ export function useNativeChatHostSetupView(): NativeChatHostSetup | null {
   return useContext(NativeChatHostSetupContext)
 }
 
-type NativeChatHostSetupInput = {
+export type NativeChatHostSetupInput = {
   agent: string
   sessionId: string
   target: RuntimeClientTarget
@@ -279,8 +280,11 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const t = useTranslate()
+  const { kept, saved } = useKeptSignIn(input)
   const accountId = useAppStoreKey('settings', (settings) =>
-    activeManagedSignInAccountId(settings, input)
+    kept
+      ? launchedManagedSignInAccountId(settings, 'claude', saved ?? null)
+      : activeManagedSignInAccountId(settings, input)
   )
   const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
   const hostLabel = useAppStore((s) =>
@@ -292,7 +296,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     isNativeChatSignInFailureKind(fact.kind)
   ).length
   const signIns = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
-  const { signIn } = signIns
+  const signIn = kept && !accountId ? null : signIns.signIn
   const savedAccountChat = useSavedAccountChat(input, signInFailureRows, signIns.systemSignIn)
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =

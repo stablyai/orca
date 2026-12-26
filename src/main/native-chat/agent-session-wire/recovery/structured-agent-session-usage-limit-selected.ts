@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
@@ -191,6 +192,9 @@ export function selectedMoveTarget(
 ): NonNullable<UsageLimitContinueDeps['moveTarget']> {
   return ({ record, provider, binding, cut }) => {
     if (!manualAccountMovesEnabled(provider) || record.location.wslDistro !== null) {
+      return { kind: 'unchanged' }
+    }
+    if (claudeChatAccount(record)) {
       return { kind: 'unchanged' }
     }
     const auto = host.usageLimitAutoContinue

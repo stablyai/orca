@@ -10,14 +10,8 @@ import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
 } from './agent-session-argument-problem'
-import {
-  readAgentSessionUsageLimit,
-  type AgentSessionUsageLimit
-} from './agent-session-usage-limit'
-import {
-  readAgentSessionRequestTimeout,
-  type AgentSessionRequestTimeout
-} from './agent-session-request-timeout'
+import * as limits from './agent-session-usage-limit'
+import * as timeouts from './agent-session-request-timeout'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
 import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
@@ -182,6 +176,7 @@ export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
+  keptAccount?: 'removed' | 'signed_out' | 'cannot_check'
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
   detail?: ProviderDiagnostic
   /** On `restartFailed` and `startFailed`: the refusal that kept the agent from starting. On
@@ -192,7 +187,7 @@ export type AgentSessionFailureFact = {
   /** On `providerRetrying`: why the provider is retrying. */
   retry?: AgentSessionProviderRetry
   /** On `usageLimitReached`: which limit, and when it resets. */
-  usageLimit?: AgentSessionUsageLimit
+  usageLimit?: limits.AgentSessionUsageLimit
   /** A safe option name from Orca's saved Arguments parser, never an error message. */
   argumentProblem?: AgentSessionArgumentProblem
   /** Host-only proof the provider never received the message: Stop owes stopped history and a refused carrier owes history again. Absence means unknown; clients read kind. */
@@ -202,7 +197,7 @@ export type AgentSessionFailureFact = {
   /** On `backgroundTaskNotStopped`: one named task, or every task the Stop reached. */
   backgroundStop?: AgentSessionBackgroundStop
   /** On `startFailed`: the provider request that got no answer before Orca's deadline. */
-  requestTimeout?: AgentSessionRequestTimeout
+  requestTimeout?: timeouts.AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
@@ -246,9 +241,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   const detail = extra.detail
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
-  const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
+  const usageLimit = limits.readAgentSessionUsageLimit(extra.usageLimit)
   return {
     kind,
+    ...(extra.keptAccount ? { keptAccount: extra.keptAccount } : {}),
     ...(extra.account ? { account: extra.account } : {}),
     ...(detail ? { detail } : {}),
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
@@ -317,9 +313,14 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const attachment = readAttachmentProblem(value.attachment)
   const retry = readProviderRetry(value.retry)
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
-  const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
+  const requestTimeout = timeouts.readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
   return agentSessionFailureFact(value.kind, {
+    ...(value.keptAccount === 'removed' ||
+    value.keptAccount === 'signed_out' ||
+    value.keptAccount === 'cannot_check'
+      ? { keptAccount: value.keptAccount }
+      : {}),
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),

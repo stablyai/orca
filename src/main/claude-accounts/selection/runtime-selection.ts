@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { resolveClaudeRuntimeSelection } from '../../../shared/claude-runtime-selection'
 import {
@@ -67,7 +68,13 @@ export function setSelectedClaudeAccountIdForTarget(
 ): ClaudeManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeClaudeAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
-    const nextPick = by ? { id: accountId, by } : selection.hostPick
+    const nextPick = by
+      ? {
+          id: accountId,
+          by,
+          ...(by === 'person' && manualAccountMovesEnabled('claude') ? { keep: true } : {})
+        }
+      : selection.hostPick
     return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
   }
   if (accountId === null && normalizedTarget.wslDistro === null) {

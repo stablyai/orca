@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
 import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
@@ -92,6 +93,10 @@ function liveAccountPolicy(
   }
   const account =
     record.launchedAccount?.fence === child.fence ? provenAccountId(record) : undefined
+  const chat = claudeChatAccount(record)
+  if (chat && chat.accountId === account && !chat.reason) {
+    return { keepChild: true }
+  }
   const model =
     (next && effectiveHandoverExecutionOptions(record, next)?.model) ?? record.options?.model
   const live = adapters.get(provider)?.liveAccount?.(account, model, (deps.now ?? Date.now)())
@@ -167,7 +172,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       },
       accountReplaced: () => {
         if (!retired) {
-          policy?.accountReplaced()
+          policy?.accountReplaced?.()
         }
       },
       requiresModelTransitionRestart: (submission) =>
