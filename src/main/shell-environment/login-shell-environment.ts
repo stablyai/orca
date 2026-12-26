@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { createWindowsAppPathSnapshot } from '../pty/environment/windows-app-path'
+import { stat } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import {
   windowsDiscovery,
   pendingShellConfiguration,
   shellSelectionGeneration
 } from '../worker-thread-child-process/windows-discovery'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import {
   PROBE_MARKER_ENV_VAR,
@@ -191,6 +193,23 @@ function spawnShellAndReadEnvironment(
   })
 }
 
+/** Conda's Git Bash activation can export a CA file that does not exist, which fails an agent's TLS (#84949). */
+async function dropMissingWindowsCertFile(env: NodeJS.ProcessEnv): Promise<void> {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'SSL_CERT_FILE')
+  const certFile = key && env[key]
+  // Drive-letter paths only: a UNC stat can hang on a dead share.
+  if (!certFile || !/^[a-z]:[\\/]/i.test(certFile)) {
+    return
+  }
+  try {
+    await stat(certFile)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      delete env[key]
+    }
+  }
+}
+
 export type ResolveLoginShellEnvironmentOptions = {
   /** Reads the last capture or process fallback without starting or awaiting shell work. */
   cachedOnly?: boolean
@@ -257,6 +276,9 @@ export function captureLoginShellEnvironment(
         const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
           return fellBack
+        }
+        if (process.platform === 'win32') {
+          await dropMissingWindowsCertFile(captured)
         }
         fromFallbackShell = !environment
         return {
