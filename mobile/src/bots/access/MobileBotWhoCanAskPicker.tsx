@@ -6,8 +6,8 @@ import {
   foundAsMember,
   type BotPeopleFound,
   type BotPersonFound
-} from '../../../../src/shared/bots/bot-people-found'
-import { memberSearchText } from '../../../../src/shared/bots/bot-member-search-text'
+} from '../../../../src/shared/bots/access/bot-people-found'
+import { memberSearchText } from '../../../../src/shared/bots/access/bot-member-search-text'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'

@@ -2,6 +2,7 @@ import { createCrewFollowUpAuthorityInputs } from './crew-follow-up-authority-in
 import { createCrewRecipientFollowUpInputs } from './crew-recipient-follow-up-inputs'
 import {
   crewRecipientOwnerQueries,
+  type CrewHistoryRun,
   type CrewRecipientRun,
   type DispatchInput
 } from './crew-recipient-owner-queries'
@@ -19,8 +20,16 @@ import {
   activeDispatchMailboxBranch,
   equivalentDispatchMailboxOwners
 } from '../db/dispatch-mailbox-selection'
-import { selectBareRecipientOwner } from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
-import { deriveStructuredSessionMailReach } from '../mailbox/routing/structured-session-mail-address'
+import {
+  ownerRunHasReader,
+  selectBareRecipientOwner
+} from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
+import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
+import {
+  deriveStructuredSessionMailReach,
+  sessionTabClosedCheck
+} from '../mailbox/routing/structured-session-mail-address'
 
 import { createCrewRecipientMailboxSelection } from './crew-recipient-mailbox-selection'
 import {
@@ -39,36 +48,24 @@ export function createCrewRecipientInputs(
   db: OrchestrationDb,
   records: AgentSessionRecordReader | null,
   canonical: (id: OrcaSessionId) => OrcaSessionId,
-  legacyOwner: () => ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']>
+  legacyOwner: () => ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']>
 ) {
   const query = crewRecipientOwnerQueries(db)
   const running = createLineageRunningSessionResolver(records)
   const runs = new Map<string, CrewRecipientRun[]>()
   const dispatches = new Map<string, DispatchInput[]>()
-  const owners = new Map<string, string[]>()
+  const owners = new Map<string, Map<string, CrewHistoryRun>>()
   const covered = new Set<string>()
-  let visible:
-    | ReturnType<NonNullable<AgentSessionRecordReader['getVisibleSessionTabIndex']>>
-    | undefined
-  let listed: ReadonlySet<string> = new Set()
-  let visibilityRead = false
-  const visibility = () => {
-    if (!visibilityRead) {
-      visible = records?.getVisibleSessionTabIndex?.()
-      listed = new Set(visible?.sessionIds ?? [])
-      visibilityRead = true
-    }
-    return visible
-  }
+  let listed: ReadonlySet<string> | undefined
+  const listedSessions = () =>
+    (listed ??= new Set(records?.getVisibleSessionTabIndex?.().sessionIds ?? []))
+  let closed: ReturnType<typeof sessionTabClosedCheck> | undefined
   const {
     keyFor,
     prepare: prepareIdentities,
     covered: identityCovered,
     livePane
-  } = createCrewRecipientWorkerFacts(query, running, canonical, () => {
-    visibility()
-    return listed
-  })
+  } = createCrewRecipientWorkerFacts(query, running, canonical, listedSessions)
   const currentRuns = (selected: Key[]) => {
     const missing = selected.filter((key) => !runs.has(sourceKey(key)))
     if (!missing.length) {
@@ -139,7 +136,7 @@ export function createCrewRecipientInputs(
     const rows = query.dispatches(request)
     for (const key of unique) {
       dispatches.set(sourceKey(key), [])
-      owners.set(sourceKey(key), [])
+      owners.set(sourceKey(key), new Map())
     }
     for (const row of rows) {
       dispatches.get(row.key)!.push(row)
@@ -150,8 +147,10 @@ export function createCrewRecipientInputs(
         .map((key) => ({ key: sourceKey(key), handle: key.address }))
     )
     for (const row of history) {
-      owners.get(row.key)!.push(row.run_id)
+      owners.get(row.key)!.set(row.run_id, row)
     }
+    // A former Run's reader is judged like any recipient, so its identity is read here too.
+    prepareIdentities(history.flatMap((row) => currentRunCoordinatorOrcaSessionId(row) ?? []))
     for (const key of unique) {
       covered.add(sourceKey(key))
     }
@@ -185,25 +184,21 @@ export function createCrewRecipientInputs(
     }
     return { kind: 'ready', id: run?.id } as const
   }
-  const fallback = (id: OrcaSessionId): boolean | undefined => {
+  const chatReach = (id: OrcaSessionId) => {
     if (!records) {
       return undefined
     }
     if (!records.getRecord(id)) {
-      return false
+      return 'unknown'
     }
-    return (
-      deriveStructuredSessionMailReach(
-        running(id),
-        (liveId) => keyFor(liveId) !== undefined,
-        () => {
-          const visible = visibility()
-          return visible
-            ? { present: visible.present, isListed: (id: string) => listed.has(id) }
-            : undefined
-        }
-      ).kind === 'reachable'
-    )
+    return deriveStructuredSessionMailReach(
+      running(id),
+      (liveId) => keyFor(liveId) !== undefined,
+      () => {
+        const isClosed = (closed ??= sessionTabClosedCheck(records))
+        return { present: true, isListed: (id) => !isClosed(id) }
+      }
+    ).kind
   }
   const resolve = (id: Recipient, senderRunId?: string) => {
     const key = keyForInput(id)
@@ -216,7 +211,7 @@ export function createCrewRecipientInputs(
       boundRuns: () => boundRuns(key),
       dispatches: () => candidates(key),
       ownerRunIds: () => {
-        const ids = new Set(owners.get(sourceKey(key))!)
+        const ids = new Set(owners.get(sourceKey(key))!.keys())
         const adopted = legacyOwner()
         if (adopted?.terminalHandle === key.address) {
           ids.add(adopted.runId)
@@ -226,16 +221,28 @@ export function createCrewRecipientInputs(
       readsOwnMail: key.orcaSessionId
         ? key.terminalHandle === null && records !== null
         : !isStructuredWorkerHandle(key.address),
+      ownerRunReadable: (runId) =>
+        ownerRunHasReader(
+          owners.get(sourceKey(key))!.get(runId),
+          (chat) => chatReach(chat) === 'reachable'
+        ),
       fallback: () => {
-        const reachable = key.orcaSessionId ? fallback(key.orcaSessionId) : Boolean(key.paneKey)
-        if (reachable === undefined) {
+        const reach = key.orcaSessionId
+          ? chatReach(key.orcaSessionId)
+          : key.paneKey
+            ? 'reachable'
+            : 'unknown'
+        if (reach === undefined) {
           throw new Error('Crew recipient source is unavailable')
         }
-        return reachable
+        return reach === 'reachable'
           ? { ok: true, to: key.address, runId: senderRunId }
           : {
               ok: false,
-              code: 'terminal_not_found',
+              code:
+                reach === 'ended' || reach === 'unverifiable'
+                  ? CODES.notLive
+                  : 'terminal_not_found',
               message: '',
               warning: { code: 'recipient_unreachable', recipient: key.address, message: '' }
             }
@@ -249,10 +256,7 @@ export function createCrewRecipientInputs(
   const { finish, prepareExplicit, explicit, qualification } = createCrewRecipientMailboxSelection({
     query,
     running,
-    listedSessions: () => {
-      visibility()
-      return listed
-    },
+    listedSessions,
     currentRuns,
     currentRun,
     keyForInput,

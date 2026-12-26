@@ -1,9 +1,9 @@
 // Each paired computer's last answers for Home, kept beside its servers' kept listings so a computer that
 // is down after a phone restart still lists its bots, dimmed.
 import * as z from 'zod'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey } from '../core/host-bots-read'

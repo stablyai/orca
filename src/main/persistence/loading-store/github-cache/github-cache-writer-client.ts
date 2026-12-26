@@ -8,7 +8,8 @@ import {
 } from '../../../worker-threads/worker-thread-entry-path'
 import type {
   GitHubCacheWriterRequest,
-  GitHubCacheWriterResponse
+  GitHubCacheWriterResponse,
+  KeyedRowCacheWrite
 } from './github-cache-writer-protocol'
 import { commitGitHubCacheRows } from './github-cache-writer-commit'
 
@@ -70,6 +71,20 @@ export async function writeGitHubCacheRowsOffMain(
   if (!response.ok) {
     throw new GitHubCacheWriteError(response.error, response.busy)
   }
+}
+
+/** Commits keyed row-cache changes on the writer thread; returns whether a full save is needed. */
+export async function writeKeyedRowCacheOffMain(
+  request: KeyedRowCacheWrite
+): Promise<'written' | 'needs-full-rows'> {
+  const response =
+    process.env[INLINE_ENV] === '1'
+      ? commitGitHubCacheRows({ ...request, id: 0, kind: 'row-cache' })
+      : await getQueue().dispatch((id) => ({ ...request, id, kind: 'row-cache' }), WRITE_TIMEOUT_MS)
+  if (!response.ok) {
+    throw new GitHubCacheWriteError(response.error, response.busy)
+  }
+  return response.needsFullRows ? 'needs-full-rows' : 'written'
 }
 
 /** Resolves once a terminated writer has exited: a timed-out commit may hold the file until then. */

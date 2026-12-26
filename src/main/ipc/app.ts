@@ -34,7 +34,7 @@ async function pickFloatingMarkdownDocument(
     { ensureDefaultFloatingWorkspacePath },
     { isMarkdownDocumentName, markdownDocumentFromFilePath }
   ] = await Promise.all([
-    import('./worktrees/floating-workspace-directory'),
+    import('../workspaces/paths/floating-workspace-directory'),
     import('../../shared/file-listing/markdown-document-paths')
   ])
   const cwd = await ensureDefaultFloatingWorkspacePath()
@@ -75,7 +75,7 @@ async function pickFloatingWorkspaceDirectory(
   const selectedDir = result.filePaths[0]
   // Only picker-approved paths may become the floating terminal cwd.
   const { trustFloatingWorkspaceDirectory } =
-    await import('./worktrees/floating-workspace-directory')
+    await import('../workspaces/paths/floating-workspace-directory')
   await trustFloatingWorkspaceDirectory(store, selectedDir)
   return selectedDir
 }
@@ -152,14 +152,14 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     'app:getFloatingTerminalCwd',
     async (_event, args?: FloatingTerminalCwdRequest) => {
       const { resolveFloatingTerminalCwd } =
-        await import('./worktrees/floating-workspace-directory')
+        await import('../workspaces/paths/floating-workspace-directory')
       return resolveFloatingTerminalCwd(store, args)
     }
   )
 
   ipcMain.handle('app:getFloatingMarkdownDirectory', async () => {
     const { ensureDefaultFloatingWorkspacePath } =
-      await import('./worktrees/floating-workspace-directory')
+      await import('../workspaces/paths/floating-workspace-directory')
     return ensureDefaultFloatingWorkspacePath()
   })
 

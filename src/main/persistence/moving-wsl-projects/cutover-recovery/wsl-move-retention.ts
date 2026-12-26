@@ -8,6 +8,7 @@
  *   marks no committed move explains, such as after "Use on this computer again".
  * - Purge (rollout-gated): a retained row its host holds leaves after the grace.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Store } from '../../loading-store/store'
 import {
@@ -29,8 +30,9 @@ export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
 
 export type WslMoveRetentionStore = Pick<
   Store,
-  'getRepos' | 'getFolderWorkspaces' | 'setWslMoveRetainedMarks' | 'flushPendingOrThrowAsync'
+  'getRepos' | 'getFolderWorkspaces' | 'flushPendingOrThrowAsync'
 > &
+  StorePartsPick<{ projects: 'setWslMoveRetainedMarks' }> &
   WslMovedRowPurgeStore
 
 export type WslMoveRetentionOptions = {
@@ -79,7 +81,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
     folderWorkspaces: store.getFolderWorkspaces(),
     now
   })
-  const rewrittenMarks = store.setWslMoveRetainedMarks(plan.marks)
+  const rewrittenMarks = store.parts.projects.setWslMoveRetainedMarks(plan.marks)
   // Also when retaining with nothing new: an earlier pass's marks may be only in memory.
   if (rewrittenMarks > 0 || retaining.size > 0) {
     // The marks' own generation must land; later unrelated writes need not.

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -80,7 +80,7 @@ async function createRetryAndScheduledFixture() {
     ],
     once: { by: eventAt + 2 * HOUR }
   })
-  const failedAttempt = store.createAutomationRun(eventWait, eventAt, 'event', {
+  const failedAttempt = store.parts.automations.createAutomationRun(eventWait, eventAt, 'event', {
     triggerId: 'ci_finished',
     source: 'github',
     event: 'ci_finished',
@@ -88,7 +88,7 @@ async function createRetryAndScheduledFixture() {
     subject: 'stablyai/orca#62075',
     occurredAt: eventAt
   })
-  store.updateAutomationRun({
+  store.parts.automations.updateAutomationRun({
     runId: failedAttempt.id,
     status: 'dispatch_failed',
     sessionKind: 'chat',

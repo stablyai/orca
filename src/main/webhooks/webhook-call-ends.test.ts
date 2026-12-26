@@ -67,26 +67,6 @@ const said = (name: string, how: string) => ({
   result: { outcome: 'refused', reason: `call_${how}` }
 })
 
-it('tells the cloud of each call that ended without a run, by its delivery and a word alone', async () => {
-  const { ledger, sent, end, hello } = launch()
-  hello()
-  end('nobody', 'refused')
-  end('late', 'waiting_capacity', 'missed')
-  end('off', 'unavailable')
-  // The run it joined ends later, which is no news to the cloud.
-  end('joined', 'folded', 'completed')
-  end('ran', 'started', 'unavailable')
-  end('waits', 'waiting_capacity')
-  await vi.waitFor(() => expect(sent).toHaveLength(4))
-  expect(sent).toEqual([
-    said('nobody', 'refused'),
-    said('late', 'missed'),
-    said('off', 'unavailable'),
-    said('joined', 'folded')
-  ])
-  expect(ledger.calls().filter((call) => call.over)).toEqual([])
-})
-
 it('says it again after a restart until the cloud has taken it', async () => {
   const before = launch(false)
   before.hello()

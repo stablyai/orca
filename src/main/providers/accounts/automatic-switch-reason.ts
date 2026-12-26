@@ -13,7 +13,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,

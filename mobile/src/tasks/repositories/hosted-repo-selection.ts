@@ -1,3 +1,5 @@
+import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
+import { hostRepoId } from './twin-repo-ids'
 import {
   getTaskProjectPickerGroups,
   type TaskRepo
@@ -7,12 +9,19 @@ import { createRecordedHostedRepoClassifier } from './hosted-repo-classifier'
 export {
   classifyRecordedHostedRepoChange,
   createRecordedHostedRepoClassifier,
-  hasDroppedHostedRepo,
-  isWideningFromRecordedSelection,
-  isWideningFromRecordedSelectionWithIndex,
   type RecordedHostedRepoClassifier,
   type RecordedHostedSnapshotAction
 } from './hosted-repo-classifier'
+
+export function gitHubOriginSource(
+  sources: GitHubRepoSources | null | undefined
+): GitHubRepoSources['prs'] {
+  if (!sources) {
+    return null
+  }
+  // Older desktops omitted originCandidate and sent origin in prs.
+  return sources.originCandidate !== undefined ? sources.originCandidate : sources.prs
+}
 
 export function isHostedTaskRepo(repo: Pick<TaskRepo, 'kind'>): boolean {
   return repo.kind !== 'folder'
@@ -61,8 +70,15 @@ export function reconcileRepoSelection(
   if (!persisted || persisted.length === 0) {
     return new Set()
   }
-  const availableIds = new Set(repos.filter(isHostedTaskRepo).map((repo) => repo.id))
-  return new Set(persisted.filter((id) => availableIds.has(id)))
+  const { byId } = createHostedRepoIndex(repos)
+  const selected = new Set<string>()
+  for (const id of persisted) {
+    const repo = byId.get(id)?.[0]
+    if (repo) {
+      selected.add(repo.id)
+    }
+  }
+  return selected
 }
 
 export function parseTaskRepoKey(repoKey: string): Set<string> {
@@ -80,6 +96,7 @@ export type HostedSourceRepoChange = {
 
 export type HostedRepoIndex<T extends TaskRepo = TaskRepo> = {
   byId: ReadonlyMap<string, readonly T[]>
+  folderIds: ReadonlySet<string>
   getAllSourceRepos: () => readonly T[]
   getAllSourceSignature: () => string
   getDefaultTodoRepo: () => T | undefined
@@ -97,8 +114,10 @@ export function hostedReposSignature(repos: readonly TaskRepo[]): string {
 export function createHostedRepoIndex<T extends TaskRepo>(repos: readonly T[]): HostedRepoIndex<T> {
   const byId = new Map<string, T[]>()
   const hostedRepos: T[] = []
+  const folderIds = new Set<string>()
   for (const repo of repos) {
     if (!isHostedTaskRepo(repo)) {
+      folderIds.add(repo.id)
       continue
     }
     hostedRepos.push(repo)
@@ -110,6 +129,18 @@ export function createHostedRepoIndex<T extends TaskRepo>(repos: readonly T[]): 
       byId.set(id, [repo])
     }
   }
+  // A bare id still belongs to its desktop copy or the first server, even if that's a folder.
+  for (const repo of repos) {
+    const raw = hostRepoId(repo.id)
+    if (byId.has(raw) || folderIds.has(raw)) {
+      continue
+    }
+    if (isHostedTaskRepo(repo)) {
+      byId.set(raw, [repo])
+    } else {
+      folderIds.add(raw)
+    }
+  }
   let allSourceRepos: T[] | undefined
   let allSourceSignature: string | undefined
   const getAllSourceRepos = (): readonly T[] => {
@@ -118,6 +149,7 @@ export function createHostedRepoIndex<T extends TaskRepo>(repos: readonly T[]): 
   }
   return {
     byId,
+    folderIds,
     getAllSourceRepos,
     getAllSourceSignature: () => {
       allSourceSignature ??= hostedReposSignature(getAllSourceRepos())
@@ -164,7 +196,9 @@ export function resolveTodoSignatureWithIndex(
   selectedGitLabTodoRepoId: string | null | undefined
 ): string {
   const repo = selectedGitLabTodoRepoId
-    ? index.byId.get(selectedGitLabTodoRepoId)?.[0]
+    ? index.byId
+        .get(selectedGitLabTodoRepoId)
+        ?.find((entry) => entry.id === selectedGitLabTodoRepoId)
     : index.getDefaultTodoRepo()
   return repo ? hostedRepoIdentity(repo) : ''
 }
@@ -183,31 +217,16 @@ export function taskStreamSourceSignature(
 /** Pre-indexes previous and next repo lists once per server-list update so diffing many cached queries stays O(P + L). */
 export function createServerRepoListDiffer(args: {
   repos: readonly TaskRepo[]
-  previousServerRepos: readonly TaskRepo[]
-  nextServerRepos: readonly TaskRepo[]
+  previousRepos: readonly TaskRepo[]
 }) {
   const nextIndex = createHostedRepoIndex(args.repos)
   const classifier = createRecordedHostedRepoClassifier(() => nextIndex)
   let prevIndex: HostedRepoIndex | null = null
-  const getPrevIndex = (): HostedRepoIndex => {
-    if (!prevIndex) {
-      const nextServerKeys = new Set(args.nextServerRepos.map(hostedRepoIdentity))
-      const desktopRepos = args.repos.filter(
-        (repo) => !nextServerKeys.has(hostedRepoIdentity(repo))
-      )
-      const previousRepos =
-        args.previousServerRepos.length === 0
-          ? desktopRepos
-          : [...desktopRepos, ...args.previousServerRepos]
-      prevIndex = createHostedRepoIndex(previousRepos)
-    }
-    return prevIndex
-  }
   const diffSelection = (
     selectedRepoIds: ReadonlySet<string>,
     selectedGitLabTodoRepoId?: string | null
   ): HostedSourceRepoChange => {
-    const previous = getPrevIndex()
+    const previous = (prevIndex ??= createHostedRepoIndex(args.previousRepos))
     const prevMatched = hasMatchingHostedRepo(previous, selectedRepoIds)
     const nextMatched = hasMatchingHostedRepo(nextIndex, selectedRepoIds)
     const prevSig = resolveSourceSignatureWithIndex(previous, selectedRepoIds)
@@ -233,8 +252,7 @@ export function createServerRepoListDiffer(args: {
 /** Compares resolved hosted source repos before and after a server repo list update. */
 export function diffServerRepoListChange(args: {
   repos: readonly TaskRepo[]
-  previousServerRepos: readonly TaskRepo[]
-  nextServerRepos: readonly TaskRepo[]
+  previousRepos: readonly TaskRepo[]
   selectedRepoIds: ReadonlySet<string>
   selectedGitLabTodoRepoId?: string | null
 }): HostedSourceRepoChange {

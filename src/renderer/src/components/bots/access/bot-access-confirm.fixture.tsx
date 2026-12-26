@@ -5,7 +5,7 @@ import { PortalContainerContext } from '../../ui/portal-container-context'
 import { Button } from '../../ui/button'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAccessConnector } from '../../../../../shared/bots/bot-access-reach'
+import type { BotAccessConnector } from '../../../../../shared/bots/access/bot-access-reach'
 import { base, stub } from '../connectors/bot-connectors-host-fixture'
 import { useConfirmBotAccess, type BotAccessConfirm } from './bot-access-confirm'
 

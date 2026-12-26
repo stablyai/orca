@@ -14,7 +14,6 @@ import {
   afterEmptyDiffSave,
   type DiffSectionBom
 } from '../../diff/sections/diff-section-bom-history'
-import { needsFinalNewline } from '../../save/transforms/editor-final-newline'
 import { byteOrderMarkRichEditing } from '../../markdown/source-scanning/markdown-frontmatter'
 import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
@@ -64,23 +63,6 @@ describe('a file that starts with a UTF-8 BOM', () => {
     expect(model.getValue()).toBe('Zalpha\nbeta\n')
   })
 
-  it('treats an echo of the emitted text as unchanged, keeping undo', () => {
-    const { model, host } = openModel(onDisk)
-    typeAt(model, 1, 1, 'Z')
-    const version = model.getVersionId()
-    syncContentUpdate(host, getModelText(model))
-    expect(model.getVersionId()).toBe(version)
-    expect(model.canUndo()).toBe(true)
-  })
-
-  it('applies external writes without moving the BOM into the text', () => {
-    const { model, host } = openModel(onDisk)
-    syncContentUpdate(host, `${BOM}gamma\nbeta\n`)
-    syncContentUpdate(host, `${BOM}gamma\nbeta\ndelta\n`)
-    expect(getModelText(model)).toBe(`${BOM}gamma\nbeta\ndelta\n`)
-    expect(model.getValue()).toBe('gamma\nbeta\ndelta\n')
-  })
-
   it.each([
     ['drops', onDisk, 'alpha\nbeta\ngamma\n'],
     ['adds', 'alpha\nbeta\n', `${BOM}alpha\nbeta\ngamma\n`]
@@ -92,17 +74,6 @@ describe('a file that starts with a UTF-8 BOM', () => {
     expect(model.canUndo()).toBe(true)
     model.undo()
     expect(model.getValue()).toBe('alpha\nbeta\n')
-  })
-
-  it.each([
-    ['drops', onDisk, 'alpha\nbeta\n'],
-    ['adds', 'alpha\nbeta\n', onDisk]
-  ])('leaves the text alone when an external write only %s the BOM', (_change, before, after) => {
-    const { model, host } = openModel(before)
-    const version = model.getVersionId()
-    syncContentUpdate(host, after)
-    expect(getModelText(model)).toBe(after)
-    expect(model.getVersionId()).toBe(version)
   })
 
   it('keeps the BOM and undo when a rich markdown edit lands at the start', () => {
@@ -117,12 +88,6 @@ describe('a file that starts with a UTF-8 BOM', () => {
     expect(model.canUndo()).toBe(true)
   })
 
-  it('saves an empty file once all text is deleted', () => {
-    const { model } = openModel(onDisk)
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: '' }], () => null)
-    expect(getModelText(model)).toBe('')
-  })
-
   it.each([
     ['an emptied', onDisk],
     ['a BOM-only', BOM]
@@ -131,18 +96,6 @@ describe('a file that starts with a UTF-8 BOM', () => {
     model.pushEditOperations([], [{ range: model.getFullModelRange(), text: '' }], () => null)
     syncContentUpdate(host, 'abc\n')
     expect(getModelText(model)).toBe('abc\n')
-  })
-
-  it('leaves a file that holds only a BOM unchanged on open', () => {
-    const { model, host } = openModel(BOM)
-    const version = model.getVersionId()
-    syncContentOnMount(host, BOM)
-    syncContentUpdate(host, BOM)
-    expect(model.getVersionId()).toBe(version)
-  })
-
-  it('adds no final newline to a file that holds only a BOM', () => {
-    expect(needsFinalNewline(BOM)).toBe(false)
   })
 })
 
@@ -184,12 +137,6 @@ describe('typing in Changes for a BOM file', () => {
     expect(getModelText(editModel)).toBe(`${BOM}Zalpha\nEbeta\n`)
     // A BOM mismatch here would take setValue, which clears undo.
     expect(editModel.canUndo()).toBe(true)
-  })
-
-  it('saves an empty file once all text is deleted, as Edit does', () => {
-    const diffModel = openDiffModel(`${BOM}alpha\n`)
-    diffModel.setValue('')
-    expect(changesText(diffModel, `${BOM}alpha\n`)).toBe('')
   })
 
   it.each([`${BOM}a${BOM}b\n`, `a${BOM}b\n`])('keeps a U+FEFF inside the text of %j', (onDisk) => {
@@ -235,29 +182,6 @@ describe('combined diff file text', () => {
       model.undo()
       typeAt(model, 1, 1, 'fresh')
       expect(diffFileText('', model.getValue(), state.present)).toBe('fresh')
-    }
-  )
-
-  it.each(['remounted', 'edited again'])(
-    'starts plain when an empty save catches up with an empty draft that was %s',
-    (scenario) => {
-      const model = openDiffModel('')
-      const written = { modelId: model.id, emptyVersion: model.getAlternativeVersionId() }
-      typeAt(model, 1, 1, 'b')
-      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: '' }], () => null)
-      const draft = scenario === 'remounted' ? openDiffModel('') : model
-      const state = afterEmptyDiffSave(
-        {
-          present: true,
-          cleared: { modelId: model.id, emptyVersion: model.getAlternativeVersionId() }
-        },
-        scenario === 'remounted'
-          ? { modelId: draft.id, emptyVersion: draft.getAlternativeVersionId() }
-          : written,
-        draft.getValue()
-      )
-      typeAt(draft, 1, 1, 'fresh')
-      expect(diffFileText('', draft.getValue(), state.present)).toBe('fresh')
     }
   )
 

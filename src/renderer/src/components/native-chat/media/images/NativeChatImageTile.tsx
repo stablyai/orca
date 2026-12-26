@@ -28,11 +28,11 @@ import {
   NativeChatUploadFailedAlert,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
+import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */

@@ -1,5 +1,6 @@
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import { rewordClientError } from '../../runtime/connection/client-error-recovery'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import {
   forwardedWorkerStartServer,
   recoverableOrchestrationArgs,
@@ -124,18 +125,7 @@ export function orchestrationMutationRecoveryError(
     recovery,
     nextSteps
   }
-  // Preserve request id and runtime metadata for --json recovery.
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: {
-        ...error.response.error,
-        message: message.join('\n'),
-        data: recoveredData
-      }
-    })
-  }
-  return new RuntimeClientError(error.code, message.join('\n'), recoveredData)
+  return rewordClientError(error, message.join('\n'), recoveredData)
 }
 
 function recoveryTargetArgs(flags?: ReadonlyMap<string, string | boolean>): string[] {

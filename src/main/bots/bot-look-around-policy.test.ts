@@ -293,6 +293,12 @@ describe('lookAroundToolDecision', () => {
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
   })
 
+  it('allows no MCP tool but its own suggest', () => {
+    expect(lookAroundToolDecision('mcp__orca-suggestions__suggest', {}).decision).toBe('allow')
+    expect(lookAroundToolDecision('mcp__orca-suggestions__delete', {}).decision).toBe('deny')
+    expect(lookAroundToolDecision('mcp__github__suggest', {}).decision).toBe('deny')
+  })
+
   it('refuses global server selector flags on orca commands without echoing values', () => {
     for (const [command, flag, secret] of [
       ['orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],

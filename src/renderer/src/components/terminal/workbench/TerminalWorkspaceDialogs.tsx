@@ -39,12 +39,10 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent size="confirm" showCloseButton scrollable>
           <DialogHeader>
-            <DialogTitle className="text-sm">
-              {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogTitle>{t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}</DialogTitle>
+            <DialogDescription className="break-words">
               {saveDialogFile
                 ? t(
                     'auto.components.Terminal.61ed600d29',
@@ -54,7 +52,7 @@ export function TerminalWorkspaceDialogs({
                 : t('auto.components.Terminal.46e08bc5c8', 'This file has unsaved changes.')}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogCancel}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>
@@ -76,12 +74,10 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent className="max-w-sm" showCloseButton={false}>
+        <DialogContent size="confirm" scrollable>
           <DialogHeader>
-            <DialogTitle className="text-sm">
-              {t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
+            <DialogDescription>
               {windowCloseDialogKind === 'unverifiable'
                 ? t(
                     'auto.components.Terminal.b7c1f0a934',
@@ -93,7 +89,7 @@ export function TerminalWorkspaceDialogs({
                   )}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={cancelNativeWindowClose}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>

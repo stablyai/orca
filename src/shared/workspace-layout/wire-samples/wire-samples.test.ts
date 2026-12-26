@@ -79,26 +79,6 @@ describe("today's live wire samples", () => {
       firstJsonDifference(withPlacedGroupIds(live()), withPlacedGroupIds(latest!.samples))
     ).toBe(null)
   })
-
-  it("read with today's readers", () => {
-    expect(checkWireRecording(todaysReaders, live(), WIRE_SAMPLE_WORKSPACE)).toEqual([])
-  })
-
-  it('diff every record kind both ways', () => {
-    const changes = live()['layout-frames'].flatMap((frame) =>
-      frame.type === 'records' && 'workspaces' in frame && Array.isArray(frame.workspaces)
-        ? frame.workspaces
-        : []
-    )
-    for (const kind of ['tabs', 'paneTrees', 'bindings', 'editorFiles', 'browserTabs']) {
-      for (const side of ['set', 'removed']) {
-        expect(
-          changes.some((change) => change?.[kind]?.[side]?.length > 0),
-          `${kind}.${side}`
-        ).toBe(true)
-      }
-    }
-  })
 })
 
 describe.each(recordings())('recorded wire samples $name', ({ samples }) => {

@@ -10,7 +10,7 @@ import {
   readBotChangeScopeWithItems,
   type BotChangeInterest,
   type BotChangeScope
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 
 export type HostBotRefreshReason = 'unlisted'
 

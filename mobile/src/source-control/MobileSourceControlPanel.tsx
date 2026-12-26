@@ -149,7 +149,7 @@ export function MobileSourceControlPanel({
     () => resolveMobileSourceControlReviewInputs(prSidebarState),
     [prSidebarState]
   )
-  const primaryActionArgs = state.primaryActionArgs
+  const { primaryActionArgs, heldUpstreamStatus, heldUpstreamPending } = state
   const actionSheetActions = useMobileSourceControlActionSheet(state, review)
   // The menu closes on a pick; the bar and the rows show the action's progress.
   const gitMenu = useMemo(
@@ -164,8 +164,12 @@ export function MobileSourceControlPanel({
     [actionSheetActions]
   )
   const primaryAction = useMemo(
-    () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }, t),
-    [primaryActionArgs, review, t]
+    () =>
+      buildMobileSourceControlPrimaryAction(
+        { ...primaryActionArgs, heldUpstreamStatus, heldUpstreamPending, review },
+        t
+      ),
+    [heldUpstreamPending, heldUpstreamStatus, primaryActionArgs, review, t]
   )
   const isHostedRepo = prController.prSidebarIsSupportedRepo
   const prSidebarKind = prController.prSidebarState.kind

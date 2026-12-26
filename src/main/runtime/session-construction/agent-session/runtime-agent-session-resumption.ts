@@ -194,6 +194,7 @@ export class RuntimeAgentSessionResumption {
           agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings)
         }),
         ompResumeFilePath: restored?.ompResumeFilePath ?? request.ompResumeFilePath,
+        keepForkArg: !restored,
         sessionOptions: toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
@@ -227,6 +228,7 @@ export class RuntimeAgentSessionResumption {
       terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
       terminalColorQueryReplies: request.terminalColorQueryReplies,
       terminalViewAttributes: request.terminalViewAttributes,
+      colorDevice: _caller.colorDevice,
       presentation: request.presentation ?? 'background',
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,

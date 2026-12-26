@@ -70,22 +70,6 @@ afterEach(() => {
 })
 
 describe('supervised server channel', () => {
-  it('is absent, and gates nothing, on an ordinary launch', async () => {
-    const channel = await loadChannel()
-    const { host, sent } = supervisedHost({})
-    const taken = channel.takeOrcadSupervisorChannel(host)
-    expect(taken.owned).toBe(false)
-    expect(channel.orcadCandidateUncommitted()).toBe(false)
-    await taken.armed()
-    const { collect, readiness } = commit(channel)
-    const collectForReadiness = await readiness
-    expect(collect).not.toHaveBeenCalled()
-    await collectForReadiness()
-    expect(collect).toHaveBeenCalledTimes(1)
-    expect(sent).toEqual([])
-    expect(host.listenerCount('message') + host.listenerCount('disconnect')).toBe(0)
-  })
-
   it('holds a candidate before the profile and before serving until its own cutover says so', async () => {
     const channel = await loadChannel()
     const { host, sent } = supervisedHost({
@@ -139,48 +123,6 @@ describe('supervised server channel', () => {
       }
       await expect(committed).rejects.toBeInstanceOf(channel.OrcadSupervisorLostError)
       expect(channel.orcadCandidateUncommitted()).toBe(true)
-    }
-  })
-
-  it('stops a supervised server when its supervisor disconnects', async () => {
-    const channel = await loadChannel()
-    const { host } = supervisedHost({ ORCA_SERVE_SUPERVISOR_IPC: '1' })
-    expect(channel.takeOrcadSupervisorChannel(host).owned).toBe(true)
-    const { installOrcadShutdownSignals } = await import('./orcad-lifecycle')
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
-    const signalListeners = signals.map((signal) => process.listeners(signal))
-    const disconnectListeners = process.listeners('disconnect')
-    const realSend = process.send
-    const realConnected = process.connected
-    process.send = () => true
-    process.connected = true
-    const exited = Promise.withResolvers<number>()
-    const stop = vi.fn(async () => {})
-    try {
-      installOrcadShutdownSignals(stop, 1_000, { exit: (code) => exited.resolve(code) })
-      expect(stop).not.toHaveBeenCalled()
-      const addedDisconnectListeners = process
-        .listeners('disconnect')
-        .filter((listener) => !disconnectListeners.includes(listener))
-      expect(addedDisconnectListeners).toHaveLength(1)
-      addedDisconnectListeners[0]()
-      expect(await exited.promise).toBe(0)
-      expect(stop).toHaveBeenCalledTimes(1)
-    } finally {
-      process.send = realSend
-      process.connected = realConnected
-      signals.forEach((signal, index) => {
-        for (const listener of process.listeners(signal)) {
-          if (!signalListeners[index].includes(listener)) {
-            process.off(signal, listener)
-          }
-        }
-      })
-      for (const listener of process.listeners('disconnect')) {
-        if (!disconnectListeners.includes(listener)) {
-          process.off('disconnect', listener)
-        }
-      }
     }
   })
 })

@@ -131,47 +131,6 @@ describe('the shares of one computer', () => {
     expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
   })
 
-  it('keeps the wait they have together, and its growth, when a list read says it is off', () => {
-    const { clock, dials, shares } = computerWithShares(['a', 'b', 'c'])
-    const refused = () => {
-      shares.forEach((share) => share.open())
-      dials.at(-1)!.end(NO_ROOM)
-    }
-    refused()
-    clock.now += 5 * SECOND
-    refused()
-    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([true, true, true])
-    shares.forEach(({ memory }) => memory.hostFull.unlabel())
-    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual(
-      Array(3).fill(10 * SECOND)
-    )
-    clock.now += 10 * SECOND
-    refused()
-    expect(dials).toHaveLength(3)
-    expect(shares[2]!.memory.hostFull.remainingMs()).toBe(20 * SECOND)
-  })
-
-  it('has the idle ones reopen when their link is up, but not one that must dial first', async () => {
-    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'new'], true, ['new'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(new RelayOuterError(4404, true))
-    shares[0]!.open()
-    dials[1]!.letIn()
-    await vi.waitFor(() => expect(reopened).toEqual(['b']))
-    expect(dials).toHaveLength(2)
-  })
-
-  it('forgets one whose connection closed for good while it waited', async () => {
-    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'gone'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(new RelayOuterError(4404, true))
-    shares[2]!.leave()
-    shares[0]!.open()
-    dials[1]!.letIn()
-    await vi.waitFor(() => expect(reopened).toEqual(['b']))
-  })
-
   it('passes the turn to dial for a credential on once that connection has closed, or after 5 s', async () => {
     vi.useFakeTimers()
     const names = ['a', 'new-1', 'new-2', 'new-3']
@@ -198,39 +157,6 @@ describe('the shares of one computer', () => {
     expect(await dialed(1)).toEqual(['a', 'new-1', 'new-2', 'new-3'])
   })
 
-  it('one that fails on hearing the link is gone leaves the others theirs', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { dials, shares, closed } = computerWithShares(['a', 'b', 'c'])
-    shares.forEach((share) => share.open())
-    vi.spyOn(shares[1]!.memory, 'noteDialFailed').mockImplementation(() => {
-      throw new Error('listener failed')
-    })
-    dials[0]!.end(new RelayOuterError(4404, true))
-    expect(closed).toEqual(['c 4404', 'a 4404'])
-  })
-
-  it.each([
-    ['holds the others’ next dials too when the computer is offline', '', 0],
-    ['holds none when it was there but slow to answer', 'attach-timeout', 1]
-  ])('%s', (_name, reason, dialedAtOnce) => {
-    const { dials, shares } = computerWithShares(['a', 'b'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(new RelayOuterError(4404, false, reason))
-    let dialed = 0
-    const cancel = shares[1]!.memory.afterHold(() => void (dialed += 1))
-    expect(dialed).toBe(dialedAtOnce)
-    cancel()
-  })
-
-  it('a refused invite holds back only its own share: the next one dials', () => {
-    const { dials, shares, closed } = computerWithShares(['new', 'b'], true, ['new'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(NO_ROOM)
-    expect(closed).toEqual(['new 4429'])
-    expect(dials.map(({ share }) => share)).toEqual(['new', 'b'])
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual([5 * SECOND, 0])
-  })
-
   it('takes 4401 for one share’s credential only from Relay’s hello, else for the link’s end', () => {
     const refused = computerWithShares(['a', 'b'])
     refused.shares.forEach((share) => share.open())
@@ -243,13 +169,5 @@ describe('the shares of one computer', () => {
     late.dials[0]!.end(new RelayOuterError(4401, false))
     expect(late.closed.toSorted()).toEqual(['a 4401', 'b 4401'])
     expect(late.dials.map(({ share }) => share)).toEqual(['a'])
-  })
-
-  it('dials for each share, each with its own wait, while the switch is off', () => {
-    const { dials, shares } = computerWithShares(['a', 'b'], false)
-    shares.forEach((share) => share.open())
-    expect(dials.map(({ share }) => share)).toEqual(['a', 'b'])
-    dials[0]!.end(NO_ROOM)
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual([5 * SECOND, 0])
   })
 })

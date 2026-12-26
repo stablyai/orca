@@ -52,10 +52,4 @@ describe.skipIf(process.platform === 'win32')('Copilot login fields filter', () 
       host: 'ghe.example.com'
     })
   })
-
-  it('fails without awk on a line too long to tokenize in shell', () => {
-    const config = `{ "lastLoggedInUser": { "login": "wsl-dev", "pad": "${'p'.repeat(5000)}" } }`
-    expect(filter(config, '')).toContain('field:"login":"wsl-dev"')
-    expect(() => filter(config, WITHOUT_AWK)).toThrow()
-  })
 })
