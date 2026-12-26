@@ -25,8 +25,32 @@ jobs:
           persist-credentials: false
       - id: p
         run: |
-          echo "runs=$(jq -c . qa/runs.json)" >> "$GITHUB_OUTPUT"
-          echo "apps=$(jq -c 'map(select(.serverOnly | not))' qa/runs.json)" >> "$GITHUB_OUTPUT"
+          echo "runs=$(jq -c 'map(select(.quick | not))' qa/runs.json)" >> "$GITHUB_OUTPUT"
+          echo "apps=$(jq -c 'map(select((.serverOnly or .quick) | not))' qa/runs.json)" >> "$GITHUB_OUTPUT"
+  quick:
+    name: git-links
+    if: contains(github.event.head_commit.message, '[git-links]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Plain Git checks
+        run: node qa/git-links.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: git-links-round1
+          path: qa-out/r1
+          retention-days: 3
   server:
     needs: plan
     strategy:
