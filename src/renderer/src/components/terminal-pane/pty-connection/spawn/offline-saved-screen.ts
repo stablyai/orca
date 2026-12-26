@@ -1,3 +1,4 @@
+import { replayIntoTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { useAppStore } from '@/store/index'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -8,10 +9,14 @@ const CLEAR_SAVED_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
 const painted = new WeakSet<object>()
 
 export type SavedScreenSession = PaneSessionBase &
-  Pick<
-    ConnectPanePtySession,
-    'runtimeEnvironmentId' | 'transportStreamGeneration' | 'writeReplayData'
-  >
+  Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'transportStreamGeneration'>
+
+// A refused pane never connected, so the session's own replay writer isn't bound yet.
+function writeSavedScreen(session: SavedScreenSession, data: string): void {
+  replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, {
+    shouldReleaseRenderPause: () => session.deps.isVisibleRef.current
+  })
+}
 
 /** Shows a refused pane's saved text while its WSL project is offline; read-only, starts nothing. */
 export async function paintOfflineSavedScreen(
@@ -36,13 +41,13 @@ export async function paintOfflineSavedScreen(
     !session.disposed &&
     generation === session.transportStreamGeneration
   ) {
-    session.writeReplayData(screen.scrollback)
+    writeSavedScreen(session, screen.scrollback)
   }
 }
 
 /** The terminal started after all: its own restore paints the same text. */
 export function clearOfflineSavedScreen(session: SavedScreenSession): void {
   if (painted.delete(session) && !session.disposed) {
-    session.writeReplayData(CLEAR_SAVED_SCREEN)
+    writeSavedScreen(session, CLEAR_SAVED_SCREEN)
   }
 }
