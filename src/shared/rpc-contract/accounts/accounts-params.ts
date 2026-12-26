@@ -152,7 +152,8 @@ export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
     'copilot',
     'opencode-go',
     'zcode',
-    'deepseek'
+    'deepseek',
+    'codebuddy'
   ])
 )
 export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshProvider>

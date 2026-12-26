@@ -1,0 +1,319 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRateLimitServiceParts } from './rate-limit-service-parts'
+import { getCodebuddyAuthDir } from '../providers/codebuddy/codebuddy-credentials'
+
+const { codebuddyAuthDirHolder, httpFetch } = vi.hoisted(() => ({
+  codebuddyAuthDirHolder: { dir: '/nonexistent-codebuddy-auth' },
+  httpFetch: vi.fn()
+}))
+
+vi.mock('../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => codebuddyAuthDirHolder.dir
+}))
+vi.mock('../../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: async () => false
+}))
+vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
+vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
+
+const NOW = 1_800_000_000_000
+const CREDENTIAL_FILENAME = 'Tencent-Cloud.coding-copilot.info'
+
+const authDirs: string[] = []
+afterAll(() => authDirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+
+/** Writes the credential where the platform lookup looks: <home>/Library/Application Support/… */
+function writeCredential(marker: string, expiresAt = Date.now() + 86_400_000): string {
+  // The real platform lookup, resolved through the mocked homedir — identical on all three OSes.
+  const authDir = getCodebuddyAuthDir()
+  mkdirSync(authDir, { recursive: true })
+  writeFileSync(
+    join(authDir, CREDENTIAL_FILENAME),
+    JSON.stringify({
+      account: { uid: `SYNTHETIC-UID-${marker}` },
+      auth: {
+        accessToken: `SYNTHETIC-TOKEN-${marker}`,
+        domain: 'www.codebuddy.cn',
+        expiresAt
+      }
+    })
+  )
+  return authDir
+}
+
+function okResponse(balance: number): Response {
+  return new Response(
+    JSON.stringify({
+      code: 0,
+      data: {
+        Packages: [{ CycleTotalCapacity: '10', CycleRemainCapacity: String(balance) }],
+        TotalCredits: String(balance)
+      }
+    }),
+    { status: 200 }
+  )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  httpFetch.mockReset()
+  const authDir = mkdtempSync(join(tmpdir(), 'codebuddy-lane-'))
+  authDirs.push(authDir)
+  codebuddyAuthDirHolder.dir = authDir
+  // Pin the platform roots the real getCodebuddyAuthDir consults, so all three OSes resolve
+  // inside the isolated home instead of the machine's real data directories.
+  vi.stubEnv('XDG_DATA_HOME', join(authDir, 'xdg-data'))
+  vi.stubEnv('LOCALAPPDATA', join(authDir, 'appdata-local'))
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
+
+function createService() {
+  const parts = createRateLimitServiceParts({ networkProxySettings: () => undefined })
+  parts.gate.setProviderUsagePolicyResolver((p) => (p === 'codebuddy' ? 'enabled' : 'disabled'))
+  return parts
+}
+
+function holdMeterRequest() {
+  const started = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<Response>()
+  httpFetch.mockImplementationOnce(() => {
+    started.resolve()
+    return response.promise
+  })
+  return { started: started.promise, respond: response.resolve }
+}
+
+describe('codebuddy lane rejection lock', () => {
+  it('retains credits for a lapsed login but never shows them for a different account', async () => {
+    const service = createService()
+    try {
+      writeCredential('ONE')
+      httpFetch.mockResolvedValueOnce(okResponse(7))
+      await service.codebuddy.fetch()
+      vi.setSystemTime(NOW + 60 * 60 * 1000)
+      writeCredential('ONE', NOW)
+      await service.codebuddy.fetch('watch')
+      expect(service.readings.current.codebuddy).toMatchObject({
+        status: 'error',
+        updatedAt: NOW,
+        extraUsage: { unit: 'credits', balance: 7 },
+        usageMetadata: { failureKind: 'delegated-refresh-required' }
+      })
+
+      writeCredential('TWO', NOW)
+      await service.codebuddy.fetch('watch')
+      expect(service.readings.current.codebuddy?.extraUsage).toBeUndefined()
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('locks the credential version the meter rejected, not a file written mid-request', async () => {
+    writeCredential('ONE')
+    const meter = holdMeterRequest()
+
+    const service = createService()
+    try {
+      const inflight = service.codebuddy.fetch()
+      await meter.started
+
+      // The CLI rewrites its own login while the old request is still in flight.
+      writeCredential('TWO')
+      meter.respond(new Response('denied', { status: 401 }))
+      await inflight
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // The lock pins the version the request used, so the fresh login is read next cycle.
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      httpFetch.mockImplementationOnce(async () => okResponse(7))
+      await service.polling.refreshDue()
+      await vi.waitFor(() => {
+        const reading = service.readings.current.codebuddy
+        expect(reading?.status).toBe('ok')
+      })
+      const secondInit = httpFetch.mock.calls[1][1]
+      expect(secondInit.headers.Authorization).toBe('Bearer SYNTHETIC-TOKEN-TWO')
+      const reading = service.readings.current.codebuddy
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(7)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('does not unlock when an unrelated credential file appears in the same directory', async () => {
+    const dir = writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+
+    const service = createService()
+    try {
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // A sibling account file changes the directory but not the rejected credential itself.
+      writeFileSync(join(dir, 'another-provider.info'), 'unrelated')
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // Only rewriting the real credential file unlocks automatic reads.
+      writeCredential('TWO')
+      vi.setSystemTime(NOW + 12 * 60 * 1000)
+      httpFetch.mockImplementationOnce(async () => okResponse(9))
+      await service.polling.refreshDue()
+      await vi.waitFor(() => {
+        const reading = service.readings.current.codebuddy
+        expect(reading?.status).toBe('ok')
+      })
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+})
+
+describe('codebuddy lane queued round authorization', () => {
+  it('does not execute or publish an unauthorized round queued behind an authorized one', async () => {
+    writeCredential('ONE')
+    const meter = holdMeterRequest()
+
+    const service = createService()
+    try {
+      // The user's manual refresh is the authorized round in flight.
+      const authorized = service.codebuddy.fetch('user')
+      await meter.started
+
+      // A watcher-style dispatch queues an unauthorized round behind it.
+      const unauthorized = service.codebuddy.fetch('watch')
+
+      writeCredential('TWO')
+      httpFetch.mockResolvedValueOnce(okResponse(99))
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      meter.respond(new Response('denied', { status: 401 }))
+      await authorized
+      await unauthorized
+
+      const reading = service.readings.current.codebuddy
+      expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('executes and records an authorized round queued behind a watcher round', async () => {
+    writeCredential('ONE')
+    const meter = holdMeterRequest()
+
+    const service = createService()
+    try {
+      // The watcher round is unauthorized and in flight.
+      const watcher = service.codebuddy.fetch('watch')
+      await meter.started
+
+      // The user's manual refresh queues with its own authorization.
+      const authorized = service.codebuddy.fetch('user')
+
+      // The provider disables mid-flight.
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      meter.respond(new Response('denied', { status: 401 }))
+
+      // The lane loop runs both rounds sequentially: the watcher round's stale-token result
+      // is discarded by the mid-read disable, while the authorized round records its balance.
+      httpFetch.mockImplementationOnce(async () => okResponse(42))
+      await Promise.all([watcher, authorized])
+      const reading = service.readings.current.codebuddy
+      expect(reading?.usageMetadata?.failureKind).not.toBe('stale-token')
+      expect(reading?.status).toBe('ok')
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(42)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+})
+
+describe('codebuddy authorized reads while disabled', () => {
+  it('publishes a real balance for an allowDisabled refresh even with an aborted gate', async () => {
+    writeCredential('ONE')
+
+    const service = createService()
+    try {
+      const signal = service.gate.signal('codebuddy')
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      expect(signal.aborted).toBe(true)
+      httpFetch.mockImplementationOnce(async () => okResponse(42))
+
+      // The user's explicit refresh reads through the disabled state.
+      await service.codebuddy.fetch('user')
+
+      const reading = service.readings.current.codebuddy
+      expect(reading?.status).toBe('ok')
+      expect(reading?.error).toBeNull()
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(42)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+})
+
+describe('codebuddy lane stop handling', () => {
+  it('releases queued forced refreshes on stop and publishes nothing from the aborted read', async () => {
+    writeCredential('ONE')
+    const meter = holdMeterRequest()
+
+    const service = createService()
+    try {
+      const inflight = service.codebuddy.fetch()
+      await meter.started
+
+      const forced = service.codebuddy.fetch('user')
+      let forcedSettled = false
+      void forced.then(() => {
+        forcedSettled = true
+      })
+      expect(forcedSettled).toBe(false)
+
+      // Stop resolves the queued waiter independently: the original HTTP promise is still
+      // pending here, so the waiter's release cannot have been caused by the read ending.
+      service.lifecycle.stop()
+      await forced
+      expect(forcedSettled).toBe(true)
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).not.toBe('stale-token')
+
+      // Only now end the original request; the post-stop guard must keep the state untouched.
+      meter.respond(new Response('denied', { status: 401 }))
+      await inflight
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).not.toBe('stale-token')
+
+      // Post-stop calls are refused outright: no further meter requests, no hang.
+      const stopped = service.readings.current.codebuddy
+      await service.codebuddy.fetch('user')
+      expect(service.readings.current.codebuddy).toBe(stopped)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+})

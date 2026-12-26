@@ -273,20 +273,24 @@ export class CredentialChangeWatcher {
       entry.fingerprint = current
       args.resetBackoff(provider, now)
     }
-    if (args.canDeferToFullPlan(now)) {
+    // CodeBuddy runs separately and a regular poll may still be throttled after a new login.
+    const dispatch = args.canDeferToFullPlan(now)
+      ? ready.filter((item) => item.provider === 'codebuddy')
+      : ready
+    if (dispatch.length === 0) {
       return true
     }
 
     const done = Promise.withResolvers<boolean>()
     let completed = false
-    for (const { provider } of ready) {
+    for (const { provider } of dispatch) {
       this.inFlightDispatches.set(provider, done.promise)
     }
     try {
-      for (let i = 0; i < ready.length; i += 1) {
-        const { provider } = ready[i]
+      for (let i = 0; i < dispatch.length; i += 1) {
+        const { provider } = dispatch[i]
         if (!args.canContinue()) {
-          for (const item of ready.slice(i)) {
+          for (const item of dispatch.slice(i)) {
             if (
               this.inFlightDispatches.get(item.provider) === done.promise &&
               this.entries.get(item.provider) === item.entry &&
@@ -305,7 +309,7 @@ export class CredentialChangeWatcher {
       completed = true
       return true
     } finally {
-      for (const { provider } of ready) {
+      for (const { provider } of dispatch) {
         if (this.inFlightDispatches.get(provider) === done.promise) {
           this.inFlightDispatches.delete(provider)
         }

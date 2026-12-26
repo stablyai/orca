@@ -23,6 +23,7 @@ import { FullUsageCycle } from './service-full-cycle-application'
 import { FullCyclePreparation } from './service-full-cycle-preparation'
 import { createInactiveClaudeCoord } from './service-inactive-claude-coordination'
 import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
+import { CodebuddyLane } from './service-codebuddy-lane'
 import { SharedFetchQueue } from './shared-fetch-queue'
 import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
 import { createSiblingProviders } from './sibling-providers/sibling-providers'
@@ -112,6 +113,7 @@ export function createRateLimitServiceParts(host: {
     isDue: (now) => plan.isDue('antigravity', now),
     onLaneSettled: () => polling.sync()
   })
+  const codebuddy: CodebuddyLane = new CodebuddyLane({ ...shared, onSettled: () => polling.sync() })
   const claudeCycle = new ClaudeUsageCycle(shared)
   const codexCycle = new CodexUsageCycle(shared)
   const preparation = new FullCyclePreparation({
@@ -149,7 +151,7 @@ export function createRateLimitServiceParts(host: {
   })
   const inactiveCodex = new InactiveCodexUsage(shared)
   const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
-  const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, queue, plan })
+  const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, codebuddy, queue, plan })
   const cursorSignIn = new CursorSignInRefresh({
     fetchCursor: () => queue.fetchForced('cursor'),
     getState,
@@ -161,6 +163,7 @@ export function createRateLimitServiceParts(host: {
 
   const lifecycle: UsageLifecycle = new UsageLifecycle({
     ...accountDeps,
+    codebuddy,
     antigravity,
     polling,
     cursorSignIn
@@ -169,6 +172,7 @@ export function createRateLimitServiceParts(host: {
   const parts = {
     ...shared,
     siblings,
+    codebuddy,
     antigravity,
     preparation,
     queue,

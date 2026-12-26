@@ -53,7 +53,8 @@ export function isNonRetryableScheduledFailure(
     kind === 'no-subscription' ||
     kind === 'usage-unavailable' ||
     (provider === 'claude' && isClaudeHeldAuthError(limits)) ||
-    (provider === 'kimi' && kind === 'delegated-refresh-required')
+    ((provider === 'kimi' || provider === 'codebuddy') && kind === 'delegated-refresh-required') ||
+    (provider === 'codebuddy' && kind === 'stale-token')
   )
 }
 

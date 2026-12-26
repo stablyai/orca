@@ -258,6 +258,7 @@
         "antigravityToggleDescription": "アクティブなワークスペースのサブスクリプション使用量。",
         "deepseekToggleDescription": "API のプリペイド残高。",
         "copilotToggleDescription": "Copilot CLI アカウントの残り AI クレジット。",
+        "codebuddyToggleDescription": "CodeBuddy のクレジット残高を表示します。",
         "mistralVibeToggleDescription": "Vibe CLI から取得した月間予算。"
       },
       "menuBarIcon": {
@@ -3700,7 +3701,15 @@
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
           "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
-          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
+          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました",
+          "codebuddyNotSignedIn": "CodeBuddy にサインインしていません",
+          "codebuddyCredentialsInvalid": "CodeBuddy の認証情報ファイルが無効です",
+          "codebuddyCredentialsUnreadable": "CodeBuddy の認証情報を読み取れません",
+          "codebuddySessionExpiredHost": "CodeBuddy のセッションが期限切れです — Orca が動作しているコンピューターで codebuddy を実行してから、使用量を再取得してください。",
+          "codebuddySiteUnknown": "認識できない CodeBuddy サイトです — 使用量を取得しませんでした",
+          "codebuddyNoUsageData": "CodeBuddy は使用量データを返しませんでした",
+          "codebuddyUsageInvalidJson": "CodeBuddy の使用量レスポンスが有効な JSON ではありません",
+          "codebuddyUsageFailedHttp": "CodeBuddy の使用量リクエストに失敗しました（HTTP {{status}}）"
         }
       },
       "workspacePortBrowserOpen": {
@@ -6566,6 +6575,7 @@
             "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能",
+            "codebuddyUsageMenu": "CodeBuddy 使用量",
             "mistralVibeUsageMenu": "Mistral Vibe 使用量"
           },
           "StatusBarUsageEmptyCta": {
@@ -6788,6 +6798,8 @@
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "codebuddyRefreshLabel": "CodeBuddy を実行して更新",
+            "codebuddySigninExpiredLabel": "サインインが期限切れです",
             "copilot": {
               "cached": {
                 "label": "キャッシュされた使用量"
@@ -11941,6 +11953,9 @@
             "deepseekDescription": "ステータスバーに DeepSeek API のプリペイド残高を表示します。",
             "deepseek": "deepseek",
             "balance": "残高",
+            "codebuddyTitle": "CodeBuddy 使用量",
+            "codebuddyDescription": "ステータスバーに CodeBuddy のクレジット残高を表示します。",
+            "codebuddy": "codebuddy",
             "mistralVibeUsage": "Mistral Vibe の使用状況",
             "mistralVibeUsageDescription": "Mistral Vibe の月間予算をステータスバーに表示します。"
           }

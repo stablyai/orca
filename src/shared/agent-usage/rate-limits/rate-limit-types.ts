@@ -160,6 +160,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'codebuddy'
     | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
@@ -300,6 +301,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
