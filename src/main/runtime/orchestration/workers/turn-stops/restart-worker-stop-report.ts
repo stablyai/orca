@@ -4,6 +4,7 @@
 // Other chats are not opened.
 
 import type { StructuredAgentSessionLaunchContinuation } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { sameJournalCursor } from '../../../../native-chat/agent-session-journal/replay/journal-cursor'
 import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
@@ -124,27 +125,24 @@ export async function reportKeptWorkerExit(
   if (!record || !crashedRuntime || record.lease.runtimeFence !== fence) {
     return
   }
-  const seen = new Map(
-    chatWorkerDispatches(sessionId, db).map(({ dispatch }) => [
-      dispatch.id,
-      readWorkerPresence(db, dispatch.id)
-    ])
-  )
+  const seen = new Set(chatWorkerDispatches(sessionId, db).map(({ dispatch }) => dispatch.id))
   if (!seen.size || !(await launch).automatic || journal.isClosed) {
     return
   }
+  const cut = await journal.reads.restartCut()
   const marker = crashCutResumeMarker({
     sessionId,
     record,
     crashedRuntime,
     settledSince: Math.trunc(performance.timeOrigin),
-    cut: await journal.reads.restartCut()
+    cut
   })
   if (
     !marker ||
     marker.exitUnproven ||
     marker.activity?.state === 'done' ||
     journal.isClosed ||
+    !sameJournalCursor(journal.cursor(), cut.cursor) ||
     getStructuredAgentSessionHost() !== host ||
     reportDeps.getDb() !== db ||
     store.isSessionExplicitlyClosed(sessionId) ||
@@ -155,16 +153,14 @@ export async function reportKeptWorkerExit(
   }
   for (const worker of chatWorkerDispatches(sessionId, db)) {
     const id = worker.dispatch.id
-    const before = seen.get(id)
     if (
-      before?.presence !== 'working' ||
-      readWorkerPresence(db, id)?.generation !== before.generation ||
+      !seen.has(id) ||
       isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(id)?.state)
     ) {
       continue
     }
     reportWorkerCut(
-      { db, reportDeps },
+      { db, reportDeps, onlyIfWorking: true },
       worker,
       sessionId,
       restartCutOfMarker(marker),
@@ -173,8 +169,12 @@ export async function reportKeptWorkerExit(
   }
 }
 
+type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
+  onlyIfWorking?: true
+}
+
 function reportWorkerCut(
-  deps: Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'>,
+  deps: CutReportDeps,
   worker: ReturnType<typeof chatWorkerDispatches>[number],
   sessionId: string,
   cut: StructuredAgentSessionRestartCut,
@@ -193,7 +193,8 @@ function reportWorkerCut(
         legacyStopKey: fence,
         rest: { from: worker.from, reason: 'needs-input', lastOutput }
       },
-      deps.reportDeps
+      deps.reportDeps,
+      deps.onlyIfWorking
     )
     return
   }
@@ -207,7 +208,7 @@ function reportWorkerCut(
 /** The cut ended the worker's provider; mail starts its chat again. A startup report and a dismissal
  *  of the same cut are one fact. */
 function observeCutWorkerGone(
-  deps: Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'>,
+  deps: CutReportDeps,
   target: { kind: 'local'; dispatch: DispatchContextRow },
   sessionId: string,
   cut: StructuredAgentSessionRestartCut,
@@ -230,7 +231,8 @@ function observeCutWorkerGone(
             ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
             : { ...gone, reason: 'exited', restartsOnMail: true }
       },
-      deps.reportDeps
+      deps.reportDeps,
+      deps.onlyIfWorking
     )
   } finally {
     if (!sent) {
