@@ -23,12 +23,12 @@ export async function readTaskFolderReview(
   const member = meta?.taskFolderMembers?.find(
     (entry) => entry.kind === 'git' && entry.sourcePath === args.repoPath
   )
-  const owner = store.getRepoForHost?.(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
+  const owner = store.getRepoForHost(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
   if (!owner || !meta?.taskFolderRoot || !member) {
     throw new Error('Access denied: unknown task folder repository')
   }
   const repo = member.repoId
-    ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)
+    ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)
     : undefined
   if (member.repoId && repo?.path !== member.sourcePath) {
     throw new Error('Access denied: repository registration changed')

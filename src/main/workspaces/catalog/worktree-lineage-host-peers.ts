@@ -52,7 +52,7 @@ function projectWorktreeLineage<T extends Worktree>(
   repo: Repo,
   rows: readonly T[]
 ) {
-  const lineageById = store.getAllWorktreeLineage?.() ?? {}
+  const lineageById = store.getAllWorktreeLineage()
   if (rows.length === 0 || !hasOwnKeys(lineageById)) {
     return projectResolvedWorktreeLineage(rows, lineageById)
   }

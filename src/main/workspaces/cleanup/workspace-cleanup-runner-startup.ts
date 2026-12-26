@@ -9,7 +9,7 @@ export function startWorkspaceCleanupRunner(
   store: RuntimeStore,
   afterRuleLessStartup = false
 ): WorkspaceCleanupRunner | null {
-  const historyDirectory = store.getProfileStorageDirectory?.()
+  const historyDirectory = store.getProfileStorageDirectory()
   if (!historyDirectory) {
     return null
   }

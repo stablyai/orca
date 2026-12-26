@@ -126,7 +126,7 @@ export class RuntimeAutomationCommands {
   }
 
   private changeSelector(id: string): AutomationChangeSelector | null {
-    return this.host.store?.automationChangeSelector?.(id) ?? null
+    return this.host.store?.automationChangeSelector(id) ?? null
   }
 
   /** A store that cannot name the affected host degrades to one unscoped authority event. */

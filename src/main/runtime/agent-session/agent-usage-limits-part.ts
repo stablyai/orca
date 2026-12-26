@@ -74,7 +74,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => host.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
-      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot?.()),
+      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
       ...accountSources
     }

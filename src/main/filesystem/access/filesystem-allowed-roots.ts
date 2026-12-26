@@ -90,7 +90,7 @@ function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): 
       roots.push(resolve(group.parentPath))
     }
   }
-  for (const workspace of store.getFolderWorkspaces?.() ?? []) {
+  for (const workspace of store.getFolderWorkspaces()) {
     if (
       !isRemoteOnlyFolderScope(
         workspace.folderPath,

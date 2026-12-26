@@ -98,7 +98,7 @@ export function readStructuredAttentionWorkspaceLabels(
   const folderScope = parseWorkspaceKey(scope.workspaceId)
   if (folderScope?.type === 'folder') {
     const folder = store
-      .getFolderWorkspaces?.()
+      .getFolderWorkspaces()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return folder ? { worktreeLabel: folder.name } : {}
   }

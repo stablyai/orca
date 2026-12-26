@@ -13,7 +13,7 @@ export function createRuntimeSkillCommands({
     getSettings: () => host.store?.getSettings?.() ?? {},
     listRepos: () => catalog.listRepos(),
     listFolderWorkspaces: () =>
-      (host.store?.getFolderWorkspaces?.() ?? []).map((workspace) => ({
+      (host.store?.getFolderWorkspaces() ?? []).map((workspace) => ({
         id: workspace.id,
         folderPath: workspace.folderPath,
         connectionId: workspace.connectionId,

@@ -118,7 +118,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.botChangeNotices = this.announcements.notices
     this.shareServices = new LazyBotShareServices({
-      listAutomations: () => host.store?.listAutomations?.() ?? [],
+      listAutomations: () => host.store?.listAutomations() ?? [],
       listRepos: () => catalog.listRepos()
     })
     this.lookAround = new BotLookAroundStore(

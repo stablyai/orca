@@ -12,6 +12,8 @@ import { resolveHostId } from '../../../persistence/loading-store/workspace-sess
 import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { RuntimeStore, RuntimeStoreParts } from '../runtime-store-contract'
+import { withCatalogReads, type CatalogReads } from './catalog-reads-fixture'
+import { fillMissing, unstubbed } from './store-fake-members'
 
 type SessionMember =
   | 'getWorkspaceSession'
@@ -27,21 +29,6 @@ type SessionMembers = Required<Pick<RuntimeStore, SessionMember>>
 
 export type SessionStoreFake = Partial<SessionMembers> & {
   parts?: { [Part in keyof RuntimeStoreParts]?: Partial<RuntimeStoreParts[Part]> }
-}
-
-function unstubbed(member: string): () => never {
-  return () => {
-    throw new Error(`runtime store fake does not stub ${member}`)
-  }
-}
-
-/** Adds the missing half to `target` itself, so a test that later stubs a member still reaches the runtime. */
-function fillMissing(target: object, defaults: object): void {
-  for (const [name, value] of Object.entries(defaults)) {
-    if (Reflect.get(target, name) === undefined) {
-      Object.assign(target, { [name]: value })
-    }
-  }
 }
 
 /** One durable mutation at a time, each flushed before it answers, as the Store runs them. */
@@ -73,12 +60,15 @@ function serialDurableMutations(store: Pick<RuntimeStore, 'flushPendingOrThrowAs
   }
 }
 
-/** Gives a store fake every session member it lacks, over sessions held in memory as the Store's are. */
+/** Gives a store fake the catalog reads and every session member it lacks, over sessions held in memory as the Store's are. */
 export function withInMemorySessions<T extends object>(
   fake: T
-): T & Pick<RuntimeStore, SessionMember | 'parts'> {
+): T & CatalogReads & Pick<RuntimeStore, SessionMember | 'parts'> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fillMissing below supplies every member of the returned type.
-  const store = fake as T & SessionMembers & Pick<RuntimeStore, 'parts'>
+  const store = withCatalogReads(fake) as T &
+    CatalogReads &
+    SessionMembers &
+    Pick<RuntimeStore, 'parts'>
   // Reads the test replaced cannot show a write to the sessions here, so such a write must not pass silently.
   const replacesReads = store.getWorkspaceSession !== undefined
   const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>([

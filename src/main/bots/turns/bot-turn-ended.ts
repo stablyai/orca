@@ -65,11 +65,11 @@ function botTurnReplied(
       groups,
       async (retry) => {
         const store = delayed || retry ? runtime.requireStore?.() : undefined
-        const workspace = store?.getFolderWorkspace?.(id)
+        const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||
           (workspace && readSince(workspace)) ||
-          (store?.getFolderWorkspace && (!workspace || workspace.isArchived))
+          (store && (!workspace || workspace.isArchived))
         ) {
           return
         }

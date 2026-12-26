@@ -74,7 +74,7 @@ export function readWslDistrosUsedByProjects(store: RuntimeStore): ReadonlySet<s
   }
   addProjectRuntimeDistros(store, repos, add)
   // A folder workspace (no repo) under \\wsl.localhost\<distro> is just as much a reader.
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     if (!folder.connectionId) {
       add(parseWslUncPath(folder.folderPath)?.distro)
     }

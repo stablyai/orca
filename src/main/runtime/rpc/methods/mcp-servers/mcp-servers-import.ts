@@ -72,9 +72,9 @@ export function agentMcpImportHost(runtime: OrcaRuntimeService): AgentMcpImportH
         worktrees: worktrees.filter(
           (worktree) => local.has(worktree.repoId) && isLocal(worktree.hostId)
         ),
-        folderWorkspaces: (store.getFolderWorkspaces?.() ?? []).filter(
-          (folder) => !folder.connectionId && isLocal(folder.executionHostId)
-        )
+        folderWorkspaces: store
+          .getFolderWorkspaces()
+          .filter((folder) => !folder.connectionId && isLocal(folder.executionHostId))
       })
     },
     hostListReaches

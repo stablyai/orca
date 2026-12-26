@@ -66,7 +66,7 @@ export class ManagedWorktreeActivation {
       !targetsHost &&
       ownsHostReadMarks(opts.reader) &&
       target &&
-      this.host.getStore()?.getWorktreeMetaForHost?.(target.id, target.hostId)?.isUnread
+      this.host.getStore()?.getWorktreeMetaForHost(target.id, target.hostId)?.isUnread
     ) {
       // Mobile/web activation bypasses renderer selection, so main must acknowledge unread state.
       this.host.getStore()?.setWorktreeMeta(target, { isUnread: false })

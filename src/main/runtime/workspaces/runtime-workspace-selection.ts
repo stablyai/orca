@@ -149,7 +149,7 @@ export class RuntimeWorkspaceSelection {
       const rows =
         this.host
           .getStore()
-          ?.getFolderWorkspaces?.()
+          ?.getFolderWorkspaces()
           .filter((workspace) => workspace.id === parsed.folderWorkspaceId) ?? []
       if (rows.length !== 1) {
         throw new Error(rows.length ? 'selector_ambiguous' : 'selector_not_found')

@@ -5,7 +5,6 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
@@ -58,7 +57,7 @@ export class RuntimeWorkspaceSessionController {
     }
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
-      const workspace = store.getFolderWorkspace?.(scope.folderWorkspaceId)
+      const workspace = store.getFolderWorkspace(scope.folderWorkspaceId)
       if (!workspace) {
         // A moved folder's saved chats outlive its row, as a moved repo's do.
         return isRecordedWslMovedFolder(scope.folderWorkspaceId) ? LOCAL_EXECUTION_HOST_ID : null
@@ -82,36 +81,22 @@ export class RuntimeWorkspaceSessionController {
   private getTwinRepoHostId(
     store: RuntimeStore,
     repoId: string,
-    worktreeId: string,
-    repos?: readonly Repo[]
+    worktreeId: string
   ): ExecutionHostId | null {
     if (!splitWorktreeId(worktreeId)) {
       return null
     }
-    if (store.getRepoRegistrations) {
-      const registrations = store.getRepoRegistrations(repoId)
-      if (registrations.length < 2) {
-        return null
-      }
-      return resolveTwinRepoSessionHostId(
-        store,
-        registrations,
-        repoId,
-        worktreeId,
-        this.deps.getCachedWorktrees?.() ?? null
-      )
+    const registrations = store.getRepoRegistrations(repoId)
+    if (registrations.length < 2) {
+      return null
     }
-    // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
-    const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
-    return inventory
-      ? resolveTwinRepoSessionHostId(
-          store,
-          inventory,
-          repoId,
-          worktreeId,
-          this.deps.getCachedWorktrees?.() ?? null
-        )
-      : null
+    return resolveTwinRepoSessionHostId(
+      store,
+      registrations,
+      repoId,
+      worktreeId,
+      this.deps.getCachedWorktrees?.() ?? null
+    )
   }
 
   private resolveHostId(
@@ -235,7 +220,7 @@ export class RuntimeWorkspaceSessionController {
       repoHostIdByRepoId.set(repo.id, getRepoExecutionHostId(repo))
     }
     const folderHostIdByWorkspaceId = new Map(
-      (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
+      store.getFolderWorkspaces().map((workspace) => {
         return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
@@ -272,7 +257,7 @@ export class RuntimeWorkspaceSessionController {
           scope?.type === 'folder'
             ? (folderHostIdByWorkspaceId.get(scope.folderWorkspaceId) ?? null)
             : ((twinRepoIds.has(repoId)
-                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos)
+                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId)
                 : null) ??
               repoHostIdByRepoId.get(repoId) ??
               LOCAL_EXECUTION_HOST_ID)

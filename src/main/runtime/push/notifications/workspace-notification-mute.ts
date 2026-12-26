@@ -54,7 +54,7 @@ function cachedGitRow(
 ): GitWorktreeInfo | undefined {
   // A bare workspace id cannot select between registrations on different hosts.
   if (
-    deps.store.getRepoRegistrations?.(repo.id).length !== 1 ||
+    deps.store.getRepoRegistrations(repo.id).length !== 1 ||
     (hostId && hostId !== getRepoExecutionHostId(repo))
   ) {
     return undefined
@@ -85,7 +85,7 @@ export function isWorkspaceHiddenBySidebarFilters(
   if (folderScope?.type === 'folder') {
     // Folder rows answer only the other-client switch, as in the sidebar.
     const folder = deps.store
-      .getFolderWorkspaces?.()
+      .getFolderWorkspaces()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return (
       hideOtherClients &&
@@ -93,7 +93,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)
     )
   }
-  const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
+  const lineage = Object.values(deps.store.getAllWorktreeLineage())
   const isRowHidden = (id: string): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
     const meta = deps.store.getWorktreeMeta(id)

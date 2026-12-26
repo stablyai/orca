@@ -268,7 +268,7 @@ export class RuntimeWorktreeLineageController {
         break
       }
       visited.add(cursor)
-      const lineage: WorktreeLineage | undefined = store?.getWorktreeLineage?.(cursor)
+      const lineage: WorktreeLineage | undefined = store?.getWorktreeLineage(cursor)
       if (!lineage) {
         break
       }
@@ -304,10 +304,10 @@ export class RuntimeWorktreeLineageController {
   }
 
   async listWorktreeLineage(): Promise<Record<string, WorktreeLineage>> {
-    return this.deps.getStore()?.getAllWorktreeLineage?.() ?? {}
+    return this.deps.getStore()?.getAllWorktreeLineage() ?? {}
   }
 
   async listWorkspaceLineage(): Promise<Record<WorkspaceKey, WorkspaceLineage>> {
-    return this.deps.getStore()?.getAllWorkspaceLineage?.() ?? {}
+    return this.deps.getStore()?.getAllWorkspaceLineage() ?? {}
   }
 }

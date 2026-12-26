@@ -88,7 +88,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
         return
       }
       // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
-      const snapshotDirectory = store.getProfileStorageDirectory?.()
+      const snapshotDirectory = store.getProfileStorageDirectory()
       const reply =
         !targeted && snapshotDirectory
           ? await persistWorkspaceCleanupScanReply(snapshotDirectory, scanArgs, result)
@@ -117,7 +117,7 @@ export const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }) => {
-    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()
+    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory()
     return snapshotDirectory ? readWorkspaceCleanupScanSnapshot(snapshotDirectory) : null
   }
 })

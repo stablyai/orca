@@ -35,7 +35,7 @@ export class TerminalListHostScope {
       for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
         hostIds.add(getRepoExecutionHostId(repo))
       }
-      for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+      for (const folder of this.host.getStore()?.getFolderWorkspaces() ?? []) {
         if (folder.executionHostId) {
           hostIds.add(folder.executionHostId)
         } else if (folder.connectionId) {
@@ -89,7 +89,7 @@ export class TerminalListHostScope {
     if (scoped) {
       known.add(scoped)
       if (parseExecutionHostId(scoped)?.kind === 'runtime') {
-        for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+        for (const folder of this.host.getStore()?.getFolderWorkspaces() ?? []) {
           if (
             folder.executionHostId &&
             parseExecutionHostId(folder.executionHostId)?.kind === 'runtime' &&
@@ -104,7 +104,7 @@ export class TerminalListHostScope {
       const folderId = targetWorktreeId.slice('folder:'.length)
       const folder = this.host
         .getStore()
-        ?.getFolderWorkspaces?.()
+        ?.getFolderWorkspaces()
         .find((candidate) => candidate.id === folderId)
       if (
         folder?.executionHostId &&

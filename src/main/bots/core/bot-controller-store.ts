@@ -61,13 +61,7 @@ export async function persistBotStore(store: BotStore): Promise<void> {
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
-  return Boolean(
-    store?.getBots &&
-    store.saveBot &&
-    store.removeBot &&
-    store.getFolderWorkspaces &&
-    store.updateFolderWorkspace
-  )
+  return Boolean(store?.getBots && store.saveBot && store.removeBot)
 }
 
 export function requireBotStore(store: RuntimeStore | null): BotStore {

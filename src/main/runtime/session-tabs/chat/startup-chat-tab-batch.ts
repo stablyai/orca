@@ -56,7 +56,6 @@ export function filterRestorableStartupChatTabChanges(
     if (scope?.type === 'folder') {
       // A moved folder's chats outlive its row.
       return (
-        !store.getFolderWorkspace ||
         store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
         isRecordedWslMovedFolder(scope.folderWorkspaceId)
       )
