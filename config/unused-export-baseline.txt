@@ -81,8 +81,6 @@ dispatch-brief-delivery.ts buildWindowsDispatchBriefPointer
 dispatch-brief.ts DispatchBriefRowFields
 dispatch-context-store.ts DISPATCHES_CREATED_BY_ANY_SQL
 divergence-evidence.ts isKeyedObject
-electron-fixture-result.ts writeElectronFixtureResult
-electron-fixture-run.ts runElectronFixture
 electron-fixture-window.ts letFixtureGuestPaint
 electron-fixture-window.ts letFixtureWindowPaint
 external-conversation-runtime-host.ts countClaudeBackgroundTasks
@@ -142,7 +140,6 @@ pane-agent-identity-adapter.ts PaneReplacementProof
 pane-agent-identity-adapter.ts buildPaneAgentIdentityEvidenceWire
 parked-terminal-tab-candidates.ts indexUniqueTerminalTabsById
 pilot-mount-adapters.ts pilotMountAdapters
-popup-identity-electron-probe.ts buildPopupIdentityProbe
 popup-identity-electron-probe.ts createPopupIdentityProbeRoot
 popup-identity-electron-probe.ts launchPopupIdentityProbe
 posix-hook-curl-config.ts PosixFormHookPostOptions
