@@ -18,7 +18,12 @@ import { serializedParentDirectoryKey } from '../destination-serialized-local-re
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { fileStatSignature } from '../file-stat-signature'
-import { textWriteConflict, writeTextFile, writeTextFileVersion } from './in-place-text-file-write'
+import {
+  textWriteConflict,
+  writeTextFile,
+  writeTextFileVersion,
+  type TextFileVersion
+} from './in-place-text-file-write'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -34,7 +39,7 @@ export async function checkLocalDiskWritePrecondition(
   filePath: string,
   precondition: FileWriteDiskPrecondition,
   content: string,
-  observe?: (signature: string) => void
+  observe?: (signature: string) => Promise<void>
 ): Promise<FileWriteDiskComparison> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
@@ -48,7 +53,7 @@ export async function checkLocalDiskWritePrecondition(
   }
   const { handle, stats } = opened
   try {
-    observe?.(fileStatSignature(await handle.stat({ bigint: true })))
+    await observe?.(fileStatSignature(await handle.stat({ bigint: true })))
     const written = Buffer.from(content, 'utf8')
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // Decoding drops the UTF-16 BOM, so it isn't part of the expected length.
@@ -91,6 +96,23 @@ export async function checkLocalDiskWritePrecondition(
     return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || isBinaryBuffer(buffer))
       ? 'not-utf8'
       : null
+  } finally {
+    await handle.close()
+  }
+}
+
+/** The path's signature when the mount reports it unlike the open file's; `opened` when the file may have been replaced. */
+async function pathSignature(filePath: string, opened: string): Promise<string> {
+  const current = fileStatSignature(await stat(filePath, { bigint: true }))
+  if (current === opened) {
+    return opened
+  }
+  // Only a new open tells such a mount from a rename: a replaced path opens another file.
+  const { handle } = await openLocalRegularFile(filePath)
+  try {
+    const reopened = fileStatSignature(await handle.stat({ bigint: true }))
+    const again = fileStatSignature(await stat(filePath, { bigint: true }))
+    return reopened === opened && again === current ? current : opened
   } finally {
     await handle.close()
   }
@@ -176,13 +198,14 @@ export async function writeLocalTextFileWithDiskPrecondition(
     return FILE_WRITE_OK
   }
   const compareAndWrite = async (retry = true, plain = false): Promise<FileWriteResult> => {
-    let version: string | null = null
+    let version: TextFileVersion | null = null
     const diskConflict = await checkLocalDiskWritePrecondition(
       filePath,
       precondition,
       content,
-      (signature) => {
-        version = signature
+      async (opened) => {
+        const path = retry ? opened : await pathSignature(filePath, opened).catch(() => opened)
+        version = { opened, path }
       }
     )
     if (diskConflict === 'identical') {

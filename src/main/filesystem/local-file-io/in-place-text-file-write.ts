@@ -95,14 +95,17 @@ async function isNearlyFull(filePath: string, byteLength: number): Promise<boole
   }
 }
 
+/** Stat signatures of the compared file; `path` differs from `opened` only on a mount that reports the two differently. */
+export type TextFileVersion = { opened: string; path: string }
+
 // A rename can leave the read handle pointing at a file the path no longer names.
 export async function textWriteConflict(
   filePath: string,
-  version: string | null
+  version: TextFileVersion | null
 ): Promise<Extract<FileWriteResult, { ok: false }> | undefined> {
   try {
     const current = fileStatSignature(await stat(filePath, { bigint: true }))
-    return current === version ? undefined : { ok: false, diskConflict: 'changed' }
+    return current === version?.path ? undefined : { ok: false, diskConflict: 'changed' }
   } catch (error) {
     if (errnoCodeOrUnknown(error) === 'ENOENT') {
       return version === null ? undefined : { ok: false, diskConflict: 'missing' }
@@ -115,7 +118,7 @@ export async function textWriteConflict(
 async function replaceTextInPlace(
   filePath: string,
   bytes: Buffer,
-  version?: string
+  version?: TextFileVersion
 ): Promise<FileWriteResult | 'restored' | undefined> {
   let handle: FileHandle
   try {
@@ -126,7 +129,7 @@ async function replaceTextInPlace(
   let inPlace = false
   try {
     const stats = await handle.stat({ bigint: true })
-    if (version !== undefined && fileStatSignature(stats) !== version) {
+    if (version !== undefined && fileStatSignature(stats) !== version.opened) {
       return { ok: false, diskConflict: 'changed' }
     }
     const size = Number(stats.size)
@@ -173,15 +176,8 @@ async function replaceTextInPlace(
       if (!intact || !NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
         throw error
       }
-      // Restoring moved the timestamps, and the saved prefix alone cannot prove the untouched tail.
-      if (
-        started &&
-        version !== undefined &&
-        fileStatSignature(await handle.stat({ bigint: true })) !== version
-      ) {
-        return 'restored'
-      }
-      return undefined
+      // The restored prefix cannot prove the untouched tail, and coarse timestamps can hide an edit there.
+      return started && version !== undefined ? 'restored' : undefined
     }
   } finally {
     const closed = handle.close()
@@ -225,7 +221,7 @@ export async function writeTextFile(filePath: string, content: string): Promise<
 export async function writeTextFileVersion(
   filePath: string,
   content: string,
-  version: string | null,
+  version: TextFileVersion | null,
   { createMode, plain }: { createMode?: number; plain: boolean }
 ): Promise<FileWriteResult | 'restored'> {
   const bytes = Buffer.from(content, 'utf-8')
