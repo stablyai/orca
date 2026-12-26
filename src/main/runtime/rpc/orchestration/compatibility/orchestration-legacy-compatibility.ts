@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { LegacyCoordinatorAuthorityProof, RpcRequest } from '../../core'
+import type { RpcRequest } from '../../core'
+import type { LegacyCoordinatorAuthorityProof } from '../../../orchestration/db/legacy/legacy-compatibility-principals'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import '../../../orchestration/db/orchestration-db'
@@ -100,7 +101,11 @@ export class OrchestrationLegacyCompatibility {
     if (request.method === 'orchestration.taskList' && requestedRunId) {
       return { handled: false }
     }
-    const authority = this.coordinatorAuthority.resolve(request, requestedRunId)
+    const authority = this.coordinatorAuthority.resolve(
+      request,
+      requestedRunId,
+      request.method === 'orchestration.runUse' && values.expectedConsumerGeneration !== undefined
+    )
     return authority
       ? {
           handled: false,

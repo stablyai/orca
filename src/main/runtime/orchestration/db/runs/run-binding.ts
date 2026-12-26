@@ -3,6 +3,7 @@ import type { RunRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { isEquivalentPaneKey } from '../pane-key-match'
+import type { LegacyCoordinatorAuthorityProof } from '../legacy/legacy-compatibility-principals'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
@@ -22,13 +23,7 @@ export class RunBindingStore extends OrchestrationStore {
     coordinatorOrcaSessionId?: OrcaSessionId | null
     expectedConsumerGeneration?: number
     takeoverLegacy?: boolean
-    legacyCoordinatorAuthority?: {
-      runId: string
-      principalId: string | null
-      terminalHandle: string
-      paneKey: string
-      consumerGeneration: number
-    }
+    legacyCoordinatorAuthority?: LegacyCoordinatorAuthorityProof
   }): RunRow | undefined {
     const coordinator = {
       terminalHandle: params.coordinatorHandle,
@@ -81,15 +76,31 @@ export class RunBindingStore extends OrchestrationStore {
       }
       const adoption = this.orchestration.legacyPrincipals.getLegacyAdoption()
       const adoptedRun = adoption?.adopted_run_id === params.runId
+      if (params.takeoverLegacy && !adoptedRun) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'Legacy takeover is only available for the automatically adopted Run.'
+        )
+      }
+      const expected = params.expectedConsumerGeneration
+      if (expected !== undefined && run.consumer_generation !== expected) {
+        throw new OrchestrationError(
+          'consumer_fenced',
+          `Run ${run.id} is at consumer generation ${run.consumer_generation}, expected ${expected}. No bindings changed. Inspect the Run again before taking it over.`,
+          {
+            effectsApplied: false,
+            expectedConsumerGeneration: expected,
+            consumerGeneration: run.consumer_generation
+          }
+        )
+      }
       const legacyAuthority = params.legacyCoordinatorAuthority
-      const legacyPrincipalId = legacyAuthority?.principalId
-      const legacyPrincipal = legacyPrincipalId
-        ? this.orchestration.legacyPrincipals.getLegacyCompatibilityPrincipal(legacyPrincipalId)
+      const legacyPrincipal = legacyAuthority
+        ? this.orchestration.legacyPrincipals.resolveCoordinatorForBinding(legacyAuthority)
         : undefined
       const provenLegacyBinding = Boolean(
         adoptedRun &&
         legacyAuthority &&
-        legacyAuthority.principalId !== null &&
         legacyAuthority.runId === params.runId &&
         legacyAuthority.consumerGeneration === run.consumer_generation &&
         legacyPrincipal?.run_id === params.runId &&
@@ -141,24 +152,6 @@ export class RunBindingStore extends OrchestrationStore {
           retainedCoordinatorHandle !== params.coordinatorHandle ||
           !sameBinding)
       )
-      if (params.takeoverLegacy && !adoptedRun) {
-        throw new OrchestrationError(
-          'invalid_argument',
-          'Legacy takeover is only available for the automatically adopted Run.'
-        )
-      }
-      const expected = params.expectedConsumerGeneration
-      if (expected !== undefined && run.consumer_generation !== expected) {
-        throw new OrchestrationError(
-          'consumer_fenced',
-          `Run ${run.id} is at consumer generation ${run.consumer_generation}, expected ${expected}. No bindings changed. Inspect the Run again before taking it over.`,
-          {
-            effectsApplied: false,
-            expectedConsumerGeneration: expected,
-            consumerGeneration: run.consumer_generation
-          }
-        )
-      }
       // Only live legacy work requires takeover attestation; settled work has no competing authority.
       if (
         activeLegacyAssignment &&

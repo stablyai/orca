@@ -11,6 +11,7 @@ import type { TerminalStreamFrame } from '../../../shared/terminal/stream/termin
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RelayPhoneReader } from '../mobile-desktop-relay/mobile-relay-host-rows-announcer'
 import type { OrchestrationCompatibilityCallerAuthority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
+import type { LegacyCoordinatorAuthorityProof } from '../orchestration/db/legacy/legacy-compatibility-principals'
 import type { StructuredAgentCliSourceEvidence } from '../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type {
   DeviceCredentialInstalled,
@@ -137,14 +138,6 @@ export type RpcRequest = {
   binaryChannelCapabilities?: unknown
   stream?: boolean
 }
-
-export type LegacyCoordinatorAuthorityProof = Readonly<{
-  runId: string
-  principalId: string | null
-  terminalHandle: string
-  paneKey: string
-  consumerGeneration: number
-}>
 
 export type RpcContext = {
   runtime: OrcaRuntimeService
