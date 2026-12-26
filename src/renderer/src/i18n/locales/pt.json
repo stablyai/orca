@@ -18983,6 +18983,7 @@
         "linearEmptyAttributeFilter": "Nenhuma issue corresponde aos filtros selecionados. Limpe um filtro ou tente outros critérios.",
         "linearEmptyUnfilteredScope": "Nenhuma issue neste escopo de espaço de trabalho. Tente buscar ou ajustar as equipes.",
         "linearFetchMore": "Buscar mais",
+        "linearLoadedSort": "Somente as issues carregadas são ordenadas. Ao carregar mais, algumas podem mudar de página.",
         "jiraSortAscending": "crescente",
         "jiraSortDescending": "decrescente",
         "jiraSortBy": "Ordenar por",

@@ -6094,6 +6094,7 @@
         "linearEmptyAttributeFilter": "沒有符合所選篩選條件的議題。請清除篩選條件或嘗試其他條件。",
         "linearEmptyUnfilteredScope": "此工作區範圍內沒有議題。請嘗試搜尋或調整團隊。",
         "linearFetchMore": "載入更多",
+        "linearLoadedSort": "僅排序已載入的議題。載入更多後，議題所在的頁面可能會改變。",
         "jiraSortAscending": "遞增",
         "jiraSortDescending": "遞減",
         "jiraColumnsPicker": "欄",

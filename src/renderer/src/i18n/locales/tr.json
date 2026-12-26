@@ -6007,6 +6007,7 @@
         "linearEmptyAttributeFilter": "Seçili filtrelerle eşleşen sorun yok. Bir filtreyi temizleyin veya farklı ölçütler deneyin.",
         "linearEmptyUnfilteredScope": "Bu çalışma alanı kapsamında sorun yok. Arama yapmayı veya takımları ayarlamayı deneyin.",
         "linearFetchMore": "Daha fazla getir",
+        "linearLoadedSort": "Yalnızca yüklenen sorunlar sıralanır. Daha fazlası yüklendiğinde sorunların sayfaları değişebilir.",
         "jiraSortAscending": "artan",
         "jiraSortDescending": "azalan",
         "jiraColumnsPicker": "Sütunlar",

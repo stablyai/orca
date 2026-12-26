@@ -6079,6 +6079,7 @@
         "linearEmptyAttributeFilter": "Keine Issues entsprechen den ausgewählten Filtern. Einen Filter entfernen oder andere Kriterien versuchen.",
         "linearEmptyUnfilteredScope": "Keine Issues im gewählten Teil des Arbeitsbereichs. Die Suche verwenden oder die Teamauswahl anpassen.",
         "linearFetchMore": "Weitere abrufen",
+        "linearLoadedSort": "Nur geladene Vorgänge werden sortiert. Beim Nachladen können Vorgänge die Seite wechseln.",
         "jiraSortAscending": "aufsteigend",
         "jiraSortDescending": "absteigend",
         "jiraColumnsPicker": "Spalten",

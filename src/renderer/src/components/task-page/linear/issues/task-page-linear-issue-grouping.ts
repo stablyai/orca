@@ -1,8 +1,9 @@
 import { orderLinearStatusSections } from '../../../../../../shared/linear/status-section-order'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type {
-  LinearOrderBy,
-  LinearGroupBy
+import {
+  linearColumnSort,
+  type LinearOrderBy,
+  type LinearGroupBy
 } from '../../../../../../shared/linear/issue-view-resume-state'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
 import { translate } from '../../../../i18n/i18n'
@@ -19,22 +20,62 @@ export function getLinearPriorityRank(priority: number): number {
   return priority === 0 ? 5 : priority
 }
 
-export function compareLinearIssues(
-  a: LinearIssue,
-  b: LinearIssue,
-  orderBy: LinearOrderBy
-): number {
-  if (orderBy === 'updated') {
-    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+function compareLabels(a: string[], b: string[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const result = compareNumericLocaleText(a[i], b[i])
+    if (result) {
+      return result
+    }
   }
-  if (orderBy === 'identifier') {
-    return compareNumericLocaleText(a.identifier, b.identifier)
+  return a.length - b.length
+}
+
+function compareDates(a: LinearIssue, b: LinearIssue, direction: number): number {
+  const first = Date.parse(a.updatedAt)
+  const second = Date.parse(b.updatedAt)
+  if (!Number.isFinite(first) || !Number.isFinite(second)) {
+    return Number(!Number.isFinite(first)) - Number(!Number.isFinite(second))
   }
-  const priorityDelta = getLinearPriorityRank(a.priority) - getLinearPriorityRank(b.priority)
-  if (priorityDelta !== 0) {
-    return priorityDelta
-  }
-  return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  return (first - second) * direction
+}
+
+export function orderLinearIssues(issues: LinearIssue[], orderBy: LinearOrderBy): LinearIssue[] {
+  const sort = linearColumnSort(orderBy)
+  const direction = sort?.direction === 'asc' ? 1 : -1
+  return [...issues].sort((a, b) => {
+    if (!sort) {
+      return (
+        getLinearPriorityRank(a.priority) - getLinearPriorityRank(b.priority) ||
+        compareDates(a, b, -1)
+      )
+    }
+    if (sort.field === 'updated') {
+      return compareDates(a, b, direction)
+    }
+    if (sort.field === 'labels') {
+      // Match display order, including the labels behind the overflow count.
+      if (!a.labels.length || !b.labels.length) {
+        return Number(!a.labels.length) - Number(!b.labels.length)
+      }
+      return direction * compareLabels(a.labels, b.labels)
+    }
+    const field = sort.field
+    const text = (row: LinearIssue) => {
+      if (field === 'assignee') {
+        return row.assignee?.displayName
+      }
+      if (field === 'team' || field === 'state') {
+        return row[field].name
+      }
+      return row[field]
+    }
+    const first = text(a)?.trim()
+    const second = text(b)?.trim()
+    if (!first || !second) {
+      return Number(!first) - Number(!second)
+    }
+    return direction * compareNumericLocaleText(first, second)
+  })
 }
 
 export function getLinearIssueGroup(
@@ -82,7 +123,7 @@ export function groupLinearIssues(
   orderBy: LinearOrderBy,
   t: Translate = translate
 ): LinearGroupSection[] {
-  const sorted = [...issues].sort((a, b) => compareLinearIssues(a, b, orderBy))
+  const sorted = orderLinearIssues(issues, orderBy)
   if (groupBy === 'none') {
     return [
       {

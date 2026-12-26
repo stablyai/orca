@@ -7,11 +7,11 @@ import { translate } from '@/i18n/i18n'
 import {
   LINEAR_DISPLAY_PROPERTIES,
   LINEAR_GROUP_BY_OPTIONS,
-  LINEAR_ORDER_BY_OPTIONS,
+  LINEAR_ORDER_COLUMNS,
   LINEAR_VIEW_MODES,
   type LinearDisplayProperty,
   type LinearGroupBy,
-  type LinearOrderBy,
+  type LinearOrderColumn,
   type LinearViewMode
 } from '../../../../shared/linear/issue-view-resume-state'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
@@ -192,16 +192,19 @@ export const getLinearGroupOptions = createLocalizedCatalog(
   }
 )
 
-export const getLinearOrderOptions = createLocalizedCatalog(
-  (): { id: LinearOrderBy; label: string }[] => {
-    const labels: Record<LinearOrderBy, string> = {
-      priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
-      updated: translate('auto.components.TaskPage.f362667d55', 'Updated'),
-      identifier: translate('auto.components.TaskPage.d8a517ad89', 'Identifier')
-    }
-    return LINEAR_ORDER_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+export const getLinearOrderOptions = createLocalizedCatalog(() => {
+  const labels: Record<LinearOrderColumn | 'priority', string> = {
+    priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
+    updated: translate('auto.components.TaskPage.f362667d55', 'Updated'),
+    identifier: translate('auto.components.TaskPage.d8a517ad89', 'Identifier'),
+    title: translate('auto.components.TaskPage.b1eaa18ace', 'Issue'),
+    labels: translate('auto.components.TaskPage.d0ca4aa1d0', 'Labels'),
+    team: translate('auto.components.TaskPage.a98cbe7664', 'Team'),
+    state: translate('auto.components.TaskPage.154b0fa623', 'Status'),
+    assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee')
   }
-)
+  return (['priority', ...LINEAR_ORDER_COLUMNS] as const).map((id) => ({ id, label: labels[id] }))
+})
 
 export const getLinearDisplayProperties = createLocalizedCatalog(
   (): { id: LinearDisplayProperty; label: string }[] => {

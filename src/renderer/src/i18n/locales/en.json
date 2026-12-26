@@ -6108,6 +6108,7 @@
         "linearEmptyAttributeFilter": "No issues match the selected filters. Clear a filter or try different criteria.",
         "linearEmptyUnfilteredScope": "No issues in this workspace scope. Try searching or adjusting teams.",
         "linearFetchMore": "Fetch more",
+        "linearLoadedSort": "Only loaded issues are sorted. Loading more can move issues between pages.",
         "jiraSortAscending": "ascending",
         "jiraSortDescending": "descending",
         "jiraColumnsPicker": "Columns",

@@ -5680,6 +5680,7 @@
         "linearEmptyAttributeFilter": "Aucune issue ne correspond aux filtres sélectionnés. Effacez un filtre ou essayez d'autres critères.",
         "linearEmptyUnfilteredScope": "Aucune issue dans le périmètre de cet espace de travail. Essayez de rechercher ou d'ajuster les équipes.",
         "linearFetchMore": "Charger plus",
+        "linearLoadedSort": "Seuls les tickets chargés sont triés. Charger plus de tickets peut modifier leur répartition entre les pages.",
         "jiraSortAscending": "croissant",
         "jiraSortDescending": "décroissant",
         "jiraSortBy": "Trier par",
