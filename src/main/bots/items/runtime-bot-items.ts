@@ -8,6 +8,8 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import { installBotArtifactSharingReader } from '../turns/bot-artifact-publishing'
 import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
@@ -48,6 +50,7 @@ export function runtimeBotItems(runtime: {
     runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
   installBotItemSlackQuestionCardsReader(readSlackQuestionCards)
   runtime.db.setSlackIntentsEnabledReader(readSlackQuestionCards)
+  installBotArtifactSharingReader(() => isArtifactSharingEnabled(runtime.store()?.getSettings?.()))
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
