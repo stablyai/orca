@@ -4,8 +4,12 @@ import {
   OwnerMessagesList,
   OwnerMessagesOwnerClear,
   OwnerMessagesRemove
-} from '../../../../../shared/rpc-contract/owner-messages/owner-messages-params'
+} from '#shared/rpc-contract/owner-messages/owner-messages-params'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
+import {
+  createCanonicalSessionPaneResolver,
+  readAgentSessionRecordStore
+} from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
@@ -59,7 +63,7 @@ export const OWNER_MESSAGE_METHODS = [
       const message = context.runtime
         .getOrchestrationDb()
         .ownerMessages.add(author, { kind, title, body: body ?? '' })
-      context.runtime.notifyOwnerMessagesChanged()
+      context.runtime.parts.mail.notifyOwnerMessagesChanged()
       return { message }
     }
   }),
@@ -90,7 +94,7 @@ export const OWNER_MESSAGE_METHODS = [
           { effectsApplied: false }
         )
       }
-      context.runtime.notifyOwnerMessagesChanged()
+      context.runtime.parts.mail.notifyOwnerMessagesChanged()
       return { id }
     }
   }),
@@ -102,8 +106,15 @@ export const OWNER_MESSAGE_METHODS = [
     handler: (_params, context) => {
       ownerOnly(context, OWNER_ONLY)
       // Never creates the database: a host no agent wrote on has nothing to list.
+      const messages = context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
+      // A chat's row and tab follow the session running it now, which /clear replaces.
+      const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
       return {
-        messages: context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
+        messages: messages.map((message) =>
+          message.orcaSessionId === null
+            ? message
+            : { ...message, paneKey: chatPane(message.orcaSessionId) }
+        )
       }
     }
   }),
@@ -115,7 +126,7 @@ export const OWNER_MESSAGE_METHODS = [
     handler: ({ id }, context) => {
       ownerOnly(context, OWNER_ONLY)
       if (context.runtime.getExistingOrchestrationDb()?.ownerMessages.close(id, 'owner')) {
-        context.runtime.notifyOwnerMessagesChanged()
+        context.runtime.parts.mail.notifyOwnerMessagesChanged()
       }
       return { id }
     }

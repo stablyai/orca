@@ -1,7 +1,7 @@
 /** Resolve session identity before params, compatibility, receipts and dispatch branching; ids identify same-user callers, not credentials.
  * Refuse paired/SSH/WSL claims, provider ids that rotate on /clear, and non-live leases; a released (sleeping) one may act except as NEEDS_RUNNING_AGENT lists. Session identity overrides declarations and maps workers to minted handles/panes.
  * Without session evidence, a declared orca_session_id: may resolve a worker handle; a chat address alone identifies no caller. */
-import { OWNER_MESSAGE_AGENT_METHOD_NAMES } from '../../../../../shared/owner-messages/owner-message'
+import { OWNER_MESSAGE_AGENT_METHOD_NAMES } from '#shared/owner-messages/owner-message'
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseIsReleased

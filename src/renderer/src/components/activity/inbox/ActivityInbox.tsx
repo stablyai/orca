@@ -210,10 +210,13 @@ export default function ActivityInbox({
   const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
-    setStatusFilter('all')
+    // Messages neither shows nor applies the status, so its saved choice stays.
+    if (!messagesOnly) {
+      setStatusFilter('all')
+    }
     setSearchQuery('')
     setUnreadsOnly(false)
-  }, [setStatusFilter, setUnreadsOnly])
+  }, [messagesOnly, setStatusFilter, setUnreadsOnly])
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {

@@ -1,5 +1,5 @@
 // Inbox rows for what agents wrote for their owner.
-import type { OwnerMessage } from '../../../../../shared/owner-messages/owner-message'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 

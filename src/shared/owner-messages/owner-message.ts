@@ -20,7 +20,7 @@ export type OwnerMessage = {
   id: string
   kind: OwnerMessageKind
   worktreeId: string | null
-  /** The terminal pane or chat that wrote it. */
+  /** The pane that wrote it; for a chat, the owner's list gives the address it has now. */
   paneKey: string | null
   orcaSessionId: string | null
   title: string

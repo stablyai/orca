@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { onOwnerMessagesChanged } from '@/lib/owner-messages-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { OwnerMessage } from '../../../../../shared/owner-messages/owner-message'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 
 const NONE: readonly OwnerMessage[] = []
 
@@ -26,9 +26,9 @@ async function read(): Promise<void> {
     return
   }
   reading = true
-  try {
-    do {
-      readAgain = false
+  do {
+    readAgain = false
+    try {
       const answer = await callRuntimeRpc<{ messages: OwnerMessage[] }>(
         ownBotHost().target,
         'ownerMessages.owner.list',
@@ -36,13 +36,12 @@ async function read(): Promise<void> {
         { background: true }
       )
       publish(answer.messages.length > 0 ? answer.messages : NONE)
-    } while (readAgain)
-  } catch (error) {
-    // The last list stays; the next notice, or opening Activity, reads again.
-    console.warn('Failed to read agent messages:', error)
-  } finally {
-    reading = false
-  }
+    } catch (error) {
+      // The last list stays; the next notice, or opening Activity, reads again.
+      console.warn('Failed to read agent messages:', error)
+    }
+  } while (readAgain)
+  reading = false
 }
 
 function subscribe(listener: () => void): () => void {

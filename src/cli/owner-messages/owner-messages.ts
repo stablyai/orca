@@ -1,5 +1,5 @@
 // `orca question …` and `orca note …`: what an agent writes for its owner. The host verifies the calling agent.
-import type { OwnerMessage, OwnerMessageKind } from '../../shared/owner-messages/owner-message'
+import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'

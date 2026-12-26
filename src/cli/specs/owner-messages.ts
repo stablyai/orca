@@ -1,5 +1,5 @@
-import type { OwnerMessageKind } from '../../shared/owner-messages/owner-message'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import type { OwnerMessageKind } from '#shared/owner-messages/owner-message'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
 const AGENT_NOTE =

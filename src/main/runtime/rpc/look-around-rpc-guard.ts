@@ -7,9 +7,11 @@ import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-
 import { InvalidArgumentError } from './core'
 
 /** Posts whose own handlers don't refuse a look-around run. */
-const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
+const POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
   'connector.postOwner',
-  'connector.reply'
+  'connector.reply',
+  'ownerMessages.add',
+  'ownerMessages.remove'
 ])
 
 /** A look-around run may only read: no workers, runs, messages or posts. A tidy-up run calls
@@ -44,7 +46,7 @@ export function assertLookAroundMayCall(
 
 function writes(method: string): boolean {
   return (
-    CONNECTOR_POSTS_REFUSED_HERE.has(method) ||
+    POSTS_REFUSED_HERE.has(method) ||
     (method.startsWith('orchestration.') && !lookAroundOrchestrationAllowed(method))
   )
 }

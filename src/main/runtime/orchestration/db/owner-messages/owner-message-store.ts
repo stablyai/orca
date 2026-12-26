@@ -1,7 +1,4 @@
-import type {
-  OwnerMessage,
-  OwnerMessageKind
-} from '../../../../../shared/owner-messages/owner-message'
+import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
 import { generateId } from '../generated-id'
 import { OrchestrationStore } from '../orchestration-store'
 import {

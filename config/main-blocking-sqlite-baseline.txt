@@ -162,6 +162,7 @@
 34 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
 2 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 6 src/main/runtime/orchestration/db/orchestration-state-probe.ts
+8 src/main/runtime/orchestration/db/owner-messages/owner-message-store.ts # one indexed insert, update or read of open rows per agent command or owner click; never on a timer or in a loop
 4 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 6 src/main/runtime/orchestration/db/peer-runs/peer-worker-report-queries.ts

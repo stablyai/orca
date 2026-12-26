@@ -1,5 +1,5 @@
 // Sample rows for activity-inbox-v1.fixture.tsx: agents waiting, blocked and finished, and two bots.
-import type { OwnerMessage } from '../../../../../shared/owner-messages/owner-message'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { buildMessageEntries } from '../inbox/activity-inbox-message-entries'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { AgentPaneThread } from '../threads/activity-thread-types'

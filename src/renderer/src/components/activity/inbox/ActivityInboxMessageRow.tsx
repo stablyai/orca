@@ -3,13 +3,13 @@ import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow } from './ActivityInboxRow'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
+import { openOwnerMessageAgent } from './open-owner-message-agent'
 import type { MessageEntry } from './activity-inbox-message-entries'
 
 export function ActivityInboxMessageRow({
@@ -47,12 +47,14 @@ export function ActivityInboxMessageRow({
           <Icon className="size-3.5 text-muted-foreground" aria-hidden />
         )
       }
-      title={copy?.taskTitle ?? t('activityInbox.messageFromAgent', 'Agent')}
+      title={
+        copy?.taskTitle ?? workspace?.displayName ?? t('activityInbox.messageFromAgent', 'Agent')
+      }
       timestamp={message.createdAt}
       line={message.title}
       lineInFull
       contextIcon={<Icon className="size-3" aria-hidden />}
-      context={[kind, copy?.workspaceLabel ?? workspace?.displayName].filter(Boolean).join(' · ')}
+      context={[kind, copy?.workspaceLabel].filter(Boolean).join(' · ')}
       contextEnd={thread ? <ThreadAgentMark thread={thread} /> : undefined}
       detail={
         message.body ? (
@@ -64,9 +66,8 @@ export function ActivityInboxMessageRow({
         onOpened(entry)
         if (thread) {
           onOpenThread(thread)
-        } else if (message.worktreeId) {
-          // Its pane is closed: its workspace is the nearest place left.
-          activateAndRevealWorkspace(message.worktreeId)
+        } else {
+          openOwnerMessageAgent(message)
         }
       }}
     />
