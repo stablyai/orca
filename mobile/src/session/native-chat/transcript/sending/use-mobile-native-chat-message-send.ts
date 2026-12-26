@@ -9,7 +9,6 @@ import {
   type MobileNativeChatSendIntent,
   type MobileNativeChatSendOutcome
 } from '../../composer/delivery/mobile-native-chat-send'
-import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
 import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-native-chat-send-classification'
@@ -20,9 +19,10 @@ import {
   settleMobileNativeChatInFlightSend
 } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
-  acquireMobileNativeChatTerminalWrite,
-  releaseMobileNativeChatTerminalWrite
-} from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
+  acquireMobileNativeChatCommandWrite,
+  releaseMobileNativeChatTerminalWrite,
+  type MobileNativeChatCommandOptions
+} from '../../composer/delivery/mobile-native-chat-command-write'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 import * as sendCopy from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import type { MobileNativeChatLaunchDraftSeed } from '../../composer/drafts/use-mobile-native-chat-launch-draft-seed'
@@ -42,7 +42,7 @@ export type MobileNativeChatMessageSend = {
   ) => Promise<MobileNativeChatSendOutcome>
   dispatchCommand: (
     text: string,
-    options?: { delivery?: CatalogCommandDelivery }
+    options?: MobileNativeChatCommandOptions
   ) => Promise<MobileNativeChatSendOutcome>
 }
 
@@ -269,16 +269,18 @@ export function useMobileNativeChatMessageSend(args: {
   )
 
   // Lock option commands against send body/Enter spacing or they can become part of the user prompt.
-  const dispatchCommand = useCallback(
-    async (
-      text: string,
-      _options?: { delivery?: CatalogCommandDelivery }
-    ): Promise<MobileNativeChatSendOutcome> => {
+  const dispatchCommand = useCallback<MobileNativeChatMessageSend['dispatchCommand']>(
+    async (text, options) => {
       const terminal = handleRef.current
-      if (terminal && !acquireMobileNativeChatTerminalWrite(terminal)) {
+      const agent = agentRef.current
+      if (terminal && !(await acquireMobileNativeChatCommandWrite(terminal, options))) {
         return 'rejected'
       }
       try {
+        // The wait for the lock can outlast a tab switch or agent change; the command was meant for the old one.
+        if (terminal && (handleRef.current !== terminal || agentRef.current !== agent)) {
+          return 'rejected'
+        }
         if (agentRef.current === 'codex') {
           if (!client || !terminal || !enabled) {
             return 'rejected'
@@ -297,7 +299,7 @@ export function useMobileNativeChatMessageSend(args: {
           ) {
             return 'rejected'
           }
-          return typeMobileNativeChatCommandWithOutcome({
+          return await typeMobileNativeChatCommandWithOutcome({
             client,
             terminal,
             command: text,

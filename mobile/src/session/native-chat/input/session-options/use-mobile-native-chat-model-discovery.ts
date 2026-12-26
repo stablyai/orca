@@ -206,8 +206,11 @@ export function useMobileNativeChatModelDiscovery(args: {
   worktreeId: string
   enabled: boolean
   eager: boolean
+  /** A listed scope waits for the turn to end before asking the host again. */
+  isWorking?: boolean
 }): { models: CatalogModel[] | null; demand: () => void } {
   const { client, agent, hostId, worktreeId, enabled, eager } = args
+  const isWorking = args.isWorking === true
   const discoveryAgent = agent ? optionCatalogAgent(agent) : null
   const scope = JSON.stringify([hostId, worktreeId, discoveryAgent])
   const subscribe = useCallback(
@@ -225,13 +228,14 @@ export function useMobileNativeChatModelDiscovery(args: {
     if (!enabled || !client || !worktreeId || !discoveryAgent || !catalog) {
       return
     }
-    if (discoveryFresh(readCachedDiscovery(client, scope), Date.now())) {
+    const cached = readCachedDiscovery(client, scope)
+    if (discoveryFresh(cached, Date.now()) || (isWorking && cached?.models)) {
       return
     }
     void runSharedDiscovery(client, scope, () =>
       fetchAndCacheDiscovery({ client, scope, worktreeId, discoveryAgent, catalog })
     )
-  }, [client, discoveryAgent, enabled, scope, worktreeId])
+  }, [client, discoveryAgent, enabled, isWorking, scope, worktreeId])
   useEffect(() => {
     if (eager) {
       demand()

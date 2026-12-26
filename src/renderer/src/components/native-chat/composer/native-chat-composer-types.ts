@@ -74,6 +74,8 @@ export type NativeChatComposerProps = {
   unavailableHint?: string | undefined
   /** True while the hosted TUI reports an in-flight turn; swaps Send to Stop. */
   isWorking?: boolean
+  /** The turn is still running, approval and question waits included; held option picks wait for it. */
+  turnActive?: boolean
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
   /** While Stopping, queue a card or send for the host to hold until settlement. */

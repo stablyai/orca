@@ -4,21 +4,31 @@ import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent
 import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue,
   SessionOptionsSurface
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import { createNativeChatTurnNotedOptionPicksHook } from '../../../../../../src/shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
+import type { MobileNativeChatCommandOptions } from '../../composer/delivery/mobile-native-chat-command-write'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import {
   useMobileNativeChatSessionOptions,
   type MobileNativeChatSessionOptionsController
 } from './use-mobile-native-chat-session-options'
+
+const useNativeChatTurnNotedOptionPicks = createNativeChatTurnNotedOptionPicksHook({
+  useCallback,
+  useMemo,
+  useState
+})
+
+const isRefusedWrite = (applied: boolean): boolean => !applied
 
 function isAuthoritativeListing(catalog: AgentSessionOptionCatalog | null): boolean {
   return catalog?.listModels !== undefined && catalog.discoveredModelsAreAuthoritative === true
@@ -41,12 +51,17 @@ export function useMobileNativeChatSessionOptionController(args: {
   agent: string | null
   /** Options the host launched this tab's agent with, while nobody has typed into it. */
   appliedSessionOptions?: Record<string, SessionOptionValue>
-  dispatchCommand: (text: string) => Promise<MobileNativeChatSendOutcome>
+  dispatchCommand: (
+    text: string,
+    options?: MobileNativeChatCommandOptions
+  ) => Promise<MobileNativeChatSendOutcome>
   hostId: string
   connected?: boolean
   hostCapabilities?: readonly string[] | null
   isTabChatView: (tabId: string) => boolean
   isWorking: boolean
+  /** The terminal turn still runs, approval and question waits included; held picks wait for it. */
+  terminalTurnActive?: boolean
   /** The terminal agent's status row: its model, live effort and session, as desktop reads them. */
   reportedStatus?: Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand' | 'providerSession'> | null
   structured: {
@@ -64,6 +79,7 @@ export function useMobileNativeChatSessionOptionController(args: {
   }
   toggleTabChatView: (tabId: string) => void
   worktreeId: string
+  onOptionError?: (message: string) => void
 }): {
   nativeChatSessionOptions: MobileNativeChatSessionOptionPickersProps | null
   recordCommand: (command: string) => void
@@ -95,6 +111,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
+  // Approval and question waits still hold the terminal turn while isWorking is false.
+  const terminalTurnActive = args.terminalTurnActive ?? isWorking
   const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
   const { models: discoveredModels, demand: demandModelCatalog } =
     useMobileNativeChatModelDiscovery({
@@ -102,6 +120,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       agent,
       hostId,
       worktreeId,
+      isWorking: terminalTurnActive,
       // Subscribe to cached host models and allow picker demand; only authoritative catalogs (e.g. OMP) fetch on mount.
       enabled:
         !activeChatStructured &&
@@ -119,15 +138,26 @@ export function useMobileNativeChatSessionOptionController(args: {
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,
     reportingSessionId: reportedStatus?.providerSession?.id,
+    isWorking: terminalTurnActive,
     dispatchCommand,
-    onAgentPicker: handleAgentPicker
+    onAgentPicker: handleAgentPicker,
+    onOptionError: args.onOptionError
+  })
+  const noted = useNativeChatTurnNotedOptionPicks({
+    scope: activeChatStructured
+      ? mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
+      : null,
+    isWorking,
+    snapshot: structuredSnapshot,
+    setOption: setStructuredOption,
+    refused: isRefusedWrite
   })
   // Kept with nothing to pick (OMP lists no models): the "/" menu reads the chat's commands from it.
   const structuredController = useMemo<MobileNativeChatSessionOptionsController | null>(
     () =>
       activeChatStructured
         ? {
-            snapshot: structuredSnapshot,
+            snapshot: noted.snapshot,
             optionPickerRequest: structured.optionPickerRequest,
             optionSurface: structured.optionSurface,
             conversationCommands: structured.conversationCommands,
@@ -135,7 +165,7 @@ export function useMobileNativeChatSessionOptionController(args: {
             pendingId: structuredPendingId,
             appliesOnAttach: structured.appliesOnAttach,
             heldPick: structured.heldPick,
-            setOption: setStructuredOption,
+            setOption: noted.setOption,
             invokeAction: invokeStructuredAction,
             recordCommand: () => {}
           }
@@ -143,9 +173,9 @@ export function useMobileNativeChatSessionOptionController(args: {
     [
       activeChatStructured,
       invokeStructuredAction,
-      setStructuredOption,
+      noted.setOption,
+      noted.snapshot,
       structuredPendingId,
-      structuredSnapshot,
       structured.appliesOnAttach,
       structured.heldPick,
       structured.compactInstructions,
@@ -174,7 +204,6 @@ export function useMobileNativeChatSessionOptionController(args: {
         ? structuredController
           ? {
               controller: structuredController,
-              isWorking,
               ...(structured.harnessSwitch
                 ? {
                     harnessSwitch: structured.harnessSwitch,
@@ -190,7 +219,7 @@ export function useMobileNativeChatSessionOptionController(args: {
             }
           : null
         : terminalController.snapshot.length > 0
-          ? { controller: terminalController, isWorking }
+          ? { controller: terminalController }
           : null,
     [
       activeChatStructured,
@@ -198,7 +227,6 @@ export function useMobileNativeChatSessionOptionController(args: {
       args.hostCapabilities,
       client,
       hostId,
-      isWorking,
       structured.harnessSwitch,
       structuredController,
       terminalController,

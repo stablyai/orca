@@ -5,7 +5,6 @@ import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobi
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { LIST_ROW_PADDING, ListRow } from '../../../../components/list/ListGroup'
 import {
@@ -34,18 +33,6 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shar
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   return <Text style={styles.caption}>{children}</Text>
-}
-
-export function SessionOptionLockCaption(): React.JSX.Element {
-  const t = useMobileTranslation()
-  return (
-    <SessionOptionCaption>
-      {t(
-        'chat.sessionOptionPickers.settingsLocked',
-        'Model settings unlock when this turn finishes.'
-      )}
-    </SessionOptionCaption>
-  )
 }
 
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */

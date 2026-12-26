@@ -21,6 +21,7 @@ import {
   selectedNativeChatChoice,
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { hasNativeChatTurnOptionPick } from '#shared/native-chat/input/session-options/native-chat-turn-option-picks'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
@@ -28,7 +29,10 @@ import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
-import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
+import {
+  NativeChatSessionOptionPickerTrigger,
+  NativeChatAppliesAfterTurnNote
+} from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import { pendingSwitchWords } from './HarnessPendingSwitchNotice'
@@ -44,7 +48,6 @@ import { useNativeChatShownChat } from '../../../pane/ownership/use-native-chat-
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
-  isWorking: boolean
   pickerRequest?: NativeChatOptionPickerRequest | null
   /** Where focus lands after a visit that changed something; see `useNativeChatPickerFocusReturn`. */
   focusComposer?: () => void
@@ -92,7 +95,6 @@ function SessionOptionPopover(props: {
   cliUpdate?: SessionOptionsCliUpdate
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
-  isWorking: boolean
   /** Only the descriptor being saved holds its write controls. */
   pendingIds: ReadonlySet<string>
   request: NativeChatOptionPickerRequest | null
@@ -109,12 +111,8 @@ function SessionOptionPopover(props: {
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
-    [model, ...options].some(
-      (descriptor) =>
-        descriptor.settable &&
-        !pendingIds.has(descriptor.id) &&
-        (!props.isWorking || descriptor.transport === 'agent-session')
-    )
+    [model, ...options].some((descriptor) => descriptor.settable && !pendingIds.has(descriptor.id))
+  const appliesAfterTurn = hasNativeChatTurnOptionPick([model, ...options])
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
   const [open, setOpen] = useState(Boolean(props.defaultOpen))
   const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
@@ -236,6 +234,7 @@ function SessionOptionPopover(props: {
           (sessionOptionDispatchUnconfirmed(model) ||
             options.some(sessionOptionDispatchUnconfirmed))
         }
+        appliesAfterTurn={appliesAfterTurn}
         triggerRef={focusReturn.triggerRef}
         // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
         onKeyDown={(event) => {
@@ -352,6 +351,7 @@ function SessionOptionPopover(props: {
             />
           </>
         )}
+        {appliesAfterTurn ? <NativeChatAppliesAfterTurnNote /> : null}
       </PopoverContent>
     </Popover>
   )
@@ -360,7 +360,6 @@ function SessionOptionPopover(props: {
 function NativeChatSessionOptionPickersInner({
   surface,
   snapshot,
-  isWorking,
   pickerRequest,
   focusComposer,
   ...popover
@@ -401,7 +400,6 @@ function NativeChatSessionOptionPickersInner({
         cliUpdate={surface.cliUpdate}
         model={model}
         options={options}
-        isWorking={isWorking}
         pendingIds={new Set(pending.keys())}
         request={pickerRequest ?? null}
         {...popover}

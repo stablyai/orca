@@ -42,7 +42,7 @@ type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] 
 export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
   const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
   const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
-  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved, pairedHostClient } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -77,7 +77,6 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
   const readsCiLines = showNativeChat && activeChatStructured
-  const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
   const {
     draftKey: chatDraftKey,
     setComposerText: setChatComposerText,
@@ -156,21 +155,20 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     stop: handleNativeChatStop
   })
   const activeTurn = activeChatStructured ? structuredNativeChat : terminalTurn
-  const workingEpoch = terminalTurn.workingEpoch
   const placedChatPending = useMemo(
     () =>
       chatPending.map((entry) => ({
         ...entry,
-        pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch)
+        pendingSend: nativeChatPendingSendPlacement(entry, terminalTurn.workingEpoch)
       })),
-    [chatPending, workingEpoch]
+    [chatPending, terminalTurn.workingEpoch]
   )
   const captureTerminalSendOrigin = useCallback(
     (text: string, sentAt?: number) => {
       const origin = captureSendOrigin(text, sentAt)
-      return origin ? { ...origin, queuedDuringWorkingEpoch: workingEpoch } : null
+      return origin ? { ...origin, queuedDuringWorkingEpoch: terminalTurn.workingEpoch } : null
     },
-    [captureSendOrigin, workingEpoch]
+    [captureSendOrigin, terminalTurn.workingEpoch]
   )
 
   const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
@@ -224,6 +222,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
+      terminalTurnActive: terminalTurn.turnActive,
       reportedStatus: activeSessionTab?.agentStatus,
       structured: {
         optionPickerRequest: structuredNativeChat.optionPickerRequest,
@@ -239,7 +238,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         invokeAction: structuredNativeChat.invokeStructuredOption
       },
       toggleTabChatView,
-      worktreeId
+      worktreeId,
+      onOptionError: onSendError
     })
   useLayoutEffect(() => {
     recordSessionOptionCommandRef.current = recordNativeChatSessionOptionCommand
@@ -275,7 +275,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
-    nativeChatShowsCiResultLines: showsCiResultLines,
+    nativeChatShowsCiResultLines: useMobileNativeChatCiResultLines(pairedHostClient, readsCiLines),
     nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
