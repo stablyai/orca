@@ -217,7 +217,7 @@ export type RuntimeApi = {
     wslHosts?: WslHostsPreloadApi
   }
   wsl: {
-    isAvailable: () => Promise<boolean>
+    isAvailable: (refresh?: boolean) => Promise<boolean>
     listDistros: () => Promise<string[]>
     /** wsl.exe refused this distro; true when the registry confirms it gone and main forgot it. */
     confirmUnregisteredDistro: (distro: string) => Promise<boolean>

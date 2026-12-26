@@ -129,10 +129,14 @@ async function probeWslAvailability(): Promise<WslProbeFailure | null> {
   return { retryable: status.code === null }
 }
 
-/** Share asynchronous probes; cache success for the process lifetime and retry failures with backoff. */
-export function isWslAvailableAsync(): Promise<boolean> {
+/** Explicit capability refreshes recheck a success, never bypassing failure backoff. */
+export function isWslAvailableAsync(refresh = false): Promise<boolean> {
+  if (wslAvailabilityProbeInFlight) {
+    return wslAvailabilityProbeInFlight
+  }
   const cached = reusableWslAvailability()
-  if (cached !== null) {
+  const refreshSuccess = refresh && cached === true
+  if (cached !== null && !refreshSuccess) {
     return Promise.resolve(cached)
   }
 
@@ -141,12 +145,8 @@ export function isWslAvailableAsync(): Promise<boolean> {
     return Promise.resolve(false)
   }
 
-  if (wslAvailabilityProbeInFlight) {
-    return wslAvailabilityProbeInFlight
-  }
-
   const startedAtGeneration = wslAvailabilityCacheGeneration
-  wslAvailabilityProbeInFlight = readWslInstallation()
+  wslAvailabilityProbeInFlight = readWslInstallation(refreshSuccess)
     .then((installed) => {
       if (installed === 'absent') {
         writeWslAvailabilityCache({ available: false, installationAbsent: true })

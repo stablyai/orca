@@ -25,7 +25,7 @@ let serviceRegistered: boolean | null | undefined
 
 /**
  * Sync and spawn-free: whether either WSL service key exists. The addon returns null only for an
- * absent key and throws on any other failure, so each key is read on its own. Read once per process.
+ * absent key and throws on any other failure, so each key is read on its own.
  */
 function readWslServiceKey(): boolean | null {
   if (serviceRegistered === undefined) {
@@ -156,9 +156,14 @@ export function peekWslInstallationAndRefreshIfDue(): WslInstallation | null {
 }
 
 /** Shared probe. Absent is cached for the process lifetime; unknown only briefly. */
-export function readWslInstallation(): Promise<WslInstallation> {
+export function readWslInstallation(refreshPresent = false): Promise<WslInstallation> {
   if (process.platform !== 'win32') {
     return Promise.resolve('absent')
+  }
+  // Recheck services before spawning wsl.exe: after uninstall it can open the installer.
+  if (refreshPresent && installation === 'present') {
+    installation = null
+    serviceRegistered = undefined
   }
   const cached = cachedInstallation()
   if (cached) {

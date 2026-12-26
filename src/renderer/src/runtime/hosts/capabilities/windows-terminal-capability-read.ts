@@ -17,7 +17,8 @@ async function reconcileWslAvailability(
 
 export async function readWindowsTerminalCapabilities(
   target: RuntimeClientTarget,
-  sshConnectionId?: string | null
+  sshConnectionId?: string | null,
+  refreshWsl = false
 ): Promise<WindowsTerminalCapabilities> {
   if (sshConnectionId) {
     const remoteCapabilityPromise =
@@ -50,7 +51,7 @@ export async function readWindowsTerminalCapabilities(
   if (target.kind === 'local') {
     const [wslAvailable, wslDistros, pwshAvailable, gitBashAvailable, runtimeStatus] =
       await Promise.all([
-        window.api.wsl.isAvailable().catch(() => false),
+        window.api.wsl.isAvailable(refreshWsl).catch(() => false),
         window.api.wsl.listDistros().catch(() => []),
         window.api.pwsh.isAvailable().catch(() => false),
         window.api.gitBash.isAvailable().catch(() => false),

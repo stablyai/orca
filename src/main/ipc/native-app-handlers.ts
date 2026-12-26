@@ -144,8 +144,8 @@ export function registerNativeAppHandlers(
   })
 
   // Async probes avoid blocking PTY traffic and IPC for up to 5s per capability read.
-  ipcMain.handle('wsl:isAvailable', async (): Promise<boolean> =>
-    (await import('../wsl/discovery/wsl-availability')).isWslAvailableAsync()
+  ipcMain.handle('wsl:isAvailable', async (_event, refresh: unknown): Promise<boolean> =>
+    (await import('../wsl/discovery/wsl-availability')).isWslAvailableAsync(refresh === true)
   )
   ipcMain.handle('wsl:listDistros', async (): Promise<string[]> =>
     (await import('../wsl/discovery/distro-catalog')).listWslDistrosAsync()

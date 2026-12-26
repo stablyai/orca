@@ -148,51 +148,55 @@ export function loadWindowsTerminalCapabilities(
     sshConnectionId
   })
   pruneExpiredCapabilityOwners(now)
-  const cached = cachedCapabilitiesByOwnerKey.get(ownerKey)
-  if (cached && !options.force && now - cached.loadedAt < CAPABILITY_CACHE_TTL_MS) {
-    return Promise.resolve(cached.capabilities)
-  }
   const pendingCapabilities = pendingCapabilitiesByOwnerKey.get(ownerKey)
   if (pendingCapabilities && !options.force) {
     return pendingCapabilities
+  }
+  const cached = cachedCapabilitiesByOwnerKey.get(ownerKey)
+  if (cached && !options.force && now - cached.loadedAt < CAPABILITY_CACHE_TTL_MS) {
+    return Promise.resolve(cached.capabilities)
   }
 
   // Share one probe across Settings/status/web bars or shell choices can disagree.
   const requestId = ++nextCapabilityRequestId
   latestCapabilityRequestIdByOwnerKey.set(ownerKey, requestId)
-  const nextPendingCapabilities = readWindowsTerminalCapabilities(target, sshConnectionId)
-    .then((capabilities) => {
-      if (requestId === latestCapabilityRequestIdByOwnerKey.get(ownerKey)) {
-        pendingCapabilitiesByOwnerKey.delete(ownerKey)
-        publish(capabilities, ownerKey, now)
-        return capabilities
-      }
-      return getCachedWindowsTerminalCapabilities(ownerKey)
-    })
-    .catch(() => {
-      if (requestId === latestCapabilityRequestIdByOwnerKey.get(ownerKey)) {
-        pendingCapabilitiesByOwnerKey.delete(ownerKey)
-        publish(UNAVAILABLE_CAPABILITIES, ownerKey, now)
-        return UNAVAILABLE_CAPABILITIES
-      }
-      return getCachedWindowsTerminalCapabilities(ownerKey)
-    })
+  const finish = (capabilities: WindowsTerminalCapabilities) => {
+    // Superseded reads must not return a cached success while the newer refresh is pending.
+    if (requestId !== latestCapabilityRequestIdByOwnerKey.get(ownerKey)) {
+      const latest = pendingCapabilitiesByOwnerKey.get(ownerKey)
+      return latest ?? getCachedWindowsTerminalCapabilities(ownerKey)
+    }
+    pendingCapabilitiesByOwnerKey.delete(ownerKey)
+    publish(capabilities, ownerKey, now)
+    return capabilities
+  }
+  const request = readWindowsTerminalCapabilities(target, sshConnectionId, options.force)
+    .then(finish)
+    .catch(() => finish(UNAVAILABLE_CAPABILITIES))
+  pendingCapabilitiesByOwnerKey.set(ownerKey, request)
+  return request
+}
 
-  pendingCapabilitiesByOwnerKey.set(ownerKey, nextPendingCapabilities)
-  return nextPendingCapabilities
+function capabilitiesOnMount(ownerKey: string, refreshWsl: boolean): WindowsTerminalCapabilities {
+  const cached = getCachedWindowsTerminalCapabilities(ownerKey)
+  // A cached success must not enable a removed shell while Settings waits for the refresh.
+  return refreshWsl && cached.wslAvailable
+    ? { ...cached, wslAvailable: false, isLoading: true }
+    : cached
 }
 
 export function selectWindowsTerminalCapabilitiesForOwner(
   state: WindowsTerminalCapabilityHookState,
   enabled: boolean,
-  ownerKey: string
+  ownerKey: string,
+  refreshWsl = false
 ): WindowsTerminalCapabilities {
   if (!enabled) {
     return UNAVAILABLE_CAPABILITIES
   }
   return state.ownerKey === ownerKey
     ? state.capabilities
-    : getCachedWindowsTerminalCapabilities(ownerKey)
+    : capabilitiesOnMount(ownerKey, refreshWsl)
 }
 
 export function useWindowsTerminalCapabilities(
@@ -221,9 +225,10 @@ export function useWindowsTerminalCapabilities(
   })
   // Reuse applies only to the owner the strip returned with; an owner change clears it for the strip's life.
   const returnedOwnerKeyRef = useRef(reuseCachedAnswerOnMount ? resolvedOwnerKey : null)
+  const refreshWsl = forceRefreshOnMount && resolvedTarget.kind === 'local' && !sshConnectionIdKey
   const [state, setState] = useState(() => ({
     ownerKey: resolvedOwnerKey,
-    capabilities: getCachedWindowsTerminalCapabilities(resolvedOwnerKey)
+    capabilities: capabilitiesOnMount(resolvedOwnerKey, refreshWsl)
   }))
 
   useEffect(() => {
@@ -232,7 +237,7 @@ export function useWindowsTerminalCapabilities(
       return
     }
     let cancelled = false
-    const cached = getCachedWindowsTerminalCapabilities(resolvedOwnerKey)
+    const cached = capabilitiesOnMount(resolvedOwnerKey, refreshWsl)
     const hasOwnerCache = cachedCapabilitiesByOwnerKey.has(resolvedOwnerKey)
     setState({
       ownerKey: resolvedOwnerKey,
@@ -296,13 +301,14 @@ export function useWindowsTerminalCapabilities(
   }, [
     enabled,
     forceRefreshOnMount,
+    refreshWsl,
     resolvedOwnerKey,
     resolvedTarget,
     sshConnectionIdKey,
     reuseCachedAnswerOnMount
   ])
 
-  return selectWindowsTerminalCapabilitiesForOwner(state, enabled, resolvedOwnerKey)
+  return selectWindowsTerminalCapabilitiesForOwner(state, enabled, resolvedOwnerKey, refreshWsl)
 }
 
 export function isWindowsTerminalCapabilityHost(args: {
