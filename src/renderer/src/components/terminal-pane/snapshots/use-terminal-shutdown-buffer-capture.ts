@@ -84,9 +84,11 @@ export function useTerminalShutdownBufferCapture({
         managerRef.current?.getPanes() ?? [],
         signal
       )
-      // A sleep or shutdown capture taken meanwhile is newer, and must stay shared.
-      if (!signal.aborted && sharedCaptureCount === sharedCaptureCountAtStart) {
-        captureBuffers({ includeLocalBuffers: false }, scrollback)
+      return () => {
+        // A sleep or shutdown capture taken meanwhile is newer, and must stay shared.
+        if (sharedCaptureCount === sharedCaptureCountAtStart) {
+          captureBuffers({ includeLocalBuffers: false }, scrollback)
+        }
       }
     }
     shutdownBufferCaptures.set(tabId, captureBuffers)

@@ -3,8 +3,8 @@ import {
   type RepoConnection
 } from '../../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 
-/** Stores a mounted tab's scrollback client-locally, one pane per task; stores nothing once aborted. */
-export type OrdinaryParkCapture = (signal: AbortSignal) => Promise<void>
+/** Serializes a mounted tab's scrollback, one pane per task; the result stores it client-locally. */
+export type OrdinaryParkCapture = (signal: AbortSignal) => Promise<() => void>
 
 export const ordinaryParkCaptures = new Map<string, OrdinaryParkCapture>()
 
@@ -12,6 +12,7 @@ type CaptureEpisode = {
   aborter: AbortController
   attempted: WeakSet<OrdinaryParkCapture>
   running: boolean
+  stores: (() => void)[]
 }
 
 /** Captures ordinary parks outside the effect that decided them. A 'pending' key must stay mounted: its panes hold the only client copy of remote scrollback (docs/agents-md-refs/ssh-execution-boundary.md). */
@@ -30,7 +31,7 @@ export class OrdinaryParkCaptureEpisodes {
     }
   }
 
-  /** 'partial' means some tab had nothing mounted to capture, so the caller may ask again later. */
+  /** Stores a settled capture before returning, so call it right before the unmount commits. 'partial' means some tab had nothing mounted to capture, so the caller may ask again later. */
   advance(request: {
     key: string
     worktreeId: string
@@ -43,7 +44,12 @@ export class OrdinaryParkCaptureEpisodes {
     }
     let episode = this.episodes.get(request.key)
     if (!episode) {
-      episode = { aborter: new AbortController(), attempted: new WeakSet(), running: false }
+      episode = {
+        aborter: new AbortController(),
+        attempted: new WeakSet(),
+        running: false,
+        stores: []
+      }
       this.episodes.set(request.key, episode)
     }
     if (episode.running) {
@@ -55,6 +61,13 @@ export class OrdinaryParkCaptureEpisodes {
     if (remaining.length > 0) {
       void this.run(request.key, episode, remaining)
       return 'pending'
+    }
+    for (const store of episode.stores.splice(0)) {
+      try {
+        store()
+      } catch {
+        // Buffer capture is optional recovery evidence; parking must still commit.
+      }
     }
     return mounted.length === request.tabIds.length ? 'complete' : 'partial'
   }
@@ -69,7 +82,7 @@ export class OrdinaryParkCaptureEpisodes {
     for (const capture of captures) {
       episode.attempted.add(capture)
       try {
-        await capture(signal)
+        episode.stores.push(await capture(signal))
       } catch {
         // Buffer capture is optional recovery evidence; parking must still commit.
       }

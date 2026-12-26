@@ -20,6 +20,7 @@ type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
   Parameters<typeof serializeWithAbsoluteCursor>[1] & {
     options: { scrollback?: number }
     buffer: { normal: { length: number } }
+    onWriteParsed: (listener: () => void) => { dispose: () => void }
   }
 
 type ShutdownPane = {
@@ -209,7 +210,7 @@ function serializePaneScrollback(pane: ShutdownPane): string {
 
 let previousPaneTask = Promise.resolve()
 
-/** Serializes one pane per task across all parks, so terminal echo and input run between panes. */
+/** Serializes one pane per task across all parks, so terminal echo and input run between panes. A pane that parses output later leaves the result, so storing it serializes that pane again. */
 export async function serializePanesInSeparateTasks(
   panes: readonly ShutdownPane[],
   signal: AbortSignal
@@ -222,6 +223,11 @@ export async function serializePanesInSeparateTasks(
       break
     }
     serialized.set(pane.terminal, serializePaneScrollback(pane))
+    const laterOutput = pane.terminal.onWriteParsed(() => {
+      laterOutput.dispose()
+      serialized.delete(pane.terminal)
+    })
+    signal.addEventListener('abort', () => laterOutput.dispose(), { once: true })
   }
   return serialized
 }
