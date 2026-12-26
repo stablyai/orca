@@ -1,6 +1,18 @@
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isEquivalentPaneKey } from './pane-key-match'
 
+/** Open, and not revoked: worker-stop revokes the capability at once, before the stop is proven and
+ *  settles the Dispatch. */
+export function dispatchReadsMail(dispatch: {
+  status: string
+  capability_revoked_at: string | null
+}): boolean {
+  return (
+    (dispatch.status === 'pending' || dispatch.status === 'dispatched') &&
+    !dispatch.capability_revoked_at
+  )
+}
+
 export function activeDispatchMailboxBranch(
   byHandle: readonly unknown[],
   paneKey: string | undefined,

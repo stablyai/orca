@@ -21,11 +21,11 @@ import {
   type BotItemGroupId,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotPanelSectionHeader } from '../panel/BotPanelSection'
-import { useBotPanelFold, type BotPanelFoldId } from '../panel/use-bot-panel-fold'
+import { useBotPanelFold, type BotPanelFoldId } from '@/lib/bots/panel/use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
-import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { NEEDS_YOU_CAP } from '../../../../../shared/bots/needs-you/needs-you-fold'
 import { shownRowCount } from '../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'

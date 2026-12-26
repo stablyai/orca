@@ -1,4 +1,7 @@
-import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-agent-session-kept-agent'
+import {
+  rebindKeptStructuredAgentSessionAgent,
+  retryKeptStructuredAgentSessionAgent
+} from '../startup/structured-agent-session-kept-agent'
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
@@ -13,6 +16,7 @@ import type { RemovedStatusSession } from '../observations/structured-agent-sess
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession,
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
@@ -114,6 +118,7 @@ export function createStructuredAgentSessionHostMutationContext(
     joinChildClose: (sessionId) =>
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
+    readStatusSummary: input.clientDelivery.readStatusSummary,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
@@ -186,6 +191,18 @@ export function structuredAgentSessionMutationDelegates(
         context().conversation,
         attachContext(),
         sessionId,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
+    reattachKept: (
+      sessionId: string,
+      open: StructuredAgentSessionHostSession,
+      wanted: () => boolean
+    ) =>
+      retryKeptStructuredAgentSessionAgent(
+        attachContext(),
+        sessionId,
+        open,
+        wanted,
         agentStart.startStructuredAgentSessionAgentForOperation
       ),
     // Only in-process readers omit client identity.

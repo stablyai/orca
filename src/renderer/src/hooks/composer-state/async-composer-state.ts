@@ -1,4 +1,3 @@
-import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type {
@@ -6,7 +5,6 @@ import type {
   SetupAgentStartupPolicy
 } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
 import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
@@ -23,42 +21,18 @@ import {
 export function useComposerAsyncState(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
-    | 'runtimeTargetSelection'
-    | 'sourceContextState'
-    | 'workspaceIdentityState'
+    'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    enableIssueAutomation,
-    initialGitHubWorkItem,
-    initialName,
-    initialRepoId,
-    newWorkspaceDraft,
-    persistDraft
-  } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId, selectedRepoHookContextKey, selectedRepoIsGit } =
-    groups.runtimeTargetSelection
-  const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
+  const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
+    groups.composerTargetStore
+  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
-  const { connectionId } = groups.workspaceIdentityState
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
 
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
-
-  const [loadedIssueCommand] = useState<{
-    contextKey: string
-    result: IssueCommandReadResult
-  } | null>(null)
-
-  const currentIssueCommand =
-    loadedIssueCommand?.contextKey === selectedRepoHookContextKey ? loadedIssueCommand.result : null
-
-  const issueCommandTemplate = currentIssueCommand?.effectiveContent ?? ''
-
-  const hasLoadedIssueCommand =
-    !selectedRepoIsGit || !enableIssueAutomation || currentIssueCommand !== null
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
@@ -107,20 +81,6 @@ export function useComposerAsyncState(
   const [sparseDirectories, setSparseDirectories] = useState('')
 
   const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
-
-  const [linkPopoverOpen, setLinkPopoverOpen] = useState(false)
-
-  const [linkQuery, setLinkQuery] = useState('')
-
-  const [linkDebouncedQuery, setLinkDebouncedQuery] = useState('')
-
-  const [linkItems, setLinkItems] = useState<GitHubWorkItem[]>([])
-
-  const [linkItemsLoading, setLinkItemsLoading] = useState(false)
-
-  const [linkDirectItem, setLinkDirectItem] = useState<GitHubWorkItem | null>(null)
-
-  const [linkDirectLoading, setLinkDirectLoading] = useState(false)
 
   const lastAutoNameRef = useRef<string>(undefined!)
   lastAutoNameRef.current ??= getInitialAutoManagedWorkspaceName({
@@ -179,16 +139,7 @@ export function useComposerAsyncState(
 
   const composerRef = useRef<HTMLDivElement | null>(null)
 
-  const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null)
-
-  const promptCaretFrameRef = useRef<number | null>(null)
-
   const nameInputRef = useRef<HTMLInputElement | null>(null)
-
-  // Keep the once-mounted drop listener fresh without resubscribing and reordering composerDropStack.
-  const agentPromptRef = useRef(agentPrompt)
-
-  const connectionIdRef = useRef(connectionId)
 
   const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
 
@@ -197,22 +148,15 @@ export function useComposerAsyncState(
 
   const selectedRepoPath = selectedRepo?.path
 
-  const selectedRepoPathRef = useRef<string | undefined>(selectedRepoPath)
-
   useEffect(() => {
-    agentPromptRef.current = agentPrompt
-    connectionIdRef.current = connectionId
     selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-    selectedRepoPathRef.current = selectedRepoPath
-  }, [agentPrompt, connectionId, selectedRepoConnectionId, selectedRepoPath])
+  }, [selectedRepoConnectionId])
 
   return {
     yamlHooks,
     setYamlHooks,
     checkedHooksContextKey,
     setCheckedHooksContextKey,
-    issueCommandTemplate,
-    hasLoadedIssueCommand,
     setupDecision,
     setSetupDecision,
     setupAgentStartupPolicy,
@@ -237,30 +181,13 @@ export function useComposerAsyncState(
     setSparseDirectories,
     sparseSelectedPresetId,
     setSparseSelectedPresetId,
-    linkPopoverOpen,
-    setLinkPopoverOpen,
-    linkQuery,
-    setLinkQuery,
-    linkDebouncedQuery,
-    setLinkDebouncedQuery,
-    linkItems,
-    setLinkItems,
-    linkItemsLoading,
-    setLinkItemsLoading,
-    linkDirectItem,
-    setLinkDirectItem,
-    linkDirectLoading,
-    setLinkDirectLoading,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    promptTextareaRef,
-    promptCaretFrameRef,
     nameInputRef,
-    agentPromptRef,
     selectedRepoConnectionIdRef,
     selectedRepoSlug,
     setSelectedRepoSlug,

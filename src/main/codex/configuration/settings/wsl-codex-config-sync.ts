@@ -111,7 +111,9 @@ async function runPass({
         String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
       ],
       timeoutMs: HELPER_TIMEOUT_MS,
-      requireRunning: forLaunch ? undefined : () => assertWslUncPathRunning('', distro)
+      requireRunning: forLaunch
+        ? undefined
+        : () => assertWslUncPathRunning('', distro, { fresh: true })
     })
   } catch (error) {
     if (!(error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError)) {
