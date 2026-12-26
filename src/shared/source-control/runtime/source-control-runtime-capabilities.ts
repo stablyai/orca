@@ -4,11 +4,15 @@ import {
   GIT_COMMIT_ACTIONS_CAPABILITY,
   GIT_BLAME_CAPABILITY
 } from './git-graph-capabilities'
+export const GITHUB_IDLE_PREVIEW_CAPABILITY = 'github.idle-preview.v2' as const
 export const GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY =
   'github.complete-pr-check-observation.v1' as const
 export const GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY = 'github.markPRReadyForReview' as const
 export const GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY =
   'github.exact-work-item-target.v1' as const
+export const HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY = 'hostedReview.exact-base.v1' as const
+export const HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE =
+  'This branch name requires a newer Orca server. Update the server and try again.'
 // Hosts with this capability let mobile call github.markPRReadyForReview.
 export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
   'mobile.github.markPRReadyForReview.v1' as const
@@ -17,6 +21,9 @@ export const MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY =
   'mobile.github.markPRDraft.v1' as const
 export const GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE =
   'Marking a pull request ready requires a newer Orca server. Update the server and try again.'
+export const GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY = 'github.submitPRReview.v1' as const
+export const GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE =
+  'Submitting a review requires a newer Orca server. Update the server and try again.'
 export const GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY =
   'gitlab.updateMR.readyForReview.v1' as const
 export const GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE =
@@ -25,6 +32,10 @@ export const GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE =
 export const GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY = 'gitlab.listMRs.involvement.v1' as const
 export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =
   'Filtering merge requests by you requires a newer Orca server. Update the server and try again.'
+// Older servers drop `query` from gitlab.listIssues and would list issues the search does not match.
+export const GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY = 'gitlab.listIssues.query.v1' as const
+export const GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE =
+  'Searching issues requires a newer Orca server. Update the server and try again.'
 // Commit-message generation: the host plans Antigravity with the model the user configured.
 // Kept for pre-#50123 clients; v1.4.286 also advertised it while retiring agy -p, so do not gate on it.
 export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
@@ -42,14 +53,18 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_COMMIT_ACTIONS_CAPABILITY,
   GIT_BLAME_CAPABILITY,
+  GITHUB_IDLE_PREVIEW_CAPABILITY,
   GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY,
   GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY,
+  HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY,
   ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY,
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY,
+  GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
+  GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
 ] as const

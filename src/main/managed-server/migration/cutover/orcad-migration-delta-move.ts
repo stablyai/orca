@@ -1,4 +1,5 @@
 /** Journal only additions made after conversion to the same server; retain the full journal chain and source rows. Stage conflicts leave the changed mark and source intact; uncertain outcomes keep the journal for resume. */
+import { whileOrcadDeltaMoveRuns } from './orcad-delta-moves-running'
 import {
   ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
   type OrcadMigrationSourceCutover
@@ -11,9 +12,9 @@ import type { Store } from '../../../persistence/loading-store/store'
 import {
   abortOrcadMigrationCutover,
   commitOrcadMigrationDestination,
-  type OrcadMigrationCutoverContext,
-  type OrcadMigrationDestinationCatalog
+  type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   listOrcadMigrationCutoverChainForTarget,
@@ -43,6 +44,7 @@ import {
 } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
+import { orcadMigrationConflictPath } from './orcad-migration-conflict-guidance'
 import { orcadMigrationRefusalReason } from './orcad-migration-refusal-reason'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
@@ -101,7 +103,9 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
       )
     }
     const cutover = plan.resumes ?? journalDelta(args, plan, planned, settled, now)
-    return commitDelta(args, plan, cutover, changedAt, now)
+    return whileOrcadDeltaMoveRuns(target.id, () =>
+      commitDelta(args, plan, cutover, changedAt, now)
+    )
   })
 }
 
@@ -147,7 +151,9 @@ async function commitDelta(
 ): Promise<OrcadDeltaMoveResult> {
   const { userDataPath, store, target } = args
   // Clear the changed mark and freeze source for the move.
-  store.updateSshTarget(target.id, { orcadFence: { environmentId: plan.environmentId } })
+  store.parts.sshTargets.updateSshTarget(target.id, {
+    orcadFence: { environmentId: plan.environmentId }
+  })
   await args.claims.flush()
   // Record before any new/resumed commit so rollback cannot cross the migration.
   await recordManagedOrcadMigration(userDataPath, plan.environmentId, now().toISOString())
@@ -175,7 +181,11 @@ async function commitDelta(
   } catch (error) {
     const released = await releaseUncommittedDelta(args, context, cutover, changedAt)
     if (released === 'released') {
-      return refuse('orcad_delta_refused_by_server', errorMessage(error))
+      const conflictPath = orcadMigrationConflictPath(error)
+      return {
+        ...refuse('orcad_delta_refused_by_server', errorMessage(error)),
+        ...(conflictPath ? { conflictPath } : {})
+      }
     }
     if (released === 'kept') {
       throw error
@@ -211,7 +221,7 @@ async function restoreChangedMark(
   cutover: OrcadMigrationSourceCutover,
   changedAt: string
 ): Promise<void> {
-  args.store.updateSshTarget(cutover.sshTargetId, {
+  args.store.parts.sshTargets.updateSshTarget(cutover.sshTargetId, {
     orcadFence: { environmentId: cutover.destinationEnvironmentId, sourceChangedAt: changedAt }
   })
   await args.claims.flush()
@@ -241,7 +251,7 @@ export async function keepOrcadServerVersion(args: {
     // Explicit reconcile accepts the current retained source as the new baseline.
     sourceBaselineFingerprint: orcadCatalogFingerprint(current)
   })
-  args.store.updateSshTarget(args.target.id, { orcadFence: { environmentId } })
+  args.store.parts.sshTargets.updateSshTarget(args.target.id, { orcadFence: { environmentId } })
   await args.claims.flush()
 }
 

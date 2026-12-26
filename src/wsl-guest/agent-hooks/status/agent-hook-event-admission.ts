@@ -17,6 +17,10 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import { retainClaudeSettledRequests } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
 import { reduceHostTurnEnd } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
+import {
+  reportsOnlyComposerDraft,
+  withReportedComposerDraft
+} from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { buildRelayHookEnvelope } from '../publication/agent-hook-envelope-build'
 import type { RelayHookForward } from '../server/agent-hook-server-contract'
 import { MAX_CACHED_PANES, type CachedPaneEnvelopeMeta } from './agent-hook-cached-pane-status'
@@ -39,6 +43,7 @@ type RelayHookAdmissionHost = {
 
 export type RelayHookAdmissionOptions = {
   isReplay?: boolean
+  spooledAt?: number
   checkPresence?: boolean
   onAccepted?: (event: AgentHookEventPayload) => void
 }
@@ -94,6 +99,13 @@ export function applyRelayHookEvent(
   ) {
     return undefined
   }
+  if (incoming.restatesClientRow) {
+    // Why: if cached, its placeholder turn would replay as real state.
+    if (!host.isPaneSurfaceRetired(incoming.paneKey)) {
+      host.forward(buildRelayHookEnvelope(incoming, source, env, version, options))
+    }
+    return undefined
+  }
   const cancellation = reconcileRelayClaudeCancel(host.state, previous, incoming, source)
   if (cancellation.hold) {
     return previous
@@ -144,9 +156,12 @@ export function applyRelayHookEvent(
   if (event.payload.state !== 'done' || event.payload.lastAssistantMessage) {
     host.clearAssistantMessageRetry(event.paneKey)
   }
+  // Why: replay sends the cached row, so typing must not restamp or rename the turn it reports.
+  const cachedRow =
+    previous && reportsOnlyComposerDraft(event) ? withReportedComposerDraft(previous, event) : event
   // Retain PostCompact replay identity so reconnect can recheck ownership instead of resurrecting a retired pane.
   if (
-    !cacheRelayLegacyAgentStatus(host.state, event, MAX_CACHED_PANES, (paneKey) =>
+    !cacheRelayLegacyAgentStatus(host.state, cachedRow, MAX_CACHED_PANES, (paneKey) =>
       host.clearPaneState(paneKey)
     )
   ) {
@@ -166,7 +181,20 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
-  host.forward(buildRelayHookEnvelope(event, source, env, version, options))
+  // Forward continuation metadata so desktop validates against its own retained owner even after a relay restart.
+  host.forward(
+    buildRelayHookEnvelope(event, source, env, version, {
+      ...options,
+      ...(incoming.continuesOwnerSession && !event.agentPresence?.process
+        ? {
+            continuesOwnerSession: true,
+            ...(incoming.continuesFromSession
+              ? { continuesFromSession: incoming.continuesFromSession }
+              : {})
+          }
+        : {})
+    })
+  )
   const sender = incoming.agentPresence?.process
   const owner = event.agentPresence
   // Why: a live hook proves its own process alive; only another process's hook casts doubt on the owner.

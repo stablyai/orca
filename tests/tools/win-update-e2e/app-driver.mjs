@@ -240,7 +240,14 @@ async function createWorkspaceFromSeededRepo(page, timeoutMs) {
   }
 }
 
-const OVERLAY_DISMISS_LABELS = ['Got it', 'Dismiss setup scripts', 'Dismiss tip', 'Dismiss update']
+const OVERLAY_DISMISS_LABELS = [
+  'Got it',
+  'Dismiss setup scripts',
+  'Dismiss tip',
+  'Dismiss update',
+  'Stay in terminal',
+  'Not now'
+]
 const FEATURE_TIP_DIALOG_TITLES = [
   'Chat UI is here',
   'Let agents drive Orca with the Orca CLI',
@@ -308,9 +315,8 @@ export async function dismissOverlays(page, rounds = 3) {
     if (!acted) {
       return
     }
-    // Only press Escape when an overlay was actually dismissed; sending Escape to a focused
-    // PowerShell terminal prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
-    await page.keyboard.press('Escape').catch(() => {})
+    // Never press Escape here: clicking a non-modal toast returns focus to the PowerShell terminal,
+    // where Escape prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
     await page.waitForTimeout(400)
   }
 }
@@ -446,6 +452,7 @@ export async function closeApp(
   const launcher = app.process()
   let closeStatus = 'not-started'
   let closeTimeout
+  let exitPoll
   try {
     if (!allowForceKill && mainPid === null) {
       throw new Error('Cannot verify graceful close without the authoritative Electron PID')
@@ -460,13 +467,34 @@ export async function closeApp(
         throw error
       }
     )
-    await Promise.race([
+    const exited = await Promise.race([
       closePromise,
-      new Promise((_, reject) => {
+      new Promise((resolve, reject) => {
         closeTimeout = setTimeout(() => reject(new Error('close timeout')), timeoutMs)
         closeTimeout.unref?.()
+        if (!allowForceKill) {
+          // A surviving daemon can hold Playwright's pipes open after both app processes exit.
+          exitPoll = setInterval(() => {
+            if (launcher?.exitCode !== 0 || closeStatus !== 'pending') {
+              return
+            }
+            const main = readClosePidEvidence(mainPid, processes)
+            if (main.state !== 'exited') {
+              return
+            }
+            const stub = readClosePidEvidence(launcher.pid, processes)
+            if (stub.state === 'exited') {
+              resolve({ closeStatus, main, launcher: { ...stub, exitCode: launcher.exitCode } })
+            }
+          }, 1_000)
+          exitPoll.unref?.()
+        }
       })
     ])
+    if (exited) {
+      console.log(`[win-update-e2e] close-verified-by-pids: ${JSON.stringify(exited)}`)
+      return
+    }
     if (!allowForceKill && processes.isPidAlive(mainPid)) {
       throw new Error('Playwright close resolved while the authoritative Electron PID remains live')
     }
@@ -488,7 +516,6 @@ export async function closeApp(
             })) ?? []
         }
       }
-      // A surviving daemon can keep the launcher's pipes open after both app processes exit.
       if (
         closeStatus === 'pending' &&
         evidence.main.state === 'exited' &&
@@ -510,6 +537,7 @@ export async function closeApp(
   } finally {
     // Clear successful-close timers so shared harnesses do not retain timeout closures/handles.
     clearTimeout(closeTimeout)
+    clearInterval(exitPoll)
   }
 }
 

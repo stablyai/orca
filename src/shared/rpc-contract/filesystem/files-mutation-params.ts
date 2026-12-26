@@ -41,8 +41,10 @@ export const FileFormatText = lazyZodSchema(() =>
 export const FileWriteDiskPreconditionParam = lazyZodSchema(() =>
   z.object({
     expectedSignature: z.string().min(1).max(64),
+    decodeUtf16Bom: z.boolean().optional(),
     allowMissing: z.boolean().optional(),
-    requireLosslessUtf8: z.boolean().optional()
+    requireLosslessUtf8: z.boolean().optional(),
+    createMode: z.number().int().min(0).max(0o777).optional()
   })
 )
 
@@ -64,7 +66,8 @@ export const FileWriteBase64 = lazyZodSchema(() =>
 
 export const FileWriteBase64Chunk = lazyZodSchema(() =>
   FileWriteBase64.extend({
-    append: z.boolean().optional()
+    append: z.boolean().optional(),
+    createMode: z.number().int().min(0).max(0o777).optional()
   })
 )
 

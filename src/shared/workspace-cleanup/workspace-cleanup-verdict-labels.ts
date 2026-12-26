@@ -20,6 +20,7 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'project-off': 'cleanup off for this project',
   'rules-off': 'no rule on',
   pinned: 'pinned',
+  'locked-by-git': 'locked by Git',
   'no-rule-matched': 'no rule matched',
   waiting: 'waiting',
   'recently-active': 'used recently',
@@ -36,6 +37,7 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'unpushed-commits': 'unpushed commits',
   'ignored-files': 'ignored local files',
   'git-unknown': 'Git status unknown',
+  'wsl-stopped': "WSL distro isn't running",
   'archive-unavailable': 'archive not available',
   'archive-script': 'has an archive script',
   removing: 'already being removed',
@@ -52,6 +54,6 @@ export function formatWorkspaceCleanupKeepCause(
   waiting?: WorkspaceCleanupWaiting
 ): string {
   return cause === 'waiting' && waiting
-    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} days`
+    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} ${waiting.afterDays === 1 ? 'day' : 'days'}`
     : (WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS[cause] ?? cause)
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
+import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -34,7 +34,8 @@ export function useMobileSessionFoundation() {
     warning: createdWarning,
     [CREATED_SETUP_UPDATE_PARAM]: setupParam,
     [CREATED_HOST_WARNING_PARAM]: hostWarningParam,
-    [STANDALONE_SESSION_PARAM]: standaloneParam
+    [STANDALONE_SESSION_PARAM]: standaloneParam,
+    [ITEM_ONLY_PARAM]: itemOnlyParam
   } = useLocalSearchParams<{
     hostId: string
     worktreeId: string
@@ -44,6 +45,7 @@ export function useMobileSessionFoundation() {
     [CREATED_SETUP_UPDATE_PARAM]?: string
     [CREATED_HOST_WARNING_PARAM]?: string
     [STANDALONE_SESSION_PARAM]?: string
+    [ITEM_ONLY_PARAM]?: string
   }>()
   const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
   const isFloatingWorkspaceRoute = isFloatingWorkspaceWorktreeId(worktreeId)
@@ -101,7 +103,7 @@ export function useMobileSessionFoundation() {
     setActivePanel(null)
   }
   // Gate hosted reviews on repo provider without paying for unused branch identity reads.
-  const { isGithubRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
+  const { isSupportedRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
     useMobilePrBranchContext({
       // Synthetic floating workspaces have no repo; a null client prevents the probe.
       client: isFloatingWorkspaceRoute ? null : client,
@@ -118,42 +120,49 @@ export function useMobileSessionFoundation() {
     hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
   })
   return {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    created,
-    createdWarning,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    standalone: standaloneParam === '1',
-    insets,
-    client,
-    clientId,
-    connState,
-    pairedHostClient,
-    pairedHostState,
-    workspaceServer,
-    hostCapabilities,
-    reconnectAttempts,
-    lastConnectedAt,
-    forceReconnectHost,
-    worktreeName,
-    worktreePath,
-    worktreeHostId,
-    worktreeBranch,
-    worktreeRepo,
-    worktreeResolution,
-    isWideLayout,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prIsGithubRepo,
-    prRepoContextLoaded,
-    initialCreateWarning
+    route: {
+      hostId,
+      worktreeId,
+      routeWorktreeName,
+      created,
+      createdWarning,
+      isFolderWorkspaceRoute,
+      isFloatingWorkspaceRoute,
+      router,
+      standalone: standaloneParam === '1',
+      itemOnly: itemOnlyParam === '1',
+      initialCreateWarning
+    },
+    connection: {
+      client,
+      clientId,
+      connState,
+      pairedHostClient,
+      pairedHostState,
+      workspaceServer,
+      hostCapabilities,
+      reconnectAttempts,
+      lastConnectedAt,
+      forceReconnectHost
+    },
+    workspace: {
+      worktreeName,
+      worktreePath,
+      worktreeHostId,
+      worktreeBranch,
+      worktreeRepo,
+      worktreeResolution,
+      prIsGithubRepo,
+      prRepoContextLoaded
+    },
+    screenLayout: {
+      insets,
+      isWideLayout,
+      activePanel,
+      setActivePanel,
+      sessionContentRowWidth,
+      setSessionContentRowWidth,
+      canDockPanel
+    }
   }
 }
-
-export type MobileSessionFoundationModel = ReturnType<typeof useMobileSessionFoundation>

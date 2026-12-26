@@ -1,5 +1,4 @@
-import { useAppStore } from '@/store'
-import type { TaskPageLinearBoardModel } from '../../linear/issues/use-task-page-linear-board'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo, useCallback } from 'react'
 import { resolveTaskPageJiraIssues } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
 import {
@@ -19,47 +18,54 @@ import {
 import { filterLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { sortJiraIssues } from './jira-issue-sorter'
 import { useTaskPageJiraProjectScope } from '../filters/use-task-page-jira-project-scope'
-export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
-  const {
-    accountBackedTaskSourceHostId,
-    jiraTaskSourceContext,
-    jiraHasWorkspace,
-    appliedJiraSearch,
-    linearAttachmentWorkspaces,
-    jiraStatus,
-    selectedJiraSiteId,
-    jiraTaskSourceScopeKey,
-    jiraCacheSnapshot,
-    jiraIssues,
-    jiraProjectStatusOrder,
-    jiraOrderBy,
-    jiraOrderDirection,
-    jiraPrioritiesBySite
-  } = model
+export function useTaskPageJiraListProjection(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'repoCatalog'
+    | 'providerStatus'
+    | 'repoScope'
+    | 'accountScope'
+    | 'sourceHosts'
+    | 'jiraDetail'
+    | 'linearAttachments'
+    | 'jiraSearch'
+    | 'jiraView'
+    | 'jiraLoad'
+    | 'jiraProjectList'
+  >
+) {
+  const { jiraStatus } = groups.providerStatus
+  const { selectedJiraSiteId } = groups.accountScope
+  const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
+    groups.sourceHosts
+  const { jiraCacheSnapshot } = groups.jiraDetail
+  const { linearAttachmentWorkspaces } = groups.linearAttachments
+  const { jiraHasWorkspace, appliedJiraSearch } = groups.jiraSearch
+  const { jiraProjectStatusOrder, jiraOrderBy, jiraOrderDirection, jiraPrioritiesBySite } =
+    groups.jiraView
+  const { jiraIssues } = groups.jiraLoad
   const jiraProjectScope = useTaskPageJiraProjectScope(
-    model.repos,
-    model.selectedRepos,
-    model.pageData.preselectedRepoId,
+    groups.repoCatalog.repos,
+    groups.repoScope.selectedRepos,
+    groups.taskPage.pageData.preselectedRepoId,
     accountBackedTaskSourceHostId,
     selectedJiraSiteId,
-    model.availableJiraProjects,
-    model.jiraProjectsLoading
+    groups.jiraProjectList.availableJiraProjects,
+    groups.jiraProjectList.jiraProjectsLoading
   )
   const jiraIssueAttachmentIndex = useMemo(
     () => buildJiraIssueWorkspaceAttachmentIndex(linearAttachmentWorkspaces),
     [linearAttachmentWorkspaces]
   )
-  const worktreeActivityStamps = useAppStore((state) => state.worktreeActivityStamps)
-  const folderActivityStamps = useAppStore((state) => state.folderActivityStamps)
   const getJiraIssueWorkspaces = useCallback(
     (issue: Parameters<typeof findJiraIssueWorkspaceAttachmentsInIndex>[1]) =>
       findJiraIssueWorkspaceAttachmentsInIndex(
         jiraIssueAttachmentIndex,
         issue,
-        { worktreeActivityStamps, folderActivityStamps },
         jiraTaskSourceContext
       ),
-    [jiraIssueAttachmentIndex, jiraTaskSourceContext, worktreeActivityStamps, folderActivityStamps]
+    [jiraIssueAttachmentIndex, jiraTaskSourceContext]
   )
   const linkedJiraIssueRefs = useMemo(
     () =>
@@ -71,7 +77,10 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
       ),
     [linearAttachmentWorkspaces, jiraStatus.sites, selectedJiraSiteId, jiraTaskSourceContext]
   )
-  const linkedJiraIssueRefsSignature = JSON.stringify(linkedJiraIssueRefs)
+  const linkedJiraIssueRefsSignature = useMemo(
+    () => JSON.stringify(linkedJiraIssueRefs),
+    [linkedJiraIssueRefs]
+  )
   const displayedJiraIssues = useMemo(
     () =>
       resolveTaskPageJiraIssues(
@@ -118,16 +127,16 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
       jiraPrioritiesBySite
     )
   }, [displayedJiraIssues, jiraOrderBy, jiraOrderDirection, jiraPrioritiesBySite])
-  return Object.assign(model, {
-    ...jiraProjectScope,
-    displayedJiraIssues,
-    displayedJiraProjectScope,
-    displayedJiraStatusOrderScopeKey,
-    displayedJiraStatusOrder,
-    sortedJiraIssues,
-    getJiraIssueWorkspaces,
-    linkedJiraIssueRefs,
-    linkedJiraIssueRefsSignature
-  })
+  return {
+    jiraProjectPick: { ...jiraProjectScope },
+    jiraListing: {
+      displayedJiraIssues,
+      displayedJiraProjectScope,
+      displayedJiraStatusOrder,
+      sortedJiraIssues,
+      getJiraIssueWorkspaces,
+      linkedJiraIssueRefs,
+      linkedJiraIssueRefsSignature
+    }
+  }
 }
-export type TaskPageJiraListProjectionModel = ReturnType<typeof useTaskPageJiraListProjection>

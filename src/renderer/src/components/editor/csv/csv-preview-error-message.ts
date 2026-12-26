@@ -1,12 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { CsvPreviewError, type CsvPreviewErrorCode } from './csv-preview-error'
+import { CsvPreviewError, type CsvPreviewErrorCode } from '@/lib/editor/csv/csv-preview-error'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export function formatCsvPreviewError(error: unknown, t?: Translate): string {
   if (error instanceof CsvPreviewError) {
     return translateCsvPreviewErrorCode(error.code, t)
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function translateCsvPreviewErrorCode(code: CsvPreviewErrorCode, t: Translate = translate): string {

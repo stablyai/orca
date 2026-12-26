@@ -1,5 +1,5 @@
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export function shouldShowCollapseFolderAction(node: TreeNode, isExpanded: boolean): boolean {
   return node.isDirectory && isExpanded

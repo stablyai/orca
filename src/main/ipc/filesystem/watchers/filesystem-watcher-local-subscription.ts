@@ -5,13 +5,14 @@ import {
   type LocalWatcherInstallToken,
   WATCHER_TEARDOWN_GRACE_MS,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import {
   addCancelledInstallWaiter,
   addInFlightLocalInstallListener,
   addLocalWatchListener,
   clearLocalCapacityRetry,
+  clearLocalSetupAttempts,
   forgetCancelledInstallWaiter,
   rememberUnwatchableRoot,
   registerWatcherSenderCleanup,
@@ -19,7 +20,7 @@ import {
   takeLocalCapacityRetryListeners,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { scheduleLocalCapacityRetry } from './filesystem-watcher-local-capacity'
 import { installLocalWatcher } from './filesystem-watcher-local-install'
 import { undeliveredBatchPayload } from './filesystem-watcher-local-events'
@@ -72,6 +73,34 @@ export async function subscribeLocalWatcher(
   } finally {
     finishInstall()
   }
+}
+
+/** A mounted volume can cover the directory an existing native subscription watches. */
+export async function rewatchLocalRootAfterRemount(worktreePath: string): Promise<void> {
+  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
+  const generation = watcherLifecycleState.localWatcherLifecycleGeneration
+  const pending = watcherLifecycleState.pendingLocalInstallPromises.get(rootKey)
+  if (pending) {
+    await pending.catch(() => {})
+  }
+  const root = watcherLifecycleState.watchedRoots.get(rootKey)
+  if (!root || generation !== watcherLifecycleState.localWatcherLifecycleGeneration) {
+    // Missing roots already have their own deferred rewatch.
+    return
+  }
+  watcherLifecycleState.watchedRoots.delete(rootKey)
+  cancelLocalBatchFlush(root)
+  const detached = trackDetachedLocalUnsubscribe(rootKey, root)
+  scheduleLocalCapacityRetry(
+    rootKey,
+    worktreePath,
+    root.listeners,
+    subscribeLocalWatcher,
+    (retry) => {
+      void detached.then(retry, retry)
+      return () => {}
+    }
+  )
 }
 
 async function subscribeWhileRemovalAllowed(
@@ -254,6 +283,7 @@ export function unsubscribeLocalWatcher(
     // Last-listener removal also aborts pending native subscription work.
     if (inFlight.cancelled) {
       inFlight.abortController.abort()
+      clearLocalSetupAttempts(rootKey)
     }
   }
 

@@ -61,12 +61,8 @@ export async function handleVoiceDictationToggle({
   }
 }
 
-/** The toasts the Voice pane shows for each microphone permission outcome. */
+/** Permission outcomes that need attention outside the dictation row. */
 export const voiceDictationPermissionToasts = {
-  notifyPermissionGranted: () =>
-    toast.success(
-      translate('auto.components.settings.VoicePane.cd9fe37556', 'Microphone permission granted')
-    ),
   notifyPermissionOpenedSystemSettings: () =>
     toast.message(
       translate(

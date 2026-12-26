@@ -1,7 +1,5 @@
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
@@ -20,8 +18,13 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { notifyProjectMoveFailed } from './project-move-failure-toast'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -38,8 +41,8 @@ function notifyProjectGroupOnOtherHost(): void {
 }
 
 export function createProjectGroupMutationActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'createProjectGroup'
@@ -63,7 +66,7 @@ export function createProjectGroupMutationActions(
                 createdFrom: 'manual'
               })
             : (
-                await callRuntimeRpc<{ group: ProjectGroup }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.create',
                   { name, createdFrom: 'manual' },
@@ -111,7 +114,7 @@ export function createProjectGroupMutationActions(
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
             : (
-                await callRuntimeRpc<{ deleted: boolean }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.delete',
                   { groupId },
@@ -121,7 +124,15 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
+        const before = selectFolderWorkspaces(get())
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        if (target.kind === 'environment') {
+          const left = new Set(selectFolderWorkspaces(get()))
+          forgetRemovedWorkspaceContent(
+            target.environmentId,
+            before.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
+          )
+        }
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)
@@ -224,17 +235,22 @@ export function createProjectGroupMutationActions(
       }
     },
 
-    moveProjectToGroup: async (project, groupId, order) => {
+    moveProjectToGroup: async (project, groupId, order, options) => {
+      const fail = (notify: () => void): false => {
+        if (options?.errorFeedback !== 'silent') {
+          notify()
+        }
+        return false
+      }
       try {
         const repo = get().repos.find((candidate) => isSameRepoRow(candidate, project))
         const repoHostId = repo ? getRepoExecutionHostId(repo) : null
         const target = repoHostId ? ipcOrRuntimeTargetForHostId(repoHostId) : null
         if (!repo || !repoHostId || !target) {
-          return false
+          return fail(notifyProjectMoveFailed)
         }
         if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
-          notifyProjectGroupOnOtherHost()
-          return false
+          return fail(notifyProjectGroupOnOtherHost)
         }
         const moved =
           target.kind === 'local'
@@ -245,7 +261,7 @@ export function createProjectGroupMutationActions(
                 hostId: repoHostId
               })
             : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.moveProject',
                   // Why connectionId: the server's own twins differ only by their SSH target there.
@@ -254,7 +270,7 @@ export function createProjectGroupMutationActions(
                 )
               ).repo
         if (!moved) {
-          return false
+          return fail(notifyProjectMoveFailed)
         }
         const ownedMoved = adoptFromEndpoint(target, { kind: 'repo', row: moved })
         const movedHostId = getRepoExecutionHostId(ownedMoved)
@@ -274,13 +290,12 @@ export function createProjectGroupMutationActions(
         })
         // Why: hosts store an unknown group id as "no group" and still return the row (#13699).
         if (groupId && (moved.projectGroupId ?? null) !== groupId) {
-          notifyProjectGroupOnOtherHost()
-          return false
+          return fail(notifyProjectGroupOnOtherHost)
         }
         return true
       } catch (err) {
         console.error('Failed to move repo to group:', err)
-        return false
+        return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
       }
     }
   }

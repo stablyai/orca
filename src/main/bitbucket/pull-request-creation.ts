@@ -8,6 +8,7 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
@@ -33,12 +34,8 @@ function encodedRepoPath(repo: BitbucketRepoRef): string {
   return `${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+  const message = errorMessage(error)
   if (message) {
     console.warn('createBitbucketPullRequest failed:', message)
   }
@@ -166,7 +163,7 @@ export async function createBitbucketPullRequest(
       reason: 'base_head_title_required'
     }
   }
-  if (head.toLowerCase() === base.toLowerCase()) {
+  if (head === base) {
     return {
       ok: false,
       code: 'validation',

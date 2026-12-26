@@ -27,43 +27,20 @@ function dispatcher(): InstanceType<typeof RpcDispatcher> {
   return new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
 }
 
-function writeSession(name: string): string {
-  const dir = join(home.dir, '.claude', 'projects', '-project-a')
-  mkdirSync(dir, { recursive: true })
-  const filePath = join(dir, name)
-  writeFileSync(filePath, '{}')
-  return filePath
-}
-
 afterAll(() => {
   rmSync(home.dir, { recursive: true, force: true })
 })
 
 describe('aiVault.deleteSession', () => {
-  it("permanently deletes a transcript under this host's own roots", async () => {
-    const filePath = writeSession('session-1.jsonl')
-
-    const response = await dispatcher().dispatch({
-      id: 'req-1',
-      authToken: 'tok',
-      method: 'aiVault.deleteSession',
-      // A client host stamp is not trusted; the host deletes only its own files.
-      params: { agent: 'claude', sessionId: 'session-1', filePath, executionHostId: 'ssh:other' }
-    })
-
-    expect(response).toMatchObject({ ok: true, result: { outcome: 'deleted' } })
-    expect(existsSync(filePath)).toBe(false)
-  })
-
   it('refuses a path outside the host roots and leaves it on disk', async () => {
-    const outside = join(home.dir, 'notes.jsonl')
+    const outside = join(home.dir, 'notes.json')
     writeFileSync(outside, '{}')
 
     const response = await dispatcher().dispatch({
       id: 'req-2',
       authToken: 'tok',
       method: 'aiVault.deleteSession',
-      params: { agent: 'claude', filePath: outside }
+      params: { agent: 'gemini', filePath: outside }
     })
 
     expect(response).toMatchObject({

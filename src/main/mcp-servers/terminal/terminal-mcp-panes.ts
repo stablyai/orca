@@ -20,7 +20,8 @@ const PaneSchema = lazyZodSchema(() =>
     wsl: z.boolean(),
     wslDistro: z.string().max(256).nullable().optional(),
     fingerprint: z.string().max(128).nullable(),
-    launchFile: z.string().max(256).optional()
+    launchFile: z.string().max(256).optional(),
+    skipped: z.array(z.string().max(64)).optional()
   })
 )
 const FileSchema = lazyZodSchema(() =>

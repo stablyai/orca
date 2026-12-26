@@ -1,6 +1,7 @@
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { parseWmSize, wmSizeArgs } from './adb-devices'
 import {
   androidButtonKeycode,
   normalizedToDevicePixels,
@@ -77,13 +78,16 @@ export async function androidTypeText(
       'Without a live stream, Android typing is limited to US ASCII on one line. Run `orca emulator attach` first to type any text.'
     )
   }
-  ensureAdbOk(
-    await runner(
-      sdk.adb,
-      androidShellArgs(serial, ['input', 'text', quotePosixShell(text.replace(/ /g, '%s'))])
-    ),
-    'adb type'
-  )
+  // input text has no escape for a typed "%s", so split it across calls to keep it literal.
+  for (const chunk of text.split(/(?<=%)(?=s)/)) {
+    ensureAdbOk(
+      await runner(
+        sdk.adb,
+        androidShellArgs(serial, ['input', 'text', quotePosixShell(chunk.replace(/ /g, '%s'))])
+      ),
+      'adb type'
+    )
+  }
 }
 
 export async function androidButton(
@@ -107,13 +111,18 @@ export async function androidRotate(
   serial: string,
   orientation: string
 ): Promise<void> {
-  ensureAdbOk(
-    await runner(
+  const [unlocked, wmSize] = await Promise.all([
+    runner(
       sdk.adb,
       androidShellArgs(serial, ['settings', 'put', 'system', 'accelerometer_rotation', '0'])
     ),
-    'adb rotate'
-  )
+    // A device that cannot report its size still rotates, as a portrait one.
+    runner(sdk.adb, wmSizeArgs(serial), { timeoutMs: 5_000 }).catch(() => null)
+  ])
+  ensureAdbOk(unlocked, 'adb rotate')
+  const naturalSize = wmSize?.code === 0 ? parseWmSize(wmSize.stdout) : null
+  // Android's DisplayRotation.configure: a landscape panel is landscape at 0 and portrait at 270.
+  const naturalOffset = naturalSize && naturalSize.width > naturalSize.height ? 3 : 0
   ensureAdbOk(
     await runner(
       sdk.adb,
@@ -122,7 +131,7 @@ export async function androidRotate(
         'put',
         'system',
         'user_rotation',
-        String(orientationToRotation(orientation))
+        String((orientationToRotation(orientation) + naturalOffset) % 4)
       ])
     ),
     'adb rotate'

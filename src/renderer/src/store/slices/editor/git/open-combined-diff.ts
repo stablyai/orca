@@ -3,13 +3,13 @@ import {
   buildEditorActiveResult,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -40,8 +40,8 @@ export function combinedUncommittedDiffId(
 }
 
 export function createOpenCombinedDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openAllDiffs' | 'openBranchAllDiffs' | 'openCommitAllDiffs'> {
   return {
     openAllDiffs: (worktreeId, worktreePath, alternate, areaFilter, entriesSnapshot, options) => {

@@ -2,12 +2,16 @@ import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coale
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import {
+  glabHostnameArgs,
+  glabProjectExecOptions,
+  glabRepoExecOptions
+} from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { encodedProject } from '../projects/project-path-encoding'
 import { type ProjectRef, normalizeGitLabHost } from '../projects/project-ref-parser'
 
-type ProjectIdentity = { id: number; path: string }
+type ProjectIdentity = { id: number; path: string; sshUrl?: string }
 type CachedIdentity = { value: ProjectIdentity; expiresAt: number; configSignature?: string }
 const identities = new Map<string, CachedIdentity>()
 const pending: CoalescedProbes<ProjectIdentity> = new Map()
@@ -60,7 +64,7 @@ export async function readReviewProjectIdentity(
           ...glabHostnameArgs(project, connectionId),
           `projects/${encodedProject(project.path)}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, options)
+        glabProjectExecOptions(repoPath, project, connectionId, options)
       )
       const data: unknown = JSON.parse(stdout)
       if (
@@ -76,7 +80,10 @@ export async function readReviewProjectIdentity(
       ) {
         throw new Error('Invalid GitLab source project identity')
       }
-      const value = { id: data.id, path: data.path_with_namespace }
+      const value: ProjectIdentity = { id: data.id, path: data.path_with_namespace }
+      if ('ssh_url_to_repo' in data && typeof data.ssh_url_to_repo === 'string') {
+        value.sshUrl = data.ssh_url_to_repo
+      }
       if (ownsKey()) {
         identities.set(key, {
           value,

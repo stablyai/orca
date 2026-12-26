@@ -1,5 +1,7 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
+import type { OrcadManagedStopContext } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
+import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import type {
   OrcadActivateTransaction,
   OrcadRollbackTransaction
@@ -29,8 +31,29 @@ export function createOrcadActivationTransaction(options: {
   }
 }
 
-export function withOrcadActivationIncumbentStopped(
+/** The update hands live sessions to the next build without requesting daemon retirement. */
+export function withOrcadActivationStopRequest(
   transaction: OrcadActivateTransaction,
+  { version, runtimeId, instance }: OrcadManagedStopContext,
+  admissionDeadline: number
+): OrcadActivateTransaction {
+  return {
+    ...transaction,
+    // Older desktops must refuse recovery instead of discarding a pending stop request.
+    phase: 'stop-requested',
+    stopRequest: {
+      schemaVersion: 2,
+      transactionId: transaction.transactionId,
+      version,
+      runtimeId,
+      instance,
+      admissionDeadline
+    }
+  }
+}
+
+export function withOrcadActivationIncumbentStopped(
+  { stopRequest: _stopRequest, ...transaction }: OrcadActivateTransaction,
   now: Date
 ): OrcadActivateTransaction {
   return {
@@ -51,6 +74,14 @@ export function withOrcadActivationSnapshot(
     updatedAt: now.toISOString(),
     snapshot: { dirName: transaction.snapshot.dirName, state }
   }
+}
+
+export function withOrcadActivationCandidateProcess(
+  transaction: OrcadActivateTransaction,
+  candidateProcess: OrcadCandidateProcess,
+  now: Date
+): OrcadActivateTransaction {
+  return { ...transaction, updatedAt: now.toISOString(), candidateProcess }
 }
 
 export function withOrcadActivationCandidateReady(
@@ -92,7 +123,7 @@ export function createOrcadRollbackTransaction(options: {
 }
 
 export function withOrcadRollbackPhase(
-  transaction: OrcadRollbackTransaction,
+  { stopRequest: _stopRequest, ...transaction }: OrcadRollbackTransaction,
   phase: 'incumbent-stopped' | 'rollback-state-restored' | 'target-ready',
   now: Date
 ): OrcadRollbackTransaction {

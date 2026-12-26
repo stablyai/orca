@@ -9,15 +9,21 @@ export function resolveMobilePairingConnectionMode(
   return saved === 'local-only' || !context.signedIn ? 'local-only' : 'automatic'
 }
 
-/** Anywhere QR mode requires a signed-in desktop Relay session. */
-export function effectiveMobilePairingConnectionMode(args: {
-  preferred: MobilePairingConnectionMode
+/** Reconcile the active selection after settings or auth changes without kicking an active Relay selection back to LAN. */
+export function nextMobilePairingConnectionMode(args: {
+  current: MobilePairingConnectionMode
+  previousSaved: MobilePairingConnectionMode | null | undefined
+  saved: MobilePairingConnectionMode | null | undefined
   signedIn: boolean
 }): MobilePairingConnectionMode {
-  if (args.preferred === 'automatic' && !args.signedIn) {
+  if (args.signedIn) {
+    return resolveMobilePairingConnectionMode(args.saved, { signedIn: true })
+  }
+  // Keep explicit/active Relay selection on sign-out or when saving 'automatic' so the sign-in CTA stays visible.
+  if (args.previousSaved !== args.saved && args.saved === 'local-only') {
     return 'local-only'
   }
-  return args.preferred
+  return args.current
 }
 
 /** Gate both mint surfaces: unsigned Anywhere cannot silently produce a LAN-only QR under the Relay label. */

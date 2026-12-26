@@ -1,39 +1,75 @@
-import { useRef, useCallback, useState } from 'react'
-import type { MobileSessionNativeChatDictationModel } from '../../../session/use-mobile-session-native-chat-dictation'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import { useRef, useCallback, useLayoutEffect, useState } from 'react'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { useSessionRouteRequest } from '../../../session/use-session-route-request'
+import type { MobileDisplayMode } from '../mobile-terminal-model'
+import * as streamSub from './mobile-terminal-stream-subscribe'
 import { TerminalResumeState } from './terminal-stream-resume'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
-  scope: MobileSessionNativeChatDictationModel
+  scope: Pick<
+    MobileSessionGroups,
+    'route' | 'terminalState' | 'panes' | 'streams' | 'selection'
+  > & {
+    // Typed here: the native chat hook calls this one, so its own type would be circular.
+    nativeChat: {
+      nativeChatInputLeaseReadyRef: { current: boolean }
+      clearNativeChatInputLease: (handle?: string) => boolean
+    }
+  }
 ) {
+  const { hostId, worktreeId } = scope.route
+  const { setCoveredStreamRevision, setTerminalKeyboardMetrics } = scope.terminalState
   const {
-    setCoveredStreamRevision,
-    setTerminalKeyboardMetrics,
     terminalCwdRef,
     terminalRefs,
     terminalUnsubsRef,
     subscribingHandlesRef,
+    explicitOpenHandlesRef,
     leaseOnlyHandlesRef,
     initializedHandlesRef,
     terminalDiagnosticsRef,
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
-    activeHandleRef,
     subscribeSeqRef,
-    layoutSeqRef,
-    nativeChatInputLeaseReadyRef,
-    clearNativeChatInputLease
-  } = scope
+    layoutSeqRef
+  } = scope.streams
+  const { activeHandleRef } = scope.selection
+  const { nativeChatInputLeaseReadyRef, clearNativeChatInputLease } = scope.nativeChat
   const [terminalResume] = useState(() => new TerminalResumeState())
+  const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
+  const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
+  const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)
+  const consumedOpenIntentRef = useRef<typeof openIntentRequest>(null)
+  const routeScopeRef = useRef(`${hostId}\0${worktreeId}`)
+  useLayoutEffect(() => {
+    const next = `${hostId}\0${worktreeId}`
+    if (routeScopeRef.current !== next) {
+      routeScopeRef.current = next
+      awaitingInitialRouteOpenRef.current = false
+    }
+    if (openIntentRequest && openIntentRequest !== consumedOpenIntentRef.current) {
+      consumedOpenIntentRef.current = openIntentRequest
+      if (openIntentRequest.value !== '') {
+        awaitingInitialRouteOpenRef.current = true
+      }
+    }
+  }, [hostId, openIntentRequest, worktreeId])
   const getTerminalRef = useCallback((handle: string | null) => {
     return handle ? terminalRefs.current.get(handle) : undefined
   }, [])
 
   const unsubscribeTerminal = useCallback(
-    (handle: string) => {
+    (handle: string, options?: streamSub.MobileTerminalUnsubscribeOptions) => {
       terminalUnsubsRef.current.get(handle)?.()
       terminalUnsubsRef.current.delete(handle)
-      subscribingHandlesRef.current.delete(handle)
-      leaseOnlyHandlesRef.current.delete(handle)
+      const keep =
+        subscribingHandlesRef.current.delete(handle) ||
+        options?.preserveExplicitOpen ||
+        streamSub.hasPendingViewportClaim(explicitOpenHandlesRef.current, handle)
+      if (!leaseOnlyHandlesRef.current.delete(handle) && !keep) {
+        explicitOpenHandlesRef.current.delete(handle)
+      }
       terminalDiagnosticsRef.current.terminalUnsubscribed(handle)
       subscribeSeqRef.current.set(handle, (subscribeSeqRef.current.get(handle) ?? 0) + 1)
       // Reset sequence state so a fresh subscription’s first snapshot cannot look stale.
@@ -60,7 +96,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   const releaseTerminalDocument = useCallback(
     (handle: string) => {
       if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
-        unsubscribeTerminalRef.current(handle)
+        const preserveExplicitOpen = streamSub.preservesExplicitOpenOnRelease(scope, handle)
+        unsubscribeTerminalRef.current(handle, { preserveExplicitOpen })
       }
       webReadyHandlesRef.current.delete(handle)
       terminalResume.forget(handle)
@@ -73,8 +110,10 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease()
     terminalUnsubsRef.current.clear()
     subscribingHandlesRef.current.clear()
+    explicitOpenHandlesRef.current.clear()
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
+    terminalModesRef.current.clear()
     terminalResume.forget()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
@@ -89,6 +128,9 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [clearNativeChatInputLease, terminalResume])
   return {
     terminalResume,
+    terminalModesRef,
+    openIntentRequest,
+    awaitingInitialRouteOpenRef,
     getTerminalRef,
     unsubscribeTerminal,
     unsubscribeTerminalRef,
@@ -96,7 +138,3 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearTerminalCache
   }
 }
-
-export type MobileSessionTerminalSubscriptionFoundationModel =
-  MobileSessionNativeChatDictationModel &
-    ReturnType<typeof useMobileSessionTerminalSubscriptionFoundation>

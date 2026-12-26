@@ -4,7 +4,7 @@
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Inbox } from 'lucide-react-native'
+import { MobileBotItemsEmpty } from './MobileBotItemsEmpty'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -16,10 +16,10 @@ import {
   type BotItemFilter,
   type BotItemGroupId
 } from '../../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/bot-item-walk'
-import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
+import { mergeBotItemsByUid } from '../../../../src/shared/bots/items/bot-item-merge'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/items/bot-item-walk'
+import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -33,19 +33,27 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import type { PhoneBot } from '../host-bots-operations'
+import { stylesSheet } from './MobileBotItemsTab.styles'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
+import { createWorkerApprovalScope } from './worker-approval-stream-store'
+import { HeldWorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
+import {
+  needsYouItemKey,
+  openPhoneAsk,
+  type PhoneAsk,
+  type PhoneAskOpeners
+} from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { useNeedsYouAnswersOwner } from './needs-you-held-answers'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
@@ -61,12 +69,14 @@ export function MobileBotItemsTab({
   selected,
   onSelected,
   onOpen,
+  onOpenHome,
   setSheet,
   after,
   asks,
   askOpeners,
   client,
-  showToast
+  showToast,
+  listVisible = true
 }: {
   bot: PhoneBot
   items: PhoneBotItems
@@ -84,6 +94,7 @@ export function MobileBotItemsTab({
   /** `walk`: the item's section as it shows now, which the item page steps through. */
   onOpen: (item: BotItem, walk: BotItemWalk | null) => void
   setSheet: (sheet: BotItemSheet) => void
+  onOpenHome?: () => void
   /** Automations and Up next, below the groups as on the desktop; hidden while filtered. */
   after: ReactNode
   /** Orca's asks the phone reads; they lead Needs you whatever the items say. */
@@ -91,6 +102,8 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** False while covered by a detail page or hidden route: releases row thumbnails. */
+  listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -104,10 +117,21 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
   const filtered = filter.needsYou
   const below = filtered ? null : after
+  const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
+  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online} />
   const asksOnly = (
     <MobileBotNeedsYouGroup
+      workerApprovals={workerApprovals}
       botName={botName}
       asks={asks}
       items={[]}
@@ -124,6 +148,7 @@ export function MobileBotItemsTab({
   if (!read) {
     return (
       <>
+        {heldStreams}
         {asksOnly}
         {!online ? (
           <MobileOfflineState hostName={hostName} />
@@ -162,20 +187,18 @@ export function MobileBotItemsTab({
     body = (
       <>
         {asks.length > 0 ? asksOnly : null}
-        <MobileStateView
-          icon={Inbox}
-          title={t('bots.items.empty.title', 'No items yet')}
-          message={t(
-            'bots.items.empty.body',
-            'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
-            { bot: botName }
-          )}
+        <MobileBotItemsEmpty
+          botName={botName}
+          onOpenHome={online && !failed && !bot.paused ? onOpenHome : undefined}
         />
       </>
     )
   } else if (shown.length === 0 && asks.length > 0) {
     body = asksOnly
-  } else if (shown.length === 0) {
+  } else if (
+    shown.length === 0 ||
+    (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0)
+  ) {
     body = (
       <MobileNoMatchState
         message={t('bots.items.empty.needsYou', 'Nothing needs you.')}
@@ -196,12 +219,16 @@ export function MobileBotItemsTab({
         now={now}
         disabled={disabled}
         onPress={() =>
-          selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
+          selecting
+            ? toggle(item)
+            : onOpen(item, botItemWalkOf(visibleGroups, closedTotal, item.uid))
         }
         onLongPress={(anchor) =>
           selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
         }
         answers={selecting ? undefined : answers}
+        client={client}
+        listVisible={listVisible && !failed}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -210,14 +237,15 @@ export function MobileBotItemsTab({
       asks.length === 0 &&
       online &&
       !bot.paused &&
-      groups.needs_you.length + groups.working.length === 0
+      visibleGroups.needs_you.length + visibleGroups.working.length === 0
     const list = BOT_ITEM_GROUP_IDS.map((id) =>
       id === 'needs_you' ? (
         <MobileBotNeedsYouGroup
+          workerApprovals={workerApprovals}
           key={id}
           botName={botName}
           asks={asks}
-          items={groups.needs_you}
+          items={visibleGroups.needs_you}
           now={now}
           disabled={disabled}
           renderItem={(item, answers) => row(item, id, answers)}
@@ -253,8 +281,24 @@ export function MobileBotItemsTab({
   }
   return (
     <>
-      {failed ? <ReadFailed onRetry={items.retry} /> : null}
-      <View style={failed ? styles.dimmed : undefined}>{body}</View>
+      {heldStreams}
+      {/* A kept list while the host is out: its rows are off, and this says why. */}
+      {!online ? (
+        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
+      ) : failed ? (
+        <ReadFailed onRetry={items.retry} />
+      ) : null}
+      <View
+        style={
+          failed || !online
+            ? styles.dimmed
+            : all.length === 0 && !filtered && !asks.length
+              ? styles.fill
+              : undefined
+        }
+      >
+        {body}
+      </View>
       {below}
     </>
   )
@@ -325,6 +369,7 @@ export function ItemGroup({
         title={botItemGroupName(id, t)}
         count={total}
         accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
+        variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
         action={
@@ -367,16 +412,3 @@ export function ItemGroup({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  fresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  freshText: { fontSize: typography.metaSize, color: colors.textPrimary },
-  dimmed: { opacity: feedback.disabledOpacity },
-  failed: { marginBottom: spacing.sm }
-}))

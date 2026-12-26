@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../agent-session-wire'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { isUnlabeledDiffDetail } from '../requests/prompts/agent-session-approval-detail-chip'
 import { approvalRecordTool } from '../requests/prompts/agent-session-approval-tool'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
 import {
@@ -40,7 +41,7 @@ export function structuredAgentSessionAwaitedPrompt(
   }
   // As the working status names a tool's input: its command, file or URL, not the JSON around it.
   const line =
-    body.detail === null
+    body.detail === null || isUnlabeledDiffDetail(body.detail)
       ? undefined
       : describeToolInput(body.detail)
           .split('\n')

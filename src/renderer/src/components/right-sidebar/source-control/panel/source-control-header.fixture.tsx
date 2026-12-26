@@ -4,12 +4,11 @@ import type {
   GitBranchLineTotal,
   GitStatusEntry
 } from '../../../../../../shared/git/status/git-status-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope'
@@ -21,7 +20,10 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import {
   FixtureCommitComposer,
   FixtureFileRows,
-  FixtureFolderCard
+  FixtureFolderCard,
+  hostedReviewFor,
+  PR_REVIEW_STATE_KEYS,
+  type HostedReviewFixtureKey
 } from './source-control-header-fixture-layout'
 
 type Scenario = {
@@ -31,7 +33,7 @@ type Scenario = {
   ahead?: number
   lines?: { added: number; removed: number } | null
   compare?: 'ready' | 'loading' | 'error'
-  review?: 'create' | 'creating' | 'disabled' | 'open' | 'unlinked' | null
+  review?: 'create' | 'creating' | 'disabled' | 'unlinked' | HostedReviewFixtureKey | null
   filterExpanded?: boolean
   filterQuery?: string
   scope?: SourceControlChangeScope
@@ -39,6 +41,7 @@ type Scenario = {
   viewMode?: SourceControlViewMode
   layout?: 'folderCard' | 'noGit'
   clean?: boolean
+  headerOnly?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
   rebasing?: string
 }
@@ -57,17 +60,6 @@ const COMMIT = {
   message: 'Move settings sections into tabs',
   author: 'Sam Rivera',
   timestamp: 1_763_000_000_000
-}
-
-const OPEN_REVIEW: HostedReviewInfo = {
-  provider: 'github',
-  number: 812,
-  title: 'Settings panel',
-  state: 'open',
-  url: 'https://example.com/pr/812',
-  status: 'pending',
-  updatedAt: '2026-11-20T00:00:00Z',
-  mergeable: 'MERGEABLE'
 }
 
 function createPrAction(disabled: boolean): PrimaryAction {
@@ -167,7 +159,7 @@ function Panel(scenario: Scenario) {
     model
   } as unknown as SourceControlPanelReadyProps
   const content = (
-    <div className="flex flex-col bg-sidebar text-foreground">
+    <div className={`flex flex-col text-foreground ${isFolderCard ? '' : 'bg-sidebar'}`}>
       <SourceControlHeaderToolbar
         {...filter}
         headControl={
@@ -177,26 +169,21 @@ function Panel(scenario: Scenario) {
               blocker={null}
               context={{ target: { kind: 'local' }, worktreeId: 'w', worktreePath: '/w' }}
               repoId="repo"
-              hostId="local"
               hostLabel="This Mac"
               workspaceLabel="settings-panel"
-              workspaces={new Map()}
-              onOpenWorkspace={() => {}}
               onSwitched={() => {}}
             />
           ) : undefined
         }
         headDisplay={headDisplay}
         visibleCreatePrHeaderAction={
-          review === 'create' || review === 'creating'
+          review === 'create'
             ? createPrAction(false)
-            : review === 'disabled'
+            : review === 'disabled' || review === 'creating'
               ? createPrAction(true)
               : null
         }
-        hostedReview={review === 'open' ? OPEN_REVIEW : null}
-        isCreatePrIntentInFlight={false}
-        isCreatingPr={review === 'creating'}
+        hostedReview={hostedReviewFor(review)}
         onCreatePrHeaderClick={() => {}}
         onOpenHostedReviewInChecks={() => {}}
         suppressedGitHubPRNumber={review === 'unlinked' ? 812 : null}
@@ -228,10 +215,10 @@ function Panel(scenario: Scenario) {
         }
         toolsInFileListHeader={hasGit}
       />
-      {hasGit ? (
+      {hasGit && !scenario.headerOnly ? (
         <div className="pt-1">
           <FixtureCommitComposer hasChanges={files.length > 0} />
-          <div className="border-t border-border">
+          <div>
             <SourceControlChangeScopeBar
               {...props}
               graphSupported={graphSupport.support === true}
@@ -404,4 +391,31 @@ export const overflowOpenGraphUnsupported = defineFixture({
   width: panelWidth(264),
   render: () => <Panel behind={45} graphSupported={false} />,
   interact: openOverflowMenu
+})
+
+export const prReviewStates = defineFixture({
+  width: panelWidth(280),
+  render: () => (
+    <div className="flex flex-col divide-y divide-border bg-sidebar text-foreground">
+      {PR_REVIEW_STATE_KEYS.map((key) => (
+        <div key={key}>
+          <div className="px-3 pt-1 text-[10px] font-mono text-muted-foreground">{key}</div>
+          <Panel review={key} ahead={2} clean headerOnly />
+        </div>
+      ))}
+    </div>
+  )
+})
+
+export const prOpenFailureMinimum = defineFixture({
+  width: panelWidth(220),
+  render: () => <Panel branch={LONG_BRANCH} behind={128} ahead={3} review="openFailure" />
+})
+export const prOpenFailure = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel review="openFailure" ahead={2} />
+})
+export const folderCardPrOpenFailure = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel layout="folderCard" review="openFailure" ahead={2} />
 })

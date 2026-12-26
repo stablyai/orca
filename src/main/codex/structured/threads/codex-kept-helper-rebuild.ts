@@ -18,9 +18,10 @@ import {
   MAX_SNAPSHOT_THREADS,
   readBounded,
   readSource,
+  selectPrioritizedCodexSpawns,
   SOFT_READ_TIMEOUT_MS
 } from './codex-kept-loaded-threads'
-import { parentsFirst, spawnOf } from './codex-kept-spawns'
+import { parentsFirst, pendingHelpers, spawnOf } from './codex-kept-spawns'
 import { codexChatTurnAt } from './codex-chat-turn-at'
 import type { KeptCodexSpawn } from './codex-kept-turn-ordinals'
 
@@ -64,6 +65,7 @@ export async function rebuildKeptCodexHelpers(input: {
   followed: readonly KeptCodexSpawn[]
   /** Subagents whose saved card reads working, by saved parent (null: the chat's agent). */
   working: ReadonlyMap<string, string | null>
+  queued?: string[][]
   /** The chat ever ran a subagent, so a loaded thread may be one only its metadata names. */
   hadHelpers?: boolean
   /** The turns the chat's own history lists: a helper spawned with its context lists them too. */
@@ -76,8 +78,9 @@ export async function rebuildKeptCodexHelpers(input: {
   timeoutMs?: number
   rebuildBudgetMs?: number
   onError: (threadId: string, error: unknown) => void
-}): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[]; unrebuilt: ReadonlySet<string> }> {
+}) {
   const primary = input.primaryThreadId
+  const relay = input.connection.relay
   const tree = new Set([primary])
   /** Parents a spawn item named: they win over any other source. */
   const spawns = new Map<string, KeptCodexSpawn>()
@@ -90,12 +93,12 @@ export async function rebuildKeptCodexHelpers(input: {
   /** Filed under the chat's agent only for want of a better parent (the snapshot's fallback). */
   const weak = new Set<string>()
   const add = (child: string, parent: string, spawn?: KeptCodexSpawn) => {
-    // Past the cap a helper can't be rebuilt, so nothing of it is kept either.
     const full = !tree.has(child) && tree.size >= MAX_SNAPSHOT_THREADS
-    if (child === primary || refused.has(child) || full) {
+    const deferredFull = full && parentOf.size >= 2 * MAX_SNAPSHOT_THREADS
+    if (child === primary || refused.has(child) || deferredFull || relay?.heldByOther?.(child)) {
       return
     }
-    if (spawn && !spawns.has(child)) {
+    if (!full && spawn && !spawns.has(child)) {
       spawns.set(child, spawn)
       parentOf.set(child, parent)
       weak.delete(child)
@@ -113,18 +116,24 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   const spawnItem = (parent: string) => (child: string, turnId: string, item: CodexThreadItem) =>
     add(child, parent, { threadId: parent, turnId, item })
-  for (const [child, spawn] of input.spawned) {
-    add(child, spawn.threadId, spawn)
-  }
+  const selected = selectPrioritizedCodexSpawns({
+    ...input,
+    primary,
+    saved: ({ item }) => item.replayed === true,
+    held: relay?.heldByOther,
+    followedChildren: input.followed.flatMap((s) => [s.threadId, ...readReceiverThreadIds(s.item)])
+  })
+  selected.current.forEach(([child, spawn]) => add(child, spawn.threadId, spawn))
   /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */
   const turnIdsOf = new Map<string, ReadonlySet<string>>(
-    input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
+    input.primaryTurnIds?.length ? [[primary, new Set(input.primaryTurnIds)]] : []
   )
-  const relay = input.connection.relay
+  const inheritedBy = (id: string) => turnIdsOf.get(parentOf.get(id) ?? primary)
   const rebuildUntil = Date.now() + (input.rebuildBudgetMs ?? REBUILD_BUDGET_MS)
   const rebuilt: string[] = []
   /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
   const unrebuilt = new Set<string>()
+  const retry = new Set<string>()
   const rebuild = async (threadId: string) => {
     if (input.signal?.aborted) {
       return
@@ -137,24 +146,19 @@ export async function rebuildKeptCodexHelpers(input: {
     }
     rebuilt.push(threadId)
     const remainingMs = rebuildUntil - Date.now()
-    if (remainingMs <= 0) {
-      unrebuilt.add(threadId)
-      return
-    }
-    const inherited = turnIdsOf.get(parentOf.get(threadId) ?? primary)
-    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
-    if (!inherited) {
+    const inherited = inheritedBy(threadId)
+    if (remainingMs <= 0 || !inherited) {
       unrebuilt.add(threadId)
       return
     }
     const helper: CodexHistoryHelper = {
       turnScope: (startedAt) => turnScope(chatTurnAt(startedAt) ?? spawnTurn(threadId)),
       linkage: (turnId) => helperLinkage(threadId, turnId),
-      inherited
+      inherited,
+      pending: () => pendingHelpers(threadId, primary, parentOf)
     }
     const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
-    const budgetMs =
-      input.timeoutMs !== undefined ? Math.min(input.timeoutMs, remainingMs) : remainingMs
+    const budgetMs = Math.min(input.timeoutMs ?? Infinity, remainingMs)
     const caughtUp = await input
       .catchUp(threadId, helper, spawnItem(threadId), own, budgetMs)
       .catch((error: unknown) => {
@@ -162,7 +166,7 @@ export async function rebuildKeptCodexHelpers(input: {
         return false
       })
     if (!caughtUp) {
-      unrebuilt.add(threadId)
+      ;(helper.partial ? retry : unrebuilt).add(threadId)
     }
   }
   const helperLinkage = (threadId: string, turnId: string): AgentJournalProducerLinkage => {
@@ -176,7 +180,7 @@ export async function rebuildKeptCodexHelpers(input: {
     }
   }
   /** Live, a helper's rows sit in the chat's turn running when they came. */
-  const chatTurnAt = codexChatTurnAt(input.primaryTurnStarts)
+  const chatTurnAt = codexChatTurnAt(input.primaryTurnIds, input.primaryTurnStarts)
   /** Without times: the chat's turn its root ancestor was spawned in. */
   const spawnTurn = (threadId: string): string | undefined => {
     let at = threadId
@@ -209,7 +213,8 @@ export async function rebuildKeptCodexHelpers(input: {
     return guessed.splice(Math.max(0, at), 1)[0]
   }
   // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
-  const drain = async () => {
+  const drain = async (chains?: string[][]) => {
+    selected.queued(chains, add)
     for (
       let next = named.shift() ?? nextGuess();
       next && !input.signal?.aborted;
@@ -222,7 +227,7 @@ export async function rebuildKeptCodexHelpers(input: {
   for (const { threadId: parent, item } of input.followed) {
     for (const child of readReceiverThreadIds(item)) {
       // A snapshot's guess of the chat's agent never beats a parent a saved card names.
-      const saved = input.working.get(child)
+      const saved = input.working.get(child) ?? input.queued?.find(([id]) => id === child)?.[1]
       if (parent === primary && !saved && !parentOf.has(child)) {
         weak.add(child)
       }
@@ -232,12 +237,12 @@ export async function rebuildKeptCodexHelpers(input: {
   for (const [child, parent] of input.working) {
     add(child, parent ?? primary)
   }
-  await drain()
+  await drain(input.queued?.filter(([id]) => tree.has(id!)))
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
   // Only a chat with helpers has any, and only while the cap leaves room for them.
   const room =
     !input.signal?.aborted &&
-    (tree.size > 1 || input.hadHelpers === true) &&
+    (tree.size > 1 || input.hadHelpers === true || input.spawned.size > 0) &&
     tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
     ? await loadedSources(input.connection, tree, input.onError, input.signal)
@@ -245,13 +250,25 @@ export async function rebuildKeptCodexHelpers(input: {
   for (let found = true; found && !input.signal?.aborted;) {
     found = false
     for (const [threadId, source] of sources) {
+      const parent = input.spawned.get(source.parentThreadId)
+      if (parent) {
+        add(source.parentThreadId, parent.threadId, parent)
+      }
       if (tree.has(source.parentThreadId)) {
         sources.delete(threadId)
         labels.set(threadId, source.label)
-        add(threadId, source.parentThreadId)
+        add(threadId, source.parentThreadId, input.spawned.get(threadId))
         found = true
       }
     }
+    await drain()
+  }
+  await drain(input.queued)
+  for (const [child, spawn] of selected.replay(MAX_SNAPSHOT_THREADS - tree.size)) {
+    if (input.signal?.aborted || Date.now() >= rebuildUntil || tree.size >= MAX_SNAPSHOT_THREADS) {
+      break
+    }
+    add(child, spawn.threadId, spawn)
     await drain()
   }
   const registered = rebuilt.map(
@@ -263,7 +280,8 @@ export async function rebuildKeptCodexHelpers(input: {
         labels.get(child) ?? input.executions?.label(child) ?? null
       )
   )
-  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt }
+  const ordered = parentsFirst(registered, primary)
+  return { helpers: rebuilt, spawns: ordered, unrebuilt, inheritedBy, retry }
 }
 
 /** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata; each

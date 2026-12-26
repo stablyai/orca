@@ -1,6 +1,6 @@
 import type React from 'react'
-import { useState } from 'react'
-import { Check, ChevronDown, Pencil, Trash2 } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { OPEN_IN_APPLICATIONS_MAX } from '../../../../../shared/editor/launch/open-in-applications'
@@ -12,11 +12,9 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
-import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { cn } from '@/lib/class-names'
+import { OpenInMenuRow } from './OpenInMenuRow'
 import {
-  getOpenInAppPreset,
   isOpenInAppPresetAdded,
   OpenInApplicationIcon,
   getOpenInAppPresets,
@@ -43,7 +41,7 @@ function createOpenInApplication(): OpenInApplication {
   }
 }
 
-export function createPresetOpenInApplication(preset: OpenInAppPreset): OpenInApplication {
+function createPresetOpenInApplication(preset: OpenInAppPreset): OpenInApplication {
   return {
     id: preset.id,
     label: preset.label,
@@ -64,156 +62,48 @@ function resolveOpenInApplicationsDraftState(
   state: OpenInApplicationsDraftState,
   openInApplications: OpenInApplication[] | undefined
 ): OpenInApplicationsDraftState {
-  return state.sourceApplications === openInApplications
-    ? state
-    : createOpenInApplicationsDraftState(openInApplications)
-}
-
-export function shouldCommitOpenInApplicationsDraft(applications: OpenInApplication[]): boolean {
-  return applications.every((application) => {
-    return application.label.trim() !== '' && application.command.trim() !== ''
+  if (state.sourceApplications === openInApplications) {
+    return state
+  }
+  // Why: saving another row reloads this list; a row not saved yet must survive that.
+  const saved = openInApplications ?? []
+  const previouslySaved = state.sourceApplications ?? []
+  const draft = state.draft.flatMap((application) => {
+    const savedApplication = findOpenInApplication(saved, application)
+    if (savedApplication) {
+      return [isCompleteOpenInApplication(application) ? savedApplication : application]
+    }
+    return isCompleteOpenInApplication(application) &&
+      findOpenInApplication(previouslySaved, application)
+      ? []
+      : [application]
   })
+  draft.push(...saved.filter((application) => !findOpenInApplication(draft, application)))
+  return { sourceApplications: openInApplications, draft }
 }
 
-function OpenInMenuRow({
-  application,
-  editing,
-  onEditToggle,
-  onRemove,
-  onChange,
-  onCommit
-}: {
-  application: OpenInApplication
-  editing: boolean
-  onEditToggle: () => void
-  onRemove: () => void
-  onChange: (updates: Pick<OpenInApplication, 'label' | 'command'>) => void
-  onCommit: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const preset = getOpenInAppPreset(application)
-  const isPreset =
-    preset !== null &&
-    (application.id === preset.id ||
-      application.label.trim().toLowerCase() === preset.label.toLowerCase())
+function isCompleteOpenInApplication(application: OpenInApplication): boolean {
+  return application.label.trim() !== '' && application.command.trim() !== ''
+}
 
-  return (
-    <div className="py-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
-          <OpenInApplicationIcon application={application} size={16} />
-        </div>
+function findOpenInApplication(
+  applications: OpenInApplication[],
+  target: OpenInApplication
+): OpenInApplication | undefined {
+  return applications.find((application) => application.id === target.id)
+}
 
-        <div className="min-w-0 flex-1 sm:min-w-[12rem]">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium leading-none">
-              {application.label.trim() ||
-                t('auto.components.settings.OpenInMenuSetting.f79084947b', 'New app')}
-            </span>
-          </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-            {application.command.trim() ||
-              t('auto.components.settings.OpenInMenuSetting.3743ed080c', 'Set command')}
-          </div>
-        </div>
-
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onEditToggle}
-            title={
-              editing
-                ? t('auto.components.settings.OpenInMenuSetting.494ed535cd', 'Collapse app details')
-                : t('auto.components.settings.OpenInMenuSetting.af7d1c3656', 'Edit app')
-            }
-            aria-label={
-              editing
-                ? t('auto.components.settings.OpenInMenuSetting.494ed535cd', 'Collapse app details')
-                : t('auto.components.settings.OpenInMenuSetting.af7d1c3656', 'Edit app')
-            }
-            aria-expanded={editing}
-            className={cn(
-              'size-7 text-muted-foreground hover:text-foreground',
-              editing && 'text-foreground'
-            )}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onRemove}
-            title={t('auto.components.settings.OpenInMenuSetting.a261931d29', 'Remove app')}
-            aria-label={t('auto.components.settings.OpenInMenuSetting.a261931d29', 'Remove app')}
-            className="size-7 text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        </div>
-      </div>
-
-      {editing && (
-        <div
-          className={cn(
-            'mt-3 grid grid-cols-1 gap-2 pl-10',
-            !isPreset && 'sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)]'
-          )}
-        >
-          {!isPreset && (
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {t('auto.components.settings.OpenInMenuSetting.e1fc0085c6', 'Menu label')}
-              </Label>
-              <Input
-                value={application.label}
-                placeholder={t('auto.components.settings.OpenInMenuSetting.3ebe650f74', 'App name')}
-                onChange={(event) =>
-                  onChange({ label: event.target.value, command: application.command })
-                }
-                onBlur={onCommit}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    onCommit()
-                    event.currentTarget.blur()
-                  }
-                }}
-              />
-            </div>
-          )}
-          <div className="space-y-1">
-            <Label className="text-[11px] text-muted-foreground">
-              {t('auto.components.settings.OpenInMenuSetting.ba1422ee07', 'Terminal command')}
-            </Label>
-            <Input
-              value={application.command}
-              placeholder={t('auto.components.settings.OpenInMenuSetting.810ef39b56', 'cursor')}
-              spellCheck={false}
-              className="font-mono text-xs"
-              onChange={(event) =>
-                onChange({ label: application.label, command: event.target.value })
-              }
-              onBlur={onCommit}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  onCommit()
-                  event.currentTarget.blur()
-                }
-              }}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.settings.OpenInMenuSetting.eb55b87570',
-                'The command you would type in Terminal to open this app.'
-              )}
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  )
+/** An incomplete row keeps its saved version, or stays out until it is filled in. */
+function committableOpenInApplications(
+  draft: OpenInApplication[],
+  saved: OpenInApplication[]
+): OpenInApplication[] {
+  return draft.flatMap((application) => {
+    const committable = isCompleteOpenInApplication(application)
+      ? application
+      : findOpenInApplication(saved, application)
+    return committable ? [committable] : []
+  })
 }
 
 export function useOpenInMenuDraft(applications: OpenInApplication[] | undefined) {
@@ -231,11 +121,6 @@ export function useOpenInMenuDraft(applications: OpenInApplication[] | undefined
   return { draft, setDraftState, editingIds, setEditingIds }
 }
 
-export function OpenInMenuSetting(props: OpenInMenuSettingProps): React.JSX.Element {
-  const draftOwner = useOpenInMenuDraft(props.applications)
-  return <OpenInMenuEditor {...props} draftOwner={draftOwner} />
-}
-
 export function OpenInMenuEditor({
   applications,
   updateSettings,
@@ -245,13 +130,14 @@ export function OpenInMenuEditor({
 }): React.JSX.Element {
   const t = useTranslate()
   const { draft, setDraftState, editingIds, setEditingIds } = draftOwner
+  const fieldPrefix = useId()
+  const newAppLabel = useRef<string | null>(null)
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
   const commit = (nextDraft: OpenInApplication[]): void => {
-    if (!shouldCommitOpenInApplicationsDraft(nextDraft)) {
-      return
-    }
-    updateSettings({ openInApplications: nextDraft })
+    updateSettings({
+      openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
+    })
   }
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
@@ -270,7 +156,10 @@ export function OpenInMenuEditor({
     if (isAtLimit || isOpenInAppPresetAdded(draft, preset)) {
       return
     }
-    applyDraft([...draft, createPresetOpenInApplication(preset)])
+    const application = createPresetOpenInApplication(preset)
+    // Why: an edited row can still hold the preset id, and rows are matched by id.
+    const isIdTaken = findOpenInApplication(draft, application) !== undefined
+    applyDraft([...draft, isIdTaken ? { ...application, id: createBrowserUuid() } : application])
   }
 
   const addCustomApp = (): void => {
@@ -278,6 +167,7 @@ export function OpenInMenuEditor({
       return
     }
     const application = createOpenInApplication()
+    newAppLabel.current = `${fieldPrefix}-${application.id}-label`
     updateDraft([...draft, application])
     setEditingIds((current) => new Set([...current, application.id]))
   }
@@ -285,14 +175,14 @@ export function OpenInMenuEditor({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <Label>
             {t('auto.components.settings.OpenInMenuSetting.d686e15816', 'Open in apps')}
           </Label>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.OpenInMenuSetting.9d0413817d',
-              "Choose apps available from a workspace's Open in menu."
+              'Choose apps for the workspace’s Open in menu.'
             )}
           </p>
         </div>
@@ -304,13 +194,24 @@ export function OpenInMenuEditor({
               variant="outline"
               size="sm"
               disabled={isAtLimit}
-              className="h-8 shrink-0 gap-1.5"
+              className="shrink-0"
             >
               {t('auto.components.settings.OpenInMenuSetting.e4064916aa', 'Add app')}
               <ChevronDown className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuContent
+            align="end"
+            className="w-64"
+            onCloseAutoFocus={(event) => {
+              const label = newAppLabel.current && document.getElementById(newAppLabel.current)
+              newAppLabel.current = null
+              if (label) {
+                event.preventDefault()
+                label.focus()
+              }
+            }}
+          >
             {getOpenInAppPresets().map((preset) => {
               const isAdded = isOpenInAppPresetAdded(draft, preset)
               return (
@@ -318,20 +219,21 @@ export function OpenInMenuEditor({
                   key={preset.id}
                   disabled={isAdded || isAtLimit}
                   onSelect={() => addPreset(preset)}
-                  className="gap-2"
                 >
                   <OpenInApplicationIcon application={preset} size={14} />
                   <span className="min-w-0 truncate">{preset.label}</span>
                   {isAdded && (
-                    <DropdownMenuShortcut className="inline-flex items-center gap-1">
-                      <Check className="size-3" />
-                      {t('auto.components.settings.OpenInMenuSetting.c1d817e027', 'Added')}
+                    <DropdownMenuShortcut>
+                      <span className="inline-flex items-center gap-1">
+                        <Check className="size-3" />
+                        {t('auto.components.settings.OpenInMenuSetting.c1d817e027', 'Added')}
+                      </span>
                     </DropdownMenuShortcut>
                   )}
                 </DropdownMenuItem>
               )
             })}
-            <DropdownMenuItem disabled={isAtLimit} onSelect={addCustomApp} className="gap-2">
+            <DropdownMenuItem disabled={isAtLimit} onSelect={addCustomApp}>
               <OpenInApplicationIcon application={{ command: '' }} size={14} />
               <span className="min-w-0 truncate">
                 {t('auto.components.settings.OpenInMenuSetting.03b00b1f64', 'Custom app')}
@@ -345,12 +247,11 @@ export function OpenInMenuEditor({
         <div className="divide-y divide-border/40">
           {draft.map((application, index) => {
             const editing =
-              editingIds.has(application.id) ||
-              application.label.trim() === '' ||
-              application.command.trim() === ''
+              editingIds.has(application.id) || !isCompleteOpenInApplication(application)
             return (
               <OpenInMenuRow
                 key={application.id}
+                fieldId={`${fieldPrefix}-${application.id}`}
                 application={application}
                 editing={editing}
                 onEditToggle={() =>
@@ -378,7 +279,14 @@ export function OpenInMenuEditor({
                   next[index] = { ...application, ...updates }
                   updateDraft(next)
                 }}
-                onCommit={() => commit(draft)}
+                onCommit={() => {
+                  if (
+                    isCompleteOpenInApplication(application) ||
+                    findOpenInApplication(applications ?? [], application)
+                  ) {
+                    commit(draft)
+                  }
+                }}
               />
             )
           })}

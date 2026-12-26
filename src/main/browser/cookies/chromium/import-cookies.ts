@@ -14,6 +14,7 @@ import { prepareChromiumCookieImport } from './prepare-import'
 import { scanChromiumCookieRows } from './scan-source-rows'
 import { finalizeChromiumCookieImport } from './finalize-import'
 import type { ChromiumImportContext } from './import-context'
+import { isTeamBrowserCookieImportBlocked } from '../../browser-team-policy'
 
 export async function importChromiumCookies(
   browser: DetectedBrowser,
@@ -33,14 +34,29 @@ export async function importChromiumCookies(
     async (): Promise<BrowserCookieImportResult> => {
       let context: ChromiumImportContext | null = null
       try {
+        if (options.shouldWrite && !options.shouldWrite()) {
+          return browserCookieImportFailure('noRefreshSource')
+        }
         const preparation = await prepareChromiumCookieImport(browser, options, targetSession)
         if ('result' in preparation) {
           return preparation.result
         }
         context = preparation.context
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
+        }
         const scanResult = scanChromiumCookieRows(context)
         if (scanResult) {
           return scanResult
+        }
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
+        }
+        if (isTeamBrowserCookieImportBlocked()) {
+          return browserCookieImportFailure('blockedByTeamPolicy')
+        }
+        if (options.shouldWrite && !options.shouldWrite()) {
+          return browserCookieImportFailure('noRefreshSource')
         }
         return await finalizeChromiumCookieImport(context, targetPartition)
       } catch (err) {

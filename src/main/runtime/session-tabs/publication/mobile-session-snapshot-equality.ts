@@ -81,7 +81,9 @@ export function mobileSnapshotIdentityUnchanged(
       (isHeadlessBuiltPublication(existing.publicationEpoch) &&
         isHeadlessBuiltPublication(next.publicationEpoch))) &&
     (next.retiredTerminalSurfaces === undefined ||
-      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces))
+      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces)) &&
+    (next.closedTerminalSurfaces === undefined ||
+      mobileSnapshotValueEqual(next.closedTerminalSurfaces, existing.closedTerminalSurfaces))
   )
 }
 
@@ -94,5 +96,16 @@ export function mobileSnapshotInventoryOnlyChanged(
     !mobileSnapshotValueEqual(existing.browserPageInventory, next.browserPageInventory) &&
     mobileSnapshotIdentityUnchanged(existing, next) &&
     mobileSnapshotVisibleContentUnchanged(existing, next)
+  )
+}
+
+/** The same publisher and the same rows: a store of `next` would tell clients nothing. */
+export function mobileSnapshotUnchanged(
+  existing: RuntimeMobileSessionTabsSnapshot,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  return (
+    mobileSnapshotIdentityUnchanged(existing, next) &&
+    headlessMobileSnapshotContentUnchanged(existing, next)
   )
 }

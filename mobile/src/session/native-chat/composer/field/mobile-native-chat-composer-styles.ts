@@ -19,9 +19,9 @@ export const COMPOSER_PILL_GAP = COMPOSER_PILL_INSET
 // The field's 2 pt text inset sits inside this, so its line centres on the 38 pt row.
 const PILL_FIELD_TOP = COMPOSER_PILL_GAP + (COMPOSER_CONTROL_SIZE - COMPOSER_LINE_HEIGHT) / 2 - 2
 
-export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, scheme) => ({
+export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, scheme) => ({
   composerInset: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingTop: COMPOSER_INSET_TOP,
     paddingBottom: spacing.sm
   },
@@ -39,9 +39,20 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, sc
   pillField: {
     position: 'absolute',
     left: COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE + COMPOSER_PILL_GAP,
-    top: PILL_FIELD_TOP,
+    // The pill's full height, so the space above and below the field takes its taps too.
+    top: 0,
+    bottom: 0,
+    paddingTop: PILL_FIELD_TOP,
     // Over the action row, whose leading side would otherwise take the field's taps.
     zIndex: 1
+  },
+  pillPlaceholder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    color: colors.textMuted,
+    // Taps pass through to the field.
+    pointerEvents: 'none'
   },
   pillActionRow: { marginTop: 0 },
   leadingExtras: { flex: 1, minWidth: 0 },
@@ -56,12 +67,7 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, sc
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm
-  },
-  // One line while dictating: a long computer name truncates instead of wrapping and growing the composer.
-  dictationLeading: {
-    flexWrap: 'nowrap'
   }
 }))

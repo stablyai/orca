@@ -1,0 +1,104 @@
+import { IncomingMessage } from 'node:http'
+import { Socket } from 'node:net'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AgentHookServer } from '../agent-hook-server'
+import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
+import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
+
+vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+
+let root: string
+let server: AgentHookServer
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-hook-path-trim-'))
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: join(root, 'orca') })
+})
+
+afterEach(() => {
+  server.stop()
+  rmSync(root, { recursive: true, force: true })
+})
+
+function fakeIncomingMessage(headers: Record<string, string>): IncomingMessage {
+  const req = new IncomingMessage(new Socket())
+  req.headers = headers
+  req.destroy = () => req
+  return req
+}
+
+describe('readRequestBody', () => {
+  it('reads single-chunk, multi-chunk with content-length, form-encoded, and empty bodies', async () => {
+    const single = fakeIncomingMessage({
+      'content-type': 'application/json',
+      'content-length': '15'
+    })
+    const singlePromise = readRequestBody(single)
+    single.emit('data', Buffer.from('{"hello":"one"}'))
+    single.emit('end')
+    expect(await singlePromise).toEqual({ hello: 'one' })
+
+    const multi = fakeIncomingMessage({
+      'content-type': 'application/json',
+      'content-length': '16'
+    })
+    const multiPromise = readRequestBody(multi)
+    multi.emit('data', Buffer.from('{"hello":'))
+    multi.emit('data', Buffer.from('"two"}'))
+    multi.emit('end')
+    expect(await multiPromise).toEqual({ hello: 'two' })
+
+    const form = fakeIncomingMessage({ 'content-type': 'application/x-www-form-urlencoded' })
+    const formPromise = readRequestBody(form)
+    form.emit('data', Buffer.from('a=1&b=two'))
+    form.emit('end')
+    expect(await formPromise).toEqual({ a: '1', b: 'two' })
+
+    const empty = fakeIncomingMessage({ 'content-type': 'application/json' })
+    const emptyPromise = readRequestBody(empty)
+    empty.emit('end')
+    expect(await emptyPromise).toEqual({})
+  })
+
+  it('rejects oversized bodies and classifies truncated content-length closes', async () => {
+    const big = fakeIncomingMessage({ 'content-type': 'application/json' })
+    const bigPromise = readRequestBody(big)
+    big.emit('data', Buffer.alloc(HOOK_REQUEST_MAX_BYTES + 1, 97))
+    await expect(bigPromise).rejects.toThrow('payload too large')
+
+    const truncated = fakeIncomingMessage({
+      'content-type': 'application/json',
+      'content-length': '50'
+    })
+    const truncatedPromise = readRequestBody(truncated)
+    truncated.emit('data', Buffer.from('{"partial":true'))
+    truncated.emit('close')
+    let caught: unknown
+    try {
+      await truncatedPromise
+    } catch (error) {
+      caught = error
+    }
+    expect(isHookRequestTruncatedError(caught)).toBe(true)
+    const bigDeclared = fakeIncomingMessage({
+      'content-type': 'application/json',
+      'content-length': String(HOOK_REQUEST_MAX_BYTES)
+    })
+    const bigDeclaredPromise = readRequestBody(bigDeclared)
+    bigDeclared.emit('data', Buffer.from('{"a":'))
+    bigDeclared.emit('data', Buffer.from('1}'))
+    bigDeclared.emit('close')
+    let bigDeclaredError: unknown
+    try {
+      await bigDeclaredPromise
+    } catch (error) {
+      bigDeclaredError = error
+    }
+    expect(isHookRequestTruncatedError(bigDeclaredError)).toBe(true)
+  })
+})

@@ -1,4 +1,4 @@
-import { basenameFromRelativePath } from './file-paths'
+import { getRuntimePathBasename } from '../../../shared/file-access/cross-platform-path'
 
 const MOBILE_BINARY_EXTENSIONS = new Set([
   '.avif',
@@ -7,6 +7,7 @@ const MOBILE_BINARY_EXTENSIONS = new Set([
   '.heic',
   '.ico',
   '.jpeg',
+  '.jfif',
   '.jpg',
   '.mov',
   '.mp3',
@@ -21,6 +22,7 @@ const MOBILE_PREVIEWABLE_IMAGE_EXTENSIONS = new Set([
   '.png',
   '.jpg',
   '.jpeg',
+  '.jfif',
   '.gif',
   '.webp',
   '.bmp',
@@ -40,7 +42,7 @@ export function isMobileMarkdownPath(relativePath: string): boolean {
 }
 
 export function isMobileBinaryPath(relativePath: string): boolean {
-  const basename = basenameFromRelativePath(relativePath)
+  const basename = getRuntimePathBasename(relativePath, 'posix')
   const dotIndex = basename.lastIndexOf('.')
   if (dotIndex <= 0) {
     return false
@@ -49,7 +51,7 @@ export function isMobileBinaryPath(relativePath: string): boolean {
 }
 
 export function isMobilePreviewableImagePath(relativePath: string): boolean {
-  const basename = basenameFromRelativePath(relativePath)
+  const basename = getRuntimePathBasename(relativePath, 'posix')
   const dotIndex = basename.lastIndexOf('.')
   if (dotIndex <= 0) {
     return false

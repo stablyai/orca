@@ -4,7 +4,6 @@ import type { CheckPresentationOutcome } from '../../../../../../shared/source-c
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import '../activity/worktree-card-empty-inputs'
 
 export function checksLabel(status: CheckPresentationOutcome, t: Translate = translate): string {
   switch (status) {

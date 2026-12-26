@@ -13,6 +13,7 @@ import type {
   StartedPortForward
 } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // A desktop without IPv6 loopback can't hold [::1], and nothing local can listen there either.
 const IPV6_UNAVAILABLE = /EADDRNOTAVAIL|EAFNOSUPPORT|EPROTONOSUPPORT/
@@ -58,7 +59,13 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
           pipeUpstreamToClient(upstream, socket)
           socket.resume()
         },
-        () => socket.destroy()
+        (error: unknown) => {
+          console.warn(
+            `[port-forwards] Paired forward :${socket.localPort ?? options.localPort} -> ${target.host}:${target.port} failed:`,
+            errorMessage(error)
+          )
+          socket.destroy()
+        }
       )
     }
     const accept = (socket: Socket): void => {
@@ -96,7 +103,7 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
         servers.push(await listen('::1', localPort))
       }
     } catch (error) {
-      if (!IPV6_UNAVAILABLE.test(error instanceof Error ? error.message : String(error))) {
+      if (!IPV6_UNAVAILABLE.test(errorMessage(error))) {
         // A client may already hold the IPv4 half; close() would wait on it forever.
         closed = true
         for (const socket of activeSockets) {

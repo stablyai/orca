@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { BotItemCommentBox } from './BotItemCommentBox'
+import { BotItemCommentBox } from './comments/BotItemCommentBox'
 import { BotItemNavRow, BotItemStepper } from './BotItemStepper'
-import type { BotItemWaitingQuestion } from './BotItemReplyingTo'
+import type { BotItemWaitingQuestion } from './comments/BotItemReplyingTo'
 import { botRefKey } from '@/lib/bot-hosts'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 const item = makeTestBotItem(7, { title: 'Fix the share dialog' })
 const NO_STEP = (): void => {}

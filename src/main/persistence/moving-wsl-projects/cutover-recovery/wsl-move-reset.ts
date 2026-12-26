@@ -16,11 +16,12 @@ import {
   type WslMoveCutover,
   type WslMoveCutoverPhase
 } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   abortWithRecovery,
-  confirmDurableCommit,
-  type OrcadMigrationDestinationCatalog
+  confirmDurableCommit
 } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import { orcadMigrationRequestFits } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
@@ -144,7 +145,7 @@ async function resetByReference(
     aborted = await context.destination.abortByReference(cutover.manifest)
   } catch (error) {
     return commitMayExist
-      ? { outcome: 'unverifiable', reason: describe(error) }
+      ? { outcome: 'unverifiable', reason: errorMessage(error) }
       : release('commit-never-requested')
   }
   if (aborted.state === 'absent') {
@@ -218,7 +219,7 @@ export async function recoverInterruptedWslMoves(
     )
   } catch (error) {
     // Unreadable journal: every WSL project stays fenced (scope guard); nothing to reset safely.
-    warn(`[wsl-move] Could not read the move journal for recovery: ${describe(error)}`)
+    warn(`[wsl-move] Could not read the move journal for recovery: ${errorMessage(error)}`)
     return result
   }
   for (const cutover of inFlight) {
@@ -240,12 +241,10 @@ export async function recoverInterruptedWslMoves(
         result.waitingForHost.push(cutover.migrationId)
       }
     } catch (error) {
-      warn(`[wsl-move] Could not reset interrupted move ${cutover.migrationId}: ${describe(error)}`)
+      warn(
+        `[wsl-move] Could not reset interrupted move ${cutover.migrationId}: ${errorMessage(error)}`
+      )
     }
   }
   return result
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

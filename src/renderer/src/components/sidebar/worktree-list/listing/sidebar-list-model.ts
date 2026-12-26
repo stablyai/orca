@@ -14,6 +14,7 @@ import type {
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
+import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarWorktreeFilters } from './use-filters'
 import type { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -40,6 +41,7 @@ export type SidebarListModelArgs = {
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo']
   prCache: AppState['prCache'] | null
   agentSendTargetWorktreeId: string | null
+  projectWindowScope?: ProjectWindowScope
 }
 
 export type SidebarListModel = {
@@ -57,6 +59,7 @@ export type SectionRowsArgs = {
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   worktrees: Worktree[]
+  doneLaneOrder: readonly string[]
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
@@ -74,4 +77,6 @@ export type SectionRowsArgs = {
   filterRepoIds: readonly string[]
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
+  ignoreHiddenProjects?: boolean
+  activityOnlyWorktrees?: readonly Worktree[]
 }

@@ -9,11 +9,14 @@ import {
   isEphemeralVmRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
+import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
 
-type RuntimeEnvironmentSource = Pick<PublicKnownRuntimeEnvironment, 'id' | 'source'>
+type RuntimeEnvironmentSource = Pick<
+  PublicKnownRuntimeEnvironment,
+  'id' | 'source' | 'orcadDeployment'
+>
 
-/** Per-workspace runtimes come in two kinds: runtime-owned SSH targets and ephemeral-VM Orca servers. */
+/** Per-workspace runtimes: runtime-owned SSH targets, and a recipe VM's Orca server, paired or deployed over its SSH target. */
 function isPerWorkspaceRuntimeRepo(
   repo: Repo,
   runtimeEnvironments: readonly RuntimeEnvironmentSource[]
@@ -26,7 +29,7 @@ function isPerWorkspaceRuntimeRepo(
     return false
   }
   const environment = runtimeEnvironments.find((entry) => entry.id === host.environmentId)
-  return environment ? isEphemeralVmRuntimeEnvironment(environment) : false
+  return environment !== undefined && isEphemeralVmRuntimeEnvironment(environment)
 }
 
 /** Map hidden per-workspace-runtime repos to their visible project sibling so composer selection cannot fall back to another project. */
@@ -61,7 +64,7 @@ export function resolveComposerSeedRepoId(
 ): string | null {
   const everyLoadedCopyHidden = (id: string | null | undefined): boolean => {
     const rows = repos.filter((repo) => repo.id === id)
-    return rows.length > 0 && rows.every(isRepoHidden)
+    return rows.length > 0 && rows.every(isRepoHiddenFromProjects)
   }
   if (everyLoadedCopyHidden(activeRepoId)) {
     return null
@@ -69,7 +72,7 @@ export function resolveComposerSeedRepoId(
   // A per-workspace runtime repo remaps to a sibling checkout; that sibling must be listed too.
   const seed = resolveComposerActiveRepoId(
     repos,
-    eligibleRepos.filter((repo) => !isRepoHidden(repo)),
+    eligibleRepos.filter((repo) => !isRepoHiddenFromProjects(repo)),
     activeRepoId,
     runtimeEnvironments
   )

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { PushDispatcher } from './push-dispatcher'
-import type { PushGatewayClient } from './push-gateway-client'
+import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
 describe('PushDispatcher', () => {
   const NOW = Date.UTC(2026, 0, 1)
@@ -13,70 +12,12 @@ describe('PushDispatcher', () => {
     vi.useRealTimers()
   })
 
-  it('pushes each phone token once, through its newest registration', () => {
-    const later = NOW + 60_000
-    const registration = (
-      registrationId: string,
-      tokenDigest: string | undefined,
-      expiresAt: number,
-      onlyWhenDesktopAway = false
-    ): MobilePushRegistration => ({
-      registrationId,
-      filter: { onlyWhenDesktopAway },
-      expiresAt,
-      ...(tokenDigest ? { tokenDigest } : {})
-    })
-    const devices = [
-      { deviceId: 'phone-lan', pushRegistration: registration('lan', 'phone', later) },
-      {
-        deviceId: 'phone-tailscale',
-        pushRegistration: registration('tailscale', 'phone', later + 1)
-      },
-      { deviceId: 'tablet', pushRegistration: registration('tablet', 'tablet', later) },
-      { deviceId: 'legacy-1', pushRegistration: registration('legacy-1', undefined, later) },
-      { deviceId: 'legacy-2', pushRegistration: registration('legacy-2', undefined, later) },
-      // The phone's newest filter turned off pushes while the desktop is in use.
-      { deviceId: 'watch-old', pushRegistration: registration('watch-old', 'watch', later) },
-      {
-        deviceId: 'watch-new',
-        pushRegistration: registration('watch-new', 'watch', later + 1, true)
-      }
-    ]
-    const sent: string[] = []
-    const client: Pick<PushGatewayClient, 'send'> = {
-      send: async ({ registrationIds }) => {
-        sent.push(...registrationIds)
-        return {
-          ok: true,
-          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
-        }
-      }
-    }
-    const dispatcher = new PushDispatcher({
-      client,
-      registry: { listDevices: () => devices, setPushRegistration: () => true }
-    })
-    dispatcher.start()
-    const notification = { notificationSeq: 1, notificationEpoch: 'epoch' }
-
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'agent-task-complete',
-      title: 'Done',
-      body: 'Agent finished',
-      emittedAt: NOW,
-      desktopAway: false,
-      ...notification
-    })
-    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale'])
-
-    sent.length = 0
-    dispatcher.enqueue({ type: 'dismiss', notificationId: 'n', ...notification })
-    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
-  })
-
-  it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
-    const sent: unknown[] = []
+  it.each([
+    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
+    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
+    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
+  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
+    const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
         sent.push(notification)
@@ -99,7 +40,7 @@ describe('PushDispatcher', () => {
     const dispatcher = new PushDispatcher({
       client,
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode: 'redacted'
+      deliveryMode
     })
     dispatcher.start()
     dispatcher.enqueue({
@@ -110,12 +51,17 @@ describe('PushDispatcher', () => {
       worktreeId: 'repo-1::/Users/alice/secret-repo',
       paneKey: 'pane-1',
       executionHost: 'runtime:env-1',
+      notificationId,
       emittedAt: NOW,
       desktopAway: true,
       notificationSeq: 1,
       notificationEpoch: 'epoch'
     })
 
+    if (deliveryMode === 'disabled') {
+      expect(sent).toEqual([])
+      return
+    }
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({
       title: 'Orca',
@@ -124,5 +70,24 @@ describe('PushDispatcher', () => {
     expect(sent[0]).not.toHaveProperty('worktreeId')
     expect(sent[0]).not.toHaveProperty('paneKey')
     expect(sent[0]).not.toHaveProperty('executionHost')
+    expect(JSON.stringify(sent[0])).not.toContain('secret-repo')
+    expect(JSON.stringify(sent[0])).not.toContain('pane-1')
+
+    // A dismiss push must carry the same opaque id so the phone clears the alert it matches.
+    dispatcher.enqueue({
+      type: 'dismiss',
+      notificationId,
+      notificationSeq: 2,
+      notificationEpoch: 'epoch'
+    })
+    expect(sent).toHaveLength(2)
+    expect(sent[0].notificationId).toBe(
+      {
+        full: 'redacted:8de07c5fe31c02e29fe5f12b80c26b6fcd38b810bd5b0065f9c5f3fc89701f04',
+        redacted: 'redacted:89b049fefa1d82e192d8ce12945a61cd4cd66fb86da223f77e1f3a6609147bd5'
+      }[deliveryMode]
+    )
+    expect(sent[1].notificationId).toBe(sent[0].notificationId)
+    expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
 })

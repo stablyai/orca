@@ -29,6 +29,20 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
+  providerRelayFlowControl?: true
+  /** Holds Pi `extension_ui_request` dialogs until `extension_ui_response` or `agent_end`. */
+  providerRelayTypedDialogs?: true
+  /** Bounds start-only / unendable detached relay work groups by the detached cap. */
+  providerRelayUnendableCap?: true
+  /** Honors `shellStartupArgs` and interactive startup-command readiness barrier on `createOrAttach`. */
+  shellStartupPlan?: true
+  /** Windows: daemon owns its kill-on-close host job through a releasable handle for live handover. */
+  windowsReleasableHostJob?: true
+  retainedForChats?: true
+  /** Original launch socket/token paths when the daemon rebound from a staged endpoint. */
+  launchSocketPath?: string
+  launchTokenPath?: string
 }
 
 export type HelloResponse = {
@@ -42,4 +56,11 @@ export type HelloResponse = {
   resizeModel?: string
   /** Opt-in screen projection support, advertised on the authenticated control connection. */
   visibleProjectionSnapshots?: true
+  /** Empty `write` requests with `claimFocus: true` wait for `?1004` focus recovery without recording input. */
+  inputFocusClaim?: true
 }
+
+export const CONTROL_HELLO_CAPABILITIES = {
+  visibleProjectionSnapshots: true,
+  inputFocusClaim: true
+} as const

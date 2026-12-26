@@ -6,7 +6,7 @@ import {
   runtimeTargetEnvironmentId,
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -23,6 +23,24 @@ import type {
 // The host reads Git state for every workspace before it answers; matches the CLI's wait.
 const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 const REPORT_TIMEOUT_MS = 30_000
+
+export function useWorkspaceCleanupRulesPreview(
+  owner: RuntimeClientTarget,
+  supportsBotWorkspaces = true
+): (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview> {
+  return useCallback(
+    (rules: WorkspaceCleanupRules) =>
+      callRuntimeRpc(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces]
+  )
+}
 
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
@@ -82,7 +100,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupReport>(target, 'workspaceCleanup.report', undefined, {
+    void callRuntimeRpc(target, 'workspaceCleanup.report', undefined, {
       timeoutMs: REPORT_TIMEOUT_MS
     }).then(
       (report) => {
@@ -118,7 +136,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupPreview>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       {},
@@ -158,16 +176,7 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useCallback(
-    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
-      callRuntimeRpc<WorkspaceCleanupPreview>(
-        owner,
-        'workspaceCleanup.preview',
-        { rules: serializeWorkspaceCleanupRulesForHost(nextRules, supportsBotWorkspaces) },
-        { timeoutMs: EVALUATE_TIMEOUT_MS }
-      ),
-    [owner, supportsBotWorkspaces]
-  )
+  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },

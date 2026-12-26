@@ -35,14 +35,6 @@ export function publishedLayoutsOf(
   )
 }
 
-/** What main publishes for one stored partition, by workspace key. */
-export function mainLoadedLayouts(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState
-): Record<string, PublishedWorkspaceLayout> {
-  return publishedLayoutsOf(loadMainLayoutModel(hostId, session))
-}
-
 /** The snapshot frame a stream opens with. */
 export function layoutSnapshotFrame(
   layouts: Record<string, PublishedWorkspaceLayout>,

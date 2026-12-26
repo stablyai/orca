@@ -2,7 +2,7 @@ import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-
 import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
 import { decodeHtmlEntities, type AnyExtension, type Editor } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import type { PlaceholderOptions } from '@tiptap/extension-placeholder'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { translate } from '@/i18n/i18n'
 import {
@@ -13,10 +13,12 @@ import {
   matchDetailsHtmlBlock,
   parseDetailsAttributes,
   parseToggleHeadingVariant,
-  renderDetailsAttributes,
+  renderDetailsOpeningTag,
   type DetailsHtmlToken,
   type ToggleHeadingVariant
 } from './details-markdown-html'
+import { wrapOrcaDetailsNodeView } from './rich-markdown-details-node-view'
+import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const TOGGLE_HEADING_PLACEHOLDERS: Record<ToggleHeadingVariant, readonly [string, string]> = {
   'heading-1': ['auto.components.editor.rich.markdown.slash.commands.e66e7f04c6', 'Heading 1'],
@@ -35,13 +37,10 @@ function toggleHeadingPlaceholder(variant: ToggleHeadingVariant): string {
   return translate(key, fallback)
 }
 
-export function getRichMarkdownPlaceholder({
-  editor,
-  node,
-  pos
-}: Parameters<
-  Extract<PlaceholderOptions['placeholder'], (...args: never[]) => string>
->[0]): string {
+export function getRichMarkdownPlaceholder(
+  node: ProseMirrorNode,
+  parent: ProseMirrorNode | null
+): string {
   if (node.type.name !== 'detailsSummary') {
     return translate(
       'auto.components.editor.RichMarkdownEditor.placeholder',
@@ -49,8 +48,7 @@ export function getRichMarkdownPlaceholder({
     )
   }
 
-  const parent = editor.state.doc.resolve(pos).parent
-  if (parent.type.name !== 'details') {
+  if (parent?.type.name !== 'details') {
     return toggleTextPlaceholder()
   }
 
@@ -217,8 +215,18 @@ const OrcaDetails = Details.extend({
           const parsed = parseToggleHeadingVariant(variant)
           return parsed ? { 'data-orca-toggle': parsed } : {}
         }
+      },
+      // The source tag had no Orca class; the HTML attribute carries that through copy and paste.
+      plain: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute('data-orca-plain'),
+        renderHTML: ({ plain }) => (plain ? { 'data-orca-plain': '' } : {})
       }
     }
+  },
+  addNodeView() {
+    const createParentView = this.parent?.()
+    return createParentView ? wrapOrcaDetailsNodeView(createParentView) : null
   },
   addKeyboardShortcuts() {
     const parentShortcuts = this.parent?.() ?? {}
@@ -285,13 +293,12 @@ const OrcaDetails = Details.extend({
   renderMarkdown: (node, helpers) => {
     const summary = node.content?.find((child) => child.type === 'detailsSummary')
     const content = node.content?.find((child) => child.type === 'detailsContent')
-    const summaryText = escapeDetailsHtml(
-      decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], ''))
+    const summaryText = encodeEdgeSpaces(
+      escapeDetailsHtml(decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], '')))
     )
-    const body = helpers.renderChildren(content?.content ?? [], '\n\n').trim()
-    const attrs = renderDetailsAttributes(node.attrs)
+    const body = encodeEdgeSpaces(helpers.renderChildren(content?.content ?? [], '\n\n')).trim()
 
-    return `<details ${attrs}>\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
+    return `${renderDetailsOpeningTag(node.attrs)}\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
   }
 })
 

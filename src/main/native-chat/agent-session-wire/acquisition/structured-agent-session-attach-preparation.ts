@@ -6,11 +6,13 @@ import type {
 } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
 
-import '../operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../operations/structured-agent-session-mutation-refusals'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { openConversationForWrite } from '../operations/structured-agent-session-send-preparation'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
+import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE } from '../../../runtime/terminal/stop/terminal-update-admission'
+import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Ordinary recovery observes the old death proof before reservation can replace it. */
 export async function prepareStructuredAgentSessionAttach(
@@ -20,6 +22,12 @@ export async function prepareStructuredAgentSessionAttach(
   lock: StructuredAgentSessionAttachLock
 ) {
   const sessionId = params.envelope.sessionId
+  // A warm shared provider can take a new chat without passing the process spawn gate.
+  if (!context.sessions.get(sessionId)?.child && getOrcadStopTerminalAdmission()?.isClosed()) {
+    return refuseAgentSessionMutation(
+      refuseUnclassified('execution_owner_reconciling', TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE)
+    )
+  }
   const recordPhase = options.recordPhase
   // Moving the fence requires rebaselining existing readers.
   let fenceBefore = context.sessions.has(sessionId)

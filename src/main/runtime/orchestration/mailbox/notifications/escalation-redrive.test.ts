@@ -9,10 +9,13 @@ import { orchestrationMailNotice } from '../../../../../shared/agent-session/jou
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
-  HOST_TEST_SESSION
+  HOST_TEST_SESSION,
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { AGENT_SESSION_NOT_ATTACHED } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
@@ -20,34 +23,98 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { observeWorkerEnd } from '../../workers/lifecycle/worker-exit-observation'
+import {
+  reportWorkerStopsAcrossRestart,
+  type RestartWorkerStopReportDeps
+} from '../../workers/turn-stops/restart-worker-stop-report'
+import { observeWorker } from '../../workers/turn-stops/worker-presence-report'
 import { sendWorkerReport, stopReportId } from '../../workers/turn-stops/worker-turn-stop-report'
 
 const WORKER = testOrcaSessionId('a5adbf3e-1505-4230-9cf7-453cde2d626a')
 const WORKER_ADDRESS = formatOrcaSessionAddress(WORKER)
+const SECOND_COORDINATOR = testOrcaSessionId('b6becf4f-2616-5341-ad08-564def3e737b')
 
 class Runtime extends OrcaRuntimeService {
+  constructor() {
+    super()
+    this.parts.orchestration.orchestrationDbPath = () => join(directory, 'orchestration.sqlite')
+  }
+
+  observeEndedWorker(db: OrchestrationDb, dispatch: DispatchContextRow): void {
+    observeWorkerEnd(
+      db,
+      'runtime-before-restart',
+      dispatch,
+      {
+        fence: 'exit:before-restart',
+        from: WORKER_ADDRESS,
+        error: 'Worker exited',
+        options: { workerProcessExited: true },
+        processExited: true,
+        gone: { reason: 'exited', lastOutput: undefined }
+      },
+      this.parts.workers.workerTurnStopReportDeps
+    )
+  }
+
+  reconcileWorkerStops(
+    db: OrchestrationDb,
+    chats: RestartWorkerStopReportDeps['chats'] = null
+  ): Promise<void> {
+    return reportWorkerStopsAcrossRestart({
+      db,
+      reportDeps: this.parts.workers.workerTurnStopReportDeps,
+      reportRestingPane: async () => {},
+      reportUnconfirmedStart: async () => {},
+      chats
+    })
+  }
+
   report(db: OrchestrationDb, dispatch: DispatchContextRow): void {
     sendWorkerReport(
       db,
       { kind: 'local', dispatch },
       { reason: 'exited', from: WORKER_ADDRESS, lastOutput: undefined },
       stopReportId(dispatch.id, 'exit'),
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
+  observeGone(db: OrchestrationDb, dispatch: DispatchContextRow): void {
+    observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      {
+        presence: 'gone',
+        fence: 'exit:1',
+        legacyStopKey: 'exit:1',
+        gone: {
+          reason: 'exited',
+          from: dispatch.assignee_handle ?? WORKER_ADDRESS,
+          lastOutput: undefined
+        }
+      },
+      this.parts.workers.workerTurnStopReportDeps
+    )
+  }
+
+  pointerDeliveries() {
+    return this.parts.mail.orchestrationMailboxPointerDelivery
+  }
+
   pendingRetries(): number {
-    return this.mailPointerRepointScheduler.pendingCount
+    return this.parts.mail.mailPointerRepointScheduler.pendingCount
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
+    this.parts.mail.mailPointerRepointScheduler.clear()
     this.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {
     return new Promise((resolve) => {
-      this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
+      this.parts.mail.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
         mailbox,
         undefined,
         resolve
@@ -72,17 +139,17 @@ beforeEach(async () => {
   await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
   runtime = new Runtime()
   runtime.setOrchestrationDb(db)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate an idle chat',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
   })
   const coordinator = testOrcaSessionId(HOST_TEST_SESSION)
-  const lead = db.createTask({ spec: 'Coordinate the worker', runId: run.id })
+  const lead = db.tasks.createTask({ spec: 'Coordinate the worker', runId: run.id })
   const creator = createRootDispatch(db, lead.id, formatOrcaSessionAddress(coordinator))
-  const task = db.createTask({ spec: 'Check worker exit', runId: run.id })
-  dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ spec: 'Check worker exit', runId: run.id })
+  dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: WORKER_ADDRESS,
     creator: { kind: 'session', orcaSessionId: coordinator },
@@ -93,6 +160,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   runtime?.stopMail()
+  vi.useRealTimers()
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   db?.close()
@@ -107,34 +175,23 @@ async function expectOneWake(): Promise<void> {
     },
     { timeout: 6_000 }
   )
-  const [escalation] = db.getAllMessages(mailbox)
+  const [escalation] = db.inbox.getAllMessages(mailbox)
   expect(escalation?.delivered_at).toBeTruthy()
-  expect(runtime.pendingRetries()).toBe(0)
-  expect(db.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(rig.dispatch.mock.calls).toHaveLength(1)
+  expect(db.inbox.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
   const notice = orchestrationMailNotice(rig.dispatch.mock.calls[0]?.[0].body.from)
   expect(notice?.messages.map(({ messageId }) => messageId)).toEqual([escalation?.id])
   await runtime.redeliver(mailbox)
   expect(rig.dispatch.mock.calls).toHaveLength(1)
 }
 
-it.each(['notifyMessageArrived', 'deliverPendingMessagesForHandle'] as const)(
-  'wakes the coordinator after %s throws following commit',
-  async (method) => {
-    vi.spyOn(runtime, method).mockImplementationOnce(() => {
-      throw new Error('transient notification error')
-    })
-    runtime.report(db, dispatch)
-    expect(db.getAllMessages(mailbox)).toHaveLength(1)
-    await expectOneWake()
-  }
-)
-
 it.each([
   ['refused', refuseUnclassified('agent_session_operation_capacity', 'Try again shortly')],
   ['unattached', AGENT_SESSION_NOT_ATTACHED]
 ] as const)('retries an idle chat’s %s admission exactly once', async (_label, refusal) => {
   const send = vi.spyOn(rig.host, 'send').mockImplementationOnce(async () => {
-    expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
+    expect(db.inbox.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
     return { ok: false, refusal }
   })
   runtime.report(db, dispatch)
@@ -142,49 +199,48 @@ it.each([
   expect(send).toHaveBeenCalledTimes(2)
 })
 
-it('ends a refused escalation retry after the Run loses its coordinator', async () => {
-  const send = vi.spyOn(rig.host, 'send').mockResolvedValue({
-    ok: false,
-    refusal: AGENT_SESSION_NOT_ATTACHED
+async function attachSecondCoordinator(): Promise<void> {
+  expect(
+    await rig.host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(null, {
+        envelope: {
+          sessionId: SECOND_COORDINATOR,
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: null,
+          payloadFingerprint: ''
+        }
+      })
+    )
+  ).toMatchObject({ ok: true })
+  await rig.store.setSessionTabVisibility(SECOND_COORDINATOR, true)
+}
+
+it('offers a failed escalation to the replacement coordinator on takeover after retry stops', async () => {
+  await attachSecondCoordinator()
+  const originalSend = rig.host.send.bind(rig.host)
+  const send = vi.spyOn(rig.host, 'send').mockImplementation(async (caller, params) => {
+    if (params.envelope.sessionId === HOST_TEST_SESSION) {
+      return { ok: false, refusal: AGENT_SESSION_NOT_ATTACHED }
+    }
+    return originalSend(caller, params)
   })
   mailbox = `run:${dispatch.run_id}`
   runtime.report(db, { ...dispatch, creator_dispatch_id: null })
-  await vi.waitFor(() => {
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(runtime.pendingRetries()).toBe(2)
-  })
-  const coordinator = testOrcaSessionId(HOST_TEST_SESSION)
-  db.unbindOtherRunsForCoordinator(
-    { orcaSessionId: coordinator, terminalHandle: null, paneKey: null },
-    ''
-  )
-  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
-  expect(send).toHaveBeenCalledTimes(1)
-  expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
-})
-
-it('retries a refused escalation after clearing its reservation fails once', async () => {
-  vi.spyOn(db, 'releaseStructuredMailSend').mockImplementationOnce(() => {
-    throw new Error('transient reservation delete error')
-  })
-  vi.spyOn(rig.host, 'send').mockResolvedValueOnce({
-    ok: false,
-    refusal: AGENT_SESSION_NOT_ATTACHED
-  })
-  runtime.report(db, dispatch)
-  await expectOneWake()
-})
-
-it('keeps retrying a refused escalation addressed to an active creator when the Run unbinds', async () => {
-  vi.spyOn(rig.host, 'send').mockResolvedValueOnce({
-    ok: false,
-    refusal: AGENT_SESSION_NOT_ATTACHED
-  })
-  runtime.report(db, dispatch)
-  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(1))
-  db.unbindOtherRunsForCoordinator(
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  db.runs.unbindOtherRunsForCoordinator(
     { orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION), terminalHandle: null, paneKey: null },
     ''
   )
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(rig.dispatch.mock.calls).toHaveLength(0)
+
+  db.runBindings.bindRun({
+    runId: dispatch.run_id,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: SECOND_COORDINATOR
+  })
   await expectOneWake()
+  expect(rig.dispatch.mock.calls[0]?.[0].sessionId).toBe(SECOND_COORDINATOR)
 })

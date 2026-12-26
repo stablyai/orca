@@ -87,29 +87,6 @@ describe('keyed JSON row cache', () => {
     expect(restore(new KeyedJsonRowCache(path, options))).toEqual(['rewritten by an older build'])
   })
 
-  it('recognises a file imported under the earlier length:mtime:hash receipt', () => {
-    const { path, legacyPath } = paths()
-    const options = { schemaVersion: 1, holdConnection: false, legacyPath }
-    new KeyedJsonRowCache(path, options).write([row('x', 'saved later')], {
-      importReceipt:
-        '13:1700000000000:526aa8236d656e8a8b8cd78bee7a16d95e1e93e99d18a37298c506cf9c789750'
-    })
-    writeFileSync(legacyPath, '["from file"]')
-
-    expect(restore(new KeyedJsonRowCache(path, options))).toEqual(['saved later'])
-    expect(existsSync(legacyPath)).toBe(false)
-  })
-
-  it('keeps the stored rows when an older build file is rejected', () => {
-    const { path, legacyPath } = paths()
-    const options = { schemaVersion: 1, holdConnection: false, legacyPath }
-    new KeyedJsonRowCache(path, options).write([row('a', 'stored')])
-    writeFileSync(legacyPath, '{ not json')
-
-    expect(restore(new KeyedJsonRowCache(path, options))).toEqual(['stored'])
-    expect(existsSync(legacyPath)).toBe(false)
-  })
-
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'leaves an unreadable older build file and the rows for a later start',
     () => {

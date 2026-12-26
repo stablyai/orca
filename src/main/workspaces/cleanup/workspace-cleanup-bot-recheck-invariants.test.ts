@@ -16,9 +16,9 @@ import {
   mergeWorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
-import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { buildHeldFileAncestorKeySet } from '../../bots/items/bot-item-file-path-containment'
+import { readActiveBotItemCleanupHolds } from '../../bots/items/bot-items-cleanup-holds-read'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
@@ -29,20 +29,27 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   hasOpenOrUnverifiedReviewHold
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
 import { evaluateCleanupUsageLimitWait } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
-import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
+import {
+  readWorkspaceCleanupRunHistory,
+  workspaceCleanupRunHistoryFile
+} from './workspace-cleanup-run-history'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 const openDbs: { close?: () => void }[] = []
+
+installRealWorkerThreadChildProcesses()
 
 function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   return {
@@ -297,7 +304,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     ).toBe(false)
 
     // 3. Synchronous record-store errors inside checkWorkspace return 'unverified', never throw.
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     const throwingHost: BotUsageLimitHoldHost = {
       deps: {
         store: {
@@ -374,7 +385,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       badgeColor: '#000',
       addedAt: 0
     }
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     let failSecondRecord = true
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const recordForWt2 = {
@@ -463,7 +478,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       badgeColor: '#000',
       addedAt: 0
     }
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     let openIds: string[] = []
     const recordListeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
@@ -525,9 +544,13 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
-        getWorktreePs: async () => {
-          await psGate
-          return { truncated: false, worktrees: [] }
+        parts: {
+          overview: {
+            getWorktreePs: async () => {
+              await psGate
+              return { truncated: false, worktrees: [] }
+            }
+          }
         },
         getExistingOrchestrationDb: () => null,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
@@ -541,14 +564,14 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       historyDirectory: historyDir
     })
     type PrivateRunner = {
-      track: (p: Promise<unknown>) => Promise<unknown>
+      runGate: { track: (p: Promise<unknown>, trigger: 'startup') => Promise<unknown> }
       execute: (trigger: 'startup') => Promise<unknown>
     }
     runner.start()
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
       const privateRunner = runner as unknown as PrivateRunner
-      const runPromise = privateRunner.track(privateRunner.execute('startup'))
+      const runPromise = privateRunner.runGate.track(privateRunner.execute('startup'), 'startup')
       const duringRun = await runner.report()
       expect(duringRun.running).toBe(true)
       releasePs()
@@ -556,14 +579,34 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       expect(notifySpy).toHaveBeenCalledTimes(1)
       expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
 
-      // Late report() racing an unobserved unrecorded run's completion must never return running: true with 0 notifications.
+      // Late report() started during an unobserved unrecorded run whose history read finishes after completion
+      // must see running: false with 0 notifications, and execute() must clear isRunning() before track()'s finally().
       notifySpy.mockClear()
-      const immediateRun = privateRunner.track(privateRunner.execute('startup'))
-      const lateReport = runner.report()
-      await immediateRun
-      const lateSnapshot = await lateReport
-      expect(lateSnapshot.running).toBe(false)
-      expect(notifySpy).not.toHaveBeenCalled()
+      let releaseHistoryGate!: () => void
+      const historyGate = new Promise<void>((resolve) => {
+        releaseHistoryGate = resolve
+      })
+      const historyHold = withSidecarSnapshotQueue(
+        workspaceCleanupRunHistoryFile(historyDir),
+        () => historyGate
+      )
+      let lateReport: ReturnType<WorkspaceCleanupRunner['report']> | undefined
+      try {
+        const execPromise = privateRunner.execute('startup')
+        const runningOnExecuteResolve = execPromise.then(() => runner.isRunning())
+        const immediateRun = privateRunner.runGate.track(execPromise, 'startup')
+        lateReport = runner.report()
+        await immediateRun
+        expect(await runningOnExecuteResolve).toBe(false)
+        releaseHistoryGate()
+        const lateSnapshot = await lateReport
+        expect(lateSnapshot.running).toBe(false)
+        expect(notifySpy).not.toHaveBeenCalled()
+      } finally {
+        releaseHistoryGate()
+        await historyHold
+        await lateReport?.catch(() => undefined)
+      }
     } finally {
       runner.stop()
     }

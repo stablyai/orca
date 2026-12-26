@@ -13,6 +13,7 @@ import {
   type SleepingAgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
 import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv,
@@ -39,7 +40,14 @@ export type AiVaultResumeCommandSession = Pick<
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
 > &
   Partial<
-    Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
+    Pick<
+      AiVaultSession,
+      | 'executionHostId'
+      | 'executionHostPlatform'
+      | 'resumeCommand'
+      | 'filePath'
+      | 'installedAgentCommand'
+    >
   >
 
 export type AiVaultResumeStartup = {
@@ -98,10 +106,11 @@ export function getAiVaultAgentProviderSession(
 function resumeCommandOverrides(
   args: AiVaultResumeStartupArgs
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
-  return {
-    ...args.settings?.agentCmdOverrides,
-    ...(args.commandOverride?.trim() ? { [args.session.agent]: args.commandOverride } : {})
-  }
+  const { agent, installedAgentCommand } = args.session
+  const overrides = args.settings?.agentCmdOverrides
+  const command =
+    args.commandOverride?.trim() || overrides?.[agent]?.trim() || installedAgentCommand
+  return { ...overrides, ...(command ? { [agent]: command } : {}) }
 }
 
 /** A resume run on the host itself: no prebuilt remote command. */
@@ -118,6 +127,7 @@ export function buildAiVaultLocalResumeStartup(
   const { platform, codexHome, liveShell } = args.host
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
+  const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
   // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
   const localProviderSession = getAiVaultAgentProviderSession({
     ...session,
@@ -157,9 +167,11 @@ export function buildAiVaultLocalResumeStartup(
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
         ...managedDataAccountResumeEnv(session),
-        ...(kiroHome ? { KIRO_HOME: kiroHome } : {})
+        ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
+        ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
       resumeInLaunchCwd: true,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {
@@ -183,6 +195,7 @@ export function buildAiVaultLocalResumeStartup(
                 platform,
                 codexHome,
                 kiroHome,
+                dshHome,
                 shell: liveShell,
                 clearEnvNames
               }),

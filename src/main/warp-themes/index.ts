@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
+import { translateMain } from '../i18n/main-i18n'
 
 import {
   type WarpThemeImportPreview,
@@ -71,7 +72,10 @@ export async function previewWarpThemeImport(
       found: false,
       themes: [],
       skippedFiles: [],
-      error: 'Invalid Warp theme import source.'
+      error: translateMain(
+        'settings.appearance.warpThemes.invalidSource',
+        'Invalid Warp theme import source.'
+      )
     }
   }
 
@@ -101,13 +105,20 @@ export async function previewWarpThemeImport(
       try {
         const info = await stat(file.path)
         if (!info.isFile()) {
-          skippedFiles.push({ label: file.label, reason: 'Not a file.' })
+          skippedFiles.push({
+            label: file.label,
+            reason: translateMain('settings.appearance.warpThemes.notAFile', 'Not a file.')
+          })
           continue
         }
         if (info.size > MAX_THEME_FILE_BYTES) {
           skippedFiles.push({
             label: file.label,
-            reason: `File is too large to import (${info.size} bytes, limit ${MAX_THEME_FILE_BYTES}).`
+            reason: translateMain(
+              'settings.appearance.warpThemes.fileTooLarge',
+              'File is too large to import ({{size}} bytes, limit {{limit}}).',
+              { size: info.size, limit: MAX_THEME_FILE_BYTES }
+            )
           })
           continue
         }
@@ -115,7 +126,9 @@ export async function previewWarpThemeImport(
       } catch {
         skippedFiles.push({
           label: file.label,
-          reason: sanitizeReadError('Could not read file.')
+          reason: sanitizeReadError(
+            translateMain('settings.appearance.warpThemes.couldNotReadFile', 'Could not read file.')
+          )
         })
         continue
       }

@@ -2,10 +2,29 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '../../../../shared/terminal/replay/pty-model-restore-marker'
 import { _resetPtyEscapeBoundaryForTest, clearPtyEscapeBoundary } from './pty-escape-boundary'
+import {
+  appendHiddenPtyTail,
+  clearHiddenPtyTails,
+  discardHiddenPtyTail,
+  startHiddenPtyTail,
+  takeHiddenPtyTail,
+  type HiddenTailChunk
+} from './pty-hidden-delivery-tail'
+import {
+  clearHiddenPtyGateCollections,
+  collectHiddenPtyIdsForWindowPredicate,
+  detachPtyHiddenGateStateForMove,
+  resetHiddenPtyDeliveryStateForWindowPredicate,
+  type HiddenPtyDropLatch,
+  type HiddenRendererPtyReveal
+} from './pty-hidden-delivery-window-scope'
+import { visibleRendererPtys, visibleRendererPtySince } from './visibility-state'
 
 export type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
-  'terminalMainSideEffectAuthority' | 'terminalHiddenDeliveryGate'
+  | 'terminalMainSideEffectAuthority'
+  | 'terminalHiddenDeliveryGate'
+  | 'terminalHiddenOutputTailReplay'
 >
 
 const hiddenRendererPtys = new Set<string>()
@@ -13,16 +32,15 @@ const hiddenRendererPtys = new Set<string>()
 const deliveryInterestRendererPtys = new Set<string>()
 // Keep drop memory until painted-restore ACK or teardown; reveal markers may reach no handler.
 // Drops after reveal start a new episode so an older snapshot ACK cannot retire a newer gap.
-const droppedSinceHiddenPtys = new Map<
-  string,
-  { state: 'unrevealed' | 'awaiting-paint'; episode: number }
->()
+const droppedSinceHiddenPtys = new Map<string, HiddenPtyDropLatch>()
 let nextHiddenDropEpisode = 1
 // Runtime spawns have no view to re-mark them after reload; retain their mark until visible mount or teardown.
 const runtimeOwnedHiddenRendererPtys = new Set<string>()
 // A pane's own hidden claim outranks its visible report; only its release may reveal the PTY.
 const rendererClaimedHiddenPtys = new Set<string>()
 const rendererRetainingGraphicsPtys = new Set<string>()
+// Only still-mounted panes can replay a delta; parked watchers cannot and must not hold tail budget.
+const rendererRetainingTailPtys = new Set<string>()
 // A visible report already sent this episode's 'unhide'; the pane's follow-up release must not resend it mid-restore.
 const visibleReportUnhideEpisodes = new Map<string, number>()
 
@@ -41,25 +59,62 @@ export function isHiddenPtyDeliveryGateEnabled(
   )
 }
 
+export function isHiddenPtyTailReplayEnabled(
+  settings: HiddenPtyDeliveryGateSettings | null | undefined
+): boolean {
+  return (
+    isHiddenPtyDeliveryGateEnabled(settings) && settings?.terminalHiddenOutputTailReplay !== false
+  )
+}
+
 /** Re-marking must preserve drop memory across hidden remounts and renderer reloads. */
 export function markHiddenRendererPty(id: string): void {
   hiddenRendererPtys.add(id)
 }
 
-/** Reveal reads the latch without retiring it: the marker may reach no handler. */
-export function unmarkHiddenRendererPty(id: string): {
-  droppedWhileHidden: boolean
-  hiddenDropEpisode?: number
-} {
-  hiddenRendererPtys.delete(id)
+/** Reveal reads the latch without retiring it: the marker may reach no handler. The caller owns telling the renderer about a withheld episode. */
+export function unmarkHiddenRendererPty(id: string): HiddenRendererPtyReveal {
+  // A revealed pane replays what it missed without answering it, like a layout reveal.
+  if (hiddenRendererPtys.delete(id) && visibleRendererPtys.has(id)) {
+    visibleRendererPtySince.set(id, performance.now())
+  }
   lastHiddenOutputActivityNoticeAt.delete(id)
   runtimeOwnedHiddenRendererPtys.delete(id)
   const latch = droppedSinceHiddenPtys.get(id)
+  const hiddenTail = takeHiddenPtyTail(id)
   if (!latch) {
     return { droppedWhileHidden: false }
   }
   latch.state = 'awaiting-paint'
-  return { droppedWhileHidden: true, hiddenDropEpisode: latch.episode }
+  const restoreMarkerWithheld = latch.markerWithheld
+  delete latch.markerWithheld
+  return {
+    droppedWhileHidden: true,
+    hiddenDropEpisode: latch.episode,
+    ...(restoreMarkerWithheld ? { restoreMarkerWithheld } : {}),
+    ...(restoreMarkerWithheld && hiddenTail ? { hiddenTail } : {}),
+    ...(latch.droppedInlineImage ? { droppedInlineImage: true } : {})
+  }
+}
+
+/** Ends tail retention for an episode whose bytes can no longer be replayed in full; returns the episode whose 'hidden-drop' marker is now owed. */
+export function releaseWithheldHiddenDropMarker(id: string): number | undefined {
+  const latch = droppedSinceHiddenPtys.get(id)
+  if (!latch?.markerWithheld) {
+    return undefined
+  }
+  discardHiddenPtyTail(id)
+  delete latch.markerWithheld
+  return latch.episode
+}
+
+/** Only a mounted pane's hidden claim proves a live view; a parked tab's watcher has no terminal. */
+export function isHiddenRendererPaneMounted(id: string): boolean {
+  return rendererClaimedHiddenPtys.has(id) && rendererRetainingTailPtys.has(id)
+}
+
+function canRetainHiddenTail(id: string): boolean {
+  return isHiddenRendererPaneMounted(id) && !runtimeOwnedHiddenRendererPtys.has(id)
 }
 
 /** Only a painted-restore ACK for the revealed episode can retire its drop memory. */
@@ -77,17 +132,29 @@ export function isHiddenRendererPty(id: string): boolean {
 export function markRuntimeOwnedHiddenRendererPty(id: string): void {
   hiddenRendererPtys.add(id)
   runtimeOwnedHiddenRendererPtys.add(id)
+  // The next drop or the reveal reports the episode whose marker was withheld.
+  discardHiddenPtyTail(id)
 }
 
 export function isRuntimeOwnedHiddenRendererPty(id: string): boolean {
   return runtimeOwnedHiddenRendererPtys.has(id)
 }
 
-export function setRendererHiddenClaim(id: string, hidden: boolean, retainGraphics = false): void {
+export function setRendererHiddenClaim(
+  id: string,
+  hidden: boolean,
+  retainGraphics = false,
+  retainTail = false
+): void {
   if (hidden && retainGraphics) {
     rendererRetainingGraphicsPtys.add(id)
   } else {
     rendererRetainingGraphicsPtys.delete(id)
+  }
+  if (hidden && retainTail) {
+    rendererRetainingTailPtys.add(id)
+  } else {
+    rendererRetainingTailPtys.delete(id)
   }
   if (hidden) {
     rendererClaimedHiddenPtys.add(id)
@@ -141,11 +208,13 @@ export function shouldDropHiddenRendererPtyData(
   )
 }
 
-/** Request a restore marker on the first drop after retirement or reveal. */
+/** Request a restore marker on the first drop after retirement or reveal, withheld while `tailChunk` keeps every dropped byte replayable. */
 export function recordHiddenRendererPtyDataDrop(
   id: string,
   chars: number,
-  printed = chars > 0
+  printed = chars > 0,
+  tailChunk?: HiddenTailChunk,
+  drewInlineImage = false
 ): {
   shouldEmitRestoreMarker: boolean
   hiddenDropEpisode: number
@@ -162,55 +231,92 @@ export function recordHiddenRendererPtyDataDrop(
   if (shouldEmitActivityNotice) {
     lastHiddenOutputActivityNoticeAt.set(id, now)
   }
+  const retainable = tailChunk !== undefined && canRetainHiddenTail(id)
   const latch = droppedSinceHiddenPtys.get(id)
   if (latch?.state === 'unrevealed') {
+    // A drop the tail cannot hold makes it a gap: discard it and send the marker this episode still owes.
+    const tailBroke =
+      latch.markerWithheld === true && !(retainable && appendHiddenPtyTail(id, tailChunk))
+    if (tailBroke) {
+      discardHiddenPtyTail(id)
+      delete latch.markerWithheld
+    }
+    if (drewInlineImage) {
+      latch.droppedInlineImage = true
+    }
     return {
-      shouldEmitRestoreMarker: false,
+      shouldEmitRestoreMarker: tailBroke,
       hiddenDropEpisode: latch.episode,
       shouldEmitActivityNotice
     }
   }
   const episode = nextHiddenDropEpisode++
-  droppedSinceHiddenPtys.set(id, { state: 'unrevealed', episode })
-  return { shouldEmitRestoreMarker: true, hiddenDropEpisode: episode, shouldEmitActivityNotice }
-}
-
-/** Records a dropped pending entry; a byte-cap sentinel carries no data yet stands for output the PTY printed. */
-export function recordHiddenPendingPtyDataDrop(
-  id: string,
-  pending: { data: string; droppedOutput?: true }
-): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
-  const chars = pending.data.length
-  return recordHiddenRendererPtyDataDrop(id, chars, chars > 0 || pending.droppedOutput === true)
+  const markerWithheld = retainable && startHiddenPtyTail(id, tailChunk)
+  droppedSinceHiddenPtys.set(id, {
+    state: 'unrevealed',
+    episode,
+    ...(markerWithheld ? { markerWithheld } : {}),
+    // An episode hidden again before its restore painted still owes its image.
+    ...(drewInlineImage || latch?.droppedInlineImage ? { droppedInlineImage: true } : {})
+  })
+  return {
+    shouldEmitRestoreMarker: !markerWithheld,
+    hiddenDropEpisode: episode,
+    shouldEmitActivityNotice
+  }
 }
 
 export function hiddenRendererPtyDropEpisode(id: string): number | undefined {
   return droppedSinceHiddenPtys.get(id)?.episode
 }
 
-/** Reload clears renderer-owned marks/interest; runtime marks and unrestored drop episodes must survive. */
-export function resetRendererScopedHiddenPtyDeliveryState(): void {
-  hiddenRendererPtys.clear()
-  lastHiddenOutputActivityNoticeAt.clear()
-  deliveryInterestRendererPtys.clear()
-  rendererClaimedHiddenPtys.clear()
-  rendererRetainingGraphicsPtys.clear()
-  visibleReportUnhideEpisodes.clear()
-  for (const id of runtimeOwnedHiddenRendererPtys) {
-    hiddenRendererPtys.add(id)
-  }
+export function hiddenRendererPtyOwesInlineImage(id: string): boolean {
+  return droppedSinceHiddenPtys.get(id)?.droppedInlineImage === true
+}
+
+const hiddenGateState = {
+  hiddenRendererPtys,
+  lastHiddenOutputActivityNoticeAt,
+  deliveryInterestRendererPtys,
+  rendererClaimedHiddenPtys,
+  rendererRetainingGraphicsPtys,
+  rendererRetainingTailPtys,
+  visibleReportUnhideEpisodes,
+  runtimeOwnedHiddenRendererPtys,
+  droppedSinceHiddenPtys
+}
+
+/** Appends every PTY ID with renderer-owned hidden-gate state matching the predicate. */
+export function collectRendererScopedHiddenPtyIdsForPredicate(
+  shouldCollect: (id: string) => boolean,
+  into: Set<string>
+): void {
+  collectHiddenPtyIdsForWindowPredicate(hiddenGateState, shouldCollect, into)
+}
+
+/** Reload/close of one window clears renderer-owned marks only for PTYs held by that window. */
+export function resetRendererScopedHiddenPtyDeliveryStateForPredicate(
+  shouldReset: (id: string) => boolean
+): boolean {
+  return resetHiddenPtyDeliveryStateForWindowPredicate(
+    hiddenGateState,
+    shouldReset,
+    discardHiddenPtyTail
+  )
+}
+
+/** Detaches the outgoing window's hidden/interest claims when a PTY moves to another window. */
+export function detachPtyHiddenGateStateForWindowMove(id: string): boolean {
+  return detachPtyHiddenGateStateForMove(
+    hiddenGateState,
+    id,
+    unmarkHiddenRendererPty,
+    discardHiddenPtyTail
+  )
 }
 
 export function clearHiddenRendererPtyDeliveryState(id: string): void {
-  hiddenRendererPtys.delete(id)
-  lastHiddenOutputActivityNoticeAt.delete(id)
-  runtimeOwnedHiddenRendererPtys.delete(id)
-  rendererClaimedHiddenPtys.delete(id)
-  rendererRetainingGraphicsPtys.delete(id)
-  visibleReportUnhideEpisodes.delete(id)
-  deliveryInterestRendererPtys.delete(id)
-  droppedSinceHiddenPtys.delete(id)
-  clearPtyEscapeBoundary(id)
+  clearHiddenPtyGateCollections(hiddenGateState, id, discardHiddenPtyTail, clearPtyEscapeBoundary)
 }
 
 export type HiddenRendererPtyDeliveryDebug = {
@@ -239,9 +345,11 @@ export function _resetHiddenRendererPtyDeliveryGateForTest(): void {
   runtimeOwnedHiddenRendererPtys.clear()
   rendererClaimedHiddenPtys.clear()
   rendererRetainingGraphicsPtys.clear()
+  rendererRetainingTailPtys.clear()
   visibleReportUnhideEpisodes.clear()
   deliveryInterestRendererPtys.clear()
   droppedSinceHiddenPtys.clear()
+  clearHiddenPtyTails()
   _resetPtyEscapeBoundaryForTest()
   resetHiddenRendererPtyDeliveryDebugCounters()
 }

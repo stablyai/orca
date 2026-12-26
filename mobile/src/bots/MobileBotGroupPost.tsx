@@ -1,87 +1,138 @@
+import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
+import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import {
-  botGroupOwnerMessageBlocks,
-  type BotGroupMessage
-} from '../../../src/shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
+import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
 import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from './host-bots-operations'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { RoomSessionUpdates } from './MobileBotGroupReader'
+
+function MobileBotGroupLiveTurn({
+  updates,
+  onOpenFile,
+  ...props
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & {
+  updates: RoomSessionUpdates
+  onOpenFile: (botId: string, path: string) => void
+}) {
+  const id = props.turn.sessionId
+  const subscribe = useCallback(
+    (notify: () => void) => updates.subscribeKey(id, notify),
+    [updates, id]
+  )
+  const read = () => updates.read(id)
+  const session = useSyncExternalStore(subscribe, read, read)
+  const { botId } = props.turn
+  const listed = props.folderId !== undefined
+  const openFile = useMemo(
+    () => (listed ? (path: string) => onOpenFile(botId, path) : undefined),
+    [listed, onOpenFile, botId]
+  )
+  return (
+    <MobileNativeChatOpenFileContext value={openFile}>
+      <MobileBotGroupTurn {...props} session={session} />
+    </MobileNativeChatOpenFileContext>
+  )
+}
 
 export function MobileBotGroupPost({
   message,
   client,
-  bots,
-  sessions,
+  hostKey,
+  visible = true,
+  botFolderById,
+  updates,
+  fontScale,
   onStop,
-  onReply
+  onReply,
+  onOpenFile
 }: {
-  message: BotGroupMessage
+  message: BotGroupRoomRow
   client: RpcClient
-  bots: readonly PhoneBot[]
-  sessions: ReadonlyMap<string, MobileBotGroupSession>
+  hostKey?: string
+  visible?: boolean
+  botFolderById: ReadonlyMap<string, string | undefined>
+  updates: RoomSessionUpdates
+  fontScale: number
   onStop: (botId: string) => void
   onReply: (botId: string) => void
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
+  const ownerMessage = useMemo<NativeChatMessage | null>(() => {
+    if (message.author.kind !== 'owner') {
+      return null
+    }
+    return {
+      id: message.id,
+      role: 'user',
+      // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
+      blocks: botGroupOwnerMessageBlocks({
+        ...message,
+        text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+      }),
+      timestamp: message.createdAt,
+      source: 'transcript',
+      ...(message.automationRun ? { automationRun: message.automationRun } : {})
+    }
+  }, [message])
   return (
     <View>
-      {message.author.kind === 'owner' ? (
-        <>
-          <MobileNativeChatMessage
-            message={{
-              id: message.id,
-              role: 'user',
-              // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
-              blocks: botGroupOwnerMessageBlocks({
-                ...message,
-                text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
-              }),
-              timestamp: message.createdAt,
-              source: 'transcript',
-              ...(message.automationRun ? { automationRun: message.automationRun } : {})
-            }}
-          />
+      {message.detached ? null : ownerMessage ? (
+        <View style={styles.owner}>
+          <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
-            <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={1} />
+            <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
-        </>
-      ) : (
-        <MobileBotGroupPeerRequestLine message={message} />
+        </View>
+      ) : message.fromItems && message.turns.length === 1 ? null : (
+        <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
-        <MobileBotGroupTurn
+        <MobileBotGroupLiveTurn
           key={turn.operationId}
+          groupId={message.groupId}
+          threadId={message.threadId}
           turn={turn}
+          line={message.fromItems && message.turns.length === 1 ? message : undefined}
+          detached={message.detached}
           client={client}
-          folderId={bots.find((bot) => bot.id === turn.botId)?.folderWorkspaceId}
-          session={sessions.get(turn.sessionId)}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
+          hostKey={hostKey}
+          visible={visible}
+          folderId={botFolderById.get(turn.botId)}
+          updates={updates}
+          fontScale={fontScale}
+          onStop={onStop}
+          onReply={onReply}
+          onOpenFile={onOpenFile}
         />
       ))}
       {message.remoteAsks?.map((ask) => (
-        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} />
+        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale} />
       ))}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet(() => ({
+  owner: { paddingTop: spacing.lg },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,
-    marginTop: -spacing.xs
+    marginTop: spacing.md
   }
 }))

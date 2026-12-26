@@ -1,5 +1,5 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
@@ -11,11 +11,17 @@ import { analyzeWorkspaceSpace } from '../../workspaces/space-analysis/workspace
 import { retryHeavyWorkers } from '../../utility-worker-host/heavy-worker-spawn'
 import { WorkspaceSpaceScanCancelledError } from '../../workspaces/space-analysis/workspace-space-scan-control'
 import {
+  beginWorkspaceSpaceSnapshotScan,
+  excludeWorkspaceSpaceRowsPrunedDuringScan,
   persistWorkspaceSpaceAnalysisSnapshot,
   readWorkspaceSpaceAnalysisSnapshot
 } from '../../workspaces/space-analysis/workspace-space-analysis-snapshot'
 
 const PROGRESS_EMIT_INTERVAL_MS = 100
+
+type WorkspaceSpaceIpcRegistrar = IpcHandleRegistrar & {
+  removeHandler?: (channel: string) => void
+}
 
 type InFlightWorkspaceSpaceScan = {
   scanId: string
@@ -26,14 +32,12 @@ type InFlightWorkspaceSpaceScan = {
 
 export function registerWorkspaceSpaceHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+  ipc: WorkspaceSpaceIpcRegistrar
+): () => void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   let inFlightScan: InFlightWorkspaceSpaceScan | null = null
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('workspaceSpace:cancel')
-    ipcMain.removeHandler('workspaceSpace:analyze')
-    ipcMain.removeHandler('workspaceSpace:getCachedAnalysis')
+  for (const channel of WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS) {
+    ipc.removeHandler?.(channel)
   }
   ipc.handle('workspaceSpace:analyze', async (event): Promise<WorkspaceSpaceAnalyzeResult> => {
     if (!inFlightScan) {
@@ -91,6 +95,8 @@ export function registerWorkspaceSpaceHandlers(
         promise: Promise.resolve(null as never)
       }
       inFlightScan = scan
+      const endSnapshotScan = beginWorkspaceSpaceSnapshotScan(snapshotDirectory)
+      let handedOffSnapshotScan = false
       scan.promise = analyzeWorkspaceSpace(store, {
         scanId,
         signal: controller.signal,
@@ -101,9 +107,16 @@ export function registerWorkspaceSpaceHandlers(
         }
       })
         .then((analysis): WorkspaceSpaceAnalyzeResult => {
+          const prunedAnalysis = excludeWorkspaceSpaceRowsPrunedDuringScan(
+            snapshotDirectory,
+            analysis
+          )
           // Persist cold-analysis results without delaying or failing the reply.
-          void persistWorkspaceSpaceAnalysisSnapshot(snapshotDirectory, analysis)
-          return { ok: true, analysis }
+          handedOffSnapshotScan = true
+          void persistWorkspaceSpaceAnalysisSnapshot(snapshotDirectory, prunedAnalysis).finally(
+            endSnapshotScan
+          )
+          return { ok: true, analysis: prunedAnalysis }
         })
         .catch((error: unknown): WorkspaceSpaceAnalyzeResult => {
           if (error instanceof WorkspaceSpaceScanCancelledError) {
@@ -112,7 +125,12 @@ export function registerWorkspaceSpaceHandlers(
           throw error
         })
         .finally(() => {
-          inFlightScan = null
+          if (!handedOffSnapshotScan) {
+            endSnapshotScan()
+          }
+          if (inFlightScan === scan) {
+            inFlightScan = null
+          }
         })
     }
     return inFlightScan.promise
@@ -134,4 +152,14 @@ export function registerWorkspaceSpaceHandlers(
     }
     return true
   })
+
+  return () => {
+    if (inFlightScan && !inFlightScan.controller.signal.aborted) {
+      inFlightScan.controller.abort()
+    }
+    inFlightScan = null
+    for (const channel of WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS) {
+      ipc.removeHandler?.(channel)
+    }
+  }
 }

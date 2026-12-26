@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Label } from '../../../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
@@ -22,6 +23,8 @@ import {
 } from './runtime-pairing-link-state'
 import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useRuntimePairingUrlCopy } from './use-runtime-pairing-url-copy'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type RuntimePairingUrlGeneratorProps = {
   framed?: boolean
@@ -41,9 +44,10 @@ export function RuntimePairingUrlGenerator({
   onAccessGrantRevoked
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
   const t = useTranslate()
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const [networkInterfaces, setNetworkInterfaces] = useState<
+    { name: string; address: string; tailscale?: boolean }[]
+  >([])
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(
@@ -65,9 +69,9 @@ export function RuntimePairingUrlGenerator({
   const networkInterfaceLoadIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const chosenInterface = useAppStore((state) =>
-    readRuntimePairingInterface(state.settings?.runtimePairingInterface)
+  const updateSettings = appStoreActions.updateSettings
+  const chosenInterface = useAppStoreKey('settings', (settings) =>
+    readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
 
   const loadNetworkInterfaces = useCallback(
@@ -190,7 +194,7 @@ export function RuntimePairingUrlGenerator({
       }
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
-        toast.success(
+        announce(
           result.webClientUrl
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.6dd594a507',
@@ -205,12 +209,11 @@ export function RuntimePairingUrlGenerator({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.2ed55c841a',
-                'Failed to generate pairing URL.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimePairingUrlGenerator.2ed55c841a',
+              'Failed to generate pairing URL.'
+            )
         )
       }
     } finally {
@@ -251,12 +254,11 @@ export function RuntimePairingUrlGenerator({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f',
-                'Failed to revoke shared access.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f',
+              'Failed to revoke shared access.'
+            )
         )
       }
     } finally {
@@ -335,6 +337,7 @@ export function RuntimePairingUrlGenerator({
 
   return (
     <div ref={setContainerNode} className={containerClassName}>
+      {statusRegion}
       {showHeader ? (
         <div className="space-y-1">
           <Label id="runtime-share-server-label">

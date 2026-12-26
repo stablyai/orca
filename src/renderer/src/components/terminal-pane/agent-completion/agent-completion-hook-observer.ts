@@ -5,6 +5,9 @@ import type {
 } from './agent-completion-coordinator-types'
 import type { LastCompletionIdentity } from './agent-completion-identity-store'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { hookCompletionTitle } from './agent-completion-hook-title'
+import { sameCompletionIdentity } from './agent-completion-hook-end'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 type HookObserverState = {
   workingStatusObserved: boolean
@@ -41,10 +44,6 @@ type HookObserverOptions = {
   retirePreviousTurnCompletion: () => void
   recordWorkingBoundary: (timestamp: number | undefined) => void
   dropPendingTitle: () => void
-}
-
-function isFiniteTurnCompletedAt(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function isAttentionHookState(state: AgentCompletionStatusSnapshot['state']): boolean {
@@ -84,7 +83,7 @@ export function createAgentCompletionHookObserver({
       clearPendingAuthAttention()
     }
     if (payload.state === 'working') {
-      const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
+      const turnCompletedAt = isFiniteNumber(payload.turnCompletedAt)
         ? payload.turnCompletedAt
         : undefined
       if (turnCompletedAt !== undefined) {
@@ -107,7 +106,7 @@ export function createAgentCompletionHookObserver({
             lastTurnCompletedAtNotified: turnCompletedAt
           }
           if (
-            dispatchCompletion('hook', payload.agentType ?? options.paneKey, {
+            dispatchCompletion('hook', hookCompletionTitle(options, payload), {
               notifyWithoutLifecycle: true,
               agentStatus: completionSnapshot,
               completionIdentity: identity
@@ -147,7 +146,7 @@ export function createAgentCompletionHookObserver({
       return
     }
     const identity = hookCompletionIdentity(payload)
-    const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
+    const turnCompletedAt = isFiniteNumber(payload.turnCompletedAt)
       ? payload.turnCompletedAt
       : undefined
     if (
@@ -168,7 +167,7 @@ export function createAgentCompletionHookObserver({
     ) {
       if (
         state.lastCompletionSource === 'hook' &&
-        identity !== state.lastCompletionIdentity?.identity &&
+        !sameCompletionIdentity(identity, state.lastCompletionIdentity?.identity) &&
         !turnCompletedAtAlreadyHandled(turnCompletedAt) &&
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt
       ) {
@@ -182,12 +181,11 @@ export function createAgentCompletionHookObserver({
       return
     }
     if (
-      identity &&
       state.lastCompletionIdentity?.source === 'hook' &&
-      identity === state.lastCompletionIdentity.identity
+      sameCompletionIdentity(identity, state.lastCompletionIdentity.identity)
     ) {
       if (state.pendingHookDoneTimer !== null) {
-        scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+        scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)
       }
       return
     }
@@ -204,10 +202,10 @@ export function createAgentCompletionHookObserver({
       ? { source: 'hook', identity, agentIdentity: hookCompletionAgentIdentity(payload) }
       : null
     if (doneShouldUseQuietWindow(payload)) {
-      scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+      scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)
       return
     }
-    dispatchCompletion('hook', payload.agentType ?? options.paneKey, {
+    dispatchCompletion('hook', hookCompletionTitle(options, payload), {
       agentStatus: payload,
       ...(state.lastCompletionIdentity ? { completionIdentity: state.lastCompletionIdentity } : {})
     })
@@ -217,7 +215,7 @@ export function createAgentCompletionHookObserver({
     observeHookStatus,
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
-      if (isFiniteTurnCompletedAt(turnCompletedAt)) {
+      if (isFiniteNumber(turnCompletedAt)) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       observeHookStatus(unstampedPayload)

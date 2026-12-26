@@ -9,6 +9,7 @@ import {
 import { reportSessionSearchBackgroundError } from '../session-search-trace'
 import { SessionSearchCursorSnapshot } from './session-search-cursor-snapshot'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileState,
   SessionSearchStateCounts
 } from '../storage/session-search-store-types'
@@ -150,6 +151,20 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
   removeFile(path: string): void {
     if (this.acceptingReads) {
       void this.send({ op: 'remove', path })
+    }
+  }
+  async updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
+    if (update.values.length === 0) {
+      return true
+    }
+    if (!this.acceptingReads) {
+      return false
+    }
+    try {
+      const response = await this.send({ op: 'updateAntigravity', update })
+      return response.accepted === true && response.failure === undefined
+    } catch {
+      return false
     }
   }
   async purgeOlderThan(cutoff: number | null, signal?: AbortSignal): Promise<void> {

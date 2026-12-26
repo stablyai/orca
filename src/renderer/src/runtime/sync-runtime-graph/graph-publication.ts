@@ -1,10 +1,11 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
-import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
-import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
+import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
+import { mobileSessionPublicationInputs } from './mobile-session-publication-inputs'
 import {
   commitMobileSessionPublication,
   partitionMobileSessionPublication
@@ -13,12 +14,13 @@ import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
 import { getCachedTerminalGroupGridSizes } from './terminal-group-grid-sizes'
 import { deliveredAgentSenderRevision } from '../native-chat/agent-senders/agent-sender-publication-patch'
+import { applyAgentSenderPublicationDelta } from '../../../../shared/orchestration/mailbox/agent-sender-publication-delta'
 import { getProjectSectionCatalogFromState } from './project-section-catalog'
 import { addMountedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import {
   collectAmbiguousTerminalTabIds,
+  findUniqueWorktreeTerminalTab,
   graphState,
-  indexTerminalTabsByWorktree,
   mobilePublicationEpoch,
   NO_TRANSPORT_GRACE_MS
 } from './graph-state'
@@ -33,8 +35,7 @@ import {
   readLiveRuntimePaneTitles,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { changedActiveGroups } from './active-group-publication'
+import { changedWindowWorkspaceViews, commitWindowViewReport } from './window-workspace-views'
 import {
   appliedOrchestrationRevision,
   applyOrchestrationReply
@@ -49,26 +50,27 @@ export async function syncRuntimeGraph(): Promise<void> {
   const state = graphState.getStoreState()
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
-  const terminalTabsByWorktree = indexTerminalTabsByWorktree(state.tabsByWorktree)
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,
     systemPrefersDark,
+    ambiguousTerminalTabIds,
+    publicationInputs
+  )
+  // Main writes the rows of what it owns; this window reports what it shows.
+  const windowViews = changedWindowWorkspaceViews(
+    state,
+    publicationInputs!,
     ambiguousTerminalTabIds
   )
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
-  const gridSizes = getCachedTerminalGroupGridSizes(
-    state.settings?.terminalFontSize ?? 14,
-    state.settings
-  )
+  const fontSize = state.settings?.terminalFontSize ?? 14
+  const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
   // Switch point: main answers mobileRelay.projectSections from its own catalog.
   const projectSectionCatalog = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
     : getProjectSectionCatalogFromState(state)
-  // Switch point: main opens files in the group the window shows, so it hears of each change.
-  const activeGroupByWorkspace = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? changedActiveGroups(state.activeGroupIdByWorktree, graphState.publishedActiveGroups)
-    : undefined
   const senderWhole = state.agentSenderPublicationsByHost?.local?.['*']
   const senderBase = senderWhole && deliveredAgentSenderRevision(senderWhole)
   const orchestrationBase = appliedOrchestrationRevision(state)
@@ -85,7 +87,9 @@ export async function syncRuntimeGraph(): Promise<void> {
     ...(projectSectionCatalog && projectSectionCatalog !== graphState.publishedProjectSectionCatalog
       ? { projectSectionCatalog }
       : {}),
-    ...(activeGroupByWorkspace ? { activeGroupByWorkspace } : {}),
+    ...(windowViews && Object.keys(windowViews.views).length > 0
+      ? { viewByWorkspace: windowViews.views }
+      : {}),
     // Only what this window applied: main then answers "unchanged" instead of resending rows.
     ...(senderBase ? { agentSenderBase: senderBase } : {}),
     ...(orchestrationBase !== undefined ? { agentOrchestrationBase: orchestrationBase } : {})
@@ -95,7 +99,11 @@ export async function syncRuntimeGraph(): Promise<void> {
     if (ambiguousTerminalTabIds.has(registeredTab.tabId)) {
       continue
     }
-    const tab = terminalTabsByWorktree.get(registeredTab.worktreeId)?.get(registeredTab.tabId)
+    const tab = findUniqueWorktreeTerminalTab(
+      state.tabsByWorktree,
+      registeredTab.worktreeId,
+      registeredTab.tabId
+    )
     if (!tab) {
       continue
     }
@@ -103,8 +111,8 @@ export async function syncRuntimeGraph(): Promise<void> {
       continue
     }
     const manager = registeredTab.getManager()
-    // Switch point: main lists this workspace's panes; the window says only which it shows.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
+    // Main lists this workspace's panes; the window says only which it shows.
+    if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue
     }
@@ -158,18 +166,36 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   appendParkedTerminalTabsToGraph(graph, state, ambiguousTerminalTabIds, generatedTitlesEnabled)
 
+  const resetEpoch = graphState.backendResetEpoch
   try {
     const result = await window.api.runtime.syncWindowGraph(graph)
+    if (graphState.backendResetEpoch !== resetEpoch) {
+      scheduleTrailingGraphSync()
+      return
+    }
     rendererStatusGraphAccepted()
     graphState.publishedTerminalGroupGridSizesKey = JSON.stringify(gridSizes ?? null)
     graphState.publishedProjectSectionCatalog =
       projectSectionCatalog ?? graphState.publishedProjectSectionCatalog
-    if (activeGroupByWorkspace) {
-      graphState.publishedActiveGroups = state.activeGroupIdByWorktree
-    }
+    commitWindowViewReport(windowViews)
     commitMobileSessionPublication(mobileSessionTabs, result?.mobileSessionResyncWorktrees)
     const currentState = graphState.getStoreState()
-    if (!result?.agentSenderRevision) {
+    let needsSenderResync = false
+    if (result?.agentSenderDelta) {
+      const currentWhole = currentState?.agentSenderPublicationsByHost?.local?.['*']
+      const applied =
+        currentWhole &&
+        applyAgentSenderPublicationDelta(
+          currentWhole,
+          deliveredAgentSenderRevision(currentWhole),
+          result.agentSenderDelta
+        )
+      if (applied) {
+        currentState?.setAgentSenderPublication?.('local', applied)
+      } else {
+        needsSenderResync = true
+      }
+    } else if (!result?.agentSenderRevision) {
       currentState?.setAgentSenderPublication?.('local', result?.agentSenderAssociations)
     }
     applyOrchestrationReply(currentState, state, orchestrationBase, result)
@@ -181,7 +207,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
     }
-    if (result?.mobileSessionResyncWorktrees?.length) {
+    if (needsSenderResync || result?.mobileSessionResyncWorktrees?.length) {
       scheduleTrailingGraphSync()
     }
   } catch (error) {

@@ -2,7 +2,7 @@
 // there, and a `orca slack post` or `attach` aimed at it is refused with `use_reply`.
 import type { EvalHostState } from './bot-automation-eval-host'
 import { EVAL_UPLOAD_PREFIX } from './bot-automation-eval-artifacts'
-import { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { ConnectorActionArgs } from '#shared/connector-action-contract'
 import WORLD from './bot-automation-eval-slack-world.json'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 

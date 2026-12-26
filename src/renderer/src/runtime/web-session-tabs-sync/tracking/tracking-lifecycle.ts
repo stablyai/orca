@@ -34,9 +34,9 @@ import {
 import { clearWebSessionReorderIntentsForWorktree } from '../navigation/web-session-reorder-intent'
 import { clearWebSessionCloseIntentsForWorktree } from '../closing/web-session-close-intent'
 import {
-  forgetMirroredTerminalHandles,
-  resetMirroredTerminalHandlesForTests
-} from '../terminal-handles/mirrored-terminal-handle-index'
+  forgetMirroredTerminalTabs,
+  resetMirroredTerminalTabsForTests
+} from '../terminal-handles/mirrored-terminal-tab-index'
 import {
   forgetRetiredEpochCensuses,
   resetRetiredEpochCensusesForTests
@@ -63,6 +63,12 @@ import {
   clearDirectlyOpenedChats,
   clearDirectlyOpenedChatsForWorktree
 } from './directly-opened-chat-tabs'
+import { clearPendingBrowserActivity } from '../frame-drawn/frame-drawn-browser-activity'
+import {
+  clearPendingFrameDrawnFollow,
+  clearPendingFrameDrawnFollowsForEnvironment,
+  resetPendingFrameDrawnFollowsForTests
+} from '../frame-drawn/frame-drawn-follow-intent'
 
 const sessionTabsTrackingGenerations = createBoundedGenerationMap(512)
 
@@ -84,6 +90,14 @@ export function getLatestWebSessionTabsPublicationEpoch(
   return (
     latestSessionTabsSnapshotByWorktree.get(sessionTabsFreshnessKey(environmentId, worktreeId))
       ?.publicationEpoch ?? null
+  )
+}
+
+/** The host's latest frame says the user closed this workspace's last terminal. */
+export function hostSaysUserEmptiedWorktree(environmentId: string, worktreeId: string): boolean {
+  return (
+    latestSessionTabsSnapshotByWorktree.get(sessionTabsFreshnessKey(environmentId, worktreeId))
+      ?.emptiedByUser === true
   )
 }
 
@@ -110,7 +124,9 @@ export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   sessionTabsTrackingGenerations.reset()
   resetWebSessionBrowserPlacementsForTests()
   resetRetiredEpochCensusesForTests()
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
+  clearPendingBrowserActivity()
+  resetPendingFrameDrawnFollowsForTests()
 }
 
 export function clearWebSessionTabsTrackingForWorktree(
@@ -135,8 +151,10 @@ export function clearWebSessionTabsTrackingForWorktree(
   clearHostSessionTabIdMappings(environmentId, worktreeId)
   clearWebSessionBrowserPlacementsForWorktree(environmentId, worktreeId)
   clearWebSessionTerminalPlacementsForWorktree(environmentId, worktreeId)
-  forgetMirroredTerminalHandles(environmentId, worktreeId)
+  forgetMirroredTerminalTabs(environmentId, worktreeId)
   forgetVisibleTabPicksForWorktree(environmentId, worktreeId)
+  clearPendingBrowserActivity(environmentId, worktreeId)
+  clearPendingFrameDrawnFollow(worktreeId)
 }
 
 export function clearWebSessionTabsTrackingForEnvironment(environmentId: string): void {
@@ -210,7 +228,9 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
   clearHostMirrorHandleGapVerdictsForEnvironment(trimmedEnvironmentId)
   clearAllWebRuntimeWakeTerminalRespawn()
   clearWebRuntimeInitialTerminalBootstrapsForEnvironment(trimmedEnvironmentId)
-  forgetMirroredTerminalHandles(trimmedEnvironmentId)
+  forgetMirroredTerminalTabs(trimmedEnvironmentId)
+  clearPendingBrowserActivity(trimmedEnvironmentId)
+  clearPendingFrameDrawnFollowsForEnvironment(trimmedEnvironmentId)
 }
 
 export function getWebSessionTabsTrackingGeneration(environmentId: string): number {

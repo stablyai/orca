@@ -46,6 +46,9 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockRead',
     permission: 'workspace',
+    share: 'not-shared',
+    // Read-only: the chat's worker strip. Stop and Clear stay on the desktop (the host refuses a phone).
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
     handler: (request, { runtime }) => {
@@ -73,6 +76,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockAcknowledge',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     access: { kind: 'localOnly', targets: { party: 'party' }, rule: requireOwner },
     params: WorkerDockAcknowledge,
     handler: (request, { runtime }) => {
@@ -83,6 +88,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockResult',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     access: { kind: 'localOnly', targets: { party: 'party', dispatch: 'dispatch' } },
     params: WorkerDockResultRead,
     handler: ({ party, dispatch }, { runtime }) =>
@@ -91,6 +98,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockStop',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     access: {
       kind: 'localOnly',
       targets: { party: 'party', dispatch: 'dispatch' },
@@ -100,7 +109,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     handler: async ({ party, dispatch }, { runtime, orchestrationMutation }) => {
       const db = runtime.getOrchestrationDb()
       const source = workerDockSession(party)
-      if (db.getFederatedDispatch(dispatch)) {
+      if (db.federatedDispatches.getFederatedDispatch(dispatch)) {
         throw new OrchestrationError(
           'remote_owner_actions_unsupported',
           'Stop or clear this from the computer it runs on.'
@@ -122,6 +131,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationStreamingMethod({
     name: 'orchestration.workerDockSubscribe',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockSubscribe,
     handler: (

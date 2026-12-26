@@ -1,6 +1,12 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
+// Why: a polling precheck records a skipped row every tick; this share of the limit keeps those from evicting real runs.
+const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
+
+function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
+  return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
+}
 
 // Bound runs because every save serializes the whole blob (28.5MB once blocked flush for 210ms).
 export function pruneAutomationRuns(
@@ -8,21 +14,58 @@ export function pruneAutomationRuns(
   maxPerAutomation: number = MAX_AUTOMATION_RUNS_PER_AUTOMATION
 ): AutomationRun[] {
   const kept = new Set<string>()
-  // Evict only final runs; delayed dispatched completion still needs its row.
-  const finalRuns = runs.filter((run) => isFinalAutomationRunStatus(run.status))
-  for (const automationRuns of Map.groupBy(finalRuns, (run) => run.automationId).values()) {
-    // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
-    if (automationRuns.length > maxPerAutomation) {
-      automationRuns.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+  const limit = Math.max(0, maxPerAutomation)
+  for (const automationRuns of Map.groupBy(runs, (run) => run.automationId).values()) {
+    // Exempt active runs and only the newest run per retained terminalPtyId so reused PTYs stay bounded.
+    const newestByPty = new Map<string, AutomationRun>()
+    for (const run of automationRuns) {
+      if (!run.terminalPtyId) {
+        continue
+      }
+      const prev = newestByPty.get(run.terminalPtyId)
+      if (!prev || isNewerOrEqualRun(run, prev)) {
+        newestByPty.set(run.terminalPtyId, run)
+      }
     }
-    // Why: clamp — a negative `slice` end drops from the tail instead of keeping nothing.
-    for (const run of automationRuns.slice(0, Math.max(0, maxPerAutomation))) {
+    const protectedIds = new Set<string>()
+    for (const run of automationRuns) {
+      if (!isFinalAutomationRunStatus(run.status)) {
+        protectedIds.add(run.id)
+      }
+    }
+    for (const run of newestByPty.values()) {
+      protectedIds.add(run.id)
+    }
+    for (const id of protectedIds) {
+      kept.add(id)
+    }
+    const remaining = Math.max(0, limit - protectedIds.size)
+    if (remaining === 0) {
+      continue
+    }
+    // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
+    const newestFirst = automationRuns
+      .filter((run) => !protectedIds.has(run.id))
+      .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+    let nonProtectedKept = 0
+    let skippedKept = 0
+    for (const run of newestFirst) {
+      if (nonProtectedKept >= remaining) {
+        break
+      }
+      if (run.status === 'skipped_precheck') {
+        if (skippedKept >= MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION) {
+          continue
+        }
+        skippedKept += 1
+      }
       kept.add(run.id)
+      nonProtectedKept += 1
     }
   }
 
   // Survivors keep their original append order — callers index by position.
-  return runs.filter((run) => kept.has(run.id) || !isFinalAutomationRunStatus(run.status))
+  return runs.filter((run) => kept.has(run.id))
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */

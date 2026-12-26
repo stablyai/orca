@@ -1,24 +1,38 @@
-import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../../lazy-ipc-handle-group'
+import {
+  DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS,
+  DAEMON_MANAGEMENT_IPC_CHANNELS
+} from '../../../../shared/backend/backend-terminal-ipc-channels'
+import type { DaemonFolderAccessResetResult } from '../../../daemon/permissions/daemon-folder-access-reset'
+import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
+import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../../lazy-ipc-group'
 
-const DAEMON_MANAGEMENT_IPC_CHANNELS = [
-  'pty:management:listSessions',
-  'pty:management:killAll',
-  'pty:management:killOne',
-  'pty:management:restart',
-  'pty:management:macTccAttribution',
-  'pty:management:resetFolderAccess',
-  'pty:management:severedDaemon',
-  'pty:management:restartSeveredDaemon',
-  'pty:management:asyncIoHealth'
-] as const
+export type LazyDaemonManagementRegistrar = IpcHandleRegistrar & {
+  removeHandler?: (channel: string) => void
+}
 
-export function registerLazyDaemonManagementHandlers(): void {
-  for (const channel of DAEMON_MANAGEMENT_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
+export type LazyDaemonManagementOptions = {
+  resetFolderAccess?: (
+    identity: DaemonEndpointIdentity | null
+  ) => Promise<DaemonFolderAccessResetResult>
+}
+
+export function registerLazyDaemonManagementHandlers(
+  registrar: LazyDaemonManagementRegistrar,
+  options: LazyDaemonManagementOptions = {}
+): () => void {
+  const channels = options.resetFolderAccess
+    ? DAEMON_MANAGEMENT_IPC_CHANNELS
+    : DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS
+  for (const channel of channels) {
+    registrar.removeHandler?.(channel)
   }
-  registerLazyIpcHandleGroup(DAEMON_MANAGEMENT_IPC_CHANNELS, async (ipc) => {
+  registerLazyIpcGroup(registrar, channels, async (ipc) => {
     const { registerDaemonManagementHandlers } = await import('./pty-management')
-    registerDaemonManagementHandlers(ipc)
+    registerDaemonManagementHandlers(ipc, options)
   })
+  return () => {
+    for (const channel of channels) {
+      registrar.removeHandler?.(channel)
+    }
+  }
 }

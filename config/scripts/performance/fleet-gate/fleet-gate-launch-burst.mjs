@@ -195,11 +195,13 @@ export function countOwnershipRefusals(stderrText, userDataDir) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory() && depth < 3) {
         visit(full, depth + 1)
-      } else if (entry.isFile() && /\.(log|ndjson|jsonl)$/.test(entry.name)) {
-        if (fs.statSync(full).size < 64 * 1024 * 1024) {
-          const text = fs.readFileSync(full, 'utf8')
-          count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
-        }
+      } else if (
+        entry.isFile() &&
+        /\.(log|ndjson|jsonl)$/.test(entry.name) &&
+        fs.statSync(full).size < 64 * 1024 * 1024
+      ) {
+        const text = fs.readFileSync(full, 'utf8')
+        count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
       }
     }
   }

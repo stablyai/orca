@@ -14,6 +14,9 @@ function setsAny(table: Record<string, unknown>, keys: readonly string[]): boole
   return keys.some((key) => table[key] !== undefined)
 }
 
+// Duplicate-key checks and alias resolution are quadratic, and only key presence matters here.
+const YAML_OPTIONS = { uniqueKeys: false, maxAliasCount: 0, logLevel: 'error' } as const
+
 const OPENCODE_MODEL_KEYS = [
   'model',
   'default_agent',
@@ -52,12 +55,12 @@ export function openCodeConfigMayPickModel(text: string): boolean {
 
 /** Treat unreadable agent frontmatter as a possible model override. */
 export function openCodeAgentFileMayPickModel(text: string): boolean {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
   if (!match) {
     return false
   }
   try {
-    const frontmatter = record(parseYaml(match[1] ?? ''))
+    const frontmatter = record(parseYaml(match[1] ?? '', YAML_OPTIONS))
     return frontmatter !== null && setsAny(frontmatter, OPENCODE_AGENT_MODEL_KEYS)
   } catch {
     return true
@@ -87,7 +90,11 @@ export function ompSettingsMayPickModel(text: string, format: 'json' | 'yaml' | 
   let settings: Record<string, unknown> | null
   try {
     const parsed: unknown =
-      format === 'json' ? JSON.parse(text) : format === 'yaml' ? parseYaml(text) : parseToml(text)
+      format === 'json'
+        ? JSON.parse(text)
+        : format === 'yaml'
+          ? parseYaml(text, YAML_OPTIONS)
+          : parseToml(text)
     settings = parsed === null && format === 'yaml' ? {} : record(parsed)
   } catch {
     return true

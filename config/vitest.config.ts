@@ -1,31 +1,48 @@
 import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
-import { resolve } from 'node:path'
+import { posix, resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
 import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } from 'vitest/config'
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
+  VENDORED_XTERM_TESTS,
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import TimingSequencer from './scripts/ci/sharding/ci-unit-sequencer.mjs'
-import { filesSafeToShareWorker } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
-import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
+import {
+  filesSafeToShareWorker,
+  workerFilePatterns
+} from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
+import { gitFixtureConfigEnv } from './scripts/test-runtime/environment/vitest-git-fixture-config-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
-import { readRunFilters } from './scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
+import { selectedUnitFiles } from './scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
 import { createWorkspaceSourceResolver } from './scripts/workspace/source-exports/workspace-source-exports.mjs'
 import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'
 import { vitestReactCompiler } from './build-plugins/vitest-react-compiler.ts'
 
-const nodeRuntimeInclude = process.versions.bun
-  ? getNodeRuntimeInclude({ filters: readRunFilters() })
-  : []
+const selectedFiles = selectedUnitFiles()
+const nodeRuntimePaths = process.versions.bun ? getNodeRuntimeInclude({ files: selectedFiles }) : []
+const nodeRuntimeInclude = workerFilePatterns(nodeRuntimePaths)
+// A filtered local run routes and globs only the files it can select, not the whole suite.
+const scopedFiles = process.env.CI ? undefined : selectedFiles
+const nodeRuntimeFiles = new Set(nodeRuntimePaths.map((file) => file.replaceAll('\\', '/')))
+const nodeRuntimeGlobs = nodeRuntimePaths.filter((file) => file.includes('*'))
+const isNodeRuntimeFile = (file: string) =>
+  nodeRuntimeFiles.has(file) || nodeRuntimeGlobs.some((glob) => posix.matchesGlob(file, glob))
+const scopedRuntimeFiles = scopedFiles?.filter((file) => !isNodeRuntimeFile(file))
+const runtimeInclude = scopedRuntimeFiles ? workerFilePatterns(scopedRuntimeFiles) : UNIT_INCLUDE
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
-const gitEnv = { ...gitSigningOffEnv(), ORCA_WSL_HOSTS_GATE_STATE: '' }
+// Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
+const testEnv = {
+  ...gitFixtureConfigEnv(),
+  ORCA_WSL_HOSTS_GATE_STATE: '',
+  ORCA_BACKGROUND_LAUNCH: '1'
+}
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
@@ -46,13 +63,15 @@ const transforms = {
         vitest.logger.printNoTestFound = (filters) => {
           const restored = vitest.projects.map((project) => {
             const { include, exclude } = project.config
-            if (include && include.length > UNIT_INCLUDE.length) {
-              project.config.include = [`(${include.length} worker-routed files)`]
+            if (scopedFiles) {
+              project.config.include = UNIT_INCLUDE
+            } else if (include && include.length > UNIT_INCLUDE.length) {
+              project.config.include = [`(${include.length} worker routing patterns)`]
             }
             if (exclude && exclude.length > testOptions.exclude.length) {
               project.config.exclude = [
                 ...testOptions.exclude,
-                `(${exclude.length - testOptions.exclude.length} worker-routed files)`
+                `(${exclude.length - testOptions.exclude.length} worker routing patterns)`
               ]
             }
             return () => {
@@ -93,9 +112,33 @@ const transforms = {
       name: 'locale-catalog-test-assets',
       enforce: 'pre' as const,
       load(id: string) {
+        const normalized = normalizePath(id)
+        if (normalized.endsWith('/@pierre/highlights/dist/highlights.wasm?url')) {
+          const wasm = readFileSync(id.slice(0, -4)).toString('base64')
+          return `export default ${JSON.stringify(`data:application/wasm;base64,${wasm}`)}`
+        }
+        if (/\/@vscode\/tree-sitter-wasm\/wasm\/[A-Za-z0-9_-]+\.wasm\?url$/.test(normalized)) {
+          const fileName = normalized.slice(normalized.lastIndexOf('/') + 1, -4)
+          return [
+            `import { createRequire } from 'node:module'`,
+            `const require = createRequire(import.meta.url)`,
+            `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
+          ].join('\n')
+        }
         if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
+        }
+        // Main reads `?asset` catalogs from disk; emit no absolute path so cached transforms stay relocatable.
+        const asset = /[\\/]i18n[\\/]locales[\\/]([A-Za-z-]+\.json)\?asset$/.exec(id)
+        if (asset) {
+          const file = JSON.stringify(asset[1])
+          return [
+            `import { join } from 'node:path'`,
+            `import { fileURLToPath } from 'node:url'`,
+            `const url = new URL(${JSON.stringify(`./${asset[1]}`)}, import.meta.url)`,
+            `export default url.protocol === 'file:' ? fileURLToPath(url) : join(process.cwd(), 'src/renderer/src/i18n/locales', ${file})`
+          ].join('\n')
         }
         return null
       }
@@ -105,7 +148,7 @@ const transforms = {
     ORCA_FEATURE_WALL_ENABLED: 'true',
     // Why: tests only interpolate it; they must not depend on the checkout's HEAD.
     ORCA_BUILD_COMMIT: JSON.stringify('0'.repeat(40)),
-    // A dark switch set to 'main' in the env (`ORCA_LAYOUT_OWNER=main pnpm vitest`) is on in tests.
+    // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },
   resolve: {
@@ -129,8 +172,11 @@ const testOptions = {
   // Keyed by ci-unit-module-cache.mjs in CI and vitest-local-module-cache.mjs locally.
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
-  env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'node' },
-  server: { deps: { inline: ['zod'] } },
+  env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
+  // Vite reaches vendored xterm by its path in src/, so name its built files as a dependency.
+  server: {
+    deps: { inline: ['zod'], external: [/\/src\/packages\/xterm\/(?:.+\/)?lib(?:-headless)?\//] }
+  },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
     '--no-experimental-webstorage',
@@ -140,9 +186,19 @@ const testOptions = {
   ],
   setupFiles: UNIT_SETUP_FILES.map((file) => resolve(file)),
   include: UNIT_INCLUDE,
-  exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
+  exclude: balancedShards ? UNIT_EXCLUDE : [...defaultExclude, VENDORED_XTERM_TESTS],
   hookTimeout: 60_000,
-  testTimeout: 30_000
+  testTimeout: 30_000,
+  // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
+  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
+  ...(process.env.CI
+    ? {}
+    : {
+        maxWorkers:
+          process.platform === 'win32'
+            ? 4
+            : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
+      })
 }
 const nodeProject = {
   extends: false,
@@ -150,8 +206,12 @@ const nodeProject = {
   test: {
     ...testOptions,
     name: process.versions.bun ? 'node-runtime' : 'node',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
-    include: process.versions.bun ? nodeRuntimeInclude : UNIT_INCLUDE,
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
+    include: !process.versions.bun
+      ? runtimeInclude
+      : scopedFiles
+        ? workerFilePatterns(scopedFiles.filter(isNodeRuntimeFile))
+        : nodeRuntimeInclude,
     sequence: { groupOrder: 1 },
     ...(process.versions.bun
       ? { pool: 'node-runtime', poolRunner: nodeRuntimePool }
@@ -164,8 +224,9 @@ const bunProject = {
   test: {
     ...testOptions,
     name: 'bun',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'bun' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
+    include: runtimeInclude,
     exclude: [...testOptions.exclude, ...nodeRuntimeInclude],
     sequence: { groupOrder: 1 }
   }
@@ -178,12 +239,8 @@ export const vitestBaseConfig: ViteUserConfig = {
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
-    // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-    ...(process.platform === 'win32'
-      ? { maxWorkers: 4 }
-      : process.env.CI
-        ? {}
-        : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+    // Single-project configs (performance contracts) keep the Windows cap in CI too.
+    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
   }
 }
 
@@ -193,29 +250,31 @@ export default defineConfig(() => {
   // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
   // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
   const runtimeProject = process.versions.bun ? bunProject : nodeProject
-  const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
   const sharedWorkerFiles =
     process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
       ? []
       : filesSafeToShareWorker(
           process.cwd(),
-          globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
-            .map((file) => file.replaceAll('\\', '/'))
-            .filter((file) => !nodeRuntimeFiles.has(file)),
+          scopedRuntimeFiles ??
+            globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
+              .map((file) => file.replaceAll('\\', '/'))
+              .filter((file) => !nodeRuntimeFiles.has(file)),
           [
+            { find: '#shared', replacement: resolve('src/shared') },
             { find: '@renderer', replacement: resolve('src/renderer/src') },
             { find: '@', replacement: resolve('src/renderer/src') }
           ]
         )
+  const sharedPatterns = workerFilePatterns(sharedWorkerFiles)
   const sharedProjects =
-    sharedWorkerFiles.length > 0
+    sharedPatterns.length > 0
       ? [
           {
             ...runtimeProject,
             test: {
               ...runtimeProject.test,
               name: `${runtimeProject.test.name}-shared`,
-              include: sharedWorkerFiles,
+              include: sharedPatterns,
               isolate: false,
               runner: resolve(
                 'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
@@ -232,7 +291,7 @@ export default defineConfig(() => {
       : []
   runtimeProject.test.exclude = [
     ...(runtimeProject.test.exclude ?? testOptions.exclude),
-    ...sharedWorkerFiles
+    ...sharedPatterns
   ]
   const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
 

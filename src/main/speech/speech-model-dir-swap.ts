@@ -7,8 +7,14 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
-export function previousSpeechModelDir(modelDir: string): string {
+function previousSpeechModelDir(modelDir: string): string {
   return `${modelDir}.previous`
+}
+
+export async function removeSpeechModelDir(modelDir: string): Promise<void> {
+  for (const path of [modelDir, `${modelDir}.partial`, previousSpeechModelDir(modelDir)]) {
+    await rm(path, { recursive: true, force: true, maxRetries: 2 })
+  }
 }
 
 /** Moves the old download aside instead of deleting it, so a failed rename (e.g. a Windows file lock) keeps it. */

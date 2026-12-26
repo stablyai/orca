@@ -1,12 +1,12 @@
 import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
 import type { LinearComment, LinearIssue } from '../../../../shared/linear/issue-types'
+import type {
+  LinearCommentResult,
+  LinearCreateIssueResult,
+  LinearMutationResult
+} from '../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import {
-  getLinearRuntimeTarget,
-  type LinearCommentResult,
-  type LinearCreateIssueResult,
-  type LinearMutationResult
-} from './runtime-linear-client'
+import { getLinearRuntimeTarget } from './runtime-linear-client'
 import type { RowLessSource as RuntimeLinearSettings } from '../hosts/selection/default-creation-host'
 
 export async function linearCreateIssue(
@@ -26,7 +26,7 @@ export async function linearCreateIssue(
 ): Promise<LinearCreateIssueResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearCreateIssueResult>(target, 'linear.createIssue', args, {
+    ? callRuntimeRpc(target, 'linear.createIssue', args, {
         timeoutMs: 30_000
       })
     : window.api.linear.createIssue(args)
@@ -53,7 +53,7 @@ export async function linearGetIssue(
 ): Promise<LinearIssue | null> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearIssue | null>(
+    ? callRuntimeRpc(
         target,
         'linear.getIssue',
         { id, workspaceId: workspaceId ?? undefined },
@@ -70,7 +70,7 @@ export async function linearUpdateIssue(
 ): Promise<LinearMutationResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearMutationResult>(
+    ? callRuntimeRpc(
         target,
         'linear.updateIssue',
         { id, updates, workspaceId: workspaceId ?? undefined },
@@ -87,7 +87,7 @@ export async function linearAddIssueComment(
 ): Promise<LinearCommentResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearCommentResult>(
+    ? callRuntimeRpc(
         target,
         'linear.addIssueComment',
         { issueId, body, workspaceId: workspaceId ?? undefined },
@@ -103,7 +103,7 @@ export async function linearIssueComments(
 ): Promise<LinearComment[]> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearComment[]>(
+    ? callRuntimeRpc(
         target,
         'linear.issueComments',
         { issueId, workspaceId: workspaceId ?? undefined },

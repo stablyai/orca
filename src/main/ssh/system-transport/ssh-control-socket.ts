@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, rmSync } from 'node:fs'
+import { lstatSync, mkdirSync } from 'node:fs'
+import { access, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join as pathJoin } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import { findSystemSshAsync } from './system-ssh-binary'
 
 export type SystemSshResolvedConfig = Pick<
   SshResolvedConfig,
@@ -14,6 +17,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'identityAgent'
   | 'identitiesOnly'
   | 'forwardAgent'
+  | 'forwardAgentSocket'
   | 'proxyCommand'
   | 'proxyJump'
   | 'proxyUseFdpass'
@@ -25,6 +29,7 @@ export type SystemSshResolvedConfig = Pick<
 const OPENSSH_CONTROL_SOCKET_SUFFIX_BUDGET = 18
 const UNIX_SOCKET_PATH_LIMIT = process.platform === 'darwin' ? 104 : 108
 const CONTROL_SOCKET_PATH_MAX_LENGTH = UNIX_SOCKET_PATH_LIMIT - OPENSSH_CONTROL_SOCKET_SUFFIX_BUDGET
+const CONTROL_MASTER_STOP_TIMEOUT_MS = 5_000
 
 export function getControlSocketPath(
   target: SshTarget,
@@ -55,6 +60,8 @@ export function getControlSocketPath(
       proxyCommand: target.proxyCommand || '',
       jumpHost: target.jumpHost || '',
       identityFile: target.identityFile || '',
+      identityFiles: target.identityFiles,
+      identityFileNone: target.identityFileNone || false,
       identityAgent: target.identityAgent || '',
       identitiesOnly: target.identitiesOnly || false
     },
@@ -67,10 +74,42 @@ export function getControlSocketPath(
   return socketPath.length <= CONTROL_SOCKET_PATH_MAX_LENGTH ? socketPath : null
 }
 
-export function removeControlSocketPath(socketPath: string): void {
-  try {
-    rmSync(socketPath, { force: true })
-  } catch {}
+export function controlSocketExists(socketPath: string): Promise<boolean> {
+  return access(socketPath).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Stops the old master first, because a master deletes this path on exit even if a new login owns it by then. */
+export async function releaseControlSocketPath(
+  socketPath: string,
+  sshPath: string | null,
+  isCurrent: () => boolean
+): Promise<void> {
+  const program = (await controlSocketExists(socketPath))
+    ? (sshPath ?? (await findSystemSshAsync()))
+    : null
+  if (program && isCurrent()) {
+    await runProcess({
+      program,
+      // ssh expands `%` tokens in -S.
+      args: [
+        '-F',
+        '/dev/null',
+        '-S',
+        socketPath.replaceAll('%', '%%'),
+        '-O',
+        'stop',
+        '--',
+        'orca-control-master-stop'
+      ],
+      timeoutMs: CONTROL_MASTER_STOP_TIMEOUT_MS
+    }).catch(() => null)
+  }
+  if (isCurrent()) {
+    await rm(socketPath, { force: true }).catch(() => {})
+  }
 }
 
 function findControlSocketDirectory(uid: number): string | null {
@@ -118,6 +157,7 @@ function normalizeResolvedConfig(
     identityAgent: resolvedConfig.identityAgent || '',
     identitiesOnly: resolvedConfig.identitiesOnly || false,
     forwardAgent: resolvedConfig.forwardAgent || false,
+    forwardAgentSocket: resolvedConfig.forwardAgentSocket || '',
     proxyCommand: resolvedConfig.proxyCommand || '',
     proxyJump: resolvedConfig.proxyJump || '',
     proxyUseFdpass: resolvedConfig.proxyUseFdpass || false,

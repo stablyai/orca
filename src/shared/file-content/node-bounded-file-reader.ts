@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync, statSync, type Stats } from 'node:fs'
 import { open, stat, type FileHandle } from 'node:fs/promises'
+import { formatFileSize } from '../text/format-bytes'
 
 const MIN_GROWTH_BYTES = 64 * 1024
 
@@ -9,7 +10,7 @@ export class NodeFileReadTooLargeError extends Error {
     readonly maxBytes: number
   ) {
     super(
-      `File too large: ${(observedBytes / 1024 / 1024).toFixed(1)}MB exceeds ${maxBytes / 1024 / 1024}MB limit`
+      `File too large: ${formatFileSize(observedBytes)} exceeds ${formatFileSize(maxBytes)} limit`
     )
     this.name = 'NodeFileReadTooLargeError'
   }
@@ -28,6 +29,7 @@ export type BoundedNodeFileRead = {
 }
 
 type NodeFileReadOptions = {
+  beforeOpen?: () => void
   regularFileOnly?: boolean
   signal?: AbortSignal
   window?: { offset: number; length?: number }
@@ -56,6 +58,7 @@ export async function readNodeFileWithinLimit(
   const flags = options.regularFileOnly
     ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
     : 'r'
+  options.beforeOpen?.()
   const handle = await open(filePath, flags)
   try {
     return await readNodeFileHandleWithinLimit(handle, maxBytes, options)

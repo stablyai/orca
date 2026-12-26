@@ -1,9 +1,26 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { ScrollGeometry } from '../scroll/native-chat-autoscroll'
 import { nativeChatScrollOffsetWithin } from './use-native-chat-viewport-align'
 
 /** Past this gap the DOM's offset is a write the virtualizer has yet to hear of. */
 export const UNSEEN_SCROLL_PX = 1
+
+/** `held` is the correction a wheel or touch hold defers, which the DOM's offset trails by. */
+export function hasUnseenScrollWrite(
+  offset: number,
+  element: ScrollGeometry | null,
+  held = 0
+): boolean {
+  const expected = offset - held
+  const written = element?.scrollTop ?? expected
+  // A shrink above the reader clamps the DOM offset to the new end; that is no unseen write.
+  const clamped =
+    element !== null &&
+    expected > written &&
+    written >= element.scrollHeight - element.clientHeight - UNSEEN_SCROLL_PX
+  return Math.abs(written - expected) > UNSEEN_SCROLL_PX && !clamped
+}
 /** Marks the older-history row; a bot chat's transcript makes room for it below the floating pill. */
 const OLDER_HISTORY_ROW_ATTRIBUTE = 'data-native-chat-older-history'
 

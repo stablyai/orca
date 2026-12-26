@@ -1,8 +1,8 @@
 // The picks a published link was built from, saved so Update link starts there. A tick on a skill
 // linked into a project from outside it is saved with its folder's key, so it holds only while the
 // skill is linked in from that same folder.
-import type { BotSharePicks } from '../../../shared/bots/bot-share-picks'
-import type { BotShareOutsidePick } from '../../../shared/bots/bot-share-skill-picks'
+import type { BotSharePicks } from '../../../shared/bots/sharing/bot-share-picks'
+import type { BotShareOutsidePick } from '../../../shared/bots/sharing/bot-share-skill-picks'
 import type { NotedCandidate } from './bot-package-export'
 import type { BotShareable } from './bot-share-sources'
 

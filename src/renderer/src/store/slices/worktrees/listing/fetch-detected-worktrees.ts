@@ -4,26 +4,27 @@ import {
   appliedWorktreeCatalogVersionPatch,
   isStaleWorktreeCatalogPublication
 } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
 import { areDetectedWorktreeResultsEqual } from './worktree-catalog-visibility'
 import {
-  getKnownWorktreeIdsForPurge,
   getProjectHostSetupForRepoHost,
   repoHostId,
   worktreeHostMatchOptions
 } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchDetectedWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchDetectedWorktrees'] {
   return async (repoId) => {
     try {
@@ -47,13 +48,22 @@ export function createFetchDetectedWorktrees(
         await fetchKnownSshWorktreesForRepo(set, repoId, parsedHost.id)
         return null
       }
+      const repoKind = repoOwner ? getRepoKind(repoOwner) : undefined
       const refresh = await listDetectedWorktreesForRepoCoalesced(repoId, {
         executionHostId: hostId,
+        repoKind,
         directSshAuthority,
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
-          isStaleWorktreeCatalogPublication(get(), repoId, hostId, result.catalogVersion)
+          isStaleWorktreeCatalogPublication(
+            get(),
+            repoId,
+            hostId,
+            result.catalogVersion,
+            result.repoKind ?? repoKind,
+            ownerWasMissingAtStart
+          )
       })
       if (refresh.status !== 'admitted') {
         return null
@@ -89,7 +99,7 @@ export function createFetchDetectedWorktrees(
         return areDetectedWorktreeResultsEqual(s.detectedWorktreesByRepo[repoId], mergedDetected)
           ? Object.keys(versionPatch).length === 0
             ? s
-            : { ...s, ...versionPatch }
+            : versionPatch
           : {
               ...versionPatch,
               detectedWorktreesByRepo: {

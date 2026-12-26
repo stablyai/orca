@@ -20,7 +20,6 @@ import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { resetStructuredAgentSessionClosesBeforeCreateForTests } from '../creation/structured-agent-session-close-before-create'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -58,7 +57,21 @@ export function hostStub(): StructuredAgentSessionHost {
         unconfirmedClientMessageIds: []
       }
     })),
-    rewind: vi.fn(async () => ({ ok: true, value: { itemId: 'chosen', epoch: 'next' } })),
+    mutations: {
+      setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
+        name,
+        applied: true
+      })),
+      rewind: vi.fn(async () => ({ ok: true, value: { itemId: 'chosen', epoch: 'next' } })),
+      cancel: vi.fn(async () => ({ ok: true, replayed: false })),
+      respondToPrompt: vi.fn(async () => ({ ok: true, replayed: false })),
+      setOption: vi.fn(async () => ({ ok: true, replayed: false })),
+      changeThreadGoal: vi.fn(async () => ({ ok: true, replayed: false })),
+      readOptions: vi.fn(async () => ({
+        models: [{ id: 'gpt-live', label: 'GPT Live', isDefault: true, efforts: [] }],
+        current: { model: 'gpt-live' }
+      }))
+    },
     send: vi.fn(async () => ({
       ok: true,
       replayed: false,
@@ -79,37 +92,35 @@ export function hostStub(): StructuredAgentSessionHost {
       }
     })),
     waitForSendSettlement: vi.fn(),
-    queuedMessageMove: vi.fn(async () => ({
-      ok: true,
-      value: { messageId: 'queued-1', status: 'moved' }
-    })),
-    cancel: vi.fn(async () => ({ ok: true, replayed: false })),
+    queued: {
+      queuedMessageMove: vi.fn(async () => ({
+        ok: true,
+        value: { messageId: 'queued-1', status: 'moved' }
+      }))
+    },
+
     close: vi.fn(async () => undefined),
     sleepWorkspace: vi.fn(async () => ({ stoppedSessionIds: [SESSION] })),
-    revealSession: vi.fn(async () => ({
-      sessionId: SESSION,
-      workspaceId: 'workspace-1',
-      agent: 'codex' as const,
-      readable: true
-    })),
-    getSessionTabId: vi.fn(() => null),
-    setSessionTabVisibility: vi.fn(async () => undefined),
-    respondToPrompt: vi.fn(async () => ({ ok: true, replayed: false })),
-    setOption: vi.fn(async () => ({ ok: true, replayed: false })),
-    changeThreadGoal: vi.fn(async () => ({ ok: true, replayed: false })),
-    supportsCreate: vi.fn(() => true),
+    reads: {
+      revealSession: vi.fn(async () => ({
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        agent: 'codex' as const,
+        readable: true
+      })),
+      supportsCreate: vi.fn(() => true),
+      sessionAgent: vi.fn(() => null),
+      attentionReads: { sessionLocation: vi.fn(() => null) }
+    },
+    tabs: {
+      getSessionTabId: vi.fn(() => null),
+      setSessionTabVisibility: vi.fn(async () => undefined)
+    },
+
     handoffStatus: vi.fn(async () => ({ owner: 'native' })),
-    readOptions: vi.fn(async () => ({
-      models: [{ id: 'gpt-live', label: 'GPT Live', isDefault: true, efforts: [] }],
-      current: { model: 'gpt-live' }
-    })),
+
     history: vi.fn(() => ({ ok: true, page: { items: [] } })),
-    sessionAgent: vi.fn(() => null),
-    setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
-      name,
-      applied: true
-    })),
-    attentionReads: { sessionLocation: vi.fn(() => null) },
+
     journalSnapshot: vi.fn((sessionId: string) => ({
       sessionId,
       cursor: { epoch: 'epoch-a', sequence: 0 },
@@ -140,8 +151,14 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
+    // Switch-on layout-write methods answer through the runtime; no frames here.
+    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
+      ...(await request()),
+      frameSeq: 0
+    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
+    openAgentSessionRecordStore: vi.fn(async () => ({})),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
       envelope: params.envelope,
       location: {
@@ -166,6 +183,9 @@ export function dispatcher(
     currentLocalStructuredSessionPresentation: vi.fn(() => null),
     captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
     removeCapturedStructuredSessionSavedTabs: vi.fn(),
+    chatTabPerson: vi.fn(() => 'owner' as const),
+    chatTabPeople: vi.fn(() => ['owner' as const]),
+    closeChatTabs: vi.fn(async () => ({ hostList: true })),
     publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
       async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
     )
@@ -173,7 +193,7 @@ export function dispatcher(
   const runtime = {
     structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
     getRuntimeId: () => 'runtime-1',
-    readPairedDeviceName: () => null,
+    pairedDeviceName: () => null,
     getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
     // The host reads saved settings privately; follow the client settings each test chose.
     requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
@@ -194,7 +214,7 @@ export async function call(
   params: unknown,
   client?: Pick<
     RpcContext,
-    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'signal'
+    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
   runtimeOverrides: Record<string, unknown> = {},
   methods?: readonly RpcAnyMethodDeclaration[]
@@ -225,13 +245,6 @@ export async function openStream(
     client
   )
   return replies
-}
-
-/** Every suite wants the same lifecycle: a fresh stub per test, no host left installed. */
-export function installStructuredHostStub(): void {
-  // A switch-on close remembers the session, refusing its later create; each test starts clean.
-  resetStructuredAgentSessionClosesBeforeCreateForTests()
-  setStructuredAgentSessionHost(hostStub())
 }
 
 export const clearStructuredHostStub = (): void => setStructuredAgentSessionHost(null)

@@ -1,34 +1,52 @@
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { withInMemorySessions, type SessionStoreFake } from './in-memory-session-store-fixture'
 
 type RuntimeSettings = ReturnType<RuntimeStore['getSettings']>
 
-export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings'>> & {
+export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings' | 'parts'>> & {
+  parts?: SessionStoreFake['parts']
   // Any persisted setting may be stubbed: the store returns all of them, not just the runtime's.
   getSettings?: () => Partial<RuntimeSettings> &
     Partial<Omit<GlobalSettings, keyof RuntimeSettings>>
 }
 
-function unstubbedWrite(member: string): () => never {
+function unstubbed(member: string): () => never {
   return () => {
     throw new Error(`runtime store fake does not stub ${member}`)
   }
 }
 
-/** A runtime store fake: empty reads and refused writes beyond the members a test supplies. */
+/** A runtime store fake: sessions live in memory; any other unstubbed write or project-catalog call throws. */
 export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): RuntimeStore {
   const { getSettings, ...members } = overrides
-  return {
+  return withInMemorySessions({
     getRepos: () => [],
     getRepo: () => undefined,
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
     getGitHubCache: () => ({ pr: {}, issue: {} }),
-    addRepo: unstubbedWrite('addRepo'),
-    updateRepo: unstubbedWrite('updateRepo'),
-    setWorktreeMeta: unstubbedWrite('setWorktreeMeta'),
-    removeWorktreeMeta: unstubbedWrite('removeWorktreeMeta'),
+    addRepo: unstubbed('addRepo'),
+    updateRepo: unstubbed('updateRepo'),
+    addRetiredWorktreeName: unstubbed('addRetiredWorktreeName'),
+    setWorktreeMeta: unstubbed('setWorktreeMeta'),
+    setWorktreeMetaBatch: unstubbed('setWorktreeMetaBatch'),
+    removeWorktreeMeta: unstubbed('removeWorktreeMeta'),
+    getProjects: unstubbed('getProjects'),
+    updateProject: unstubbed('updateProject'),
+    getProjectHostSetups: unstubbed('getProjectHostSetups'),
+    createProjectHostSetup: unstubbed('createProjectHostSetup'),
+    updateProjectHostSetup: unstubbed('updateProjectHostSetup'),
+    deleteProjectHostSetup: unstubbed('deleteProjectHostSetup'),
+    getProjectGroups: unstubbed('getProjectGroups'),
+    getProjectGroup: unstubbed('getProjectGroup'),
+    createProjectGroup: unstubbed('createProjectGroup'),
+    updateProjectGroup: unstubbed('updateProjectGroup'),
+    updateProjectGroups: unstubbed('updateProjectGroups'),
+    setProjectGroupParents: unstubbed('setProjectGroupParents'),
+    deleteProjectGroup: unstubbed('deleteProjectGroup'),
+    moveProjectToGroup: unstubbed('moveProjectToGroup'),
     ...members,
     getSettings: () => ({
       workspaceDir: '',
@@ -38,7 +56,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
       branchPrefixCustom: '',
       ...getSettings?.()
     })
-  }
+  })
 }
 
 /** A persisted folder workspace row as the store returns it. */

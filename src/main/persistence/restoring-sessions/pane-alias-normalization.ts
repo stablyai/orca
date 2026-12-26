@@ -43,9 +43,6 @@ export function legacyMigrationUnsupportedRowsToAliasEntries(
   return aliasEntries
 }
 
-// Bound history so SSH-target remove/re-add churn cannot grow state forever.
-export const MAX_REMOVED_SSH_TARGET_TOMBSTONES = 50
-
 export function normalizeMigrationUnsupportedPtyEntries(
   value: unknown
 ): MigrationUnsupportedPtyEntry[] {
@@ -130,7 +127,8 @@ export function mergeLegacyPaneKeyAliasEntries(
       byLegacyPaneKey.set(entry.legacyPaneKey, entry)
     }
   }
-  return [...byLegacyPaneKey.values()]
+  // Older profiles can record different owners for the same terminal. Replay the newest move last.
+  return [...byLegacyPaneKey.values()].sort((a, b) => a.updatedAt - b.updatedAt)
 }
 
 export function legacyPaneKeyAliasEntriesEqual(

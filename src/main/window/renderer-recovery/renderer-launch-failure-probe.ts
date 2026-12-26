@@ -11,7 +11,7 @@ const PROBE_TIMEOUT_MS = 5_000
 export async function probeRendererLaunchCapacity(
   platform: NodeJS.Platform = process.platform
 ): Promise<RendererLaunchProbeResult> {
-  // Windows EDR scores per-operation spawn bursts; omit this diagnostic child (windows-edr-posture.md).
+  // Windows EDR scores per-operation spawn bursts; omit this diagnostic child.
   if (platform === 'win32') {
     return 'skipped'
   }

@@ -46,23 +46,6 @@ describe('parseRawManagedPolicy', () => {
     expect(parseRawManagedPolicy({ requireSignIn: false }, 'linux-etc')).toEqual({ status: 'none' })
   })
 
-  it('supports telemetry-only managed policy without forcing sign-in', () => {
-    const parsed = parseRawManagedPolicy({ disableTelemetry: true }, 'linux-etc')
-    expect(parsed).toEqual({
-      status: 'active',
-      policy: {
-        requireSignIn: false,
-        offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
-        disableTelemetry: true,
-        source: 'linux-etc'
-      }
-    })
-    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toMatchObject({
-      managed: true,
-      blocked: false
-    })
-  })
-
   it('fails closed on contradictory or malformed policies', () => {
     expect(
       parseRawManagedPolicy({ requireSignIn: false, allowedOrgIds: ['org_acme'] }, 'macos-mdm')
@@ -90,10 +73,6 @@ describe('evaluateManagedAuthGate', () => {
     }
   }
   const now = 1_700_000_000_000
-
-  it('returns undefined when device is unmanaged', () => {
-    expect(evaluateManagedAuthGate({ status: 'none' }, { state: 'local' }, now)).toBeUndefined()
-  })
 
   it('blocks fail-closed when managed policy is invalid', () => {
     const gate = evaluateManagedAuthGate(

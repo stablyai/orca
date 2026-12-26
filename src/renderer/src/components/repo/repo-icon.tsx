@@ -11,12 +11,12 @@ import {
   Folder,
   Gauge,
   Globe,
+  House,
   Layers,
   Package,
   Palette,
   Rocket,
   Server,
-  // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   Sparkles,
   SquareTerminal,
@@ -130,6 +130,10 @@ export const getRepoLucideIconOptions = createLocalizedCatalog(() => [
 ])
 
 export function getRepoLucideIcon(name: string | null | undefined): LucideIcon {
+  // The seeded home-folder mark is omitted from the picker.
+  if (name === 'House') {
+    return House
+  }
   return getRepoLucideIconOptions().find((option) => option.name === name)?.icon ?? Folder
 }
 

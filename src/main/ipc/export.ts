@@ -2,7 +2,9 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { writeFile } from 'node:fs/promises'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   pdfExportFailure,
   type PdfExportResult
@@ -33,7 +35,8 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         lifetime.signal.throwIfAborted()
 
         // Keep long titles and Windows-forbidden characters out of suggested save filenames.
-        const sanitizedTitle = title.replace(/[/\\:*?"<>|]/g, '_').slice(0, 100) || 'export'
+        const sanitizedTitle =
+          sliceAtCodeUnitLimit(title.replace(/[/\\:*?"<>|]/g, '_'), 100) || 'export'
         const defaultFilename = `${sanitizedTitle}.pdf`
 
         const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined
@@ -51,7 +54,14 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         }
 
         lifetime.dispose()
-        await writeFile(filePath, pdfBuffer)
+        const written = await replaceLocalFileBytesIfUnchanged(
+          filePath,
+          (tempPath, options) => writeFile(tempPath, pdfBuffer, options),
+          {}
+        )
+        if (!written.ok) {
+          return pdfExportFailure('failed')
+        }
         return { success: true, filePath }
       } catch (error) {
         if (lifetime.signal.aborted) {

@@ -1,6 +1,6 @@
-/** Git-ignored files `git worktree remove` would delete that exist nowhere else (.env, local config). */
+/** Git-ignored files and hidden tracked edits `git worktree remove` would delete that exist nowhere else (.env, local config). */
 export type WorktreeAtRiskLocalFiles = {
-  /** Ignored files or whole ignored directories holding content the main checkout lacks. */
+  /** Files or whole ignored directories holding content the main checkout lacks. */
   count: number
   /** A few notable worktree-relative paths, `.env*` first; directories end in `/`. */
   samplePaths: string[]
@@ -8,6 +8,8 @@ export type WorktreeAtRiskLocalFiles = {
   paths?: string[]
   /** False when a time or size cap or a failure cut the check short, so more files may be at risk. */
   complete: boolean
+  /** The checkout's orca.yaml names an Archive script its removal won't run; absent on older hosts. */
+  archiveHookOnlyInCheckout?: true
 }
 
 export function hasWorktreeAtRiskLocalFiles(files: WorktreeAtRiskLocalFiles): boolean {

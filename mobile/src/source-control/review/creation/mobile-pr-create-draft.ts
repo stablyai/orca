@@ -4,8 +4,8 @@ import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { resolveCreateReviewSeedFromCommits } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-seed'
 import {
-  normalizeCreateReviewBaseSearchResults,
-  normalizeHostedReviewBaseRef
+  hostedReviewBaseForGeneration,
+  normalizeCreateReviewBaseSearchResults
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
 import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
@@ -47,15 +47,23 @@ const HOSTED_PROVIDERS: readonly HostedReviewProvider[] = [
 export async function loadMobilePrCreateDraft(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  input: { branch: string; status: MobileGitStatusResult | null; commitsAhead?: number | null }
+  input: { branch: string; status: MobileGitStatusResult | null; commitsAhead?: number | null },
+  /** The sheet's opening, once: its reads may start a stopped WSL distro. */
+  wakeWslDistro: boolean
 ): Promise<MobilePrCreateDraft> {
+  const readHistory = () =>
+    fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
+  const historyRead = readHistory()
   const prefill = await resolveMobilePrPrefill(client, worktreeId, {
     branch: input.branch,
     title: '',
-    ...getMobilePrEligibilityReadiness(input.status)
+    ...getMobilePrEligibilityReadiness(input.status),
+    wakeWslDistro
   })
+  // A dropped connection fails both reads; the retry waits for the reconnect.
   // A failed history read still leaves the branch-name seed.
-  const history = await fetchMobileGitHistory(client, worktreeId).catch(() => null)
+  const eligibilityFailed = prefill.canCreate === undefined
+  const history = (await historyRead) ?? (eligibilityFailed ? await readHistory() : null)
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()
@@ -70,12 +78,11 @@ export async function loadMobilePrCreateDraft(
     },
     commits
   })
-  // The host's default can be remote-qualified (origin/main); the API and the picker use branch names.
   return {
     prefill,
     title: seed.title,
     body: seed.body,
-    base: normalizeHostedReviewBaseRef(prefill.base)
+    base: prefill.base
   }
 }
 
@@ -97,7 +104,7 @@ export async function generateMobilePrFields(
     client,
     {
       worktree: `id:${worktreeId}`,
-      base: input.base,
+      base: hostedReviewBaseForGeneration(input.base),
       title: input.title,
       body: input.body,
       draft: input.draft,

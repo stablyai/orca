@@ -13,10 +13,7 @@ import type {
   ResolvedWorktreeRepoScans,
   ResolvedWorktreeScanJoin
 } from '../../workspaces/catalog/resolved-worktree-scan-join'
-import {
-  savedWorkspaceCatalog,
-  WORKTREE_METADATA_DOMAINS
-} from '../../../persistence/profile-save-domains'
+import { savedWorkspaceMembershipState } from '../../../persistence/profile-save-domains'
 import { ProducerRevision } from '../producer-revision'
 import { WorkspaceGitIdentity } from './workspace-git-identity'
 import { CachedScan } from '../cached-scan'
@@ -34,7 +31,7 @@ const VISIBILITY_SETTINGS = [
 const SCAN_SETTINGS = ['localWindowsRuntimeDefault'] as const
 
 function settingsKey(store: RuntimeStore, keys: readonly (keyof GlobalSettings)[]): string {
-  const settings = store.getSettings()
+  const settings: Partial<Record<keyof GlobalSettings, unknown>> = store.getSettings()
   return JSON.stringify(keys.map((key) => settings[key] ?? null))
 }
 
@@ -105,9 +102,7 @@ export class WorkspaceRowsProducer {
       if (options?.onlyExternalConversationLinks) {
         return
       }
-      const metadata =
-        savedWorkspaceCatalog(domains) ||
-        WORKTREE_METADATA_DOMAINS.some((domain) => domains?.includes(domain))
+      const metadata = savedWorkspaceMembershipState(domains, options)
       const settings = domains !== undefined && domains.includes('settings')
       if (metadata || (settings && this.visibilitySettingsChanged())) {
         // Urgent, and no rescan: metadata joins at read, so the write publishes now from the cache.

@@ -161,13 +161,13 @@ export class RelayedProviderOutput {
   }
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */
-  settle(force = false, askedThrough = this.deliveredSeq): Promise<void> {
+  settle(force: boolean | 'exit' = false, askedThrough = this.deliveredSeq): Promise<void> {
     const { signal } = this.ackEpoch
     if (signal.aborted) {
       return Promise.resolve()
     }
     if (force) {
-      this.cursor.ask(askedThrough)
+      this.cursor.ask(askedThrough, force === 'exit')
     }
     this.clearAckTimer()
     return this.acks.ack(false, signal)
@@ -318,7 +318,7 @@ export class RelayedProviderOutput {
       }
       // Only lines taken before the barrier: a release during it hands on lines it doesn't cover.
       const taken = this.consumption.upTo(this.pushedSeq)
-      const forceSave = ack.force || save || this.cursor.forced
+      const forceSave = ack.ask !== null || save || this.cursor.forced
       let durable: boolean
       try {
         durable = (await this.options.durable?.(forceSave)) !== false

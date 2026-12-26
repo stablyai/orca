@@ -2,11 +2,12 @@
 // plugin marks each process it loads in (`.loaded-<pid>`, holding its generation); the gateway's
 // control socket reloads plugins in place, so a gateway that predates an update needs no restart.
 import { createHash } from 'node:crypto'
-import { readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import { SHARED_TOOL_PROCESS_BOT_FIELD } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { inSessionFileTurn } from './hermes-session-file-queue'
 import {
   getPluginInitSource,
@@ -49,6 +50,7 @@ async function checkGateway(home: string): Promise<HermesGatewayPluginState> {
   if (!gateway) {
     return 'noGateway'
   }
+  // Why: under host isolation the profile's plugin loads in a child, whose mark names the gateway it serves.
   if (await runsCurrentPlugin(home, gateway.pid)) {
     return 'current'
   }
@@ -106,6 +108,9 @@ function parsePid(record: string): number | null {
 }
 
 function isAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false
+  }
   try {
     process.kill(pid, 0)
     return true
@@ -113,6 +118,32 @@ function isAlive(pid: number): boolean {
     // Alive, but another user's.
     return error instanceof Error && 'code' in error && error.code === 'EPERM'
   }
+}
+
+const POSITIVE_PID = /^[1-9]\d*$/
+
+function parsePositivePid(raw: string | undefined): number | null {
+  if (!raw || !POSITIVE_PID.test(raw)) {
+    return null
+  }
+  const pid = Number(raw)
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+}
+
+/** `.loaded-<pid>` is written by the gateway itself; `.loaded-<servedPid>-<writerPid>` is written
+ *  by a `plugin_host_child` serving `servedPid`. */
+function parseLoadedMarkIds(suffix: string): { servedPid: number; writerPid: number } | null {
+  const parts = suffix.split('-')
+  if (parts.length === 1) {
+    const pid = parsePositivePid(parts[0])
+    return pid === null ? null : { servedPid: pid, writerPid: pid }
+  }
+  if (parts.length === 2) {
+    const servedPid = parsePositivePid(parts[0])
+    const writerPid = parsePositivePid(parts[1])
+    return servedPid === null || writerPid === null ? null : { servedPid, writerPid }
+  }
+  return null
 }
 
 /** Also drops the marks of processes that ended and old closed-bot marks, so they don't pile up. */
@@ -125,12 +156,18 @@ async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<bool
       await dropOldClosedBotMark(join(dir, name))
       continue
     }
-    const pid = Number(name.slice(HERMES_PLUGIN_LOADED_PREFIX.length))
-    if (pid === gatewayPid) {
-      const generation = await readFile(join(dir, name), 'utf-8').catch(() => null)
-      current ||= generation?.trim() === HERMES_PLUGIN_GENERATION
-    } else if (!Number.isInteger(pid) || !isAlive(pid)) {
+    const ids = parseLoadedMarkIds(name.slice(HERMES_PLUGIN_LOADED_PREFIX.length))
+    if (ids === null || !isAlive(ids.writerPid)) {
       await rm(join(dir, name), { force: true }).catch(() => undefined)
+      continue
+    }
+    // Why: only the gateway, or a host child serving it, runs its chats; skip unrelated live marks without reading them.
+    if (current || ids.servedPid !== gatewayPid) {
+      continue
+    }
+    const generation = await readFile(join(dir, name), 'utf-8').catch(() => null)
+    if (generation?.trim() === HERMES_PLUGIN_GENERATION) {
+      current = true
     }
   }
   return current
@@ -171,8 +208,20 @@ async function pluginFilesCurrent(home: string): Promise<boolean> {
     return false
   }
   if (!init.includes(HERMES_PLUGIN_GENERATION)) {
-    await writeFile(join(dir, 'plugin.yaml'), getPluginManifest(), 'utf-8')
-    await writeFile(join(dir, '__init__.py'), getPluginInitSource(), 'utf-8')
+    for (const [name, contents] of [
+      ['plugin.yaml', getPluginManifest()],
+      ['__init__.py', getPluginInitSource()]
+    ] as const) {
+      // Replaced whole, so a reload never loads a half-written plugin.
+      const filePath = join(dir, name)
+      const existing = await stat(filePath).catch(() => null)
+      await writeFileDurable(
+        durableWriteTempPath(filePath, 'hermes-plugin'),
+        filePath,
+        contents,
+        existing ? existing.mode & 0o777 : undefined
+      )
+    }
   }
   return true
 }

@@ -2,19 +2,13 @@
 
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 
 import {
   collectAgentPaneConversations,
   resolvePaneAgentConversation,
   resolvePaneLastAgentConversation
 } from '../../../lib/agent-session/identity/pane-agent-conversations'
-import {
-  isAiVaultSessionResumableContent,
-  type AiVaultListArgs,
-  type AiVaultListResult,
-  type AiVaultSession
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -24,32 +18,20 @@ import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   cliConversationRowsShareAgent,
+  hostSupportsCliConversationResume,
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveAiVaultSessionSurfaceSwitchTargets } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-surface-switch'
-import { resolveAiVaultHistoryRowResume } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-workspace'
-import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
-import { aiVaultSessionOwnerWorkspaces } from '../../right-sidebar/ai-vault/session-list/ai-vault-session-worktree'
-import { resolveAiVaultSessionWorktreeDisplay } from '../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
-import {
-  aiVaultSessionListArgs,
-  type AiVaultSessionListRequest
-} from '../../right-sidebar/ai-vault/scanning/ai-vault-session-list-request'
+import { workerDispatchHidesChatResume } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
+import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
 import { resolveAiVaultPanelSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-panel-session-list-request'
 import { resolveAiVaultHostScopeDefaults } from '../../right-sidebar/ai-vault/scope/ai-vault-host-scope'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
-import '../../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
-import { claimAiVaultForcedRescan } from '../../right-sidebar/ai-vault/scanning/ai-vault-forced-rescan-budget'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 
 /** Find native chats by Orca session ID and terminal tabs by their provider conversation. */
@@ -65,11 +47,6 @@ export type TabSessionHistorySubject = {
       providerSessionId: string
     }
 )
-
-export type TabSessionSwitch = {
-  action: 'resume-in-new-chat' | 'resume-in-new-cli'
-  worktreeId: string
-}
 
 /** Skips lookups on hosts where the row's gate can never pass, so no remote scan runs for nothing. */
 function canHostOfferTabSessionMove(hostScope: ExecutionHostScope): boolean {
@@ -89,7 +66,7 @@ export function resolvePaneResumeInNewChatOffer(
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
-  if (!conversation) {
+  if (!conversation || workerDispatchHidesChatResume(state, conversation)) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(
@@ -115,12 +92,12 @@ export function resolvePaneResumeInNewChatOffer(
   if (conversation.executionHostId === LOCAL_EXECUTION_HOST_ID) {
     return 'available'
   }
-  // Older hosts' create schemas reject resumeFrom; unverified capabilities offer nothing yet.
+  // Older hosts' create schemas reject resumeFrom or lack the agent's importer; unverified capabilities offer nothing yet.
   const capabilities = hostCapabilitiesFrom(statuses, conversation.executionHostId)
   if (!capabilities) {
     return null
   }
-  return capabilities.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY)
+  return hostSupportsCliConversationResume(conversation.agent, capabilities)
     ? 'available'
     : 'host-update-required'
 }
@@ -240,81 +217,4 @@ export function findTabSessionHistoryRow(
       )
     }) ?? null
   )
-}
-
-/** Apply the History move gate in this tab’s workspace: chat forks to CLI, while CLI resumes into chat. */
-export function resolveTabSessionSwitch(
-  state: AppState,
-  session: AiVaultSession,
-  subject: TabSessionHistorySubject
-): TabSessionSwitch | null {
-  const worktrees = aiVaultSessionOwnerWorkspaces(
-    getIndexedAllWorktrees(selectWorktreesByRepo(state)),
-    selectFolderWorkspaces(state)
-  )
-  const { resumeState, resumeInChat } = resolveAiVaultHistoryRowResume({
-    session,
-    worktreeInfo: resolveAiVaultSessionWorktreeDisplay({
-      session,
-      repos: state.repos,
-      worktrees,
-      activeWorktreeId: subject.workspaceId
-    }),
-    activeWorktreeId: subject.workspaceId,
-    worktrees,
-    repos: state.repos,
-    targetState: state,
-    settings: state.settings
-  })
-  const targets = resolveAiVaultSessionSurfaceSwitchTargets(session, resumeState, resumeInChat)
-  if (subject.kind === 'chat') {
-    return targets.resumeInNewCliWorktreeId
-      ? {
-          action: 'resume-in-new-cli',
-          worktreeId: targets.resumeInNewCliWorktreeId
-        }
-      : null
-  }
-  return targets.resumeInNewChatWorkspaceId
-    ? {
-        action: 'resume-in-new-chat',
-        worktreeId: targets.resumeInNewChatWorkspaceId
-      }
-    : null
-}
-
-/** Read fresh host-projected ownership without touching the panel cache; undefined means cancelled, null means no row. */
-export async function lookupTabSessionHistoryRow(
-  subject: TabSessionHistorySubject,
-  listSessions: (args: AiVaultListArgs) => Promise<AiVaultListResult>,
-  options: {
-    requestToken: string
-    isCancelled: () => boolean
-    /** A click made for this lookup alone may force a scan the way the panel's Refresh does. */
-    userRequested?: boolean
-  }
-): Promise<AiVaultSession | null | undefined> {
-  const { request } = subject
-  const { requestToken } = options
-  const listed = await listSessions(aiVaultSessionListArgs(request, { requestToken }))
-  if (listed.cancelled) {
-    return undefined
-  }
-  const row = findTabSessionHistoryRow(listed.sessions, subject)
-  if (row && isAiVaultSessionResumableContent(row)) {
-    return row
-  }
-  // Spend the panel’s forced-scan budget for newer conversations, checking cancellation before scanning.
-  if (
-    options.isCancelled() ||
-    request.executionHostScope !== LOCAL_EXECUTION_HOST_ID ||
-    !claimAiVaultForcedRescan(options.userRequested === true)
-  ) {
-    return row
-  }
-  const fresh = await listSessions(aiVaultSessionListArgs(request, { force: true, requestToken }))
-  if (fresh.cancelled) {
-    return undefined
-  }
-  return findTabSessionHistoryRow(fresh.sessions, subject)
 }

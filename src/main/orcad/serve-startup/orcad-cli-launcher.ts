@@ -9,11 +9,13 @@ import {
 import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-content-equality'
 import { buildUnixCliLauncher } from '../../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import {
   isBunCompiledExecutable,
   resolveOrcadInstallRoot,
   resolveUserDataPath
 } from '../host-runtime/orcad-app-paths'
+import { orcadCompileCacheEnv } from '../runtime-launch/orcad-compile-cache'
 
 // The native Windows launcher selects server mode when this sibling config exists.
 export const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
@@ -29,8 +31,9 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
   launcherPath = null
   const installRoot = resolveOrcadInstallRoot()
   const entry = join(installRoot, ...ORCAD_CLI_ENTRY_FILENAME.split('/'))
-  // Older slots and source-only runs may lack the CLI.
-  if (!existsSync(entry)) {
+  const aotRuntime = isBunAotExecutable()
+  // Older slots and source-only runs may lack the CLI (AOT binaries compile the CLI internally).
+  if (!aotRuntime && !existsSync(entry)) {
     return
   }
   const userDataPath = resolveUserDataPath()
@@ -43,7 +46,9 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
     process.execPath,
     entry,
     userDataPath,
-    isBunCompiledExecutable() ? 'bun-compiled' : 'node'
+    aotRuntime ? 'bun-aot' : isBunCompiledExecutable() ? 'bun-compiled' : 'node',
+    undefined,
+    orcadCompileCacheEnv(installRoot).NODE_COMPILE_CACHE
   )
   await mkdir(binDir, { recursive: true })
   // Older clients type the Linux desktop `orca-ide claude-teams` into server terminals.
@@ -62,9 +67,16 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
 export function buildWindowsCliLauncherConfig(
   nodePath: string,
   cliEntryPath: string,
-  userDataPath: string
+  userDataPath: string,
+  runtimeKind: 'node' | 'bun-compiled' | 'bun-aot' = 'node'
 ): string {
-  return `node=${nodePath}\ncli=${cliEntryPath}\nuser-data=${userDataPath}\n`
+  const runtimeLine =
+    runtimeKind === 'bun-aot'
+      ? 'runtime=bun-aot\n'
+      : runtimeKind === 'bun-compiled'
+        ? 'runtime=bun-compiled\n'
+        : ''
+  return `node=${nodePath}\ncli=${cliEntryPath}\nuser-data=${userDataPath}\n${runtimeLine}`
 }
 
 /** Native exe preserves arguments that cmd.exe reparses through batch %*. */
@@ -92,7 +104,12 @@ async function prepareWindowsLauncher(
     }
   }
   const configPath = join(binDir, ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME)
-  const config = buildWindowsCliLauncherConfig(process.execPath, entry, userDataPath)
+  const config = buildWindowsCliLauncherConfig(
+    process.execPath,
+    entry,
+    userDataPath,
+    isBunAotExecutable() ? 'bun-aot' : isBunCompiledExecutable() ? 'bun-compiled' : 'node'
+  )
   if ((await readFile(configPath, 'utf8').catch(() => null)) !== config) {
     writeFileAtomically(configPath, config)
   }

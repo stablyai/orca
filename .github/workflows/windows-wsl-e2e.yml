@@ -30,21 +30,48 @@ jobs:
     timeout-minutes: 50
     env:
       NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_WSL_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_WSL_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: |
+          # The checked-out PR head can predate the helper on the merge commit.
+          if [[ -f .github/actions/install-node-dependencies/complete-checkout.sh ]]; then
+            bash .github/actions/install-node-dependencies/complete-checkout.sh
+          else
+            git sparse-checkout disable
+          fi
+      # The guest lives in RUNNER_TEMP. Building its relay only needs the host toolchain.
       - uses: ./.github/actions/setup-wsl-test-runtime
+        id: wsl-runtime
+        background: true
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - wait: full-source
       - name: Build relay and Electron
         run: |
           pnpm run build:wsl-guest
           if ($LASTEXITCODE -ne 0) { throw 'Relay build failed' }
           pnpm exec electron-vite build --mode e2e
           if ($LASTEXITCODE -ne 0) { throw 'Electron build failed' }
+      - wait: wsl-runtime
       - name: Exercise real WSL launch and paste
         env:
           SKIP_BUILD: '1'

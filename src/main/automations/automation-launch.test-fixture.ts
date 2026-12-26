@@ -3,13 +3,13 @@ import { createStore } from '../persistence/persistence-test-harness'
 import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
 import { createBotAutomationDispatcher, type BotRunResults } from './bot-automation-launch'
-import { botAutomationSessions } from '../bots/bot-automation-sessions'
-import type { botChatSessions } from '../bots/bot-chat-session'
-import { sendBotGroupAutomationRun } from '../bots/bot-group-automation-run'
-import type { BotGroupRuntime } from '../bots/bot-group-runtime'
-import type { BotTurnEnd, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import { botAutomationSessions } from '../bots/runs/bot-automation-sessions'
+import type { botChatSessions } from '../bots/chats/bot-chat-session'
+import { sendBotGroupAutomationRun } from '../bots/groups/bot-group-automation-run'
+import type { BotGroupRuntime } from '../bots/groups/bot-group-runtime'
+import type { BotTurnEnd, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { AutomationBotLauncher } from './launch/automation-launch'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
@@ -95,6 +95,7 @@ export function agentIdentityDispatcher(
       chats,
       chatTakingMail: async () => null,
       startSession: async () => 'unused',
+      homeOf: () => 'owner',
       sendToGroupRoom: (owner, sessionId, text, run) => {
         if (!groups) {
           throw new Error('no group rooms here')

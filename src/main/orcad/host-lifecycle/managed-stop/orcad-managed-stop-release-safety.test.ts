@@ -3,25 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  persistOrcadCompletedStopReceipt,
-  readOrcadDaemonRetirementRecord
-} from './orcad-completed-stop-receipt'
-import {
   claimOrcadManagedStopDecision,
   readOrcadManagedStopDecision
 } from './orcad-managed-stop-decision'
 import { orcadManagedStopRequestPath } from './orcad-managed-stop-request'
-import { prepareOrcadManagedStop } from './orcad-managed-stop-admission'
+import { completeOrcadManagedStop } from './orcad-managed-stop-completion'
 import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
-import {
-  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
-  ORCAD_SHUTDOWN_DEADLINE_MS,
-  ORCAD_STOP_COMPLETION_BUDGET_MS
-} from './orcad-stop-deadlines'
-import { installOrcadShutdownSignals } from '../orcad-lifecycle'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
-import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-adapter-options'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import {
+  TerminalUpdateAdmission,
+  TerminalUpdateAdmissionClosedError
+} from '../../../runtime/terminal/stop/terminal-update-admission'
+import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../../daemon/transport/client/daemon-client-listener-registry'
+import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import { spawnRelayedCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
 
 const tempDirs: string[] = []
 
@@ -66,6 +64,7 @@ function writeInstanceLock(request: OrcadManagedStopRequest): void {
 }
 
 afterEach(() => {
+  installProviderRelayRoute(null)
   vi.useRealTimers()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -75,51 +74,59 @@ afterEach(() => {
   }
 })
 
-describe('managed-stop shutdown deadline safety (STA-20129)', () => {
-  it('bounds claimed-stop preparation inside shutdown lifecycle under total caller budget and ignores late completion', async () => {
+describe('managed stop admission', () => {
+  it('honors a committed dispatch after staged cleanup fails and admission expires', async () => {
+    const request = makeManagedStopRequest(makeTempDir('orca-managed-stop-cleanup-'), {
+      schemaVersion: 2,
+      admissionDeadline: 100
+    })
+    vi.resetModules()
+    let failStagedCleanup = true
+    vi.doMock('node:fs', async (importOriginal) => {
+      const fs = await importOriginal<{ rmSync: typeof rmSync }>()
+      const remove: typeof fs.rmSync = (path, options) => {
+        if (failStagedCleanup && String(path).endsWith('.staged')) {
+          failStagedCleanup = false
+          throw new Error('staged decision is temporarily locked')
+        }
+        fs.rmSync(path, options)
+      }
+      return { ...fs, rmSync: remove }
+    })
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { claimOrcadManagedStopDecision: claim } = await import('./orcad-managed-stop-decision')
+      expect(claim(request, 'dispatched', () => true)).toBe('dispatched')
+      expect(readOrcadManagedStopDecision(request)).toBe('dispatched')
+      expect(claim(request, 'dispatched', () => false)).toBe('dispatched')
+    } finally {
+      warning.mockRestore()
+      vi.doUnmock('node:fs')
+      vi.resetModules()
+    }
+  })
+
+  it('cancels late requests after admission has reopened and claims a fresh fence', async () => {
+    // Other shutdown tests exercise process-wide exit admission. Use a fresh host instance here.
+    vi.resetModules()
+    const { bindOrcadStopTerminalAdmission } = await import('./orcad-stop-terminal-admission')
+    const { installOrcadStopRequestListeners: listen } =
+      await import('./orcad-stop-request-listener')
     vi.useFakeTimers()
-    const root = makeTempDir('orca-managed-stop-budget-')
-    const request = makeManagedStopRequest(root)
-    const lateRetire = Promise.withResolvers<{
-      retirement: 'retired'
-      liveSessions: 0
-      reason: null
-    }>()
-    let observedSignal: AbortSignal | undefined
-    const exits: number[] = []
-    let stopCalled = false
-
-    const requestShutdown = installOrcadShutdownSignals(
-      async () => {
-        stopCalled = true
+    const admission = new TerminalUpdateAdmission(async () => [])
+    bindOrcadStopTerminalAdmission(admission)
+    const root = makeTempDir('orca-managed-stop-delayed-')
+    const original = makeManagedStopRequest(root, { schemaVersion: 2 })
+    const request = { ...original, admissionDeadline: admission.close(100, original.transactionId) }
+    writeInstanceLock(request)
+    const requestPath = orcadManagedStopRequestPath(request.instance)
+    const stopped: OrcadManagedStopRequest[] = []
+    const listener = listen(
+      (stop) => {
+        if (stop) {
+          stopped.push(stop)
+        }
       },
-      ORCAD_SHUTDOWN_DEADLINE_MS,
-      { exit: (code) => exits.push(code) }
-    )
-
-    const listener = installOrcadStopRequestListeners(
-      (managedStop) =>
-        requestShutdown(
-          'stop request',
-          undefined,
-          0,
-          managedStop
-            ? {
-                run: (signal) =>
-                  prepareOrcadManagedStop(
-                    managedStop,
-                    async (retireSignal) => {
-                      observedSignal = retireSignal
-                      return lateRetire.promise
-                    },
-                    () => {},
-                    () => {},
-                    signal
-                  ),
-                deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
-              }
-            : undefined
-        ),
       {
         installRoot: root,
         managedStop: {
@@ -130,96 +137,108 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
         pollIntervalMs: 100
       }
     )
-
     try {
-      writeInstanceLock(request)
-      writeFileSync(orcadManagedStopRequestPath(request.instance), JSON.stringify(request))
-      await vi.advanceTimersByTimeAsync(150)
+      await vi.advanceTimersByTimeAsync(110)
+      ;(await admission.admit(undefined)).release()
+      await expect(
+        completeOrcadManagedStop(request, {
+          probeProcess: () => 'alive',
+          startedAtMs: () => request.instance.startedAtMs,
+          sleep: async () => {
+            await vi.advanceTimersByTimeAsync(100)
+          },
+          attempts: 1
+        })
+      ).resolves.toBe('live')
+      expect(readOrcadManagedStopDecision(request)).toBe('canceled')
+      expect(stopped).toEqual([])
 
-      expect(readOrcadManagedStopDecision(request)).toBe('dispatched')
-      expect(stopCalled).toBe(false)
-      expect(observedSignal?.aborted).toBe(false)
-
-      await vi.advanceTimersByTimeAsync(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
-      expect(observedSignal?.aborted).toBe(true)
-      expect(stopCalled).toBe(true)
-      expect(exits).toEqual([0])
-      expect(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS).toBeLessThan(
-        ORCAD_STOP_COMPLETION_BUDGET_MS
+      const transactionId = '11111111-2222-4333-8444-555555555553'
+      const replacement = {
+        ...request,
+        transactionId,
+        admissionDeadline: admission.close(500, transactionId)
+      }
+      admission.close(0, request.transactionId)
+      admission.close(0)
+      admission.close(2_000)
+      writeFileSync(requestPath, JSON.stringify(replacement))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stopped).toEqual([replacement])
+      expect(readOrcadManagedStopDecision(replacement)).toBe('dispatched')
+      await vi.advanceTimersByTimeAsync(500)
+      await expect(admission.admit(undefined)).rejects.toBeInstanceOf(
+        TerminalUpdateAdmissionClosedError
       )
-
-      lateRetire.resolve({ retirement: 'retired', liveSessions: 0, reason: null })
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(readOrcadDaemonRetirementRecord(request)).toBeNull()
-
-      const completed = persistOrcadCompletedStopReceipt(request, new Date('2026-11-30T00:00:00Z'))
-      expect(completed.retirement).toBe('unverifiable')
     } finally {
       listener.close()
     }
   })
 
-  it('enforces the hard shutdown deadline under caller budget when both prepare and stop hang, retracting clean stop', async () => {
-    vi.useFakeTimers()
-    const exits: number[] = []
-    let retracted = false
-    const requestShutdown = installOrcadShutdownSignals(
-      () => new Promise<void>(() => {}),
-      ORCAD_SHUTDOWN_DEADLINE_MS,
-      { exit: (code) => exits.push(code) }
-    )
-
-    const started = requestShutdown(
-      'stop request',
-      () => {
-        retracted = true
+  it('refuses a Codex direct fallback paused after the daemon refused its spawn', async () => {
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const atFallback = Promise.withResolvers<void>()
+    const continueFallback = Promise.withResolvers<void>()
+    let attempts = 0
+    let relayRequested = false
+    installTestRelay(
+      async (type) => {
+        relayRequested = type === 'relaySpawn'
+        return { refused: 'unavailable' }
       },
-      0,
-      {
-        run: () => new Promise<void>(() => {}),
-        deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+      async () => {
+        if (++attempts === 2) {
+          atFallback.resolve()
+          await continueFallback.promise
+        }
+        return (await admission.admit(undefined)).release
       }
     )
-    expect(started).toBe(true)
-    expect(requestShutdown('SIGTERM')).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(
-      ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS
-    )
-    expect(retracted).toBe(true)
-    expect(exits).toEqual([1])
+    const launch = spawnRelayedCodexAppServerConnection({
+      chatKey: 'fenced-fallback',
+      only: 'spawn'
+    })(testLaunch())
+    await Promise.race([atFallback.promise, launch])
+    admission.close(5_000)
+    continueFallback.resolve()
+    await expect(launch).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
+    expect(relayRequested).toBe(true)
   })
+})
 
-  it('enforces the 15-second shutdown budget from entry into stop() even when preparation finishes immediately', async () => {
-    vi.useFakeTimers()
-    const exits: number[] = []
-    let retracted = false
-    const requestShutdown = installOrcadShutdownSignals(
-      () => new Promise<void>(() => {}),
-      ORCAD_SHUTDOWN_DEADLINE_MS,
-      { exit: (code) => exits.push(code) }
-    )
+function testLaunch() {
+  return { command: process.execPath, args: ['-e', ''], cwd: tmpdir() }
+}
 
-    expect(
-      requestShutdown(
-        'stop request',
-        () => {
-          retracted = true
-        },
-        0,
-        {
-          run: async () => {},
-          deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
-        }
-      )
-    ).toBe(true)
-
-    await vi.advanceTimersByTimeAsync(ORCAD_SHUTDOWN_DEADLINE_MS)
-    expect(retracted).toBe(true)
-    expect(exits).toEqual([1])
+function installTestRelay(
+  request: (type: string) => Promise<unknown>,
+  admitSpawn: () => Promise<() => void>
+): void {
+  const client = {
+    ensureConnectedWithin: async () => {},
+    getDaemonIdentity: () => ({
+      providerRelay: true,
+      providerRelayKeep: true,
+      pid: process.pid,
+      launchNonce: 'test-daemon'
+    }),
+    onEvent: () => () => {},
+    connectedListeners: new DaemonClientListeners<() => void>(),
+    onConnectionClosed: () => () => {},
+    request: async (type: string) =>
+      type === 'probeProviderCwd' ? { outcome: 'ok' } : request(type)
+  }
+  installProviderRelayRoute({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay client's connected request surface is used.
+    current: async () => client as unknown as DaemonClient,
+    all: async () => [],
+    appVersion: '1.0.0',
+    idleStopMs: () => null,
+    admitSpawn
   })
+}
 
+describe('managed-stop shutdown deadline safety (STA-20129)', () => {
   it('prevents aborted or superseded retirement replies from releasing another operation fence while still proving late retirement', async () => {
     vi.useFakeTimers()
     const firstReply = Promise.withResolvers<DaemonIdleRetirementResult>()
@@ -230,10 +249,10 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
       request: () => firstReply.promise,
       releaseFence: firstRelease,
       countLiveSessions: firstCount,
-      timeoutMs: 1_000
+      timeoutMs: 25.5
     })
 
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(25)
     const firstOutcome = await firstAttempt
     expect(firstOutcome.retirement).toBe('unverifiable')
     expect(firstRelease).not.toHaveBeenCalled()

@@ -1,11 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import {
-  queueWorkspaceArchive,
-  queueWorkspaceDelete
-} from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
-import { getEffectiveHooks } from '../../workspace-hooks/hooks'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
 import {
   evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
@@ -15,14 +10,18 @@ import {
 import type { WorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
+  deleteCheckedWorkspace,
+  describeRemovalError,
+  type RemovalOutcome
+} from './workspace-cleanup-checked-deletion'
+import {
   collectWorkspaceCleanupWorkspaces,
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
-import {
-  readPairedFolderChildren,
-  type PairedFolderChildren
-} from './workspace-cleanup-paired-folder-children'
-import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
+import * as paired from './workspace-cleanup-paired-folder-children'
+import * as termAct from './workspace-cleanup-terminal-activity'
+import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
+import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
 import {
   createBotUsageLimitHoldChecker,
@@ -31,11 +30,7 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-holds'
-
-function selectorFor(workspace: WorkspaceCleanupWorkspace): string {
-  return `id:${workspace.ref.worktreeId}`
-}
+} from './scan/workspace-cleanup-bot-holds'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
@@ -55,24 +50,20 @@ async function decideWorkspaceCleanup(
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own orca.yaml can add one the repo root lacks.
   if (
-    getEffectiveHooks(workspace.repo)?.scripts.archive ||
-    getEffectiveHooks(workspace.repo, workspace.ref.path)?.scripts.archive
+    (await getEffectiveHooksAsync(workspace.repo))?.scripts.archive ||
+    (await getEffectiveHooksAsync(workspace.repo, workspace.ref.path))?.scripts.archive
   ) {
     return { action: 'keep', cause: 'archive-script', reason }
   }
-  const terminals = await readWorkspaceCleanupTerminalActivity(
+  const terminals = await termAct.readWorkspaceCleanupTerminalActivity(
     runtime,
     workspace.ref.worktreeId,
     workspace.paneAgentStates
   )
-  if (terminals !== 'idle') {
+  const terminalBlocker = termAct.TERMINAL_ACTIVITY_BLOCKER[terminals]
+  if (terminalBlocker) {
     // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
-    const blocker = terminals === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
-    return evaluateWorkspaceCleanup(
-      { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
-      workspace.policy,
-      now
-    )
+    return evaluateWithCleanupBlocker(workspace.input, terminalBlocker, workspace.policy, now)
   }
   // Cold usage-limit reads run ONLY after every cheaper blocker and live terminal check passed.
   if (usageLimitChecker) {
@@ -82,9 +73,9 @@ async function decideWorkspaceCleanup(
       repo: workspace.repo
     })
     if (waitOutcome !== 'none') {
-      const blocker = waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified'
-      return evaluateWorkspaceCleanup(
-        { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
+      return evaluateWithCleanupBlocker(
+        workspace.input,
+        waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified',
         workspace.policy,
         now
       )
@@ -99,16 +90,21 @@ export async function decideWorkspaceCleanups(
   workspaces: readonly WorkspaceCleanupWorkspace[],
   now: number,
   options?: {
-    readPairedFolderChildren?: () => Promise<PairedFolderChildren>
+    readPairedFolderChildren?: () => Promise<paired.PairedFolderChildren>
     store?: RuntimeStore
     signal?: AbortSignal
     usageLimitChecker?: BotUsageLimitHoldChecker | null
+    maxColdUsageLimitReads?: number
   }
 ): Promise<WorkspaceCleanupEvaluation[]> {
   const store = options?.store ?? null
   const localUsageLimitChecker =
     options?.usageLimitChecker === undefined && store
-      ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
+      ? createBotUsageLimitHoldChecker({
+          store,
+          signal: options?.signal,
+          maxColdReads: options?.maxColdUsageLimitReads
+        })
       : null
   const usageLimitChecker =
     options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
@@ -148,62 +144,22 @@ export async function decideWorkspaceCleanups(
   }
 }
 
-function describeRemovalError(error: unknown): string {
-  return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
-}
-
-export type RemovalOutcome = Pick<
-  WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
->
-
 export type CleanupRemovalTarget<TRef> = {
   workspace: WorkspaceCleanupWorkspace
   ref: TRef
   reason: NonNullable<WorkspaceCleanupRunRow['reason']>
 }
 
-async function deleteCheckedWorkspace(
-  runtime: OrcaRuntimeService,
-  workspace: WorkspaceCleanupWorkspace,
-  recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>,
-  signal?: AbortSignal
-): Promise<RemovalOutcome> {
-  if (signal?.aborted) {
-    return { outcome: 'failed', error: 'Cleanup stopped before removing this workspace.' }
-  }
-  const selector = selectorFor(workspace)
-  try {
-    // Only reachable once WORKSPACE_ARCHIVE_SUPPORTED is on; archive keeps the branch and the row.
-    if (recheck.action === 'archive') {
-      const hostId = workspace.ref.executionHostId
-      const archived = await queueWorkspaceArchive(runtime, selector, hostId, () =>
-        runtime.archiveManagedWorktree(selector, hostId ? { hostId } : {})
-      )
-      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
-    }
-    // Never forced: Git's own dirty-checkout refusal stays the last guard.
-    const result = await queueWorkspaceDelete(
-      runtime,
-      selector,
-      workspace.ref.executionHostId,
-      {},
-      (removal) =>
-        runtime.removeManagedWorktree(selector, { ...removal, waitForBackgroundRemoval: true })
-    )
-    return {
-      outcome: 'removed',
-      reason: recheck.reason,
-      ...(result.preservedBranch ? { branchKept: result.preservedBranch.branchName } : {})
-    }
-  } catch (error) {
-    return { outcome: 'failed', error: describeRemovalError(error) }
-  }
-}
-
 type FolderRecheckResult =
-  | { kind: 'failed'; error: string }
-  | { kind: 'checked'; allGoing: boolean; byId: Map<string, WorkspaceCleanupEvaluation> }
+  | { kind: 'failed' | 'aborted'; error: string }
+  | {
+      kind: 'checked'
+      allGoing: boolean
+      byId: Map<
+        string,
+        { workspace: WorkspaceCleanupWorkspace; evaluation: WorkspaceCleanupEvaluation }
+      >
+    }
 
 /** Re-checks independent workspaces one at a time and each local folder group once (with a fresh
  * paired-server read), while strictly preserving the caller's deepest-path-first removal order. */
@@ -214,6 +170,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   removals: readonly CleanupRemovalTarget<TRef>[]
   now: () => number
   readAutomationIndex?: () => BotAutomationIndex
+  expectedBranches?: Readonly<Record<string, string>>
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
@@ -223,11 +181,19 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
-  // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
-  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
+  // Rechecks target already-selected removals, so cold reads must not cap out and hold them unverified.
+  const usageLimitChecker = createBotUsageLimitHoldChecker({
+    store,
+    signal,
+    maxColdReads: Number.POSITIVE_INFINITY
+  })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
+    const expectedMissingCheckoutIds = new Set<string>()
     for (const { workspace } of removals) {
+      if (workspace.input.git.missingCheckout === true) {
+        expectedMissingCheckoutIds.add(workspace.ref.worktreeId)
+      }
       const folderKey = workspace.localFolderKey
       if (folderKey) {
         const ids = expectedIdsByFolder.get(folderKey) ?? []
@@ -259,7 +225,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
               ? { folderKey }
               : { worktreeId: workspace.ref.worktreeId, withFolderSiblings: false }),
             // Always re-read connected paired servers before removal so newly attached members hold the folder.
-            readPairedFolderChildren: () => readPairedFolderChildren(runtime),
+            readPairedFolderChildren: () => paired.readPairedFolderChildren(runtime),
             readAutomationIndex,
             signal
           })
@@ -268,43 +234,74 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
             signal,
             usageLimitChecker
           })
-          const byId = new Map<string, WorkspaceCleanupEvaluation>()
-          for (let i = 0; i < fresh.length; i++) {
-            byId.set(fresh[i].ref.worktreeId, evaluations[i])
-          }
+          const byId = new Map(
+            fresh.map((candidate, i) => [
+              candidate.ref.worktreeId,
+              { workspace: candidate, evaluation: evaluations[i] }
+            ])
+          )
           const expectedIds = folderKey
             ? (expectedIdsByFolder.get(folderKey) ?? [])
             : [workspace.ref.worktreeId]
           const allGoing =
             fresh.length > 0 &&
             evaluations.every((entry) => entry.action !== 'keep') &&
+            (!args.expectedBranches ||
+              fresh.every(
+                (candidate) =>
+                  !(candidate.ref.worktreeId in args.expectedBranches!) ||
+                  candidate.ref.branch === args.expectedBranches![candidate.ref.worktreeId]
+              )) &&
             expectedIds.every((id) => {
               const entry = byId.get(id)
-              return entry !== undefined && entry.action !== 'keep'
+              return (
+                entry !== undefined &&
+                entry.evaluation.action !== 'keep' &&
+                (!expectedMissingCheckoutIds.has(id) ||
+                  entry.workspace.input.git.missingCheckout === true)
+              )
             })
           check = { kind: 'checked', allGoing, byId }
         } catch (error) {
-          check = { kind: 'failed', error: describeRemovalError(error) }
+          const kind = signal?.aborted ? 'aborted' : 'failed'
+          check = { kind, error: describeRemovalError(error) }
         }
         if (folderKey) {
           folderRechecks.set(folderKey, check)
         }
       }
-      if (check.kind === 'failed') {
-        results.push({ ref, reason, outcome: { outcome: 'failed', error: check.error } })
+      if (check.kind !== 'checked') {
+        const st = check.kind === 'aborted' || signal?.aborted ? 'aborted' : 'recheck_failed'
+        results.push({
+          ref,
+          reason,
+          outcome: tagCleanupFailure({ outcome: 'failed', error: check.error }, st)
+        })
         continue
       }
       const entry = check.byId.get(workspace.ref.worktreeId)
-      if (!check.allGoing || !entry || entry.action === 'keep') {
-        const outcome: RemovalOutcome = !entry
-          ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
-          : entry.action === 'keep'
-            ? { ...keptRunOutcome(entry), keptOnRecheck: true }
-            : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
+      const reappeared =
+        workspace.input.git.missingCheckout === true &&
+        entry?.workspace.input.git.missingCheckout !== true
+      if (!check.allGoing || !entry || entry.evaluation.action === 'keep' || reappeared) {
+        const outcome: RemovalOutcome =
+          !entry || reappeared
+            ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
+            : entry.evaluation.action === 'keep'
+              ? { ...keptRunOutcome(entry.evaluation), keptOnRecheck: true }
+              : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
         results.push({ ref, reason, outcome })
         continue
       }
-      const outcome = await deleteCheckedWorkspace(runtime, workspace, entry, signal)
+      const outcome = await deleteCheckedWorkspace({
+        ...args,
+        workspace: entry.workspace,
+        recheck: entry.evaluation,
+        readAutomationIndex
+      })
+      if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
+        folderRechecks.delete(folderKey)
+      }
       results.push({ ref, reason, outcome })
     }
     return results

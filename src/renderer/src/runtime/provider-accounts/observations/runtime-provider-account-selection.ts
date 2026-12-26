@@ -5,7 +5,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
-import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS } from './runtime-provider-accounts-client'
 
 export type ProviderAccountSelection = {
@@ -30,7 +30,7 @@ export async function selectClaudeProviderAccount(
     if (selection.runtime === 'wsl' && selection.accountId === null) {
       throw new Error(claudeRemoteWslDefaultUnavailableMessage())
     }
-    return callRuntimeRpc<ClaudeAccountSelectResult>(
+    return callRuntimeRpc(
       target,
       'accounts.selectClaude',
       // Why the policy: the server's own setting is not the one this app's Settings edits.
@@ -49,7 +49,7 @@ export async function selectCodexProviderAccount(
     // Plain selectCodex has no target, so a null ID would clear the host slot instead of the WSL lane.
     // Concrete IDs stay on it: the host derives their lane, and older hosts lack the targeted RPC.
     if (selection.runtime === 'wsl' && selection.accountId === null) {
-      return callRuntimeRpc<CodexRateLimitAccountsState>(
+      return callRuntimeRpc(
         target,
         'accounts.selectCodexForTarget',
         {
@@ -60,7 +60,7 @@ export async function selectCodexProviderAccount(
         { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
       )
     }
-    return callRuntimeRpc<CodexRateLimitAccountsState>(
+    return callRuntimeRpc(
       target,
       'accounts.selectCodex',
       { accountId: selection.accountId },

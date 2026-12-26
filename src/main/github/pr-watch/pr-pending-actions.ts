@@ -1,11 +1,11 @@
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 // A finished call's PR obligations, saved in the transaction that commits the call, so a crash
 // between the call and its verification loses nothing and nothing older is ever replayed.
 
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalRow } from '../../native-chat/agent-session-journal/durable-rows/journal-row-schema'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
+import type { PRActionOutput } from './pr-action-output'
 import type { GitPushUpdate } from './git-push-update-lines'
 import {
   finishedShellCall,
@@ -39,22 +39,6 @@ export type PRPendingActionRow = {
 
 type ItemWrite = { itemId: string; revision: number; body: AgentJournalItemBody }
 
-/** Item writes a live batch makes: plain item rows, and the item mutations a lifecycle batch
- *  commits (a turn's end settling a tool call). Recovered writes are history. */
-function liveItemWrites(rows: readonly JournalRow[]): ItemWrite[] {
-  return rows.flatMap((row): ItemWrite[] => {
-    if (row.recovered) {
-      return []
-    }
-    if (row.kind === 'item') {
-      return [row]
-    }
-    return row.kind === 'lifecycle-batch'
-      ? row.mutations.flatMap((mutation) => (mutation.kind === 'item' ? [mutation] : []))
-      : []
-  })
-}
-
 /** A committed batch that finished a call, so it may have captured work to resume. */
 export function finishesPRActionCall(commit: JournalWriterCommit | undefined): boolean {
   return (
@@ -66,44 +50,35 @@ export function finishesPRActionCall(commit: JournalWriterCommit | undefined): b
 }
 
 /** The call's obligations: each PR it created and each ref its own output says it updated. */
-function obligationsOf(chatId: string, item: ItemWrite, finishedAt: number): PRPendingObligation[] {
+function obligationsOf(
+  chatId: string,
+  item: ItemWrite,
+  finishedAt: number,
+  output?: PRActionOutput
+): PRPendingObligation[] {
   const call = finishedShellCall(chatId, item, finishedAt)
   if (!call) {
     return []
   }
+  const opened =
+    output?.urls === null
+      ? []
+      : pullRequestsOpenedByCall(output ? { ...call, output: output.urls } : call)
+  const pushed =
+    output?.updates === null
+      ? []
+      : pushUpdatesByCall(output ? { ...call, output: output.updates } : call)
   return [
-    ...pullRequestsOpenedByCall(call).map((target) => ({ kind: 'opened' as const, target })),
-    ...pushUpdatesByCall(call).map(({ branch, ...evidence }) => ({
+    ...opened.map((target) => ({
+      kind: 'opened' as const,
+      target
+    })),
+    ...pushed.map(({ branch, ...evidence }) => ({
       kind: 'pushed' as const,
       target: { branch },
       evidence
     }))
   ]
-}
-
-/**
- * Runs in the journal writer's transaction for every write. Only a live finish counts: a batch that
- * starts or replaces an epoch (imports, forks, context rewinds), a recovered row, or a revision of a
- * call that had already finished (a rewind restating it) is history, not a call this build just saw. Never throws: a detector
- * bug must not roll back the agent's own row.
- */
-export function capturePRPendingActions(
-  db: Database.Database,
-  sessionId: string,
-  rows: readonly JournalRow[],
-  committedAt: number,
-  previous: (itemId: string) => AgentJournalItemBody | undefined
-): void {
-  try {
-    if (rows.some((row) => row.kind === 'epoch')) {
-      return
-    }
-    for (const row of liveItemWrites(rows)) {
-      capturePRPendingAction(db, sessionId, row, committedAt, previous(row.itemId))
-    }
-  } catch (error) {
-    console.warn('[pr-watch] capturing a pull request action failed', error)
-  }
 }
 
 /** Row-local capture runs in the live item's savepoint, never during history installation. */
@@ -112,7 +87,8 @@ export function capturePRPendingAction(
   sessionId: string,
   item: ItemWrite,
   committedAt: number,
-  previous: AgentJournalItemBody | undefined
+  previous: AgentJournalItemBody | undefined,
+  prActionOutput?: PRActionOutput
 ): void {
   if (
     item.body.kind !== 'tool-call' ||
@@ -123,7 +99,7 @@ export function capturePRPendingAction(
     return
   }
   try {
-    const obligations = obligationsOf(sessionId, item, committedAt)
+    const obligations = obligationsOf(sessionId, item, committedAt, prActionOutput)
     if (obligations.length === 0 || hasPRChatActionFrom(db, sessionId, item.itemId)) {
       return
     }
@@ -179,6 +155,9 @@ function rowFromStored(row: SqliteRow): PRPendingActionRow[] {
   ]
 }
 
+const PR_PENDING_ACTION_COLUMNS =
+  'chat_id, anchor_item_id, anchor_revision, evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, attempts'
+
 /** Rows due now and not already running (`chat\0anchor` keys), oldest attempt first. */
 export function readDuePRPendingActions(
   db: Database.Database,
@@ -188,7 +167,7 @@ export function readDuePRPendingActions(
 ): PRPendingActionRow[] {
   const rows = db
     .prepare(
-      `SELECT * FROM pr_pending_actions WHERE next_attempt_at <= ?
+      `SELECT ${PR_PENDING_ACTION_COLUMNS} FROM pr_pending_actions WHERE next_attempt_at <= ?
         AND chat_id || char(0) || anchor_item_id NOT IN (SELECT value FROM json_each(?))
         ORDER BY next_attempt_at LIMIT ?`
     )

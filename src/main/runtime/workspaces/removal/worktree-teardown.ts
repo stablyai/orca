@@ -1,15 +1,18 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
-  isUnstoppedPtyRemovalError,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
 } from '../../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
+  listWorktreeSessionsBeforeStops,
   sweepProviderByPrefix,
   sweepRegistryForWorktree
 } from './worktree-pty-surface-sweeps'
@@ -19,6 +22,7 @@ import {
   describeUnclosedStructuredSessions,
   listStructuredSessionsForWorktree,
   retireStructuredSessionTabsForWorktree,
+  stopCheckpointIndexPasses,
   unclosedStructuredSessions,
   type StructuredSessionInWorkspace,
   type StructuredWorktreeSweepRuntime
@@ -29,10 +33,9 @@ import {
   type WorktreeSweepTracker
 } from './forced-sweep-settlement'
 import {
-  describeError,
-  describeFailedPtySweep,
   describeUnstoppedPtys,
-  resolveUnstoppedPtyVerdict
+  resolveUnstoppedPtyVerdict,
+  toPtySweepRefusal
 } from './unstopped-pty-verification'
 
 export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
@@ -40,6 +43,7 @@ export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
+  stopPty?: WorktreeTerminalStopOptions['stopPty']
   /** Authoritative id for callers whose selector no longer resolves (orphaned workspace). */
   resolvedWorktreeId?: string
   /** SSH connection owning `resolvedWorktreeId`; prevents same-id cross-host graph matches. */
@@ -56,6 +60,8 @@ export type WorktreeTeardownDeps = {
   includeLocalRegistry?: boolean
   /** Close structured sessions for destructive folder removals even without PTY proof. This is separate from requirePhysicalStop; reconciliation sets neither and must never close sessions. */
   closeStructuredSessions?: boolean
+  /** Runs after a refusable session list and before every stop; its rejection stops nothing and is rethrown as is. */
+  beforeStops?: () => Promise<void>
 }
 
 export type WorktreeTeardownResult = {
@@ -75,14 +81,28 @@ export async function killAllProcessesForWorktree(
   deps: WorktreeTeardownDeps
 ): Promise<WorktreeTeardownResult> {
   const sweepBudgetMs = Math.max(1, deps.timeoutMs ?? WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
-  const deadline = Date.now() + sweepBudgetMs
   const deadlineError = new Error(
     `${WORKTREE_TEARDOWN_TIMEOUT_PREFIX} ${worktreeId}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
   )
+  // List first where a failed list refuses the removal, so that refusal has stopped nothing.
+  const inventory =
+    deps.requirePhysicalStop && !deps.allowUnverifiedStop && deps.includeProviderInventory !== false
+      ? await listWorktreeSessionsBeforeStops(worktreeId, deps.localProvider, deadlineError)
+      : undefined
+  await deps.beforeStops?.()
+  const deadline = Date.now() + sweepBudgetMs
   const sweeps = createWorktreeSweepTracker()
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
+  const notebookSweep = sweepNotebookKernelsForWorktree(
+    worktreeId,
+    deps,
+    deadline,
+    deadlineError,
+    sweeps
+  )
+  void notebookSweep.catch(() => undefined)
   const stopAttempts = new Map<string, Promise<boolean>>()
   const stopPty = (
     ptyId: string,
@@ -93,6 +113,9 @@ export async function killAllProcessesForWorktree(
       .then(async (stopped) => {
         if (stopped) {
           return { stopped: true, owner: false }
+        }
+        if (deps.stopPty) {
+          return deps.stopPty(ptyId, stop)
         }
         const didStop = await stop()
         return { stopped: didStop, owner: didStop }
@@ -110,15 +133,17 @@ export async function killAllProcessesForWorktree(
     ? settleBeforeDeadline(
         sweeps.track(() =>
           deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+            list: 'every',
             deadline,
             stopPty,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
-            ...(deps.resolvedConnectionId
-              ? { resolvedConnectionId: deps.resolvedConnectionId }
-              : {}),
+            // A resolved local workspace must not match same-id terminals on other hosts.
             ...(deps.resolvedRuntimeEnvironmentId
               ? { resolvedRuntimeEnvironmentId: deps.resolvedRuntimeEnvironmentId }
-              : {})
+              : {
+                  resolvedConnectionId:
+                    deps.resolvedConnectionId ?? (deps.resolvedWorktreeId ? null : undefined)
+                })
           })
         ),
         { stopped: 0 },
@@ -142,7 +167,8 @@ export async function killAllProcessesForWorktree(
               deadline,
               stopPty,
               deps.onPtyStopped,
-              deps.requirePhysicalStop
+              deps.requirePhysicalStop,
+              inventory
             )
           ),
           0,
@@ -171,6 +197,7 @@ export async function killAllProcessesForWorktree(
     void sweep.catch(() => undefined)
   }
   const structured = await structuredSweep
+  await notebookSweep
   const structuredStopped = structured.closed
   let runtimeResult: { stopped: number }
   let providerStopped: number
@@ -203,13 +230,7 @@ export async function killAllProcessesForWorktree(
       if (!deps.requirePhysicalStop) {
         await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       }
-      // Wrap provider wording so the desktop can offer Force Delete; preserve the original cause (#11960).
-      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(describeError(error))
-        ? new Error(
-            `${describeFailedPtySweep(worktreeId, error)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
-            { cause: error }
-          )
-        : error
+      throw deps.requirePhysicalStop ? toPtySweepRefusal(worktreeId, error) : error
     }
   }
   if (deps.requirePhysicalStop) {
@@ -274,7 +295,13 @@ async function sweepStructuredSessions(
   const liveIds = new Set(live.map((session) => session.sessionId))
   // Detached chats are absent from PTY lists but still need durable tab retirement.
   const retirable = members.filter((session) => !liveIds.has(session.sessionId))
+  // Runs after the closes, as a closing chat's last capture can still start a pass.
+  const stopIndexPasses = (): Promise<void> => {
+    const stopped = sweeps.track(() => stopCheckpointIndexPasses(members))()
+    return settleBeforeDeadline(() => stopped, undefined, deadline)
+  }
   if (live.length === 0) {
+    await stopIndexPasses()
     return { closed: 0, retirable }
   }
   // Bound serial closes by the sweep deadline without a PTY timeout sentinel, which would misclassify session failures and defeat Force Delete.
@@ -294,19 +321,22 @@ async function sweepStructuredSessions(
   const closed = progress.closed
   const unstopped = unclosedStructuredSessions(progress)
   if (unstopped.length === 0) {
+    await stopIndexPasses()
     return { closed, retirable }
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
   if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
-    // Keep the desktop-recognized prefix so Force Delete remains available.
-    throw new Error(
-      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
+    // Keep the prefix for older clients; newer ones read the observation from the error's data.
+    throw new StructuredSessionTeardownRefusedError(
+      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
+      unstopped.some((session) => session.status === 'live') ? 'live' : 'unverifiable'
     )
   }
   // Warn with the actual unclosed verdict; do not claim unverifiable children are still attached.
   console.warn(
     `[worktree-teardown] forcing removal of ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}`
   )
+  await stopIndexPasses()
   // Force/best-effort removal forgets the workspace even if close is unproven; retire those tabs with detached members.
   return { closed, retirable: [...retirable, ...unstopped] }
 }

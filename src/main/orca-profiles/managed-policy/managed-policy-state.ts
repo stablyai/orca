@@ -5,13 +5,11 @@ import type {
 import { loadManagedPolicy } from './managed-policy-reader'
 
 let currentState: OrcaManagedPolicyLoadState = { status: 'none' }
-let initialized = false
 
 export async function initializeManagedPolicy(
   options?: Parameters<typeof loadManagedPolicy>[0]
 ): Promise<OrcaManagedPolicyLoadState> {
   currentState = await loadManagedPolicy(options)
-  initialized = true
   if (currentState.status === 'invalid') {
     console.warn(
       `[orca-managed-policy] Managed policy from ${currentState.source} is invalid; failing closed: ${currentState.error}`
@@ -33,16 +31,21 @@ export function isDeviceManaged(): boolean {
   return currentState.status !== 'none'
 }
 
-export function isManagedPolicyInitialized(): boolean {
-  return initialized
+/**
+ * True only when the policy forces sign-in: an active requireSignIn policy, or any
+ * malformed policy (fail closed). A telemetry-only policy keeps local profiles usable.
+ */
+export function isSignInRequiredByManagedPolicy(): boolean {
+  return (
+    currentState.status === 'invalid' ||
+    (currentState.status === 'active' && currentState.policy.requireSignIn)
+  )
 }
 
 export function setManagedPolicyStateForTests(state: OrcaManagedPolicyLoadState): void {
   currentState = state
-  initialized = true
 }
 
 export function resetManagedPolicyStateForTests(): void {
   currentState = { status: 'none' }
-  initialized = false
 }

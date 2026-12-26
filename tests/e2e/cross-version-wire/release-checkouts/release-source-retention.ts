@@ -1,6 +1,6 @@
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../../src/shared/filesystem/file-lock.ts'
 import { CHECKOUT_FORMAT, type CheckoutLockOptions } from './release-checkout-publication.ts'
 
 const COMMIT_DIRECTORY = /^(?:[\da-f]{40}|[\da-f]{64})$/

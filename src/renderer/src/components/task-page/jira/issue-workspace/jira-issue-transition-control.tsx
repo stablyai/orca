@@ -7,6 +7,7 @@ import { ChevronDown, CircleAlert, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
 import { JiraTransitionFieldsForm } from './jira-transition-fields-form'
 import type {
@@ -63,9 +64,8 @@ export function JiraIssueTransitionControl({
       }
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? taskProviderErrorText(error.message)
-          : t('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
+        taskProviderErrorText(readIpcErrorDetail(error)) ||
+          t('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
       )
     }
   }
@@ -116,7 +116,7 @@ export function JiraIssueTransitionControl({
         <div className="scrollbar-sleek max-h-96 space-y-3 overflow-y-auto p-3">
           {error ? (
             <>
-              <p className="text-xs text-destructive" role="alert">
+              <p className="text-xs text-destructive wrap-anywhere" role="alert">
                 {t('jira.transitions.loadError', 'Could not load status changes.')} {error}
               </p>
               <Button variant="secondary" size="sm" onClick={onRetry} disabled={loading}>
@@ -171,7 +171,7 @@ export function JiraIssueTransitionControl({
             </div>
           )}
           {submitError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive wrap-anywhere">
               {submitError}
             </p>
           ) : null}

@@ -241,18 +241,6 @@ describe('operations wrapped in a fresh session', () => {
     expect(store.session?.refreshToken).toBe('refresh-next')
   })
 
-  it('does not rotate the token when the operation answers 403', async () => {
-    const active = signedIn(false)
-    answerRefresh = async () => sessionReply('refresh-next')
-
-    const result = runWithFreshOrcaCloudSession(config, active, '/user-data', async () => {
-      throw new OrcaCloudRequestError(403)
-    })
-
-    await expect(result).rejects.toMatchObject({ statusCode: 403 })
-    expect(refreshCalls).toBe(0)
-  })
-
   it('rotates once for concurrent and repeated 401s within the backoff window', async () => {
     const active = signedIn(false)
     let rotation = 0

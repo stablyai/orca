@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -15,13 +16,13 @@ import {
   isQuickOpenAbsolutePath,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
-import { hostAbsentRefusal } from '../../terminal-pane/host-files/host-file-refusal'
+import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
 import { hostSavesGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 
 export async function openQuickOpenFile(
@@ -30,7 +31,9 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
+  onOpened: () => void = () => {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -88,21 +91,17 @@ export async function openQuickOpenFile(
   if (target.kind === 'environment' && isAbsolute) {
     let literal: RuntimeTerminalPathResolution | undefined
     if (rawQuery && rawQuery.trim() !== selectedPath) {
-      literal = await callRuntimeRpc<RuntimeTerminalPathResolution>(
-        target,
-        'files.resolveTerminalPath',
-        {
-          worktree: toRuntimeWorktreeSelector(worktreeId),
-          pathText: rawQuery.trim()
-        }
-      )
+      literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
+        worktree: toRuntimeWorktreeSelector(worktreeId),
+        pathText: rawQuery.trim()
+      })
       assertCurrent()
       literalSelected = literal.exists
     }
     const resolved =
       literalSelected && literal
         ? literal
-        : await callRuntimeRpc<RuntimeTerminalPathResolution>(target, 'files.resolveTerminalPath', {
+        : await callRuntimeRpc(target, 'files.resolveTerminalPath', {
             worktree: toRuntimeWorktreeSelector(worktreeId),
             pathText: filePath
           })
@@ -148,22 +147,34 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
-    filePath,
-    relativePath,
-    worktreeId,
-    runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
-    ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
-      ? { externalSshTargetId: route.connectionId }
-      : {}),
-    ...(terminalArtifactGrantId
-      ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
-      : {}),
-    language: detectLanguage(filePath),
-    mode: 'edit'
-  })
+  const opened = store.openFile(
+    {
+      filePath,
+      relativePath,
+      worktreeId,
+      runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
+      ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
+        ? { externalSshTargetId: route.connectionId }
+        : {}),
+      ...(terminalArtifactGrantId
+        ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
+        : {}),
+      language: detectLanguage(filePath),
+      mode: 'edit'
+    },
+    {
+      focusEditor: true,
+      requireSelectionForResult: !literalSelected && navigation.line !== undefined
+    }
+  )
+  onOpened()
   if (!literalSelected && navigation.line !== undefined) {
-    if (detectLanguage(filePath) === 'markdown') {
+    const fileId = typeof opened === 'string' ? opened : await opened
+    guard.assertCurrent()
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(filePath, detectLanguage(filePath))) {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }
     scheduleEditorLineReveal(

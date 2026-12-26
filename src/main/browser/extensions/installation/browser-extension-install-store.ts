@@ -7,15 +7,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
 import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
+const DEGRADED_READ_RETRY_MS = 1_000
 const UNREADABLE_LIST_ERROR =
   'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
 
 const installedExtensionSchema = lazyZodSchema(() =>
   z.object({
@@ -43,8 +41,15 @@ type LoadedInstallList = {
   complete: boolean
 }
 
+/** An unreadable or incomplete read, reused briefly so one attach pass does not re-read per lookup. */
+type DegradedInstallRead = {
+  loaded: LoadedInstallList | null
+  retryAt: number
+}
+
 export class BrowserExtensionInstallStore {
   private cache: LoadedInstallList | null = null
+  private degradedRead: DegradedInstallRead | null = null
   private removals: Map<string, number> | null = null
 
   constructor(private readonly rootDirectory: string) {}
@@ -110,7 +115,7 @@ export class BrowserExtensionInstallStore {
           entries.set(id, generation)
         }
       } catch (error) {
-        if (!isMissingFileError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }
@@ -133,6 +138,7 @@ export class BrowserExtensionInstallStore {
     entries.set(extension.id, installed)
     this.persist(entries)
     this.cache = { entries, complete: true }
+    this.degradedRead = null
     return installed
   }
 
@@ -153,6 +159,7 @@ export class BrowserExtensionInstallStore {
     entries.delete(extensionId)
     this.persist(entries)
     this.cache = { entries, complete: true }
+    this.degradedRead = null
     const ownedDirectory =
       existing.source === 'webstore'
         ? join(this.rootDirectory, extensionId)
@@ -165,20 +172,33 @@ export class BrowserExtensionInstallStore {
   }
 
   /** Null means installed.json exists but could not be read or parsed as a list; never treated as empty. */
-  private load(): LoadedInstallList | null {
+  private load(forWrite = false): LoadedInstallList | null {
     if (this.cache) {
       return this.cache
     }
+    // Why writes skip the wait: a cleared fault must not fail an install or removal.
+    if (!forWrite && this.degradedRead && performance.now() < this.degradedRead.retryAt) {
+      return this.degradedRead.loaded
+    }
+    const loaded = this.readInstalledList()
+    if (loaded?.complete) {
+      this.cache = loaded
+      this.degradedRead = null
+    } else {
+      // Why not cached for good: a cleared lock or a repaired or newer-build file recovers without a restart.
+      this.degradedRead = { loaded, retryAt: performance.now() + DEGRADED_READ_RETRY_MS }
+    }
+    return loaded
+  }
+
+  private readInstalledList(): LoadedInstallList | null {
     let raw: unknown
     try {
       raw = JSON.parse(readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8'))
     } catch (error) {
-      if (isMissingFileError(error)) {
-        const empty = { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
-        this.cache = empty
-        return empty
+      if (isFileMissing(error)) {
+        return { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
       }
-      // Why not cached: a transient lock or read failure may clear, and caching empty authorizes writes.
       return null
     }
     if (!Array.isArray(raw)) {
@@ -213,17 +233,12 @@ export class BrowserExtensionInstallStore {
         return null
       }
     }
-    const loaded = { entries, complete }
-    // Why not cached when incomplete: a repaired or newer-build file should recover without a restart.
-    if (complete) {
-      this.cache = loaded
-    }
-    return loaded
+    return { entries, complete }
   }
 
   /** Writes replace the whole list, so they require a list that was completely read. */
   private loadForWrite(): Map<string, InstalledBrowserExtension> {
-    const loaded = this.load()
+    const loaded = this.load(true)
     if (!loaded?.complete) {
       throw new Error(UNREADABLE_LIST_ERROR)
     }

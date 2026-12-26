@@ -1,12 +1,14 @@
 import { useCallback, useImperativeHandle, type ForwardedRef } from 'react'
 import type { ClipboardEventLike } from '../../paste/native-chat-clipboard-payload'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
+import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
+import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -42,7 +44,7 @@ export function useNativeChatComposerHandle(
   const { attachmentScopeKey } = args
   const appendText = useCallback(
     (text: string, options?: { glow?: boolean }): void => {
-      appendPlainText(text)
+      appendPlainText(stripNativeChatAddedText(attachmentScopeKey, text))
       if (options?.glow && attachmentScopeKey) {
         glowNativeChatComposer(attachmentScopeKey)
       }
@@ -70,10 +72,18 @@ export function useNativeChatComposerHandle(
     setNotice: args.setNotice,
     longPasteThreshold: args.longPasteThreshold
   })
-  const { handlePaste: handlePasteEvent, pasteFromClipboard } = useNativeChatComposerPaste({
+  const {
+    handlePaste: handlePasteEvent,
+    pasteFromClipboard,
+    ...pasteParts
+  } = useNativeChatComposerPaste({
     ...pasteArgs,
     insertTypedText: insertPastedTextOrFile
   })
+  const attachGeneratedImage = useNativeChatGeneratedImageAttach(
+    pasteParts,
+    args.resolveAttachmentOwner
+  )
 
   useImperativeHandle(
     ref,
@@ -96,6 +106,7 @@ export function useNativeChatComposerHandle(
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
+      attachGeneratedImage,
       contains
     }),
     [
@@ -109,6 +120,7 @@ export function useNativeChatComposerHandle(
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
+      attachGeneratedImage,
       contains
     ]
   )

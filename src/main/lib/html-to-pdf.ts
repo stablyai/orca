@@ -27,6 +27,64 @@ new Promise((resolve) => {
 })
 `
 
+const A4_WIDTH_IN = 8.27
+const A4_HEIGHT_IN = 11.69
+const PAGE_MARGIN_IN = 0.75
+const PDF_MAX_PAGE_HEIGHT_IN = 200
+
+// Shrinking a diagram taller than A4 makes its labels unreadable and splitting it cuts through nodes, so its page grows instead.
+const SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT = `
+(() => {
+  const diagrams = Array.from(document.querySelectorAll('.mermaid-block > svg.pele'))
+  if (diagrams.length === 0) return
+  const isHeading = (el) =>
+    /^H[1-6]$/.test(el.tagName) ||
+    (el.tagName === 'DIV' && el.childElementCount === 1 && isHeading(el.firstElementChild))
+  const withHeadings = (svg) => {
+    let block = svg.parentElement
+    while (block.parentElement.tagName === 'DIV' && block.parentElement.childElementCount === 1) {
+      block = block.parentElement
+    }
+    const group = [block]
+    while (group[0].previousElementSibling && isHeading(group[0].previousElementSibling)) {
+      group.unshift(group[0].previousElementSibling)
+    }
+    return group
+  }
+  const heightOf = (group) =>
+    group.at(-1).getBoundingClientRect().bottom - group[0].getBoundingClientRect().top
+  document.body.style.width = '${A4_WIDTH_IN - 2 * PAGE_MARGIN_IN}in'
+  const pages = diagrams
+    .map(withHeadings)
+    .filter((group) => heightOf(group) > ${(A4_HEIGHT_IN - 2 * PAGE_MARGIN_IN) * 96})
+    // Past the PDF page limit the diagram still splits, which would leave its heading alone on a huge page.
+    .map((group) => heightOf(group) > ${(PDF_MAX_PAGE_HEIGHT_IN - 2 * PAGE_MARGIN_IN) * 96} ? group.slice(-1) : group)
+    .map((group) => {
+      const page = document.createElement('div')
+      page.style.display = 'flow-root'
+      group[0].before(page)
+      page.append(...group)
+      // The forced break keeps the top margin of ancestors this page starts, which its height does not include.
+      for (let start = page; !start.previousElementSibling && start !== document.body; ) {
+        start = start.parentElement
+        start.style.marginTop = '0'
+      }
+      return page
+    })
+  const heights = pages.map((page) => page.getBoundingClientRect().height)
+  document.body.style.width = ''
+  const style = document.createElement('style')
+  style.textContent = heights
+    .map((height, index) => {
+      const pageHeight = Math.min((Math.ceil(height) + 1) / 96 + ${2 * PAGE_MARGIN_IN}, ${PDF_MAX_PAGE_HEIGHT_IN})
+      return '@page tall-diagram-' + index + ' { size: ${A4_WIDTH_IN}in ' + pageHeight + 'in }'
+    })
+    .join(' ')
+  document.head.append(style)
+  pages.forEach((page, index) => page.style.setProperty('page', 'tall-diagram-' + index))
+})()
+`
+
 export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buffer> {
   signal?.throwIfAborted()
   const tempDir = app.getPath('temp')
@@ -51,6 +109,7 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
     signal?.throwIfAborted()
     const win = new BrowserWindow({
       show: false,
+      paintWhenInitiallyHidden: false,
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
@@ -104,14 +163,17 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         signal?.throwIfAborted()
         await win.webContents.mainFrame.executeJavaScript(WAIT_FOR_IMAGES_SCRIPT, true)
         signal?.throwIfAborted()
+        await win.webContents.mainFrame.executeJavaScript(SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT, true)
+        signal?.throwIfAborted()
         return win.webContents.printToPDF({
           printBackground: true,
           pageSize: 'A4',
+          preferCSSPageSize: true,
           margins: {
-            top: 0.75,
-            bottom: 0.75,
-            left: 0.75,
-            right: 0.75
+            top: PAGE_MARGIN_IN,
+            bottom: PAGE_MARGIN_IN,
+            left: PAGE_MARGIN_IN,
+            right: PAGE_MARGIN_IN
           }
         })
       })()

@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { findWslMovedProjectForWorkspace } from '@/store/repos/wsl-moved-projects'
+import { isWslMovedFolderChat } from '@/store/repos/wsl-moved-folder-chats'
 import { activateStructuredAgentSessionTab } from '../../agent-session/structured-agent-session-tab-activation'
 
 /**
@@ -9,7 +10,11 @@ import { activateStructuredAgentSessionTab } from '../../agent-session/structure
  */
 export function activateWslMovedWorkspace(workspaceKey: string, chatTabId?: string): boolean {
   const state = useAppStore.getState()
-  if (!findWslMovedProjectForWorkspace(state, workspaceKey)) {
+  const chat = state.unifiedTabsByWorktree[workspaceKey]?.find((tab) => tab.id === chatTabId)
+  if (
+    !findWslMovedProjectForWorkspace(state, workspaceKey) &&
+    !(chat && isWslMovedFolderChat(state.wslMovedProjects, workspaceKey, chat))
+  ) {
     return false
   }
   if (state.activeView !== 'terminal') {

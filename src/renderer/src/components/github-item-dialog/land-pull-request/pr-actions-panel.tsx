@@ -1,11 +1,13 @@
 import React, { useCallback, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRepoRoutingTarget,
@@ -13,6 +15,7 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -20,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
@@ -30,6 +34,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 import { PRActionsMergeMenu } from './pr-actions-merge-menu'
 import { WorkItemStateBadge } from '../load-item-details/work-item-state-badge'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { appStoreActions } from '@/store/actions'
 
 export function PRActionsPanel({
   item,
@@ -54,10 +59,11 @@ export function PRActionsPanel({
   onMutated: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
   const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)
@@ -87,10 +93,21 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       patchProjectRowIfNeeded(state)
     },
-    [item.id, item.repoId, onStateChange, patchProjectRowIfNeeded, patchWorkItem, sourceContext]
+    [
+      item.id,
+      item.repoId,
+      item.url,
+      onStateChange,
+      patchProjectRowIfNeeded,
+      patchWorkItem,
+      sourceContext
+    ]
   )
 
   const handleStateChange = async (): Promise<void> => {
@@ -126,7 +143,8 @@ export function PRActionsPanel({
       repoId: item.repoId,
       itemId: item.id,
       state: nextState,
-      sourceContext
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
     })
     applyStatePatch(nextState)
     try {
@@ -140,7 +158,7 @@ export function PRActionsPanel({
         updates: { state: nextState }
       })
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(
+      announce(
         nextState === 'closed'
           ? t('auto.components.GitHubItemDialog.9f88657c4e', 'Pull request closed')
           : t('auto.components.GitHubItemDialog.bd3b4492a0', 'Pull request reopened')
@@ -151,11 +169,10 @@ export function PRActionsPanel({
       }
       // Why: full sentences per branch — interpolating a lowercased label breaks locales with different casing rules.
       toast.error(
-        err instanceof Error
-          ? err.message
-          : nextState === 'closed'
+        readIpcErrorDetail(err) ??
+          (nextState === 'closed'
             ? t('auto.components.GitHubItemDialog.09d67a0f9b', 'Failed to close pull request')
-            : t('auto.components.GitHubItemDialog.88809e79db', 'Failed to reopen pull request')
+            : t('auto.components.GitHubItemDialog.88809e79db', 'Failed to reopen pull request'))
       )
     } finally {
       setStatePending(false)
@@ -185,7 +202,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.mergePR',
               {
@@ -213,14 +230,17 @@ export function PRActionsPanel({
         )
         return
       }
-      // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
-      assertTaskPageGitHubDialogStateAuthority({
-        repoId: item.repoId,
-        itemId: item.id,
-        state: 'merged',
-        sourceContext
-      })
-      applyStatePatch('merged')
+      if (!result.queued) {
+        // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
+        assertTaskPageGitHubDialogStateAuthority({
+          repoId: item.repoId,
+          itemId: item.id,
+          state: 'merged',
+          sourceContext,
+          ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+        })
+        applyStatePatch('merged')
+      }
       if (mergeTarget.kind === 'environment') {
         notifyWorkItemDetailsMutation(
           {
@@ -234,9 +254,16 @@ export function PRActionsPanel({
         )
       }
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
-    } catch {
-      toast.error(t('auto.components.GitHubItemDialog.aba792c8b3', 'Failed to merge pull request'))
+      if (result.queued) {
+        toast.success(getPullRequestQueuedMessage())
+      } else {
+        announce(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      }
+    } catch (err) {
+      toast.error(
+        readIpcErrorDetail(err) ??
+          t('auto.components.GitHubItemDialog.aba792c8b3', 'Failed to merge pull request')
+      )
     } finally {
       setMergePending(false)
       // Why: a failed response doesn't prove the host kept the old state; reread on every attempted write.
@@ -253,7 +280,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.setPRAutoMerge',
               {
@@ -301,11 +328,12 @@ export function PRActionsPanel({
           ? t('auto.components.GitHubItemDialog.a35ea5a0f6', 'Auto-merge enabled')
           : t('auto.components.GitHubItemDialog.4b390bd50d', 'Auto-merge disabled')
       )
-    } catch {
+    } catch (err) {
       toast.error(
-        enabled
-          ? t('auto.components.GitHubItemDialog.825a8fb8cd', 'Failed to enable auto-merge')
-          : t('auto.components.GitHubItemDialog.ce360fc318', 'Failed to disable auto-merge')
+        readIpcErrorDetail(err) ??
+          (enabled
+            ? t('auto.components.GitHubItemDialog.825a8fb8cd', 'Failed to enable auto-merge')
+            : t('auto.components.GitHubItemDialog.ce360fc318', 'Failed to disable auto-merge'))
       )
     } finally {
       setMergePending(false)
@@ -315,6 +343,7 @@ export function PRActionsPanel({
 
   return (
     <aside className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
+      {statusRegion}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <GitPullRequest className="size-3.5 text-muted-foreground" />

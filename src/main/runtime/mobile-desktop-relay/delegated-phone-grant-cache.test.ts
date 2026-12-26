@@ -11,7 +11,10 @@ import {
 } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { PAIRING_OFFER_VERSION } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
+import {
+  DelegatedPhoneGrantCache,
+  UnreadableRelayedDevicesError
+} from './delegated-phone-grant-cache'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { RelayedPhoneServers } from './relayed-phone-servers'
 
@@ -128,26 +131,15 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], []]))
   })
 
-  it('sends a phone dropped while the previous removal is still on its way', async () => {
+  it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
     const desktop = relayingDesktop()
-    const first = desktop.launch()
-    first.contact(true)
-    desktop.setPhones([kept, unpaired, { phoneKey: 'third', name: 'Third' }])
-    await first.cache.get(host, 'kept')
-    const release = desktop.holdSyncs()
-    desktop.setPhones([kept, unpaired])
-    first.cache.phonesChanged()
-    await vi.waitFor(() => expect(desktop.synced).toHaveLength(2))
-    desktop.setPhones([kept])
-    first.cache.phonesChanged()
-    release()
-    await vi.waitFor(() =>
-      expect(desktop.synced).toEqual([
-        ['kept', 'unpaired', 'third'],
-        ['kept', 'unpaired'],
-        ['kept']
-      ])
+    desktop.setPhones(null)
+    const refused = desktop.launch().cache.get(host, 'kept')
+    await expect(refused).rejects.toThrow(
+      /^This computer cannot read its paired phones right now\.$/
     )
+    // Its type is what lets an open reword it for a desktop client.
+    await expect(refused).rejects.toBeInstanceOf(UnreadableRelayedDevicesError)
   })
 
   it('never sends an unreadable phone list as empty, and checks once it is readable', async () => {

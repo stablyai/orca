@@ -1,7 +1,12 @@
 import type { Session, WebContents } from 'electron'
 import type { ProxySession } from '../../../network/electron-default-proxy-session'
 import { fenceTrackedGuests, type TrackedGuestState } from './local-browser-webrtc-probe-targets'
-import { clearBaselineRecoveryCallback } from './local-browser-webrtc-proxy-probe'
+import {
+  clearBaselineRecoveryCallback,
+  isDirectLocalProfileSession,
+  setBaselineRecoveryCallback,
+  type ActiveNativeProbe
+} from './local-browser-webrtc-proxy-probe'
 
 export type TrackedSessionEntry = {
   session: Session
@@ -9,7 +14,10 @@ export type TrackedSessionEntry = {
   generation: number
   probing: boolean
   reverifyRequested: boolean
+  reverifyFencedOnly: boolean
   baselineProxied: boolean
+  baselineTimeoutProbe: ActiveNativeProbe | null
+  baselineTimeoutGeneration: number | null
   lastSessionReverifyAt: number | null
   focusReverifyTimer: ReturnType<typeof setTimeout> | null
 }
@@ -19,6 +27,44 @@ let nextSessionGeneration = 1
 
 export function allocateSessionGeneration(): number {
   return nextSessionGeneration++
+}
+
+export function advanceSessionGeneration(entry: TrackedSessionEntry): number {
+  entry.generation = allocateSessionGeneration()
+  entry.baselineTimeoutProbe = null
+  entry.baselineTimeoutGeneration = null
+  return entry.generation
+}
+
+export function clearBaselineProxiedState(entry: TrackedSessionEntry): void {
+  entry.baselineProxied = false
+  entry.baselineTimeoutProbe = null
+  entry.baselineTimeoutGeneration = null
+}
+
+export function hasOtherFencedGuest(
+  entry: TrackedSessionEntry,
+  excludeGuest?: WebContents
+): boolean {
+  for (const [guest, state] of entry.guests) {
+    if (guest !== excludeGuest && !guest.isDestroyed() && state.appliedPolicy !== 'default') {
+      return true
+    }
+  }
+  return false
+}
+
+export function canAdoptBaselineTimeoutProbe(
+  entry: TrackedSessionEntry,
+  probe: ActiveNativeProbe
+): boolean {
+  return (
+    isActiveEntry(entry) &&
+    !entry.probing &&
+    entry.baselineTimeoutProbe === probe &&
+    entry.baselineTimeoutGeneration !== null &&
+    entry.generation === entry.baselineTimeoutGeneration
+  )
 }
 
 export function isActiveEntry(entry: TrackedSessionEntry): boolean {
@@ -72,7 +118,10 @@ export function getOrCreateSessionEntry(guestSession: Session): TrackedSessionEn
       generation: allocateSessionGeneration(),
       probing: false,
       reverifyRequested: false,
+      reverifyFencedOnly: false,
       baselineProxied: false,
+      baselineTimeoutProbe: null,
+      baselineTimeoutGeneration: null,
       lastSessionReverifyAt: null,
       focusReverifyTimer: null
     }
@@ -95,4 +144,49 @@ export function getTrackedSessionKeys(): IterableIterator<ProxySession> {
 
 export function getTrackedSessionEntries(): IterableIterator<TrackedSessionEntry> {
   return trackedGuestsBySession.values()
+}
+
+export function fenceSessionForCooldownReverify(entry: TrackedSessionEntry): boolean {
+  if (!isActiveEntry(entry)) {
+    return false
+  }
+  fenceAllTrackedGuests(entry)
+  if (!isActiveEntry(entry)) {
+    return false
+  }
+  advanceSessionGeneration(entry)
+  return isDirectLocalProfileSession(entry.session)
+}
+
+export function applyBaselineFailureFence(
+  entry: TrackedSessionEntry,
+  outcome: 'baseline-proxied' | 'baseline-timeout',
+  scheduleRecovery: boolean,
+  baselineProbe: ActiveNativeProbe | null,
+  onRecover: () => void
+): void {
+  const fencedGeneration = advanceSessionGeneration(entry)
+  entry.baselineProxied = true
+  fenceAllTrackedGuests(entry)
+  if (outcome === 'baseline-timeout' && scheduleRecovery && isActiveEntry(entry)) {
+    entry.baselineTimeoutProbe = baselineProbe
+    entry.baselineTimeoutGeneration = fencedGeneration
+    setBaselineRecoveryCallback(
+      entry.session,
+      () => {
+        if (
+          isActiveEntry(entry) &&
+          entry.baselineProxied &&
+          !entry.probing &&
+          entry.generation === fencedGeneration &&
+          isDirectLocalProfileSession(entry.session)
+        ) {
+          onRecover()
+        }
+      },
+      baselineProbe
+    )
+  } else {
+    clearBaselineRecoveryCallback(entry.session)
+  }
 }

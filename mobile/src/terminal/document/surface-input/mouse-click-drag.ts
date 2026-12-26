@@ -1,5 +1,6 @@
 import { handleDragMove, repositionOverlay, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect } from '../selection/selection-mode'
+import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 import { applyXtermSelection } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
 import { getMouseTrackingMode, isSafeSgrMouseCoordinate } from './mouse-input-encoding'
@@ -114,7 +115,8 @@ export function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMo
   // Mouse selects character anchors; reuse handle-drag edge scrolling without touch’s word seeding.
   gesture.mode = 'selecting'
   scope.selMode = 'select'
-  scope.sel = { anchor: anchor, focus: anchor, activeHandle: 'end' }
+  resetDocumentPredictiveEcho(scope)
+  scope.sel = { anchor, focus: anchor, activeHandle: 'end' }
   scope.selectionOverlay!.classList.add('active')
   notify(scope, { type: 'set-select-mode', enabled: true })
   applyXtermSelection(scope)
