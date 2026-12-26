@@ -1,6 +1,6 @@
 // #83092: Reveal, default app and Open in for files of a WSL host project on a mounted Windows drive. Stand-in editors and a stand-in default app; Explorer is the real one
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -24,10 +24,10 @@ async function again(conf) {
 }
 export async function run() {
   app(); q.hold('qarun'); const ed = join(TOOLS, 'editor.exe'); mkdirSync(TOOLS, { recursive: true }); mkdirSync(join(D, 'sub folder'), { recursive: true })
-  log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(import.meta.dirname, 'stand-in-editor.cjs'), '--outfile', ed], 240000).slice(-150)); for (const n of ['code.exe', 'notepad++.exe', 'defapp.exe']) q.cmd(`copy /y "${ed}" "${join(TOOLS, n)}"`)
-  for (const c of [`reg add HKCU\\Software\\Classes\\.qatxt /ve /d qaopen /f`, `reg add HKCU\\Software\\Classes\\qaopen\\shell\\open\\command /ve /d "\\"${join(TOOLS, 'defapp.exe')}\\" \\"%1\\"" /f`]) log(q.cmd(c))
+  log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(import.meta.dirname, 'stand-in-editor.cjs'), '--outfile', ed], 240000).slice(-150)); for (const n of ['code.exe', 'notepad++.exe', 'defapp.exe']) copyFileSync(ed, join(TOOLS, n))
+  for (const a of [['HKCU\\Software\\Classes\\.qatxt', 'qaopen'], ['HKCU\\Software\\Classes\\qaopen\\shell\\open\\command', `${join(TOOLS, 'defapp.exe')} "%1"`]]) log('registry ' + q.sh('reg', ['add', a[0], '/ve', '/d', a[1], '/f']) + q.sh('reg', ['query', a[0], '/ve']))
   for (const [f, x] of [['plain.qatxt', 'on the Windows drive'], ['with space.qatxt', 'on the Windows drive, space'], ['größe-名前.qatxt', 'on the Windows drive, letters'], ['target.qatxt', 'the target of the links'], ['sub folder\\in.qatxt', 'in the folder']]) writeFileSync(join(D, f), x + '\n')
-  log('links ' + q.cmd(`mklink "${D}\\winlink.qatxt" "${D}\\target.qatxt"`) + root(`ln -s target.qatxt /mnt/c/qaopen/wsllink.qatxt; ls -la /mnt/c/qaopen; mkdir -p '/home/u/open here'; echo 'in the Linux home' > '/home/u/open here/home file.qatxt'; chown -R u '/home/u/open here'`))
+  symlinkSync(`${D}\\target.qatxt`, `${D}\\winlink.qatxt`, 'file'); log('links ' + root(`ln -s target.qatxt /mnt/c/qaopen/wsllink.qatxt; ls -la /mnt/c/qaopen; mkdir -p '/home/u/open here'; echo 'in the Linux home' > '/home/u/open here/home file.qatxt'; chown -R u '/home/u/open here'`))
   await hostProject('open', 'open1'); await q.leaveSettings?.(); log('editors ' + JSON.stringify(await js(`await g().updateSettings({openInApplications:[{id:'qa-code',label:'QA code',command:A.t+'\\\\code.exe'},{id:'qa-other',label:'QA other',command:A.t+'\\\\notepad++.exe'},{id:'qa-args',label:'QA args',command:'"'+A.t+'\\\\code.exe" --reuse-window'}]});await zz(2000);return g().settings.openInApplications`, { t: TOOLS }))); log('watching ' + await watchMain())
   const c = '/mnt/c/qaopen/'
   for (const [n, p] of [['file', c + 'plain.qatxt'], ['name with space', c + 'with space.qatxt'], ['other letters', c + 'größe-名前.qatxt'], ['folder', c + 'sub folder'], ['Windows link', c + 'winlink.qatxt'], ['Linux link', c + 'wsllink.qatxt'], ['file in the Linux home', '/home/u/open here/home file.qatxt'], ['folder in the Linux home', '/home/u/open here']]) await acts('mounted', n, p, !/link/.test(n))
