@@ -28,7 +28,7 @@ export function main(root = process.cwd()) {
     return 0
   }
   const added = after.filter((name) => !before.includes(name))
-  console.error(`::error::This change adds ${growth} runtime shortcut names: ${added.join(', ')}
+  console.error(`::error::The number of runtime shortcut names grew by ${growth}. New names: ${added.join(', ')}
 Leave them out of the *_API list. Call the part, runtime.parts.<part>.<name>, or give a function that needs
 one or two members that part's contract instead of the whole runtime.`)
   return 1
