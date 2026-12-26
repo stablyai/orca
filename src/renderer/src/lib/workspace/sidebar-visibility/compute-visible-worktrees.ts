@@ -175,11 +175,3 @@ export function computeVisibleWorktrees(
   })
   return withoutRelayedWslCopies(visible, getWorktreeHostIdentity, opts.relayedWslCopies)
 }
-
-export function computeVisibleWorktreeIds(
-  worktreesByRepo: Record<string, Worktree[]>,
-  sortedKeys: readonly string[],
-  opts: VisibleWorktreeOptions
-): string[] {
-  return computeVisibleWorktrees(worktreesByRepo, sortedKeys, opts).map((worktree) => worktree.id)
-}
