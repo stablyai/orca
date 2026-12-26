@@ -21,7 +21,7 @@ function createRuntime(): OrcaRuntimeService {
 }
 
 function establishProviderOffset(runtime: OrcaRuntimeService, ptyId: string, offset: number): void {
-  runtime.onPtyData(ptyId, 'x'.repeat(offset), 1)
+  runtime.parts.ingestion.onPtyData(ptyId, 'x'.repeat(offset), 1)
   runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, offset)
 }
 
@@ -37,7 +37,7 @@ describe('continued attach snapshotSeq during live output', () => {
       const provider = {
         spawn: async () => {
           // Advance main's sequence past beforeAttach while the attach RPC is in flight.
-          runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
+          runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
           return {
             id: ptyId,
             isReattach: true,

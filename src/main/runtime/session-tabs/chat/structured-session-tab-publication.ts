@@ -1,3 +1,4 @@
+import type { SessionTabEdits } from '../session-tab-edits-contract'
 import {
   normalizeMobileSessionTabSelection,
   selectMobileSessionTab
@@ -140,10 +141,8 @@ export type StructuredSessionRawPublicationInput = Pick<
 }
 
 export function projectStructuredSessionTab(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'reopenClosedMobileSessionTab'
-  > &
+  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
+    Pick<SessionTabEdits, 'reopenClosedMobileSessionTab'> &
     Partial<
       Pick<
         OrcaRuntimeService,

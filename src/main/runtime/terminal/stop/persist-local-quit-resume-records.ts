@@ -1,24 +1,21 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
 
 /** Headless host shutdown: persist live agent resume records for local panes before final store flush. */
 export async function persistLocalQuitResumeRecords(
-  runtime: {
-    quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[]
-    inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T>
-  },
+  resume: Pick<AgentResumePart, 'inResumeRecordOrder' | 'quitResumeRecordsFor'>,
   store: RuntimeStore | undefined
 ): Promise<void> {
   if (!store) {
     return
   }
-  await runtime.inResumeRecordOrder(async () => {
+  await resume.inResumeRecordOrder(async () => {
     const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
-    const records = runtime.quitResumeRecordsFor(session)
+    const records = resume.quitResumeRecordsFor(session)
     if (records.length === 0) {
       return
     }

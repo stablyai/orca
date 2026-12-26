@@ -185,7 +185,7 @@ async function main(): Promise<void> {
         await router.shutdown(session.sessionId, { immediate: true })
       }
     } as never)
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
 
     const viewers = config.sessions.map((session, index) => {
       const leafId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
@@ -209,7 +209,7 @@ async function main(): Promise<void> {
       }
       return { session, tab, snapshot }
     })
-    runtime.syncWindowGraph(1, {
+    runtime.parts.graph.syncWindowGraph(1, {
       tabs: viewers.map(({ session, tab }) => ({
         tabId: tab.parentTabId,
         worktreeId: session.worktreeId,
