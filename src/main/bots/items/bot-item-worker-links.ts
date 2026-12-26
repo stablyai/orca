@@ -4,6 +4,8 @@
 // link; the worker still reports to its chat. A follow-up stays on the link of the Dispatch it
 // continues; a linked worker's change makes its item re-read. A change no item links reads one
 // Dispatch row and calls no bots DB worker.
+import { ReverseIndexedMap } from '../../../shared/collections/reverse-indexed-map'
+import type { BotWorkWorker } from '../work/bot-work-types'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
 import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
@@ -101,5 +103,66 @@ export class BotItemWorkerLinks {
       await this.deps.sendOwedMail()
     }
     return true
+  }
+}
+
+// Turn edges name the latest Dispatch, while items can still link earlier ones.
+export class LinkedWorkerPhases {
+  private readonly dispatches = new ReverseIndexedMap<string, string, string>(
+    (id) => [id],
+    Object.is
+  )
+
+  observe(ref: string, worker: BotWorkWorker | null | undefined): void {
+    if (worker?.state === 'working') {
+      this.dispatches.set(ref, worker.dispatchId)
+    } else {
+      this.dispatches.delete(ref)
+    }
+  }
+
+  // A turn edge changes the projection only. Resolve current owners without running a write.
+  notifier(
+    openedStore: () => BotItemsRemote | null,
+    notify: (botIds: string[]) => void
+  ): (dispatchId: string, coveredBot: string | null) => void {
+    let pending = new Map<string, string | null>()
+    async function flush(): Promise<void> {
+      const covered = pending
+      pending = new Map()
+      const store = openedStore()
+      if (!store) {
+        return
+      }
+      const links = await store.linksTo('dispatch', [...covered.keys()])
+      const uids = [...new Set(links.map((link) => link.itemUid))]
+      if (!uids.length) {
+        return
+      }
+      const { items } = await store.ownerStatusTargets(uids)
+      const owners = new Map(items.map((item) => [item.uid, item.ownerBotId]))
+      const recipients = new Set<string>()
+      for (const { itemUid, ref } of links) {
+        const owner = owners.get(itemUid)
+        if (owner && owner !== covered.get(ref)) {
+          recipients.add(owner)
+        }
+      }
+      if (recipients.size && store === openedStore()) {
+        notify([...recipients])
+      }
+    }
+    return (id, coveredBot) => {
+      const refs = this.dispatches.keysFor(id)
+      if (refs.size && !pending.size) {
+        queueMicrotask(
+          () => void flush().catch((error) => console.warn('[bots] worker phase', error))
+        )
+      }
+      for (const ref of refs) {
+        const prior = pending.get(ref)
+        pending.set(ref, prior === undefined || prior === coveredBot ? coveredBot : null)
+      }
+    }
   }
 }

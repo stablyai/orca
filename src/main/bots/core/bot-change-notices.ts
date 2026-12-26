@@ -1,3 +1,5 @@
+import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { linkedWorkerDispatches } from '../work/bot-work-workers-read'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import {
@@ -113,7 +115,8 @@ export type BotPaneFacts = {
   /** The bot group room whose member the pane is, by group id; null when it is none's. */
   groupRoomOf: (sessionId: string) => string | null
   /** A Dispatch's worker pane. */
-  workerPane: (paneKey: string) => boolean
+  terminalDispatch: (paneKey: string) => string | undefined
+  workerPhase: (dispatchId: string, coveredBot: string | null) => void
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
    *  unread bot's. */
   readEveryBot: () => boolean
@@ -130,8 +133,7 @@ export function botPhaseChangeScopes(
   const worktreeId = change.workspace?.worktreeId
   const find = (): string | null =>
     (worktreeId ? facts.botOfWorkspace(worktreeId) : null) ?? facts.botOfPane(change.paneKey)
-  const worker = facts.workerPane(change.paneKey)
-  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
+  const worker = facts.terminalDispatch(change.paneKey)
   // A worker no read bot claims may be a never-read bot's: read those once, then look again.
   let botId = find()
   let everyBotRead = true
@@ -139,14 +141,20 @@ export function botPhaseChangeScopes(
     everyBotRead = facts.readEveryBot()
     botId = everyBotRead ? find() : null
   }
+  const tabId = parsePaneKey(change.paneKey)?.tabId
+  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
+  const chatWorker = sessionId && resolveStructuredWorkerIdentityForSession(sessionId, null)
+  const dispatchId = worker ?? (chatWorker && linkedWorkerDispatches.get(chatWorker))
+  if (dispatchId && everyBotRead) {
+    facts.workerPhase(dispatchId, worker ? botId : null)
+  }
+  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
   if (botId) {
     scopes.push({ botIds: [botId], kinds })
   } else if (!everyBotRead) {
     // It may be an unread bot's worker: every bot's readers hear of it.
     scopes.push({ kinds })
   }
-  const tabId = parsePaneKey(change.paneKey)?.tabId
-  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
   const groupId = sessionId ? facts.groupRoomOf(sessionId) : null
   if (groupId) {
     scopes.push({ kinds: ['groups'], groupIds: [groupId] })

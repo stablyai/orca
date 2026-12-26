@@ -1,5 +1,45 @@
 import { expect, it } from 'vitest'
+import { botItemWorkerRow } from '#shared/bots/items/bot-item-link-rows'
+import { BotItemSchema } from '#shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemHasLiveWake, isBotItemLive } from '#shared/bots/items/bot-items'
 import { BotItemLinkJoin } from './bot-items-link-join'
+
+it('preserves a resting follow-up across the item wire without settling its dispatch', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linkView receives the batched worker read directly.
+  const join = new BotItemLinkJoin({} as never, () => ({ pr: {}, issue: {} }))
+  const link = join.linkView(
+    { itemUid: 'uid-1', kind: 'dispatch', ref: 'original', addedEvent: 1 },
+    {
+      worker: {
+        dispatchId: 'follow-up',
+        taskId: 'task',
+        title: 'Check layout',
+        agent: null,
+        state: 'working',
+        turnEnded: true,
+        stopped: false,
+        startFailed: false,
+        host: 'local',
+        hostName: null,
+        worktreeId: null,
+        startedAt: 1,
+        settledAt: null
+      },
+      report: null,
+      pr: null
+    }
+  )
+  const item = BotItemSchema.parse(makeTestBotItem(1, { links: [link] }))
+  const [worker] = item.links
+  expect(isBotItemLive(item)).toBe(false)
+  expect(botItemHasLiveWake(item)).toBe(true)
+  expect(worker?.kind === 'dispatch' && botItemWorkerRow(worker)).toMatchObject({
+    dispatchId: 'follow-up',
+    state: 'running',
+    idle: true
+  })
+})
 
 it('matches a pr link to its cached PR when the repository casing differs', () => {
   const url = 'https://github.com/StablyAI/Orca/pull/42'

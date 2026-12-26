@@ -67,8 +67,12 @@ function followAgentsForBots({ agents, bots }: RuntimeParts): void {
       return dispatchId ? (index?.botOfDispatch(dispatchId) ?? null) : null
     },
     groupRoomOf: (sessionId) => bots.botSessions.groupRoomOf(sessionId)?.group.id ?? null,
-    workerPane: (paneKey) =>
-      agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined,
+    workerPhase: bots.botItems.join.phases.notifier(
+      () => bots.botItems.openedStore(),
+      (botIds) => bots.botChangeNotices.changed({ botIds, kinds: ['workers'] })
+    ),
+    terminalDispatch: (paneKey) =>
+      agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId,
     readEveryBot: () => bots.botChatTreeIndex?.readEveryBot() !== false
   })
 }
