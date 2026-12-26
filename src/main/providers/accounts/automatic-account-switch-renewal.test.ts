@@ -1,3 +1,11 @@
+import { AutomaticPaneMover } from '../../runtime/session-lifecycle/projection/automatic-pane-move'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import {
+  makePty,
+  makeRow,
+  movedToDone,
+  PANE_KEY
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
@@ -231,6 +239,85 @@ it.each(returns)(
     expect([t.sends(), t.sends('session-waiting')]).toEqual([1, 1])
     expect(t.thread('session-waiting')).toBe(original)
     expect(t.moves).toEqual(['a', 'b'])
+  }
+)
+
+it.each(['codex', 'claude'] as const)(
+  'continues a %s terminal after selection evicts the reading that cleared a guess',
+  async (provider) => {
+    const key = 'v1:m:b:all'
+    const guessed = { [key]: NOW + 4 * HOUR }
+    const t = await start(provider, ['a', 'b'], 'a', guessed)
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    t.updateSettings({ accountFallbackCooldowns: { [provider]: guessed } })
+    t.readInactive('b', 99, UNTIL)
+    const pane = {
+      agent: provider,
+      paneKey: PANE_KEY,
+      pty: makePty(),
+      session: { key: 'session_id' as const, id: 'session' }
+    }
+    const row = makeRow({ agentType: provider, receivedAt: NOW, stateStartedAt: NOW })
+    row.mainAgent!.stateStartedAt = NOW
+    let account = 'a'
+    t.adapter.terminal = {
+      agents: [provider],
+      resumes: true,
+      limit: () => ({}),
+      panes: async () => [pane],
+      paneForKey: () => pane,
+      paneAccount: () => account,
+      hostAccount: t.active,
+      paneStillMoves: () => true
+    }
+    const isSwitchingEnabled = () => true
+    const phaseOf = () => 'done' as const
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled,
+      phaseOf,
+      continuesAfterUsageLimit: () => true,
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (_, opts, current, beforeStop) =>
+        (await current()) && beforeStop(pane.pty)
+          ? { ok: true, ptyId: 'next', followupAccepted: Promise.resolve(!!opts.followupPrompt) }
+          : { ok: false, reason: 'busy' }
+    })
+    const stop = () => {
+      const trigger = new TerminalUsageLimit({
+        isSwitchingEnabled,
+        phaseOf,
+        now: t.now,
+        adapters: () => new Map([[provider, t.adapter]]),
+        paneMover: () => mover,
+        hostLaunchHome: async () => t.launchHome(),
+        readHookRow: () => row,
+        readCooldowns: () =>
+          fbCd.effectiveProviderCooldowns(t.settings(), provider, t.rateLimits, t.now())
+      })
+      trigger.observe(movedToDone({ at: row.stateStartedAt }))
+      return trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    t.refuse()
+    await stop()
+    expect(t.moves).toEqual(['refused'])
+    expect(t.marks()?.[key]).toBe(guessed[key])
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBe(guessed[key])
+    t.refuse(false)
+    const outcome = await stop()
+    expect(t.active()).toBe('b')
+    expect(t.rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
+    expect(outcome).toEqual({ outcome: 'moved', continued: true })
+    expect(t.marks()?.[key]).toBeUndefined()
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBeUndefined()
+    expect(
+      t
+        .settings()
+        .automaticAccountSwitchHandledCuts?.[provider]?.some((id) => id.startsWith('renewed:'))
+    ).toBe(false)
+    account = 'b'
+    row.stateStartedAt = row.mainAgent!.stateStartedAt = t.now()
+    await stop()
+    expect(t.marks()?.[key]).toBe(t.now() + 5 * HOUR)
   }
 )
 

@@ -211,7 +211,7 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
-    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const guesses = input.recordsRenewed ? undefined : settings.accountFallbackCooldowns?.[provider]
     const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
     const renewed = Object.keys(raw).filter((key) => {
       if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
