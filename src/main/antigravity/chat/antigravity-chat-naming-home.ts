@@ -39,10 +39,8 @@ export function antigravityChatNamingHome(
     return null
   }
   const home = { variable: 'GEMINI_HOME', path: folder }
-  const chatAppDataDir = antigravityCanonicalAppDataDir(
-    requireLegacyAgentSessionAccountHome(chatHome).path,
-    !onAgyHome
-  )
+  const chatHomePath = requireLegacyAgentSessionAccountHome(chatHome).path
+  const chatAppDataDir = antigravityCanonicalAppDataDir(chatHomePath, !onAgyHome)
   return {
     home,
     spec: {
@@ -50,7 +48,7 @@ export function antigravityChatNamingHome(
       scrubEnvironment: (env, inherited, auth) => scrubAgyOrcaHomeEnvironment(env, inherited, auth),
       prepareSessionStore: undefined,
       prepareCopyStore: undefined,
-      account: antigravityAgyNamingAccount(folder, chatAppDataDir),
+      account: antigravityAgyNamingAccount(folder, chatAppDataDir, onAgyHome ? null : chatHomePath),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },
     admits: (launch) => admitsAntigravityNaming(onAgyHome, launch)
