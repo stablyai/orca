@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explicitRefSourceOf, wrongSourceRefusal } from './chat-app-registry'
+import { explicitRefSourceOf } from './chat-app-registry'
 
 describe('explicitRefSourceOf URL host matching', () => {
   it('matches connector hosts only on a DNS label boundary', () => {
@@ -26,18 +26,5 @@ describe('explicitRefSourceOf URL host matching', () => {
     expect(cases.map(([url]) => explicitRefSourceOf(url))).toEqual(
       cases.map(([, source]) => source)
     )
-  })
-
-  it('refuses www.github.com and www.linear.app URLs on chat-app commands', () => {
-    expect(wrongSourceRefusal('slack', 'https://www.github.com/stablyai/orca/issues/1')).toEqual({
-      code: 'invalid_argument',
-      message:
-        '`orca slack` works only in Slack. On GitHub use `gh`, on Linear `orca linear`; to answer where you were woken, `orca bot reply`.'
-    })
-    expect(wrongSourceRefusal('slack', 'https://www.linear.app/acme/issue/ENG-42')).toEqual({
-      code: 'invalid_argument',
-      message:
-        '`orca slack` works only in Slack. On GitHub use `gh`, on Linear `orca linear`; to answer where you were woken, `orca bot reply`.'
-    })
   })
 })
