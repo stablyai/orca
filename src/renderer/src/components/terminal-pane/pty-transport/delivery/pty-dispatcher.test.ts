@@ -26,19 +26,36 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   const remounts: { tabId: string; trigger: string; reason: string }[] = []
   const prevState = useAppStore.getState()
   const now = Date.now()
+  let dropped: string[] = ['first']
+  const tab = (
+    id: string,
+    ptyId: string | null,
+    extra: Partial<{
+      recovery: {
+        attemptedAt: number[]
+        generation: number
+        outcome: 'failed'
+        startedAt: number
+        reason: 'input-undeliverable' | 'spawn-left-pane-unbound'
+        tabGeneration: number
+      }
+    }> = {}
+  ) => ({
+    id,
+    ptyId,
+    worktreeId: 'wt-1',
+    title: id,
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: now,
+    generation: 1,
+    ...extra
+  })
   useAppStore.setState({
     tabsByWorktree: {
       'wt-1': [
-        {
-          id: 'tab-failed',
-          ptyId: 'first',
-          worktreeId: 'wt-1',
-          title: 'shell',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: now,
-          generation: 1,
+        tab('tab-failed', 'first', {
           recovery: {
             attemptedAt: [now],
             generation: 1,
@@ -47,10 +64,33 @@ it('resets credit on every new port and recovers mounted panes only on restart',
             reason: 'input-undeliverable',
             tabGeneration: 1
           }
-        }
+        }),
+        tab('tab-unbound-failed', null, {
+          recovery: {
+            attemptedAt: [now],
+            generation: 1,
+            outcome: 'failed',
+            startedAt: now,
+            reason: 'spawn-left-pane-unbound',
+            tabGeneration: 1
+          }
+        }),
+        tab('tab-remote', 'remote:env-1@@term-1'),
+        tab('tab-ssh', 'ssh:box@@pty-1'),
+        tab('tab-ended', null),
+        tab('tab-starting', null),
+        tab('tab-split', 'dead')
       ]
     },
-    ptyIdsByTabId: { 'tab-failed': ['first'] },
+    ptyIdsByTabId: {
+      'tab-failed': ['first'],
+      'tab-unbound-failed': [],
+      'tab-remote': ['remote:env-1@@term-1'],
+      'tab-ssh': ['ssh:box@@pty-1'],
+      'tab-ended': [],
+      'tab-starting': [],
+      'tab-split': ['dead', 'alive']
+    },
     remountTerminalTabForRecovery: (tabId, request) => {
       remounts.push({
         tabId,
@@ -60,10 +100,20 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       return { remounted: true, generation: 2 }
     }
   })
-  const instance = registerTerminalPaneRecoveryInstance(
-    'tab-failed',
-    '11111111-1111-4111-8111-111111111111'
-  )
+  const instances = [
+    registerTerminalPaneRecoveryInstance('tab-failed', '11111111-1111-4111-8111-111111111111'),
+    registerTerminalPaneRecoveryInstance(
+      'tab-unbound-failed',
+      '77777777-7777-4777-8777-777777777777'
+    ),
+    registerTerminalPaneRecoveryInstance('tab-remote', '22222222-2222-4222-8222-222222222222'),
+    registerTerminalPaneRecoveryInstance('tab-ssh', '33333333-3333-4333-8333-333333333333'),
+    registerTerminalPaneRecoveryInstance('tab-ended', '44444444-4444-4444-8444-444444444444'),
+    registerTerminalPaneRecoveryInstance('tab-starting', '55555555-5555-4555-8555-555555555555'),
+    registerTerminalPaneRecoveryInstance('tab-split', '66666666-6666-4666-8666-666666666666')
+  ]
+  instances[5].setHostReconnectGuard(() => true)
+  const probed: string[] = []
   vi.stubGlobal('window', {
     api: {
       pty: {
@@ -82,8 +132,15 @@ it('resets credit on every new port and recovers mounted panes only on restart',
           reconnect = listener
           return () => {}
         },
-        takeDroppedReconnectInputPtyIds: () => [],
-        hasPty: async () => true,
+        takeDroppedReconnectInputPtyIds: () => {
+          const out = dropped
+          dropped = []
+          return out
+        },
+        hasPty: async (id: string) => {
+          probed.push(id)
+          return id === 'first' || id === 'alive'
+        },
         onData: subscribe,
         onReplay: subscribe,
         onExit: subscribe
@@ -102,6 +159,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       release = takeCurrentTerminalDeliveryCredit()!
     })
     reset()
+    expect(dropped).toEqual([])
     release()
     report.resolve({ inFlightTotalChars: 100_000, msSinceLastAck: null })
     await vi.advanceTimersByTimeAsync(0)
@@ -117,12 +175,15 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     reconnect()
     await vi.advanceTimersByTimeAsync(0)
     expect(acks).toEqual([100_000, 8_000])
+    expect(probed).toEqual(['first', 'dead', 'alive'])
     expect(remounts).toEqual([
-      { tabId: 'tab-failed', trigger: 'host-evidence', reason: 'input-undeliverable' }
+      { tabId: 'tab-unbound-failed', trigger: 'host-evidence', reason: 'spawn-left-pane-unbound' },
+      { tabId: 'tab-failed', trigger: 'host-evidence', reason: 'input-undeliverable' },
+      { tabId: 'tab-split', trigger: 'host-evidence', reason: 'input-undeliverable' }
     ])
     expect(getProcessedPtyCharTotals()).toEqual({})
   } finally {
-    instance.unregister()
+    instances.forEach((i) => i.unregister())
     useAppStore.setState(prevState)
     stopTerminalDeliveryWatchdog()
     ptyDataHandlers.delete('first')

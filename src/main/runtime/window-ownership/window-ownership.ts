@@ -58,7 +58,7 @@ import {
   runFocusWindowOrReopenMain,
   runReleaseDeadSecondaryWindow
 } from './window-ownership-reopen'
-import { runBeginRestore } from './window-ownership-restore'
+import { refreshRestoreMembershipToState, runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
@@ -98,6 +98,7 @@ export class WindowOwnershipService {
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
   private settleGeneration = 0
+  private restoreSettlingRequested = false
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -205,19 +206,25 @@ export class WindowOwnershipService {
   }
 
   settleOwners = (): void => {
-    const wait = this.state.hasMembershipClaims()
-      ? this.ports.catalog.waitForInitialRows
-      : undefined
+    this.restoreSettlingRequested = true
     if (this.state.frozenForQuit) {
       return
     }
+    const wait = this.state.hasMembershipClaims()
+      ? this.ports.catalog.waitForInitialRows
+      : undefined
     if (!wait) {
       return this.ports.ptys.onOwnersSettled?.()
     }
     const gen = ++this.settleGeneration
     void wait().then(async () => {
       if (gen === this.settleGeneration && !this.state.frozenForQuit) {
-        await this.reconcileMembershipNow()
+        await this.enqueueMutation(() => refreshRestoreMembershipToState(this.state, this.ports))
+        for (const key of this.ports.windows.listRegisteredWindowKeys()) {
+          if (key !== MAIN_WINDOW_KEY) {
+            this.syncWindowPtyHolders(key)
+          }
+        }
         if (gen === this.settleGeneration && !this.state.frozenForQuit) {
           this.ports.ptys.onOwnersSettled?.()
         }
@@ -319,6 +326,9 @@ export class WindowOwnershipService {
     this.state.frozenForQuit = false
     for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
+    }
+    if (this.restoreSettlingRequested) {
+      this.settleOwners()
     }
     this.onQuitAborted?.()
   }

@@ -1,6 +1,6 @@
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
 import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -14,6 +14,7 @@ import { ptyIncarnationById, ptyOwnership } from '../providers/pty/ownership-sta
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../providers/pty/registry'
 import { Store } from '../persistence/loading-store/store'
+import { BackendAdoptedPtys } from './backend-adopted-ptys'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { BackendTerminalDocumentRegistry } from './backend-terminal-document-registry'
 
@@ -162,7 +163,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   }
 })
 
-it('refuses main writes to a second window’s adopted PTY until settled and held, and never adopts a replaced shell', async () => {
+it('refuses main writes to a project window’s adopted PTY until late rows settle, after aborted quit, and never adopts a replaced shell', async () => {
   const prevProvider = getLocalPtyProvider()
   const writes: [string, string][] = []
   const liveIds = new Set(['pty-second', 'pty-replaced'])
@@ -238,6 +239,8 @@ it('refuses main writes to a second window’s adopted PTY until settled and hel
   const main = document(1, 'main')
   const second = document(2, secondWindowKey)
   const signal = new AbortController().signal
+  const rowsReady = Promise.withResolvers<void>()
+  let rowsLoaded = false
   const writeFrom = (binding: BackendDocumentBinding, id: string, data: string) =>
     host.direct.invoke(binding, 'pty:writeAccepted', { id, data, inputKind: 'driving' }, signal)
   setLocalPtyProvider(provider)
@@ -257,7 +260,7 @@ it('refuses main writes to a second window’s adopted PTY until settled and hel
         isLive: (k) => k === 'main' || k === secondWindowKey,
         isReady: (k) => k === 'main' || k === secondWindowKey,
         openWindow: () => false,
-        waitUntilReady: async () => false,
+        waitUntilReady: async () => true,
         destroyWindow: () => {},
         closeWindow: () => {},
         focusWindow: () => false,
@@ -270,29 +273,32 @@ it('refuses main writes to a second window’s adopted PTY until settled and hel
         listRegisteredWindowKeys: () => ['main', secondWindowKey]
       },
       catalog: {
+        waitForInitialRows: () => rowsReady.promise,
         getMembershipInput: () => ({
-          rows: [
-            {
-              id: worktreeId,
-              repoId: 'repo-1',
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              path: '/tmp/wt-1',
-              head: 'abc',
-              branch: 'main',
-              isBare: false,
-              isMainWorktree: true,
-              displayName: 'wt-1',
-              comment: '',
-              linkedIssue: null,
-              linkedPR: null,
-              linkedLinearIssue: null,
-              isArchived: false,
-              isUnread: false,
-              isPinned: false,
-              sortOrder: 0,
-              lastActivityAt: now
-            }
-          ]
+          rows: rowsLoaded
+            ? [
+                {
+                  id: worktreeId,
+                  repoId: 'repo-1',
+                  hostId: LOCAL_EXECUTION_HOST_ID,
+                  path: '/tmp/wt-1',
+                  head: 'abc',
+                  branch: 'main',
+                  isBare: false,
+                  isMainWorktree: true,
+                  displayName: 'wt-1',
+                  comment: '',
+                  linkedIssue: null,
+                  linkedPR: null,
+                  linkedLinearIssue: null,
+                  isArchived: false,
+                  isUnread: false,
+                  isPinned: false,
+                  sortOrder: 0,
+                  lastActivityAt: now
+                }
+              ]
+            : []
         }),
         getRestoreCatalogSnapshot: () => ({
           registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-1')]),
@@ -304,25 +310,28 @@ it('refuses main writes to a second window’s adopted PTY until settled and hel
         getMainActiveRepoId: () => null
       }
     })
-    await runtime.windowOwnership.beginRestore(
+    vi.useFakeTimers()
+    const restorePromise = runtime.windowOwnership.beginRestore(
       Promise.resolve([
         {
           windowKey: secondWindowKey,
-          kind: 'workspace',
+          kind: 'project',
           payload: {
             v: 1,
-            claims: [
-              { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: worktreeId }
-            ],
+            claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-1' }],
             view: { activeWorkspace: null, activeRepoId: null }
           }
         }
       ])
     )
+    await vi.advanceTimersByTimeAsync(5_000)
+    await restorePromise
+    vi.useRealTimers()
     await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
+    // Late rows not loaded yet: main still looks like the owner, so adoption must wait.
     expect(
       runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
-    ).toBe(secondWindowKey)
+    ).toBe('main')
 
     runtime.parts.registry.recordPtyWorktree('pty-second', worktreeId, {
       connected: true,
@@ -340,24 +349,61 @@ it('refuses main writes to a second window’s adopted PTY until settled and hel
     host.direct.onAdmit(main, () => true)
     host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
-
-    // Before settling: main is refused.
-    await expect(writeFrom(main, 'pty-second', 'before-settle')).resolves.toBe(false)
-
-    // After settling, before second window is admitted: main is still refused.
     runtime.windowOwnership.settleOwners()
-    await expect(writeFrom(main, 'pty-second', 'after-settle')).resolves.toBe(false)
 
-    // Replaced shell under a different saved incarnation is never recorded.
-    await expect(writeFrom(main, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)
-    expect(ptyOwnership.has('pty-replaced')).toBe(false)
+    // Before late project rows arrive: main holds the default slot, yet must still be refused.
+    await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
+
+    // Quit freeze during row wait pauses settling; lifting the freeze resumes and settles.
+    runtime.windowOwnership.freezeForQuit()
+    rowsLoaded = true
+    rowsReady.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    await expect(writeFrom(main, 'pty-second', 'while-frozen')).resolves.toBe(false)
+
+    runtime.windowOwnership.resumeAfterQuitAborted()
+    await Promise.resolve()
+    await runtime.windowOwnership.waitForOwnershipSettled()
+    await Promise.resolve()
+    expect(
+      runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
+    ).toBe(secondWindowKey)
+
+    // Settled, before second window is admitted: main is still refused.
+    await expect(writeFrom(main, 'pty-second', 'before-second')).resolves.toBe(false)
 
     // Once second window is admitted: main is refused, only second window may write.
     host.direct.onAdmit(second, () => true)
     await expect(writeFrom(main, 'pty-second', 'still-main')).resolves.toBe(false)
     await expect(writeFrom(second, 'pty-second', 'from-second')).resolves.toBe(true)
+    await expect(writeFrom(second, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)
+    expect(ptyOwnership.has('pty-replaced')).toBe(false)
     expect(writes).toEqual([['pty-second', 'from-second']])
+
+    // Saved-shell comparison itself: paneOfPty resolves, holder matches, only saved incarnation differs.
+    const admitted: string[] = []
+    ptyOwnership.delete('pty-second')
+    ptyIncarnationById.delete('pty-second')
+    const adopted = new BackendAdoptedPtys(
+      runtime,
+      store,
+      {
+        admitOwnership: (_rt, r) => admitted.push(r.id),
+        resolveSavedPaneOwner: () => ({
+          tabId: 'tab-2',
+          ptyId: 'pty-second',
+          incarnationId: 'shell-different'
+        })
+      },
+      () => true
+    )
+    adopted.noteWindowsSettled()
+    adopted.noteAttached('pty-second', 'shell-2', provider)
+    expect(admitted).toEqual([])
+    adopted.dispose()
   } finally {
+    vi.useRealTimers()
     disposePtyIpc()
     host.dispose()
     setLocalPtyProvider(prevProvider)

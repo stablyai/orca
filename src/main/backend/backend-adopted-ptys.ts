@@ -23,7 +23,6 @@ export class BackendAdoptedPtys {
   private readonly waiting = new Map<string, { shell: string; provider: IPtyProvider }>()
   private readonly logged = new Set<string>()
   private windowsSettled = false
-
   constructor(
     private readonly runtime: OrcaRuntimeService,
     private readonly store: Store | undefined,
@@ -32,7 +31,8 @@ export class BackendAdoptedPtys {
   ) {}
   noteAttached(id: string, incarnationId: string | undefined, provider: IPtyProvider): void {
     if (!incarnationId) {
-      return this.logOnce('missing-incarnation', id)
+      this.logOnce('missing-incarnation', id)
+      return
     }
     this.waiting.set(id, { shell: incarnationId, provider })
     this.record(id)
@@ -49,7 +49,8 @@ export class BackendAdoptedPtys {
     }
     if (ptyOwnership.has(id) || ptyIncarnationById.has(id)) {
       this.waiting.delete(id)
-      return this.logOnce('already-owned', id)
+      this.logOnce('already-owned', id)
+      return
     }
     const { windowOwnership, parts } = this.runtime
     const pty = this.runtime.ptyRecordOf(id)
@@ -66,10 +67,11 @@ export class BackendAdoptedPtys {
         : null
     if (!live || !saved || saved.ptyId !== id || saved.incarnationId !== entry.shell) {
       this.waiting.delete(id)
-      return this.logOnce(
+      this.logOnce(
         !live ? 'not-live' : saved?.incarnationId ? 'shell-mismatch' : 'no-saved-shell',
         id
       )
+      return
     }
     const ws =
       windowOwnership.workspaceOfPty(id) ??

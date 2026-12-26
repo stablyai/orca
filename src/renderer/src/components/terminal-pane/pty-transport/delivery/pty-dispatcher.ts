@@ -52,13 +52,15 @@ const ptyExitSidecars = new Map<
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
 export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
-let hostReconnectRecoveryHandler: ((droppedInputPtyIds: readonly string[]) => void) | null = null
+type HostReconnectHandlers = {
+  onDeliveryReset: (droppedInputPtyIds: readonly string[]) => void
+  onReconnected: () => void
+}
+let hostReconnectHandlers: HostReconnectHandlers | null = null
 let ptyDispatcherAttached = false
 
-export function setHostReconnectRecoveryHandler(
-  handler: ((droppedInputPtyIds: readonly string[]) => void) | null
-): void {
-  hostReconnectRecoveryHandler = handler
+export function setHostReconnectHandlers(handlers: HostReconnectHandlers | null): void {
+  hostReconnectHandlers = handlers
 }
 
 let pushListenerUnsubscribes: (() => void)[] = []
@@ -111,12 +113,16 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     resetReceivedPtyCharTotals()
     resyncRendererPtyVisibilityClaims()
     restorePtyModelsAfterPortReplacement()
+    const dropped = window.api.pty.takeDroppedReconnectInputPtyIds?.()
+    if (dropped?.length) {
+      hostReconnectHandlers?.onDeliveryReset(dropped)
+    }
   })
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)
   }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
-    hostReconnectRecoveryHandler?.(window.api.pty.takeDroppedReconnectInputPtyIds?.() ?? [])
+    hostReconnectHandlers?.onReconnected()
   })
   if (unsubscribeReconnect) {
     unsubscribes.push(unsubscribeReconnect)
