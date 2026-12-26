@@ -14,6 +14,8 @@ const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
 const UNIX_STREAM_JSON_HIGH_WATER_BYTES = 4 * 1024 * 1024
 // Each CLI wait holds its own connection, so leave room for new calls beside a waiting fleet.
 const MAX_RUNTIME_RPC_CONNECTIONS = 512
+// Cap concurrent local JSON stream subscriptions so streams cannot starve unary RPCs.
+const LOCAL_STREAM_CONNECTION_HEADROOM = 32
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {
