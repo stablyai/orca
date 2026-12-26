@@ -32669,7 +32669,10 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
-        "showEarlier": "Frühere anzeigen"
+        "showEarlier": "Frühere anzeigen",
+        "earlierFailed": "Frühere konnten nicht angezeigt werden.",
+        "readFailed": "Dieses Element konnte nicht gelesen werden.",
+        "activityFailed": "Konnte nicht gelesen werden."
       },
       "activity": {
         "canceled": "· Abgebrochen",

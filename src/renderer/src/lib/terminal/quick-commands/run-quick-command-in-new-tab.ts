@@ -97,7 +97,11 @@ export function runQuickCommandInNewTab({
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
     pendingStartup: {
-      command: flattenTerminalQuickCommand(command, quickCommandHostPlatform(worktreeId)).command
+      // The new tab always runs the command, so comment lines must stay out of it.
+      command: flattenTerminalQuickCommand(
+        { ...command, appendEnter: true },
+        quickCommandHostPlatform(worktreeId)
+      ).command
     }
   })
 
