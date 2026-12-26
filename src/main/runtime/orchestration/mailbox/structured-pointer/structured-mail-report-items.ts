@@ -1,7 +1,7 @@
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
 import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
 
 const REPORT_ITEM_READS_AT_ONCE = 8

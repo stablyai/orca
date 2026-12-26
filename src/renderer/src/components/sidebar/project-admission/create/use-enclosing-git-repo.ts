@@ -19,7 +19,7 @@ export function useEnclosingGitRepo(
     let stale = false
     // A host path is typed one character at a time, and each check starts Git.
     const timer = setTimeout(() => {
-      void callRuntimeRpc<{ rootPath: string | null }>(
+      void callRuntimeRpc(
         resolveAddRepoRuntimeTarget(runtimeEnvironmentId),
         'repo.enclosingGitRepo',
         { parentPath },

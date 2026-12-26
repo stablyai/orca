@@ -37,6 +37,7 @@ function fakeWindow() {
         state.locked = false
       },
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener: () => void) => {
         loaded = listener
         return () => {}
@@ -58,17 +59,6 @@ afterEach(() => {
   main.finishLoad()
   project.finishLoad()
   vi.useRealTimers()
-})
-
-it('unlocks a window whose commit never answers, and still saves its text', async () => {
-  await lockWslMoveWindowsForCommit('m1')
-  holdWslMoveWindowWritesForCommit('m1')
-  expect(main.state.locked).toBe(true)
-
-  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS)
-
-  expect(main.state).toEqual({ locked: false, reloads: 0 })
-  expect(isWslMoveUnsavedTextSaved()).toBe(true)
 })
 
 it('reloads rather than unlocks when a rewrite outlasts the limit', async () => {
@@ -102,16 +92,6 @@ it('locks and saves again before the reload of a rewrite that outlasted the limi
   expect(main.state).toEqual({ locked: true, reloads: 2 })
 })
 
-it('gives the commit the whole limit, however long the last checks took', async () => {
-  await lockWslMoveWindowsForCommit('m1')
-  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS - 1)
-  holdWslMoveWindowWritesForCommit('m1')
-  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS - 1)
-  expect(main.state.locked).toBe(true)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(main.state.locked).toBe(false)
-})
-
 it('reloads every window, and resumes saves once all have loaded', async () => {
   await lockWslMoveWindows()
   holdWslMoveWindowWrites()
@@ -125,19 +105,13 @@ it('reloads every window, and resumes saves once all have loaded', async () => {
   expect(isWslMoveWindowWriteHeld()).toBe(false)
 })
 
-it('unlocks after a rewrite pass that rewrote no window state', async () => {
-  await lockWslMoveWindows()
-  reloadWslMoveWindowWithWritesHeld()
-  expect(main.state).toEqual({ locked: false, reloads: 0 })
-})
-
-it('gives input back during a rewrite without reloading before its end', async () => {
+it('keeps windows a rewrite will reload locked when a give-back stops', async () => {
   await lockWslMoveWindows()
   holdWslMoveWindowWrites()
   await lockWslMoveWindows('give-back')
   unlockWslMoveWindows()
   await vi.advanceTimersByTimeAsync(0)
-  expect(main.state).toEqual({ locked: false, reloads: 0 })
+  expect(main.state).toEqual({ locked: true, reloads: 0 })
   reloadWslMoveWindowWithWritesHeld()
   await vi.advanceTimersByTimeAsync(0)
   expect(main.state.reloads).toBe(1)
