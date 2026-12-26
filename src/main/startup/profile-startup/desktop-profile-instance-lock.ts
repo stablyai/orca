@@ -9,7 +9,7 @@ import { OrcadInstanceLockError } from '../../orcad/instance-lock/orcad-data-roo
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
-} from '../diagnostics/startup-diagnostics'
+} from '../../diagnostics/startup-diagnostics'
 
 export type DesktopProfileLockResult =
   | { state: 'acquired'; lock: OrcadInstanceLock }

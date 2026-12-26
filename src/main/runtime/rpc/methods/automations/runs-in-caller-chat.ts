@@ -10,7 +10,7 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { callerBotChat } from '../bots-chat-list'
+import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =

@@ -1,5 +1,5 @@
 import type { DaemonEvent } from '../protocol/daemon-stream-events'
-import { trackDaemonBusyReply } from '../../runtime/bun-aot-helper-session-health'
+import { trackDaemonBusyReply } from '../../bun-runtime/bun-aot-helper-session-health'
 import { helperForDaemon } from './daemon-runtime-health'
 
 const BURST_CHARS = 256 * 1024
