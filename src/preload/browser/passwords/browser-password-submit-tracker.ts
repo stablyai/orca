@@ -34,6 +34,11 @@ export type BrowserPasswordSubmitTracker = {
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
   checkFormGone: () => void
+  /**
+   * Reports Orca's own submit of this form for an agent login, then runs `submit`. The `submit`
+   * event that dispatches is Orca's, though trusted, so it is not reported again as the user's.
+   */
+  reportAgentSubmit: (form: ScannedPasswordForm, submit: () => void) => void
   /** Cancels any pending settle timer (e.g. when the page is hidden for bfcache/unload). */
   reset: () => void
 }
@@ -102,6 +107,8 @@ export function createBrowserPasswordSubmitTracker(
   context: SubmitTrackerContext
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
+  // Set while Orca's own submit runs: no user gesture can come in during it.
+  let agentSubmitting = false
   let watched: WatchedSubmission | null = null
 
   const clearWatched = (): void => {
@@ -172,7 +179,12 @@ export function createBrowserPasswordSubmitTracker(
     }
     const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
     const now = performance.now()
+    // Why the dedupe skips an agent submit, either way: the `submit` its click dispatches is skipped
+    // while it runs. A user submit of the same values just before must not swallow the attempt the
+    // agent waits on, and an agent submit must not swallow the user's own submit just after.
+    const deduped = source !== 'agent'
     if (
+      deduped &&
       lastGesture?.signature === form.signature &&
       lastGesture.values === values &&
       now - lastGesture.at < SAME_GESTURE_MS
@@ -190,7 +202,9 @@ export function createBrowserPasswordSubmitTracker(
       // A fast retry or return of the previous form before the 500ms DOM check retracts its offer.
       reportFormReturned(watched)
     }
-    lastGesture = { signature: form.signature, values, at: now }
+    if (deduped) {
+      lastGesture = { signature: form.signature, values, at: now }
+    }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
     if (!hasSecretValue(capture)) {
@@ -216,7 +230,7 @@ export function createBrowserPasswordSubmitTracker(
   return {
     onSubmit(event) {
       const target = event.composedPath()[0]
-      if (event.isTrusted && target instanceof HTMLFormElement) {
+      if (event.isTrusted && !agentSubmitting && target instanceof HTMLFormElement) {
         reportRoot(formRootOf(target), 'submit')
       }
     },
@@ -234,6 +248,15 @@ export function createBrowserPasswordSubmitTracker(
       const control = event.isTrusted ? findSubmitControl(event) : null
       if (control) {
         reportRoot(formRootOf(control), 'button')
+      }
+    },
+    reportAgentSubmit(form, submit) {
+      report(form, 'agent')
+      agentSubmitting = true
+      try {
+        submit()
+      } finally {
+        agentSubmitting = false
       }
     },
     checkFormGone() {
