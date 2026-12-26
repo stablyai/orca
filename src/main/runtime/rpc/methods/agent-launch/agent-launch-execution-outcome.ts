@@ -28,6 +28,9 @@ export class AgentLaunchExecutionError extends Error {
 
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
+  if (refusal instanceof AgentLaunchSurfaceUnavailableError) {
+    return refusal
+  }
   return Object.assign(new Error(refusal.said ?? refusal.code), {
     code: refusal.code,
     ...(refusal.reason ? { data: { reason: refusal.reason } } : {})

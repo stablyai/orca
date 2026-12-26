@@ -2,6 +2,7 @@
 
 import { AGENT_LAUNCH_PANE_ALREADY_LIVE_CODE } from './agent-launch-pane-already-live'
 import { AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE } from './agent-launch-session-already-exists'
+import { AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE } from './agent-launch-surface'
 
 export type AgentLaunchReplayRefusal = 'unsupported' | 'unknown' | 'failed'
 
@@ -23,7 +24,7 @@ export function isAgentLaunchReplayUnsupportedRefusal(error: { code?: string }):
 }
 
 export function classifyAgentLaunchReplayRefusal(
-  error: { code?: string },
+  error: { code?: string; data?: unknown },
   replayed: boolean
 ): AgentLaunchReplayRefusal {
   if (isAgentLaunchReplayUnsupportedRefusal(error)) {
@@ -32,7 +33,12 @@ export function classifyAgentLaunchReplayRefusal(
   }
   if (
     error.code === 'agent_session_operation_unknown' ||
-    error.code === 'agent_session_operation_expired'
+    error.code === 'agent_session_operation_expired' ||
+    // The host refused chat, but the workspace already exists. Never authorize a fresh launch.
+    (error.code === AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'worktreeId' in error.data)
   ) {
     return 'unknown'
   }

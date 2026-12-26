@@ -45,7 +45,11 @@ export type AgentSessionOperationOutcome =
       details?: AgentSessionAnyRefusalDetails
     }
   /** The effect may or may not have happened; replay this answer instead of spawning again. */
-  | { status: 'unknown' }
+  | {
+      status: 'unknown'
+      /** Older readers must still refuse a partial launch. Validate its recovery data only at replay. */
+      launchRefusal?: unknown
+    }
 
 export type AgentSessionOperationRow = {
   callerKey: string
@@ -103,13 +107,16 @@ export function settleAgentSessionOperation(
   )
 }
 
-/** Never replace settled success/failure with unknown: slower crash/restart reconciliation must not erase a replayable result. */
+/** Never replace a recorded answer with unknown: slower crash/restart reconciliation must not erase a replayable result. */
 function supersedesSettledOutcome(
   current: AgentSessionOperationOutcome,
   next: AgentSessionOperationOutcome
 ): boolean {
   return (
-    next.status === 'unknown' && (current.status === 'succeeded' || current.status === 'failed')
+    next.status === 'unknown' &&
+    (current.status === 'succeeded' ||
+      current.status === 'failed' ||
+      (current.status === 'unknown' && current.launchRefusal !== undefined))
   )
 }
 

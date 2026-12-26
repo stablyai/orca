@@ -116,6 +116,9 @@ export function decideAgentLaunchMode(args: {
   }
   const blocked = (reason: AgentLaunchDowngradeReason): AgentLaunchModeReceipt =>
     unavailableLaunchMode(reason, vocabulary, preference, blockContext)
+  if (args.terminalOnly && noFallback) {
+    return blocked('client_cannot_render_chat')
+  }
   if (
     args.terminalOnly ||
     (preference === 'default' && !nativeChatPreferenceFor(settings, agent))
@@ -157,19 +160,15 @@ export function decideAgentLaunchMode(args: {
       detail: `Started ${vocabulary.structured}. ${LINEAGE_CHATS}.`
     }
   }
-  return surface === 'chat'
-    ? {
-        mode: 'structured',
-        preferred: 'structured',
-        reason: 'requested',
-        detail: `Started ${vocabulary.structured}, as requested.`
-      }
-    : {
-        mode: 'structured',
-        preferred: 'structured',
-        reason: 'user_default',
-        detail: `Started ${vocabulary.structured}, the default for new agent tabs in your settings.`
-      }
+  const requested = surface === 'chat'
+  return {
+    mode: 'structured',
+    preferred: 'structured',
+    reason: requested ? 'requested' : 'user_default',
+    detail: requested
+      ? `Started ${vocabulary.structured}, as requested.`
+      : `Started ${vocabulary.structured}, the default for new agent tabs in your settings.`
+  }
 }
 
 /** Only strict chat also refuses after workspace creation. */
