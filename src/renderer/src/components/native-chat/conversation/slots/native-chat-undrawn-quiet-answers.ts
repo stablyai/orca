@@ -1,8 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import {
-  drawsOnlyQuietMarker,
-  nativeChatUndrawnQuietAnswers
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatUndrawnQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import {
   nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
@@ -34,9 +31,8 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
   forkPoint: (newestOffered, _offer, working) => nativeChatSideChatForkPoint(newestOffered, working)
 }
 
-/** The bot answers that take no slot (`nativeChatUndrawnQuietAnswers`), and any chat's marker in a
- *  turn that is leaving. They still answer their turns, so an earlier row must not stand in as the
- *  newest response or the side chat's fork. */
+/** The bot answers that take no slot (`nativeChatUndrawnQuietAnswers`). They still answer their
+ *  turns, so an earlier row must not stand in as the newest response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
   input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys'>,
   messages: readonly NativeChatMessage[],
@@ -45,27 +41,20 @@ export function nativeChatUndrawnAnswerSlots(
     actingTurns: ReadonlySet<string>
     /** Whether each row's turn still works, as its slot reads it. */
     workingRows: readonly boolean[]
-    /** The rows quiet turns hide, and those of quiet turns still fading out. */
-    quietRows: { hidden: ReadonlySet<number>; leaving: ReadonlySet<number> }
+    /** The rows quiet turns hide. */
+    hidden: ReadonlySet<number>
   }
 ): UndrawnAnswerSlots {
-  // A silent turn's bar fades out without its marker, or the line that stands for it.
-  const leaving = [...turns.quietRows.leaving].filter((index) =>
-    drawsOnlyQuietMarker(messages[index]!)
-  )
   if (!input.botAnswers) {
-    return leaving.length > 0
-      ? { ...NO_UNDRAWN_ANSWERS, rows: new Set(leaving) }
-      : NO_UNDRAWN_ANSWERS
+    return NO_UNDRAWN_ANSWERS
   }
   const { turnKeys } = input
-  const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+  const rows = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
     automationTurns: turns.automationTurns,
     actingTurns: turns.actingTurns,
     working: (index) => turns.workingRows[index]!
   })
-  const rows = leaving.length > 0 ? new Set([...undrawn, ...leaving]) : undrawn
-  const shown = [...rows].filter((index) => !turns.quietRows.hidden.has(index))
+  const shown = [...rows].filter((index) => !turns.hidden.has(index))
   const row = (index: number): ForkRow => ({
     message: messages[index]!,
     turnKey: turnKeys[index],

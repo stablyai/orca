@@ -21,6 +21,8 @@ const ONLY_MARKER_LINES = new RegExp(
   'u'
 )
 
+const ONE_MARKER = new RegExp(`^${MARKER_LINE}$`, 'u')
+
 /** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
  *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
  *  between marker lines keeps the message non-quiet. */
@@ -169,13 +171,16 @@ export function quietBotSaysNothingToReport(
   return !row.inAutomationTurn && !row.inActingTurn
 }
 
-/** Whether a streaming reply may still end as only the marker. Its first characters rule out an
- *  ordinary reply, so a long one costs no scan of its text. */
+/** Longer than any dressed marker, so a longer reply is ruled out unread. */
+const MAX_DRESSED_MARKER = 64
+
+/** Whether a reply still streaming may end as exactly one marker. */
 function mayBecomeQuiet(words: string): boolean {
-  const start = words.trimStart().replace(MARKER_DRESSING, '').slice(0, BOT_QUIET_MARKER.length)
-  return (
-    !start || (BOT_QUIET_MARKER.startsWith(start) && !withoutTrailingMarker(words, true).trim())
-  )
+  if (words.length > MAX_DRESSED_MARKER) {
+    return false
+  }
+  const bare = words.trim().replace(MARKER_DRESSING, '')
+  return BOT_QUIET_MARKER.startsWith(bare) || ONE_MARKER.test(bare)
 }
 
 /** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
@@ -184,7 +189,7 @@ export function quietBotAnswer(
   words: string,
   row: QuietBotAnswerRow
 ): { quiet: boolean; words: string; nothingToReport: boolean } {
-  // Any chat hides a silent turn once it settles, so what may be its marker never draws first.
+  // Any chat hides a silent turn once it settles, so what may be its marker doesn't draw first.
   if (row.streaming && mayBecomeQuiet(words)) {
     return { quiet: false, words: '', nothingToReport: false }
   }
@@ -234,8 +239,14 @@ export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  if (!row.botAnswer && !row.streaming) {
-    return { blocks, nothingToReport: false }
+  if (!row.botAnswer) {
+    const held =
+      row.streaming && blocks.find((block) => isTextBlock(block) && mayBecomeQuiet(block.text))
+    const isWhole = held && blocks.every((block) => block === held || !isTextBlock(block))
+    return {
+      blocks: isWhole ? blocks.filter((block) => block !== held) : blocks,
+      nothingToReport: false
+    }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
@@ -244,17 +255,6 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const lastText = blocks.findLastIndex(hasText)
-  if (!row.botAnswer) {
-    const held = blocks.every((block, index) =>
-      index === lastText
-        ? isTextBlock(block) && mayBecomeQuiet(block.text)
-        : !hasText(block) || hasMarker(block)
-    )
-    return {
-      blocks: held ? blocks.filter((block) => !hasText(block)) : blocks,
-      nothingToReport: false
-    }
-  }
   const multiple = firstText !== lastText
   const first =
     multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText

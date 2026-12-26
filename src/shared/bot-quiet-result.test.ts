@@ -96,16 +96,16 @@ it.each([
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
 })
 
-it.each([
-  ['**', ''],
-  ['NO_', ''],
-  ['NO_REPLY', ''],
-  ['NO_REPLY\nNO_', ''],
-  ['NO,', 'NO,'],
-  ['Done.\n\nNO_REPLY', 'Done.\n\nNO_REPLY']
-])('holds back only a possible whole marker while any chat streams (%j)', (input, expected) => {
-  const row = { botAnswer: false, streaming: true, inAutomationTurn: false, inActingTurn: false }
-  expect(quietBotAnswer(input, row).words).toBe(expected)
-  const { blocks } = quietBotAnswerBlocks([{ type: 'text', text: input }], row)
-  expect(blocks).toEqual(expected ? [{ type: 'text', text: expected }] : [])
+it('holds a streaming reply in any chat only while it may be exactly the marker', () => {
+  const draws = (text: string, streaming = true): string => {
+    const row = { botAnswer: false, streaming, inAutomationTurn: false, inActingTurn: false }
+    const { words } = quietBotAnswer(text, row)
+    const { blocks } = quietBotAnswerBlocks([{ type: 'text', text }], row)
+    expect(blocks).toEqual(words ? [{ type: 'text', text: words }] : [])
+    return words
+  }
+  // The settled turn hides its marker; its text is left alone.
+  const silent = [draws('**NO_'), draws('**NO_REPLY**'), draws('**NO_REPLY**', false)]
+  expect(silent).toEqual(['', '', '**NO_REPLY**'])
+  expect([draws('NO'), draws('NO, one is open.')]).toEqual(['', 'NO, one is open.'])
 })
