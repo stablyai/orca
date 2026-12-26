@@ -19,12 +19,14 @@ function measuredLineHeight(node: HTMLElement): number {
 export function BotItemClampedText({
   text,
   clampClassName,
+  className,
   onToggle,
   variant = 'default'
 }: {
   text: string
   /** The cut's max height. */
   clampClassName: string
+  className?: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
@@ -82,7 +84,7 @@ export function BotItemClampedText({
         }
         className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown text={text} className={className} />
       </div>
       {clamped || open ? (
         variant === 'underlined' ? (

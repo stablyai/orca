@@ -15,6 +15,11 @@ export function addBotItemViewReread(key: string, reread: () => void): () => voi
   }
 }
 
+/** Whether a view of the item is open. */
+export function hasBotItemView(key: string): boolean {
+  return rereads.has(key)
+}
+
 /** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
 export function rereadBotItemViews(key: string): void {
   rereads.get(key)?.forEach((reread) => reread())
