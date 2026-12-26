@@ -8,8 +8,8 @@ import {
 import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
-} from '../../../../../../shared/orchestration-session-workers'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/orchestration-session-workers'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Stop on the row that says a task went to the cloud, while its worker runs. */
 export function NativeChatCloudWorkerStop({

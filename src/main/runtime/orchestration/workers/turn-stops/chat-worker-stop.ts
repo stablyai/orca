@@ -1,4 +1,4 @@
-import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentSessionTurnCompletionEvent } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { WorkerRest } from './worker-presence-report'
 
 type ChatStop = {

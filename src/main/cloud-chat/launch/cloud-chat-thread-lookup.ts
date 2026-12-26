@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
-import { isCloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   cloudChatThreadPath,
@@ -9,7 +9,7 @@ import {
 } from '../bridge/cloud-chat-thread'
 import type { CloudChatTurnEnd } from '../bridge/cloud-chat-turn'
 import { claudeCloudSessionUrl, isClaudeCloudSessionId } from '../claude/claude-cloud-session-id'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** The page of a cloud conversation; null where the vendor's CLI never names one. */
 const THREAD_URL: Record<CloudChatAgent, ((threadId: string) => string | null) | null> = {

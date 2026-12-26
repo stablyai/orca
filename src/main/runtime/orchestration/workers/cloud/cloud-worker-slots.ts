@@ -1,4 +1,4 @@
-import { cloudChatProvider } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { epoch } from '../../dock/worker-dock-row-values'
 import { readCloudWorker } from './cloud-worker'

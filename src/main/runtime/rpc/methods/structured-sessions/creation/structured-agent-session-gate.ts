@@ -10,7 +10,7 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { RpcContext } from '../../../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
-import { isCloudChatAgent } from '../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { structuredAgentSessionHostRefusal } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
   createSupportFollowsHostSetting,

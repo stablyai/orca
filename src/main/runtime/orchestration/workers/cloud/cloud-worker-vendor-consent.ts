@@ -1,8 +1,5 @@
-import {
-  cloudChatProvider,
-  type CloudChatAgent
-} from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { cloudChatProvider, type CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { CloudWorkerBlock } from './cloud-worker-admission'
 

@@ -1,4 +1,4 @@
-import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
 import { startClaudeCloudTurn } from '../claude/claude-cloud-turn'
 import { startCodexCloudTurn } from '../codex/codex-cloud-turn'

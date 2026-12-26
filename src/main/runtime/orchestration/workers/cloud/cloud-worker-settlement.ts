@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { cloudChatProvider } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import {
   readCloudChatThread,
   type CloudChatThreadFacts

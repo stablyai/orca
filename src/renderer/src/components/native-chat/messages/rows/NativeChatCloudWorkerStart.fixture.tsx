@@ -1,6 +1,6 @@
-import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
 import { MessageRow } from './NativeChatMessageRow'
 

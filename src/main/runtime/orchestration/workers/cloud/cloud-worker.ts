@@ -1,9 +1,6 @@
 import { z } from 'zod'
-import {
-  isCloudChatAgent,
-  type CloudChatAgent
-} from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { isCloudChatAgent, type CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { workerStartOptions } from '../launch/worker-launch-observation'
 

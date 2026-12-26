@@ -3,9 +3,9 @@ import {
   cloudChatProvider,
   launchSettingsAgent,
   type CloudChatAgent
-} from '../../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { CloudWorkerErrorCode } from '../../../../../../../../shared/orchestration/workers/cloud-worker-error-codes'
+} from '#shared/agent-launch/cloud/cloud-chat-agent'
+import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import type { CloudWorkerErrorCode } from '#shared/orchestration/workers/cloud-worker-error-codes'
 import { hostRunsCloudChats } from '../../../../../../../cloud-chat/launch/cloud-chat-bridge-launch'
 import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {

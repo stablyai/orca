@@ -9,7 +9,7 @@ import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import type { CloudChatAgent } from '../../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'

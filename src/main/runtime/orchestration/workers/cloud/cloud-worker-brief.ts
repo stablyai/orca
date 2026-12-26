@@ -1,5 +1,5 @@
-import type { CloudChatAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import { cloudChatProvider } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { CloudWorker } from './cloud-worker'
 
 /** How each cloud treats files a worker leaves changed. */

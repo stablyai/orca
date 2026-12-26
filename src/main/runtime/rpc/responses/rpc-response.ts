@@ -21,7 +21,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import { CLOUD_WORKER_ERROR_CODES } from '../../../../shared/orchestration/workers/cloud-worker-error-codes'
+import { CLOUD_WORKER_ERROR_CODES } from '#shared/orchestration/workers/cloud-worker-error-codes'
 import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
 import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'

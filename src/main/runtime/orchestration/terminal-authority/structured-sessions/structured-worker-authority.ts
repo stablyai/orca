@@ -31,7 +31,7 @@ import {
   type StructuredWorkerAuthority,
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
-import { launchSettingsAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'

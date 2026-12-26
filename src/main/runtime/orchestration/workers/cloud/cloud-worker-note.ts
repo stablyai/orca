@@ -1,9 +1,6 @@
-import {
-  cloudChatAgentFor,
-  cloudChatProvider
-} from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { cloudChatAgentFor, cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { supportsCloudChatLocation } from '../../../../cloud-chat/launch/cloud-chat-bridge-launch'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrchestrationDb } from '../../db/orchestration-db'

@@ -1,4 +1,4 @@
-import type { AgentSessionCloudWorkers } from '../../../../shared/agent-session/lifecycle/records/agent-session-person-choices'
+import type { AgentSessionCloudWorkers } from '#shared/agent-session/lifecycle/records/agent-session-person-choices'
 import {
   applyAccountMove,
   reconcileAccountMove,

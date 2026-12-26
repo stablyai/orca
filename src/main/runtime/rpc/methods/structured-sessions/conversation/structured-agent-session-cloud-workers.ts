@@ -1,4 +1,4 @@
-import { SetCloudWorkersParams } from '../../../../../../shared/rpc-contract/structured-agent-session/set-cloud-workers-params'
+import { SetCloudWorkersParams } from '#shared/rpc-contract/structured-agent-session/set-cloud-workers-params'
 import { defineMethod } from '../../../core'
 import { isDesktopPerson } from '../../orchestration/access/desktop-person-caller'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'

@@ -4,7 +4,7 @@ import {
   parseCloudChatThread,
   type CloudChatThread
 } from './cloud-chat-thread'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /**
  * Which cloud conversation each chat session continues. A chat session exists before its first

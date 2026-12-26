@@ -1,5 +1,5 @@
-import type { WorkerStopReceipt } from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
-import { cloudChatProvider } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
+import { cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { readCloudChatThread } from '../../../../cloud-chat/launch/cloud-chat-thread-lookup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrchestrationDb } from '../../db/orchestration-db'

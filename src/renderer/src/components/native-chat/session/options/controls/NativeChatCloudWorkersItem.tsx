@@ -7,8 +7,8 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { AGENT_SESSION_CLOUD_WORKERS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_CLOUD_WORKERS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const NOT_WRITTEN_HERE = (): void => undefined
 
