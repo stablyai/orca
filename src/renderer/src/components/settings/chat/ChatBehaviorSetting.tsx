@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
@@ -20,6 +21,7 @@ import {
   nativeChatMarksNewMessages,
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { ChatBehaviorSwitch } from './ChatBehaviorSwitch'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -73,6 +75,7 @@ export function ChatBehaviorSetting({
     entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
+    ...(isWebClientLocation() ? [] : [entries.activateOnFileDrop]),
     entries.markNewMessages,
     entries.linkPreviews,
     entries.bareGitHubReferences,
@@ -89,6 +92,7 @@ export function ChatBehaviorSetting({
   const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
+  const activateOnFileDrop = settings.nativeChatActivateOnFileDrop === true
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
@@ -257,34 +261,26 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
-      <SearchableSetting
-        {...entries.scrollToLatestOnSend}
-        id={entries.scrollToLatestOnSend.targetSectionId}
+      <ChatBehaviorSwitch
+        entry={entries.scrollToLatestOnSend}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.scrollToLatestOnSend.title}
-          description={entries.scrollToLatestOnSend.description}
-          checked={scrollToLatestOnSend}
-          ariaLabel={entries.scrollToLatestOnSend.title}
-          onChange={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
+        checked={scrollToLatestOnSend}
+        onChange={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
+      />
+      {isWebClientLocation() ? null : (
+        <ChatBehaviorSwitch
+          entry={entries.activateOnFileDrop}
+          forceVisible={forceVisible}
+          checked={activateOnFileDrop}
+          onChange={() => updateSettings({ nativeChatActivateOnFileDrop: !activateOnFileDrop })}
         />
-      </SearchableSetting>
-      <SearchableSetting
-        {...entries.markNewMessages}
-        id={entries.markNewMessages.targetSectionId}
+      )}
+      <ChatBehaviorSwitch
+        entry={entries.markNewMessages}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.markNewMessages.title}
-          description={entries.markNewMessages.description}
-          checked={markNewMessages}
-          ariaLabel={entries.markNewMessages.title}
-          onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
-        />
-      </SearchableSetting>
+        checked={markNewMessages}
+        onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+      />
       <SearchableSetting
         {...entries.linkPreviews}
         id={entries.linkPreviews.targetSectionId}

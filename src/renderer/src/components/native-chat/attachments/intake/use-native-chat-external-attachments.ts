@@ -34,6 +34,7 @@ import {
 } from './native-chat-session-attachment-drop'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
+import { reportAttachedChips } from './native-chat-drop-window-activation'
 import { attachConvertingImages } from './native-chat-image-conversion'
 import { useNativeChatPaneMountedRef } from '../../pane/ownership/native-chat-pane-lifetime'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
@@ -137,7 +138,7 @@ export function useNativeChatExternalAttachments({
         : undefined
       const abandoned = (): boolean => (destination ? !destination.active : disabledRef.current)
       const owner = resolveAttachmentOwner()
-      const chips = pendingChipsRef.current
+      const chips = reportAttachedChips(pendingChipsRef.current, options?.onAttached)
       const capturedWorkspace = workspaceRef.current
       const currentWorktreeId = (): string | null =>
         workspaceRef.current.structuredWorktreeId ??
