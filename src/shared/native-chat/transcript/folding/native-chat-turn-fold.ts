@@ -7,7 +7,10 @@ import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-sessio
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
+import {
+  AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION,
+  AGENT_SESSION_TURN_NOTICE_PRESENTATION
+} from '../../../agent-session/journal/agent-session-turn-notice'
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
@@ -48,7 +51,7 @@ export type NativeChatTurnFoldRow = {
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
   explainsTurn: boolean
-  /** A person's steer or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
+  /** A person's steer, a delegated prompt or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
   /** A person's message inside a turn it did not open; the agent's next reply answers it. */
   steersTurn?: boolean
@@ -157,6 +160,7 @@ function deriveTurnFoldRow(
             block.presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION ||
             block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
             block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
+            block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
             block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
             block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY ||
             reportsOnFinishedReply(block))
@@ -172,6 +176,7 @@ function deriveTurnFoldRow(
           isAgentSessionReplyBoundaryBlock(block) ||
           (block.type === 'text' &&
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
+              block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
       ),
     endsWordsReply: message.blocks.some(
