@@ -12,32 +12,24 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import { botHomeWorktreeId } from '../core/host-bots-read'
 import type { SendTaskTarget } from './send-task-target'
 import { SendTaskToBotSheet } from './SendTaskToBotSheet'
-import { anyBotCanTakeTask, type TaskBotHost } from './task-bot-hosts'
+import { canCreateWorkspaceFromProjectRow } from '../../tasks/item-detail/mobile-tasks-item-mapping'
+import type { TaskBotHost } from './task-bot-hosts'
 import { useTaskBotHosts } from './use-task-bot-hosts'
-
 export type SendTaskToBot = {
-  /** A bot can take the open task now; without one, every start control stays as it was. */
   offered: boolean
   open: (target: SendTaskTarget) => void
-  /** Its sheet, over the task it was opened from, so Cancel shows that task as it was. */
   drawer: ReactNode
 }
-
-const TARGET_KEY = 'send-to-bot'
-const targetKey = () => TARGET_KEY
-
+const targetKey = () => 'send-to-bot'
 export function useSendTaskToBot(model: ConnectionPresentationModel): SendTaskToBot {
-  const { hostId, router, setProjectRowItem } = model
+  const { hostId, router, setProjectRowItem, projectRowItem } = model
   const [target, setTarget] = useState<SendTaskTarget | null>(null)
   const [busy, setBusy] = useState(false)
-  const hosts = useTaskBotHosts({
-    client: model.desktopClient,
-    pairedHostId: hostId,
-    connState: model.connState,
-    hostCapabilities: model.hostCapabilities,
-    hostLabel: useHostDisplay(useHostProfile(hostId)).title,
-    active: target !== null || model.actionItem !== null || model.projectRowItem !== null
-  })
+  const hostLabel = useHostDisplay(useHostProfile(hostId)).title
+  const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
+  const presentHosts = target !== null
+  const active = presentHosts || model.actionItem !== null || eligible
+  const { hosts, offered } = useTaskBotHosts(model, { hostLabel, active, presentHosts })
   // A send that lands after Tasks was left must not take over the screen.
   const shown = useRef(false)
   useEffect(() => {
@@ -46,7 +38,6 @@ export function useSendTaskToBot(model: ConnectionPresentationModel): SendTaskTo
       shown.current = false
     }
   }, [])
-
   const openChat = (host: TaskBotHost, bot: PhoneBot, sessionId: string) => {
     if (!shown.current) {
       return
@@ -65,9 +56,8 @@ export function useSendTaskToBot(model: ConnectionPresentationModel): SendTaskTo
       )
     )
   }
-
   return {
-    offered: anyBotCanTakeTask(hosts),
+    offered,
     open: setTarget,
     drawer: (
       <KeyedBottomDrawer

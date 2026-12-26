@@ -5,8 +5,9 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { forgetHostBots, publishHostBots, queuedTaskBotReads } from '../core/host-bot-store'
+import { useSendTaskToBot } from './use-send-task-to-bot'
 import { useTaskBotHosts } from './use-task-bot-hosts'
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import {
   countIo,
@@ -24,6 +25,15 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
 }))
 
+vi.mock('../../components/bottom-drawer/keyed-bottom-drawer', () => ({
+  KeyedBottomDrawer: 'Drawer'
+}))
+vi.mock('./SendTaskToBotSheet', () => ({ SendTaskToBotSheet: 'Sheet' }))
+vi.mock('../../host-catalog/use-host-profile', () => ({ useHostProfile: () => null }))
+vi.mock('../../host-descriptors/use-host-display', () => ({
+  useHostDisplay: () => ({ title: 'Desk' })
+}))
+
 function computerWithoutBots(hostKey: string, botsEnabled: boolean) {
   const client = createFakeRpcClient()
   const methods: string[] = []
@@ -39,32 +49,30 @@ function computerWithoutBots(hostKey: string, botsEnabled: boolean) {
   return { client, hostKey, methods }
 }
 
-describe('phone Tasks bot reads per connection', () => {
-  it('lists a computer once, then opens N and 10N more tasks without a request', async () => {
-    const io = countIo()
-    try {
-      for (const botsEnabled of [true, false]) {
-        await expectIoAtScale(
-          async (size) => {
-            const computer = computerWithoutBots(`desk-${botsEnabled}-${size}\nlocal`, botsEnabled)
-            const { client, hostKey } = computer
+it('lists a computer once, then opens N and 10N more tasks without a request', async () => {
+  const io = countIo()
+  try {
+    for (const botsEnabled of [true, false]) {
+      await expectIoAtScale(
+        async (size) => {
+          const computer = computerWithoutBots(`desk-${botsEnabled}-${size}\nlocal`, botsEnabled)
+          const { client, hostKey } = computer
+          await readTaskBotsOnce({ hostId: 'local', hostKey, client }, client)
+          expect(computer.methods.filter((method) => method === 'bots.list')).toHaveLength(1)
+          io.spy('rpc', client, 'sendRequest')
+          return computer
+        },
+        async ({ client, hostKey }, size) => {
+          for (let opened = 0; opened < size; opened += 1) {
             await readTaskBotsOnce({ hostId: 'local', hostKey, client }, client)
-            expect(computer.methods.filter((method) => method === 'bots.list')).toHaveLength(1)
-            io.spy('rpc', client, 'sendRequest')
-            return computer
-          },
-          async ({ client, hostKey }, size) => {
-            for (let opened = 0; opened < size; opened += 1) {
-              await readTaskBotsOnce({ hostId: 'local', hostKey, client }, client)
-            }
-          },
-          { n: 2, ceiling: { fs: 0, rpc: 0, sql: 0 }, io }
-        )
-      }
-    } finally {
-      io.restore()
+          }
+        },
+        { n: 2, ceiling: { fs: 0, rpc: 0, sql: 0 }, io }
+      )
     }
-  })
+  } finally {
+    io.restore()
+  }
 })
 
 // #84908: one empty reply used to copy every listing, and queued reads outlived the task.
@@ -78,7 +86,13 @@ vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
 function detail(size: number, pairedHostId: string, holdLists = false, unreadable?: string) {
   const listGate = Promise.withResolvers<void>()
   const probes: string[] = []
-  let hosts: ReturnType<typeof useTaskBotHosts> = []
+  let result: ReturnType<typeof useTaskBotHosts>
+  const source = {
+    hostId: pairedHostId,
+    hostCapabilities: capabilities,
+    connState: 'connected' as const
+  }
+  const options = { hostLabel: 'Desktop', active: true, presentHosts: true }
   let refresh: () => void
   servers = Array.from({ length: size }, (_, i) => ({
     hostId: `runtime:${i}`,
@@ -116,33 +130,36 @@ function detail(size: number, pairedHostId: string, holdLists = false, unreadabl
   let renders = 0
   function Reader() {
     renders++
-    hosts = useTaskBotHosts({
-      client,
-      pairedHostId,
-      hostCapabilities: [...capabilities],
-      hostLabel: 'Desktop',
-      connState: 'connected',
-      active: true
-    })
+    result = useTaskBotHosts({ ...source, desktopClient: client }, options)
     return null
   }
-  function open() {
+  function project(itemType: string) {
+    const content = itemType === 'ISSUE' ? { number: 1, url: 'url' } : { number: null, url: null }
+    const projectRowItem = { itemType, content }
+    const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
+    return open(function Project() {
+      useSendTaskToBot(model as unknown as Parameters<typeof useSendTaskToBot>[0])
+      return null
+    })
+  }
+  function open(Component = Reader) {
     let tree!: ReactTestRenderer
     act(() => {
-      tree = create(createElement(Reader))
+      tree = create(createElement(Component))
     })
-    refresh = () => act(() => tree.update(createElement(Reader)))
+    refresh = () => act(() => tree.update(createElement(Component)))
     return () => act(() => tree.unmount())
   }
   return {
     open,
+    project,
+    options,
+    offered: () => result.offered,
     lists,
     probes,
-    reconnect: () => {
-      generation++
-    },
+    reconnect: () => generation++,
     renders: () => renders,
-    hosts: () => hosts,
+    hosts: () => result.hosts,
     refresh: () => refresh(),
     finish: () => act(async () => listGate.resolve()),
     peak: () => peak,
@@ -151,6 +168,21 @@ function detail(size: number, pairedHostId: string, holdLists = false, unreadabl
 }
 
 for (const size of [10, 100]) {
+  it(`#84908 skips discovery for unsendable project rows at ${size}`, async () => {
+    for (const type of ['DRAFT_ISSUE', 'REDACTED']) {
+      const id = type + size
+      const page = detail(size, id)
+      for (const row of [type, 'ISSUE']) {
+        const close = page.project(row)
+        await page.release()
+        close()
+        const calls = row === type ? 0 : size + 1
+        expect.soft([page.probes.length, page.lists.length]).toEqual([calls, calls])
+      }
+      forgetHostBots(id)
+    }
+  })
+
   it(`skips equal populated replies and unrelated forgets at ${size}`, async () => {
     const id = 'equal-' + size
     const page = detail(size, id)
@@ -186,15 +218,17 @@ for (const size of [10, 100]) {
     }
   })
 
-  it(`visits only populated hosts on sparse edits and keeps burst order at ${size}`, async () => {
-    const id = 'sparse-' + size
+  it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {
+    const id = 'sparse-' + size + open
     const page = detail(size, id)
+    page.options.presentHosts = open
     const close = page.open()
     const publish = (host: string, name?: string) =>
       publishHostBots(id + '\n' + host, {
         bots: name ? [{ name } as PhoneBot] : [],
         hideBotCreated: false
       })
+    const sort = vi.spyOn(Array.prototype, 'sort')
     const iterator = Object.getPrototypeOf(new Map().values())
     const next = iterator.next
     let visits = 0
@@ -206,6 +240,27 @@ for (const size of [10, 100]) {
       return result
     }
     try {
+      if (!open) {
+        const before = page.renders()
+        for (const name of ['Bot', 'Renamed']) {
+          for (const { hostId } of servers.toReversed()) {
+            await act(async () => publish(hostId, name))
+          }
+          expect.soft([page.renders() - before, visits, page.offered()]).toEqual([1, 0, true])
+        }
+        expect(sort.mock.contexts.some((a) => Array.isArray(a) && a[0]?.hostKey)).toBe(false)
+        page.options.presentHosts = true
+        page.refresh()
+        expect(page.hosts().map((h) => h.hostId)).toEqual(servers.map((s) => s.hostId))
+        page.options.presentHosts = false
+        page.refresh()
+        const start = page.renders()
+        for (const { hostId } of servers) {
+          await act(async () => publish(hostId))
+        }
+        expect([page.renders() - start, page.offered()]).toEqual([1, false])
+        return
+      }
       for (let i = 0; i < size; i++) {
         await act(async () => publish('runtime:0', String(i)))
         expect(page.hosts()[0]?.bots[0]?.name).toBe(String(i))
@@ -228,6 +283,7 @@ for (const size of [10, 100]) {
       act(() => forgetHostBots(id))
       expect(page.hosts()).toEqual([])
     } finally {
+      sort.mockRestore()
       iterator.next = next
       close()
       await page.release()
