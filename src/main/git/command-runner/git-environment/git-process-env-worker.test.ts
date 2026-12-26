@@ -19,6 +19,7 @@ describe('worker-composed Git env recipe', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     delete process.env.ORCA_SHARE_ENV_TEST_MUTATION
     await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
   })
@@ -39,6 +40,7 @@ describe('worker-composed Git env recipe', () => {
   })
 
   it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, WSLENV, and optional locks', () => {
+    vi.stubEnv('WSLENV', 'PARENT/u')
     const baseEnvs: NodeJS.ProcessEnv[] = [
       { PATH: '/usr/bin', LANG: 'fr_FR.UTF-8' },
       {
@@ -49,6 +51,8 @@ describe('worker-composed Git env recipe', () => {
         GIT_CONFIG_VALUE_0: '*'
       },
       { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
+      { WSLENV: 'A/p:a', wslenv: 'B/u:A/w' },
+      { WslEnv: '' },
       Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
         PATH: '/usr/bin'
       })
