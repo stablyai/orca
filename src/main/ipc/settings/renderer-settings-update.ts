@@ -22,6 +22,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
+  delete sanitizedArgs.pluginAttachmentOpenGrants
   // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
   delete sanitizedArgs.agentHookAdmission
   delete sanitizedArgs.settingsFileState

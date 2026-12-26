@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { PLUGIN_ATTACHMENT_HANDLERS } from './plugin-host-attachment-method-bindings'
 
 /** What `plugin.request`, `events.subscribe` and data-change notices reach (PluginPanelBridge). */
 export type PluginPanelBridgeServices = {
@@ -40,6 +41,7 @@ function requireBridge(
 const api = PLUGIN_HOST_API
 
 export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
+  ...PLUGIN_ATTACHMENT_HANDLERS,
   'plugin.request': bind(
     api['plugin.request'],
     async ({ name, input, timeoutMs }, { pluginId, services, scope }) => {

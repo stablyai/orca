@@ -35159,6 +35159,13 @@
       "title": "Dosyayı Kaydet",
       "allFiles": "Tüm Dosyalar"
     },
+    "frameAttachmentOpen": {
+      "open": "Aç",
+      "cancel": "İptal",
+      "message": "{{plugin}}, {{host}} üzerindeki {{file}} dosyasını açmak istiyor",
+      "alwaysAllow": "Bu eklenti için sohbet dosyalarına her zaman izin ver",
+      "thisComputer": "bu bilgisayar"
+    },
     "frameOpenExternal": {
       "open": "Aç",
       "cancel": "İptal",

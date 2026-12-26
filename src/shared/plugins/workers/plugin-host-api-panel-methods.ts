@@ -9,6 +9,7 @@ import {
   PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS,
   pluginBridgeNameSchema
 } from './plugin-panel-bridge-protocol'
+import { PLUGIN_ATTACHMENT_API } from './plugin-host-api-attachment'
 
 /** An agent's own session id, as it reports it; `agent.resume` takes it. */
 export const pluginAgentSessionIdSchema = lazyZodSchema(() =>
@@ -80,6 +81,7 @@ const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true)
 
 /** Panels and their own worker; spread into PLUGIN_HOST_API. */
 export const PLUGIN_PANEL_BRIDGE_API = {
+  ...PLUGIN_ATTACHMENT_API,
   'plugin.request': spec({
     summary:
       "Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name.",

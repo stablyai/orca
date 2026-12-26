@@ -35675,6 +35675,13 @@
       "title": "파일 저장",
       "allFiles": "모든 파일"
     },
+    "frameAttachmentOpen": {
+      "open": "열기",
+      "cancel": "취소",
+      "message": "{{plugin}}이(가) {{host}}의 {{file}}을(를) 열려고 합니다",
+      "alwaysAllow": "이 플러그인에 채팅 파일을 항상 허용",
+      "thisComputer": "이 컴퓨터"
+    },
     "frameOpenExternal": {
       "open": "열기",
       "cancel": "취소",

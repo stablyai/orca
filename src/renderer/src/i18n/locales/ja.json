@@ -31449,6 +31449,13 @@
       "title": "ファイルを保存",
       "allFiles": "すべてのファイル"
     },
+    "frameAttachmentOpen": {
+      "open": "開く",
+      "cancel": "キャンセル",
+      "message": "{{plugin}} が {{host}} の {{file}} を開こうとしています",
+      "alwaysAllow": "このプラグインにはチャットのファイルを常に許可",
+      "thisComputer": "このコンピューター"
+    },
     "frameOpenExternal": {
       "open": "開く",
       "cancel": "キャンセル",

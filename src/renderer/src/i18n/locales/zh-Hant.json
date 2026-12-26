@@ -35517,6 +35517,13 @@
       "title": "儲存檔案",
       "allFiles": "所有檔案"
     },
+    "frameAttachmentOpen": {
+      "open": "開啟",
+      "cancel": "取消",
+      "message": "{{plugin}} 想要開啟 {{host}} 上的 {{file}}",
+      "alwaysAllow": "一律允許此外掛程式開啟聊天檔案",
+      "thisComputer": "這台電腦"
+    },
     "frameOpenExternal": {
       "open": "開啟",
       "cancel": "取消",

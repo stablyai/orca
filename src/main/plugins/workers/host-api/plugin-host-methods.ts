@@ -197,6 +197,12 @@ function summarizeParams(method: string, params: unknown): string {
         .join(',')}`
     case 'automation.delete':
       return `automation=${String(record.automationId)}`
+    case 'attachment.open':
+      return `host=${String(record.hostId)} file=${String(record.path)
+        .split(/[\\/]/)
+        .pop()
+        ?.slice(0, 255)
+        .replace(/\p{Cc}/gu, '_')}`
     case 'notifications.show': {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`

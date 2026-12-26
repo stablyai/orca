@@ -4,7 +4,8 @@ import { normalizePluginIdList } from '../../../shared/plugins/approval/plugin-c
 import type { Store } from '../../persistence/loading-store/store'
 
 /**
- * Forgets a removed plugin's consent, disabled flag, allowed external hosts, theme and font choices.
+ * Forgets a removed plugin's consent, disabled flag, allowed external hosts and chat files, theme
+ * and font choices.
  * `keepDisabled`: Orca republishes a copy it ships on the next launch; that copy comes back off.
  */
 export function clearRemovedPluginSettings(
@@ -26,6 +27,9 @@ export function clearRemovedPluginSettings(
       pluginConsents: consents,
       disabledPlugins,
       pluginExternalHostGrants,
+      pluginAttachmentOpenGrants: settings.pluginAttachmentOpenGrants?.filter(
+        (key) => key !== pluginKey
+      ),
       ...pluginThemeSettingsAfterRemoval(settings, pluginKey),
       ...pluginFontSettingsAfterRemoval(settings, pluginKey)
     },

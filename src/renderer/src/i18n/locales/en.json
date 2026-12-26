@@ -35672,6 +35672,13 @@
       "title": "Save File",
       "allFiles": "All Files"
     },
+    "frameAttachmentOpen": {
+      "open": "Open",
+      "cancel": "Cancel",
+      "message": "{{plugin}} wants to open {{file}} from {{host}}",
+      "alwaysAllow": "Always allow chat files for this plugin",
+      "thisComputer": "this computer"
+    },
     "frameOpenExternal": {
       "open": "Open",
       "cancel": "Cancel",
