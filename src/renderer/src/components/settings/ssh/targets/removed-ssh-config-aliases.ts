@@ -1,4 +1,4 @@
-import type { SshConfigHostListResult } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConfigHostListResult } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** Hosts Restore brings back; not `complete` when an older host sent only a cut-off list. */
 export function removedSshConfigAliases(result: SshConfigHostListResult): {
