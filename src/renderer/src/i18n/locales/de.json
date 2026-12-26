@@ -23920,6 +23920,8 @@
         "showTerminal": "Terminal anzeigen"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Verschiebt die Unterhaltung in einen neuen Chat.",
+        "tooltipClose": "Wenn der Agent noch läuft, wird dieses Terminal geschlossen.",
         "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um in der Chat-Oberfläche fortzufahren.",
         "exitUnconfirmedFromTerminal": "{{agent}} führt diese Unterhaltung noch in diesem Terminal aus. {{agent}} hier beenden und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "notSavedYet": "{{agent}} hat diese Unterhaltung noch nicht gespeichert. Nach der Antwort erneut versuchen.",
@@ -25845,6 +25847,8 @@
         "unsavedEdits": {
           "discarded_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen:",
           "discarded_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen:",
+          "discardedWithServer_one": "Nicht gespeicherte Änderungen in {{count}} Datei auf diesem Host werden verworfen.",
+          "discardedWithServer_other": "Nicht gespeicherte Änderungen in {{count}} Dateien auf diesem Host werden verworfen.",
           "moreFiles": "und {{value}} weitere",
           "blocked_one": "Zuerst {{count}} nicht gespeicherte Datei in {{name}} speichern oder schließen",
           "blocked_other": "Zuerst {{count}} nicht gespeicherte Dateien in {{name}} speichern oder schließen",
@@ -29789,7 +29793,10 @@
       "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
-      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
+      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "wsl1CannotMove": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und öffne dieses Menü dann erneut, um zu sehen, wie du dieses Projekt auf seinem Host nutzen kannst, oder entferne es aus Orca.",
+      "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
@@ -36542,5 +36549,9 @@
       "destinationNotEmptyAtPath": "Der Zielordner existiert bereits und ist nicht leer: {{path}}. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
       "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} auf Standardwert zurückgesetzt",
+    "undo": "Rückgängig"
   }
 }

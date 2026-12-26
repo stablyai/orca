@@ -37,7 +37,7 @@ import { ClaudeCodeThemeSyncSetting } from '../themes/ClaudeCodeThemeSyncSetting
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { TerminalWindowSection } from './TerminalWindowSection'
 import { TerminalCursorAppearanceSection } from './TerminalCursorAppearanceSection'

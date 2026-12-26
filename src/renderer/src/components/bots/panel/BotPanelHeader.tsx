@@ -26,7 +26,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../core/bot-presentation'
-import { setBotSettingsPlace } from '../settings-view/bot-settings-place'
+import { setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
