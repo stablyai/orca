@@ -19,21 +19,21 @@ import type { CodexActiveJournalItem } from '../journal/codex-structured-journal
 /** Prefer streamed text so unfinished rows retain partial output. */
 function codexActiveItemBody(
   active: CodexActiveJournalItem,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): AgentJournalItemBody | null {
   const streamed = streams.snapshot(active.threadId, active.item.id)
-  return (
-    streamed
-      ? codexStreamingJournalItem(active.item, streamed.text)
-      : codexJournalItem(active.item, active.helperName)
-  ).body
+  const { body } = streamed
+    ? codexStreamingJournalItem(active.item, streamed.text)
+    : codexJournalItem(active.item, active.helperName)
+  const held = streams.heldOutput(active.threadId, active.item.id)
+  return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
 /** An empty reasoning or reply completion still closes the row built from streamed text. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
   active: CodexActiveJournalItem | undefined,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
   if (completed.body || !active) {
     return completed
@@ -61,7 +61,7 @@ export function withCodexItemLifecycle(
 
 export function interruptedCodexItemBody(
   active: CodexActiveJournalItem,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>,
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>,
   end: { at?: number; call?: AgentJournalRunningCallEnd } = {}
 ): AgentJournalItemBody | null {
   // Codex never completes an image generation the turn abandoned, so its started status is stale.

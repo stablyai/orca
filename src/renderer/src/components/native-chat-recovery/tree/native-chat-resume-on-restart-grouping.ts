@@ -34,21 +34,7 @@ export type ResumeFailure = ResumeCandidate & {
   retryable?: boolean
 }
 
-export type ResumeWorkspaceGroup = {
-  workspaceId: string
-  candidates: ResumeCandidate[]
-}
-
-export type ResumeWorkspaceNode = {
-  group: ResumeWorkspaceGroup
-  children: ResumeWorkspaceNode[]
-}
-
-export function resumeWorkspaceCandidates(node: ResumeWorkspaceNode): ResumeCandidate[] {
-  return [...node.group.candidates, ...node.children.flatMap(resumeWorkspaceCandidates)]
-}
-
-export type ResumeSelectionState = {
+type ResumeSelectionState = {
   checked: boolean | 'indeterminate'
   selectedCount: number
   total: number
@@ -76,7 +62,7 @@ export function toggleResumeSelection(
   }
 }
 
-export function allResumeSessionIds(candidates: readonly ResumeCandidate[]): string[] {
+function allResumeSessionIds(candidates: readonly ResumeCandidate[]): string[] {
   return candidates.map((candidate) => candidate.sessionId)
 }
 

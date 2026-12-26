@@ -32,16 +32,18 @@ describe('importPairedServerItem', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue("Alice's Mac")
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
     vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-    const callServer = vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
-      acknowledgments: [],
-      gone: []
-    })
+    const callServer = vi
+      .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
+      .mockResolvedValue({
+        acknowledgments: [],
+        gone: []
+      })
     runtime.setOrchestrationDb(db)
 
     const workerDispatchId = 'ctx_112233445566'
-    db.enqueueFederationRelay({
+    db.relayQueue.enqueueFederationRelay({
       dispatchId: workerDispatchId,
       direction: 'to_home',
       kind: 'worker_done',
@@ -78,7 +80,7 @@ describe('importPairedServerItem', () => {
     expect(imported).toEqual({ card: false })
     expect(db.peerMail.getPeerMailConversation(workerDispatchId)).toBeUndefined()
     expect(callServer).not.toHaveBeenCalled()
-    expect(db.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
+    expect(db.relayAcks.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
       { dispatch_id: workerDispatchId, message_id: 'msg_worker_report' }
     ])
   })
@@ -130,20 +132,39 @@ describe('importPairedServerItem', () => {
       })
 
     await expect(reply('msg_missing_run', 'run:run_000000000000')).resolves.toEqual({ card: false })
-    expect(computer.getMessageById('msg_missing_run')).toBeUndefined()
+    expect(computer.inbox.getMessageById('msg_missing_run')).toBeUndefined()
     await reply('msg_behind_it', `orca_session_id:${home}`)
-    expect(computer.getMessageById('msg_behind_it')).toMatchObject({
+    expect(computer.inbox.getMessageById('msg_behind_it')).toMatchObject({
       to_handle: `orca_session_id:${home}`
     })
 
-    // A throw keeps the item unacknowledged on the server, so it is pulled again.
-    await expect(reply('msg_closed_chat', `orca_session_id:${closed}`)).rejects.toMatchObject({
-      code: 'session_caller_not_live'
-    })
-    receiveBotHomeMail(runtime, botChat('Docs', home), { others })
-    await reply('msg_closed_chat', `orca_session_id:${closed}`)
-    expect(computer.getMessageById('msg_closed_chat')).toMatchObject({
+    await reply('msg_closed_no_run', `orca_session_id:${closed}`)
+    expect(computer.inbox.getMessageById('msg_closed_no_run')).toMatchObject({
       to_handle: `orca_session_id:${closed}`
     })
+
+    // Its ask waited in the mailbox of a Run the chat led, so that is where it took part.
+    const run = computer.runs.createRun({
+      objective: 'earlier work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: closed
+    })
+    computer.db
+      .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
+      .run(`run:${run.id}`, `msg_ask_${closed}`)
+    await reply('msg_closed_chat', `orca_session_id:${closed}`)
+    expect(computer.inbox.getMessageById('msg_closed_chat')).toMatchObject({
+      to_handle: `run:${run.id}`
+    })
+
+    await reply('msg_to_run', `run:${run.id}`)
+    expect(computer.inbox.getMessageById('msg_to_run')).toMatchObject({
+      to_handle: `run:${run.id}`
+    })
+
+    const stranger = createOrcaSessionId(() => '44444444-4444-4444-8444-444444444444')
+    await reply('msg_stranger', `orca_session_id:${stranger}`)
+    expect(computer.inbox.getMessageById('msg_stranger')).toBeUndefined()
   })
 })

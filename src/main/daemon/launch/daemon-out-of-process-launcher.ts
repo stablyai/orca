@@ -11,6 +11,7 @@ import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
+import { resolveNodePartnerDaemonHost } from '../executable-host/linux/orcad-node-partner-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
@@ -19,7 +20,6 @@ import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
-export type { DaemonLaunchPolicy }
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
@@ -46,7 +46,8 @@ export function createOutOfProcessLauncher(
   }) =>
     runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
-      const entryPath = getDaemonEntryPath(policy.entryFileName)
+      const nodePartner = await resolveNodePartnerDaemonHost(policy.entryFileName)
+      const entryPath = nodePartner?.entryPath ?? getDaemonEntryPath(policy.entryFileName)
       // Adoption and preflight share one absolute recovery budget.
       const launchStartedAtMs = Date.now()
       const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
@@ -90,6 +91,7 @@ export function createOutOfProcessLauncher(
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
         const launchParams = {
           entryPath,
+          nodePartnerExecPath: nodePartner?.execPath,
           userDataPath: environment.getPath('userData'),
           socketPath,
           tokenPath,
@@ -255,7 +257,7 @@ export function createOutOfProcessLauncher(
             `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${appImage ? 'from its own mount' : 'from the current mount'}`
           )
         }
-        let launched
+        let launched: launchedChild.LaunchedDaemonChild
         try {
           const spawned = await spawnDaemonProcess({
             macLabelSuffix: policy.macLaunchdLabelSuffix,
@@ -267,7 +269,7 @@ export function createOutOfProcessLauncher(
           if (spawned.kind === 'mac') {
             return spawned.handle
           }
-          launched = spawned.launched
+          launched = preflightGuard.requireLaunchedDaemonChild(spawned)
         } catch (error) {
           if (
             !(error instanceof launchedChild.DaemonEndpointUnavailableError) ||
