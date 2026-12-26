@@ -14,21 +14,28 @@ export function prStateColor(state: string, colors: MobilePalette): string {
 }
 
 // Match desktop metadata order; mobile glyphs show presence, with full details reserved for sheet.
-export function WorktreeMetaGlyphs({ presence }: { presence: WorktreeMetaGlyphPresence }) {
+export function WorktreeMetaGlyphs({
+  presence,
+  color
+}: {
+  presence: WorktreeMetaGlyphPresence
+  color?: string
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   if (!Object.values(presence).some(Boolean)) {
     return null
   }
+  const tint = color ?? colors.textMuted
   return (
     <View style={styles.metaGlyphs}>
-      {presence.notes && <StickyNote size={11} color={colors.textMuted} />}
-      {presence.automation && <CalendarClock size={11} color={colors.textMuted} />}
-      {presence.cli && <SquareTerminal size={11} color={colors.textMuted} />}
-      {presence.issue && <CircleDot size={11} color={colors.textMuted} />}
-      {presence.jira && <TaskProviderLogo provider="jira" size={10} color={colors.textMuted} />}
-      {presence.linear && <Text style={styles.linearGlyph}>L</Text>}
-      {presence.gitLabMR && <GitMerge size={11} color={colors.textMuted} />}
+      {presence.notes && <StickyNote size={11} color={tint} />}
+      {presence.automation && <CalendarClock size={11} color={tint} />}
+      {presence.cli && <SquareTerminal size={11} color={tint} />}
+      {presence.issue && <CircleDot size={11} color={tint} />}
+      {presence.jira && <TaskProviderLogo provider="jira" size={10} color={tint} />}
+      {presence.linear && <Text style={[styles.linearGlyph, color ? { color } : null]}>L</Text>}
+      {presence.gitLabMR && <GitMerge size={11} color={tint} />}
     </View>
   )
 }

@@ -103,6 +103,11 @@ function WorktreeListRowComponent({
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
   const isSleeping = status !== null && !isWorktreeActive(item)
+  // A paused bot's rows already fade whole; dimming their text too would double it.
+  const dimSleeping = isSleeping && !view.dimmed
+  const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
+  const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
+  const lineageToggleColor = sleepingMutedColor ?? colors.textSecondary
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -256,7 +261,7 @@ function WorktreeListRowComponent({
                     t('components.worktreeListRow.remoteHost', 'Remote host')
                   }
                 >
-                  <HostKindIcon hostId={hostId} size={11} />
+                  <HostKindIcon hostId={hostId} size={11} color={sleepingMutedColor} />
                 </View>
               )}
               {showRepoChip && (
@@ -281,7 +286,7 @@ function WorktreeListRowComponent({
               <Text
                 style={[
                   styles.worktreeName,
-                  isSleeping && !view.dimmed && styles.worktreeNameSleeping,
+                  dimSleeping && styles.worktreeNameSleeping,
                   item.unread && styles.worktreeNameUnread,
                   isReadOnly && styles.textReadOnly
                 ]}
@@ -293,14 +298,14 @@ function WorktreeListRowComponent({
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
                 <View style={styles.prBadge}>
                   <PrStateIcon state={prState} size={10} color={prColor} />
-                  <Text style={[styles.prNumber, !isSleeping && { color: prColor }]}>
+                  <Text style={[styles.prNumber, isSleeping ? sleepingMuted : { color: prColor }]}>
                     #{item.linkedPR.number}
                   </Text>
                 </View>
               )}
               {isFolderWorkspace && !view.botFacts && (
                 <View style={styles.folderBadge}>
-                  <Text style={styles.folderBadgeText}>
+                  <Text style={[styles.folderBadgeText, sleepingMuted]}>
                     {t('components.worktreeListRow.folder', 'Folder')}
                   </Text>
                 </View>
@@ -310,17 +315,18 @@ function WorktreeListRowComponent({
                   ...getWorktreeMetaGlyphPresence(item, cardDetails),
                   ...(view.botWorkspace ? { gitLabMR: false } : {})
                 }}
+                color={sleepingMutedColor}
               />
               {item.liveTerminalCount > 0 ? (
-                <Text style={styles.terminalCount}>{item.liveTerminalCount}</Text>
+                <Text style={[styles.terminalCount, sleepingMuted]}>{item.liveTerminalCount}</Text>
               ) : null}
             </View>
             {showMetaRow && (
               <View style={styles.worktreeMetaRow}>
                 {lineageDepth > 0 && !view.botWorkspace && (
                   <View style={styles.childBadge}>
-                    <GitBranch size={10} color={colors.textMuted} />
-                    <Text style={styles.childBadgeText}>
+                    <GitBranch size={10} color={sleepingMutedColor ?? colors.textMuted} />
+                    <Text style={[styles.childBadgeText, sleepingMuted]}>
                       {t('components.worktreeListRow.child', 'Child')}
                     </Text>
                   </View>
@@ -330,19 +336,20 @@ function WorktreeListRowComponent({
                     hostId={hostId}
                     label={view.hostContextLabel}
                     healthLabel={view.hostContextHealthLabel}
+                    sleeping={dimSleeping}
                   />
                 ) : null}
                 {/* Show repo identity only outside grouping/title-chip cases; Folder fallback matches desktop. */}
                 {showRepoInMetaRow && (
                   <>
                     <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
-                    <Text style={styles.repoName} numberOfLines={1}>
+                    <Text style={[styles.repoName, sleepingMuted]} numberOfLines={1}>
                       {item.repo}
                     </Text>
                   </>
                 )}
                 {cardDetails.identity && (
-                  <Text style={styles.branchName} numberOfLines={1}>
+                  <Text style={[styles.branchName, sleepingMuted]} numberOfLines={1}>
                     {metaText}
                   </Text>
                 )}
@@ -366,6 +373,7 @@ function WorktreeListRowComponent({
                 }
                 onAgentLongPress={openActions}
                 fullList={agentActivityDisplayMode === 'full'}
+                sleeping={dimSleeping}
               />
             ) : null}
             {count > 0 && onToggleLineage ? (
@@ -380,8 +388,8 @@ function WorktreeListRowComponent({
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
                 }}
               >
-                <GitBranch size={12} color={colors.textSecondary} />
-                <Text style={styles.lineageToggleText}>
+                <GitBranch size={12} color={lineageToggleColor} />
+                <Text style={[styles.lineageToggleText, sleepingMuted]}>
                   {count === 1
                     ? t('components.worktreeListRow.children_one', '{{count}} child', { count })
                     : t('components.worktreeListRow.children_other', '{{count}} children', {
@@ -389,9 +397,9 @@ function WorktreeListRowComponent({
                       })}
                 </Text>
                 {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
+                  <ChevronRight size={12} color={lineageToggleColor} />
                 ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
+                  <ChevronDown size={12} color={lineageToggleColor} />
                 )}
               </Pressable>
             ) : null}
