@@ -3,8 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotHostRead, BotHostReadState } from './use-bot-host-read'
-
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Whether the read has landed for the bot, and a retry; reads only while `useBotHostRead` keeps it open. */
 export function useBotHostReadState(
@@ -22,7 +21,7 @@ export function useBotHostReadState(
   const key = bot ? botRefKey(bot) : null
   const subscribe = useCallback(
     (listener: () => void) =>
-      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : NO_SUBSCRIPTION(),
+      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : subscribeToNothing(),
     [read, botId, hostId]
   )
   const getState = useCallback(
@@ -50,7 +49,7 @@ export function useBotHostReadPending(read: BotHostRead<unknown>, bot: Bot | nul
   const key = bot ? botRefKey(bot) : null
   const getPending = useCallback((): boolean => (key ? read.pending(key) : false), [read, key])
   const subscribe = useCallback(
-    (listener: () => void) => (key ? read.subscribePending(key, listener) : NO_SUBSCRIPTION()),
+    (listener: () => void) => (key ? read.subscribePending(key, listener) : subscribeToNothing()),
     [read, key]
   )
   return useSyncExternalStore(subscribe, getPending, getPending)

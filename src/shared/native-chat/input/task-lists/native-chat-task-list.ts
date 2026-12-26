@@ -1,4 +1,5 @@
 import type { NativeChatToolCallBlock } from '../../native-chat-types'
+import { asPlainRecord } from '../../../validation/plain-record'
 
 export const shortenedTaskListCalls = new WeakSet<NativeChatToolCallBlock>()
 
@@ -45,22 +46,16 @@ export function nativeChatTaskListTool(
   return format?.tool ?? null
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
 export function isDshTodoWriteName(name: string): boolean {
   return name.trim().toLowerCase() === 'todo_write'
 }
 
 function taskInput(input: unknown): Record<string, unknown> | null {
   if (typeof input !== 'string') {
-    return record(input)
+    return asPlainRecord(input)
   }
   try {
-    return record(JSON.parse(input))
+    return asPlainRecord(JSON.parse(input))
   } catch {
     return null
   }
@@ -73,7 +68,7 @@ export function dshTodoInput(input: unknown): Record<string, unknown> | null {
     return null
   }
   for (const entry of value.todos) {
-    const task = record(entry)
+    const task = asPlainRecord(entry)
     if (
       !task ||
       !nonemptyString(task.content) ||
@@ -111,7 +106,14 @@ export function normalizeNativeChatTaskList(
   if (!format) {
     return null
   }
-  const value = isDshTodoWriteName(name) ? dshTodoInput(input) : taskInput(input)
+  if (typeof input === 'string') {
+    try {
+      input = JSON.parse(input)
+    } catch {
+      return null
+    }
+  }
+  const value = isDshTodoWriteName(name) ? dshTodoInput(input) : asPlainRecord(input)
   let entries: unknown = value?.[format.entries]
   // Antigravity transcripts can store `steps` as JSON-encoded text.
   if (format.entries === 'steps' && typeof entries === 'string') {
@@ -126,7 +128,7 @@ export function normalizeNativeChatTaskList(
   }
   const tasks: NativeChatTask[] = []
   for (const entry of entries) {
-    const item = record(entry)
+    const item = asPlainRecord(entry)
     const content = nonemptyString(item?.[format.label])
     if (!item || !content) {
       continue

@@ -9,6 +9,12 @@ export const FILE_SEARCH_METHODS = [
     name: 'files.search',
     permission: 'workspace',
     share: 'not-shared',
+    // Files explorer search inside file contents; the host trims the reply to the phone's content budget.
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileSearch,
     handler: async (
       params,

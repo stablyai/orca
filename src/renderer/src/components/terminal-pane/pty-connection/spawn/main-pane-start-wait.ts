@@ -10,9 +10,15 @@ import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
+import {
+  clearRefusedPaneSavedScreen,
+  paintRefusedPaneSavedScreen,
+  type SavedScreenSession
+} from './refused-pane-saved-screen'
 
 type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
 
@@ -24,7 +30,7 @@ const heldCards = new WeakMap<object, () => void>()
 const gated = (status: PaneStartStatus | undefined): boolean =>
   status === 'starting' || status === 'resuming' || status === 'failed'
 
-type MainPaneStartWaitSession = PaneSessionBase &
+type MainPaneStartWaitSession = SavedScreenSession &
   Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'waitTeardowns'>
 
 /** Call connect after main’s start ends, or onFailed on its published failure. */
@@ -84,6 +90,7 @@ export function waitsForMainPaneStart(
     // Main's start ended: the pane is bound to its terminal now, or main took it back.
     heldCards.get(session)?.()
     heldCards.delete(session)
+    clearRefusedPaneSavedScreen(session)
     adoptMainBinding(session, state)
     unsubscribe()
     waiting.delete(session)
@@ -138,9 +145,13 @@ export function showPaneStartFailure(
     })
     heldCards.set(session, forget)
     session.waitTeardowns.push(forget)
+    void paintRefusedPaneSavedScreen(session)
     return
   }
   if (!session.disposed) {
+    if (wslBridgeOfflineRefusal(reason)) {
+      void paintRefusedPaneSavedScreen(session)
+    }
     session.deps.onPtyErrorRef?.current?.(
       session.pane.id,
       // A paired host's held pane has no local Start: the sentence, which the banner localizes.
@@ -170,7 +181,7 @@ export function clearPaneStartFailure(session: PaneSessionBase, reason: string):
 }
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
-export function showPaneTerminalEnded(session: MainPaneStartWaitSession): void {
+export function showPaneTerminalEnded(session: PaneSessionBase): void {
   if (
     !session.disposed &&
     useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
