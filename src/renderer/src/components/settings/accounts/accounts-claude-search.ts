@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -62,16 +61,12 @@ export function hasUsableWslAccounts({
   return !isRemoteAccountScope && (!!shownWslDistro || (wslAvailable && wslDistros.length > 0))
 }
 
-/** Once Orca asks about running sessions, only an account pick for WSL still reads this setting. */
-export function showsClaudeTerminalsSetting(wslAccountsUsable: boolean): boolean {
-  return wslAccountsUsable || !manualAccountMovesEnabled('claude')
-}
-
+/** Only an account pick for WSL still reads the running terminals setting. */
 export function withShownClaudeTerminalsEntry(
   entries: SettingsSearchEntry[],
   wslAccountsUsable: boolean
 ): SettingsSearchEntry[] {
-  return showsClaudeTerminalsSetting(wslAccountsUsable)
+  return wslAccountsUsable
     ? entries
     : entries.filter((entry) => entry.targetSectionId !== CLAUDE_TERMINALS_SECTION_ID)
 }

@@ -28408,8 +28408,6 @@
         "notMovedOne": "다른 세션 1개는 옮겨지지 않았습니다.",
         "notMovedOther": "다른 세션 {{count}}개는 옮겨지지 않았습니다.",
         "review": "검토",
-        "uncheckedOne": "터미널 1개에서 Claude 실행 여부를 확인할 수 없습니다. 그곳에서 Claude가 실행 중이면 다시 시작할 때까지 {{previous}}을(를) 계속 사용합니다.",
-        "uncheckedOther": "터미널 {{count}}개에서 Claude 실행 여부를 확인할 수 없습니다. 그곳에서 실행 중인 Claude는 다시 시작할 때까지 {{previous}}을(를) 계속 사용합니다.",
         "restartCount_other": "세션 {{count}}개 다시 시작",
         "reviewBody_one": "Claude 세션 {{count}}개가 {{next}}(으)로 이동되지 않았습니다.",
         "reviewBody_other": "Claude 세션 {{count}}개가 {{next}}(으)로 이동되지 않았습니다.",
@@ -28417,8 +28415,6 @@
         "body_other": "Claude 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 각 대화가 {{next}}에서 계속됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작합니다.",
         "restartCount_one": "세션 {{count}}개 다시 시작",
         "reasonSharedSession": "다른 창에서도 열려 있음",
-        "sharedOne": "다른 창에서 같은 대화를 열고 있어 Claude 세션 1개가 {{previous}}에 유지됩니다. 다시 시작하면 다른 창의 대화가 다시 열릴 수 있습니다.",
-        "sharedOther": "다른 창에서 같은 대화를 열고 있어 Claude 세션 {{count}}개가 {{previous}}에 유지됩니다. 다시 시작하면 다른 창의 대화가 다시 열릴 수 있습니다.",
         "strandedOne": "Claude 세션 1개가 아직 {{previous}}에 있을 수 있습니다. 전환하려면 직접 다시 시작하세요.",
         "strandedOther": "Claude 세션 {{count}}개가 아직 {{previous}}에 있을 수 있습니다. 전환하려면 직접 다시 시작하세요.",
         "hostAskOne": "Claude 세션 1개가 아직 {{previous}}에 있습니다.",
@@ -28432,10 +28428,7 @@
         "heldFreshOther": "세션 {{count}}개는 재개할 저장된 채팅이 없어 계속 실행됩니다.",
         "restartNowOne": "지금 다시 시작",
         "restartNowOther": "{{count}}개 다시 시작",
-        "reasonHooksOff": "Claude 상태 훅이 꺼져 있음",
-        "switchedElsewhere": "명령줄 또는 다른 기기에서 {{previous}}에서 {{next}}(으)로 전환되었습니다.",
-        "heldUnsentOne": "세션 1개에 보내지 않은 텍스트가 있을 수 있어 {{previous}}에 남아 있습니다.",
-        "heldUnsentOther": "세션 {{count}}개에 보내지 않은 텍스트가 있을 수 있어 {{previous}}에 남아 있습니다."
+        "reasonHooksOff": "Claude 상태 훅이 꺼져 있음"
       },
       "oauthUsage": {
         "title": "Claude 사용량 확인",

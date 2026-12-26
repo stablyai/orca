@@ -110,11 +110,9 @@ it('only a matching manual Keep can override the selection for a proven Claude c
 it.each([false, true])(
   'preserves queued messages and routes a reopened Claude chat with Keep enabled=%s',
   async (on) => {
-    const enabled = on
-      ? vi
-          .spyOn(moves, 'manualAccountMovesEnabled')
-          .mockImplementation((provider) => provider === 'claude')
-      : undefined
+    const enabled = vi
+      .spyOn(moves, 'manualAccountMovesEnabled')
+      .mockImplementation((provider) => on && provider === 'claude')
     const capture = vi.spyOn(telemetry, 'track').mockReturnValue(true)
     const consent = vi.spyOn(telemetry, 'isTelemetryEnabled').mockReturnValue(true)
     const store = vi.spyOn(telemetry, 'sessionStartStore').mockReturnValue({
@@ -332,7 +330,7 @@ it.each([false, true])(
       consent.mockRestore()
       capture.mockRestore()
       accounts?.uninstall()
-      enabled?.mockRestore()
+      enabled.mockRestore()
     }
   }
 )

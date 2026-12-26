@@ -28,8 +28,6 @@ import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account
 import * as errors from '@/lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
 import { askAboutClaudeSessions } from '@/lib/provider-accounts/claude-account-session-moves'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
@@ -281,10 +279,7 @@ export function createClaudeAccountActionRunner(
       }
       // A server's report counts even when this view already showed the account it switched to.
       if (switched || runningSessions || manualSwitchId) {
-        const handle = manualAccountMovesEnabled('claude')
-          ? askAboutClaudeSessions
-          : handleRunningClaudeSessionsAfterSwitch
-        void handle({
+        void askAboutClaudeSessions({
           owner: accountOwner,
           target: actionRuntime,
           before: { state: before, accountId: previousActiveAccountId },

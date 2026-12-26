@@ -57,7 +57,7 @@ beforeEach(() => {
   settings.activeClaudeManagedAccountIdsByRuntime = {
     host: 'b',
     wsl: {},
-    hostPick: { id: 'b', by: 'person' }
+    hostPick: { id: 'b', by: 'person', keep: true }
   }
   settings.telemetry = { installId: 'local', existedBeforeTelemetryRelease: false }
   vi.spyOn(client, 'sessionStartStore').mockReturnValue({
@@ -98,7 +98,7 @@ it('uses the child reply, fences old turns, and publishes only closed labels onc
     first_turn: 'completed',
     reason: undefined
   }
-  expect(capture.mock.calls).toEqual([['existing_session_started', event]])
+  expect(capture.mock.calls).toEqual([['existing_session_started', event, 'kept-mismatch']])
   expect(schemas.existing_session_started.safeParse(event).success).toBe(true)
   expect(schemas.existing_session_started.safeParse({ ...event, email: 'private' }).success).toBe(
     false
@@ -340,6 +340,7 @@ it('needs a workspace identity from the live usage reply even if the user is kno
 })
 
 it('samples 40 shadow mismatches without writing a single daily mark', () => {
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(false)
   const write = vi.spyOn(client.sessionStartStore()!, 'updateSettings')
   for (let index = 0; index < 40; index++) {
     if (index === 20) {

@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import * as moves from '../../../../shared/agent-accounts/manual-account-moves'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -146,20 +145,15 @@ it('still says what a move left behind when a WSL pick follows it', async () => 
   await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
 })
 
-it.each([
-  [false, { accountId: 'a', runningSessions: 'ask' }],
-  [true, { accountId: 'a', runningSessions: 'ask', asksToMove: true }]
-])('tells a server who asks about its sessions with the question on=%s', async (on, params) => {
-  const gate = vi.spyOn(moves, 'manualAccountMovesEnabled').mockReturnValue(on)
+it('tells a server that this window asks about its sessions', async () => {
   await selectClaudeProviderAccount(
     { kind: 'environment', environmentId: 'server' },
     { accountId: 'a', runtime: 'host' }
   )
-  gate.mockRestore()
   expect(callRuntimeRpc).toHaveBeenCalledWith(
     expect.anything(),
     'accounts.selectClaude',
-    params,
+    { accountId: 'a', runningSessions: 'ask', asksToMove: true },
     expect.anything()
   )
 })

@@ -35,9 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { askAboutClaudeSessionsLazily } from '@/lib/provider-accounts/claude-account-move-prompt'
-import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -174,20 +172,19 @@ export function ClaudeSwitcherForOwner({
             await fetchSettings()
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          const switched = !chatAction && previousActiveAccountId !== nextActiveAccountId
-          const pick = {
-            owner: runtimeTarget,
-            target,
-            before: { state: accountState, accountId: previousActiveAccountId ?? null },
-            after: { state: next, accountId: nextActiveAccountId ?? null },
-            ...(runningSessions ? { hostMove: runningSessions } : {})
-          }
-          if (manualAccountMovesEnabled('claude')) {
-            if (runningSessions || manualSwitchId || (switched && target.runtime === 'wsl')) {
-              askAboutClaudeSessionsLazily({ ...pick, manualSwitchId })
-            }
-          } else if (runningSessions || switched) {
-            handleRunningClaudeSessionsAfterSwitchLazily(pick)
+          const switchedWsl =
+            target.runtime === 'wsl' &&
+            !chatAction &&
+            previousActiveAccountId !== nextActiveAccountId
+          if (runningSessions || manualSwitchId || switchedWsl) {
+            askAboutClaudeSessionsLazily({
+              owner: runtimeTarget,
+              target,
+              before: { state: accountState, accountId: previousActiveAccountId ?? null },
+              after: { state: next, accountId: nextActiveAccountId ?? null },
+              manualSwitchId,
+              hostMove: runningSessions
+            })
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
@@ -285,10 +282,7 @@ export function ClaudeSwitcherForOwner({
     // The current account picked again asks once more about the sessions left on others.
     selectable:
       !target.active ||
-      (manualAccountMovesEnabled('claude') &&
-        !chatAction &&
-        !target.needsSignIn &&
-        target.runtimeTarget.runtime === 'host')
+      (!chatAction && !target.needsSignIn && target.runtimeTarget.runtime === 'host')
   }))
   const signedOutRows = rows.filter((row) => row.target.needsSignIn && !row.target.usableAccountId)
   const signedOutRowSet = new Set(signedOutRows)

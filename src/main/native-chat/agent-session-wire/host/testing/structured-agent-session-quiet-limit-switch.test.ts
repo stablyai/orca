@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import * as routes from '../../../../runtime/agent-session/launch/structured-agent-account-route'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -16,6 +17,12 @@ import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited
 const RESET = NOW + 60 * 60_000
 const name = 'late'
 const turn = { provider: 'orca' as const, clientMessageId: name }
+
+// This host has no saved accounts to prove, so it covers the route without a chosen account.
+beforeEach(() => {
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(false)
+  return () => vi.restoreAllMocks()
+})
 
 async function setupQuietSwitchRig() {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }

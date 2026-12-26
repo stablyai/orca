@@ -44,7 +44,6 @@
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-handlers.ts
 1 src/renderer/src/app-shell/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/app-shell/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
-1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
 1 src/renderer/src/lib/agent-session/identity/claude-session-pane-holders.ts
