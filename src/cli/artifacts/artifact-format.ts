@@ -1,4 +1,4 @@
-import type { ArtifactListItem, ArtifactListPage } from '../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactListPage } from '#shared/artifacts/artifacts'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 export function formatArtifactList(artifacts: readonly ArtifactListItem[]): string {
