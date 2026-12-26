@@ -21,7 +21,7 @@ type Agent = AgentPickerEntry['agent']
 
 function pickerSearchEntries(
   entries: AgentPickerEntry[],
-  refreshingAgent: Agent | null,
+  refreshingAgent: string | null,
   disabledReason: AgentLaunchPickerDropdownProps['agentDisabledReason']
 ): AgentPickerEntry[] {
   return refreshingAgent || disabledReason
