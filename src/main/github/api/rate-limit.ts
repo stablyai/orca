@@ -7,6 +7,7 @@ import type {
 import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   clearGhRateLimitBlock,
@@ -73,16 +74,6 @@ function parseBucket(
     remaining: typeof raw?.remaining === 'number' ? raw.remaining : 0,
     resetAt: typeof raw?.reset === 'number' ? raw.reset : Math.floor(Date.now() / 1000)
   }
-}
-
-/** @internal — test-only */
-export function _resetRateLimitCache(): void {
-  cached = null
-  probeFailure = null
-  probeInFlight = null
-  forcedFollowUp = null
-  scopeProbeFailureAtMs.clear()
-  scopeRefinementInFlight.clear()
 }
 
 // Circuit-breaker floors: enough budget for one user flow; search paginates by 1, so 2 leaves a safety click under the 30/min cap.
@@ -303,6 +294,10 @@ function startProbe(): Promise<GetRateLimitResult> {
   return probe
 }
 
+export function lastRateLimitReading(): GitHubRateLimitSnapshot | null {
+  return cached
+}
+
 export async function getRateLimit(options?: { force?: boolean }): Promise<GetRateLimitResult> {
   if (!options?.force && cached && Date.now() - cached.fetchedAt < RATE_LIMIT_CACHE_TTL_MS) {
     return { ok: true, snapshot: cached }
@@ -335,7 +330,7 @@ async function fetchRateLimitSnapshot(): Promise<GetRateLimitResult> {
     probeFailure = null
     return { ok: true, snapshot }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     probeFailure = { at: Date.now(), error: message }
     return { ok: false, error: message }
   }

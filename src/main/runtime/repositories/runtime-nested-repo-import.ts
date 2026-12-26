@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
+import {
+  InFlightPromiseDedupe,
+  stableInFlightKey
+} from '../../../shared/concurrency/in-flight-promise-dedupe'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -13,7 +19,8 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
-  getRepoRoutingConnectionId
+  getRepoRoutingConnectionId,
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
@@ -27,12 +34,25 @@ type RuntimeNestedRepoImportDependencies = {
   notifyReposChanged: () => void
 }
 
+type NestedImportArgs = {
+  parentPath: string
+  groupName: string
+  projectPaths: string[]
+  mode: ProjectGroupImportMode
+}
+
+// A hung import stops holding up its folder after this long.
+const IMPORT_HOLD_MS = 10 * 60_000
+
 function sanitizeImportError(fallback: string, error: unknown): string {
   console.warn(`[project-groups] ${fallback}`, error)
   return 'Repository could not be imported'
 }
 
 export class RuntimeNestedRepoImport {
+  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(IMPORT_HOLD_MS)
+  private readonly folderQueues = new Map<string, Promise<void>>()
+
   constructor(private readonly deps: RuntimeNestedRepoImportDependencies) {}
 
   async scan(path: string): Promise<NestedRepoScanResult> {
@@ -45,16 +65,26 @@ export class RuntimeNestedRepoImport {
     return scanNestedRepos({ path, options: { timeoutMs: 15_000 } })
   }
 
-  async import(args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    mode: ProjectGroupImportMode
-  }): Promise<ProjectGroupImportResult> {
+  /** A retry after a lost reply joins the import still running; another import of the folder follows
+   *  it, so that it finds the group the first one created. */
+  import(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
+    const folder = normalizeRuntimePathForComparison(resolve(args.parentPath))
+    const key = stableInFlightKey([folder, args.mode, args.groupName, args.projectPaths])
+    return this.sameImports.run(key, async () => {
+      const { running } = await runKeyedSerializedOperation(this.folderQueues, folder, async () => {
+        const running = this.runImport(args)
+        await withTimeout<unknown>(running, IMPORT_HOLD_MS, undefined)
+        return { running }
+      })
+      return running
+    })
+  }
+
+  private async runImport(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
     await refuseWslHostWindowsDrivePath(args.parentPath)
     await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
     const store = this.deps.getStore()
-    if (!store?.createProjectGroup || !store.moveProjectToGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!isAbsolute(args.parentPath)) {
@@ -64,19 +94,18 @@ export class RuntimeNestedRepoImport {
       { scanNestedRepos },
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
-      { inspectGitRepoAccessAsync }
+      { inspectGitRepoAccessAsync },
+      { detectRepoLocalMetadata }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
       import('../../project-groups/nested-repo-import-target'),
-      import('../../git/repositories/discovery/repo-detection')
+      import('../../git/repositories/discovery/repo-detection'),
+      import('../../repository-icons/repo-icon-autodetect')
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
     if (args.mode === 'project') {
-      if (!store.getProjectHostSetups || !store.getProjects || !store.updateProject) {
-        throw new Error('runtime_unavailable')
-      }
       const { importNestedAsMultiRepoProject } =
         await import('../../project-groups/nested-multi-repo-project-import')
       const { result } = await importNestedAsMultiRepoProject({
@@ -103,11 +132,11 @@ export class RuntimeNestedRepoImport {
       mode: args.mode,
       connectionId: null,
       repoPaths: selection.selectedPaths,
-      existingGroups: store.getProjectGroups?.() ?? [],
+      existingGroups: store.getProjectGroups(),
       existingRepos: store.getRepos(),
-      createGroup: (input) => store.createProjectGroup!(input),
-      renameGroup: (groupId, name) => store.updateProjectGroup?.(groupId, { name }),
-      reparentGroups: (moves) => store.setProjectGroupParents?.(moves)
+      createGroup: (input) => store.createProjectGroup(input),
+      renameGroup: (groupId, name) => store.updateProjectGroup(groupId, { name }),
+      reparentGroups: (moves) => store.setProjectGroupParents(moves)
     })
     const results: ProjectGroupImportResult['projects'] = selection.rejectedPaths.map(
       (repoPath) => ({
@@ -152,17 +181,28 @@ export class RuntimeNestedRepoImport {
           continue
         }
         // Import native rows only; SSH may share the path string. Paired hosts stamp native rows runtime:<env>, which still match.
-        const existing = store.getRepos().find(
-          (repo) =>
-            getRepoDialableSshTargetId(repo) === null &&
-            (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
-              // The resolved spelling names this machine's folder, so only native rows may match it.
-              (resolvedImportRepoPath !== null &&
-                getRepoRoutingConnectionId(repo) === null &&
-                !getRepoExecutionHostId(repo).startsWith('ssh:') &&
-                normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-        )
+        const findExisting = (): Repo | undefined =>
+          store.getRepos().find(
+            (repo) =>
+              getRepoDialableSshTargetId(repo) === null &&
+              (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
+                // The resolved spelling names this machine's folder, so only native rows may match it.
+                (resolvedImportRepoPath !== null &&
+                  getRepoRoutingConnectionId(repo) === null &&
+                  !getRepoExecutionHostId(repo).startsWith('ssh:') &&
+                  normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
+          )
         const group = groupResolver.getGroupForRepo(repoPath)
+        // This host scanned the folder; runtime: is the paired-client address, not another machine.
+        const detected = findExisting()
+          ? null
+          : await detectRepoLocalMetadata({
+              repoPath: importRepoPath,
+              kind: 'git',
+              executionHostId: LOCAL_EXECUTION_HOST_ID
+            })
+        // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
+        const existing = findExisting()
         if (existing) {
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
@@ -177,6 +217,7 @@ export class RuntimeNestedRepoImport {
           path: importRepoPath,
           displayName: getRepoName(importRepoPath),
           badgeColor: DEFAULT_REPO_BADGE_COLOR,
+          ...detected,
           addedAt: Date.now(),
           kind: 'git',
           externalWorktreeVisibilityLegacy: false,
@@ -204,7 +245,7 @@ export class RuntimeNestedRepoImport {
     const failedCount = results.filter((entry) => entry.status === 'failed').length
     if (importedCount + alreadyKnownCount === 0) {
       for (const group of groupResolver.getCreatedGroups().toReversed()) {
-        store.deleteProjectGroup?.(group.id)
+        store.deleteProjectGroup(group.id)
       }
     } else {
       groupResolver.applyReusedGroupChanges()

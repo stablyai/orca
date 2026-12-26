@@ -5,6 +5,10 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 import { highlightMarkdownCodeSpans } from '@/lib/markdown/markdown-code-highlight'
+import {
+  isPierreHighlightsReady,
+  subscribePierreHighlightsReady
+} from '@/lib/syntax-highlighting/pierre-highlights-loader'
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
@@ -103,8 +107,12 @@ function updateDecorations(
   transaction: Transaction,
   decorationSet: DecorationSet,
   name: string,
-  defaultLanguage: string | null | undefined
+  defaultLanguage: string | null | undefined,
+  pluginKey: PluginKey<DecorationSet>
 ): DecorationSet {
+  if (transaction.getMeta(pluginKey)) {
+    return createDecorations(transaction.doc, name, defaultLanguage)
+  }
   if (!transaction.docChanged) {
     return decorationSet
   }
@@ -148,12 +156,29 @@ function createRichMarkdownHighlightPlugin({
   defaultLanguage: string | null | undefined
 }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
+  let initializedWithHighlights = false
   return new Plugin<DecorationSet>({
     key,
     state: {
-      init: (_, { doc }) => createDecorations(doc, name, defaultLanguage),
+      init: (_, { doc }) => {
+        initializedWithHighlights = isPierreHighlightsReady()
+        return createDecorations(doc, name, defaultLanguage)
+      },
       apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, defaultLanguage)
+        updateDecorations(transaction, decorationSet, name, defaultLanguage, key)
+    },
+    view: (editorView) => {
+      const refresh = (): void => {
+        if (!editorView.isDestroyed && findAllCodeBlocks(editorView.state.doc, name).length > 0) {
+          editorView.dispatch(editorView.state.tr.setMeta(key, true))
+        }
+      }
+      if (!initializedWithHighlights && isPierreHighlightsReady()) {
+        queueMicrotask(refresh)
+        return {}
+      }
+      const unsubscribe = subscribePierreHighlightsReady(refresh)
+      return { destroy: unsubscribe }
     },
     props: {
       decorations: (state) => key.getState(state)

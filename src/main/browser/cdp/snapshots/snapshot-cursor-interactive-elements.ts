@@ -1,17 +1,7 @@
 import type { SnapshotEntry } from './snapshot-ax-tree-walk'
 import type { CdpCommandSender } from '../debugger/cdp-command-sender'
 
-// Find controls omitted from the accessibility tree, such as styled div buttons.
-export async function findCursorInteractiveElements(
-  sendCommand: CdpCommandSender,
-  existingEntries: SnapshotEntry[]
-): Promise<SnapshotEntry[]> {
-  const existingNodeIds = new Set(existingEntries.map((e) => e.backendDOMNodeId))
-  const results: SnapshotEntry[] = []
-
-  try {
-    const { result } = (await sendCommand('Runtime.evaluate', {
-      expression: `(() => {
+export const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
         const SKIP_ROLES = new Set(['button','link','textbox','checkbox','radio','tab',
           'menuitem','option','switch','slider','combobox','searchbox','spinbutton','treeitem',
           'menuitemcheckbox','menuitemradio']);
@@ -19,6 +9,13 @@ export async function findCursorInteractiveElements(
         const seen = new Set();
         const found = [];
         const matchedElements = [];
+
+        // Names go to the agent as text, so a cut must not strand half of a surrogate pair.
+        function capCodeUnits(text, max) {
+          if (text.length <= max) return text;
+          const last = text.charCodeAt(max - 1);
+          return text.slice(0, last >= 0xD800 && last <= 0xDBFF ? max - 1 : max);
+        }
 
         function check(el) {
           if (seen.has(el)) return;
@@ -29,7 +26,7 @@ export async function findCursorInteractiveElements(
           if (role && SKIP_ROLES.has(role)) return;
           const rect = el.getBoundingClientRect();
           if (rect.width === 0 || rect.height === 0) return;
-          const text = (el.ariaLabel || el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 80);
+          const text = capCodeUnits((el.ariaLabel || el.getAttribute('aria-label') || el.textContent || '').trim(), 80);
           if (!text) return;
           found.push({ text, tag });
           matchedElements.push(el);
@@ -48,7 +45,20 @@ export async function findCursorInteractiveElements(
 
         window.__orcaCursorInteractive = matchedElements;
         return JSON.stringify(found);
-      })()`,
+      })()`
+
+// Find controls omitted from the accessibility tree, such as styled div buttons.
+export async function findCursorInteractiveElements(
+  sendCommand: CdpCommandSender,
+  existingEntries: SnapshotEntry[]
+): Promise<SnapshotEntry[]> {
+  const existingNodeIds = new Set(existingEntries.map((e) => e.backendDOMNodeId))
+  const results: SnapshotEntry[] = []
+
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Runtime.evaluate with returnByValue returns the string the script above builds.
+    const { result } = (await sendCommand('Runtime.evaluate', {
+      expression: CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION,
       returnByValue: true
     })) as { result: { value: string } }
 

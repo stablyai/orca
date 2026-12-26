@@ -11,6 +11,7 @@ import {
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { getPRReviewCommentLineNumbersFromPatch } from './pr-review-comment-lines'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 
 const MAX_PR_FILES = 300
@@ -21,7 +22,6 @@ type RESTPRFile = {
   status: string
   additions: number
   deletions: number
-  changes: number
   patch?: string
 }
 
@@ -46,12 +46,9 @@ function mapFileStatus(raw: string): GitHubPRFile['status'] {
   }
 }
 
-function isBinaryHint(file: RESTPRFile): boolean {
-  return file.patch === undefined && file.changes > 0
-}
-
 export type PRDetailMetadata = {
   body: string
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   headSha?: string
   baseSha?: string
@@ -65,14 +62,14 @@ export async function getPRMetadata(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<PRDetailMetadata> {
   if (!repository) {
-    return { body: '' }
+    return { body: '', bodyUnavailable: true }
   }
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
   if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
-    return { body: '' }
+    return { body: '', bodyUnavailable: true }
   }
   try {
     noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
@@ -99,7 +96,7 @@ export async function getPRMetadata(
     }
     return metadata
   } catch {
-    return { body: '' }
+    return { body: '', bodyUnavailable: true }
   }
 }
 
@@ -126,15 +123,14 @@ export async function getPRFiles(
         return null
       }
       const pageSuffix = page === 1 ? '' : `&page=${page}`
-      noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
-      const { stdout } = await ghExecFileAsync(
-        [
-          'api',
-          ...(options.noCache ? [] : ['--cache', '60s']),
-          `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
-        ],
-        ghOptions
-      )
+      const endpoint = `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
+      let stdout: string
+      if (options.noCache) {
+        stdout = await revalidateGitHubRestJson(repository, endpoint, ghOptions)
+      } else {
+        noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
+        stdout = (await ghExecFileAsync(['api', '--cache', '60s', endpoint], ghOptions)).stdout
+      }
       const pageData = JSON.parse(stdout) as RESTPRFile[]
       data.push(...pageData.slice(0, MAX_PR_FILES - data.length))
       if (pageData.length < 100) {
@@ -147,7 +143,8 @@ export async function getPRFiles(
       status: mapFileStatus(file.status),
       additions: file.additions,
       deletions: file.deletions,
-      isBinary: isBinaryHint(file),
+      // GitHub also omits the patch of large text files; reading the contents detects real binaries.
+      isBinary: false,
       reviewCommentLineNumbers: getPRReviewCommentLineNumbersFromPatch(file.patch)
     }))
   } catch {
@@ -164,6 +161,8 @@ export function mergePRFileViewedStates(
   }
   return files.map((file) => ({
     ...file,
+    // REST reports 0/0 for files past its total diff limit; GraphQL still counts them.
+    ...(file.additions + file.deletions === 0 ? viewedStates.lineCounts.get(file.path) : {}),
     viewerViewedState: viewedStates.viewedStates.get(file.path) ?? 'UNVIEWED'
   }))
 }

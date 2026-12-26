@@ -10,9 +10,9 @@ import {
   terminateWatcherChild
 } from '../child-lifecycle/parcel-watcher-child-termination'
 import { resetPendingSubscribeAttempt } from './parcel-watcher-pending-subscribe'
-import type { WatcherProcessCrashFuse } from './parcel-watcher-crash-fuse'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
+import type { WatcherProcessCrashFuse } from '../../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatcherProcessSubscriptionRecord } from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 export type WatcherRecoveryBindings = {
   records: Map<number, WatcherProcessSubscriptionRecord>

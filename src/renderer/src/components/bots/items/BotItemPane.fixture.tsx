@@ -1,13 +1,17 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent, BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type {
+  BotItem,
+  BotItemEvent,
+  BotItemLinkView
+} from '../../../../../shared/bots/items/bot-items'
 import { BotItemPaneFrame } from './BotItemPane'
 import { BotItemBody, BotItemDeletedNotice } from './BotItemView'
 import { BotItemLoading } from './BotItemLoading'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { botRefKey } from '@/lib/bot-hosts'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 const item = makeTestBotItem(6, {
   title: 'Ship the share dialog',
@@ -68,6 +72,7 @@ function Pane({
               item: shown,
               events: activity,
               eventsRead: true,
+              refreshed: true,
               hasEarlier,
               failed: false,
               deleted,

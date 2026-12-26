@@ -8,6 +8,7 @@ import type {
   ComputerProviderCapabilities,
   ComputerSnapshotResult
 } from '../../../shared/computer/computer-use-runtime-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   assertMacOSProviderCapability,
   macOSActionCapabilityKey,
@@ -77,7 +78,6 @@ export class MacOSNativeProviderClient {
     this.socket = null
     this.socketStartPromise = null
     this.socketStartGeneration++
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.cleanupActiveSocketListeners()
     if (socket && !socket.destroyed) {
@@ -126,10 +126,7 @@ export class MacOSNativeProviderClient {
     try {
       await writeNativeProviderLine(transport, line)
     } catch (error) {
-      const wrapped = new RuntimeClientError(
-        'accessibility_error',
-        error instanceof Error ? error.message : String(error)
-      )
+      const wrapped = new RuntimeClientError('accessibility_error', errorMessage(error))
       const pending = this.pending.get(id)
       if (pending) {
         clearTimeout(pending.timer)
@@ -280,6 +277,7 @@ export class MacOSNativeProviderClient {
     this.rejectPending(error)
   }
   private releaseHelperGeneration(): void {
+    this.providerCapabilities = null
     // A wedged helper may never read terminate; also reap its process.
     this.providerProcess.reap()
     if (!this.socketDirectory) {

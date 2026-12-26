@@ -3,9 +3,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { botRefKey } from '@/lib/bot-hosts'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BotItemBody } from './BotItemView'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
@@ -61,6 +61,7 @@ const severalItem = makeTestBotItem(231, {
 })
 const severalView = {
   eventsRead: true,
+  refreshed: true,
   hasEarlier: false,
   failed: false,
   deleted: false,

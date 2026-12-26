@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
+import { shouldIncludeFileExplorerEntry } from '../tree/file-explorer-entries'
 
 export type ExplorerRootOption = { value: string; label: string }
 
@@ -68,15 +69,42 @@ export function getExplorerDisplayDepth(
   displayRootPath: string | null
 ): number {
   const relative = displayRootPath ? getRelativePathInsideRoot(displayRootPath, worktreePath) : null
-  return relative ? splitPathSegments(relative).length : 0
+  return relative ? splitPathSegments(relative, worktreePath).length : 0
 }
 
 /** Includes the displayed root for loading and refresh without persisting it as a user-expanded folder. */
 export function getExplorerEffectiveExpanded(
   expanded: Set<string>,
-  displayRootPath: string | null
+  displayRootPath: string | null,
+  worktreePath: string | null
 ): Set<string> {
-  return displayRootPath && !expanded.has(displayRootPath)
-    ? new Set([...expanded, displayRootPath])
-    : expanded
+  // Keep descendants in the saved expansion, but let full refresh mark their listings stale
+  // until the user opens the collapsed ancestor. A scoped root is visible in its own right.
+  const effective = new Set<string>()
+  for (const path of expanded) {
+    const scoped = getRelativePathInsideRoot(path, displayRootPath)
+    const root = scoped === null ? worktreePath : displayRootPath
+    const relative = scoped ?? getRelativePathInsideRoot(path, worktreePath)
+    if (!root || relative === null) {
+      continue
+    }
+    let parent = root
+    const segments = splitPathSegments(relative, root)
+    const visible = segments.every((name, index) => {
+      if (!shouldIncludeFileExplorerEntry({ name, isDirectory: true, isSymlink: false })) {
+        return false
+      }
+      parent = joinPath(parent, name)
+      return index === segments.length - 1 || expanded.has(parent)
+    })
+    if (visible) {
+      effective.add(path)
+    }
+  }
+  if (displayRootPath) {
+    effective.add(displayRootPath)
+  }
+  return effective.size === expanded.size && (!displayRootPath || expanded.has(displayRootPath))
+    ? expanded
+    : effective
 }

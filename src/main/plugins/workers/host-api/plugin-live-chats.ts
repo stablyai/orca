@@ -1,5 +1,6 @@
 import { hostSnapshotAffirmsAgentSessions } from '../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   PLUGIN_LIVE_CHAT_LIMIT,
@@ -45,13 +46,15 @@ export function projectLiveChats(
   return { sessions, truncated, unverifiable: !hostSnapshotAffirmsAgentSessions(frame) }
 }
 
-const resolvedWorkspace = z.object({
-  worktree: z.object({
-    id: z.string(),
-    hostId: z.string().optional(),
-    identity: z.object({ key: z.string() }).optional()
+const resolvedWorkspace = lazyZodSchema(() =>
+  z.object({
+    worktree: z.object({
+      id: z.string(),
+      hostId: z.string().optional(),
+      identity: z.object({ key: z.string() }).optional()
+    })
   })
-})
+)
 
 export async function listPluginLiveChats(
   workspaceId: string,

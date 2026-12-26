@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: when a plugin's background code runs.
 import { Zap } from 'lucide-react'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginEventName } from '../../../../../shared/plugins/contributions/plugin-event-contribution'
@@ -24,6 +26,11 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
       return t(
         'auto.components.settings.PluginContributionActionEvents.worktreeRemoved',
         'When a workspace is removed'
+      )
+    case 'agent.liveChats.changed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.liveChatsChanged',
+        'When open chats change'
       )
     case 'agent.status.changed':
       return t(

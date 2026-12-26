@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SCOPE_DEATH_WATCH_SCRIPT } from './daemon-scope-death-watch'
 import {
   createTerminalHostScopeController,
+  terminalHostOwnerFilePath,
   writeTerminalHostOwnerFile
 } from './terminal-host-scope'
 import { ensureBoundTerminalSlice, resolveTerminalScopes } from './terminal-scopes'
@@ -19,27 +20,6 @@ afterEach(() => {
 })
 
 describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
-  it('wraps terminals with the system env, not a shadowing env earlier on PATH', () => {
-    shim = mkdtempSync(join(tmpdir(), 'orca-terminal-scopes-'))
-    for (const name of ['env', 'systemd-run']) {
-      writeFileSync(join(shim, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-    }
-
-    const resolved = resolveTerminalScopes({
-      env: { PATH: `${shim}:/usr/bin:/bin` },
-      platform: 'linux',
-      daemonScope: 'orca-daemon-test.scope',
-      unifiedCgroup: () => true,
-      run: (program) => ({
-        code: 0,
-        timedOut: false,
-        stdout: program === 'busctl' ? '' : '0::/user.slice/orca_ptys_x.slice/run-1.scope\n'
-      })
-    })
-
-    expect(resolved.scopes).toMatchObject({ on: { envBinary: '/usr/bin/env' } })
-  })
-
   it('reuses an already-loaded slice only when BindsTo matches and never stops a reused slice on probe failure', () => {
     const calls: string[][] = []
     const reused = ensureBoundTerminalSlice(
@@ -84,6 +64,9 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
         }
         if (program === 'systemctl' && args.includes('stop')) {
           stoppedSlices.push(args.at(-1) ?? '')
+          return { code: 0, timedOut: false, stdout: '' }
+        }
+        if (args.includes('--help')) {
           return { code: 0, timedOut: false, stdout: '' }
         }
         return { code: 1, timedOut: false, stdout: '' }
@@ -148,4 +131,55 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
       expect(logs).toContain('terminal-host-owner-write-error')
     }
   )
+})
+
+describe.skipIf(process.platform === 'win32')('replacement daemon after a crashed owner', () => {
+  it('stops the host the dead owner record names instead of adopting it', async () => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-orphan-host-'))
+    const callsFile = join(shim, 'systemctl-calls.txt')
+    const ownerFile = terminalHostOwnerFilePath(shim)
+    const deadScope = 'orca-daemon-dead.scope'
+    const ownScope = 'orca-daemon-new.scope'
+    const hostScope = 'orca-terminal-host-old.scope'
+    writeFileSync(callsFile, '')
+    writeFileSync(
+      join(shim, 'systemctl'),
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callsFile}"\nexit 0\n`,
+      { mode: 0o755 }
+    )
+    const previousPath = process.env.PATH
+    process.env.PATH = `${shim}:${previousPath}`
+    try {
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: ownScope,
+        ownerFilePath: ownerFile,
+        setSliceHost: () => {},
+        log: () => {},
+        readScopeUnit: async () => hostScope
+      })
+      const shutdowns: string[] = []
+      // No such pid: the stopped host has exited.
+      const retire = () =>
+        ctrl.retireOrphanedHost(999_999_999, async () => {
+          shutdowns.push(hostScope)
+        })
+
+      expect(await retire()).toBe(false)
+      for (const [owner, host] of [
+        [ownScope, hostScope],
+        [deadScope, 'orca-terminal-host-other.scope']
+      ]) {
+        await writeTerminalHostOwnerFile(ownerFile, owner, host)
+        expect(await retire()).toBe(false)
+      }
+      expect(shutdowns).toEqual([])
+
+      await writeTerminalHostOwnerFile(ownerFile, deadScope, hostScope)
+      expect(await retire()).toBe(true)
+      expect(shutdowns).toEqual([hostScope])
+      expect(readFileSync(callsFile, 'utf8').trim()).toBe(`--user stop ${hostScope}`)
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
 })

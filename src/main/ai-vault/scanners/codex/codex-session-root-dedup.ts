@@ -4,19 +4,19 @@ import { sessionFileExecutionNamespace } from '../../../../shared/ai-vault/scann
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
+import { CODEX_ROLLOUT_FILE_NAME_PATTERN } from '../../../codex/history/rollouts/codex-rollout-compressed-twin'
 
 // Bridging and backfill expose one rollout through multiple roots; list only its canonical alias (#7521).
 
 // Legacy names require content proof; canonical names encode immutable rollout identity.
-const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
 
 // Hosts can scan foreign-platform paths, so handle both separators independently of node:path.
-function lastPathSegment(filePath: string): string {
+export function lastPathSegment(filePath: string): string {
   return filePath.split(/[\\/]/).at(-1) ?? ''
 }
 
 // Codex archives idle rollouts as .jsonl.zst and restores the .jsonl on resume, so both names alias one rollout.
-function codexRolloutAliasName(fileName: string): string {
+export function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
 }
 

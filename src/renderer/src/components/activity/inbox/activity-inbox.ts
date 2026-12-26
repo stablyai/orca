@@ -120,13 +120,13 @@ type AgentAttentionSource = Pick<
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
 /**
- * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotWorkspace` says
+ * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
@@ -157,7 +157,7 @@ export function hasActivityInboxAgentAttention(
     if (
       kind === 'ask' ||
       kind === 'failed' ||
-      (kind === 'outcome' && !isBotWorkspace?.(worktreeId))
+      (kind === 'outcome' && !isBotRow?.(worktreeId, entry))
     ) {
       return true
     }
@@ -210,20 +210,20 @@ export function readActivityInboxBotKeys(botsEnabled: boolean): string {
 /**
  * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
  * Needs you count (which excludes snoozed items), nor an offline or unlisted host's: those come back.
- * Nor any bot of an empty list, which a host without its store answers.
+ * Nor any bot of an empty list, which a host without its store answers, unless `emptyDrops`.
  */
-export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
+export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops = false): boolean {
   const host = readBotHostIds().find((id) => id === hostId)
   if (host === undefined || readBotHostState(host) !== 'live' || !readBotHostListed(host)) {
     return false
   }
   const bots = readHostBots(host)
-  return bots.length > 0 && !bots.some((bot) => bot.id === botId)
+  return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
 }
 
 /**
- * Whether the bot's Needs you holds something new to you: an item someone else moved after the bot's seen mark
- * (the host's, which its Items tab and a paired phone move too). From what the bot list holds; no item read.
+ * Whether the bot's Needs you holds something new to you: an item someone else moved after your own seen mark
+ * on the bot, as the host keeps it for you. From what the bot list holds; no item read.
  * An older host can't say what is new, so its items stay to-dos until they're answered.
  */
 export function botHasNewNeedingYou(bot: Bot): boolean {
