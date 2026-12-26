@@ -18863,6 +18863,7 @@
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
             "projectDetail": "Proje",
+            "hostsConfigured": "{{count}} ana makine yapılandırıldı",
             "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {

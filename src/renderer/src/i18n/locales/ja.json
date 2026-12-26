@@ -17801,6 +17801,7 @@
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
             "projectDetail": "プロジェクト",
+            "hostsConfigured": "{{count}} 台のホストを設定済み",
             "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {

@@ -19625,6 +19625,7 @@
             "listLabel": "Проекты",
             "noProjects": "Проектов пока нет.",
             "projectDetail": "Проект",
+            "hostsConfigured": "Настроено хостов: {{count}}",
             "manageProjects": "Управлять проектами"
           },
           "RunTargetCombobox": {

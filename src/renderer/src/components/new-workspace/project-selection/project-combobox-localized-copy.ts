@@ -12,7 +12,7 @@ export function translateProjectOptionDetail(detail: string): string {
     ? translate(
         'auto.components.new.workspace.ProjectCombobox.hostsConfigured',
         '{{count}} hosts configured',
-        { count: Number(hostCount), defaultValue_one: '{{count}} host configured' }
+        { count: Number(hostCount) }
       )
     : detail
 }
