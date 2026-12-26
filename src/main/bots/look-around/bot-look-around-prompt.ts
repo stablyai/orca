@@ -18,8 +18,9 @@ function historyLines(heading: string, list: readonly LookHistoryEntry[]): strin
     ? []
     : [
         heading,
-        ...list.map((entry) =>
-          entry.link ? `- ${entry.title} (${entry.link})` : `- ${entry.title}`
+        // One line each, so stored text can't add instruction lines to the next look.
+        ...list.map(({ title, link }) =>
+          `- ${title}${link ? ` (${link})` : ''}`.replace(/\s+/g, ' ')
         )
       ]
 }
@@ -83,7 +84,7 @@ export function lookAroundPrompt(input: {
     '',
     `Look for: ${input.focus.trim() || DEFAULT_FOCUS}`,
     '',
-    `Also look at \`${cli} worktree ps --since 7d\` for workspaces with an open agent that fit your purpose and the focus above, and aren't already under a bot. Judge the work from the agents' recent activity, group related workspaces, and suggest taking them over only when you can name a concrete next step and what your owner could stop keeping track of. Check \`${cli} bot list\` for other bots' purposes and point to the right bot when appropriate. Put the offer in Suggestions with \`bot suggest\`; its ask should name the bot and workspace IDs to hand over.`,
+    `Also look at \`${cli} worktree ps --since 7d\` for workspaces with an open agent that fit your purpose and the focus above, and aren't already under a bot. Judge the work from the agents' recent activity, group related workspaces, and suggest taking them over only when you can name a concrete next step and what your owner could stop keeping track of. Check \`${cli} bot list\` for other bots' purposes and point to the right bot when appropriate. Put the offer in Suggestions; its ask should name the bot and workspace IDs to hand over.`,
     '',
     ...historyLines(
       'Still listed (suggest again with the same title and link only if still true):',
