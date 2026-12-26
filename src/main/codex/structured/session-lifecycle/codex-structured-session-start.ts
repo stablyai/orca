@@ -35,7 +35,11 @@ import * as codexSessionOptions from '../catalog/codex-structured-session-option
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
-import * as tiers from '../catalog/codex-structured-service-tier'
+import {
+  CODEX_DEFAULT_SERVICE_TIER,
+  openedCodexServiceTier,
+  reportedCodexThreadOptions
+} from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
@@ -191,7 +195,7 @@ export async function openCodexStructuredSession(
   const keptTurns = kept.turns
   const [serviceTier, launchedCli] = await wait(
     Promise.all([
-      tiers.openedCodexServiceTier(
+      openedCodexServiceTier(
         opened,
         async () =>
           start.named?.configured ??
@@ -232,7 +236,7 @@ export async function openCodexStructuredSession(
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: codexSessionOptions.restoredCodexSessionOptions(input.options),
-    reportedOptions: tiers.reportedCodexThreadOptions(opened),
+    reportedOptions: reportedCodexThreadOptions(opened),
     nativeDefaults: serviceTier ? { serviceTier } : {},
     appliedTurnOptions: {
       ...(opened.model ? { model: opened.model } : {}),
@@ -240,7 +244,7 @@ export async function openCodexStructuredSession(
       ...(serviceTier ? { serviceTier } : {})
     },
     appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: serviceTier ?? tiers.CODEX_DEFAULT_SERVICE_TIER,
+      serviceTier: serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
       interactionMode: 'default'
     }),
     appliedSettings: attempt.window.appliedSettings,
