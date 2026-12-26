@@ -66,10 +66,11 @@ type ListProps = WorktreeListProps & {
 
 const ignoreViewportPending = (): void => {}
 
-const handleOpenRepoSettings = (projectId: string, sectionId?: string): void => {
+const handleOpenRepoSettings = (repo: Repo, sectionId?: string): void => {
   appStoreActions.openSettingsTarget({
     pane: 'repo',
-    repoId: projectId,
+    repoId: repo.id,
+    hostId: getRepoExecutionHostId(repo),
     ...(sectionId ? { sectionId } : {})
   })
   appStoreActions.openSettingsPage()

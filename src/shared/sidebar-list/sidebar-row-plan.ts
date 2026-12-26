@@ -60,6 +60,7 @@ import type {
   WorktreeGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
+import { createProjectIconRepoLookup } from './sections/project-icon-repo'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
@@ -324,6 +325,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   }
   // Only host sections read it, to place an empty group; built once per plan, on first use.
   const getProjectGroupHostIds = createProjectGroupHostLookup(repos, projectGroups, defaultHostId)
+  const getProjectIconRepo = createProjectIconRepoLookup(repos, repoMap, projectIndex)
   const hostIdOf = createSidebarRowHostLookup(folders.pairByIdentity, repoOf, defaultHostId)
-  return { occurrencePlan: { ...occurrencePlan, hostIdOf }, render, getProjectGroupHostIds }
+  return {
+    occurrencePlan: { ...occurrencePlan, hostIdOf },
+    render,
+    getProjectGroupHostIds,
+    getProjectIconRepo
+  }
 }
