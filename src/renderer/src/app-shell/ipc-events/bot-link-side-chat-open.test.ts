@@ -304,4 +304,49 @@ describe('desktop new-side-chat bot deep link', () => {
     expect(mocks.openBotChatTab).not.toHaveBeenCalled()
     expect(mocks.listeners.size).toBe(0)
   })
+
+  it('logs failed (not cancelled) when openBotChatTab stops intent on refusal or error, and cancelled on real navigation', async () => {
+    const bot = makeBot('bot-tab-outcome')
+    publishBots([bot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+    mocks.callRuntimeRpc.mockResolvedValue({ sessionId: 'side-chat-refused' })
+
+    // Home refusal / activation failure: openBotChatTab stops intent and returns false without navigation.
+    mocks.openBotChatTab.mockImplementationOnce(
+      (_bot: unknown, _sessionId: string, intent: { stop: () => void }) => {
+        intent.stop()
+        return Promise.resolve(false)
+      }
+    )
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await waitOutcome({ outcome: 'failed', botId: bot.id, sessionId: 'side-chat-refused' })
+    expect(mocks.listeners.size).toBe(0)
+
+    // Activation throws after stopping intent without navigation: still toasts and logs failed.
+    mocks.recordBreadcrumb.mockReset()
+    mocks.openBotChatTab.mockImplementationOnce(
+      (_bot: unknown, _sessionId: string, intent: { stop: () => void }) => {
+        intent.stop()
+        return Promise.reject(new Error('activation_failed'))
+      }
+    )
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await waitOutcome({ outcome: 'failed', botId: bot.id, error: 'activation_failed' })
+    expect(mocks.toastError).toHaveBeenCalledTimes(1)
+    expect(mocks.listeners.size).toBe(0)
+
+    // Genuine user navigation during openBotChatTab before intent.stop(): logs cancelled.
+    mocks.recordBreadcrumb.mockReset()
+    mocks.toastError.mockReset()
+    mocks.openBotChatTab.mockImplementationOnce(
+      (_bot: unknown, _sessionId: string, intent: { stop: () => void }) => {
+        navigateAway('folder:moved-during-tab-open')
+        intent.stop()
+        return Promise.resolve(false)
+      }
+    )
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await waitOutcome({ outcome: 'cancelled', botId: bot.id, sessionId: 'side-chat-refused' })
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
+  })
 })
