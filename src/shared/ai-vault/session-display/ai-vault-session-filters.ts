@@ -11,9 +11,10 @@ import {
 } from '../../quick-open/quick-open-path-search'
 import { splitAiVaultSearchQuery } from '../search/ai-vault-search-query-operators'
 import {
-  aiVaultSessionInScope,
-  createAiVaultScopeCwdMatcher
-} from '../scanning/ai-vault-scope-cwd-match'
+  aiVaultSessionMatchesWorkspaceScope,
+  type AiVaultWorkspaceScopeOwner
+} from './ai-vault-workspace-scope-filter'
+import { createAiVaultScopeCwdMatcher } from '../scanning/ai-vault-scope-cwd-match'
 
 import {
   type AiVaultAgent,
@@ -49,6 +50,8 @@ export type AiVaultSessionFilterState = {
   scope: AiVaultScope
   sort: AiVaultSort
   activeWorktreePaths: readonly string[]
+  activeWorktreeOwner?: AiVaultWorkspaceScopeOwner | null
+  resolveSessionOwnerWorkspaceId?: (session: AiVaultSession) => string | null
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
@@ -97,7 +100,15 @@ export function filterAiVaultSessions(
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
       return false
     }
-    if (filters.scope === 'workspace' && !aiVaultSessionInScope(inWorkspace, session)) {
+    if (
+      filters.scope === 'workspace' &&
+      !aiVaultSessionMatchesWorkspaceScope(
+        session,
+        inWorkspace,
+        filters.activeWorktreeOwner,
+        filters.resolveSessionOwnerWorkspaceId?.(session)
+      )
+    ) {
       return false
     }
     if (filters.scope === 'project') {

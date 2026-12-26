@@ -9,7 +9,7 @@ import { SessionSearchCursorError } from './query/session-search-page-cursor'
 
 /** Host scope bypasses the client path cap; absent scope leaves request filters unchanged. */
 export type SessionSearchHostScope =
-  | { kind: 'resolved'; paths: readonly string[] }
+  | { kind: 'resolved'; paths: readonly string[]; placedSessionKeys?: readonly string[] }
   | { kind: 'unknown' }
 
 export type SessionSearchService = {
@@ -42,7 +42,16 @@ export function createSessionSearchService({
       try {
         const result = engine.search(
           hostScope
-            ? { ...request, filters: { ...request.filters, scopePaths: hostScope.paths } }
+            ? {
+                ...request,
+                filters: {
+                  ...request.filters,
+                  scopePaths: hostScope.paths,
+                  ...(hostScope.placedSessionKeys?.length
+                    ? { placedSessionKeys: hostScope.placedSessionKeys }
+                    : {})
+                }
+              }
             : request
         )
         return {

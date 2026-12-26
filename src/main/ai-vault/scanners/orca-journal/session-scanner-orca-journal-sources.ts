@@ -6,6 +6,7 @@ import {
   type AiVaultScanIssue
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { aiVaultWorkspaceOwnerMatchesId } from '../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultScanOptions,
@@ -122,10 +123,37 @@ export async function orcaJournalDiscoveries(
   const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
     discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
   )
+  const scopeOwner =
+    scopeOnly && options.scopeWorkspaceId
+      ? { worktreeId: options.scopeWorkspaceId, priorWorktreeIds: options.scopeWorkspacePriorIds }
+      : null
+  const ownedSessionKeys =
+    scopeOnly && options.scopeOwnedSessionKeys?.length
+      ? new Set(options.scopeOwnedSessionKeys)
+      : null
+  const placedSessionKeys =
+    scopeOnly && options.scopePlacedSessionKeys?.length
+      ? new Set(options.scopePlacedSessionKeys)
+      : null
+  const hasRowKey = (keys: ReadonlySet<string> | null, row: OrcaJournalDiscoveryRow): boolean =>
+    keys !== null &&
+    (keys.has(`${row.agent}\0${row.sessionId}`) ||
+      (row.nativeId !== null && keys.has(`${row.agent}\0${row.nativeId}`)))
   const uncoveredRows = rawRows.filter((row) => {
+    const isPlaced = hasRowKey(placedSessionKeys, row)
+    const isOwned = isPlaced || hasRowKey(ownedSessionKeys, row)
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
-    if (scopeOnly && !matchesScope) {
+    if (scopeOnly && !matchesScope && !isPlaced) {
       return false
+    }
+    if (scopeOwner && !isOwned) {
+      if (row.workspaceId) {
+        if (!aiVaultWorkspaceOwnerMatchesId(scopeOwner, row.workspaceId)) {
+          return false
+        }
+      } else if (options.scopeWorkspaceSharesPath) {
+        return false
+      }
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
     const historyAgents = aiVaultHistoryAgents(row.agent)
@@ -167,7 +195,7 @@ export async function orcaJournalDiscoveries(
       limited && inScope
         ? agentRows
             .slice(limitPerAgent)
-            .filter((row) => inScope(row.cwd, dbPath))
+            .filter((row) => inScope(row.cwd, dbPath) || hasRowKey(placedSessionKeys, row))
             .map(toFile)
         : undefined
     discoveries.push({

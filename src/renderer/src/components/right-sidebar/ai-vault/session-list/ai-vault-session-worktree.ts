@@ -4,6 +4,10 @@ import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-works
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import {
+  deriveAiVaultWorkspaceScopeOwner,
+  type AiVaultWorkspaceScopeOwner
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 
 /** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort. */
 export function aiVaultSessionOwnerWorkspaces(
@@ -22,6 +26,18 @@ export function useAiVaultSessionOwnerWorkspaces(
   return useMemo(
     () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces),
     [folderWorkspaces, worktrees]
+  )
+}
+
+export function useAiVaultWorkspaceScopeOwner(
+  activeWorktree: Worktree | null,
+  worktrees: readonly Worktree[],
+  folderWorkspaces: readonly FolderWorkspace[]
+): AiVaultWorkspaceScopeOwner | null {
+  const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(worktrees, { folderWorkspaces })
+  return useMemo(
+    () => deriveAiVaultWorkspaceScopeOwner(activeWorktree, ownerWorkspaces),
+    [activeWorktree, ownerWorkspaces]
   )
 }
 

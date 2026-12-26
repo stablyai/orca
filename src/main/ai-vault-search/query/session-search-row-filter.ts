@@ -9,7 +9,7 @@ type SessionRowPredicate = {
 /** Population SQL and point eligibility share all predicates and scope normalization. */
 export type SessionRowFilter = SessionRowPredicate & {
   candidate: SessionRowPredicate
-  matchesScope: (key: string | null) => boolean
+  matchesScope: (key: string | null, agent?: string, sessionId?: string) => boolean
 }
 
 // Use the sidebar’s cwd identity so indexed sessions and scopes share path normalization.
@@ -41,18 +41,36 @@ export function sessionRowFilter(
     candidate,
     matchesScope: () => true
   }
+  const placedPairs = (filters.placedSessionKeys ?? []).flatMap((key): [string, string][] => {
+    const sep = key.indexOf('\0')
+    return sep > 0 && sep < key.length - 1 ? [[key.slice(0, sep), key.slice(sep + 1)]] : []
+  })
+  const placedSet =
+    placedPairs.length > 0 ? new Set(placedPairs.map(([agent, id]) => `${agent}\0${id}`)) : null
   if (filters.scopePaths && filters.scopePaths.length > 0) {
     // Unkeyable scopes must not widen a scoped query to every session.
     const keys = filters.scopePaths
       .map(cwdKey)
       .filter((key) => key !== null)
       .map((key) => key.toWellFormed())
-    filter.matchesScope = scopeMatcher(keys)
-    if (keys.length === 0) {
+    const cwdInScope = scopeMatcher(keys)
+    filter.matchesScope = (key, agent, sessionId) =>
+      (placedSet !== null &&
+        agent !== undefined &&
+        sessionId !== undefined &&
+        placedSet.has(`${agent}\0${sessionId}`)) ||
+      cwdInScope(key)
+    if (keys.length === 0 && placedPairs.length === 0) {
       filter.conditions.push('0 = 1')
-    } else {
+    } else if (keys.length === 0) {
+      filter.conditions.push(PLACED_ONLY_CONDITION)
+      filter.values.push(JSON.stringify(placedPairs))
+    } else if (placedPairs.length === 0) {
       filter.conditions.push(SCOPE_CONDITION)
       filter.values.push(JSON.stringify(keys.map(scopeRange)))
+    } else {
+      filter.conditions.push(SCOPE_WITH_PLACED_CONDITION)
+      filter.values.push(JSON.stringify(keys.map(scopeRange)), JSON.stringify(placedPairs))
     }
   }
   return filter
@@ -63,6 +81,20 @@ const SCOPE_CONDITION = `id IN (
   SELECT scoped.id FROM json_each(?) AS scope JOIN sessions AS scoped
     ON scoped.${CWD} = scope.value ->> 0
     OR (scoped.${CWD} >= scope.value ->> 1 AND scoped.${CWD} < scope.value ->> 2)
+)`
+
+const PLACED_ONLY_CONDITION = `id IN (
+  SELECT placed.id FROM json_each(?) AS p JOIN sessions AS placed INDEXED BY sessions_session_id
+    ON placed.session_id = p.value ->> 1 AND placed.agent = p.value ->> 0
+)`
+
+const SCOPE_WITH_PLACED_CONDITION = `id IN (
+  SELECT scoped.id FROM json_each(?) AS scope JOIN sessions AS scoped
+    ON scoped.${CWD} = scope.value ->> 0
+    OR (scoped.${CWD} >= scope.value ->> 1 AND scoped.${CWD} < scope.value ->> 2)
+  UNION
+  SELECT placed.id FROM json_each(?) AS p JOIN sessions AS placed INDEXED BY sessions_session_id
+    ON placed.session_id = p.value ->> 1 AND placed.agent = p.value ->> 0
 )`
 
 function scopeMatcher(keys: readonly string[]): SessionRowFilter['matchesScope'] {

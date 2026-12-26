@@ -32,10 +32,13 @@ import {
 import {
   decodeSessionSearchCursor,
   encodeSessionSearchCursor,
-  sessionSearchPageKey
+  sessionSearchPageKey,
+  sessionSearchPlacementKey
 } from './session-search-page-cursor'
 import {
   SESSION_SEARCH_MAX_CANDIDATES,
+  buildRankedRetrieval,
+  createRankedSessionSearchCursor,
   decodeRankedSessionSearchCursor,
   encodeRankedSessionSearchCursor,
   type SessionSearchRankedCursor
@@ -120,23 +123,29 @@ export class SessionSearchEngine {
       candidateLimit: this.candidateLimit
     }
     // Reject invalid cursors before paying for retrieval.
+    const revision = readIndexContentRevision(this.db, generation)
     const pageKey = sessionSearchPageKey(request)
+    const placementKey = sessionSearchPlacementKey(request.filters?.placedSessionKeys)
     const frozen = request.cursor
       ? decodeRankedSessionSearchCursor(
           request.cursor,
           generation,
-          readIndexContentRevision(this.db, generation),
+          revision,
           pageKey,
-          incarnation
+          incarnation,
+          placementKey
         )
       : null
     if (frozen) {
       const limit = resolveSessionSearchLimit(request.limit)
-      const page = this.retrieval.hydrate(
-        frozen.hits.slice(frozen.o, frozen.o + limit),
-        retrievalScope
+      const slice = frozen.hits.slice(frozen.o, frozen.o + limit)
+      return this.frozenPage(
+        frozen,
+        this.retrieval.hydrate(slice, retrievalScope),
+        scope,
+        limit,
+        startedAt
       )
-      return this.frozenPage(frozen, page, scope, limit, startedAt)
     }
     const offset = request.cursor
       ? decodeSessionSearchCursor(request.cursor, generation, pageKey, incarnation)
@@ -149,29 +158,24 @@ export class SessionSearchEngine {
         : this.text(plan, retrievalScope, sort, request)
 
     const limit = resolveSessionSearchLimit(request.limit)
-    const snapshot: SessionSearchRankedCursor = {
-      v: 2,
-      i: incarnation,
-      g: generation,
-      r: readIndexContentRevision(this.db, generation),
-      k: pageKey,
-      o: offset,
-      hits: ranked.map((entry) => ({
-        s: entry.session.id,
-        m: entry.message?.rowid ?? null,
-        score: entry.score,
-        d: entry.duplicateCount
-      })),
-      retrieval: retrieved
-        ? {
-            plan: retrieved.plan,
-            route: retrieved.route,
-            ...(retrieved.repairedTerms ? { repairedTerms: retrieved.repairedTerms } : {})
-          }
-        : null,
+    const hits = ranked.map((entry) => ({
+      s: entry.session.id,
+      m: entry.message?.rowid ?? null,
+      score: entry.score,
+      d: entry.duplicateCount
+    }))
+    const snapshot = createRankedSessionSearchCursor({
+      incarnation,
+      generation,
+      revision,
+      pageKey,
+      placementKey,
+      offset,
+      hits,
+      retrieval: buildRankedRetrieval(retrieved),
       incomplete,
       queryTruncated: capped.length < request.query.length || plan.truncated
-    }
+    })
     return this.frozenPage(
       snapshot,
       ranked.slice(offset, offset + limit),
@@ -193,15 +197,11 @@ export class SessionSearchEngine {
     const hits = this.hits(page, scope, frozen.retrieval)
     const next = frozen.o + limit
     const hasMore = next < frozen.hits.length
+    const r = frozen.retrieval
+    const repaired = r?.repairedTerms ? { repairedTerms: r.repairedTerms } : {}
     return {
       hits,
-      planner: {
-        route: frozen.retrieval?.route ?? 'or',
-        tier: scope,
-        ...(frozen.retrieval?.repairedTerms
-          ? { repairedTerms: frozen.retrieval.repairedTerms }
-          : {})
-      },
+      planner: { route: r?.route ?? 'or', tier: scope, ...repaired },
       page: {
         hasMore,
         cursor: hasMore

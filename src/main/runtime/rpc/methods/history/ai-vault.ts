@@ -12,6 +12,8 @@ import {
   searchSessionService,
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
+import { sessionSearchScopeCatalog } from '../../../../ai-vault-search/scope/session-search-scope-catalog'
+import { resolveWorkspaceSearchOwner } from '../../../../ai-vault-search/scope/workspace-search-owner-resolution'
 import { defineMethod } from '../../core'
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
@@ -36,6 +38,10 @@ import {
   projectStructuredAiVaultSessions,
   searchWithStructuredOwners
 } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
+import {
+  filterProjectedAiVaultSessionsByWorkspaceOwner,
+  workspaceScopeOwnerFromListArgs
+} from '../../../../ai-vault/structured-sessions/workspace-scope-ownership'
 import {
   ensurePersistedStructuredAgentSessionHostUnlessRefused,
   tryEnsureStructuredAgentSessionHostForResume
@@ -63,8 +69,16 @@ export const AI_VAULT_METHODS = [
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
-        searchSessionService(params, transport, undefined, { redact: false, chatNamed })
+      const search = (
+        chatNamed?: AiVaultSearchNamedSession[],
+        placedSessionKeys?: readonly string[]
+      ) =>
+        searchSessionService(params, transport, undefined, {
+          redact: false,
+          chatNamed,
+          placedSessionKeys
+        })
+      const workspaceOwner = resolveWorkspaceSearchOwner(params.within, sessionSearchScopeCatalog())
       // Suppress unowned journal hits before transport redaction strips source.filePath.
       const response = supportsStructuredAgentSessions(context)
         ? await searchWithStructuredOwners(search, {
@@ -74,7 +88,8 @@ export const AI_VAULT_METHODS = [
                 context.runtime.ensureStructuredAgentSessionHost()
               ),
             transport,
-            opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
+            opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent),
+            workspaceOwner
           })
         : finalizeUnprojectedSearchResponse(await search(), transport)
       return withInstalledOpenCode2SearchCommands(response)
@@ -141,6 +156,11 @@ export const AI_VAULT_METHODS = [
             force: params.force,
             scopePaths: params.scopePaths,
             scopeOnly: params.scopeOnly,
+            ...(params.scopeWorkspaceId ? { scopeWorkspaceId: params.scopeWorkspaceId } : {}),
+            ...(params.scopeWorkspacePriorIds
+              ? { scopeWorkspacePriorIds: params.scopeWorkspacePriorIds }
+              : {}),
+            ...(params.scopeWorkspaceSharesPath ? { scopeWorkspaceSharesPath: true } : {}),
             includeAntigravityIdeSessions: params.includeAntigravityIdeSessions,
             includeArchived: params.includeArchived
           },
@@ -154,11 +174,16 @@ export const AI_VAULT_METHODS = [
         throw new Error(describeAiVaultScanError(String(error)))
       }
       // Web clients have no parent retagging, so stamp sessions with the runtime host they addressed.
-      const projected = projectStructuredAiVaultSessions(
-        result,
-        (agent) => clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
-        // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
-        clientCapabilities?.includes(AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY) === true
+      const projected = filterProjectedAiVaultSessionsByWorkspaceOwner(
+        projectStructuredAiVaultSessions(
+          result,
+          (agent) =>
+            clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
+          // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
+          clientCapabilities?.includes(AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY) === true
+        ),
+        workspaceScopeOwnerFromListArgs(params),
+        params.scopePaths
       )
       return conditionalAiVaultListResult(
         params.executionHostId

@@ -75,12 +75,8 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState,
-    hostId,
-    worktreeId
-  )
+  const { worktrees, worktreesLoaded, projectSetups, refreshWorktrees } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
@@ -96,11 +92,19 @@ function MobileAgentSessionHistoryPanelContent({
     refreshing,
     revalidating,
     activeWorktreePath,
+    activeWorktreeOwner,
     scopeFilterPaths,
     onSelectScope,
     onRefresh,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    refreshWorktrees
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -111,8 +115,15 @@ function MobileAgentSessionHistoryPanelContent({
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>
-      buildMobileAgentHistorySections(sessions, { query, agents, sort, scope, scopeFilterPaths }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths]
+      buildMobileAgentHistorySections(sessions, {
+        query,
+        agents,
+        sort,
+        scope,
+        scopeFilterPaths,
+        activeWorktreeOwner
+      }),
+    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreeOwner]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)

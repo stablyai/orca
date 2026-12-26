@@ -132,12 +132,13 @@ export async function selectCwdBucketFiles(
   args: Pick<
     InScopeDiscoveryArgs,
     'scopePaths' | 'limit' | 'excludedFilePaths' | 'issues' | 'signal'
-  >
+  > & { placedSessionIds?: ReadonlySet<string>; ownedSessionIds?: ReadonlySet<string> }
 ): Promise<FileWithMtime[]> {
   const { layout } = inventory
   const collected = new Map<string, FileWithMtime>()
   // Bounded apart so files the parse may reject never push out ones already known to be in scope.
   const unverified = new Map<string, FileWithMtime>()
+  const placed = args.placedSessionIds?.size ? new Map<string, FileWithMtime>() : undefined
   const record: IssueSink = (issue) => recordSessionScanIssue(args.issues, issue)
   const inScope = createAiVaultScopeCwdMatcher(args.scopePaths)
   let issueIndex = 0
@@ -157,6 +158,8 @@ export async function selectCwdBucketFiles(
       issues: record,
       collected: directory.unverified ? unverified : collected,
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
+      ...(placed ? { placed, placedSessionIds: args.placedSessionIds } : {}),
+      ...(args.ownedSessionIds ? { ownedSessionIds: args.ownedSessionIds } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
       excludeFile: inventory.archives?.excludeFile,
@@ -165,7 +168,7 @@ export async function selectCwdBucketFiles(
   }
   inventory.directories.length = 0
   inventory.issues.length = 0
-  return [...collected.values(), ...unverified.values()].sort(
+  return [...collected.values(), ...unverified.values(), ...(placed ? placed.values() : [])].sort(
     (left, right) => right.mtimeMs - left.mtimeMs
   )
 }

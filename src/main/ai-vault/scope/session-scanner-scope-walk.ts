@@ -1,8 +1,5 @@
 import { SCAN_ISSUE_LIMIT } from '../parsing/session-scan-issues'
-import {
-  aiVaultSessionInScope,
-  createAiVaultScopeCwdMatcher
-} from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type {
   AiVaultScanIssue,
   AiVaultSession
@@ -55,6 +52,14 @@ import {
   candidateFileTime,
   pairAntigravityTranscriptCandidates
 } from '../scanners/antigravity/antigravity-transcript-candidates'
+import {
+  admitsScopedSession,
+  bucketPlacementIds,
+  effectiveDiscoveryScopePaths,
+  isPlacedJournalCandidate,
+  resolveScopePlacement,
+  type ScopePlacement
+} from './session-scope-placed'
 
 export type PreparedScopeScan = {
   buckets: CwdBucketInventory[]
@@ -82,17 +87,19 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
   if (scopePaths.length === 0) {
     return []
   }
+  const placement = resolveScopePlacement(args.options)
   const candidates: SessionFileCandidate[] = []
   const scopeOnly = scopeOnlyScan(args.options)
   const inScope = createAiVaultScopeCwdMatcher(scopePaths)
   const workload = aiVaultScanWorkload(args.options.signal)
   for (const inventory of args.prepared.buckets) {
     const files = await selectCwdBucketFiles(inventory, {
-      scopePaths,
+      scopePaths: placement.discoveryPaths,
       // These agents skip the recency pass, so cover what it and this pass show together.
       limit: scopeOnly ? args.limit * 2 : args.limit,
       excludedFilePaths: args.alreadyParsedFilePaths,
       issues: args.issues,
+      ...bucketPlacementIds(inventory.layout.agent, placement),
       signal: args.options.signal
     })
     const selected = new Set(files.map((file) => file.path))
@@ -130,23 +137,31 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           signal: args.options.signal,
           settled: (candidate, parsed) => workload?.settle(candidate, 'bucket', parsed),
           // Unverified bucket files are placed by their parsed cwd.
-          admitSession: (session) =>
-            (!scopeOnly && session.agent !== 'claude') || aiVaultSessionInScope(inScope, session),
+          admitSession: (s) =>
+            admitsScopedSession(s, inScope, placement, scopeOnly || s.agent === 'claude'),
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
-    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
-  )
+  const walked = await walkInScopeSessions(
+    { ...args, alreadyParsedFilePaths },
+    scopePaths,
+    inScope,
+    placement
+  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
   return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 
 /** Walk non-bucket agents newest first in bounded batches, skipping known out-of-scope versions before parsing. */
 async function walkInScopeSessions(
   args: ScopeScanArgs,
-  scopePaths: readonly string[]
+  scopePaths: readonly string[],
+  inScope: ReturnType<typeof createAiVaultScopeCwdMatcher>,
+  placement: ScopePlacement
 ): Promise<AiVaultSession[]> {
   const signal = args.options.signal
-  const inScope = createAiVaultScopeCwdMatcher(scopePaths)
+  const candidateInScope =
+    placement.discoveryPaths === scopePaths
+      ? inScope
+      : createAiVaultScopeCwdMatcher(placement.discoveryPaths)
   const candidates = await walkCandidates(args)
   const sessions = new ScannedSessionCollection()
   const workload = aiVaultScanWorkload(signal)
@@ -171,8 +186,10 @@ async function walkInScopeSessions(
       signal,
       listed: false,
       settled: (choice, parsed) => settleWalkChoice(workload, choice, parsed),
-      selectCandidate: (candidate) => mayBeInScope(candidate, inScope, args.platform, signal),
-      admitSession: (session) => inScope(session.cwd, session.filePath),
+      selectCandidate: async (candidate) =>
+        isPlacedJournalCandidate(candidate, placement.placedKeys) ||
+        (await mayBeInScope(candidate, candidateInScope, args.platform, signal)),
+      admitSession: (session) => admitsScopedSession(session, inScope, placement, true),
       onSessionFound: args.onSessionFound
     })
     clearSessionScopeCwdKnowledge({ clearReadCache: true })
@@ -249,7 +266,7 @@ function settleWalkChoice(
 export async function prepareScopeScan(
   args: Pick<ScopeScanArgs, 'discoveries' | 'options' | 'limit'>
 ): Promise<PreparedScopeScan> {
-  const scopePaths = args.options.scopePaths ?? []
+  const scopePaths = effectiveDiscoveryScopePaths(args.options)
   if (scopePaths.length === 0) {
     return { buckets: [], walkCandidates: [], walkSeenPaths: new Set() }
   }

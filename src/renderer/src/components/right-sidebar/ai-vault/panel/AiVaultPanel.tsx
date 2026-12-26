@@ -45,7 +45,8 @@ import { useAiVaultResumeCatalogs } from '../session-actions/use-ai-vault-resume
 import { useAiVaultPanelSessionResume } from '../session-actions/use-ai-vault-panel-session-resume'
 import { AiVaultScanProgressStrip } from '../scanning/AiVaultScanProgressStrip'
 import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store'
-import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
+import { aiVaultSessionRefreshLocalScanKey } from '@/lib/agent-session/history/ai-vault-session-result-cache'
+import { useAiVaultWorkspaceScopeOwner } from '../session-list/ai-vault-session-worktree'
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
@@ -86,7 +87,6 @@ export default function AiVaultPanel({
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
@@ -141,7 +141,6 @@ export default function AiVaultPanel({
     activeWorktreeId,
     activeProjectKey
   })
-  const projectLabelByKey = projectScopeContext.projectLabelByKey
   // Sent to the scanner so scoped views surface sessions older than the global cap.
   const scopePaths = useMemo(
     () =>
@@ -152,6 +151,11 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree, allWorktrees, projectHostSetupProjection, scope]
   )
+  const scopeWorkspaceOwner = useAiVaultWorkspaceScopeOwner(
+    scope === 'workspace' ? (activeWorktree ?? null) : null,
+    allWorktrees,
+    resumeTargetState.folderWorkspaces
+  )
   const {
     error,
     loading,
@@ -160,7 +164,13 @@ export default function AiVaultPanel({
     scanResult,
     sessions: history,
     loadedSessionLimit
-  } = useAiVaultSessionRefresh(scopePaths, executionHostScope, sessionLimit, scope !== 'all')
+  } = useAiVaultSessionRefresh(
+    scopePaths,
+    executionHostScope,
+    sessionLimit,
+    scope !== 'all',
+    scopeWorkspaceOwner
+  )
   // Send scope identity: the host owns project worktree enumeration, and hundreds of paths cannot fit a request.
   const searchWithin = useMemo(
     () =>
@@ -178,15 +188,13 @@ export default function AiVaultPanel({
   const { searching, searchHits } = search
   const { listMode, stale, sessions, titleFallback, resolverSessions } =
     useAiVaultPanelSearchSessions(search, history)
-  const requestedScanKey = aiVaultLocalScanKey({
+  const requestedScanKey = aiVaultSessionRefreshLocalScanKey({
     scopePaths,
     scopeOnly: scope !== 'all',
-    includeAntigravityIdeSessions: true,
-    limit: sessionLimit === 'unlimited' ? undefined : sessionLimit,
-    unlimited: sessionLimit === 'unlimited'
+    scopeWorkspaceOwner,
+    sessionLimit
   })
   const scanProgress = useAiVaultScanProgress(executionHostScope, requestedScanKey)
-  const stripProgress = searching ? null : scanProgress
   // Keep session maps independent of active workspace switches and reuse cached attributions across streaming batches.
   const sessionProjectResolver = useMemo(
     () =>
@@ -201,7 +209,6 @@ export default function AiVaultPanel({
     () => sessionProjectResolver.buildMap(resolverSessions),
     [resolverSessions, sessionProjectResolver]
   )
-  const effectiveActiveWorktreeId = activeWorktreeId ?? activeWorktree?.id ?? null
   const {
     getSessionWorktreeInfo,
     getSessionResumeState,
@@ -211,15 +218,15 @@ export default function AiVaultPanel({
     sessions: resolverSessions,
     repos,
     allWorktrees,
-    workspaceId: effectiveActiveWorktreeId,
+    workspaceId: activeWorktreeId ?? activeWorktree?.id ?? null,
     resumeTargetState,
     getSessionPaneOwnerWorkspaceId: paneActions.getSessionPaneOwnerWorkspaceId
   })
   const launchActions = useAiVaultSessionLaunchActions({
     activeWorktree: activeWorktree ?? null,
-    activeWorktreeId: effectiveActiveWorktreeId,
+    activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
     targetState: resumeTargetState,
-    agentCmdOverrides
+    agentCmdOverrides: resumeTargetState.settings?.agentCmdOverrides
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
@@ -238,9 +245,10 @@ export default function AiVaultPanel({
     scope,
     sort,
     activeWorktreePaths,
+    activeWorktreeOwner: scopeWorkspaceOwner,
     activeProjectKey,
     sessionProjectById,
-    projectLabelByKey,
+    projectLabelByKey: projectScopeContext.projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions,
     searchHits,
@@ -253,12 +261,7 @@ export default function AiVaultPanel({
     [filteredSessions, hostScopeOptions, searching, t]
   )
 
-  useAiVaultPanelHandle(ref, {
-    query,
-    setQuery,
-    changeScope: handleScopeChange,
-    searchInputRef
-  })
+  useAiVaultPanelHandle(ref, { query, setQuery, changeScope: handleScopeChange, searchInputRef })
 
   const requestDelete = useAiVaultSessionDeleteAction({
     refresh,
@@ -318,7 +321,7 @@ export default function AiVaultPanel({
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 
-      {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
+      {!searching && scanProgress ? <AiVaultScanProgressStrip {...scanProgress} /> : null}
 
       {!searching && error ? (
         <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
@@ -362,7 +365,7 @@ export default function AiVaultPanel({
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}
-            scanProgressShown={stripProgress !== null}
+            scanProgressShown={!searching && scanProgress !== null}
             sessionsCount={searching ? filteredSessions.length : sessions.length}
             filteredSessionsCount={filteredSessions.length}
             noAgentsSelected={agents.length === 0}

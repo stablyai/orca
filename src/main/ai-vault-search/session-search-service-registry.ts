@@ -38,6 +38,8 @@ export async function searchSessionService(
     redact?: boolean
     /** This host's chats whose name matches the query, added to the caller's own. */
     chatNamed?: readonly AiVaultSearchNamedSession[]
+    /** `"agent\0sessionId"` keys placed into a Workspace scope from another folder (e.g. group-room members). */
+    placedSessionKeys?: readonly string[]
   }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
@@ -87,10 +89,24 @@ export async function searchSessionService(
   const hostScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
+  const placedSessionKeys =
+    within?.kind === 'workspace'
+      ? (options?.placedSessionKeys ?? []).filter((key) => {
+          const sep = key.indexOf('\0')
+          if (sep <= 0 || sep >= key.length - 1) {
+            return false
+          }
+          const agent = key.slice(0, sep)
+          const sessionId = key.slice(sep + 1)
+          return agent.length <= 64 && sessionId.length <= 512 && searchedAgents.has(agent)
+        })
+      : []
   const retrievalScope =
     compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
       ? { kind: 'resolved' as const, paths: [''] }
-      : hostScope
+      : hostScope?.kind === 'resolved' && placedSessionKeys.length > 0
+        ? { ...hostScope, placedSessionKeys }
+        : hostScope
   const freshness =
     request.freshness === 'wait-until-current'
       ? await reconcileWithin(current, freshnessTimeoutMs)

@@ -86,6 +86,15 @@ export type AiVaultScanOptions = {
   scopePaths?: readonly string[]
   // Return only scopePaths sessions, skipping the global recency pass (Workspace and Project).
   scopeOnly?: boolean
+  scopeWorkspaceId?: string
+  scopeWorkspacePriorIds?: readonly string[]
+  scopeWorkspaceSharesPath?: boolean
+  /** Pre-resolved `"agent\0sessionId"` keys owned by `scopeWorkspaceId` for worker-side pre-filtering on shared paths. */
+  scopeOwnedSessionKeys?: readonly string[]
+  /** Pre-resolved `"agent\0sessionId"` keys placed into `scopeWorkspaceId` from another workspace (e.g. group-room members). */
+  scopePlacedSessionKeys?: readonly string[]
+  /** Directories of placed sessions so bucket and header pre-filters still visit them. */
+  scopePlacedPaths?: readonly string[]
   platform?: NodeJS.Platform
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
