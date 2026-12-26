@@ -1,5 +1,4 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import type { Components } from 'react-markdown'
 import type { Position } from 'unist'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommentMarkdownBlockSourceContext } from '@/components/comment-markdown/comment-markdown-code-renderers'
@@ -7,6 +6,7 @@ import { NativeChatCopyButton } from '../messages/actions/NativeChatCopyButton'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { readGitHubCalloutKind } from '../../../../../shared/github/markdown/github-callouts'
 import { nativeChatBlockquoteCopyText } from './native-chat-blockquote-copy-text'
+import { isNativeChatInsightQuote } from './native-chat-insight-callout'
 import {
   QUOTE_CONTAINER_COLUMN_PROPERTY,
   readQuoteContainerColumn,
@@ -60,10 +60,11 @@ export function NativeChatBlockquote({
 
 /** Adds the quote copy button to an extension: the column plugin, its attribute and the wrapper. */
 export function withNativeChatQuoteCopy(
-  extension: CommentMarkdownExtension,
-  DocumentBlockquote: Components['blockquote']
+  extension: CommentMarkdownExtension
 ): CommentMarkdownExtension {
-  if (typeof DocumentBlockquote !== 'function') {
+  // Wraps the extension's own quote so insight callouts still draw.
+  const Quote = extension.components.blockquote
+  if (typeof Quote !== 'function') {
     return extension
   }
   const { sanitizeAttributes } = extension
@@ -82,9 +83,12 @@ export function withNativeChatQuoteCopy(
           containerColumn={readQuoteContainerColumn(
             props.node?.properties[QUOTE_CONTAINER_COLUMN_PROPERTY]
           )}
-          callout={readGitHubCalloutKind(props.node?.properties.dataCallout) !== null}
+          callout={
+            readGitHubCalloutKind(props.node?.properties.dataCallout) !== null ||
+            isNativeChatInsightQuote(props.node)
+          }
         >
-          <DocumentBlockquote {...props} />
+          <Quote {...props} />
         </NativeChatBlockquote>
       )
     }

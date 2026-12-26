@@ -261,12 +261,7 @@ function createNativeChatImageExtension(
   renderImages: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
-  const documentComponents = createDocumentCommentMarkdownComponents(
-    onLinkClick,
-    undefined,
-    renderImages
-  )
-  const Anchor = documentComponents.a
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const chat = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -338,9 +333,7 @@ function createNativeChatImageExtension(
       }
     }
   }
-  return documentVariant
-    ? withNativeChatQuoteCopy(extension, documentComponents.blockquote)
-    : extension
+  return documentVariant ? withNativeChatQuoteCopy(extension) : extension
 }
 
 export function NativeChatMarkdown({
