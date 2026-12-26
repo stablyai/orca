@@ -192,6 +192,8 @@ const DECLARED_PAGE_ROUTES = [
       'native.media.name',
       'native.media.skipped',
       'native.pdf.view',
+      // Without native.voice.act a reply offers no Read aloud.
+      'native.voice.act',
       'native.document.view',
       'native.file.share',
       'native.video.save',
