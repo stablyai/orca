@@ -140,6 +140,8 @@ const SECRET_PARAM_WORDS = new Set([
   'credentials'
 ])
 
+const TRAILING_URL_DELIMITERS = /["'`<>)\]}.,;:!?]+$/
+
 function hasSecretQueryParam(line: string): boolean {
   for (const word of line.split(/\s+/)) {
     const scheme = word.indexOf('://')
@@ -147,8 +149,10 @@ function hasSecretQueryParam(line: string): boolean {
     if (query === -1) {
       continue
     }
+    const rawQuery = word.slice(query + 1).split('#')[0]
+    const queryText = rawQuery.replace(TRAILING_URL_DELIMITERS, '')
     // Decoded as a server reads them, so `%74oken=` is the `token` it is.
-    for (const [name, value] of new URLSearchParams(word.slice(query + 1).split('#')[0])) {
+    for (const [name, value] of new URLSearchParams(queryText)) {
       const words = wordsOf(name)
         .toLowerCase()
         .split(/[\s.]+/)
