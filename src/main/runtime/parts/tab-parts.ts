@@ -42,7 +42,8 @@ export function createTabParts(
     layout: later.layout,
     tabs: later.tabs,
     queries: later.queries,
-    tabEdits: later.tabEdits
+    tabEdits: later.tabEdits,
+    workspaceCreation: later.workspaceCreation
   })
   const layout = new WorkspaceLayoutsPart({
     window,

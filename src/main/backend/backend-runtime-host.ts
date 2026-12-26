@@ -100,11 +100,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
-    }
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      isHostSendChannel(channel) ? hostSend(senderId, channel, sendArgs) : undefined
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -114,6 +111,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  let pendingNotebookShutdown: Promise<void> | undefined
+  registerCleanup(() => pendingNotebookShutdown)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
@@ -174,7 +173,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const onCoreIpcSenderCleanup = registerBackendIpcRows({
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
     coreIpcHost,
     runtime,
@@ -183,7 +182,10 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave: (pending) => {
+      pendingNotebookShutdown = pending
+    }
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 

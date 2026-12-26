@@ -1,5 +1,14 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -9,19 +18,34 @@ import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { noteLocalWslTerminalSpawn } from '../ipc/pty/spawn/spawn-wsl-distro-notes'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import { listRunningWslDistrosAsync } from '../wsl/discovery/distro-catalog'
+import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import type { WslSpec } from '../wsl/execution/wsl-runner'
+import { pushWslOrcadHostAccountEnv } from '../wsl/orcad/wsl-orcad-host-account-push'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
 const wsl = vi.hoisted(
-  (): { running: string[] | null; distro: string; home: string; run: Mock } => ({
+  (): { running: string[] | null; distro: string; home: string; run: Mock; helper: Mock } => ({
     running: [],
     distro: '',
     home: '',
-    run: vi.fn()
+    run: vi.fn(),
+    helper: vi.fn()
   })
 )
+/** The share's paths, read from the made-up distro's folder. */
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const share = () => `\\\\wsl.localhost\\${wsl.distro}`
+  return {
+    ...actual,
+    lstat: (path: string) =>
+      actual.lstat(
+        path.startsWith(share()) ? path.slice(share().length).replaceAll('\\', '/') : path
+      )
+  }
+})
 vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
   getWslHomeAsync: async () => `\\\\wsl.localhost\\${wsl.distro}${wsl.home.replaceAll('/', '\\')}`,
@@ -35,7 +59,7 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
 }))
 vi.mock('../wsl/execution/wsl-runner', () => ({ runWslProcess: wsl.run }))
 vi.mock('../wsl/execution/wsl-guest-node-helper', () => ({
-  runWslGuestNodeHelper: async () => ''
+  runWslGuestNodeHelper: wsl.helper
 }))
 
 const account = (id: string): ClaudeManagedAccount => ({
@@ -68,6 +92,7 @@ const select = (id: string) => {
 
 const startService = () =>
   new ClaudeRuntimeAuthService({
+    updateSettings: vi.fn(),
     getSettings: () => ({
       ...getDefaultSettings(wsl.home),
       claudeManagedAccounts: [account('a'), account('b')],
@@ -75,12 +100,12 @@ const startService = () =>
     })
   })
 /** As Orca notes it, before any list names the distro that the terminal is starting. */
-const openTerminal = () =>
+const openTerminal = (spawnStartedAt = performance.now()) =>
   noteLocalWslTerminalSpawn({
     ptyId: 'made-up-pty',
     wslDistro: wsl.distro,
     reattach: false,
-    spawnStartedAt: performance.now(),
+    spawnStartedAt,
     connectionId: null,
     shellOverride: 'wsl.exe',
     cwd: undefined
@@ -105,6 +130,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.home = mkdtempSync(join(tmpdir(), 'orca-made-up-distro-'))
     wsl.running = [wsl.distro]
     wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+    wsl.helper.mockReset().mockResolvedValue('')
     installFakeAppEnvironment({ getPath: () => join(wsl.home, 'made-up-data') })
     selected = 'a'
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -136,11 +162,91 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
   })
 
+  it.each([
+    ['setting up its folder', false],
+    ["checking its folder's address", true]
+  ])('stops %s once the distro stops', async (_, isAddressCheck) => {
+    if (isAddressCheck) {
+      mkdirSync(homeOf('b'), { recursive: true })
+      writeFileSync(join(profilesDir(), 'b', 'profile.json'), '{}')
+    }
+    const nextStep = Promise.withResolvers<void>()
+    const steps = vi.fn(async (requireRunning?: () => Promise<void>) => {
+      await nextStep.promise
+      await requireRunning?.()
+      return ''
+    })
+    wsl.helper.mockImplementation(async ({ helperArgs, requireRunning }) =>
+      helperArgs.at(-1) === 'b' && helperArgs.includes('check:address') === isAddressCheck
+        ? steps(requireRunning)
+        : ''
+    )
+    await select('b')
+    await vi.waitFor(() => expect(steps).toHaveBeenCalled(), 10_000)
+    wsl.running = []
+    nextStep.resolve()
+    await vi.waitFor(() => expect(steps.mock.settledResults[0]?.type).toBe('rejected'), 10_000)
+  })
+
+  it('reaches its host once the distro runs again, and never starts it', async () => {
+    const nextStep = Promise.withResolvers<void>()
+    const setUpWhile = vi.fn()
+    wsl.helper.mockImplementation(async ({ helperArgs, requireRunning }) => {
+      if (helperArgs.at(-1) === 'b') {
+        await nextStep.promise
+        await requireRunning?.()
+        setUpWhile(wsl.running)
+      }
+      return ''
+    })
+    const call = vi.fn(async (_method: string, _params: unknown) => {
+      return { id: 'made-up', ok: true as const, result: null, _meta: { runtimeId: 'made-up' } }
+    })
+    selected = 'b'
+    const pushing = pushWslOrcadHostAccountEnv(
+      { environmentId: 'made-up', distro: wsl.distro, hostSupports: async () => 'supported', call },
+      {
+        prepareClaudeLaunch: (to, purpose) => service.prepareForClaudeLaunch(to, purpose),
+        claudeTerminalEnv: () => ({}),
+        prepareCodexHome: async () => null,
+        managedAccountSelected: () => true,
+        accountNotApplied: () => {}
+      }
+    )
+    await vi.waitFor(() => expect(wsl.helper.mock.lastCall?.[0].helperArgs).toContain('b'), 10_000)
+    wsl.running = []
+    nextStep.resolve()
+    await pushing
+    expect(setUpWhile).not.toHaveBeenCalled()
+
+    wsl.running = [wsl.distro]
+    openTerminal()
+    await vi.waitFor(() => expect(call).toHaveBeenCalled(), 10_000)
+    expect(call.mock.calls[0]?.[1]).toMatchObject({ claude: { CLAUDE_CONFIG_DIR: homeOf('b') } })
+  })
+
   it('is written as a terminal starts the distro', async () => {
     wsl.running = []
     await select('b')
     expect(pointer()).toBe(homeOf('a'))
     openTerminal()
+    await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
+  })
+
+  it('is not written into a distro stopped while its terminal was starting', async () => {
+    wsl.running = []
+    await select('b')
+    wsl.run.mockClear()
+    const spawnStartedAt = performance.now()
+    noteWslDistroMayHaveStopped(wsl.distro, { seen: true })
+    openTerminal(spawnStartedAt)
+    await listRunningWslDistrosAsync()
+    await vi.dynamicImportSettled()
+    expect(wsl.run).not.toHaveBeenCalled()
+
+    // Another start, or a wrong stop note: a list that names it again releases the write.
+    wsl.running = [wsl.distro]
+    openTerminal(spawnStartedAt)
     await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
   })
 
