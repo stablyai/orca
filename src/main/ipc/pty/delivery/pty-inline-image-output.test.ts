@@ -26,3 +26,8 @@ it('tells image output from graphics queries, deletes and other control strings'
   expect(hasInlineImageOutput('_Ga=T;AAAA\x1b\\', '\x1b')).toBe(true)
   expect(hasInlineImageOutput('_Ga=T;AAAA\x1b\\', null)).toBe(false)
 })
+
+it('recognizes C1 Sixel output without treating C1 DCS queries as images', () => {
+  expect(hasInlineImageOutput('\x90q~\x9c', null)).toBe(true)
+  expect(hasInlineImageOutput('\x90$qm\x9c', null)).toBe(false)
+})

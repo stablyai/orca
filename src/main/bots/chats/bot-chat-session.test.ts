@@ -21,7 +21,7 @@ import {
   hostTestAttachParams,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { newHomeChatOf } from '../../runtime/rpc/methods/bots-caller-home'
+import { newHomeChatOf } from '../../runtime/rpc/methods/bots/chats/caller-home'
 import { botChatSessions } from './bot-chat-session'
 import { saveBotHomeChange, type BotStore } from '../core/bot-controller-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'

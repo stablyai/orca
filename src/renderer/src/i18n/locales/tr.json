@@ -36139,6 +36139,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Pencere açmak için Orca’yı yeniden başlatın. “Daha sonra”yı seçerseniz Orca pencere açmadan çalışmaya devam eder.",
     "title": "Orca diskte güncellendi",
     "message": "Orca çalışırken bu bilgisayarda güncellendi.",
     "detailWithVersions": "Şu anda {{installedVersion}} sürümü yüklü ancak bu pencere hâlâ {{runningVersion}} sürümünü çalıştırıyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",

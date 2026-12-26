@@ -1,4 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -39,7 +40,9 @@ import {
 } from './unstopped-pty-verification'
 
 export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
-  Pick<OrcaRuntimeService, 'stopTerminalsForWorktree' | 'getPtyLivenessVerdict'>
+  Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'> & {
+    parts: { stops: Pick<TerminalStops, 'stopTerminalsForWorktree'> }
+  }
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
@@ -132,7 +135,7 @@ export async function killAllProcessesForWorktree(
   const runtimeSweep = deps.runtime
     ? settleBeforeDeadline(
         sweeps.track(() =>
-          deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+          deps.runtime!.parts.stops.stopTerminalsForWorktree(worktreeId, {
             list: 'every',
             deadline,
             stopPty,

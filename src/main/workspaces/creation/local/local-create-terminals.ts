@@ -52,7 +52,7 @@ export async function startLocalCreateTerminals(
     })
   )
   if (args.automationProvenance && (setup || defaultTabs?.tabs.length)) {
-    void runtime.provisionManagedWorktreeTerminals(
+    void runtime.parts.workspaceCreation.provisionManagedWorktreeTerminals(
       {
         worktreeSelector: `id:${worktree.id}`,
         worktreeId: worktree.id,

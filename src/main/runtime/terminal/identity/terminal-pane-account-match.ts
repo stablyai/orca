@@ -6,7 +6,7 @@ import {
   recordTerminalPaneAccount,
   type TerminalPaneAccountProvider,
   type TerminalPaneAccountRecord
-} from './terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 
 export type PersistedPaneAccountMatch =
   | { matched: true; accountId: string | null }

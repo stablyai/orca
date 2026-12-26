@@ -26,7 +26,8 @@ export function normalizeAgentStatusEvent(
     hasEarlierTurns: data.hasEarlierTurns,
     turnCompletedAt: data.turnCompletedAt,
     subagents: data.subagents,
-    mainAgent: data.mainAgent
+    mainAgent: data.mainAgent,
+    permissionSettled: data.permissionSettled
   })
 }
 

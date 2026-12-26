@@ -3,7 +3,12 @@ import { isLaunchConfigClaudeAccountId } from '#shared/claude/project-claude-acc
 import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
-export type DaemonLaunchNote = { launchToken: string; launchConfig: SleepingAgentLaunchConfig }
+export type DaemonLaunchNote = {
+  launchToken: string
+  launchConfig: SleepingAgentLaunchConfig
+  /** The launch's foreground group, set only by a handover; main must find it in front again. */
+  handoverPgid?: number
+}
 
 /** Main arms the launch it admits and retires it by token, so a stale retire cannot clear a newer launch. */
 export type DaemonLaunchNoteChange = { arm: DaemonLaunchNote } | { retire: string }

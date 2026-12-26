@@ -1,13 +1,11 @@
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-
-type CreateArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
+import type { RuntimeManagedWorktreeCreateArgs } from '../../../../../../workspaces/creation/runtime-managed-worktree-create-types'
 
 export function workerStartupLaunch(args: {
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
-  launchPreferences?: CreateArgs['startupLaunchPreferences']
+  launchPreferences?: RuntimeManagedWorktreeCreateArgs['startupLaunchPreferences']
   claudeAccountId?: string
-}): Partial<CreateArgs> {
+}): Partial<RuntimeManagedWorktreeCreateArgs> {
   return {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
