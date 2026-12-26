@@ -130,8 +130,12 @@ function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdi
 
 // GitHub's web form saves CRLF, and editors differ in the last line break.
 function comparableLines(text: string): string[] {
-  const comparable = toLf(text).replace(/\n+$/u, '')
-  return comparable === '' ? [] : comparable.split('\n')
+  const lfText = toLf(text)
+  let end = lfText.length
+  while (lfText[end - 1] === '\n') {
+    end -= 1
+  }
+  return end === 0 ? [] : lfText.slice(0, end).split('\n')
 }
 
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
