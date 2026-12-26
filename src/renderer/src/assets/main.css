@@ -3341,13 +3341,13 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: width 200ms ease;
 }
 
-/* Light sidebar-accent/40 disappears on the panel; lift nested hover without overpowering workspace cards. */
+/* Why: washes of the foreground stay visible in every theme; a theme's accent can match the sidebar color. */
 .worktree-sidebar-card-hover:hover {
   background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
 }
 
 .dark .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
 }
 
 /* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
