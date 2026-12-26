@@ -96,6 +96,36 @@ describe('Pi composer draft reporting', () => {
     await vi.waitFor(() => expect(lastDraftReport(harness)).toBe(true))
   })
 
+  it('resends a completion Orca did not receive when the user types /reload', async () => {
+    let orcaDown = false
+    const harness = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      fetchImpl: async () => {
+        if (orcaDown) {
+          throw new Error('Orca is down')
+        }
+        return { ok: true }
+      }
+    })
+    const completions = () =>
+      postedPayloads(harness).filter((payload) => payload.hook_event_name === 'agent_end')
+    const editor = piEditor()
+    await harness.callHook('session_start', { reason: 'startup' }, { ui: editor.ui })
+    await harness.callHook('agent_start')
+    await vi.waitFor(() => expect(harness.fetchMock).toHaveBeenCalled())
+    orcaDown = true
+    await harness.callHook('agent_end', { messages: [] })
+    await vi.waitFor(() => expect(completions()).toHaveLength(1))
+
+    orcaDown = false
+    editor.type('/reload')
+    await vi.waitFor(() => expect(lastDraftReport(harness)).toBe(true))
+    editor.set('')
+    await harness.reloadPi()
+    await harness.callHook('session_start', { reason: 'reload' }, { ui: editor.ui })
+    await vi.waitFor(() => expect(completions()).toHaveLength(2))
+  })
+
   it('reports a draft cleared during /reload', async () => {
     const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
     const editor = piEditor()

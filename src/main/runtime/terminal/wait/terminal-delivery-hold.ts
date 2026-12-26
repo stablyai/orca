@@ -1,5 +1,5 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isPiComposerFramedByExtension } from '../../../../shared/terminal/input/pi-composer'
+import { isExtensionFramedPiComposerEmptyToCursor } from '../../../../shared/terminal/input/pi-composer'
 import {
   agentComposerHoldsTextAtCursor,
   agentComposerHoldsUnsentText
@@ -55,9 +55,11 @@ export function evaluatePtyDeliveryHold(args: {
     return 'draft'
   }
   const screenCursor = state?.emulator.getCursorLineContext() ?? null
-  // Why only a framed box: a clipboard paste lands after Pi's report, but Pi's own box still shows it.
+  // Why only when no text shows down to the cursor: a clipboard paste lands after Pi's empty report.
   const cursor =
-    args.reportedDraft !== undefined && screenCursor && isPiComposerFramedByExtension(screenCursor)
+    args.reportedDraft === false &&
+    screenCursor &&
+    isExtensionFramedPiComposerEmptyToCursor(screenCursor)
       ? null
       : screenCursor
   const draft =

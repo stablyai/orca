@@ -54,20 +54,16 @@ export function readPiComposerDraft(
 
 const EXTENSION_BOX_SIDES = ['|', '│', '┃', '▎', '▌', '▏']
 
-/** Whether a Pi extension framed the editor between Pi's rules: each row has a side line, so a row
- *  such as the model can look typed. */
-export function isPiComposerFramedByExtension(context: TerminalCursorContext): boolean {
+/** Whether a Pi extension framed the editor with side lines and nothing is typed down to the cursor.
+ *  A row the extension draws below it, such as the model, then only looks typed. */
+export function isExtensionFramedPiComposerEmptyToCursor(context: TerminalCursorContext): boolean {
   const span = ruledEditorSpan(context, isPiEditorRule)
-  if (!span) {
-    return false
-  }
-  const drawnRows = [
-    ...context.rows.slice(span.top + 1),
-    ...context.rowsBelow.slice(0, span.bottom)
-  ].filter((row) => row.trim() !== '')
   return (
-    drawnRows.length > 0 &&
-    drawnRows.every((row) => EXTENSION_BOX_SIDES.includes(row.trimStart().charAt(0)))
+    span !== null &&
+    context.rows.slice(span.top + 1).every((row) => EXTENSION_BOX_SIDES.includes(row.trim())) &&
+    context.rowsBelow
+      .slice(0, span.bottom)
+      .every((row) => row.trim() === '' || EXTENSION_BOX_SIDES.includes(row.trimStart().charAt(0)))
   )
 }
 

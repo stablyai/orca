@@ -13,6 +13,7 @@ const capture = (name: string): string =>
 const RULE = '─'.repeat(100)
 const OWN_BOX_EMPTY = `answer\r\n${RULE}\r\n\r\n${RULE}\r\n~/repo\x1b[3;1H`
 const OWN_BOX_DRAFT = `answer\r\n${RULE}\r\n/tmp/pasted.png\r\n${RULE}\r\n~/repo\x1b[3;16H`
+const OWN_BOX_TABLE_DRAFT = `answer\r\n${RULE}\r\n| a | b |\r\n| 1 | 2 |\r\n${RULE}\r\n~/repo\x1b[4;10H`
 const ROUNDED_BOX_DRAFT = `answer\r\n╭${'─'.repeat(98)}╮\r\n│ half typed\r\n╰${'─'.repeat(98)}╯\x1b[3;13H`
 const RAIL_EMPTY = capture('pi-1-6-zentui-0-33-composer-empty')
 const RAIL_DRAFT = capture('pi-1-6-zentui-0-33-composer-draft')
@@ -56,11 +57,15 @@ it("delivers mail past an extension's own rows once Pi reports an empty box", as
   expect(await hold(RAIL_EMPTY, false)).toBe(null)
 })
 
-it("still holds for text shown in Pi's own box after an earlier empty report", async () => {
-  expect(await hold(OWN_BOX_DRAFT, false)).toBe('draft')
-})
+it.each([OWN_BOX_DRAFT, OWN_BOX_TABLE_DRAFT, RAIL_DRAFT])(
+  'still holds for text on screen, past the cap or after an earlier empty report',
+  async (screen) => {
+    expect(await hold(screen, true, AFTER_CAP)).toBe('draft')
+    expect(await hold(screen, false)).toBe('draft')
+  }
+)
 
-it.each([OWN_BOX_EMPTY, ROUNDED_BOX_DRAFT, RAIL_EMPTY])(
+it.each([OWN_BOX_EMPTY, ROUNDED_BOX_DRAFT])(
   'lets a stale draft report hold no longer than the cap',
   async (screen) => {
     expect(await hold(screen, true, AFTER_CAP)).toBe(null)
