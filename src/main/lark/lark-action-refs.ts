@@ -82,7 +82,7 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
 
 // Code comes first, so a tag inside it stays as written; Lark mentions nobody there.
 const LARK_CODE_OR_AT_TAG_RE =
-  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|ids?)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
+  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(user_id|ids?)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
 
 /**
  * Resolves a card's `<at id=ou_...></at>` tags to `@Name`. The ids are the sending app's own, so a tag
@@ -96,13 +96,12 @@ export function resolveLarkCardMentions(
 ): string {
   const isAll = (id: string) => id.toLowerCase() === 'all'
   // A single ids tag occupies one place per person in Lark's mention list.
-  const groups: string[][] = []
-  for (const [tag, , id] of text.matchAll(LARK_CODE_OR_AT_TAG_RE)) {
-    if (id && !isAll(id)) {
-      groups.push(/^<at\s+ids=/i.test(tag) ? id.split(',') : [id])
+  const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , field, value]) => {
+    if (!value || isAll(value)) {
+      return []
     }
-  }
-  const ids = groups.flat()
+    return field.toLowerCase() === 'ids' ? value.split(',') : [value]
+  })
   const seen = new Map<string, string | undefined>()
   const aligned =
     ids.length === mentions.length &&
@@ -114,25 +113,30 @@ export function resolveLarkCardMentions(
       seen.set(id, openId)
       return true
     })
-  if (aligned && groups.length !== ids.length) {
-    let person = 0
-    mentions = groups.map((group) => {
-      const labels = group.map((id) => (mentions[person++]?.name || names?.get(id))?.trim())
-      return { name: labels.every(Boolean) ? labels.join(' @') : undefined }
-    })
-  }
   let place = 0
+  const resolveName = (id: string) => {
+    const mention = aligned ? mentions[place++] : undefined
+    return (mention?.name || names?.get(id))?.trim()
+  }
   return text.replace(
     LARK_CODE_OR_AT_TAG_RE,
-    (match, _ticks, id: string | undefined, inner, offset) => {
-      if (!id) {
+    (match, _ticks, field, value: string | undefined, inner, offset) => {
+      if (!value) {
         return match
       }
-      if (isAll(id)) {
+      if (isAll(value)) {
         return '@all'
       }
-      const mention = aligned ? mentions[place++] : undefined
-      const resolved = (mention?.name || names?.get(id))?.trim()
+      if (field.toLowerCase() === 'ids') {
+        // Consume the entire group even when one label is missing, so the next tag stays aligned.
+        const labels = value.split(',').map(resolveName)
+        if (!labels.every(Boolean)) {
+          return match
+        }
+        const name = labels.join(' @')
+        return `@${formatName?.(name, offset) ?? name}`
+      }
+      const resolved = resolveName(value)
       const name = resolved ? (formatName?.(resolved, offset) ?? resolved) : inner.trim()
       return name ? `@${name}` : match
     }

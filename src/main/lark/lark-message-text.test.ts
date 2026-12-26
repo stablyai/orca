@@ -118,6 +118,15 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     const message = { msgType: 'interactive', bodyContent, mentions }
     expect(formatLarkListedMessage(message)).toBe('Review: @Lin @Rui Lead: @Alex')
     expect(formatLarkListedMessage({ ...message, mentions: mentions.slice(0, 1) })).toBe(content)
+
+    const partial = mentions.map((mention, i) => (i === 1 ? { ...mention, name: '' } : mention))
+    expect(
+      formatLarkListedMessage({
+        ...message,
+        bodyContent: bodyContent.replace('></at>', '>Team</at>'),
+        mentions: partial
+      })
+    ).toBe('Review: <at ids=ou_a,ou_b>Team</at> Lead: @Alex')
   })
 
   it('resolves <at id=ou_...> mentions to names in local cached and raw Card 2.0 markdown', () => {
