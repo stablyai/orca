@@ -26,6 +26,12 @@ function isSameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
   )
 }
 
+/** Two explicit web ports are two GitLab servers. A missing port says nothing: SSH remotes never name one. */
+function hasOtherWebPort(a: ProjectRef, b: ProjectRef): boolean {
+  const [portA, portB] = [a, b].map(({ host }) => /:\d+$/.exec(host)?.[0])
+  return portA !== undefined && portB !== undefined && portA !== portB
+}
+
 function issueProject(
   url: string | undefined,
   number: number,
@@ -59,21 +65,16 @@ export async function isLinkedGitLabIssueInOriginProject(
   const remoteProject = (remote: string): Promise<ProjectRef | null> =>
     getProjectRefForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
   const origin = await remoteProject('origin')
-  if (!linked) {
-    // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
-    return isSameProject((await remoteProject('upstream')) ?? origin, origin)
-  }
-  // An SSH remote names no web port, but two different web ports are two GitLab servers.
-  const webPorts = [linked.host, origin?.host ?? ''].map((host) => /:\d+$/.exec(host)?.[0])
-  if (
-    !origin ||
-    comparableHost(linked) !== comparableHost(origin) ||
-    (webPorts[0] && webPorts[1] && webPorts[0] !== webPorts[1])
-  ) {
+  // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+  const target = linked ?? (await remoteProject('upstream')) ?? origin
+  if (!origin || !target || hasOtherWebPort(target, origin)) {
     return false
   }
-  if (isSameProject(linked, origin)) {
+  if (isSameProject(target, origin)) {
     return true
+  }
+  if (!linked || comparableHost(linked) !== comparableHost(origin)) {
+    return false
   }
   // Origin can hold a project's old name; GitLab answers with the current one.
   const issue = await getIssue(repoPath, number, connectionId, localGitOptions, origin)

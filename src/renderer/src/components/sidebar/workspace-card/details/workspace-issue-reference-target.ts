@@ -40,7 +40,8 @@ function decodeGitHubSlug(slug: RepoSlug): RepoSlug | null {
 function propsFromLink(
   link: { provider: string; url?: string } | null | undefined
 ): IssueReferenceProps | null {
-  if (!link?.url) {
+  // The linker writes https links only, which an http-only server may not answer.
+  if (!link?.url || /^http:/i.test(link.url)) {
     return null
   }
   if (link.provider === 'github') {
