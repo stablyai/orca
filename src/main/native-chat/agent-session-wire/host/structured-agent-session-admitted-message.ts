@@ -1,4 +1,4 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** A message a session took, as its host admitted it. */
 export type AdmittedMessage = {

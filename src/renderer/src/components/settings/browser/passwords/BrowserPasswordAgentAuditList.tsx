@@ -6,7 +6,7 @@ import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import type {
   BrowserPasswordAgentAuditApproval,
   BrowserPasswordAgentAuditRecord
-} from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 
 const SHOWN = 20
 

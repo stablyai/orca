@@ -1,6 +1,6 @@
 // Shared by the API key agent and gateway tests: four keys, one per access rule, and fake deps.
 import { vi } from 'vitest'
-import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyAuditRecord, ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import { untranslated, type AgentSecretDecision } from '../agent-secrets/agent-secret-caller'
 import type { ApiKeyAgentCaller, ApiKeyAgentDeps } from './api-key-agent'
 

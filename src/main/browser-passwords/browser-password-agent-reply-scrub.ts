@@ -9,7 +9,7 @@
  * encoding (`%41`, `+` for a space), HTML references (`&amp;`, `&commat;`, `&#65;`, `&#x41;`), plus
  * base64 of the whole value. No electron import: the RPC dispatcher, which orcad bundles too, calls this.
  */
-import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
 import {
   HTML_NAMED_REFERENCES,

@@ -11,7 +11,7 @@ import {
   ApiKeysList,
   ApiKeysRunLease,
   ApiKeysRunStart
-} from '../../../../../shared/rpc-contract/api-keys/api-keys-params'
+} from '#shared/rpc-contract/api-keys/api-keys-params'
 
 /** The token is checked here and goes no further: only the bot it names reaches the key's rule. */
 function callerOf(

@@ -1,4 +1,4 @@
-import { decodeBrowserScreencastFrame } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import { decodeBrowserScreencastFrame } from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   assertBrowserPasswordAgentMayRead,
   browserPasswordAgentPageBlockCount,

@@ -2,13 +2,13 @@
  * Sends one `orca http --key` request from main. Redirects come back as they are (see
  * api-key-http-rules.ts); the body is capped both ways and the whole call has a timeout.
  */
-import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import {
   API_KEY_HTTP_MAX_REQUEST_BYTES,
   API_KEY_HTTP_MAX_RESPONSE_BYTES,
   API_KEY_HTTP_TIMEOUT_MS,
   type ApiKeyHttpResult
-} from '../../shared/api-keys/api-key-call-types'
+} from '#shared/api-keys/api-key-call-types'
 import {
   attachApiKey,
   checkApiKeyTarget,
@@ -17,8 +17,8 @@ import {
   encodeResponseBody,
   scrubbedResponseHeaders
 } from './api-key-http-rules'
-import { scrubApiKeyBytes } from '../../shared/api-keys/api-key-scrub'
-import { API_KEY_HTTP_METHODS } from '../../shared/api-keys/api-key-use-limits'
+import { scrubApiKeyBytes } from '#shared/api-keys/api-key-scrub'
+import { API_KEY_HTTP_METHODS } from '#shared/api-keys/api-key-use-limits'
 
 export type ApiKeyHttpRequest = {
   entry: ApiKeyEntry
