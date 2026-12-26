@@ -212,7 +212,8 @@ export async function getHostedReviewCreationEligibility(
   }
   // A caller that does not send the parent creates in origin, where equal names are one branch.
   const parent = githubTarget.fork?.parent
-  const toParent = parent && (!args.enforceBaseOnRemote || args.targetRepo === parent)
+  const toParent =
+    parent && (args.enforceBaseOnRemote ? args.targetRepo === parent : args.sendsTargetRepo)
   if (baseBranch && branch === baseBranch && !toParent) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }

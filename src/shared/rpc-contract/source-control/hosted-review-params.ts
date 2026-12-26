@@ -50,7 +50,8 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     linkedGiteaPR: z.number().int().positive().nullable().optional(),
     currentHeadOid: z.string().nullable().optional(),
     /** The user's Create PR; older hosts drop it. */
-    wakeWslDistro: OptionalBoolean
+    wakeWslDistro: OptionalBoolean,
+    sendsTargetRepo: OptionalBoolean
   })
 )
 

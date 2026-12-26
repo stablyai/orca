@@ -229,6 +229,7 @@ export class RuntimeHostedReviewCommands {
           linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
           linkedGiteaPR: args.linkedGiteaPR ?? null,
           currentHeadOid: args.currentHeadOid ?? null,
+          sendsTargetRepo: args.sendsTargetRepo,
           ...executionOptions
         }),
       {

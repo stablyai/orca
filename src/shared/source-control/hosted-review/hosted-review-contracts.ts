@@ -287,6 +287,8 @@ export type HostedReviewCreationEligibilityArgs = {
   currentHeadOid?: string | null
   /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** The caller sends `targetRepo` on create; without it a fork's default branch stays refused. */
+  sendsTargetRepo?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null
