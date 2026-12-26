@@ -9,6 +9,7 @@ import { closedThread } from './closed-thread'
 import {
   closedDeadline,
   completionDeadline,
+  inheritProjectedDone,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
@@ -119,10 +120,14 @@ export function useClosedThreads(
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
     for (const { row, worktree, deadline } of eligible.candidates) {
-      const record = deadline <= due ? { ...row, done: true, completionAt: due } : row
-      // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
-      if (completionDeadline(row) <= due) {
+      const persist = completionDeadline(row) <= due
+      // A protected pane's unsaved Done must keep its own version as other deadlines pass.
+      const record =
+        deadline <= due ? { ...row, done: true, completionAt: persist ? due : deadline } : row
+      if (persist) {
         updates.push(record)
+      } else if (record !== row) {
+        inheritProjectedDone(row, record)
       }
       const closed = closedThread(row, worktree, catalog)
       records.set(closed.paneKey, record)

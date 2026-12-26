@@ -9,6 +9,11 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { translate } from '@/i18n/i18n'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { watchChatOpenPickFence } from '@/lib/agent-session/open/chat-open-still-wanted'
+import {
+  isDrawnTabHeld,
+  onDrawnTabsRedraw
+} from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
   isAiVaultAgent,
   isAiVaultSessionResumableContent
@@ -22,6 +27,30 @@ import {
 import { resolveAiVaultSessionLaunchTargetOrNotify } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { findThreadSession } from './find-thread-session'
 import type { SavedThread } from './thread-history'
+import type { PendingThreadOpen } from './sidebar-threads'
+
+// Local terminal resumes draw optimistically. A refusal removes the tab before releasing its hold.
+async function terminalAccepted(workspace: string, tabId: string, signal: AbortSignal) {
+  if (!signal.aborted && isDrawnTabHeld(workspace, tabId)) {
+    await new Promise<void>((resolve) => {
+      const stop = onDrawnTabsRedraw(() => {
+        if (!isDrawnTabHeld(workspace, tabId)) {
+          finish()
+        }
+      })
+      function finish() {
+        stop()
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish)
+    })
+  }
+  return (
+    !signal.aborted &&
+    useAppStore.getState().tabsByWorktree[workspace]?.some((tab) => tab.id === tabId)
+  )
+}
 
 function resumeHost(workspaceId: string, hostId?: SavedThread['host']) {
   const route = resolveOwner(useAppStore.getState(), { workspaceId, hostId })
@@ -36,14 +65,41 @@ export async function reopenThread(
   row: SavedThread,
   cancelled: () => boolean,
   signal: AbortSignal,
-  confirm: ConfirmationDialogContextValue
+  confirm: ConfirmationDialogContextValue,
+  request: PendingThreadOpen
 ) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
-  const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
-    openAiVaultSessionLazily(session, {
-      current: () => !cancelled(),
-      retry: () => openChat(session)
-    })
+  const opened = () => {
+    if (!cancelled()) {
+      request.onOpened?.()
+    }
+  }
+  const openChat = async (
+    session: Parameters<typeof openAiVaultSessionLazily>[0]
+  ): Promise<void> => {
+    if (cancelled() || !session.structuredSession) {
+      return
+    }
+    const { workspaceId, sessionId } = session.structuredSession
+    let picks: ReturnType<typeof watchChatOpenPickFence> | undefined
+    try {
+      const success = await openAiVaultSessionLazily(session, {
+        current: () => !cancelled(),
+        onIntent: (current) => {
+          picks?.stop()
+          const fence = watchChatOpenPickFence({ worktreeId: workspaceId, sessionId })
+          picks = fence
+          request.canJoin = () => current() && fence.stillWanted()
+        },
+        retry: () => openChat(session)
+      })
+      if (success) {
+        opened()
+      }
+    } finally {
+      picks?.stop()
+    }
+  }
   if (chat) {
     await openChat({
       structuredSession: { sessionId: chat, workspaceId: worktreeId },
@@ -68,6 +124,7 @@ export async function reopenThread(
       selectFrontTab(current)?.id !== selectFrontTab(initial)?.id
     )
   }
+  request.canJoin = () => !superseded()
   try {
     const workspace = initial.getKnownWorktreeById(worktreeId, host)
     const session = workspace
@@ -173,14 +230,24 @@ export async function reopenThread(
         throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
       }
     }
-    await launchAiVaultSessionAndReveal(
+    // Dispatch can change the selection itself. A second click must not launch a second terminal.
+    request.canJoin = () => !cancelled()
+    // Both a failed remote launch and a successful remote launch return a null local tab ID.
+    let failed = false
+    const tabId = await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
-      undefined,
+      (message) => {
+        failed = true
+        return message
+      },
       () =>
         !cancelled() &&
         !intent.moved() &&
         selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
     )
+    if (!failed && (tabId === null || (await terminalAccepted(worktreeId, tabId, signal)))) {
+      opened()
+    }
   } catch (error) {
     if (delegated || !superseded()) {
       throw error

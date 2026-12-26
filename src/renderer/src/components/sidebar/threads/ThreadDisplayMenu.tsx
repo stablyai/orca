@@ -36,7 +36,8 @@ export function RowDisplayItems({
     ['projectName', t('threads.projectName', 'Project name')],
     ['agentIcon', t('threads.agentIcon', 'Agent icon')],
     ['timestamp', t('threads.timestamp', 'Last activity time')],
-    ['status', t('threads.status', 'Status indicator')]
+    ['status', t('threads.status', 'Status indicator')],
+    ['showClosedThreads', t('threads.showClosedThreads', 'Show closed threads')]
   ] as const
   return options
     .filter(([key]) => display[key] !== undefined)

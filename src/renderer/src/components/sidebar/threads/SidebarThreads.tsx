@@ -1,4 +1,5 @@
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -20,11 +21,6 @@ import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import {
-  captureWorkspaceSelection,
-  isWorkspaceSelected
-} from '@/lib/workspace/ownership/active-workspace-host'
 import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useDeleteThread } from './use-delete-thread'
@@ -46,13 +42,17 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { useThreadHistory, type SidebarThread as AgentPaneThread } from './thread-history'
+import { useClosedThreadDisplay } from './use-closed-thread-display'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
-import { createThreadOwnerChangeCheck, startThread } from './start-thread'
+import { startThread } from './start-thread'
 
-import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
-
-const loadReopener = () => import('./reopen-thread')
+import {
+  openSavedThread,
+  placeUntitledChat,
+  sidebarThreads,
+  type PendingThreadOpen
+} from './sidebar-threads'
 
 // An owner move can outlive the sidebar while Settings is open.
 const moves = new Map<string, { forget: () => void }>()
@@ -150,7 +150,9 @@ export default function SidebarThreads({
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
   const { threads, doneThreads } = history
+  const closed = useClosedThreadDisplay(history.closed, storeData, statuses, visible && !folded)
   const reopen = useRef<AbortController | null>(null)
+  const reopening = useRef<PendingThreadOpen | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
@@ -241,11 +243,16 @@ export default function SidebarThreads({
     [visible, profile, cancelLaunch]
   )
   const open = useMemo(
-    () => (thread: AgentPaneThread) => {
+    () => (thread: AgentPaneThread, onOpened?: () => void) => {
+      const saved = thread.saved
+      const current = reopening.current
+      if (saved && current?.key === saved.key && current.canJoin?.()) {
+        current.onOpened = onOpened ?? current.onOpened
+        return
+      }
       cancelLaunch()
       onOpen()
       reopen.current?.abort()
-      const saved = thread.saved
       if (saved?.pendingClose) {
         toast.error(
           t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
@@ -253,32 +260,15 @@ export default function SidebarThreads({
         return
       }
       if (saved) {
-        cancelPendingBotThreadOpen()
-        const intent = watchChatOpenIntent()
         const controller = new AbortController()
         reopen.current = controller
-        const initial = useAppStore.getState()
-        const selection = captureWorkspaceSelection(initial)
-        const tab = selectFrontTab(initial)?.id
-        const stale = createThreadOwnerChangeCheck(saved.host)
-        const cancelled = () => controller.signal.aborted || stale()
-        void loadReopener()
-          .then(({ reopenThread }) =>
-            cancelled() || intent.moved() || selectFrontTab(useAppStore.getState())?.id !== tab
-              ? undefined
-              : reopenThread(saved, cancelled, controller.signal, confirm)
-          )
-          .finally(intent.stop)
-          .catch((error) => {
-            if (cancelled() || !isWorkspaceSelected(useAppStore.getState(), selection)) {
-              return
-            }
-            toast.error(
-              error instanceof Error
-                ? error.message
-                : t('threads.reopenError', 'Could not reopen thread')
-            )
-          })
+        const request = { key: saved.key, onOpened }
+        reopening.current = request
+        void openSavedThread(saved, controller.signal, confirm, request).finally(() => {
+          if (reopen.current === controller) {
+            reopening.current = null
+          }
+        })
         return
       }
       const host = selectThread(thread)
@@ -330,7 +320,7 @@ export default function SidebarThreads({
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
-          closed={history.closed}
+          closed={closed}
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}
@@ -338,20 +328,32 @@ export default function SidebarThreads({
             const record = history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
-            const done = Boolean(record?.done || record?.archived)
+            const completed = Boolean(record?.done || record?.archived)
+            const filtered = closed.isClosed(thread)
+            const reopenTab =
+              filtered && !!(record?.chat || (record?.provider && isAiVaultAgent(record.agent)))
+            const done = completed || filtered
             const action = done
               ? t('threads.reopen', 'Reopen thread')
               : t('threads.moveToDone', 'Move to Done')
             const editable = record && history.canEdit(record.key) && deleting !== record.key
             const canToggle =
-              editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
-            const toggleDone = async () => {
-              try {
-                await history.setDone(thread.paneKey, !done)
-              } catch {
+              editable &&
+              !record.pendingClose &&
+              thread.paneKey !== `launch-${thread.tab.id}` &&
+              (!filtered || completed || reopenTab)
+            const toggleCompletion = () => {
+              const save =
+                reopenTab && record
+                  ? history.clearDoneAfterOpen(record)
+                  : history.setDone(thread.paneKey, !completed)
+              void save.catch(() => {
                 toast.error(t('threads.doneError', 'Could not save the thread status.'))
-              }
+              })
             }
+            const toggleDone = reopenTab
+              ? () => open(thread, completed ? toggleCompletion : undefined)
+              : toggleCompletion
             const card = (
               <ThreadCard
                 key={thread.paneKey}
@@ -369,7 +371,7 @@ export default function SidebarThreads({
                         if (event.detail === 0 && document.activeElement === event.currentTarget) {
                           focusAfterMove.current = event.currentTarget
                         }
-                        void toggleDone()
+                        toggleDone()
                       }}
                     />
                   ) : null

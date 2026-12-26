@@ -73,6 +73,7 @@ export async function activateAiVaultStructuredSession(
     feedback?: StructuredSessionOpenFeedback
     retry: () => Promise<unknown>
     current?: () => boolean
+    onIntent?: (current: () => boolean) => void
     onSuperseded?: () => void
   },
   target?: RuntimeClientTarget
@@ -92,11 +93,11 @@ export async function activateAiVaultStructuredSession(
     agent: session.agent
   } as const
   const host = openingPairedHostId(source, owner) ?? LOCAL_EXECUTION_HOST_ID
-  const intent = watchChatOpenIntent(
-    options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
-  )
+  const key = options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
+  const intent = watchChatOpenIntent(key)
   const current = () => !intent.moved() && options?.current?.() !== false
   try {
+    options?.onIntent?.(current)
     if (
       !isBotGroupMemberSession(session.structuredSession.sessionId) &&
       current() &&
