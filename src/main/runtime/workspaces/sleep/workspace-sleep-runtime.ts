@@ -114,12 +114,13 @@ export class WorkspaceSleepCoordinator {
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean }
+    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const self = { kind: 'self' } as const
     const sleeping = this.sleep({
       targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
-      markChatsAsleep: opts.markChatsAsleep !== false
+      markChatsAsleep: opts.markChatsAsleep !== false,
+      ...(opts.hostGone ? { hostGone: true } : {})
     }).then((outcomes) => {
       // The phone cannot report sleep failures, so notify the desktop.
       for (const outcome of outcomes.filter(needsWindowToast)) {

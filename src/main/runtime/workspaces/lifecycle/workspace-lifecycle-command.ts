@@ -21,6 +21,8 @@ export type LifecycleCommand<T> = {
   /** Whether a thrown error means contact was lost mid-run rather than a definite failure. */
   lostContact?: (error: unknown) => boolean
   observe?: () => Promise<void>
+  /** Explicit host-gone recovery bypasses a paused queue instead of blocking on `observe`. */
+  bypassPause?: boolean
   delete?: LifecycleDeleteOptions
 }
 

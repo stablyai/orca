@@ -187,11 +187,14 @@ export class WorkspaceLifecycleQueue {
       reply,
       settle
     }
-    // Late lookup results retain arrival order among queued entries.
-    const after = queue.entries.findIndex((queued) => queued.state === 'queued' && queued.seq > seq)
+    const ahead = Boolean(queue.paused && command.bypassPause)
+    const after = queue.entries.findIndex((q) => {
+      const qb = Boolean(queue.paused && q.command?.bypassPause)
+      return q.state === 'queued' && (ahead !== qb ? ahead : q.seq > seq)
+    })
     queue.entries.splice(after === -1 ? queue.entries.length : after, 0, entry)
     this.revision.bump()
-    if (command.delete?.force) {
+    if (command.delete?.force || ahead) {
       queue.wake?.()
     }
     void this.drain(key)
@@ -222,7 +225,6 @@ export class WorkspaceLifecycleQueue {
       reply: null,
       settle: () => {}
     }
-    // This create already runs outside the queue, ahead of unstarted commands.
     const firstQueued = queue.entries.findIndex((queued) => queued.state === 'queued')
     queue.entries.splice(firstQueued === -1 ? queue.entries.length : firstQueued, 0, entry)
     return entry
@@ -263,7 +265,7 @@ export class WorkspaceLifecycleQueue {
           await Promise.race([this.resolved.promise, this.retryDelay(waitMs)])
           continue
         }
-        if (queue.paused && !head.command.delete?.force) {
+        if (queue.paused && !head.command.delete?.force && !head.command.bypassPause) {
           await this.awaitOwner(queue, queue.paused)
           continue
         }
@@ -287,15 +289,16 @@ export class WorkspaceLifecycleQueue {
     queue.entries.splice(queue.entries.indexOf(head), 1)
     if (result.outcome === 'unverifiable') {
       queue.paused = { kind: head.kind, observe: command.observe ?? null }
-    } else if (head.kind === 'delete' && !result.threw) {
-      // Deleted: nothing is left to observe.
+    } else if (!result.threw && (head.kind === 'delete' || command.bypassPause)) {
       queue.paused = null
-      queue.settling += 1
-      this.membership(() => {
-        queue.settling -= 1
-        this.revision.bump()
-        this.forgetIfIdle(key, queue)
-      })
+      if (head.kind === 'delete') {
+        queue.settling += 1
+        this.membership(() => {
+          queue.settling -= 1
+          this.revision.bump()
+          this.forgetIfIdle(key, queue)
+        })
+      }
     }
     head.settle(result)
     this.revision.bump()
@@ -332,13 +335,8 @@ export class WorkspaceLifecycleQueue {
   }
 
   private forgetIfIdle(key: string, queue: WorkspaceQueue): void {
-    if (
-      queue.entries.length === 0 &&
-      !queue.paused &&
-      queue.settling === 0 &&
-      !queue.draining &&
-      this.queues.get(key) === queue
-    ) {
+    const idle = !queue.entries.length && !queue.paused && !queue.settling && !queue.draining
+    if (idle && this.queues.get(key) === queue) {
       this.queues.delete(key)
     }
   }

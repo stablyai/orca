@@ -29,6 +29,8 @@ export type WorkspaceSleepRequest = {
   projectMovePauseId?: string
   /** Only the user's Sleep hides its chats; a project move pauses through the same sleep. */
   markChatsAsleep?: boolean
+  /** When true, lost contact with the terminal or environment chat host still suspends the VM and settles panes asleep; answered refusals still fail closed. */
+  hostGone?: boolean
 }
 
 export type WorkspaceChatStopReceipt = {

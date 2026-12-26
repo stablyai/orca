@@ -273,6 +273,71 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
   })
 
+  it('runs a bypassPause command past a paused queue and clears the pause when settled', async () => {
+    const { queue } = manualRetryQueue()
+    const log: string[] = []
+    await queue.submit(KEY, {
+      kind: 'sleep',
+      run: async () => false,
+      outcome: () => 'unverifiable',
+      observe: () => new Promise<void>(() => {})
+    })
+    const waking = queue.submit(KEY, {
+      kind: 'wake',
+      run: async () => {
+        log.push('wake')
+        return 'woken'
+      }
+    })
+    await flush()
+    expect(log).toEqual([])
+    expect(queue.pausedKeys()).toEqual([KEY])
+
+    const recovered = await queue.submit(KEY, {
+      kind: 'sleep',
+      bypassPause: true,
+      run: async () => {
+        log.push('host-gone-sleep')
+        return true
+      }
+    })
+    expect(recovered).toBe(true)
+    expect(await waking).toBe('woken')
+    expect(log).toEqual(['host-gone-sleep', 'wake'])
+    expect(queue.pausedKeys()).toEqual([])
+  })
+
+  it('keeps a late-resolving command behind a queued bypassPause recovery while paused', async () => {
+    const { queue } = manualRetryQueue()
+    const log: string[] = []
+    await queue.submit(KEY, {
+      kind: 'sleep',
+      run: async () => false,
+      outcome: () => 'unverifiable',
+      observe: () => new Promise<void>(() => {})
+    })
+    const lookup = deferred<string>()
+    const resolvedWake = queue.submitResolving(() => lookup.promise, {
+      kind: 'wake',
+      run: async () => {
+        log.push('late-wake')
+        return 'woken'
+      }
+    })
+    const bypass = queue.submit(KEY, {
+      kind: 'sleep',
+      bypassPause: true,
+      run: async () => {
+        log.push('bypass')
+        return 'slept'
+      }
+    })
+    lookup.resolve(KEY)
+    expect(await bypass).toBe('slept')
+    expect(await resolvedWake).toBe('woken')
+    expect(log).toEqual(['bypass', 'late-wake'])
+  })
+
   it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const lookup = deferred()

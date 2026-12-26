@@ -119,7 +119,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends RuntimeStructuredS
   /** `worktree.sleep` from a phone or the CLI: this host's own workspace, its chats included. */
   async sleepManagedWorktree(
     worktreeSelector: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean } = {}
+    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean } = {}
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     return this.workspaceSleep.sleepOwnWorktree(worktree.id, opts)

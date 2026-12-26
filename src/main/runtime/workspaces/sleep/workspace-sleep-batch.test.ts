@@ -215,3 +215,156 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(log).toEqual([`stop ${B}`])
   })
 })
+
+describe('WorkspaceSleepCoordinator hostGone', () => {
+  async function envSleepCoordinator(opts: {
+    terminalError: Error | null
+    chatError?: Error | null
+    localTerminalError?: Error | null
+  }) {
+    vi.doUnmock('./workspace-sleep-execution')
+    vi.resetModules()
+    const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
+    const lifecycle = new WorkspaceLifecycleQueue()
+    const events: string[] = []
+    const notices: { phase: string; slept?: boolean }[] = []
+    const envTarget: WorkspaceSleepTarget = {
+      worktreeId: ENV,
+      terminalHost: { kind: 'environment', environmentId: 'env-1' },
+      chatHosts: [{ kind: 'environment', environmentId: 'env-1' }]
+    }
+    const platform: WorkspaceSleepPlatform = {
+      callEnvironment: async (_environmentId, method) => {
+        events.push(`rpc:${method}`)
+        if (method === 'terminal.sleep' && opts.terminalError) {
+          throw opts.terminalError
+        }
+        if (method === 'agentSession.sleepWorkspace' && opts.chatError) {
+          throw opts.chatError
+        }
+        return {
+          id: 'rpc',
+          ok: true,
+          result:
+            method === 'agentSession.sleepWorkspace'
+              ? { stoppedSessionIds: [] }
+              : { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true },
+          _meta: { runtimeId: 'env-1' }
+        }
+      },
+      ownsVm: () => true,
+      suspendVm: async (worktreeId) => {
+        events.push(`suspend:${worktreeId}`)
+      },
+      acceptWake: () => ({ sshHeld: false, sshUserDisconnects: 0 }),
+      resumeVm: async () => null
+    }
+    const runtime: WorkspaceSleepRuntime = {
+      workspaceLifecycle: lifecycle,
+      workspaceSleepPlatform: platform,
+      listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+      showManagedWorktree: async (selector) => ({ id: selector.slice(3), repoId: 'repo-env' }),
+      listTerminals: async () => {
+        if (opts.terminalError) {
+          throw opts.terminalError
+        }
+        return []
+      },
+      sleepTerminalsForWorktree: async () => {
+        if (opts.localTerminalError) {
+          throw opts.localTerminalError
+        }
+        return { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
+      },
+      ensureStructuredAgentSessionHost: async () => {},
+      notifyWorkspaceSleep: (notice) => {
+        notices.push({
+          phase: notice.phase,
+          ...(notice.phase === 'ended' ? { slept: notice.slept } : {})
+        })
+      },
+      wakeRecordsForWorktree: () => [],
+      resumeSleptWorkspaceAgents: async (worktreeId) => {
+        events.push(`wake:${worktreeId}`)
+      },
+      ensureRestoredPaneStarted: async () => null,
+      wakeWindowHibernatedAgents: () => {}
+    }
+    return { sleeps: new WorkspaceSleepCoordinator(runtime), lifecycle, envTarget, events, notices }
+  }
+
+  it('keeps default sleep fail-closed on lost contact, then suspends VM and clears queue pause with hostGone', async () => {
+    const { sleeps, lifecycle, envTarget, events, notices } = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      chatError: new Error('disconnect')
+    })
+
+    const [defaultOutcome] = await sleeps.sleep({ targets: [envTarget], markChatsAsleep: true })
+    expect(defaultOutcome).toMatchObject({
+      worktreeId: ENV,
+      failure: 'disconnect',
+      chatFailed: true
+    })
+    expect(events).not.toContain(`suspend:${ENV}`)
+    expect(notices.filter((n) => n.phase === 'ended')).toEqual([{ phase: 'ended', slept: false }])
+    expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
+
+    const wakeAfterPause = sleeps.wake(ENV)
+    events.length = 0
+    const [forcedOutcome] = await sleeps.sleep({
+      targets: [envTarget],
+      markChatsAsleep: true,
+      hostGone: true
+    })
+    await wakeAfterPause
+
+    expect(forcedOutcome).toEqual({
+      worktreeId: ENV,
+      chatFailed: false,
+      receipts: []
+    })
+    expect(events).toEqual([
+      'rpc:terminal.sleep',
+      'rpc:agentSession.sleepWorkspace',
+      `suspend:${ENV}`,
+      `wake:${ENV}`
+    ])
+    expect(notices.filter((n) => n.phase === 'ended')).toEqual([
+      { phase: 'ended', slept: false },
+      { phase: 'ended', slept: true }
+    ])
+    expect(lifecycle.pausedKeys()).toEqual([])
+  })
+
+  it('still refuses VM suspension under hostGone when the host answers with live terminals', async () => {
+    const { sleeps, events, notices } = await envSleepCoordinator({
+      terminalError: Object.assign(new Error('terminal_worktree_sleep_still_live'), {
+        code: 'terminal_worktree_sleep_still_live'
+      })
+    })
+
+    const [outcome] = await sleeps.sleep({ targets: [target(ENV)], hostGone: true })
+    expect(outcome?.failure).toBe('terminal_worktree_sleep_still_live')
+    expect(events).toEqual(['rpc:terminal.sleep'])
+    expect(notices.filter((n) => n.phase === 'ended')).toEqual([{ phase: 'ended', slept: false }])
+  })
+
+  it('suspends self-hosted VM on terminal_liveness_unavailable when hostGone is true, but not on answered refusal', async () => {
+    const { sleeps, events } = await envSleepCoordinator({
+      terminalError: null,
+      localTerminalError: new Error('terminal_liveness_unavailable')
+    })
+
+    const [outcome] = await sleeps.sleep({ targets: [target(A)], hostGone: true })
+    expect(outcome).toEqual({ worktreeId: A, chatFailed: false, receipts: [] })
+    expect(events).toContain(`suspend:${A}`)
+
+    const refused = await envSleepCoordinator({
+      terminalError: null,
+      localTerminalError: new Error('terminal_stop_refused')
+    })
+    const [refusedOutcome] = await refused.sleeps.sleep({ targets: [target(A)], hostGone: true })
+    expect(refusedOutcome?.failure).toBe('terminal_stop_refused')
+    expect(refused.events).not.toContain(`suspend:${A}`)
+  })
+})

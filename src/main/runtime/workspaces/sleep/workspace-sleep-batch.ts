@@ -59,17 +59,19 @@ export async function sleepWorkspaces(
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
   const batchChatsSettled = Promise.all(settled)
   const load: { failure?: { error: unknown } } = {}
+  const hostGone = request.hostGone === true
   const outcomes = await Promise.all(
     targets.map(async (target, index) => {
       const chatsSettled = releases[index]
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
       const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
+      if (queue.paused(target) && !hostGone) {
         chatsSettled()
       }
       try {
         const command: LifecycleCommand<WorkspaceSleepAttempt> = {
           kind: 'sleep',
+          bypassPause: hostGone,
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
             const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
@@ -88,7 +90,8 @@ export async function sleepWorkspaces(
               },
               reopened,
               request.projectMovePauseId,
-              admit
+              admit,
+              hostGone
             )
           },
           outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')

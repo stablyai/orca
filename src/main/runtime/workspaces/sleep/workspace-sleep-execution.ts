@@ -155,7 +155,8 @@ async function stopChats(
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
   admit: WorkspaceChatStopAdmission | undefined,
-  projectMove: boolean
+  projectMove: boolean,
+  hostGone = false
 ): Promise<ChatStops> {
   const stops = noChatStops()
   await Promise.all(
@@ -171,13 +172,17 @@ async function stopChats(
                 markAsleep
               )
       } catch (error) {
+        const chatLostContact = host.kind === 'environment' && !hasCode(error)
+        if (hostGone && chatLostContact) {
+          return
+        }
         console.error('[workspace-sleep] native chat stop failed', {
           worktreeId: target.worktreeId,
           error
         })
         stops.failed = true
         // A paired server that never answered leaves the chats unconfirmed.
-        stops.lostContact ||= host.kind === 'environment' && !hasCode(error)
+        stops.lostContact ||= chatLostContact
         return
       }
       if (!isChatStopResult(result)) {
@@ -206,7 +211,8 @@ export async function sleepWorkspace(
   batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
   reopened: () => boolean,
   projectMovePauseId?: string,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  hostGone = false
 ): Promise<WorkspaceSleepAttempt> {
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
@@ -225,15 +231,26 @@ export async function sleepWorkspace(
     try {
       stoppedPtyIds = await sleepTerminals(deps, target)
     } catch (error) {
-      failure = errorMessage(error)
-      unverifiable = terminalLostContact(target.terminalHost, error)
+      const terminalFailure = errorMessage(error)
+      const terminalLostContactFailure = terminalLostContact(target.terminalHost, error)
       stoppedPtyIds =
         error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
           ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
           : null
+      if (!(hostGone && terminalLostContactFailure)) {
+        failure = terminalFailure
+        unverifiable = terminalLostContactFailure
+      }
     }
     if (teardownStops('sleep', 'structured-chat')) {
-      chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
+      chats = await stopChats(
+        deps,
+        target,
+        markAsleep,
+        gate,
+        projectMovePauseId !== undefined,
+        hostGone
+      )
     }
   } finally {
     batch.chatsSettled()
