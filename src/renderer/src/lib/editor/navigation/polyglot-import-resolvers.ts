@@ -12,7 +12,6 @@ export type PolyglotImportMatch = {
 
 const MAX_CANDIDATES = 64
 const MAX_CPP_INCLUDES = 16
-
 const PY_ABS_FROM_IMPORT =
   /^[^\S\r\n]*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
@@ -46,7 +45,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  workspaceRoots: readonly string[] = []
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -56,8 +56,14 @@ export function findPythonAbsoluteSymbolImport(
     const slashPath = dotted.replace(/\./g, '/')
     pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
     pushUniqueCandidate(out, seen, `${slashPath}.py`)
+    // Existing prefixes stay inside the passive probe limit: with 7 workspace roots the member candidates would
+    // otherwise push both `src/` probes past MAX_PASSIVE_PROBES and passive resolution would find nothing.
     pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
     pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    for (const root of workspaceRoots) {
+      pushUniqueCandidate(out, seen, `${root}/${slashPath}/__init__.py`)
+      pushUniqueCandidate(out, seen, `${root}/${slashPath}.py`)
+    }
   }
 
   for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
