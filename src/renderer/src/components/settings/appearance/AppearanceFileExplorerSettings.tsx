@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
@@ -62,26 +63,32 @@ export function AppearanceFileExplorerSettings({
           }
         />
       </SearchableSetting>
-      <FileExplorerExclusionsSetting
-        patterns={settings.fileExplorerExcludePatterns ?? ''}
-        onSave={(patterns) => updateSettings({ fileExplorerExcludePatterns: patterns })}
-      />
+      <FileExplorerExclusionsSetting patterns={settings.fileExplorerExcludePatterns ?? ''} />
     </SettingsGroupSubsection>
   )
 }
 
-function FileExplorerExclusionsSetting({
-  patterns,
-  onSave
-}: {
-  patterns: string
-  onSave: (patterns: string) => void
-}): React.JSX.Element {
+function FileExplorerExclusionsSetting({ patterns }: { patterns: string }): React.JSX.Element {
   const t = useTranslate()
   const entry = getFileExplorerExclusionsEntry(t)
   const fieldId = useId()
   // A partially typed glob like * should not hide the entire tree while editing.
   const [draft, setDraft] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'error'>('idle')
+  const saving = saveState === 'saving'
+  const save = async (): Promise<void> => {
+    if (draft === null || saving) {
+      return
+    }
+    setSaveState('saving')
+    try {
+      await appStoreActions.updateSettingsOrThrow({ fileExplorerExcludePatterns: draft.trim() })
+      setDraft(null)
+      setSaveState('idle')
+    } catch {
+      setSaveState('error')
+    }
+  }
   return (
     <SearchableSetting {...entry}>
       {draft === null ? (
@@ -110,6 +117,7 @@ function FileExplorerExclusionsSetting({
             variant="code"
             rows={4}
             spellCheck={false}
+            disabled={saving}
             maxLength={1000}
             value={draft}
             placeholder={t(
@@ -118,18 +126,30 @@ function FileExplorerExclusionsSetting({
             )}
             onChange={(event) => setDraft(event.target.value)}
           />
+          {saveState === 'error' && (
+            <p role="alert" className="text-xs text-destructive">
+              {t(
+                'settings.fileExplorerExclusions.saveFailed',
+                'Could not save the patterns. Try again.'
+              )}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDraft(null)}>
-              {t('common.cancel', 'Cancel')}
-            </Button>
             <Button
+              variant="outline"
               size="sm"
+              disabled={saving}
               onClick={() => {
-                onSave(draft.trim())
                 setDraft(null)
+                setSaveState('idle')
               }}
             >
-              {t('common.save', 'Save')}
+              {t('common.cancel', 'Cancel')}
+            </Button>
+            <Button size="sm" disabled={saving} onClick={() => void save()}>
+              {saving
+                ? t('settings.fileExplorerExclusions.saving', 'Saving…')
+                : t('common.save', 'Save')}
             </Button>
           </div>
         </div>

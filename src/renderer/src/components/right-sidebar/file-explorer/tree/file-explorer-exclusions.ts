@@ -1,7 +1,8 @@
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   isCaseInsensitiveRuntimeRoot,
-  normalizeRelativePath
+  normalizeRelativePath,
+  relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
 import {
   compileGlobSegment,
@@ -12,11 +13,36 @@ import {
   type GlobSegment
 } from '#shared/file-listing/gitignore-glob'
 
+export type FileExplorerExclusionMatcher = (row: Pick<TreeNode, 'name' | 'relativePath'>) => boolean
+
+/** A scoped root or search result can skip ancestors that full-tree traversal would have hidden. */
+export function isFileExplorerPathExcluded(
+  path: string,
+  root: string,
+  isExcluded: FileExplorerExclusionMatcher | undefined
+): boolean {
+  if (!isExcluded || path === root) {
+    return false
+  }
+  const relative = relativePathInsideRoot(root, path)
+  if (!relative) {
+    return false
+  }
+  let relativePath = ''
+  for (const name of relative.split('/')) {
+    relativePath = relativePath ? `${relativePath}/${name}` : name
+    if (isExcluded({ name, relativePath })) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Compile once per workspace/settings change. Name-only rules need no path splitting per row. */
 export function createFileExplorerExclusionMatcher(
   patterns: string,
   root: string | null
-): ((row: TreeNode) => boolean) | undefined {
+): FileExplorerExclusionMatcher | undefined {
   if (!root || !patterns.trim()) {
     return undefined
   }

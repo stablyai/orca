@@ -3593,7 +3593,9 @@
       "exclude": "exclude",
       "edit": "Edit patterns",
       "hint": "One glob per line. Names like *.log match anywhere. Paths like src/**/*.log start at the workspace root. Clear all lines to remove this filter.",
-      "placeholder": "**/.DS_Store\n**/Thumbs.db\n**/node_modules"
+      "placeholder": "**/.DS_Store\n**/Thumbs.db\n**/node_modules",
+      "saveFailed": "Could not save the patterns. Try again.",
+      "saving": "Saving…"
     }
   },
   "menu": {
@@ -28443,6 +28445,9 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
+    },
+    "search": {
+      "hiddenInlineTarget": "A file tree pattern hides this path. Edit the pattern in Settings › Appearance to continue."
     }
   },
   "sparsePreset": {

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { createFileExplorerExclusionMatcher } from './file-explorer-exclusions'
+import {
+  createFileExplorerExclusionMatcher,
+  isFileExplorerPathExcluded,
+  type FileExplorerExclusionMatcher
+} from './file-explorer-exclusions'
 import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
@@ -26,7 +30,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   compactFolders: boolean
   editingPath?: string
   ignoredSet: Set<string>
-  isExcluded?: (row: TreeNode) => boolean
+  isExcluded?: FileExplorerExclusionMatcher
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
 }
@@ -89,6 +93,7 @@ export function createVisibleFileExplorerRowProjection(
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
   const visibleFlatRows: VisibleExplorerRow[] = []
   const compactedLevels = new Map<string, number>()
+  const pageEnds = new Map<string, number>()
   const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
     return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
@@ -108,10 +113,13 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
+    // An all-hidden page starts at its folder row, or -1 for the root with no visible rows.
+    let lastChildIndex = visibleFlatRows.length - 1
     for (const row of cached.children) {
       if (shouldHideRow(row)) {
         continue
       }
+      lastChildIndex = visibleFlatRows.length
       rowsByPath.set(row.path, row)
       if (!row.isDirectory) {
         visibleFlatRows.push(row)
@@ -159,12 +167,23 @@ export function createVisibleFileExplorerRowProjection(
         visitChildren(tail.path, hidden)
       }
     }
+    if (cached.more) {
+      pageEnds.set(parentPath, lastChildIndex)
+    }
   }
-  if (displayRootPath) {
+  if (
+    displayRootPath &&
+    !isFileExplorerPathExcluded(displayRootPath, worktreePath, options.isExcluded)
+  ) {
     visitChildren(displayRootPath, 0)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
+  return createFileExplorerRowProjectionFromParts(
+    visibleFlatRows,
+    rowsByPath,
+    compactedLevels,
+    pageEnds
+  )
 }
 
 /** Retain equal path-list identity across dirCache wave commits to avoid repeated uncancellable whole-tree ignore queries. */
