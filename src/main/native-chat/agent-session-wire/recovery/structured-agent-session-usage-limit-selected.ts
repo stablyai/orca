@@ -170,7 +170,12 @@ export class SelectedAccountChats {
       if (discovery?.auto || !read || !current()) {
         continue
       }
-      await holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      const attribute = () => holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      await attribute()
+      // Settings or the shell environment changed meanwhile, which says nothing about this chat.
+      if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
+        await attribute()
+      }
       const row = this.row(id, read, provider, switchedAt, assignment)
       if (row) {
         chats.push(row)
