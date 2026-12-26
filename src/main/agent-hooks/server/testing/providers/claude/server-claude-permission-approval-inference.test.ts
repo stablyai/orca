@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RelayAgentHookServer } from '../../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { TerminalAgentTurnNews } from '../../../../../runtime/push/notifications/terminal-agent-turn-news'
 import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
 import { AgentHookServer } from '../../../agent-hook-server'
@@ -29,8 +30,11 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-async function hook(payload: Record<string, unknown>): Promise<void> {
-  const response = await postHookEvent(server, buildBody({ session_id: SESSION, ...payload }))
+async function hook(
+  payload: Record<string, unknown>,
+  receiver: Parameters<typeof postHookEvent>[0] = server
+): Promise<void> {
+  const response = await postHookEvent(receiver, buildBody({ session_id: SESSION, ...payload }))
   expect(response.status).toBe(204)
 }
 
@@ -134,6 +138,31 @@ it('keeps a later permission wait after an earlier queued dialog is approved', a
   expect(row()?.state).toBe('waiting')
 })
 
+function watchPermissionAlerts() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: Date.now
+  })
+  const startedAt = Date.now()
+  let stopHost = () => {}
+  const alertedAt: number[] = []
+  const news = new TerminalAgentTurnNews({
+    readHookRow: (paneKey) => detector.latestRow(paneKey),
+    prepare: () => null,
+    deliver: () => alertedAt.push(Date.now() - startedAt),
+    setTimer: (run, delayMs) => {
+      const timer = setTimeout(run, delayMs)
+      return { cancel: () => clearTimeout(timer) }
+    },
+    onHostStop: (deliverNow) => ((stopHost = deliverNow), () => {})
+  })
+  detector.subscribe((change) => news.observe(change))
+  detector.attach(server)
+  return { alertedAt, stopHost: () => stopHost() }
+}
+
 // The user's own PermissionRequest hook can answer first, but a prompt that still waits must alert once.
 it.each([
   { order: 'a hook answers it', settleAt: 400, alertedAt: [] },
@@ -157,28 +186,8 @@ it.each([
     alertedAt: [300]
   }
 ])('alerts for a held permission request when $order', async (step) => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  const detector = new AgentTransitionDetector({
-    resolveTabWorktreeId: () => 'wt-1',
-    subscribeToPtyExit: () => () => {},
-    now: Date.now
-  })
+  const { alertedAt, stopHost } = watchPermissionAlerts()
   let now = 0
-  let stopHost = () => {}
-  const alertedAt: number[] = []
-  const news = new TerminalAgentTurnNews({
-    readHookRow: (paneKey) => detector.latestRow(paneKey),
-    prepare: () => null,
-    deliver: () => alertedAt.push(now),
-    setTimer: (run, delayMs) => {
-      const timer = setTimeout(run, delayMs)
-      return { cancel: () => clearTimeout(timer) }
-    },
-    onHostStop: (deliverNow) => ((stopHost = deliverNow), () => {})
-  })
-  detector.subscribe((change) => news.observe(change))
-  detector.attach(server)
-
   await waitOnPermission()
   while (now < 2000) {
     now += 100
@@ -209,4 +218,40 @@ it.each([
     }
   }
   expect(alertedAt).toEqual(step.alertedAt)
+})
+
+// Only the relay knows a subagent's request is still open once the lead's new turn takes over the row.
+it("alerts for a relayed subagent's open permission request when the lead starts a new turn", async () => {
+  const { alertedAt } = watchPermissionAlerts()
+  const relay = new RelayAgentHookServer({
+    endpointDir: join(root, 'relay'),
+    env: 'production',
+    forward: (envelope) => server.ingestRemote(envelope, 'ssh:host-1')
+  })
+  try {
+    await relay.start({ publishEndpoint: false })
+    const subagent = { prompt_id: 'prompt-1', agent_id: 'agent-1', agent_type: 'Explore' }
+    const command = { tool_name: 'Bash', tool_input: COMMAND }
+    const first = { hook_event_name: 'UserPromptSubmit', prompt_id: 'prompt-1', prompt: 'clean up' }
+    await hook(first, relay)
+    await hook({ hook_event_name: 'SubagentStart', ...subagent }, relay)
+    await hook(
+      { hook_event_name: 'PreToolUse', ...subagent, ...command, tool_use_id: 'toolu_child' },
+      relay
+    )
+    await hook({ hook_event_name: 'PermissionRequest', ...subagent, ...command }, relay)
+    await vi.advanceTimersByTimeAsync(200)
+    await hook({ hook_event_name: 'Stop', prompt_id: 'prompt-1' }, relay)
+    expect(row()?.state).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(50)
+    await hook(
+      { hook_event_name: 'UserPromptSubmit', prompt_id: 'prompt-2', prompt: 'next task' },
+      relay
+    )
+    expect(row()?.state).toBe('working')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(alertedAt).toEqual([250])
+  } finally {
+    relay.stop()
+  }
 })

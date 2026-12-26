@@ -1,6 +1,6 @@
 import type { AgentStatusState } from '../contracts/agent-status-types'
 import type { ProgramStatusFacet } from '../../program-status/facet'
-import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
+import { parseNativeChatApprovalEnvelope } from '../../native-chat/input/approvals/native-chat-approval-envelope'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark,

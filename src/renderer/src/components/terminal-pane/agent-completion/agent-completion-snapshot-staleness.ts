@@ -1,5 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { claudePermissionStillAsks } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import { claudePermissionStillAsks } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentCompletionStatusSnapshot } from './agent-completion-coordinator-types'
 
 export function isSupersededAgentCompletionSnapshot(
