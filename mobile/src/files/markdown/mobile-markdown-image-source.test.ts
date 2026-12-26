@@ -22,7 +22,8 @@ describe('loadMarkdownPreviewImage', () => {
   // GitHub reads a path that starts with one slash from the repository root.
   it.each([
     ['logo.svg', 'docs/logo.svg'],
-    ['/assets/logo.svg', 'assets/logo.svg']
+    ['/assets/logo.svg', 'assets/logo.svg'],
+    ['/assets/100%/hash%23literal.svg#L1', 'assets/100%/hash#literal.svg']
   ])('reads %s from %s', async (href, relativePath) => {
     const host = svgHost()
     const image = await loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)

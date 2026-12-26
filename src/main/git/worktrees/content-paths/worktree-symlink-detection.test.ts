@@ -29,6 +29,24 @@ describe('getSafeRelativePath', () => {
     expect(getSafeRelativePath('./C:payload')).toEqual({ safe: false })
     expect(getSafeRelativePath('.\\C:payload')).toEqual({ safe: false })
   })
+
+  it('rejects unsafe paths after trimming preserved edge spaces', () => {
+    expect(getSafeRelativePath('  ./C:payload  ', { preserveEdgeSpaces: true })).toEqual({
+      safe: false
+    })
+    expect(getSafeRelativePath('  /C:payload  ', { preserveEdgeSpaces: true })).toEqual({
+      safe: false
+    })
+    expect(getSafeRelativePath('  ..  ', { preserveEdgeSpaces: true })).toEqual({ safe: false })
+  })
+
+  it('preserves edge spaces only when requested', () => {
+    expect(getSafeRelativePath(' local.env ')).toEqual({ safe: true, rel: 'local.env' })
+    expect(getSafeRelativePath(' local.env ', { preserveEdgeSpaces: true })).toEqual({
+      safe: true,
+      rel: ' local.env '
+    })
+  })
 })
 
 describe('findExistingWorktreeSymlinkPaths', () => {

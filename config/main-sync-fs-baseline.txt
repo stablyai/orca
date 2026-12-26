@@ -227,7 +227,6 @@
 18 src/main/managed-data-accounts/profile-removal.ts
 10 src/main/managed-data-accounts/service.ts
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
-1 src/main/managed-server/install/orcad-deployment-target.ts
 12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
@@ -235,7 +234,7 @@
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 2 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
 2 src/main/node-runtime/managed-runtime-release-install.ts
-7 src/main/node-runtime/managed-runtime-release.ts
+5 src/main/node-runtime/managed-runtime-release.ts
 11 src/main/notebook/python-environments.ts
 1 src/main/observability/bounded-log-file-writer.ts
 2 src/main/observability/bundle.ts
@@ -260,6 +259,7 @@
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
 1 src/main/orcad/artifact-slots/orcad-artifact-materializer.ts
 2 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
+2 src/main/orcad/boot.ts
 2 src/main/orcad/browser-providers/orcad-agent-browser-binary.ts
 4 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 11 src/main/orcad/credentials/orcad-secret-key-record.ts
@@ -281,11 +281,11 @@
 6 src/main/orcad/instance-lock/orcad-process-start-time.ts
 3 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
-2 src/main/orcad/launcher.ts
+6 src/main/orcad/launcher.cjs # runs once before a server exists: the old service command's process checks its slot and hands off
 8 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
 2 src/main/orcad/native-runtime/node-pty-precondition.ts
 1 src/main/orcad/profile-state/orcad-host-identity-reset.ts
-12 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+9 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 8 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 2 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 1 src/main/orcad/serve-startup/orcad-command-arguments.ts
@@ -407,7 +407,7 @@
 2 src/main/sqlite/harden-database-files.ts
 1 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 2 src/main/sqlite/row-cache/legacy-json-source.ts
-2 src/main/sqlite/sync-database.ts # +1: Bun-only, once per read-only open whose WAL -shm is missing
+1 src/main/sqlite/sync-database.ts
 2 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/authentication/ssh-auth-resolution.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
