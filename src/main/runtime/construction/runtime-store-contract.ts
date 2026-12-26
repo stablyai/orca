@@ -162,8 +162,7 @@ export type RuntimeStore = {
     // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
     refreshLocalBaseRefOnWorktreeCreate: boolean
-    localBaseRefSuggestionDismissed?: boolean
-    branchPrefix: string
+    branchPrefix: GlobalSettings['branchPrefix']
     branchPrefixCustom: string
     defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
