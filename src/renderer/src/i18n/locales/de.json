@@ -6966,7 +6966,8 @@
             "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
             "dismiss": "Ausblenden",
             "close": "Schließen",
-            "restart": "Neu starten"
+            "restart": "Neu starten",
+            "inputClosedRestart": "Neu starten"
           },
           "TerminalPane": {
             "ac112e9036": "Titel entfernen",
@@ -25838,6 +25839,7 @@
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
           "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "wslNotRunning": "{{distro}} läuft nicht, daher wurde der Git-Status nicht geprüft.",
           "wslStopped": "Der Git-Status kann nicht geprüft werden, solange die WSL-Distribution nicht verfügbar ist."
         },
         "group": {
@@ -26527,6 +26529,7 @@
           "unpushedCommits": "Nicht gepushte Commits",
           "ignoredFiles": "Ignorierte Dateien",
           "gitUnknown": "Git-Status konnte nicht gelesen werden",
+          "wslStopped": "WSL-Distribution läuft nicht",
           "archiveUnavailable": "Archivieren nicht verfügbar",
           "archiveScript": "Hat ein Archivierungsskript",
           "removing": "Wird bereits entfernt",
