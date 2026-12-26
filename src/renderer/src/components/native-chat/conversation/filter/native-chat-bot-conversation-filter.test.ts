@@ -76,7 +76,7 @@ const connectorRun = (id: string): NativeChatMessage =>
       trigger: 'manual',
       toConversation: true,
       instructionsLength: 0
-    } as unknown as AutomationRunMessage
+    } satisfies AutomationRunMessage
   })
 
 const FAILED_WORKER: OrchestrationSessionWorker = {
