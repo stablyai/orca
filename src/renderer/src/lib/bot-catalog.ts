@@ -49,7 +49,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
 
 export {
@@ -60,7 +60,7 @@ export {
   openBotWorkspace
 } from './bot-home-open'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 

@@ -77,7 +77,7 @@ export function wireGitHubIssueLinkTitleFill(
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
       runtime.invalidateResolvedWorktreeCache()
       // Same turn as the title write, so a listing either read it or carries an older seq.
-      const { epoch, seq } = store.advanceWorkspaceMetadataCursor()
+      const { epoch, seq } = store.parts.scheduling.advanceWorkspaceMetadataCursor()
       runtime.publishWorkspaceMetadataSet({
         kind: 'set',
         domain: 'workspaceMetadata',

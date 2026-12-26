@@ -5,7 +5,7 @@ import {
   resetNativeChatReplyTargetsForTests,
   nativeChatReplyTargetFromSentText
 } from './native-chat-reply-target'
-import { setNativeChatComposerDraftOwnerResolver } from '../../drafts/native-chat-composer-draft-memory'
+import { setNativeChatComposerDraftOwnerResolver } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   nativeChatReplyExcerpt,
   nativeChatReplyQuoteOf,

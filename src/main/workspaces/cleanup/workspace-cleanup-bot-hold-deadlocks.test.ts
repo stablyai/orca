@@ -156,7 +156,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
         processDeathCertified
       }) as never
     const fire = (d: string, c: boolean) => observeTerminalWorkerExit(db, 'e1', ex(d, c), fDeps)
-    const r = (id: string) => db.getWorkerTerminalResource(id)
+    const r = (id: string) => db.workerTerminals.getWorkerTerminalResource(id)
     const rs = (id: string) => r(id)?.release_state
     fire('1', false)
     expect(rs(a)).toBe('retained')
@@ -179,8 +179,8 @@ describe('bot workspace cleanup hold deadlocks', () => {
     expect(swept.map(rs)).toEqual(['released', 'retained', 'retained'])
 
     seed('tl', 'stopping', false)
-    db.settleWorkerStop('d-tl')
-    expect(db.getWorkerDispatch('d-tl')?.stage).toBe('released')
+    db.workerStops.settleWorkerStop('d-tl')
+    expect(db.workerDispatches.getWorkerDispatch('d-tl')?.stage).toBe('released')
 
     const w = ['r1::/tmp/w-1', 'r1::/tmp/w-4', 'r1::/tmp/w-tl']
     const getOrchestrationDb = () => db
