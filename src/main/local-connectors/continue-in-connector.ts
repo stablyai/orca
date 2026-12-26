@@ -182,6 +182,10 @@ export async function continueNativeChatInConnector(
   inFlightSessions.add(sessionId)
   const capturedCompletions: CapturedTurnCompletion[] = []
   let stopWatchingCompletions: (() => void) | undefined
+  let releaseCommitGate!: () => void
+  const untilCommitted = new Promise<void>((resolve) => {
+    releaseCommitGate = resolve
+  })
   try {
     // Watch turn completions before any async work so an in-flight turn finishing mid-handoff is never missed.
     stopWatchingCompletions = runtime.watchTurnCompletion?.(lineageIds, (completion) => {
@@ -201,7 +205,8 @@ export async function continueNativeChatInConnector(
       summary,
       runtime,
       ...(appId ? { appId } : {}),
-      signal
+      signal,
+      untilCommitted
     })
 
     const raced = findExistingLink(runtime.store, lineageIds)
@@ -246,6 +251,7 @@ export async function continueNativeChatInConnector(
     stopWatchingCompletions?.()
     stopWatchingCompletions = undefined
     seam.attachExistingLink(workspace, link, { adoptInFlightTurn: true })
+    releaseCommitGate()
     if (capturedCompletions.length > 0 && runtime.enqueueCapturedTurnReply) {
       const enqueue = runtime.enqueueCapturedTurnReply
       const isStillLinked = (): boolean => {
@@ -296,6 +302,7 @@ export async function continueNativeChatInConnector(
       alreadyLinked: false
     }
   } finally {
+    releaseCommitGate()
     stopWatchingCompletions?.()
     inFlightSessions.delete(sessionId)
   }

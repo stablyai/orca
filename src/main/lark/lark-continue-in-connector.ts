@@ -12,7 +12,11 @@ import {
   type NativeChatSummary
 } from '../local-connectors/continue-in-connector-summary'
 import { buildAnswerCard } from './lark-cards'
-import { resolveConnectedLarkOwner, resolveLarkHost } from './lark-continue-owner'
+import {
+  holdPendingLarkContinuation,
+  resolveConnectedLarkOwner,
+  resolveLarkHost
+} from './lark-continue-owner'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { makeCard } from './lark-progress-cards'
 import type { LarkRestClient } from './lark-rest-client'
@@ -54,7 +58,8 @@ export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
     sessionId,
     summary,
     runtime,
-    appId: requestedAppId
+    appId: requestedAppId,
+    untilCommitted
   }): Promise<ContinueInConnectorAnchor> {
     const resolved = await resolveConnectedLarkOwner(bot, runtime, requestedAppId)
     if (!resolved.ok) {
@@ -89,6 +94,10 @@ export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
         'Feishu / Lark anchor card send did not return a message_id.'
       )
     }
+    // Hold inbound replies to this anchor before Step 2 makes the topic visible on mobile.
+    if (untilCommitted) {
+      holdPendingLarkContinuation(appId, [rootMessageId], untilCommitted)
+    }
 
     let threadId: string | undefined
     try {
@@ -105,6 +114,13 @@ export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
         uuid: `continue-open-${sessionId.slice(-16)}-${nonce}`.slice(0, 48)
       })
       threadId = replied.threadId
+      if (untilCommitted) {
+        holdPendingLarkContinuation(
+          appId,
+          [rootMessageId, threadId, replied.messageId],
+          untilCommitted
+        )
+      }
       if (!resolvedChatId && replied.chatId) {
         resolvedChatId = replied.chatId
       }

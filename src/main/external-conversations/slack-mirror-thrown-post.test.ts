@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { ChatDeliveries } from './external-conversation-chat-delivery'
 import { ToldTurns } from './external-conversation-turn-state'
+import { releaseHeldTurnEnds, withHeldTurnEnd } from './slack-mirror-held'
 import { SlackMirror } from './slack-mirror'
 
 const parserChunk = vi.hoisted(() => ({ missing: false }))
@@ -385,4 +386,48 @@ it('does not let a replacement binding inherit an adopted in-flight turn deliver
   told.set('native-chat:s_adopt', true, original)
   expect(told.forLink({ paneKey: 'native-chat:s_adopt', ...original })?.owned).toBe(true)
   expect(told.forLink({ paneKey: 'native-chat:s_adopt', ...replacement })).toBeNull()
+})
+
+it('preserves Lark request metadata when releasing held turn ends', () => {
+  const link: ExternalConversationLink = {
+    source: 'lark',
+    externalId: 'cli_a:omt_held_1',
+    sessionId: 's_held',
+    agent: 'claude',
+    paneKey: 'native-chat:s_held',
+    bot: { kind: 'bot', botId: 'b1' },
+    opener: { role: 'owner', dm: true },
+    mirror: true,
+    mirrorChosen: true,
+    createdAt: 1
+  }
+  const held = withHeldTurnEnd(
+    link,
+    {
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: 'cli_a:omt_held_1' },
+      worktreeId: WORKTREE,
+      paneKey: 'native-chat:s_held',
+      turnId: 7,
+      stopReason: 'success',
+      at: 200,
+      answers: ['om_req_1', 'om_req_2'],
+      stateOnly: true,
+      paused: true,
+      resumes: true,
+      adopted: true,
+      answerDeliveryId: 'om_req_2'
+    },
+    [ITEM]
+  )
+  const { ready } = releaseHeldTurnEnds(held, ITEM)
+  expect(ready).toHaveLength(1)
+  expect(ready[0]).toMatchObject({
+    answers: ['om_req_1', 'om_req_2'],
+    stateOnly: true,
+    paused: true,
+    resumes: true,
+    adopted: true,
+    answerDeliveryId: 'om_req_2'
+  })
 })

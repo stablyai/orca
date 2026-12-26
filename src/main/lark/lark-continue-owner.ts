@@ -154,3 +154,38 @@ export async function resolveConnectedLarkOwner(
     client
   }
 }
+
+const pendingContinuations = new Map<string, Promise<void>>()
+
+/** Holds inbound replies for a newly opened continuation topic until its workspace link commits (or rolls back). */
+export function holdPendingLarkContinuation(
+  appId: string,
+  ids: readonly (string | undefined)[],
+  done: Promise<void>
+): void {
+  const keys = ids.filter((id): id is string => Boolean(id)).map((id) => `${appId}:${id}`)
+  for (const key of keys) {
+    pendingContinuations.set(key, done)
+  }
+  void done.finally(() => {
+    for (const key of keys) {
+      if (pendingContinuations.get(key) === done) {
+        pendingContinuations.delete(key)
+      }
+    }
+  })
+}
+
+/** Waits for any in-flight continuation opening this topic to commit its link before inbound routing runs. */
+export async function waitPendingLarkContinuation(
+  appId: string,
+  ids: readonly (string | undefined)[]
+): Promise<void> {
+  const waits = ids
+    .filter((id): id is string => Boolean(id))
+    .map((id) => pendingContinuations.get(`${appId}:${id}`))
+    .filter((wait): wait is Promise<void> => Boolean(wait))
+  if (waits.length > 0) {
+    await Promise.all(waits)
+  }
+}
