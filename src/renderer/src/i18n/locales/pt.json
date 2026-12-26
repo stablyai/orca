@@ -29,7 +29,8 @@
     "close": "Fechar",
     "save": "Salvar",
     "undo": "Desfazer",
-    "deleteNamed": "Excluir “{{name}}”?"
+    "deleteNamed": "Excluir “{{name}}”?",
+    "removeNamed": "Remover “{{name}}”?"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -16173,15 +16174,18 @@
           "4dc5b5065b": "Remover",
           "d36883e046": "Cancelar",
           "b79b39d865": "Remover Projeto",
-          "removeDescriptionSsh": "Isso remove {{name}} apenas do Orca. Seus arquivos permanecem em {{host}} — adicione novamente esse host SSH para recuperá-lo.",
-          "removeDescriptionLocal": "Isso remove {{name}} apenas do Orca. Ele ainda está no seu disco.",
-          "removeDescriptionVmRecipe": "Isso remove {{name}} do Orca. A receita de VM determina se o ambiente e seus arquivos são excluídos permanentemente.",
-          "linkedWorkspaceWarning_one": "{{count}} espaço de trabalho deste projeto também será removido do Orca.",
-          "linkedWorkspaceWarning_other": "{{count}} espaços de trabalho deste projeto também serão removidos do Orca.",
-          "linkedWorkspaceWarning_many": "{{count}} espaços de trabalho deste projeto também serão removidos do Orca.",
-          "openTerminalWarning_one": "{{count}} terminal aberto neste projeto será fechado.",
-          "openTerminalWarning_other": "{{count}} terminais abertos neste projeto serão fechados.",
-          "openTerminalWarning_many": "{{count}} terminais abertos neste projeto serão fechados."
+          "removeDescriptionSsh": "Remove apenas do Orca. Os arquivos permanecem em {{host}}. Adicione esse host SSH novamente para recuperá-lo.",
+          "removeDescriptionLocal": "Remove apenas do Orca. Ele continua no seu disco.",
+          "removeDescriptionVmRecipe": "Remove do Orca. A receita de VM determina se o ambiente e seus arquivos são excluídos permanentemente.",
+          "alsoRemovesAndCloses": "Também remove {{workspaces}} do Orca e fecha {{terminals}}.",
+          "alsoRemoves": "Também remove {{workspaces}} do Orca.",
+          "alsoCloses": "Também fecha {{terminals}}.",
+          "workspaces_one": "{{count}} espaço de trabalho",
+          "workspaces_many": "{{count}} espaços de trabalho",
+          "workspaces_other": "{{count}} espaços de trabalho",
+          "terminals_one": "{{count}} terminal",
+          "terminals_many": "{{count}} terminais",
+          "terminals_other": "{{count}} terminais"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "Estado: Aberto",

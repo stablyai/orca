@@ -9364,13 +9364,16 @@
           "4dc5b5065b": "Remove",
           "d36883e046": "Cancel",
           "b79b39d865": "Remove Project",
-          "removeDescriptionSsh": "This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.",
-          "removeDescriptionLocal": "This only removes {{name}} from Orca. It is still on your disk.",
-          "removeDescriptionVmRecipe": "This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.",
-          "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
-          "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
-          "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
-          "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
+          "removeDescriptionSsh": "Only removes it from Orca. Its files stay on {{host}}. Add that SSH host again to recover it.",
+          "removeDescriptionLocal": "Only removes it from Orca. It stays on your disk.",
+          "removeDescriptionVmRecipe": "Removes it from Orca. Its VM recipe decides whether the environment and its files are permanently deleted.",
+          "alsoRemovesAndCloses": "Also removes {{workspaces}} from Orca and closes {{terminals}}.",
+          "alsoRemoves": "Also removes {{workspaces}} from Orca.",
+          "alsoCloses": "Also closes {{terminals}}.",
+          "workspaces_one": "{{count}} workspace",
+          "workspaces_other": "{{count}} workspaces",
+          "terminals_one": "{{count}} terminal",
+          "terminals_other": "{{count}} terminals"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Hide from sidebar",
@@ -28169,7 +28172,8 @@
     "close": "Close",
     "save": "Save",
     "undo": "Undo",
-    "deleteNamed": "Delete “{{name}}”?"
+    "deleteNamed": "Delete “{{name}}”?",
+    "removeNamed": "Remove “{{name}}”?"
   },
   "terminal": {
     "codexRestart": {

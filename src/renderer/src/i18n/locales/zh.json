@@ -8180,13 +8180,16 @@
           "4dc5b5065b": "移除",
           "d36883e046": "取消",
           "b79b39d865": "删除项目",
-          "removeDescriptionSsh": "此操作仅将 {{name}} 从 Orca 中移除，文件仍保留在 {{host}} 上 — 重新添加该 SSH 主机即可恢复",
-          "removeDescriptionLocal": "此操作仅将 {{name}} 从 Orca 中移除，文件仍保留在你的磁盘上",
-          "removeDescriptionVmRecipe": "这将从 Orca 中移除 {{name}}，其 VM 配方决定是否永久删除环境及其文件",
-          "linkedWorkspaceWarning_other": "此项目中的 {{count}} 个工作区也将从 Orca 中移除",
-          "openTerminalWarning_other": "此项目中打开的 {{count}} 个终端将被关闭",
-          "linkedWorkspaceWarning_one": "此项目中的 {{count}} 个工作区也将从 Orca 中移除。",
-          "openTerminalWarning_one": "此项目中已打开的 {{count}} 个终端将被关闭。"
+          "removeDescriptionSsh": "仅从 Orca 中移除，文件仍保留在 {{host}} 上。重新添加该 SSH 主机即可恢复。",
+          "removeDescriptionLocal": "仅从 Orca 中移除，文件仍保留在你的磁盘上。",
+          "removeDescriptionVmRecipe": "将从 Orca 中移除。是否永久删除环境及其文件由其 VM 配方决定。",
+          "alsoRemovesAndCloses": "还会从 Orca 中移除 {{workspaces}}，并关闭 {{terminals}}。",
+          "alsoRemoves": "还会从 Orca 中移除 {{workspaces}}。",
+          "alsoCloses": "还会关闭 {{terminals}}。",
+          "workspaces_one": "{{count}} 个工作区",
+          "workspaces_other": "{{count}} 个工作区",
+          "terminals_one": "{{count}} 个终端",
+          "terminals_other": "{{count}} 个终端"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "从侧边栏隐藏",
@@ -28073,7 +28076,8 @@
     "close": "关闭",
     "save": "保存",
     "undo": "撤销",
-    "deleteNamed": "删除“{{name}}”？"
+    "deleteNamed": "删除“{{name}}”？",
+    "removeNamed": "移除“{{name}}”？"
   },
   "fileExplorer": {
     "root": {

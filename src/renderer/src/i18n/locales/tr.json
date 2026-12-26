@@ -9261,13 +9261,16 @@
           "4dc5b5065b": "Kaldır",
           "d36883e046": "İptal",
           "b79b39d865": "Projeyi Kaldır",
-          "removeDescriptionSsh": "Bu işlem yalnızca {{name}} öğesini Orca'dan kaldırır. Dosyaları {{host}} üzerinde kalır, geri almak için o SSH sunucusunu yeniden ekleyin.",
-          "removeDescriptionLocal": "Bu işlem yalnızca {{name}} öğesini Orca'dan kaldırır. Hâlâ diskinizde bulunur.",
-          "removeDescriptionVmRecipe": "Bu işlem {{name}} öğesini Orca'dan kaldırır. Ortamın ve dosyalarının kalıcı olarak silinip silinmeyeceğini VM tarifi belirler.",
-          "linkedWorkspaceWarning_one": "Bu projedeki {{count}} çalışma alanı da Orca'dan kaldırılacak.",
-          "linkedWorkspaceWarning_other": "Bu projedeki {{count}} çalışma alanı da Orca'dan kaldırılacak.",
-          "openTerminalWarning_one": "Bu projedeki {{count}} açık terminal kapatılacak.",
-          "openTerminalWarning_other": "Bu projedeki {{count}} açık terminal kapatılacak."
+          "removeDescriptionSsh": "Yalnızca Orca’dan kaldırılır. Dosyaları {{host}} üzerinde kalır. Geri almak için o SSH sunucusunu yeniden ekleyin.",
+          "removeDescriptionLocal": "Yalnızca Orca’dan kaldırılır. Diskinizde kalır.",
+          "removeDescriptionVmRecipe": "Orca’dan kaldırılır. Ortamın ve dosyalarının kalıcı olarak silinip silinmeyeceğini VM tarifi belirler.",
+          "alsoRemovesAndCloses": "Ayrıca {{workspaces}} Orca’dan kaldırılır ve {{terminals}} kapatılır.",
+          "alsoRemoves": "Ayrıca {{workspaces}} Orca’dan kaldırılır.",
+          "alsoCloses": "Ayrıca {{terminals}} kapatılır.",
+          "workspaces_one": "{{count}} çalışma alanı",
+          "workspaces_other": "{{count}} çalışma alanı",
+          "terminals_one": "{{count}} terminal",
+          "terminals_other": "{{count}} terminal"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Kenar çubuğundan gizle",
@@ -27968,7 +27971,8 @@
     "close": "Kapat",
     "save": "Kaydet",
     "undo": "Geri al",
-    "deleteNamed": "“{{name}}” silinsin mi?"
+    "deleteNamed": "“{{name}}” silinsin mi?",
+    "removeNamed": "“{{name}}” kaldırılsın mı?"
   },
   "terminal": {
     "codexRestart": {

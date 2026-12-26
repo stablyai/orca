@@ -9050,18 +9050,21 @@
           "confirm": "Sleep"
         },
         "RemoveFolderDialog": {
-          "4dc5b5065b": "Supprimer",
+          "4dc5b5065b": "Retirer",
           "d36883e046": "Annuler",
           "b79b39d865": "Retirer le projet",
-          "removeDescriptionSsh": "Ceci retire uniquement {{name}} d'Orca. Ses fichiers restent sur {{host}} — rajoutez cet hôte SSH pour le récupérer.",
-          "removeDescriptionLocal": "Ceci retire uniquement {{name}} d'Orca. Il est toujours sur votre disque.",
-          "removeDescriptionVmRecipe": "Ceci retire {{name}} d'Orca. Sa recette de VM détermine si l'environnement et ses fichiers sont définitivement supprimés.",
-          "linkedWorkspaceWarning_one": "{{count}} espace de travail de ce projet sera aussi retiré d'Orca.",
-          "linkedWorkspaceWarning_other": "{{count}} espaces de travail de ce projet seront aussi retirés d'Orca.",
-          "linkedWorkspaceWarning_many": "{{count}} espaces de travail de ce projet seront aussi retirés d'Orca.",
-          "openTerminalWarning_one": "{{count}} terminal ouvert dans ce projet sera fermé.",
-          "openTerminalWarning_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
-          "openTerminalWarning_many": "{{count}} terminaux ouverts dans ce projet seront fermés."
+          "removeDescriptionSsh": "Retire uniquement le projet d’Orca. Ses fichiers restent sur {{host}}. Rajoutez cet hôte SSH pour le récupérer.",
+          "removeDescriptionLocal": "Retire uniquement le projet d’Orca. Il reste sur votre disque.",
+          "removeDescriptionVmRecipe": "Retire le projet d’Orca. Sa recette de VM détermine si l’environnement et ses fichiers sont définitivement supprimés.",
+          "alsoRemovesAndCloses": "Retire aussi {{workspaces}} d’Orca et ferme {{terminals}}.",
+          "alsoRemoves": "Retire aussi {{workspaces}} d’Orca.",
+          "alsoCloses": "Ferme aussi {{terminals}}.",
+          "workspaces_one": "{{count}} espace de travail",
+          "workspaces_many": "{{count}} espaces de travail",
+          "workspaces_other": "{{count}} espaces de travail",
+          "terminals_one": "{{count}} terminal",
+          "terminals_many": "{{count}} terminaux",
+          "terminals_other": "{{count}} terminaux"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Masquer de la barre latérale",
@@ -28560,7 +28563,8 @@
     "close": "Fermer",
     "save": "Enregistrer",
     "undo": "Annuler",
-    "deleteNamed": "Supprimer « {{name}} » ?"
+    "deleteNamed": "Supprimer « {{name}} » ?",
+    "removeNamed": "Retirer « {{name}} » ?"
   },
   "fileExplorer": {
     "root": {

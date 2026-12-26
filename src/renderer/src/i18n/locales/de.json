@@ -9336,13 +9336,16 @@
           "4dc5b5065b": "Entfernen",
           "d36883e046": "Abbrechen",
           "b79b39d865": "Projekt entfernen",
-          "removeDescriptionSsh": "Dies entfernt {{name}} nur aus Orca. Die Dateien bleiben auf {{host}} — zum Wiederherstellen diesen SSH-Host erneut hinzufügen.",
-          "removeDescriptionLocal": "Dies entfernt {{name}} nur aus Orca. Es bleibt auf dem Datenträger erhalten.",
-          "removeDescriptionVmRecipe": "Dies entfernt {{name}} aus Orca. Das zugehörige VM-Rezept legt fest, ob die Umgebung und ihre Dateien dauerhaft gelöscht werden.",
-          "linkedWorkspaceWarning_one": "{{count}} Arbeitsbereich in diesem Projekt wird ebenfalls aus Orca entfernt.",
-          "linkedWorkspaceWarning_other": "{{count}} Arbeitsbereiche in diesem Projekt werden ebenfalls aus Orca entfernt.",
-          "openTerminalWarning_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
-          "openTerminalWarning_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen."
+          "removeDescriptionSsh": "Entfernt es nur aus Orca. Die Dateien bleiben auf {{host}}. Zum Wiederherstellen diesen SSH-Host erneut hinzufügen.",
+          "removeDescriptionLocal": "Entfernt es nur aus Orca. Es bleibt auf dem Datenträger erhalten.",
+          "removeDescriptionVmRecipe": "Entfernt es aus Orca. Das zugehörige VM-Rezept legt fest, ob die Umgebung und ihre Dateien dauerhaft gelöscht werden.",
+          "alsoRemovesAndCloses": "Entfernt außerdem {{workspaces}} aus Orca und schließt {{terminals}}.",
+          "alsoRemoves": "Entfernt außerdem {{workspaces}} aus Orca.",
+          "alsoCloses": "Schließt außerdem {{terminals}}.",
+          "workspaces_one": "{{count}} Arbeitsbereich",
+          "workspaces_other": "{{count}} Arbeitsbereiche",
+          "terminals_one": "{{count}} Terminal",
+          "terminals_other": "{{count}} Terminals"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Aus der Seitenleiste ausblenden",
@@ -28110,7 +28113,8 @@
     "close": "Schließen",
     "save": "Speichern",
     "undo": "Rückgängig",
-    "deleteNamed": "„{{name}}“ löschen?"
+    "deleteNamed": "„{{name}}“ löschen?",
+    "removeNamed": "„{{name}}“ entfernen?"
   },
   "terminal": {
     "codexRestart": {
