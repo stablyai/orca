@@ -584,7 +584,7 @@
       "localDetail": "Seiten werden von diesem Computer und über dessen Netzwerk geladen.",
       "localSshTitle": "Surfen über dieses Gerät",
       "localSshDetail": "Nutzt das Netzwerk dieses Geräts, nicht {{value0}}.",
-      "localSshAgentControlPaused": "Browser-Steuerung durch Agents pausiert.",
+      "localSshAgentControlPaused": "Browsersteuerung durch Agenten pausiert.",
       "useHost": "{{value0}} verwenden",
       "settingsLink": "Routing-Einstellungen"
     },
@@ -1527,11 +1527,11 @@
         "optionHost": "SSH-Host",
         "optionHostTooltip": "Datenverkehr und DNS über den SSH-Host leiten.",
         "optionDevice": "Dieses Gerät",
-        "optionDeviceTooltip": "Netzwerk dieses Geräts nutzen (pausiert SSH-Agent-Steuerung).",
+        "optionDeviceTooltip": "Netzwerk dieses Geräts nutzen (pausiert die Browsersteuerung durch SSH-Agenten).",
         "rowTitle": "SSH-Arbeitsbereiche",
         "rowDescription": "Datenverkehr über den SSH-Host oder dieses Gerät leiten.",
-        "deviceAgentControlPausedNote": "Browser-Steuerung durch SSH-Agents pausiert, solange dieses Gerät genutzt wird.",
-        "agentControlPausedBadge": "Agent-Steuerung pausiert",
+        "deviceAgentControlPausedNote": "Browsersteuerung durch SSH-Agenten pausiert, solange dieses Gerät genutzt wird.",
+        "agentControlPausedBadge": "Browsersteuerung pausiert",
         "useHost": "SSH-Host verwenden"
       },
       "remoteBrowsing": {
@@ -12354,7 +12354,7 @@
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
           "allowRemoteCliControl": "Browser-Tab-Steuerung",
-          "allowRemoteCliControlHelp": "Ermöglicht Agents auf diesem Host, Browser-Tabs in seinen Arbeitsbereichen zu nutzen. Kein Zugriff auf Dateien, Zwischenablage oder Cookies.",
+          "allowRemoteCliControlHelp": "Ermöglicht Agenten auf diesem Host, Browser-Tabs in seinen Arbeitsbereichen zu nutzen. Kein Zugriff auf Dateien, Zwischenablage oder Cookies.",
           "allowRemoteCliControlPausedBadge": "Pausiert",
           "allowRemoteCliControlPausedGlobal": "Pausiert durch Routing über „Dieses Gerät“.",
           "allowRemoteCliControlPausedHost": "Pausiert, solange dieser Host dieses Gerät nutzt.",
@@ -17597,7 +17597,7 @@
             "agentNotEnabledOrDetected": "{{agent}} ist auf dem Host dieses Arbeitsbereichs nicht aktiviert oder wurde nicht erkannt.",
             "workspaceConnectionUnresolved": "Die Verbindung zum Arbeitsbereich konnte nicht ermittelt werden.",
             "noEnabledAgentsDetected": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
-            "startAgent": "Agent starten"
+            "startAgent": "Agenten starten"
           },
           "SourceControlAgentActionDialogForm": {
             "013c9ac04a": "Speichern für",
@@ -20927,7 +20927,7 @@
                         "body": "Verknüpfe ein Issue oder einen PR, oder lass das Feld für die automatische Benennung leer."
                       },
                       "agent": {
-                        "title": "Agent auswählen",
+                        "title": "Agenten auswählen",
                         "body": "Wird beim Erstellen dieses Worktrees geöffnet."
                       }
                     }
@@ -22913,7 +22913,7 @@
         "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
         "folderGoneShort": "Der Ordner ist weg.",
         "startFailedShort": "Der Agent ist nicht gestartet.",
-        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agenten nicht gestartet."
       },
       "ManagedSignInGate": {
         "invalidTitle": "Fehler in der Organisationsrichtlinie",
@@ -24401,7 +24401,7 @@
         "send": "Senden",
         "steerHint": "Jetzt senden, während der Agent weiterarbeitet",
         "interrupt": "Unterbrechen & senden",
-        "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden",
+        "interruptHint": "Den aktuellen Durchgang des Agenten beenden und diese Nachricht jetzt senden",
         "sendHint": "Diese Nachricht jetzt senden",
         "delete": "Löschen",
         "moveChanged": "Die Warteschlange hat sich vor dem Verschieben geändert. Erneut versuchen, die Nachricht zu ziehen.",
@@ -27014,7 +27014,7 @@
         "searchShort": "Suchen",
         "agents": "Agenten",
         "browser": "Browser",
-        "chooseAgent": "Agent auswählen",
+        "chooseAgent": "Agenten auswählen",
         "closePane": "Bereich schließen",
         "files": "Dateien",
         "markdown": "Markdown",
@@ -30489,9 +30489,9 @@
     "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
   "wslRuntimeRetired": {
-    "hint": "Um Agents in WSL auszuführen, füge das Projekt stattdessen auf seinem WSL-Host hinzu.",
+    "hint": "Um Agenten in WSL auszuführen, füge das Projekt stattdessen auf seinem WSL-Host hinzu.",
     "addedTitle": "{{name}} läuft unter Windows",
-    "pinnedBody": "Orca führt Projekte, die auf Windows-Laufwerken gespeichert sind, nicht mehr in WSL aus. Daher laufen Git, Terminals und Agents dieses Projekts unter Windows. Um Agents auch in {{distro}} auszuführen, füge den Ordner ebenfalls zu {{distro}} hinzu.",
+    "pinnedBody": "Orca führt Projekte, die auf Windows-Laufwerken gespeichert sind, nicht mehr in WSL aus. Daher laufen Git, Terminals und Agenten dieses Projekts unter Windows. Um Agenten auch in {{distro}} auszuführen, füge den Ordner ebenfalls zu {{distro}} hinzu.",
     "leaveProject": "WSL kann nicht erneut ausgewählt werden; du kannst das Projekt stattdessen auf seinem WSL-Host hinzufügen.",
     "leaveDefault": "WSL kann nicht erneut ausgewählt werden; du kannst Projekte stattdessen auf ihrem WSL-Host hinzufügen. Projekte, die den Standard verwenden, verlassen ebenfalls WSL."
   },
@@ -32374,10 +32374,10 @@
         "addName": "Name eingeben",
         "botsUnavailable": "Bots nicht verfügbar",
         "computerOffline": "Offline",
-        "findingAgents": "Agents werden gesucht…",
+        "findingAgents": "Agenten werden gesucht…",
         "identityTooLong": "Zu lang",
-        "noAgents": "Keine Agents",
-        "noAgentsAvailable": "Keine Agents verfügbar",
+        "noAgents": "Keine Agenten",
+        "noAgentsAvailable": "Keine Agenten verfügbar",
         "pictureLoading": "Bild wird geladen…",
         "updateOrca": "Orca aktualisieren"
       },
@@ -35584,7 +35584,7 @@
     "argumentsHint": "Gilt nur für CLI-Starts.",
     "launchChat": "Chat starten",
     "launchTerminal": "Terminal starten",
-    "select": "Agent auswählen",
+    "select": "Agenten auswählen",
     "launchPromptPlaceholder": "Was soll {{agent}} tun? / für Skills, @ für Dateien",
     "launchPromptPlaceholderFilesOnly": "Was soll {{agent}} tun? @ für Dateien",
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
