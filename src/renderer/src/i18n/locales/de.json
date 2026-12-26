@@ -959,6 +959,7 @@
         "cookieCount_one": "{{count}} Cookie",
         "cookieCount_other": "{{count}} Cookies"
       },
+      "detectFailed": "Installierte Browser konnten nicht gesucht werden.",
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
@@ -4109,7 +4110,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobilgeräte-Emulator"
+            "372d21d428": "Mobilgeräte-Emulator",
+            "shuttingDown": "Wird heruntergefahren…"
           }
         }
       },
@@ -6688,6 +6690,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} wird im Terminal geöffnet",
+            "queueInChat": "Nachrichten während des Wartens in die Warteschlange stellen.",
+            "switchToChat": "Zum Chat wechseln",
             "dabd226118": "Schließen",
             "34dd5ee38b": "Erneut versuchen",
             "ed2a664f8b": "Worktree konnte nicht erstellt werden",
@@ -6940,6 +6945,9 @@
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
+            "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
+            "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
+            "dismiss": "Ausblenden",
             "close": "Schließen",
             "restart": "Neu starten"
           },
@@ -7953,6 +7961,7 @@
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
+            "resetAt": "Zurückgesetzt: {{time}}",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8122,6 +8131,7 @@
             "accounts": "Konten"
           },
           "InlineUsageBars": {
+            "resetAt": "zurückgesetzt: {{time}}",
             "resetsIn": "Zurücksetzung in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -8567,7 +8577,7 @@
           "updateAction_other": "{{count}} Skills aktualisieren"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Durch die Kopie von Orca ersetzen (Sicherungskopie wird beibehalten)"
+          "replaceWithOrca": "Durch die Kopie dieser Orca-Version ersetzen (Sicherungskopie wird beibehalten)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Aktualisierung verfügbar",
@@ -9296,10 +9306,7 @@
           "0e0e6764af": "Enthaltene Projekte",
           "55f75628c0": "Projektordner auf dem Datenträger werden nicht gelöscht.",
           "removeContainedProjects_one": "{{count}} enthaltenes Projekt entfernen",
-          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen",
-          "deleteGroupDescription": "<name>{{name}}</name> löschen.",
-          "moreProjects_one": "+{{count}} weiteres",
-          "moreProjects_other": "+{{count}} weitere"
+          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Abbrechen",
@@ -10645,6 +10652,7 @@
           "a122332371": "wrk_… (für automatische Suche leer lassen)",
           "dbdb0b0bd8": "Arbeitsbereich-ID überschreiben",
           "d70a5287a4": "Optionale Angabe einer Arbeitsbereichs-ID, falls die automatische Ermittlung fehlschlägt.",
+          "d5267cce63": "). Das ältere Authentifizierungs-Cookie allein reicht nicht aus. Die Authentifizierung für OpenCode Go ist webbasiert und wird von Windows- und WSL-Terminals gemeinsam genutzt.",
           "62ab430f94": "Den vollständigen Cookie-Header aus den DevTools des Browsers → Network → beliebige opencode.ai-Anfrage einfügen, einschließlich __Host-console_session (z. B.",
           "67e3c33670": "Sitzungs-Cookie für OpenCode Go",
           "0335bd31d5": "Den vollständigen Cookie-Header von opencode.ai einschließlich __Host-console_session einfügen, um Ratenlimits abzurufen.",
@@ -15747,8 +15755,8 @@
           "updateServerDefaults": "Diesen Server aktualisieren, um Sichtbarkeitsvorgaben zu konfigurieren."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Bereinigung stoppen?",
-          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Die Bereinigung kann später erneut versucht werden.",
+          "title": "Bereinigung von {{name}} stoppen?",
+          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Du kannst es später erneut versuchen.",
           "cancel": "Bereinigung fortsetzen",
           "stopping": "Wird gestoppt…",
           "confirm": "Bereinigung stoppen"
@@ -15988,6 +15996,7 @@
           "linkedProjectsNoAutomations": "Auf dem Orca-Server dieses Hosts gab es {{paths}} bereits. Daher verwendet diese Desktop-App jetzt die Kopie des Servers. Die dortigen Tabs dieser Desktop-App wurden nicht verschoben, und dort von ihr erstellte Worktrees werden als externe Worktrees angezeigt.",
           "automationsLeftDisabled_one": "Der Orca-Server dieses Hosts hat {{count}} Automatisierung übernommen, konnte sie aber nicht wieder aktivieren. Unter „Automatisierungen“ aktivieren.",
           "automationsLeftDisabled_other": "Der Orca-Server dieses Hosts hat {{count}} Automatisierungen übernommen, konnte sie aber nicht wieder aktivieren. Unter „Automatisierungen“ aktivieren.",
+          "unsavedEditsAfterRestart": "Ihre nicht gespeicherten Änderungen in den verschobenen Projekten erscheinen nach einem Neustart von Orca.",
           "launchSessionEnded": "Terminals auf diesem Mac haben möglicherweise den Zugriff auf das lokale Netzwerk verloren, weil die SSH-Sitzung beendet wurde, die den Orca-Server dieses Hosts gestartet hat. Den Orca-Server neu starten, um den Zugriff wiederherzustellen.",
           "behindRolledBack": "Führt eine ältere Version des Orca-Servers als diese App aus; das letzte Update wurde zurückgesetzt. Über „Server aktualisieren“ erneut versuchen.",
           "behindNoTemplate": "Führt eine Version des Orca-Servers aus, die diese App nicht aktualisieren kann; dieser Build enthält keinen Server für diesen Host.",
@@ -16234,7 +16243,10 @@
           "title": "Entfernte Hosts wiederherstellen?",
           "description": "Entfernte Hosts aus ~/.ssh/config in den Einstellungen und allen Host-Auswahllisten wiederherstellen.",
           "none": "Keine entfernten Hosts aus ~/.ssh/config.",
-          "confirm": "Wiederherstellen"
+          "confirm": "Wiederherstellen",
+          "showHosts": "Hosts anzeigen",
+          "titleCount_one": "{{count}} entfernten Host wiederherstellen?",
+          "titleCount_other": "{{count}} entfernte Hosts wiederherstellen?"
         },
         "SshTargetList": {
           "addedInOrca": "In Orca hinzugefügt",
@@ -18151,9 +18163,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} Zeilen hinzugefügt, {{value1}} Zeilen gelöscht",
                       "8a9b97b666": "{{value0}} Zeilen hinzugefügt",
                       "52c366d88d": "{{value0}} Zeilen gelöscht",
+                      "additions_one": "{{count}} Hinzufügung",
+                      "additions_other": "{{count}} Hinzufügungen",
+                      "deletions_one": "{{count}} Löschung",
+                      "deletions_other": "{{count}} Löschungen",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — Testcode: {{value1}} Zeilen hinzugefügt, {{value2}} Zeilen gelöscht",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Nicht-Testcode",
@@ -18328,7 +18344,9 @@
             "currentProjectLower": "aktuelles Projekt",
             "project": "Projekt",
             "hostScopeAriaLabel": "Host des Sitzungsverlaufs: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Ansichtsoptionen für den Sitzungsverlauf (gegenüber dem Standard geändert: {{count}})",
+            "viewOptionsChanged": "Ansichtsoptionen (geändert: {{count}})"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Letzte Gesprächsbeiträge",
@@ -18934,6 +18952,7 @@
             "listLabel": "Projekte",
             "noProjects": "Noch keine Projekte vorhanden.",
             "projectDetail": "Projekt",
+            "hostsConfigured": "{{count}} Hosts konfiguriert",
             "manageProjects": "Projekte verwalten"
           },
           "RunTargetCombobox": {
@@ -19930,6 +19949,8 @@
           "94756f08ba": "Zum einspaltigen Diff wechseln",
           "c98ce191da": "Für die geänderte Seite dieses Diffs ist keine Datei zum Öffnen vorhanden",
           "9b80bbe1de": "Datei-Tab öffnen",
+          "executableAdded": "Ausführungsbit gesetzt",
+          "executableRemoved": "Ausführungsbit entfernt",
           "f0fd4174b5": "Datei-Tab öffnen, um Markdown formatiert zu bearbeiten",
           "a10d9b8337": "Datei öffnen",
           "2076ecfc9c": "Vorherige Änderung",
@@ -21817,7 +21838,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein.",
-          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}."
+          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}.",
+          "missingProject": "Das Zielprojekt ist nicht mehr verfügbar.",
+          "missingWorkspace": "Der Zielarbeitsbereich ist nicht mehr verfügbar.",
+          "connectSshHost": "Vor der manuellen Ausführung eine Verbindung zu diesem SSH-Host herstellen.",
+          "sshHostConnecting": "Die Verbindung zu diesem SSH-Host wird noch hergestellt.",
+          "checkingRemoteServer": "Der ausgewählte entfernte Server wird vor der manuellen Ausführung geprüft.",
+          "reconnectRemoteServer": "Vor der manuellen Ausführung die Verbindung zu diesem entfernten Server wiederherstellen.",
+          "remoteServerNotReady": "Der ausgewählte entfernte Server ist noch nicht bereit, Automatisierungen auszuführen."
         },
         "launchSettings": {
           "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."
@@ -27237,6 +27265,8 @@
     "title": "Agenten",
     "total": "{{count}} insgesamt",
     "close": "Dashboard schließen",
+    "overWorkspace": "Über dem Arbeitsbereich",
+    "escClose": "Schließen",
     "settings": {
       "showIdle": "Inaktive Agenten anzeigen",
       "showIdleCopy": "Agenten einbeziehen, die seit 30 Minuten keine Aktivität zeigen, ohne den Abschluss gemeldet zu haben. Standardmäßig ausgeblendet."
@@ -28196,6 +28226,10 @@
       "copyUploadedPathsFailed": "Die Pfade der hochgeladenen Dateien konnten nicht kopiert werden.",
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
       "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
+    },
+    "manualRecoveryBanner": {
+      "title": "Dieses Terminal reagiert nicht mehr",
+      "body": "Orca hat es in den letzten Minuten bereits mehrmals erneut verbunden."
     },
     "newerDaemonBanner": {
       "failedTitle": "Dieses Terminal konnte nicht erneut geöffnet werden",
@@ -29428,6 +29462,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "Ordner",
     "table": {
       "lastActive": "Zuletzt aktiv",
       "actions": "Aktionen"
@@ -29459,7 +29494,8 @@
       "moreErrors": "{{value0}} weitere Scan-Fehler"
     },
     "status": {
-      "notManaged": "Nicht verwaltet"
+      "notManaged": "Nicht verwaltet",
+      "keepFolder": "Behalten: Ordner"
     },
     "chart": {
       "folderSizes": "Ordnergrößen",
@@ -29486,6 +29522,7 @@
     "delete": {
       "pending": "Der Löschvorgang läuft.",
       "main": "Der Haupt-Worktree ist geschützt.",
+      "folder": "Ordnerprojekte sind geschützt.",
       "unmanaged": "Dieser Arbeitsbereich wird nicht mehr von Orca verwaltet.",
       "unavailable": "Dieser Arbeitsbereich ist geschützt oder nicht verfügbar."
     },
@@ -29690,6 +29727,13 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Es wurde nichts verschoben. Prüfe in jedem Fenster die nicht gespeicherten Änderungen und bewahre eine Kopie jeder Version auf, bevor du erneut „Auf Host verschieben“ wählst.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt ({{names}}) blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte ({{names}}) blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_one": "Auch {{count}} weiteres Projekt blieb auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_other": "Auch {{count}} weitere Projekte blieben auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
       "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
       "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
@@ -29829,7 +29873,9 @@
       "openSome": "{{n}} öffnen",
       "open": "Öffnen",
       "later": "Später",
-      "hide": "Nicht mehr anzeigen"
+      "hide": "Nicht mehr anzeigen",
+      "handedOver_one": "{{count}} Änderung befindet sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen ist, Orca neu starten.",
+      "handedOver_other": "{{count}} Änderungen befinden sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen sind, Orca neu starten."
     },
     "leftOut": {
       "remove": "Von diesem Computer entfernen",
@@ -29853,6 +29899,17 @@
       "changeSettingToo": "Den Worktree-Speicherort zu ändern, reicht allein nicht: Seine anderen Ordner oben liegen ebenfalls außerhalb von {{distro}}.",
       "changeSetting": "Ändere „Worktree-Speicherort“ in den Projekteinstellungen auf einen Ordner innerhalb von {{distro}} oder leere das Feld. Prüfe dann erneut.",
       "openSettings": "Projekteinstellungen öffnen"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Einige Tabs und nicht gespeicherte Änderungen bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "folderMissing": "Einige Tabs bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "hostOutdated": "Einige Tabs bleiben auf diesem Computer, bis der {{distro}}-Host aktualisiert ist.",
+      "notTaken": "Einige Tabs bleiben auf diesem Computer.",
+      "textAtNextStart": "Nicht gespeicherte Änderungen in diesem Arbeitsbereich werden beim nächsten Start von Orca geöffnet.",
+      "outputKept": "Seine Terminal-Tabs werden mit einer neuen Shell geöffnet. Ihre bisherige Ausgabe bleibt auf diesem Computer.",
+      "chatsKept": "Seine Chats sind in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "close": "Schließen",
+      "hostHasTabs": "Einige Tabs bleiben auf diesem Computer, weil dieser Arbeitsbereich eigene Tabs hat. Um seine Terminal- und Browser-Tabs zu übernehmen, hier alle Tabs schließen und Orca neu starten."
     }
   },
   "onboarding": {
@@ -33838,6 +33895,7 @@
       "deliveryUnconfirmed": "Zustellung unbestätigt",
       "starting": "Wird gestartet…",
       "notStarted": "Nicht gestartet",
+      "noBotAsked": "Es wurde kein Bot gefragt. Erwähne einen mit @Name oder ändere die Einstellung „Antworten“.",
       "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",

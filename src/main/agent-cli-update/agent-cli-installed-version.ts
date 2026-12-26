@@ -1,3 +1,5 @@
+import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { latestReleaseFor } from './agent-cli-update-plan'
 import { homedir } from 'node:os'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -59,4 +61,18 @@ export async function installedVersion(
 
 export function forgetInstalledVersion(cli: OwnAgentCli): void {
   versions.delete(cli.program)
+}
+
+export async function cliRelease(
+  agent: AgentCliUpdateAgent,
+  cli: OwnAgentCli,
+  recheck: boolean
+): Promise<{ version: string; latest: string; behind: boolean } | null> {
+  const version = await installedVersion(agent, cli, recheck)
+  // Which release line is latest can depend on the installed major and installation channel.
+  const latest = version ? await latestReleaseFor(agent, cli, version) : null
+  if (!version || !latest) {
+    return null
+  }
+  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
 }
