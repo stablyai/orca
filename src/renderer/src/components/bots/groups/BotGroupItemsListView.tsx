@@ -14,17 +14,17 @@ import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import type { useBotGroupItems } from './use-bot-group-items'
-import { BotItemsFilterButton } from '../items/BotItemsFilter'
-import { renderBotGroupItemsAllClear } from '../items/BotItemsAllClear'
-import { BotItemsList } from '../items/BotItemsList'
-import { BotItemsLoading } from '../items/BotItemsLoading'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
+import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
+import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
+import { BotItemsList } from '../items/list/BotItemsList'
+import { BotItemsLoading } from '../items/list/BotItemsLoading'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import {
   BotItemsSearchBar,
   BotItemsSearchButton,
   BotItemsSearchNoMatches,
   type BotItemsSearch
-} from '../items/BotItemsSearch'
+} from '../items/list/BotItemsSearch'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import { BotPanelStickyHeader } from '../panel/BotPanelStickyHeader'
 import type { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
@@ -259,6 +259,14 @@ export function BotGroupItemsListView({
             placed
           }}
           groups={activeSearch?.groups ?? merged.list.groups}
+          rowKey={merged.rowKey}
+          cancellationScope={JSON.stringify([
+            scope,
+            filter.botIds,
+            filter.needsYou,
+            isHeld,
+            offline
+          ])}
           seenEventId=""
           closedTotal={merged.list.closedTotal}
           onMoreClosed={isHeld || searching ? null : merged.list.loadMoreClosed}
@@ -278,7 +286,7 @@ export function BotGroupItemsListView({
           focusFallback={scroll}
           scroller={scroll}
           searchMatches={activeSearch?.matches ?? null}
-          enterTargetUid={search.firstMatch?.uid ?? null}
+          enterTargetUid={search.firstMatch ? merged.rowKey(search.firstMatch) : null}
           numberItems={merged.shown}
         />
         <BotGroupItemsNote

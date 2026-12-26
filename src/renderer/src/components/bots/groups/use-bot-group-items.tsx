@@ -3,6 +3,7 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import type { Bot } from '../../../../../shared/bot-types'
 import { isOpenBotItemStatus, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
@@ -25,15 +26,16 @@ import type { GroupClosedMemberRead } from './bot-group-closed-page-load'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
-import { scopedBotItemsReadKey } from '../items/bot-items-kept-cache'
-import { useBotItems } from '../items/use-bot-items'
-import { useBotItemsSeenMark } from '../items/use-bot-items-seen-mark'
+import { scopedBotItemsReadKey } from '../items/list/bot-items-kept-cache'
+import { groupItemRowKey } from '../items/list/bot-items-list-owner'
+import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsSeenMark } from '../items/list/use-bot-items-seen-mark'
 import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead,
   type BotItemsShownList
-} from '../items/use-bot-items-shown-list'
+} from '../items/list/use-bot-items-shown-list'
 import type { BotItemWalkList } from '../items/use-bot-item-walk'
 
 /** One member as the group panel reads it. */
@@ -174,7 +176,8 @@ export type BotGroupItems = {
   needChatOf: (need: BotNeedView) => ResolvedNeedChat
   botOf: (item: BotItem) => Bot
   /** The open item's bot; null for an item no read holds yet. */
-  botOfUid: (uid: string) => Bot | null
+  botOfUid: (uid: string, hostId?: string) => Bot | null
+  rowKey: (item: BotItem) => string
   seenOf: (item: BotItem) => string
   /** Header counts across members in the active scope. */
   needsYou: number
@@ -190,7 +193,7 @@ export type BotGroupItems = {
 
 function useMemberReads() {
   // A retained row can outlive its page. Its bare owner id cannot tell us which host read it.
-  const [ownerKeys] = useState(() => new WeakMap<BotItem, string>())
+  const [owners] = useState(() => new WeakMap<BotItem, Bot>())
   const [byBot, setByBot] = useState<ReadonlyMap<string, MemberRead>>(() => new Map())
   const mountedRef = useRef(true)
   const [pending] = useState(() => new Map<string, MemberRead | null>())
@@ -204,7 +207,7 @@ function useMemberReads() {
   }, [pending])
   const report = useCallback(
     (key: string, read: MemberRead | null) => {
-      read?.list.items.forEach((item) => ownerKeys.set(item, key))
+      read?.list.items.forEach((item) => owners.set(item, read.bot))
       pending.set(key, read)
       if (flushScheduledRef.current) {
         return
@@ -243,9 +246,9 @@ function useMemberReads() {
         )
       })
     },
-    [pending, ownerKeys]
+    [pending, owners]
   )
-  return { byBot, report, ownerKeys }
+  return { byBot, report, owners }
 }
 
 export function useBotGroupItems(
@@ -256,7 +259,7 @@ export function useBotGroupItems(
   // Disconnects prune the visible filter, but only a new selection should cancel the whole page.
   selectedMemberKeys?: BotItemFilter['botIds']
 ): BotGroupItems {
-  const { byBot, report, ownerKeys } = useMemberReads()
+  const { byBot, report, owners } = useMemberReads()
   const memberFilters = useMemo(
     () =>
       new Map(
@@ -331,25 +334,26 @@ export function useBotGroupItems(
       now
     )
     // Closed lists only what time order already settles across members; the rest waits for pages.
-    const settled = new Set(
-      botItemsClosedInTimeOrder(shownReads.map(memberClosed)).map((item) => item.uid)
-    )
-    return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item.uid)) }
+    const settled = new Set(botItemsClosedInTimeOrder(shownReads.map(memberClosed)))
+    return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item)) }
   }, [shownReads, now])
-  const botByUid = useMemo(() => {
+  const botOfUid = useMemo(() => {
     const map = new Map<string, Bot>()
     for (const read of reads) {
-      read.list.items.forEach((item) => map.set(item.uid, read.bot))
+      read.list.items.forEach((item) => map.set(botHostKey(read.bot.hostId, item.uid), read.bot))
     }
-    return map
+    return (uid: string, hostId?: string) =>
+      hostId
+        ? (map.get(botHostKey(hostId, uid)) ?? null)
+        : (reads.find((read) => read.list.items.some((item) => item.uid === uid))?.bot ?? null)
   }, [reads])
   const seenOf = useMemo(() => createGroupSeenLookup(shownReads), [shownReads])
   const view = chatIdsOf ? 'group' : 'all'
-  const { botOfUid, ...paging } = useGroupPagedClosedItems(
+  const paging = useGroupPagedClosedItems(
     shownReads,
     memberScopes,
     { view, botIds: selectedMemberKeys ?? filter.botIds, needsYou: filter.needsYou },
-    botByUid,
+    owners,
     memberClosed
   )
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
@@ -367,10 +371,10 @@ export function useBotGroupItems(
     [needReads]
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
-  const botOf = useCallback(
-    (item: BotItem) =>
-      botByUid.get(item.uid) ?? members.find((bot) => botRefKey(bot) === ownerKeys.get(item))!,
-    [botByUid, members, ownerKeys]
+  const botOf = useCallback((item: BotItem) => owners.get(item)!, [owners])
+  const rowKey = useCallback(
+    (item: BotItem) => groupItemRowKey(botRefKey(botOf(item)), item.uid),
+    [botOf]
   )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
@@ -421,6 +425,7 @@ export function useBotGroupItems(
     needChatOf,
     botOf,
     botOfUid,
+    rowKey,
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),

@@ -19,8 +19,10 @@ import {
   OPEN_BOT_ITEM_STORAGE_KEY,
   writeStoredOpenItem,
   type StoredOpenItem
-} from './bot-item-open-storage'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+} from './opening/bot-item-open-storage'
+import type { BotItemsShownList } from './list/use-bot-items-shown-list'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { groupItemFromRowKey, groupItemRowKey } from './list/bot-items-list-owner'
 
 export { OPEN_BOT_ITEM_STORAGE_KEY, type BotItemRestoreResult }
 export type ColdRestorePhase = 'cold_pending' | 'cold_deferred' | 'settled'
@@ -28,6 +30,8 @@ export type ColdRestorePhase = 'cold_pending' | 'cold_deferred' | 'settled'
 type Open = {
   uid: string
   ownerKey?: string
+  /** The original position stays fixed even if this item changes hands on its host. */
+  rowKey?: string
   /** Null when no section of the list it opened over holds it (a chat chip's item not loaded or filtered out). */
   walk: BotItemWalk | null
   closedWalk?: GroupClosedWalk
@@ -46,7 +50,10 @@ type Open = {
 // refused localStorage remove cannot resurrect a stale entry on remount.
 const openByBot = new Map<string, Open | null>()
 
-export type BotItemWalkOptions = { skipColdRestore?: boolean }
+export type BotItemWalkOptions = {
+  skipColdRestore?: boolean
+  groupRowKey?: (item: BotItem) => string
+}
 
 export type BotItemWalkState = {
   uid: string | null
@@ -131,6 +138,7 @@ export function useBotItemWalk(
   options?: BotItemWalkOptions
 ): BotItemWalkController {
   const isGroup = isGroupWalkKey(botKey)
+  const groupRowKey = options?.groupRowKey
   const [current, setCurrent] = useState(() => restore(botKey, options?.skipColdRestore))
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<1 | -1 | null>(null)
@@ -217,26 +225,35 @@ export function useBotItemWalk(
 
   const open = (uid: string, ownerKey?: string): void => {
     heldList.current = list.held ? list : null
-    const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
+    const rowKey = groupRowKey && ownerKey ? groupItemRowKey(ownerKey, uid) : undefined
+    const walk = botItemWalkOf(list.groups, list.closedTotal, rowKey ?? uid, groupRowKey)
     const closedWalk =
       walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
     const expected = select(botKey, uid, ownerKey)
-    settle({ uid, ownerKey, expected, walk, closedWalk, gone: false })
+    settle({ uid, ownerKey, rowKey, expected, walk, closedWalk, gone: false })
   }
 
-  const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
-    uid: to,
-    expected: select(botKey, to),
-    closedWalk: from.closedWalk,
-    walk: from.gone ? botItemWalkDrop(walk, from.uid) : walk,
-    gone: false
-  })
+  const moved = (from: Open, walk: BotItemWalk, to: string): Open => {
+    const { uid, ownerKey } = groupRowKey
+      ? groupItemFromRowKey(to)
+      : { uid: to, ownerKey: undefined }
+    return {
+      uid,
+      ownerKey,
+      rowKey: groupRowKey ? to : undefined,
+      expected: select(botKey, uid, ownerKey),
+      closedWalk: from.closedWalk,
+      walk: from.gone ? botItemWalkDrop(walk, from.rowKey ?? from.uid) : walk,
+      gone: false
+    }
+  }
 
   const step = (direction: 1 | -1): void => {
     if (!current?.walk || pending) {
       return
     }
-    const first = botItemWalkStep(current.walk, current.uid, direction)
+    const key = current.rowKey ?? current.uid
+    const first = botItemWalkStep(current.walk, key, direction)
     if (!first) {
       return
     }
@@ -274,8 +291,8 @@ export function useBotItemWalk(
         }
         generation.current++
         setPending(false)
-        const read = botItemWalkExtend(walk, page.items, !page.more)
-        const next = botItemWalkStep(read, uid, direction)
+        const read = botItemWalkExtend(walk, page.items, !page.more, groupRowKey)
+        const next = botItemWalkStep(read, key, direction)
         // Lands on the open item as it is now, not as the step saw it: a deletion while the page read
         // (markGone) either marked it gone, so the move drops it, or closed it, so nothing reopens.
         const latest = liveRef.current
@@ -295,7 +312,7 @@ export function useBotItemWalk(
 
   const coldPhase = current?.phase ?? null
   const shown = coldPhase === 'cold_deferred' ? null : current
-  const index = shown?.walk ? botItemWalkIndex(shown.walk, shown.uid) : null
+  const index = shown?.walk ? botItemWalkIndex(shown.walk, shown.rowKey ?? shown.uid) : null
   return {
     uid: shown?.uid ?? null,
     ownerKey: current?.ownerKey ?? null,
@@ -305,7 +322,9 @@ export function useBotItemWalk(
     coldPhase,
     coldDeferredReason: coldPhase === 'cold_deferred' ? (current?.deferred ?? null) : null,
     canStep: (direction) =>
-      !pending && shown?.walk != null && botItemWalkStep(shown.walk, shown.uid, direction) !== null,
+      !pending &&
+      shown?.walk != null &&
+      botItemWalkStep(shown.walk, shown.rowKey ?? shown.uid, direction) !== null,
     open,
     step,
     retry: () => {

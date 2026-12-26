@@ -27,7 +27,7 @@ import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from '../connectors/bot-connector-need'
-import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../items/bot-group-face-pictures'
+import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 
 /** Orca's asks as the group lists them, beside the items. */
@@ -221,13 +221,14 @@ type GroupRow =
 const knownApproval = (need: BotNeedView): boolean =>
   need.kind === 'paired-ask' ||
   (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
-const itemKey = (item: BotItem): string => `item:${item.uid}`
+const itemUid = (item: BotItem): string => item.uid
 const NO_ITEMS: readonly BotItem[] = []
 
 export function BotNeedsYouSection({
   bot,
   asks,
   items = NO_ITEMS,
+  rowKey = itemUid,
   renderItem,
   revealUid = null,
   offline = false,
@@ -240,6 +241,7 @@ export function BotNeedsYouSection({
   asks: BotNeedsYouAsks
   /** The items in Needs you, after the asks, in their group's order. */
   items?: readonly BotItem[]
+  rowKey?: (item: BotItem) => string
   renderItem?: (item: BotItem) => React.ReactNode
   /** The item Back returns to: shown even past the cap. */
   revealUid?: string | null
@@ -255,7 +257,7 @@ export function BotNeedsYouSection({
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
   const [uncontrolledExpanded, setUncontrolledExpanded] = useState(() => {
-    const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
+    const at = revealUid ? items.findIndex((item) => rowKey(item) === revealUid) : -1
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
   })
   const expanded = expansion ? expansion.open : uncontrolledExpanded
@@ -273,9 +275,9 @@ export function BotNeedsYouSection({
         approval: false as const,
         stopped: s
       })),
-      ...items.map((item) => ({ key: itemKey(item), approval: false as const, item }))
+      ...items.map((item) => ({ key: `item:${rowKey(item)}`, approval: false as const, item }))
     ],
-    [needs, stoppedForSignIn, items, approvals]
+    [needs, stoppedForSignIn, items, approvals, rowKey]
   )
   const focus = useNeedsYouFocus()
   const { cardRef, onFocus, onBlur } = focus
@@ -301,7 +303,7 @@ export function BotNeedsYouSection({
         <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
-            const isBackRow = 'item' in row && row.item.uid === backRow?.uid
+            const isBackRow = 'item' in row && rowKey(row.item) === backRow?.uid
             // Only asks can turn into an approval while folded; items and stopped rows never do.
             if (folded && !('need' in row) && !isBackRow) {
               return null

@@ -63,7 +63,7 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
-export { MANAGED_ACCOUNT_LANES }
+export { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder }
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -89,7 +89,7 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut, stop }: AutomaticAccountSwitchRequest,
+  { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -130,7 +130,8 @@ export async function switchAccountAfterLimit(
     handled,
     cutIdOf,
     cdCodec.effectiveCutCooldownResetAt,
-    isCurrent
+    isCurrent,
+    hasRoom
   )
   const first = pending[0]
   const launchP = first?.record
@@ -224,6 +225,7 @@ export async function switchAccountAfterLimit(
             : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
         ),
         skipHistoryCheck: true,
+        recordsRenewed: true,
         now,
         assertCurrent
       })
@@ -235,28 +237,23 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      return reasonResult(next.reason)
+      const res = reasonResult(next.reason)
+      return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
       }
+      const payer = () => cdCodec.hostCooldownPayer(provider, id, covered)
       const rec = createManagedRollbackRecorder(
         provider,
-        () =>
-          provenManagedSwitchCooldown(
-            provider,
-            affected,
-            onward,
-            now,
-            () => cdCodec.hostCooldownPayer(provider, id, covered),
-            deps
-          ),
-        handledIds,
-        onward,
         deps,
         () => current() && deps.now() < deadlineAt,
-        superseded
+        superseded,
+        next.renewed,
+        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
+        handledIds,
+        onward
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

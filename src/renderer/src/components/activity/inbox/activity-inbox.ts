@@ -221,6 +221,18 @@ export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops
   return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
 }
 
+/** Whether none of the bot's items need you; false while its host is offline or unlisted, or the bot is paused. */
+export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>): boolean {
+  const bot = readHostBots(hostId).find((candidate) => candidate.id === id)
+  return (
+    bot !== undefined &&
+    !bot.paused &&
+    readBotHostState(hostId) === 'live' &&
+    readBotHostListed(hostId) &&
+    readBotItemsNeedingOwner(bot) === 0
+  )
+}
+
 /**
  * Whether the bot's Needs you holds something new to you: an item someone else moved after your own seen mark
  * on the bot, as the host keeps it for you. From what the bot list holds; no item read.

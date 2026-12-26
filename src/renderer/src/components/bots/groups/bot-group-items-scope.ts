@@ -17,8 +17,11 @@ import {
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
-import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/use-bot-item-view'
-import type { BotItemsShownList, BotItemsShownReadState } from '../items/use-bot-items-shown-list'
+import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/bot-item-owner-check'
+import type {
+  BotItemsShownList,
+  BotItemsShownReadState
+} from '../items/list/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { useBotActivity } from '../work/use-bot-activity'
 import { useBotChatTree } from '../chat-tree/use-bot-chat-tree'
@@ -225,18 +228,13 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   shownReads: readonly T[],
   memberScopes: ReadonlyMap<string, string>,
   filter: Pick<BotItemFilter, 'botIds' | 'needsYou'> & { view: BotGroupItemsScope },
-  botByUid: ReadonlyMap<string, Bot>,
+  owners: WeakMap<BotItem, Bot>,
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
-): GroupClosedPaging & {
-  botOfUid: (uid: string) => Bot | null
-} {
-  // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
-  const pagedOwners = useRef(new Map<string, Bot>())
+): GroupClosedPaging {
   const filterKey = JSON.stringify([filter.view, filter.botIds?.toSorted(), filter.needsYou])
   const generation = useMemo(() => ({ filterKey }), [filterKey])
   const visible = useRef<{
     generation: typeof generation
-    memberScopes: typeof memberScopes
     reports: GroupClosedReports<T>
   } | null>(null)
   const activeLoadsRef = useRef(new Set<() => void>())
@@ -246,7 +244,7 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
     generation,
     visible,
     activeLoadsRef,
-    pagedOwners
+    owners
   )
   useLayoutEffect(() => {
     const previous = visible.current
@@ -256,47 +254,20 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
       filter.botIds,
       previous?.generation === generation ? previous.reports : undefined
     )
-    visible.current = { generation, memberScopes, reports }
-    for (const [uid, owner] of pagedOwners.current) {
-      const key = botRefKey(owner)
-      if (
-        botByUid.has(uid) ||
-        previous?.generation !== generation ||
-        !memberScopes.has(key) ||
-        memberScopes.get(key) !== previous.memberScopes.get(key)
-      ) {
-        pagedOwners.current.delete(uid)
-      }
-    }
+    visible.current = { generation, reports }
     for (const reconcile of Array.from(activeLoadsRef.current)) {
       reconcile()
     }
-  }, [botByUid, memberScopes, generation, shownReads, filter.botIds])
+  }, [memberScopes, generation, shownReads, filter.botIds])
   useLayoutEffect(() => {
-    const owners = pagedOwners.current
     const activeLoads = activeLoadsRef.current
     return () => {
       visible.current = null
-      owners.clear()
       for (const reconcile of Array.from(activeLoads)) {
         reconcile()
       }
       activeLoads.clear()
     }
   }, [])
-  return {
-    ...paging,
-    botOfUid: (uid) => {
-      const listed = botByUid.get(uid)
-      const paged = pagedOwners.current.get(uid)
-      const current = visible.current
-      if (listed || !paged || current?.generation !== generation) {
-        return listed ?? null
-      }
-      const key = botRefKey(paged)
-      return memberScopes.has(key) && current.memberScopes.get(key) === memberScopes.get(key)
-        ? paged
-        : null
-    }
-  }
+  return paging
 }

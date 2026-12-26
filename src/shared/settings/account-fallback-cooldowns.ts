@@ -9,6 +9,7 @@ import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-t
 import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
+const MARGIN_MS = 10 * 60_000
 type CS = { accountCooldowns?: AccountCooldowns; accountFallbackCooldowns?: AccountCooldowns }
 type UsageObs = AccountUsageObservations<ProviderRateLimits> | undefined
 type Reading = ProviderRateLimits | null | undefined
@@ -29,20 +30,48 @@ const hostReading = (obs: UsageObs, p: MP, k: string, h = hostKey(p, k)) =>
   })
 const isModelB = (b?: string) => b === 'c.fableWeekly' || b === 'c.ordinaryWeekly'
 // Usage readings carry no Opus or Sonnet weekly meter, so nothing here shows room for 'c.ordinaryWeekly'.
+const fin = (n?: number | null): n is number => typeof n === 'number' && Number.isFinite(n)
 const winFor = (r: ProviderRateLimits, b: string) =>
   ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b]
+export const cooldownBucketWindow = (r: ProviderRateLimits, b: string) =>
+  winFor(r, b) ?? [r.session, r.weekly, r.monthly].find((x) => x && `x.w.${x.windowMinutes}` === b)
 const bucketRoom = (r: ProviderRateLimits, b?: string) => {
-  const ws = [r.session, r.weekly, r.monthly]
-  const w = b ? (winFor(r, b) ?? ws.find((x) => `x.w.${x?.windowMinutes}` === b)) : null
+  const w = b ? cooldownBucketWindow(r, b) : null
   const ov = rlWin.overageCarriesTurns(r.extraUsage)
   return ov || (!b || b === 'all' ? rlWin.rateLimitShowsRoom(r) : (w?.usedPercent ?? 100) < 100)
+}
+const winOk = (w: ProviderRateLimits['session'] | undefined, u: number, now: number) =>
+  Boolean(w && w.usedPercent < 100 && fin(w.resetsAt) && w.resetsAt > Math.max(now, u + MARGIN_MS))
+const isRenewed = (s: CS, p: MP, k: string, u: number, r: Reading, now: number) => {
+  const d = decodeKey(p, k)
+  const ok = d && r?.status === 'ok' && r.provider === p && r.usageMetadata?.readingAccount
+  if (!ok || r.usageMetadata?.source === 'live-session') {
+    return false
+  }
+  const renewed = (b: string, date: number) => winOk(cooldownBucketWindow(r, b), date, now)
+  if (d.bucket !== 'all') {
+    return renewed(d.bucket, u)
+  }
+  // Only a matching provider-dated window identifies an unnamed refusal.
+  return (
+    p === 'codex' &&
+    [r.session, r.weekly, r.monthly].some((w) => {
+      const b = `x.w.${w?.windowMinutes}`
+      const key = w && cdCodec.encodeAccountCooldownKey(p, d.payer, b)
+      const date = key ? s.accountCooldowns?.codex?.[key] : undefined
+      if (!key || !isActive(date, now) || s.accountFallbackCooldowns?.codex?.[key] === date) {
+        return false
+      }
+      return Math.abs(date - u) <= MARGIN_MS && renewed(b, date)
+    })
+  )
 }
 const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
   cur?.status === 'ok' &&
   cur.usageMetadata?.source !== 'live-session' &&
   cur.updatedAt > since &&
   bucketRoom(cur, b)
-const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
+export const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
   isRoomReadingAfter(r && withoutResetWindows(r, now), since, b)
 export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number, now: number) => {
   const [d, r] = [decodeKey(p, key), hostReading(obs, p, key)]
@@ -70,34 +99,87 @@ export const accountCooldownStands = (
 ) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now, b))
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
+  if (cd !== fb && isActive(cd, now) && (p === 'claude' || p === 'codex')) {
+    return !isRenewed(s, p, k, cd, r, now)
+  }
   return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket)
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
-type ObsArg = UsageObs | ((provider: MP) => UsageObs)
+type CM = Record<string, number>
+type UsageSource = {
+  cachedAccountUsage(p: MP, f?: boolean): UsageObs
+  cachedUsageRevision?(): number
+}
+type IndexedUsage = {
+  service: UsageSource
+  revision?: number
+  observations: UsageObs
+}
+type ObsArg = UsageObs | UsageSource | null
+type Shared = { raw: CM; fb?: CM; rev?: number; at: number; until: number; cd: CM }
+const shared = new WeakMap<object, Partial<Record<MP, Shared>>>()
 export const effectiveProviderCooldowns = (
   s: CS,
   p: P,
-  obsArg: ObsArg,
+  source: ObsArg,
   now: number,
-  onFallbackReading?: (reading: ProviderRateLimits, until: number) => void
+  indexed?: IndexedUsage
 ) => {
   const raw = s.accountCooldowns?.[p]
-  if (!raw || (p !== 'claude' && p !== 'codex') || !hasActiveFallbackCooldown(s, p, now)) {
+  if (!raw || (p !== 'claude' && p !== 'codex')) {
     return raw
   }
-  const obs = typeof obsArg === 'function' ? obsArg(p) : obsArg
-  return Object.fromEntries(
-    Object.entries(raw).filter(([k, until]) => {
-      const reading = hostReading(obs, p, k)
-      if (reading && until > now && s.accountFallbackCooldowns?.[p]?.[k] === until) {
-        onFallbackReading?.(reading, until)
-      }
-      return cooldownHolds(s, p, k, reading, now)
-    })
-  )
+  const fb = s.accountFallbackCooldowns?.[p]
+  const svc = source && 'cachedAccountUsage' in source ? source : undefined
+  const rev = svc?.cachedUsageRevision?.()
+  const hit = svc && shared.get(svc)?.[p]
+  if (hit?.raw === raw && hit.fb === fb && hit.rev === rev && now >= hit.at && now < hit.until) {
+    return hit.cd
+  }
+  const entries = Object.entries(raw)
+  let until = now + 10_001
+  let hasActive = false
+  for (const [, u] of entries) {
+    if (isActive(u, now)) {
+      hasActive = true
+      until = Math.min(until, u)
+    }
+  }
+  if (!hasActive) {
+    return raw
+  }
+  const prebuilt =
+    svc && indexed && indexed.service === svc && indexed.revision === rev
+      ? indexed.observations
+      : undefined
+  const obs =
+    prebuilt ??
+    (source && 'cachedAccountUsage' in source
+      ? source.cachedAccountUsage(p, true)
+      : (source ?? undefined))
+  const cd = !obs?.size
+    ? raw
+    : Object.fromEntries(
+        entries.filter(([k, markUntil]) => {
+          const reading = hostReading(obs, p, k)
+          if (reading && isActive(markUntil, now) && fb?.[k] === markUntil) {
+            const { session, weekly, monthly, fableWeekly } = reading
+            for (const w of [session, weekly, monthly, fableWeekly]) {
+              if (fin(w?.resetsAt) && w.resetsAt > now) {
+                until = Math.min(until, w.resetsAt)
+              }
+            }
+          }
+          return cooldownHolds(s, p, k, reading, now)
+        })
+      )
+  if (svc && rev !== undefined) {
+    shared.set(svc, { ...shared.get(svc), [p]: { raw, fb, rev, at: now, until, cd } })
+  }
+  return cd
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
   Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})

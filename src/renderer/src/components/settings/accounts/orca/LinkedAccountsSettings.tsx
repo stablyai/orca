@@ -1,7 +1,7 @@
 // Linked accounts for a host's Orca account: this computer's, or a paired server's (`hostName`).
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -121,9 +121,8 @@ function LinkedAccountsSection({
   }
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
-        <SettingsSubsectionHeader title={t('settings.linkedAccounts.title', 'Linked accounts')} />
-        <div className="flex items-center gap-3">
+      <SettingsGroup title={t('settings.linkedAccounts.title', 'Linked accounts')}>
+        <div className="flex items-center gap-3 py-3">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
             {linksErrorMessage(view.error, hostName)}
           </p>
@@ -131,7 +130,7 @@ function LinkedAccountsSection({
             {t('settings.linkedAccounts.retry', 'Try again')}
           </Button>
         </div>
-      </section>
+      </SettingsGroup>
     )
   }
 

@@ -4,7 +4,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../../shared/bots/bot-item-groups'
 import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/items/bot-item-merge'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsClosedPage, BotItemsShownList } from '../items/use-bot-items-shown-list'
+import { groupItemRowKey } from '../items/list/bot-items-list-owner'
+import type { BotItemsClosedPage, BotItemsShownList } from '../items/list/use-bot-items-shown-list'
 
 export type GroupClosedMemberRead = {
   bot: Bot
@@ -97,7 +98,7 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   generation: object,
   visible: RefObject<{ generation: object; reports: GroupClosedReports<T> } | null>,
   activeLoadsRef: RefObject<Set<() => void>>,
-  pagedOwners: RefObject<Map<string, Bot>>
+  owners: WeakMap<BotItem, Bot>
 ): GroupClosedPaging {
   const [retry, setRetry] = useState<{
     generation: object
@@ -122,7 +123,7 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
         known,
         keepRetry: (load) => setRetry({ generation, walk, load }),
         activeLoads: activeLoadsRef.current,
-        pagedOwners: pagedOwners.current
+        owners
       })
     }
     const more = (saved && !saved.walk) || shownReads.some((read) => read.list.loadMoreClosed)
@@ -130,7 +131,7 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
       loadMoreClosed: more ? () => load() : null,
       closedWalk: { capture: () => captureWalk(current(), memberClosed), load }
     }
-  }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, pagedOwners])
+  }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, owners])
 }
 
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
@@ -141,11 +142,11 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
     known?: readonly string[]
     keepRetry: (retry: () => Promise<BotItemsClosedPage>) => void
     activeLoads: Set<() => void>
-    pagedOwners: Map<string, Bot>
+    owners: WeakMap<BotItem, Bot>
   },
   progress?: Map<string, PageSlot | null>
 ): Promise<BotItemsClosedPage> {
-  const { memberClosed, current, activeLoads, pagedOwners } = args
+  const { memberClosed, current, activeLoads, owners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
     const reports = current()
     const bounds = args.walk ?? captureWalk(reports, memberClosed)
@@ -189,7 +190,9 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
       }
       const fresh = memberClosed(read)
       const closed = fresh.closed.filter(inWalk)
-      const fetched = closed.filter((item) => !bound?.uids.has(item.uid) && !known.has(item.uid))
+      const fetched = closed.filter(
+        (item) => !bound?.uids.has(item.uid) && !known.has(groupItemRowKey(key, item.uid))
+      )
       const slot: PageSlot = {
         ...fresh,
         closed,
@@ -299,7 +302,8 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
         const items = botItemsClosedInTimeOrder(pages)
         const more = pages.some((page) => page.more)
         for (const page of pages) {
-          page.fetched.forEach((item) => pagedOwners.set(item.uid, page.bot))
+          // A step can reach the page before its member reports the new read.
+          page.fetched.forEach((item) => owners.set(item, page.bot))
         }
         clearTimeout(refreshTimeout)
         activeLoads.delete(reconcile)

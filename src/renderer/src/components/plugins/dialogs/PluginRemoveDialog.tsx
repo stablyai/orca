@@ -35,6 +35,7 @@ export function PluginRemoveDialog({
         size="confirm"
         showCloseButton
         scrollable
+        busy={busy}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()

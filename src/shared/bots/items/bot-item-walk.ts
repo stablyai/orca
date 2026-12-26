@@ -4,6 +4,8 @@
 import type { BotItem } from './bot-items'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../bot-item-groups'
 
+const itemUid = (item: BotItem): string => item.uid
+
 export type BotItemWalk = {
   /** Known members in list order: the loaded ones, then Closed ones as their pages arrive. */
   uids: readonly string[]
@@ -21,13 +23,14 @@ export type BotItemWalkStep =
 export function botItemWalkOf(
   groups: BotItemGroups,
   closedTotal: number,
-  uid: string
+  uid: string,
+  keyOf: (item: BotItem) => string = itemUid
 ): BotItemWalk | null {
-  const id = BOT_ITEM_GROUP_IDS.find((group) => groups[group].some((item) => item.uid === uid))
+  const id = BOT_ITEM_GROUP_IDS.find((group) => groups[group].some((item) => keyOf(item) === uid))
   if (!id) {
     return null
   }
-  const uids = groups[id].map((item) => item.uid)
+  const uids = groups[id].map(keyOf)
   const unloaded = id === 'closed' ? Math.max(0, closedTotal - uids.length) : 0
   return { uids, total: uids.length + unloaded }
 }
@@ -61,12 +64,14 @@ export function botItemWalkStep(
 export function botItemWalkExtend(
   walk: BotItemWalk,
   page: readonly BotItem[],
-  ended: boolean
+  ended: boolean,
+  keyOf: (item: BotItem) => string = itemUid
 ): BotItemWalk {
   const known = new Set(walk.uids)
   const unknown = walk.total - walk.uids.length
   const added = page
-    .flatMap((item) => (known.has(item.uid) ? [] : [item.uid]))
+    .map(keyOf)
+    .filter((key) => !known.has(key))
     .slice(0, Math.max(0, unknown))
   const uids = added.length > 0 ? [...walk.uids, ...added] : walk.uids
   const total = ended ? uids.length : walk.total

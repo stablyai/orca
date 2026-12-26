@@ -90,6 +90,8 @@ export async function setupMainOwnedWorkspace(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getProjectGroups: () => [],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({}),
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
@@ -151,8 +153,7 @@ export async function setupMainOwnedWorkspace(
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
-      },
-      flushOrThrow: () => undefined
+      }
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a close, rename and sleep reach.
@@ -176,19 +177,14 @@ export async function setupMainOwnedWorkspace(
     },
     getForegroundProcess: async () => null
   })
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   const ptyIds = opts.split ? [PTY_A, PTY_B] : [PTY_A]
   for (const [index, ptyId] of ptyIds.entries()) {
     const leafId = index === 0 ? LEAF_A : LEAF_B
     runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are declared on OrcaRuntimeService's inheritance chain.
-  const internals = runtime as unknown as {
-    issuePtyHandle: (pty: unknown) => string
-    ptysById: Map<string, { title?: string | null; titleUpdatedAt?: number }>
-  }
-  const handleOf = (ptyId: string): string =>
-    internals.issuePtyHandle(internals.ptysById.get(ptyId))
+  const { records } = runtime.parts
+  const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
   runtime.subscribeWorkspaceLayouts(() => {
     frames += 1
@@ -198,7 +194,7 @@ export async function setupMainOwnedWorkspace(
     stopped,
     frames: () => frames,
     handleOf,
-    ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
+    ptyRecord: (ptyId: string) => records.ptysById.get(ptyId),
     session: () => current,
     setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */

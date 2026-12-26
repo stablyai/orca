@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
@@ -96,13 +96,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-function submitReview(base: string): ReturnType<typeof createHostedReview> {
+function submitReview(
+  base: string,
+  head = 'refs/heads/Feature'
+): ReturnType<typeof createHostedReview> {
   return createHostedReview(
     repoPath,
     {
       provider: 'gitea',
       base,
-      head: 'refs/heads/Feature',
+      head,
       title: 'Review refs'
     },
     'local'
@@ -128,4 +131,69 @@ it.each([
 ])('rejects %s without submitting a review', async (base, reason) => {
   expect(await submitReview(base)).toMatchObject({ ok: false, reason })
   expect(submissions).toEqual([])
+})
+
+it('submits the name on the server for a branch renamed after its push', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
+  git('switch', '-c', 'pushed')
+  git('update-ref', 'refs/remotes/origin/pushed', 'HEAD')
+  git('branch', '--set-upstream-to=origin/pushed')
+  git('branch', '-m', 'renamed')
+  onTestFinished(() => {
+    git('switch', 'Feature')
+  })
+
+  expect(await submitReview('main', 'refs/heads/renamed')).toMatchObject({ ok: true })
+  expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'pushed' })])
+
+  submissions = []
+  git('branch', '-c', 'renamed', 'copy')
+  git('switch', 'copy')
+  expect(await submitReview('main', 'refs/heads/copy')).toMatchObject({ ok: true })
+  expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'copy' })])
+})
+
+it('recovers a just-merged PR against the submitted HEAD if the checkout moves', async () => {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repoPath, encoding: 'utf8' }).trim()
+  const submitted = git('rev-parse', 'HEAD')
+  onTestFinished(() => {
+    git('update-ref', 'HEAD', submitted)
+  })
+  let created = false
+  setMainHttpClient({
+    fetch: async (target, init) => {
+      if (init?.method === 'POST') {
+        created = true
+        git('update-ref', 'HEAD', 'HEAD^')
+        return new Response('{"number":', {
+          status: 201,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+      if (new URL(target).pathname.endsWith('/commits')) {
+        return Response.json([{ sha: submitted }])
+      }
+      return Response.json(
+        created
+          ? [
+              {
+                number: 701,
+                html_url: 'https://codeberg.org/fixture/repo/pulls/701',
+                title: 'Existing review',
+                state: 'closed',
+                merged: true,
+                head: { label: 'Feature', ref: 'refs/pull/701/head' }
+              }
+            ]
+          : []
+      )
+    },
+    proxySession: () => null
+  })
+
+  expect(await submitReview('origin/main')).toMatchObject({
+    code: 'already_exists',
+    existingReview: { number: 701 }
+  })
 })

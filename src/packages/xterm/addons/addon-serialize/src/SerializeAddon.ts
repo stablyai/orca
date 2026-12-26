@@ -469,9 +469,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
   protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
     // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
-    const isPlaceHolderCell = cell.getWidth() === 0;
+    // PATCH(orca): unless it has text. A zero-width character right after an escape takes a column of its own.
+    const width = cell.getWidth();
+    const isZeroWidthText = width === 0 && cell.getCode() !== 0;
 
-    if (isPlaceHolderCell) {
+    if (width === 0 && !isZeroWidthText) {
       return;
     }
 
@@ -559,12 +561,13 @@ class StringSerializeHandler extends BaseSerializeHandler {
           this._currentRow += `\u001b[0m\u001b[${restoreSgrSeq.join(';')}m`;
         }
       } else {
-        this._currentRow += chars;
+        // PATCH(orca): setting the blink state again changes nothing, but keeps it from joining the previous character.
+        this._currentRow += isZeroWidthText ? `\u001b[${cell.isBlink() ? 5 : 25}m${chars}` : chars;
       }
 
       // update cursor
       this._lastContentCursorRow = this._lastCursorRow = row;
-      this._lastContentCursorCol = this._lastCursorCol = col + cell.getWidth();
+      this._lastContentCursorCol = this._lastCursorCol = col + (width || 1);
     }
   }
 

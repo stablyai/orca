@@ -50,12 +50,14 @@ export function sameBotItemSearchMatch(
 
 /** Indexes each loaded item's title and `#number` once per list update for keystroke filtering. */
 export function createBotItemsSearchIndex(
-  groups: BotItemGroups
+  groups: BotItemGroups,
+  keyOf: (item: BotItem) => string = (item) => item.uid
 ): (query: string) => BotItemsSearchResult | null {
   const indexed = BOT_ITEM_GROUP_IDS.map((id) => ({
     id,
     entries: groups[id].map((item) => ({
       item,
+      key: keyOf(item),
       title: indexText(item.title),
       number: indexText(formatBotItemNumber(item.number))
     }))
@@ -77,7 +79,7 @@ export function createBotItemsSearchIndex(
     const nextGroups: BotItemGroups = { ...groups }
     for (const { id, entries } of indexed) {
       const bucket: BotItem[] = []
-      for (const { item, title, number } of entries) {
+      for (const { item, key, title, number } of entries) {
         const titleRanges = matchIndexed(title, parsed)
         const numberRanges = matchIndexed(number, parsed)
         if (!titleRanges && !numberRanges) {
@@ -88,9 +90,9 @@ export function createBotItemsSearchIndex(
           titleRanges: titleRanges ?? NO_RANGES,
           numberRanges: numberRanges ?? NO_RANGES
         }
-        const prevMatch = previousMatches?.get(item.uid)
+        const prevMatch = previousMatches?.get(key)
         matches.set(
-          item.uid,
+          key,
           prevMatch && sameBotItemSearchMatch(prevMatch, nextMatch) ? prevMatch : nextMatch
         )
       }

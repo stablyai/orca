@@ -33,8 +33,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a terminal exit reaches.
     runtime = new OrcaRuntimeService(store as never)
@@ -101,7 +100,7 @@ describe("a Run whose coordinator's terminal ended", () => {
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+      vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([
         {
           paneKey: PANE,
           connectionId: null,
@@ -113,7 +112,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           providerSession: { key: 'session_id', id: CONVERSATION }
         }
       ])
-      runtime.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
+      runtime.parts.stops.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
     })
     afterEach(() => vi.useRealTimers())
 
@@ -122,7 +121,7 @@ describe("a Run whose coordinator's terminal ended", () => {
       await runtime.onPtyExit('pty-c', 0)
       expect(getQuestionTaker(db, open)).toBeNull()
 
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       await vi.advanceTimersByTimeAsync(60_000)
 
       expect(coordinator()).toEqual([null, CHAT])
@@ -138,13 +137,13 @@ describe("a Run whose coordinator's terminal ended", () => {
     })
 
     it('leaves the Run with a terminal that still runs, or with who took it meanwhile', async () => {
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([PANE, null])
 
       await runtime.onPtyExit('pty-c', 0)
       const taken = `tab_n:${OTHER_LEAF}`
       db.runBindings.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([taken, null])
     })
   })
@@ -188,8 +187,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a renderer close reaches.
     const window = new OrcaRuntimeService(store as never)
