@@ -16,6 +16,7 @@ export const BOT_ACCESS_METHODS = [
     name: 'bots.access.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
@@ -27,6 +28,8 @@ export const BOT_ACCESS_METHODS = [
     name: 'bots.access.decide',
     permission: 'workspace',
     share: 'not-shared',
+    // The paired phone is the owner. Its answer is logged with the phone's device.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAccessDecide,
     handler: async (params, context) => {
       ownerOnly(context, 'Only your owner answers access requests, in Orca.')
@@ -47,6 +50,7 @@ export const BOT_ACCESS_METHODS = [
     name: 'bots.access.redeem',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAccessRedeem,
     handler: async (params, { runtime }) => {
       runtime.bots.assertEnabled()

@@ -150,6 +150,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.status',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const status = await composio(context, botId).status(botId)
@@ -159,6 +160,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.setKey',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ComposioSetKey,
     handler: async ({ key, botId, app }, context) => {
       // The key goes from the owner's dialog to this host; a bot never handles it.
@@ -176,6 +178,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.key',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) => ({
       ...(await composio(context).key()),
@@ -185,6 +188,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.removeKey',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ComposioRemoveKey,
     handler: async (params, context) => {
       ownerOnly(context, 'Your owner removes the Composio key in Orca.')
@@ -203,6 +207,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.checkLimit',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) => {
       await composio(context).checkLimit()
@@ -212,6 +217,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.apps',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApps,
     handler: ({ botId, search, cursor }, context) =>
       composio(context, botId).apps({ search, cursor })
@@ -219,12 +225,14 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.app',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApp,
     handler: ({ botId, app }, context) => composio(context, botId).app(app)
   }),
   defineMethod({
     name: 'bots.composio.connections',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const connections = await composio(context, botId).connections(botId)
@@ -234,6 +242,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.connect',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioConnect,
     handler: async ({ botId, app, card }, context) => {
       // From a card, the setup's; from Connectors, none.
@@ -244,6 +253,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.cancelConnect',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApp,
     handler: ({ botId, app }, context) => {
       composio(context, botId).cancelConnect(botId, app)
@@ -253,6 +263,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.disconnect',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioDisconnect,
     handler: async ({ botId, accountId }, context) => {
       await composio(context, botId).disconnect(botId, accountId)
@@ -262,6 +273,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.add',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       await composio(context, botId).ensureTool(botId)
@@ -271,6 +283,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.remove',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       await composio(context, botId).removeFromBot(botId)
@@ -280,6 +293,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.startSetup',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioStartSetup,
     handler: async ({ botId, from, app }, context) => {
       ownerOnly(context, 'Your owner starts Composio setup from Orca.')
@@ -292,6 +306,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.setup',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioSetupCard,
     handler: async (params, context) => {
       const bot = setupBot(params, context)
@@ -307,6 +322,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.declineKey',
     ...sharedByBot('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioKeyDeclined,
     handler: async ({ botId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')

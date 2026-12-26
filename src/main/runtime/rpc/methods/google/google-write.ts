@@ -27,6 +27,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.gmail.draft',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GmailDraftParams,
     handler: async (params, context) => {
       const api = await googleApiForCaller(params, context, [params.replyTo, params.forward])
@@ -38,6 +39,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.gmail.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GmailSendParams,
     handler: async (params, context) =>
       sendGmailDraft(await googleApiForCaller(params, context), params.ref)
@@ -46,6 +48,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.gmail.modify',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GmailModifyParams,
     handler: async (params, context) =>
       modifyGmail(await googleApiForCaller(params, context, params.refs), params)
@@ -54,6 +57,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.calendar.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CalendarCreateParams,
     handler: async (params, context) => {
       const api = await googleApiForCaller(params, context)
@@ -69,6 +73,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.calendar.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CalendarUpdateParams,
     handler: async (params, context) =>
       updateCalendarEvent(await googleApiForCaller(params, context), { ...params, now: Date.now() })
@@ -77,6 +82,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.calendar.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CalendarDeleteParams,
     handler: async (params, context) =>
       deleteCalendarEvent(await googleApiForCaller(params, context), { ...params, now: Date.now() })
@@ -85,6 +91,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.calendar.respond',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CalendarRespondParams,
     handler: async (params, context) =>
       respondToCalendarEvent(await googleApiForCaller(params, context), {
@@ -96,6 +103,7 @@ export const GOOGLE_WRITE_METHODS = [
     name: 'google.calendar.suggestTime',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CalendarSuggestTimeParams,
     handler: async (params, context) =>
       suggestCalendarTime(await googleApiForCaller(params, context), { ...params, now: Date.now() })

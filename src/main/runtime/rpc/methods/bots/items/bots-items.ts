@@ -62,6 +62,7 @@ const LIST = defineMethod({
   name: 'bots.items.list',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsList,
   handler: async (params, context) => {
     const { runtime } = context
@@ -105,6 +106,7 @@ const SHOW = defineMethod({
   name: 'bots.items.show',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsShow,
   handler: async (params, context) => {
     const { runtime } = context
@@ -227,6 +229,7 @@ const REASSIGN = defineMethod({
   name: 'bots.items.reassign',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsReassign,
   handler: async (params, context) => {
     const { runtime } = context
@@ -271,6 +274,7 @@ const OWNER_REASSIGN = defineMethod({
   name: 'bots.items.owner.reassign',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerReassign,
   handler: async (params, context) => {
     const actor = ownerActor(context)

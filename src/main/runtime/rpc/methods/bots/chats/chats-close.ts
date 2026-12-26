@@ -31,6 +31,7 @@ function callsForOwner(context: RpcContext, askingChatId: string | undefined): b
 export const BOT_CHATS_CLOSE_METHOD = defineMethod({
   name: 'bots.chats.close',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotChatsClose,
   handler: async (params, context) => {
     const { runtime } = context

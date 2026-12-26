@@ -116,6 +116,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chatTree',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
@@ -141,6 +142,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: BotChatsOwn,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -157,6 +159,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.search',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatSearch,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -188,6 +191,7 @@ export const BOT_CHAT_TREE_METHODS = [
   defineMethod({
     name: 'bots.chats.adoptContinuedHome',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotChatAdoptContinuedHome,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

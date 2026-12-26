@@ -304,6 +304,7 @@ export type BotItemShow = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  workersTimedOut?: true
 }
 
 export type BotItemShowEvents = Omit<BotItemShow, 'item'> & { item?: BotItem }

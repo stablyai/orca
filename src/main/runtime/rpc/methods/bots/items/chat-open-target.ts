@@ -40,6 +40,7 @@ export const CHAT_OPEN_TARGET = defineMethod({
   name: 'bots.items.chatOpenTarget',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemChatOpenTarget,
   handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
     runtime.bots.assertEnabled()

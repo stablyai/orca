@@ -10,6 +10,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
   name: 'bots.request.outcome',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotRequestOutcomeParams,
   handler: ({ messageId, onClient }, context): BotRequestCardReading => {
     // People's paired windows and phones read it as they read that chat; an agent over a device's pairing does not.

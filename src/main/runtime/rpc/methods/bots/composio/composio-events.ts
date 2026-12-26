@@ -26,6 +26,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.events',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsCard,
     handler: async (params, context) => {
       const bot = setupBot(params, context)
@@ -56,6 +57,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.eventsStatus',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsStatus,
     handler: ({ botId, hookId, trigger }, context) => {
       composio(context, botId)
@@ -66,6 +68,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.setUpEvents',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsSetUp,
     handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
@@ -91,6 +94,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.eventsByHand',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsByHand,
     handler: async ({ botId, hookId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')

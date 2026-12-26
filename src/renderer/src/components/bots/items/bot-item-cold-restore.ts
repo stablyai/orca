@@ -19,6 +19,7 @@ import type { BotGroupItems } from '../groups/use-bot-group-items'
 import { parseBotRefKey } from './opening/bot-item-open-storage'
 import type { BotItemViewRead } from './use-bot-item-view'
 import type { BotItemWalkController } from './use-bot-item-walk'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type BotItemRestoreResult =
   | 'shown'
@@ -27,8 +28,6 @@ export type BotItemRestoreResult =
   | 'member_removed'
   | 'offline'
   | 'read_failed'
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 /** Reports a cold-restored item's outcome and masks transient deleted/error chrome during fallback. */
 export function useBotItemColdRestoreOutcome(

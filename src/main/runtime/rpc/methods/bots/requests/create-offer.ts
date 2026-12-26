@@ -207,6 +207,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   name: 'bots.createOffer',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()

@@ -211,7 +211,8 @@ export default function IpynbViewer({
     <div
       data-ipynb-viewport
       ref={setRootRef}
-      className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
+      tabIndex={-1}
+      className="h-full min-h-0 overflow-auto outline-none bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
       onBlur={(event) => {
@@ -250,7 +251,7 @@ export default function IpynbViewer({
         </div>
       </div>
       <MarkdownPreviewImageContext value={imageContext}>
-        <div className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
+        <div data-ipynb-cells className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
           {notebook.cells.length === 0 ? (
             <div className="flex items-center justify-center rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
               {t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}

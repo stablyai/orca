@@ -16,6 +16,7 @@ export const BOT_LINEAR_METHODS = [
     name: 'bots.linear.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) =>
       viewedAnswer(
@@ -27,6 +28,7 @@ export const BOT_LINEAR_METHODS = [
     name: 'bots.linear.unlink',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLinearWorkspace,
     handler: async ({ workspaceId }, context) =>
       withHostCloudClient(context, async (client) => {
@@ -42,6 +44,7 @@ export const BOT_LINEAR_METHODS = [
     name: 'bots.linear.members',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinearMembers,
     handler: async ({ workspaceId, query }, context) =>
       withHostCloudClient(context, (client) => client.linearMembers(workspaceId, query))
@@ -50,6 +53,7 @@ export const BOT_LINEAR_METHODS = [
     name: 'bots.linear.setDefaultBot',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLinearDefaultBot,
     handler: async ({ workspaceId, botId }, context) =>
       withHostCloudClient(context, (client) => client.setLinearDefaultBot(workspaceId, botId))

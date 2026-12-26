@@ -60,6 +60,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.forget',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryForget,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -78,6 +79,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.edit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryEdit,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -126,6 +128,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.history',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
@@ -144,6 +147,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.undo',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotMemoryUndo,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

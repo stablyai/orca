@@ -7,6 +7,7 @@ function createDeps(args: {
   folderWorkspaceId: string
   botFolderWorkspaceId?: string
   botGroupFolderWorkspaceId?: string
+  savedFiles?: object[]
 }) {
   const removeFolderWorkspace = vi.fn(() => true)
   const rawStore = {
@@ -23,7 +24,10 @@ function createDeps(args: {
       args.botFolderWorkspaceId
         ? [{ id: 'bot-1', folderWorkspaceId: args.botFolderWorkspaceId }]
         : [],
-    getWorkspaceSessionHostIds: () => [],
+    getWorkspaceSessionHostIds: () => ['local'],
+    getWorkspaceSession: () => ({
+      openFilesByWorktree: { [`folder:${args.folderWorkspaceId}`]: args.savedFiles ?? [] }
+    }),
     removeFolderWorkspace
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by deleteFolderWorkspaceRow.
@@ -64,5 +68,36 @@ describe('deleteFolderWorkspaceRow bot home guard', () => {
       deleteFolderWorkspaceRow(deps, 'fw-bot', { allowBotHome: true, discardUnsavedDrafts: true })
     ).resolves.toEqual({ deleted: true })
     expect(removeFolderWorkspace).toHaveBeenCalledWith('fw-bot')
+  })
+})
+
+describe('deleteFolderWorkspaceRow confirmed drafts', () => {
+  const NOTE = { filePath: '/tmp/home/note.txt', dirtyDraftContent: 'named' }
+  const confirmedDrafts = [{ filePath: NOTE.filePath, text: 'named' }]
+
+  it('removes a folder whose saved texts were all confirmed', async () => {
+    const { deps, removeFolderWorkspace } = createDeps({
+      folderWorkspaceId: 'fw',
+      savedFiles: [NOTE]
+    })
+    await expect(deleteFolderWorkspaceRow(deps, 'fw', { confirmedDrafts })).resolves.toEqual({
+      deleted: true
+    })
+    expect(removeFolderWorkspace).toHaveBeenCalledWith('fw')
+  })
+
+  it.each([
+    ['a newer text of the named file', [{ ...NOTE, dirtyDraftContent: 'newer' }]],
+    ['the same text in another file', [NOTE, { ...NOTE, filePath: '/tmp/home/other.txt' }]],
+    [
+      'a second text waiting on the named file',
+      [{ ...NOTE, strandedDrafts: [{ ...NOTE, dirtyDraftContent: 'second' }] }]
+    ]
+  ])('refuses while main holds %s', async (_name, savedFiles) => {
+    const { deps, removeFolderWorkspace } = createDeps({ folderWorkspaceId: 'fw', savedFiles })
+    await expect(deleteFolderWorkspaceRow(deps, 'fw', { confirmedDrafts })).rejects.toThrow(
+      'Unsaved editor changes.'
+    )
+    expect(removeFolderWorkspace).not.toHaveBeenCalled()
   })
 })
