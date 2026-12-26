@@ -2,7 +2,7 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-// #18865: guards the xterm patch that keeps copy working over an app that tracks the mouse.
+// #18865: guards Orca's xterm change that keeps copy working over an app that tracks the mouse.
 const LEFT = 0
 const RIGHT = 2
 const NO_BUTTON = 3
