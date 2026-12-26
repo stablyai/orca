@@ -73,8 +73,8 @@ export function StatusBarUsageArea({
     usagePercentageDisplay
   } = controller
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
-  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const order = useAppStoreKey('usageOrder')
+  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const adjusted = useMemo(() => readings.map((p) => usageAfterReset(p, now)), [readings, now])
   const rosterProviders = useMemo(
     () => sortUsageRosterProviders(adjusted, order, now),
