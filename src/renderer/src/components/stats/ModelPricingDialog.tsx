@@ -5,7 +5,6 @@ import {
   isExplicitZeroPricing,
   matchCustomModelPricing,
   normalizeCustomModelPricingEntries,
-  normalizePricingEndpoint,
   removeCustomModelPricingEntry,
   upsertCustomModelPricingEntry,
   type CustomModelPricingEntry,
@@ -29,9 +28,9 @@ import {
   EMPTY_MODEL_PRICING_FORM,
   draftFromObservedModel,
   formatPricingRateUsd,
-  parsePricingRateField,
   pricingFormFromEntry,
   pricingProviderLabel,
+  validateModelPricingForm,
   type ModelPricingDraftRequest,
   type ModelPricingFormState
 } from './model-pricing-form'
@@ -42,6 +41,27 @@ type ModelPricingDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialDraft?: ModelPricingDraftRequest | null
+}
+
+async function persistCustomModelPricing(
+  nextEntries: CustomModelPricingEntry[],
+  persist: typeof appStoreActions.updateSettingsOrThrow,
+  callbacks: {
+    onStart: () => void
+    onSuccess: () => void
+    onError: () => void
+    onFinish: () => void
+  }
+): Promise<void> {
+  callbacks.onStart()
+  try {
+    await persist({ customModelPricing: nextEntries })
+    callbacks.onSuccess()
+  } catch {
+    callbacks.onError()
+  } finally {
+    callbacks.onFinish()
+  }
 }
 
 export function ModelPricingDialog({
@@ -55,14 +75,19 @@ export function ModelPricingDialog({
   const codexModels = useAppStoreKey('codexUsageModelBreakdown')
   const openCodeModels = useAppStoreKey('openCodeUsageModelBreakdown')
   const museModels = useAppStoreKey('museUsageModelBreakdown')
-  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
 
   const entries = useMemo(() => normalizeCustomModelPricingEntries(rawEntries), [rawEntries])
+  const entriesRef = useRef(entries)
   const [form, setForm] = useState<ModelPricingFormState>(EMPTY_MODEL_PRICING_FORM)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const modelInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    entriesRef.current = entries
+  }, [entries])
 
   useEffect(() => {
     if (!open) {
@@ -73,7 +98,7 @@ export function ModelPricingDialog({
       const existing =
         initialDraft.provider !== 'all'
           ? matchCustomModelPricing(
-              entries,
+              entriesRef.current,
               initialDraft.provider,
               initialDraft.endpoint
                 ? `${initialDraft.endpoint}/${initialDraft.modelId}`
@@ -96,7 +121,7 @@ export function ModelPricingDialog({
       setEditingKey(null)
       setForm(EMPTY_MODEL_PRICING_FORM)
     }
-  }, [open, initialDraft, entries])
+  }, [open, initialDraft])
 
   const observedUnpriced = useMemo(() => {
     const seen = new Set<string>()
@@ -137,71 +162,55 @@ export function ModelPricingDialog({
 
   const handleSave = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    const modelId = form.modelId.trim()
-    if (!modelId) {
-      setError(
-        t(
-          'stats.modelPricing.errorModelRequired',
-          'Enter the exact model identifier shown in usage records.'
-        )
-      )
-      modelInputRef.current?.focus()
-      return
-    }
-    const inputRate = parsePricingRateField(form.inputRate, true)
-    const outputRate = parsePricingRateField(form.outputRate, true)
-    const cacheReadRate = parsePricingRateField(form.cacheReadRate, false)
-    const cacheWriteRate = parsePricingRateField(form.cacheWriteRate, false)
-    if (
-      inputRate === 'invalid' ||
-      inputRate === undefined ||
-      outputRate === 'invalid' ||
-      outputRate === undefined ||
-      cacheReadRate === 'invalid' ||
-      cacheWriteRate === 'invalid'
-    ) {
-      setError(
-        t(
-          'stats.modelPricing.errorInvalidRate',
-          'Rates must be non-negative USD numbers per 1 million tokens (enter 0 for an explicitly free model).'
-        )
-      )
+    const validation = validateModelPricingForm(form, entries, editingKey, t)
+    if (!validation.ok) {
+      setError(validation.error)
+      if (validation.focusModelInput) {
+        modelInputRef.current?.focus()
+      }
       return
     }
 
-    const endpoint = normalizePricingEndpoint(form.endpoint)
-    const nextEntry: CustomModelPricingEntry = {
-      modelId,
-      provider: form.provider,
-      ...(endpoint ? { endpoint } : {}),
-      inputPerMillionUsd: inputRate,
-      outputPerMillionUsd: outputRate,
-      ...(cacheReadRate !== undefined ? { cacheReadPerMillionUsd: cacheReadRate } : {}),
-      ...(cacheWriteRate !== undefined ? { cacheWritePerMillionUsd: cacheWriteRate } : {})
-    }
-    const nextEntries = upsertCustomModelPricingEntry(entries, nextEntry, editingKey)
-    setSaving(true)
-    setError(null)
-    try {
-      await updateSettings({ customModelPricing: nextEntries })
-      resetForm()
-    } finally {
-      setSaving(false)
-    }
+    const nextEntries = upsertCustomModelPricingEntry(entries, validation.entry, editingKey)
+    await persistCustomModelPricing(nextEntries, updateSettingsOrThrow, {
+      onStart: () => {
+        setSaving(true)
+        setError(null)
+      },
+      onSuccess: () => resetForm(),
+      onError: () =>
+        setError(
+          t(
+            'stats.modelPricing.errorSaveFailed',
+            'Failed to save pricing changes. Please try again.'
+          )
+        ),
+      onFinish: () => setSaving(false)
+    })
   }
 
   const handleRemove = async (entry: CustomModelPricingEntry): Promise<void> => {
     const key = customModelPricingEntryKey(entry)
     const nextEntries = removeCustomModelPricingEntry(entries, key)
-    setSaving(true)
-    try {
-      await updateSettings({ customModelPricing: nextEntries })
-      if (editingKey === key) {
-        resetForm()
-      }
-    } finally {
-      setSaving(false)
-    }
+    await persistCustomModelPricing(nextEntries, updateSettingsOrThrow, {
+      onStart: () => {
+        setSaving(true)
+        setError(null)
+      },
+      onSuccess: () => {
+        if (editingKey === key) {
+          resetForm()
+        }
+      },
+      onError: () =>
+        setError(
+          t(
+            'stats.modelPricing.errorSaveFailed',
+            'Failed to save pricing changes. Please try again.'
+          )
+        ),
+      onFinish: () => setSaving(false)
+    })
   }
 
   return (

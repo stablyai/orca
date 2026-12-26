@@ -42,7 +42,7 @@ export function buildOpenCodeUsageSummary(
     totalTokens += row.totalTokens
     events += row.eventCount
     estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
-    if (row.estimatedCostUsd === null && row.totalTokens > 0) {
+    if (row.hasUnpricedEvents || (row.estimatedCostUsd === null && row.totalTokens > 0)) {
       hasUnpricedModels = true
     }
     byModel.set(
@@ -118,7 +118,8 @@ export function buildOpenCodeUsageBreakdownRows(
       outputTokens: 0,
       reasoningOutputTokens: 0,
       totalTokens: 0,
-      estimatedCostUsd: null
+      estimatedCostUsd: null,
+      hasUnpricedModels: false
     }
     existing.events += daily.eventCount
     existing.inputTokens += daily.inputTokens
@@ -129,6 +130,9 @@ export function buildOpenCodeUsageBreakdownRows(
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
     existing.estimatedCostUsd = addCost(existing.estimatedCostUsd, daily.estimatedCostUsd)
+    if (daily.hasUnpricedEvents || (daily.estimatedCostUsd === null && daily.totalTokens > 0)) {
+      existing.hasUnpricedModels = true
+    }
     rows.set(key, existing)
   }
 

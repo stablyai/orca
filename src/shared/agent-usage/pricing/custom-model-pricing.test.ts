@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  ClaudeUsageBreakdownRow,
-  ClaudeUsageSummary
-} from '../analytics/claude-usage-types'
-import type {
-  CodexUsageBreakdownRow,
-  CodexUsageSummary
-} from '../analytics/codex-usage-types'
-import type {
-  MuseUsageBreakdownRow,
-  MuseUsageSummary
-} from '../analytics/muse-usage-types'
+import type { ClaudeUsageBreakdownRow, ClaudeUsageSummary } from '../analytics/claude-usage-types'
+import type { CodexUsageBreakdownRow, CodexUsageSummary } from '../analytics/codex-usage-types'
+import type { MuseUsageBreakdownRow, MuseUsageSummary } from '../analytics/muse-usage-types'
 import type {
   OpenCodeUsageBreakdownRow,
   OpenCodeUsageSummary
@@ -141,8 +132,22 @@ describe('custom model pricing', () => {
   it('applies provider and endpoint scoping precedence without double-counting cached tokens', () => {
     const entries = normalizeCustomModelPricingEntries([
       { modelId: 'gpt-6-astra', provider: 'all', inputPerMillionUsd: 5, outputPerMillionUsd: 20 },
-      { modelId: 'gpt-6-astra', provider: 'codex', inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4 },
-      { modelId: 'gpt-6-astra', provider: 'opencode', endpoint: 'openrouter', inputPerMillionUsd: 12, outputPerMillionUsd: 60, cacheReadPerMillionUsd: 2, cacheWritePerMillionUsd: 15 }
+      {
+        modelId: 'gpt-6-astra',
+        provider: 'codex',
+        inputPerMillionUsd: 8,
+        outputPerMillionUsd: 40,
+        cacheReadPerMillionUsd: 0.4
+      },
+      {
+        modelId: 'gpt-6-astra',
+        provider: 'opencode',
+        endpoint: 'openrouter',
+        inputPerMillionUsd: 12,
+        outputPerMillionUsd: 60,
+        cacheReadPerMillionUsd: 2,
+        cacheWritePerMillionUsd: 15
+      }
     ])
 
     expect(matchCustomModelPricing(entries, 'claude', 'gpt-6-astra')?.inputPerMillionUsd).toBe(5)
@@ -264,9 +269,26 @@ describe('custom model pricing', () => {
     const normalized = normalizeCustomModelPricingEntries([
       { modelId: ' ', provider: 'claude', inputPerMillionUsd: 1, outputPerMillionUsd: 2 },
       { modelId: 'bad-neg', provider: 'claude', inputPerMillionUsd: -1, outputPerMillionUsd: 2 },
-      { modelId: 'bad-nan', provider: 'claude', inputPerMillionUsd: Number.NaN, outputPerMillionUsd: 2 },
-      { modelId: 'gpt-6-astra', provider: 'claude', endpoint: '/openrouter/', inputPerMillionUsd: 3, outputPerMillionUsd: 9 },
-      { modelId: 'gpt-6-astra', provider: 'claude', endpoint: 'openrouter', inputPerMillionUsd: 4, outputPerMillionUsd: 12 }
+      {
+        modelId: 'bad-nan',
+        provider: 'claude',
+        inputPerMillionUsd: Number.NaN,
+        outputPerMillionUsd: 2
+      },
+      {
+        modelId: 'gpt-6-astra',
+        provider: 'claude',
+        endpoint: '/openrouter/',
+        inputPerMillionUsd: 3,
+        outputPerMillionUsd: 9
+      },
+      {
+        modelId: 'gpt-6-astra',
+        provider: 'claude',
+        endpoint: 'openrouter',
+        inputPerMillionUsd: 4,
+        outputPerMillionUsd: 12
+      }
     ])
     expect(normalized).toEqual([
       {
@@ -277,5 +299,76 @@ describe('custom model pricing', () => {
         outputPerMillionUsd: 12
       }
     ])
+  })
+
+  it('preserves incomplete-cost status across OpenCode models until the unpriced model is overridden', () => {
+    const summary: OpenCodeUsageSummary = {
+      scope: 'all',
+      range: '30d',
+      sessions: 2,
+      events: 3,
+      inputTokens: 200_000,
+      cachedInputTokens: 0,
+      outputTokens: 50_000,
+      reasoningOutputTokens: 0,
+      totalTokens: 250_000,
+      estimatedCostUsd: 0.4,
+      hasUnpricedModels: true,
+      topModel: 'mixed-model',
+      topProject: 'orca',
+      hasAnyOpenCodeData: true
+    }
+    const rows: OpenCodeUsageBreakdownRow[] = [
+      {
+        key: 'mixed-model',
+        label: 'mixed-model',
+        sessions: 1,
+        events: 2,
+        inputTokens: 100_000,
+        cachedInputTokens: 0,
+        outputTokens: 25_000,
+        reasoningOutputTokens: 0,
+        totalTokens: 125_000,
+        estimatedCostUsd: 0.25,
+        hasUnpricedModels: true
+      },
+      {
+        key: 'priced-model',
+        label: 'priced-model',
+        sessions: 1,
+        events: 1,
+        inputTokens: 100_000,
+        cachedInputTokens: 0,
+        outputTokens: 25_000,
+        reasoningOutputTokens: 0,
+        totalTokens: 125_000,
+        estimatedCostUsd: 0.15,
+        hasUnpricedModels: false
+      }
+    ]
+
+    // Without overrides, partial missing-cost status is preserved.
+    const noOverrides = resolveOpenCodeUsageCosts(summary, rows, [])
+    expect(noOverrides.summary?.hasUnpricedModels).toBe(true)
+
+    // Overriding another model must not clear mixed-model's incomplete-cost status.
+    const otherOverride = upsertCustomModelPricingEntry([], {
+      modelId: 'priced-model',
+      provider: 'opencode',
+      inputPerMillionUsd: 1,
+      outputPerMillionUsd: 2
+    })
+    const partialOverride = resolveOpenCodeUsageCosts(summary, rows, otherOverride)
+    expect(partialOverride.summary?.hasUnpricedModels).toBe(true)
+
+    // Overriding the partially unpriced model resolves its missing usage completely.
+    const fullOverride = upsertCustomModelPricingEntry(otherOverride, {
+      modelId: 'mixed-model',
+      provider: 'opencode',
+      inputPerMillionUsd: 2,
+      outputPerMillionUsd: 4
+    })
+    const resolvedAll = resolveOpenCodeUsageCosts(summary, rows, fullOverride)
+    expect(resolvedAll.summary?.hasUnpricedModels).toBe(false)
   })
 })

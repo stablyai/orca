@@ -1,5 +1,9 @@
 import {
+  MAX_CUSTOM_MODEL_IDENTIFIER_LENGTH,
+  MAX_CUSTOM_MODEL_PRICING_ENTRIES,
   MAX_CUSTOM_MODEL_RATE_PER_MILLION_USD,
+  customModelPricingEntryKey,
+  normalizePricingEndpoint,
   type CustomModelPricingEntry,
   type CustomModelPricingProvider,
   type UsageAnalyticsProvider
@@ -66,10 +70,108 @@ export function formatPricingRateUsd(value: number): string {
   if (value === 0) {
     return '$0'
   }
+  if (value < 0.0001) {
+    return '<$0.0001'
+  }
   if (value < 0.01) {
     return `$${Number(value.toFixed(4))}`
   }
   return `$${Number(value.toFixed(3))}`
+}
+
+export type ValidatedModelPricingResult =
+  | { ok: true; entry: CustomModelPricingEntry }
+  | { ok: false; error: string; focusModelInput?: boolean }
+
+export function validateModelPricingForm(
+  form: ModelPricingFormState,
+  existingEntries: readonly CustomModelPricingEntry[],
+  editingKey: string | null,
+  t: Translate
+): ValidatedModelPricingResult {
+  const modelId = form.modelId.trim()
+  if (!modelId) {
+    return {
+      ok: false,
+      focusModelInput: true,
+      error: t(
+        'stats.modelPricing.errorModelRequired',
+        'Enter the exact model identifier shown in usage records.'
+      )
+    }
+  }
+  if (modelId.length > MAX_CUSTOM_MODEL_IDENTIFIER_LENGTH) {
+    return {
+      ok: false,
+      focusModelInput: true,
+      error: t(
+        'stats.modelPricing.errorModelTooLong',
+        'Model identifier must be {{max}} characters or fewer.',
+        { max: MAX_CUSTOM_MODEL_IDENTIFIER_LENGTH }
+      )
+    }
+  }
+
+  const trimmedEndpoint = form.endpoint.trim()
+  const endpoint = normalizePricingEndpoint(trimmedEndpoint)
+  if (trimmedEndpoint.length > 0 && endpoint === undefined) {
+    return {
+      ok: false,
+      error: t(
+        'stats.modelPricing.errorInvalidEndpoint',
+        'Endpoint prefix must be valid and {{max}} characters or fewer.',
+        { max: MAX_CUSTOM_MODEL_IDENTIFIER_LENGTH }
+      )
+    }
+  }
+
+  const inputRate = parsePricingRateField(form.inputRate, true)
+  const outputRate = parsePricingRateField(form.outputRate, true)
+  const cacheReadRate = parsePricingRateField(form.cacheReadRate, false)
+  const cacheWriteRate = parsePricingRateField(form.cacheWriteRate, false)
+  if (
+    inputRate === 'invalid' ||
+    inputRate === undefined ||
+    outputRate === 'invalid' ||
+    outputRate === undefined ||
+    cacheReadRate === 'invalid' ||
+    cacheWriteRate === 'invalid'
+  ) {
+    return {
+      ok: false,
+      error: t(
+        'stats.modelPricing.errorInvalidRate',
+        'Rates must be non-negative USD numbers per 1 million tokens (enter 0 for an explicitly free model).'
+      )
+    }
+  }
+
+  const entry: CustomModelPricingEntry = {
+    modelId,
+    provider: form.provider,
+    ...(endpoint ? { endpoint } : {}),
+    inputPerMillionUsd: inputRate,
+    outputPerMillionUsd: outputRate,
+    ...(cacheReadRate !== undefined ? { cacheReadPerMillionUsd: cacheReadRate } : {}),
+    ...(cacheWriteRate !== undefined ? { cacheWritePerMillionUsd: cacheWriteRate } : {})
+  }
+  const nextKey = customModelPricingEntryKey(entry)
+  const replacesExisting =
+    (editingKey !== null &&
+      existingEntries.some((item) => customModelPricingEntryKey(item) === editingKey)) ||
+    existingEntries.some((item) => customModelPricingEntryKey(item) === nextKey)
+  if (!replacesExisting && existingEntries.length >= MAX_CUSTOM_MODEL_PRICING_ENTRIES) {
+    return {
+      ok: false,
+      error: t(
+        'stats.modelPricing.errorMaxEntries',
+        'You can configure at most {{max}} custom pricing overrides. Remove one before adding another.',
+        { max: MAX_CUSTOM_MODEL_PRICING_ENTRIES }
+      )
+    }
+  }
+
+  return { ok: true, entry }
 }
 
 export function pricingFormFromEntry(entry: CustomModelPricingEntry): ModelPricingFormState {

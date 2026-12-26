@@ -51,6 +51,8 @@ export type OpenCodeUsageBreakdownRow = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  /** True when at least one underlying event with tokens had no recorded cost. */
+  hasUnpricedModels?: boolean
 }
 
 export type OpenCodeUsageSessionRow = {
