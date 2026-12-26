@@ -22,6 +22,9 @@ import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
+import { BRIDGE_HOME_SHORTCUT_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-home-shortcut-verb'
+import { serveHomeShortcutVerb } from '../bots/home-shortcut/bot-home-shortcut-verb-server'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
 export type NativeDeviceVerb = Exclude<
@@ -36,6 +39,7 @@ export function useNativeDeviceVerbs(
   hostId: string,
   reportsSkippedMedia: boolean
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
+  const { getExistingClient } = useRpcClientContext()
   const reportsSkippedMediaRef = useRef(reportsSkippedMedia)
   useLayoutEffect(() => {
     reportsSkippedMediaRef.current = reportsSkippedMedia
@@ -79,6 +83,9 @@ export function useNativeDeviceVerbs(
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
         return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
       }
+      if (verb === BRIDGE_HOME_SHORTCUT_VERB) {
+        return serveHomeShortcutVerb(getExistingClient(hostId), hostId, params)
+      }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>
           may
@@ -92,6 +99,6 @@ export function useNativeDeviceVerbs(
       }
       return verb.startsWith('native.audio.') ? audio.serve(verb, params) : serveMedia(verb, params)
     },
-    [audio, hostId, serveMedia, speech]
+    [audio, getExistingClient, hostId, serveMedia, speech]
   )
 }

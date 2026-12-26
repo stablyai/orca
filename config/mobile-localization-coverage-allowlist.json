@@ -800,6 +800,41 @@
     "count": 1
   },
   {
+    "filePath": "mobile/src/bots/home-shortcut/bot-home-shortcut-verb-server.ts",
+    "kind": "error-message",
+    "text": "no desktop connection to read the bot from",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/bots/home-shortcut/bot-home-shortcut.ts",
+    "kind": "error-message",
+    "text": "the app does not bundle this bot’s picture",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/bots/home-shortcut/bot-home-shortcut.ts",
+    "kind": "error-message",
+    "text": "the bot’s picture could not be read",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/bots/home-shortcut/bot-home-shortcut.ts",
+    "kind": "error-message",
+    "text": "the computer does not list this bot",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/bots/home-shortcut/use-add-bot-to-home-screen.web.ts",
+    "kind": "error-message",
+    "text": "the launcher took no shortcut request",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "mobile/src/bots/soul-memory/use-bot-home-files.ts",
     "kind": "error-message",
     "text": "files.readDir refused",

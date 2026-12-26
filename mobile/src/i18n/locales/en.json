@@ -6979,7 +6979,9 @@
       "usingChatDefault": "Using your chat default.",
       "tidyEveryDayLine": "Every day after {{time}}",
       "tidyEveryWeekLine": "Every 7 days after {{time}}",
-      "backToChat": "Back to chat"
+      "backToChat": "Back to chat",
+      "addToHomeScreenFailed": "Couldn’t add to Home Screen. Try again.",
+      "addToHomeScreen": "Add to Home Screen"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {

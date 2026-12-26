@@ -170,6 +170,10 @@
       "reason": "The page cannot hand a file to the system share sheet: the shell origin is not a secure context on iOS and Android WebView has no Web Share, and a workspace file can pass the frame cap many times over. This one asks the shell through native.file.share, which downloads the file itself and opens the share sheet, cancels that download when the user backs out, and returns null on shells that do not grant the verb so the Files browser offers no Share."
     },
     {
+      "file": "src/bots/home-shortcut/use-add-bot-to-home-screen.web.ts",
+      "reason": "The page cannot ask the launcher to pin a shortcut. This one asks the shell through native.homeshortcut.act, which reads the bot, draws its icon and opens Android's own prompt, and returns null on iOS, on launchers that pin nothing and on shells that do not grant the verb, so the bot's settings show no row."
+    },
+    {
       "file": "src/platform/image-actions/image-actions.web.ts",
       "reason": "The page cannot reach the clipboard, Photos or the share sheet: the shell origin is not a secure context on iOS and Android WebView has no Web Share. This one stages a base64 image to the shell a chunk at a time over native.image.act, because a chat image passes the 640 KiB frame cap, then asks the shell to copy, save or share it; web images go by URL because the page cannot read cross-origin pixels. Shells that do not grant the verb get null, so the viewer offers no actions."
     },

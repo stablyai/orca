@@ -31,6 +31,12 @@ import {
   type BridgeNativeVerb,
   type BridgePdfOpenParams
 } from './bridge-native-verbs'
+import {
+  BRIDGE_HOME_SHORTCUT_VERB,
+  homeShortcutPinResultSchema,
+  homeShortcutStatusResultSchema,
+  type BridgePinBotParams
+} from './bridge-home-shortcut-verb'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
 import { videoSaveResultSchema } from './bridge-video-save-verb'
 import {
@@ -93,6 +99,10 @@ export type NativeVerbs = {
   canAnnounce: boolean
   // True when the shell spoke it.
   announce: (message: string) => Promise<boolean>
+  // Older shells lack it; iOS and some launchers have it and answer unsupported.
+  canPinHomeShortcuts: boolean
+  homeShortcutsSupported: () => Promise<boolean>
+  pinBotToHome: (params: BridgePinBotParams) => Promise<boolean>
 }
 
 // Expose stable reason codes, including local ungranted and frame refusals. Unknown newer-shell codes floor to unreported so caller switches remain exhaustive.
@@ -255,7 +265,24 @@ export function useNativeVerbs(): NativeVerbs {
       },
       canAnnounce: has('native.a11y.announce'),
       announce: async (message) =>
-        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced
+        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
+      canPinHomeShortcuts: has(BRIDGE_HOME_SHORTCUT_VERB),
+      homeShortcutsSupported: async () =>
+        (
+          await call(
+            BRIDGE_HOME_SHORTCUT_VERB,
+            { action: 'status' },
+            homeShortcutStatusResultSchema
+          )
+        ).supported,
+      pinBotToHome: async (params) =>
+        (
+          await call(
+            BRIDGE_HOME_SHORTCUT_VERB,
+            { action: 'pin-bot', ...params },
+            homeShortcutPinResultSchema
+          )
+        ).requested
     }
   }, [client])
 }
