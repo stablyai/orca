@@ -46,16 +46,13 @@ function resolveWindowsPaneShell({
   transport
 }: TerminalDropPane): TerminalTargetShell {
   const state = useAppStore.getState()
-  if (isTerminalPaneInputReadByAgent(state, `${tabId}:${leafId}`)) {
+  // A paired host starts its own shell; a tab's shellOverride there is only this client's setting.
+  if (runtimeEnvironmentId || isTerminalPaneInputReadByAgent(state, `${tabId}:${leafId}`)) {
     // An agent strips plain double quotes itself but reads a shell's escapes as part of the path.
     return 'windows'
   }
   const tab = state.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
   const paneShell = transport.getLocalSessionMetadata?.()?.shellOverride ?? tab?.shellOverride
-  // A paired host does not say which shell its pane runs, and its default may be another one.
-  if (runtimeEnvironmentId && !paneShell) {
-    return 'windows'
-  }
   const family = resolveWindowsShellStartupFamily(paneShell ?? state.settings?.terminalWindowsShell)
   return family === 'posix' ? 'git-bash' : family
 }
