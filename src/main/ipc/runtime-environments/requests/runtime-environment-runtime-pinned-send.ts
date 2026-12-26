@@ -1,7 +1,7 @@
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import { desktopRequestClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { sendRemoteRuntimeSharedControlRequestOnRuntime } from '../connections/runtime-environment-request-connections'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
@@ -25,7 +25,7 @@ async function sendOneShotRequestOnRuntime(
           throw new Error('Runtime changed before sending')
         }
       },
-      desktopRuntimeClientCapabilities(environmentId)
+      desktopRequestClientCapabilities(environmentId)
     )
   } catch (error) {
     if (otherRuntime) {
@@ -70,7 +70,7 @@ export function sendEnvelopedOneShotCall(
         route.connection,
         call,
         undefined,
-        desktopRuntimeClientCapabilities(route.environment.id)
+        desktopRequestClientCapabilities(route.environment.id)
       )
     : sendSupportRoutedCallOnRuntime(route, call, expectedRuntimeId, 'one-shot')
 }

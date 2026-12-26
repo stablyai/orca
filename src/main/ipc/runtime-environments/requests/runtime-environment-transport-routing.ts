@@ -4,7 +4,7 @@ import {
 } from './runtime-environment-usage-response'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import { desktopRequestClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
@@ -198,7 +198,7 @@ async function callPairedRuntimeEnvironmentInner(
                 responseTimeoutMs: options.responseTimeoutMs
               },
               undefined,
-              desktopRuntimeClientCapabilities(current.id)
+              desktopRequestClientCapabilities(current.id)
             )
           }
           const prepared = await prepareFencedRuntimeRequest(
@@ -283,7 +283,7 @@ async function callPairedRuntimeEnvironmentInner(
             effectiveTimeoutMs,
             sharedControlEnvelope,
             options?.signal,
-            desktopRuntimeClientCapabilities(currentEnvironment.id),
+            desktopRequestClientCapabilities(currentEnvironment.id),
             options?.prepareRequest,
             options?.prepareGuard,
             options?.responseTimeoutMs

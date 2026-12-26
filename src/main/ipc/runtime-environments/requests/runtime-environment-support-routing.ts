@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
-import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import { desktopRequestClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
@@ -116,7 +116,7 @@ export function executeSupportRoutedCall(
             route.connection,
             args,
             undefined,
-            desktopRuntimeClientCapabilities(route.environment.id)
+            desktopRequestClientCapabilities(route.environment.id)
           ),
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {
@@ -181,7 +181,7 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.timeoutMs,
         callbacks,
         {
-          clientCapabilities: desktopRuntimeClientCapabilities(args.environment.id),
+          clientCapabilities: desktopRequestClientCapabilities(args.environment.id),
           signal: args.signal,
           ...(args.background ? { idlePassive: true } : {})
         }
