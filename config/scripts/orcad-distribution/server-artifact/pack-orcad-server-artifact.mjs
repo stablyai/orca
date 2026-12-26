@@ -275,12 +275,7 @@ export async function packOrcaServerArtifact({
     version: orcadVersion,
     standalone,
     bunVersion
-  } = stageSlot(
-    templateDir,
-    target,
-    join(staging, SLOT_DIR),
-    expectedRuntime
-  )
+  } = stageSlot(templateDir, target, join(staging, SLOT_DIR), expectedRuntime)
   const launcher = join(staging, ...LAUNCHER.split('/'))
   mkdirSync(dirname(launcher), { recursive: true })
   if (standalone) {
