@@ -1,8 +1,8 @@
 import type { GitUpstreamStatus } from '../../shared/git/status/git-status-types'
-import { isRemoteDefaultBranch } from '../../shared/git/remotes/git-configured-branch-target'
-import { splitRemoteBranchNameByKnownRemote } from '../../shared/git/remotes/git-effective-upstream'
-import { deriveOriginStandInRemoteName } from '../../shared/git/remotes/git-remote-identity'
+import { splitRemoteBranchNameByKnownRemote } from '#shared/git/remotes/git-effective-upstream'
+import { deriveOriginStandInRemoteName } from '#shared/git/remotes/git-remote-identity'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { tracksFormerBranchName } from '../git/source-control/upstream/former-branch-name'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -21,16 +21,10 @@ export async function renamedReviewHead(
   if (!pushed || pushed.branchName === branch) {
     return undefined
   }
-  const { remoteName, branchName } = pushed
-  // Only the reflog tells a renamed branch from one started on top of somebody else's branch.
-  const rename = `Branch: renamed refs/heads/${branchName} to refs/heads/`
-  const [renames, remotes, isDefaultBranch] = await Promise.all([
-    run(['log', '-g', '-n1', '-F', `--grep-reflog=${rename}`, `refs/heads/${branch}`, '--']),
-    run(['remote', '-v']),
-    isRemoteDefaultBranch(run, remoteName, branchName)
+  const [isFormerName, remotes] = await Promise.all([
+    tracksFormerBranchName(run, branch, pushed),
+    run(['remote', '-v'])
   ])
   const reviewRemote = deriveOriginStandInRemoteName(remotes.stdout) ?? 'origin'
-  return renames.stdout.trim() && remoteName === reviewRemote && !isDefaultBranch
-    ? branchName
-    : undefined
+  return isFormerName && pushed.remoteName === reviewRemote ? pushed.branchName : undefined
 }

@@ -145,6 +145,12 @@ it('submits the name on the server for a branch renamed after its push', async (
 
   expect(await submitReview('main', 'refs/heads/renamed')).toMatchObject({ ok: true })
   expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'pushed' })])
+
+  submissions = []
+  git('branch', '-c', 'renamed', 'copy')
+  git('switch', 'copy')
+  expect(await submitReview('main', 'refs/heads/copy')).toMatchObject({ ok: true })
+  expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'copy' })])
 })
 
 it('recovers a just-merged PR against the submitted HEAD if the checkout moves', async () => {
