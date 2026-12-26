@@ -1383,7 +1383,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
-      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天将在下一条消息时更新。",
+      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天和群组将在下一条消息时更新。",
       "permissions": "权限",
       "permissionsDescription": "适用于新聊天和现有主聊天。",
       "active": "已启用",
@@ -10145,7 +10145,7 @@
         "AdvancedNetworkSettingsSection": {
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "可选，用逗号、分号或换行符分隔主机",
-          "0adfce9fa7": "支持HTTP、HTTP(s)、SOCKS、SOCKS5 和SOCKS5h",
+          "0adfce9fa7": "支持 http、https、socks、socks4 和 socks5 URL",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "留空以使用系统设置和继承的代理变量。",
           "823e0f15b1": "用于 Orca 网络请求和本地终端子进程的代理 URL",
@@ -14515,7 +14515,7 @@
           "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "TerminalTccAttributionNotice": {
-          "body": "终端守护进程由已卸载的 Orca 启动，macOS 无法正确归因权限，重启守护进程可修复(运行中会话会关闭)",
+          "body": "终端守护进程由已不存在的 Orca 安装启动，因此 macOS 无法将其命令归属于 Orca：“辅助功能”和“自动化”授权会被静默忽略（osascript 失败，错误 -25211）。重启守护进程即可修复；正在运行的终端会话将会关闭",
           "title": "macOS 权限授权未到达终端",
           "63b8513f1e": "打开管理会话"
         },
@@ -16533,8 +16533,8 @@
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
-                "679bf2093c": "复制日志尾部",
-                "d713f500b2": "日志尾部(最后 200 行)",
+                "679bf2093c": "复制日志摘录",
+                "d713f500b2": "日志摘录",
                 "49731703ea": "任务",
                 "f2fe8a4e8f": "注释",
                 "2dd5ddabc4": "工作流程#",
@@ -24473,6 +24473,10 @@
         "phaseTitle": "阶段 {{index}}",
         "phasePosition": "阶段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 个未列出"
+      },
+      "movedProjectChat": {
+        "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
+        "open": "在那里新建聊天"
       }
     },
     "tab": {
@@ -24711,6 +24715,14 @@
           "morePaths_other": "以及另外 {{count}} 个仅本地路径",
           "incompleteNotice": "检查提前终止；此工作区中可能还有更多仅本地文件会被删除。",
           "listLabel": "将被删除的仅本地文件"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} 条未发送的聊天消息将被删除",
+          "chatDrafts_other": "{{count}} 条未发送的聊天消息将被删除",
+          "savedTerminals_one": "{{count}} 个终端中已保存的文本将被删除",
+          "savedTerminals_other": "{{count}} 个终端中已保存的文本将被删除",
+          "keptFiles_one": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}",
+          "keptFiles_other": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -34022,6 +34034,15 @@
       "handOver": "移交",
       "menu": "交给 bot…"
     },
+    "sendTask": {
+      "menu": "发送给 bot…",
+      "title": "在新聊天中发送给 bot",
+      "note": "它要做什么？",
+      "send": "发送",
+      "moreWorkspaceActions": "更多工作区操作",
+      "notSent": "无法发送给 {{bot}}。请重试",
+      "unavailable": "{{bot}} 目前无法接收此任务。请选择其他 bot"
+    },
     "options": {
       "title": "Bot 选项",
       "activeFilters_one": "Bot 选项（已启用 {{count}} 个筛选条件）",
@@ -35517,7 +35538,7 @@
       "title": "将 {{name}} 切换到 {{agent}}？",
       "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
-      "body": "主聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
+      "body": "主聊天、新聊天和自动化将使用 {{agent}}。群组也会切换。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
       "title": "新变化：机器人会更早读取消息",
@@ -36457,6 +36478,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "重启 Orca 才能打开窗口。如果选择“稍后”，Orca 将继续运行，但不会打开窗口。",
     "title": "磁盘上的 Orca 已更新",
     "message": "Orca 在运行期间已在此电脑上更新。",
     "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",

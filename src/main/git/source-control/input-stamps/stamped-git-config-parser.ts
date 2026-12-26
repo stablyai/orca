@@ -16,6 +16,8 @@ export type StampedGitConfigKey =
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
+  | 'mailmap.file'
+  | 'mailmap.blob'
   | 'lfs.storage'
 
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
@@ -26,6 +28,8 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
   ['feature.manyfiles', 'feature.manyfiles'],
+  ['mailmap.file', 'mailmap.file'],
+  ['mailmap.blob', 'mailmap.blob'],
   ['lfs.storage', 'lfs.storage']
 ])
 

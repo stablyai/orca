@@ -161,6 +161,11 @@ export type AgentSessionJournalReads = {
     itemIds: readonly string[],
     options?: JournalHistoryReadOptions
   ): Promise<readonly JournalHistoryItem[]>
+  hasClaudeHistoryItems(
+    itemIds: readonly string[],
+    blockPrefixes: readonly string[],
+    signal?: AbortSignal
+  ): Promise<boolean>
   claudeHistoryPrompts(
     sessionId: string,
     uuids: readonly string[],

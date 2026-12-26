@@ -73,7 +73,7 @@ const metaFor = (store: RuntimeStore, id: string, hostId?: ExecutionHostId) =>
 const labelOf = (store: RuntimeStore, id: string, hostId?: ExecutionHostId): string => {
   const p = parseWorkspaceKey(id)
   if (p?.type === 'folder') {
-    return store.getFolderWorkspaces?.().find((e) => e.id === p.folderWorkspaceId)?.name ?? id
+    return store.getFolderWorkspaces().find((e) => e.id === p.folderWorkspaceId)?.name ?? id
   }
   return metaFor(store, id, hostId)?.displayName || getWorktreePathBasenameFromId(id) || id
 }
@@ -106,7 +106,7 @@ export function assertNoLiveChildWorkerForRuntime(
       return foldedTargetChildren
     }
     foldedTargetChildren = new Map()
-    for (const [key, row] of Object.entries(store.getAllWorkspaceLineage?.() ?? {})) {
+    for (const [key, row] of Object.entries(store.getAllWorkspaceLineage())) {
       if (!byKey.has(normKey(row.parentWorkspaceKey))) {
         continue
       }
@@ -119,7 +119,7 @@ export function assertNoLiveChildWorkerForRuntime(
         childInstanceId: row.childInstanceId
       })
     }
-    for (const [childId, legacy] of Object.entries(store.getAllWorktreeLineage?.() ?? {})) {
+    for (const [childId, legacy] of Object.entries(store.getAllWorktreeLineage())) {
       const parentWorkspaceKey = workspaceKeyOfRow(legacy.parentWorktreeId)
       const foldedKey = normKey(workspaceKeyOfRow(childId))
       if (!byKey.has(normKey(parentWorkspaceKey)) || foldedTargetChildren.has(foldedKey)) {
@@ -135,7 +135,7 @@ export function assertNoLiveChildWorkerForRuntime(
     return foldedTargetChildren
   }
   const lineageOf = (id: string): LineageEdge | undefined => {
-    const direct = store.getWorkspaceLineage?.(workspaceKeyOfRow(id))
+    const direct = store.getWorkspaceLineage(workspaceKeyOfRow(id))
     if (direct) {
       return {
         childId: id,
@@ -144,7 +144,7 @@ export function assertNoLiveChildWorkerForRuntime(
         childInstanceId: direct.childInstanceId
       }
     }
-    const legacy = store.getWorktreeLineage?.(id)
+    const legacy = store.getWorktreeLineage(id)
     if (legacy) {
       return {
         childId: id,

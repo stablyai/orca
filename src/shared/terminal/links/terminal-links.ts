@@ -106,24 +106,25 @@ function readGitDiffUnprefixedRange(
     : null
 }
 
-const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
-
-function getImmediateUriPrefix(lineText: string, endIndex: number): string {
-  let start = endIndex
-  while (start > 0 && URI_PREFIX_CHAR_PATTERN.test(lineText[start - 1])) {
-    start -= 1
-  }
-  return lineText.slice(start, endIndex)
-}
-
 function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRange): boolean {
-  const prefix = getImmediateUriPrefix(lineText, range.startIndex)
+  if (range.text.includes('://')) {
+    return true
+  }
   // Why: local-path matching can start at the `//host/path` portion of a URL.
-  return (
-    range.text.includes('://') ||
-    (/[A-Za-z][A-Za-z0-9+.-]*:(?:\/\/)?$/.test(prefix) &&
-      (prefix.endsWith('://') || range.text.startsWith('//')))
-  )
+  const followsSchemeSlashes = lineText.endsWith('://', range.startIndex)
+  if (!followsSchemeSlashes && !range.text.startsWith('//')) {
+    return false
+  }
+  const colonIndex = range.startIndex - (followsSchemeSlashes ? 3 : 1)
+  if (lineText[colonIndex] !== ':') {
+    return false
+  }
+  // Why: read back only to the scheme's nearest letter; scanning the whole `a:b:c` list is quadratic.
+  let index = colonIndex - 1
+  while (index >= 0 && /[0-9+.-]/.test(lineText[index])) {
+    index -= 1
+  }
+  return index >= 0 && /[A-Za-z]/.test(lineText[index])
 }
 
 /** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
