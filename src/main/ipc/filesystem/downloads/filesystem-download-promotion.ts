@@ -7,6 +7,7 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
   return encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')
@@ -72,17 +73,20 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
   throw new Error('Destination file appeared before download completed')
 }
 
-async function claimDestination(tempPath: string, destinationPath: string): Promise<void> {
+/** Refuses when another save took the name; a volume without hard links can only check first. */
+async function moveWithoutReplacing(from: string, to: string): Promise<void> {
+  let linked: boolean
   try {
-    // Unlike rename, link fails when another save took the name first.
-    await link(tempPath, destinationPath)
-    await cleanupLocalTransferPath(tempPath)
+    linked = await linkWithoutReplacing(from, to)
   } catch {
-    // The name is taken, or the volume has no hard links.
-    await assertDestinationStillUnclaimed(destinationPath)
-    await rename(tempPath, destinationPath)
+    await assertDestinationStillUnclaimed(to)
+    await rename(from, to)
+    return
   }
-  await showSavedFileInFinder(destinationPath)
+  if (!linked) {
+    throw new FileWriteRefusedError()
+  }
+  await cleanupLocalTransferPath(from)
 }
 
 export async function promoteDownloadedFile(
@@ -91,7 +95,16 @@ export async function promoteDownloadedFile(
   destinationVersion: DownloadDestinationVersion | null
 ): Promise<void> {
   if (destinationVersion === null) {
-    await claimDestination(tempPath, destinationPath)
+    try {
+      // Unlike rename, link fails when another save took the name first.
+      await link(tempPath, destinationPath)
+      await cleanupLocalTransferPath(tempPath)
+    } catch {
+      // The name is taken, or the volume has no hard links.
+      await assertDestinationStillUnclaimed(destinationPath)
+      await rename(tempPath, destinationPath)
+    }
+    await showSavedFileInFinder(destinationPath)
     return
   }
 
@@ -110,16 +123,16 @@ export async function promoteDownloadedFile(
     if (moved?.content !== destinationVersion.content) {
       throw new FileWriteRefusedError()
     }
-    await claimDestination(tempPath, destinationPath)
+    await moveWithoutReplacing(tempPath, destinationPath)
   } catch (error) {
     try {
-      await assertDestinationStillUnclaimed(destinationPath)
-      await rename(backupPath, destinationPath)
+      await moveWithoutReplacing(backupPath, destinationPath)
     } catch (restoreError) {
       console.warn(`[downloads] Kept the previous file at ${backupPath}:`, restoreError)
     }
     throw error
   }
+  await showSavedFileInFinder(destinationPath)
   // A writer with an open handle can still update the old file while we claim the name.
   const latest = await inspectDownloadDestination(backupPath).catch(() => null)
   if (latest?.content !== destinationVersion.content) {
