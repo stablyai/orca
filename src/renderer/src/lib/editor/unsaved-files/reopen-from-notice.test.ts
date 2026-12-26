@@ -196,7 +196,7 @@ it('lets go of the saved copy only of the text that opened', async () => {
   await setUp('local', 'else::/else')
   const texts = ['own::/gone', 'unlisted::/gone'].map((id) => {
     const text = goneText(id)
-    return { ...text, draft: { ...text.draft, workspaceMissing: true } }
+    return { ...text, draft: { ...text.draft, workspaceMissing: true as const } }
   })
   useAppStore.setState({
     strandedEditorDrafts: Object.fromEntries(texts.map(({ draft }) => [draft.worktreeId, [draft]]))
