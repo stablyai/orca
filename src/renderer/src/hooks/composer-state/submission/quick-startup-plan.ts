@@ -8,7 +8,7 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import { useAppStore } from '@/store/index'
 import type { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -133,7 +133,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
 export async function prepareQuickComposerStartup(
   input: Omit<QuickComposerStartupInput, 'prompt' | 'draftPrompt'> & {
     repoId: string
-    executionHostId: ComposerModel['selectedRepoExecutionHostId']
+    executionHostId: ComposerGroups['runtimeTargetSelection']['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']

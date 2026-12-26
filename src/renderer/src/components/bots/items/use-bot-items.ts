@@ -14,14 +14,14 @@ import {
   botItemsWhoseParams,
   type BotItemsWhose
 } from '../../../../../shared/bots/chats/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import {
   loadBotItemsList,
   type BotItemsListCall
 } from '../../../../../shared/bots/items/bot-items-list-load'
-import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
+import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-scope'
 import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
-import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-failed'
+import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../hosts/bot-host-read-asks'
 import {
   createBotHostRead,
@@ -39,7 +39,6 @@ import {
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
 
-export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
@@ -305,14 +304,21 @@ export type BotItemShow = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  workersTimedOut?: true
 }
 
+export type BotItemShowEvents = Omit<BotItemShow, 'item'> & { item?: BotItem }
+
+type BotItemShowPage =
+  | { after: string; eventsOnly?: boolean }
+  | { newest: true; before?: string; eventsOnly?: boolean }
+
 /** Events after `after`, or with `newest` the newest page (before `before`). */
-export function showBotItem(
+export function showBotItem<P extends BotItemShowPage>(
   bot: BotRef,
   uid: string,
-  page: { after: string } | { newest: true; before?: string }
-): Promise<BotItemShow> {
+  page: P
+): Promise<P extends { eventsOnly: true } ? BotItemShowEvents : BotItemShow> {
   return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 

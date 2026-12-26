@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
-import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
@@ -15,7 +14,7 @@ import {
   isUsageLimitResetToday,
   usageLimitModelFamily
 } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
 import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
@@ -27,6 +26,7 @@ import {
 import { useUsageLimitContinueClock, useUsageLimitLocalDay } from './use-usage-limit-continue-clock'
 import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
@@ -48,13 +48,13 @@ async function copyUsageLimitError(
   t: Translate
 ): Promise<void> {
   const text = usageLimitNoticeCopyText(block, summary, detail, t)
-  try {
-    await window.api.ui.writeClipboardText(text)
-  } catch {
-    toast.error(
-      t('components.native-chat.usageLimitActions.copyFailed', "Couldn't copy the error.")
+  await copyClipboardText({
+    text,
+    failureMessage: t(
+      'components.native-chat.usageLimitActions.copyFailed',
+      "Couldn't copy the error."
     )
-  }
+  })
 }
 
 function formatCardClock(at: number, copyKey: string, short = false): string {

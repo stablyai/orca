@@ -3,7 +3,7 @@ import {
   type BotMemorySources,
   type BotMemoryAfter,
   gatherBotMemorySources
-} from '../../../../shared/bots/bot-memory-source'
+} from '../../../../shared/bots/turns/bot-memory-source'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE = 256

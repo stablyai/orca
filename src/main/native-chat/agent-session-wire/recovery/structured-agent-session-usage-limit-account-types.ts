@@ -17,6 +17,7 @@ export type UsageLimitAccountSwitching = {
 
 export type UsageLimitAccountUsage = {
   key: string
+  redeemedAt?: number
   read: () => ProviderRateLimits | null
   refresh: (notWithinMs?: number) => boolean
 }
@@ -41,6 +42,7 @@ export type UsageLimitAccountVerdict = {
   awaitingRoom: boolean
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
+  early?: 'named' | 'unnamed'
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
   limitedAccountMethod?: UsageLimitAccountLabel['method']

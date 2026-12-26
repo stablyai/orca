@@ -192,6 +192,64 @@ export function markBoundedBatchFits<T extends object>(batch: T): T {
   return batch
 }
 
+/** Split an over-budget batch into two smaller halves, or null when one entry remains. */
+function splitOversizedBatch(
+  event: BatchFrame,
+  previousCursor: AgentJournalCursor | undefined
+): [BatchFrame, BatchFrame] | null {
+  const { items, submissions, removedItemIds } = event.batch
+  const firstCursor = previousCursor ?? event.batch.cursor
+  if (items.length > 1 || submissions.length > 1 || removedItemIds.length > 1) {
+    const split = <T>(values: T[], first: boolean): T[] => {
+      const middle = Math.ceil(values.length / 2)
+      return first ? values.slice(0, middle) : values.slice(middle)
+    }
+    const half = (first: boolean): BatchFrame => ({
+      ...event,
+      batch: {
+        cursor: first ? firstCursor : event.batch.cursor,
+        items: split(items, first),
+        submissions: split(submissions, first),
+        removedItemIds: split(removedItemIds, first)
+      }
+    })
+    return [half(true), half(false)]
+  }
+  if (items.length + submissions.length + removedItemIds.length <= 1) {
+    return null
+  }
+  if (items.length > 0) {
+    return [
+      { ...event, batch: { cursor: firstCursor, items, submissions: [], removedItemIds: [] } },
+      { ...event, batch: { cursor: event.batch.cursor, items: [], submissions, removedItemIds } }
+    ]
+  }
+  return [
+    { ...event, batch: { cursor: firstCursor, items: [], submissions, removedItemIds: [] } },
+    { ...event, batch: { cursor: event.batch.cursor, items: [], submissions: [], removedItemIds } }
+  ]
+}
+
+/** Bound an indivisible over-budget batch entry in place so frame splitting always terminates. */
+function boundAtomicBatch(event: BatchFrame): BatchFrame {
+  const { items, submissions } = event.batch
+  if (items.length === 1) {
+    return {
+      ...event,
+      batch: { ...event.batch, items: [BOUNDED_FRAME_READER.form(items[0]!).item] }
+    }
+  }
+  if (submissions.length === 1) {
+    const envelopeBytes = jsonBytes({ ...event.batch, submissions: [] })
+    const budget = Math.max(0, BOUNDED_FRAME_CONTENT_BUDGET_BYTES - envelopeBytes)
+    const fitted = shortenJsonStringsToFit(submissions[0]!, budget)
+    if (fitted) {
+      return { ...event, batch: { ...event.batch, submissions: [fitted] } }
+    }
+  }
+  return event
+}
+
 /** Send history first, then side lists; reuse empty history batches for the first list. */
 export function boundedFrames(
   event: AgentSessionSubscribeEvent,
@@ -201,32 +259,24 @@ export function boundedFrames(
   if (event.type === 'end') {
     return [event]
   }
+  let frameEvent: HistoryFrame = event
   if (
-    event.type === 'batch' &&
-    !fittingBatches.has(event.batch) &&
-    jsonBytes(event.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
+    frameEvent.type === 'batch' &&
+    !fittingBatches.has(frameEvent.batch) &&
+    jsonBytes(frameEvent.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
   ) {
-    const split = <T>(values: T[], first: boolean): T[] => {
-      const middle = Math.ceil(values.length / 2)
-      return first ? values.slice(0, middle) : values.slice(middle)
+    const halves = splitOversizedBatch(frameEvent, previousCursor)
+    if (halves) {
+      return [
+        ...boundedFrames(
+          halves[0],
+          { queued: undefined, backgroundTasks: undefined },
+          previousCursor
+        ),
+        ...boundedFrames(halves[1], side, previousCursor)
+      ]
     }
-    const half = (first: boolean): BatchFrame => ({
-      ...event,
-      batch: {
-        cursor: first ? (previousCursor ?? event.batch.cursor) : event.batch.cursor,
-        items: split(event.batch.items, first),
-        submissions: split(event.batch.submissions, first),
-        removedItemIds: split(event.batch.removedItemIds, first)
-      }
-    })
-    return [
-      ...boundedFrames(
-        half(true),
-        { queued: undefined, backgroundTasks: undefined },
-        previousCursor
-      ),
-      ...boundedFrames(half(false), side, previousCursor)
-    ]
+    frameEvent = boundAtomicBatch(frameEvent)
   }
   const lists: SideFields[] = [
     ...(side.queued === undefined ? [] : [boundedQueuePublication(side.queued)]),
@@ -234,13 +284,13 @@ export function boundedFrames(
       ? []
       : [{ backgroundTasks: boundedBackgroundTasks(side.backgroundTasks) }])
   ]
-  const history = boundedHistoryFrame(event)
+  const history = boundedHistoryFrame(frameEvent)
   const carrier = (fields: SideFields): BatchFrame => ({
     type: 'batch',
-    sessionId: event.sessionId,
-    batch: emptyAgentSessionBatch(cursorAfter(event)),
-    ...(event.fence === undefined ? {} : { fence: event.fence }),
-    ...(event.hostNow === undefined ? {} : { hostNow: event.hostNow }),
+    sessionId: frameEvent.sessionId,
+    batch: emptyAgentSessionBatch(cursorAfter(frameEvent)),
+    ...(frameEvent.fence === undefined ? {} : { fence: frameEvent.fence }),
+    ...(frameEvent.hostNow === undefined ? {} : { hostNow: frameEvent.hostNow }),
     ...fields
   })
   if (lists.length > 0 && isEmptyBatch(history)) {

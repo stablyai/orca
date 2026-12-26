@@ -1,5 +1,6 @@
 import type React from 'react'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { RepoMarkView } from '@/components/repo/RepoMark'
