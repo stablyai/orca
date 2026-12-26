@@ -21,7 +21,7 @@ import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath,
   resolveLocalListRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { listMarkdownDocuments } from '../search/markdown-documents'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'

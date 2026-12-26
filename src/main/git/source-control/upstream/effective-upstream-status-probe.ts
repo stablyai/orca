@@ -1,8 +1,9 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import {
-  getEffectiveGitUpstreamStatus,
-  getGitUpstreamStatusForUpstreamName
-} from '../../../../shared/git/remotes/git-effective-upstream'
+  type EffectiveGitUpstream,
+  getGitUpstreamStatusForUpstreamName,
+  resolveGitUpstreamStatus
+} from '#shared/git/remotes/git-effective-upstream'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
 
 import {
@@ -21,7 +22,7 @@ import {
   resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
-import { tracksFormerBranchName } from './former-branch-name'
+import { localBranchExists, tracksFormerBranchName } from './former-branch-name'
 import {
   RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS,
   resolvedUpstreamNameCache
@@ -119,14 +120,16 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     resolvedUpstreamNameCache.delete(cacheKey)
   } else if (cached) {
     try {
-      const status = await getGitUpstreamStatusForUpstreamName(
-        (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
-        cached.upstreamName
-      )
+      const runGit = (args: string[]): Promise<{ stdout: string }> =>
+        gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+      const [status, isFormerName] = await Promise.all([
+        getGitUpstreamStatusForUpstreamName(runGit, cached.upstream),
+        // The old name can come back as another branch while this entry is cached.
+        cached.upstreamIsFormerBranchName === true &&
+          localBranchExists(runGit, cached.upstream.branchName).then((exists) => !exists)
+      ])
       return {
-        status: cached.upstreamIsFormerBranchName
-          ? { ...status, upstreamIsFormerBranchName: true }
-          : status,
+        status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
         probedSameNameOriginRef: false
       }
     } catch (error) {
@@ -141,12 +144,11 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   const result = await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
   // A Fetch during the probe bumps the generation; its refs may resolve a different name.
   if (
-    result.status.hasUpstream &&
-    result.status.upstreamName &&
+    result.upstream &&
     getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey) === writeGeneration
   ) {
     resolvedUpstreamNameCache.set(cacheKey, {
-      upstreamName: result.status.upstreamName,
+      upstream: result.upstream,
       upstreamIsFormerBranchName: result.status.upstreamIsFormerBranchName,
       expiresAt: Date.now() + RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS
     })
@@ -165,22 +167,25 @@ async function probeEffectiveUpstreamStatus(
   worktreePath: string,
   branchName: string,
   options: GitRuntimeOptions = {}
-): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
+): Promise<{
+  status: GitUpstreamStatus
+  upstream: EffectiveGitUpstream | null
+  probedSameNameOriginRef: boolean
+}> {
   let probedSameNameOriginRef = false
   const runGit = (args: string[]): Promise<{ stdout: string }> =>
     gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-  const status = await getEffectiveGitUpstreamStatus((args) => {
+  const { status, upstream } = await resolveGitUpstreamStatus((args) => {
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
       probedSameNameOriginRef = true
     }
     return runGit(args)
   })
   const isFormerName =
-    status.hasUpstream &&
-    status.upstreamName !== undefined &&
-    (await tracksFormerBranchName(runGit, branchName, status.upstreamName))
+    upstream !== null && (await tracksFormerBranchName(runGit, branchName, upstream))
   return {
     status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
+    upstream,
     probedSameNameOriginRef
   }
 }

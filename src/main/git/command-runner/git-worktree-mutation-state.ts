@@ -25,9 +25,10 @@ const pending = new Set<{ path: string; gitDir?: string; wslDistro?: string }>()
 
 export function trackGitWorktreeMutation(
   args: readonly string[],
-  options: GitRuntimeOptions & { cwd: string }
+  options: GitRuntimeOptions & { cwd: string; privateIndexOnly?: boolean }
 ): () => void {
   if (
+    options.privateIndexOnly ||
     classifyGitCommand(args) === 'read' ||
     WORKTREE_NEUTRAL_SUBCOMMANDS.has(args[findGitSubcommandIndex(args)] ?? '')
   ) {

@@ -201,24 +201,25 @@ describe('tracked branch deleted on another remote', () => {
   })
 })
 
-it('tells a renamed branch from one started on top of the pushed branch', async () => {
+it('tells a renamed branch from others that track the same pushed branch', async () => {
+  const tracked = { hasUpstream: true, upstreamName: 'origin/feat', ahead: 0, behind: 0 }
   git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
   git(work, ['switch', '-q', '-c', 'child', '--track', 'origin/feat'])
   git(sibling, ['branch', '-m', 'renamed'])
 
   for (const read of ['resolved', 'cached']) {
-    expect(await poll(sibling), read).toEqual({
-      hasUpstream: true,
-      upstreamName: 'origin/feat',
-      ahead: 0,
-      behind: 0,
-      upstreamIsFormerBranchName: true
-    })
-    expect(await poll(work), read).toEqual({
-      hasUpstream: true,
-      upstreamName: 'origin/feat',
-      ahead: 0,
-      behind: 0
-    })
+    expect(await poll(sibling), read).toEqual({ ...tracked, upstreamIsFormerBranchName: true })
+    expect(await poll(work), read).toEqual(tracked)
   }
+
+  git(work, ['branch', '-c', 'renamed', 'copy'])
+  git(work, ['switch', '-q', 'copy'])
+  expect(await poll(work), 'copy').toEqual(tracked)
+  git(work, ['branch', '-m', 'renamed-copy'])
+  expect(await poll(work), 'renamed copy').toEqual(tracked)
+
+  git(work, ['branch', 'feat', 'origin/feat'])
+  expect(await poll(sibling), 'old name back, cached').toEqual(tracked)
+  clearEffectiveUpstreamStatusCaches()
+  expect(await poll(sibling), 'old name back, resolved').toEqual(tracked)
 })

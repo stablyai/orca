@@ -64,6 +64,20 @@ const candidates = `SELECT rowid FROM journal_items INDEXED BY journal_items_cod
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_kind WHERE ${visible} AND kind='status'
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_user_message WHERE ${visible} AND kind='message' AND message_role='user'`
 
+/** A fork can inherit a parent's turn; its opener names the parent rollout. */
+function isImportedTurn(threadId: string, key: string, turnId: string, opener: string): boolean {
+  const imported = (itemId: string) => {
+    const id = parseAgentJournalItemKey(itemId)
+    return id?.provider === 'legacy' && id.agent === 'codex' && id.sessionId === threadId
+      ? id.recordId
+      : undefined
+  }
+  return (
+    imported(key) === `turn-lifecycle:${turnId}` &&
+    imported(opener)?.startsWith(`${threadId}:`) === true
+  )
+}
+
 export function readJournalDomainCodexHistory(
   scope: JournalSqlScope,
   { threadId, helper, helperCards, savedSpawns, workingHelpers, blocked }: CodexHistoryRead
@@ -88,6 +102,7 @@ export function readJournalDomainCodexHistory(
   const openScopes = new Set<string>()
   const refreshTurns = new Set<string>()
   const turnOfRow = new Map<string, string>()
+  let unfinishedImport: string | undefined
   let latest: string | null = null
   let latestPosition: AgentJournalPosition | null = null
   let outsidePos: AgentJournalPosition | null = null
@@ -119,6 +134,8 @@ export function readJournalDomainCodexHistory(
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.presentation') GLOB 'continued-outside*' END AS outside,
     CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.providerTurnId') END AS provider_turn,
     ${!helper && recovery ? "CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.codexSpawnedHelpers') END AS spawned," : ''}
+    CASE WHEN kind='turn' AND turn_completed_at IS NULL AND json_extract(payload_json,'$.body.startedAt') IS NOT NULL
+    AND json_extract(payload_json,'$.body.outcome') IS NULL THEN json_extract(payload_json,'$.body.userItemId') END AS unended_opener,
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='item:dynamicToolCall' END AS dynamic
     FROM journal_items ${source} AND kind IN ('message','tool-call','diff','approval','question','status','turn')
@@ -176,6 +193,12 @@ export function readJournalDomainCodexHistory(
     }
     if (row.kind === 'turn') {
       turnOfRow.set(itemId, turnId)
+      if (
+        typeof row.unended_opener === 'string' &&
+        isImportedTurn(threadId, itemId, turnId, row.unended_opener)
+      ) {
+        unfinishedImport = turnId
+      }
       if (!helper && recovery && typeof row.spawned === 'string') {
         const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
         if (!children.length) {
@@ -301,6 +324,10 @@ export function readJournalDomainCodexHistory(
     latestPosition,
     hasRows,
     importedAt,
+    // Only the newest turn: a reply saved behind later turns would read as the newest answer.
+    // Always set, so a refreshed view merged over an older one clears it.
+    unfinishedImport:
+      importedAt !== null && unfinishedImport === latest ? unfinishedImport : undefined,
     endedOutside:
       outsidePos !== null &&
       (nativePos === null || compareAgentJournalPositions(outsidePos, nativePos) > 0),

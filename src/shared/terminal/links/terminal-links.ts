@@ -27,6 +27,7 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import {
+  detectQuotedSpacedPathRanges,
   growSpacedPathStartRanges,
   quotedPathLinks,
   type SpacedPathGrowthStart
@@ -241,7 +242,7 @@ export type TerminalFileLinkReadings = {
 export function extractTerminalFileLinkReadings(
   lineText: string,
   windowsHost = false,
-  options?: { trimmedLineStart?: boolean }
+  options?: { trimmedLineStart?: boolean; skipBareFilenames?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const text = markdown.remainingText
@@ -253,14 +254,19 @@ export function extractTerminalFileLinkReadings(
     ...claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex]),
     ...remote
   ])
-  const bare = detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
+  // Quoted guesses use the spans of bare names to avoid offering duplicates.
+  const quoted = detectQuotedSpacedPathRanges(text)
+  const bare =
+    options?.skipBareFilenames && quoted.length === 0
+      ? { links: [], guesses: [] }
+      : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
-      ...quotedPathLinks(text, remote, {
+      ...quotedPathLinks(quoted, remote, {
         claimingLinks,
         spacedPaths,
         ...bare

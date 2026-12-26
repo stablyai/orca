@@ -5,7 +5,7 @@ import {
 } from './hosted-review-push-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { canonicalHostedReviewBranchIdentity } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
-import { getPublishTargetDisplayName } from '../../../../../../shared/git/remotes/git-publish-target-status'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEnsureHostedReviewPushTarget(
