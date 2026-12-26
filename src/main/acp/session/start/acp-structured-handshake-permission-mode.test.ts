@@ -6,6 +6,7 @@ import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { GROK_LAUNCH_SPEC } from '../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { acpAnswersRequests } from '../../launch/acp-launch-permission-modes'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
@@ -33,7 +34,8 @@ async function openChat(
     launchVersion,
     agentVersion,
     kept = false,
-    allowAutoFallback = false
+    allowAutoFallback = false,
+    onStart
   }: {
     spec?: AcpLaunchSpec
     wanted?: AgentChatPermissionChoice
@@ -44,6 +46,7 @@ async function openChat(
     agentVersion?: string
     kept?: boolean
     allowAutoFallback?: boolean
+    onStart?: (params: { _meta?: Record<string, unknown> }) => void
   } = {}
 ) {
   const writes: { configId: string; value: string }[] = []
@@ -86,7 +89,11 @@ async function openChat(
     requestExtension: async () => {
       throw new AcpAgentError(-32601, 'Method not found')
     },
-    start: async (params: { sessionId?: string }, accept: (started: unknown) => void) => {
+    start: async (
+      params: { sessionId?: string; _meta?: Record<string, unknown> },
+      accept: (started: unknown) => void
+    ) => {
+      onStart?.(params)
       const started = { kind: params.sessionId ? 'load' : 'new', sessionId: 'hermes-1', response }
       accept(started)
       return started
@@ -258,5 +265,20 @@ describe('a chat open while the agent runs a turn', () => {
       writeConfigIds: ['allow_all'],
       error: 'Internal error'
     })
+  })
+
+  it('sends Grok autoMode metadata from the handshake with the production launch shape', async () => {
+    let startMeta: Record<string, unknown> | undefined
+    const result = await openChat(false, 'default', {
+      spec: GROK_LAUNCH_SPEC,
+      wanted: 'auto',
+      failure: null,
+      agentVersion: '2.0.25',
+      onStart: (params) => {
+        startMeta = params._meta
+      }
+    })
+    expect(result.error).toBe(OPENED)
+    expect(startMeta).toMatchObject({ autoMode: true })
   })
 })

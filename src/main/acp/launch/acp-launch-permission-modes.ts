@@ -59,11 +59,16 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
 
 /** Whether a non-selector agent can take `mode` live without restarting its process. */
 export function acpNonSelectorModeTakesLive(
-  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  session: {
+    spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>
+    launchArgsGrantFullAccess: boolean
+    options: { readonly applied: ReadonlyMap<string, string> }
+  },
   mode: AgentChatPermissionChoice
 ): boolean {
   return (
     !session.launchArgsGrantFullAccess &&
+    session.options.applied.get('permissionMode') !== 'auto' &&
     mode !== 'auto' &&
     (mode !== 'full-access' || !session.spec.fullAccessEnv)
   )

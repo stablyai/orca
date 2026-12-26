@@ -67,7 +67,7 @@ import {
   OPENCODE2_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
 
-const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
+export const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'grok',
   command: 'grok',
   args: ({ fullAccess, pluginDirs }) => [

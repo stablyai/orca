@@ -12,6 +12,7 @@ import {
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
 import { acpProcessCwd, assertAcpFullAccessAllowed } from '../../launch/acp-launch-invocation'
+import { applyAcpPermission } from './acp-session-permission'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -272,9 +273,7 @@ export async function spawnAcpStructuredConnection(input: {
                 connectionOptions
               )
             }
-            if (!spec.permissionModeConfig) {
-              input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
-            }
+            applyAcpPermission(input.options.applied, spec, fullAccess, acquire.permissionMode)
             // From here, cancellation closes this connection even before exit is proven.
             try {
               input.track(opened, spawning, handoff(), relayed?.keptAccountKey)

@@ -8,7 +8,6 @@ import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
 // its history, nothing it sends is written except context usage, and afterwards the turns of it the
 // chat never saw are added once.
 
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
   ACP_REOPEN_FAILED,
@@ -31,14 +30,9 @@ import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifie
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
-import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
-import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionOpenFields } from '../../launch/acp-session-meta'
+import { acpSessionOpenFields, acpSessionPermissionOpen } from '../../launch/acp-session-meta'
 import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report'
-import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
-import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
@@ -49,35 +43,9 @@ import {
 import { createAcpReadingControl } from '../acp-session-lane-slot'
 import {
   acpKeepsSessionAfterLoss,
-  assertAcpStartingSession,
-  type AcpStructuredChild
+  assertAcpStartingSession
 } from '../children/acp-structured-child'
-
-type AcpHandshakeInput = {
-  acquire: StructuredAgentSessionAcquireInput
-  signal: AbortSignal
-  allowAutoFallback?: boolean
-  onStartingMcpServers?: (names: readonly string[]) => void
-  deps: AcpStructuredSessionAdapterDeps
-  generation: string
-  launch: AcpStructuredLaunch
-  connection: AcpStructuredConnection
-  options: AcpStructuredOptions
-  prompts: AcpStructuredPrompts
-  child: AcpStructuredChild
-  abandoned: () => boolean
-  lanes: {
-    create: (providerSessionId: string, attaching?: boolean) => AcpStructuredLane
-    clear: () => void
-    /** The attach window is over: what the agent replayed in it, when it was kept. */
-    finishLoad: () => AcpLoadHistoryFrame[] | null
-    setReadingPaused?: (paused: boolean) => void
-  }
-  onSettled: AcpStructuredTurnsDeps['settle']
-  onSessionLost: AcpStructuredTurnsDeps['sessionLost']
-  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
-  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
-}
+import type { AcpHandshakeInput } from './acp-structured-handshake-input'
 
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
@@ -86,7 +54,6 @@ export async function initializeAcpStructuredSession(
   const { spec, cwd, env, resume } = launch
   const authSnapshot = launch.authSnapshot ?? spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
-  const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const launchedAtMs = now()
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
@@ -94,9 +61,10 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   const initialized = await connection.initialize()
   assertStarting()
+  const permissionOpen = acpSessionPermissionOpen(launch, acquire, initialized)
   observeAcpForkSupport(spec.agent, initialized)
   const sessionMetaRefused = Boolean(
-    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
+    launch.sessionMeta && launch.takesSessionMeta?.(initialized) === false
   )
   if (sessionMetaRefused && !launch.sessionMetaOptional) {
     const version = initialized.agentInfo?.version
@@ -144,13 +112,13 @@ export async function initializeAcpStructuredSession(
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
       error: 'poisoned',
-      sessionId
+      sessionId: acquire.identity.sessionId
     })
     takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
   } else if (resume) {
     takeover = connection.kept
       ? null
-      : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
+      : acpBeforeResumeReplacement(deps.logger, launch, resume, acquire.identity.sessionId, now())
   }
   const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
     const open = () =>
@@ -160,7 +128,7 @@ export async function initializeAcpStructuredSession(
           cwd: openCwd,
           mcpServers: launch.mcpServers ?? [],
           ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen, permissionOpen),
           ...setup
         },
         acceptSession,
@@ -195,7 +163,8 @@ export async function initializeAcpStructuredSession(
       abandoned: input.abandoned,
       signal: input.signal,
       now,
-      warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
+      warn: (fields) =>
+        deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId: acquire.identity.sessionId }),
       reopenIn,
       catchUpOnRestoreFailure: Boolean(backend)
     })
@@ -235,7 +204,7 @@ export async function initializeAcpStructuredSession(
         frames: replayed,
         identity: spec.historyCatchUp!,
         sink,
-        sessionId,
+        sessionId: acquire.identity.sessionId,
         agent: spec.agent,
         providerSessionId: started.sessionId,
         dialect: spec.dialect,
