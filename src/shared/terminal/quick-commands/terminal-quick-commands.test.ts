@@ -28,6 +28,19 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['if a', 'b', 'else', 'if c', "echo 'x; then'", 'end', 'end'],
     "if a; b; else; if c; echo 'x; then'; end; end"
   ],
+  [
+    'case clause',
+    'linux',
+    ['case b in', '  a)', '    echo A', '    ;;', '  b)', '    echo B', '    ;;', 'esac'],
+    'case b in a) echo A ;; b) echo B ;; esac'
+  ],
+  ['array', 'linux', ['a=(', 'one', 'two', ')'], 'a=(one two)'],
+  [
+    'function brace on the next line',
+    'linux',
+    ['hi()', '{', 'echo hi', '}', 'hi'],
+    'hi() { echo hi; }; hi'
+  ],
   ['continuation', 'darwin', ['echo a \\', '  b\\', '  c', 'ls'], 'echo a   b  c; ls'],
   ['continuation ended by a blank line', 'darwin', ['echo a \\', '', 'ls'], 'echo a; ls'],
   ['escaped backslash', 'darwin', ['echo a\\\\', 'ls'], 'echo a\\\\; ls'],

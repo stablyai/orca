@@ -239,7 +239,13 @@ const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
-const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*\{$/
+const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*\{$|\($/
+const ENDS_WITH_CASE_CLAUSE_RE = /\bcase\b.*\bin$/
+const CASE_PATTERN_RE = /^[^;{}]*\)$/
+const FUNCTION_HEADER_RE = /^[A-Za-z_][\w$]*\s*\(\s*\)$/
+const CASE_TERMINATOR_RE = /^(?:;;|;&)/
+const ARRAY_OPEN_RE = /^[A-Za-z_][\w$]*\s*=\($/
+const ARRAY_CLOSE_RE = /^\)$/
 const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
 
 function joinShellLines(rawLines: string[], hostPlatform: NodeJS.Platform | undefined): string {
@@ -254,16 +260,53 @@ function joinShellLines(rawLines: string[], hostPlatform: NodeJS.Platform | unde
     .filter((line) => line.length > 0)
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
   const hasThen = THEN_KEYWORD_RE.test(script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, ''))
+  let arrayDepth = 0
+  let caseDepth = 0
   return lines
     .map((line, index) => {
       if (index === lines.length - 1) {
         return line
       }
+      const nextLine = lines[index + 1]!
+      const insideArray = arrayDepth > 0
+      const insideCase = caseDepth > 0
+      const opensArray = ARRAY_OPEN_RE.test(line)
+      const closesArray = insideArray && ARRAY_CLOSE_RE.test(line)
+      const opensCase = ENDS_WITH_CASE_CLAUSE_RE.test(line)
+      const closesCase = line === 'esac'
       const rejectsSemicolon =
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
+        ENDS_WITH_CASE_CLAUSE_RE.test(line) ||
+        (insideCase && CASE_PATTERN_RE.test(line)) ||
+        (FUNCTION_HEADER_RE.test(line) && nextLine === '{') ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line))
-      return `${line}${rejectsSemicolon ? ' ' : '; '}`
+      const separator = line.endsWith('(')
+        ? opensArray
+          ? ''
+          : line === '('
+            ? ' '
+            : ''
+        : insideArray
+          ? ARRAY_CLOSE_RE.test(nextLine)
+            ? ''
+            : ' '
+          : CASE_TERMINATOR_RE.test(nextLine)
+            ? ' '
+            : rejectsSemicolon
+              ? ' '
+              : '; '
+      if (opensArray) {
+        arrayDepth += 1
+      } else if (closesArray) {
+        arrayDepth -= 1
+      }
+      if (opensCase) {
+        caseDepth += 1
+      } else if (closesCase) {
+        caseDepth = Math.max(0, caseDepth - 1)
+      }
+      return `${line}${separator}`
     })
     .join('')
 }
