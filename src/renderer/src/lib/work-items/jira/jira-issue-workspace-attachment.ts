@@ -7,12 +7,6 @@ import {
 import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 
 export type JiraIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 export type LinkedJiraIssueRef = { key: string; siteId: string; sourceContext?: TaskSourceContext }
@@ -27,20 +21,9 @@ function jiraKey(item: WorkspaceAttachment): string | null {
     : (parseJiraIssueUrl(value)?.issueKey ?? null)
 }
 
-// Why: `orca reference add` stores no source; it used the Jira of the runtime that owns the workspace.
-function isServedBy(workspace: Worktree, servingHostId: ExecutionHostId): boolean {
-  const host = parseExecutionHostId(getPaletteWorktreeExecutionHostId(workspace))
-  return (host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID) === servingHostId
-}
-
-// Why host only: the login is matched by siteId below and the label is display-only.
-function sameSource(
-  item: WorkspaceAttachment,
-  source: TaskSourceContext | null | undefined,
-  matchesWithoutSource: boolean
-): boolean {
-  const linkHostId = item.taskSourceContext?.hostId
-  return !source || (linkHostId ? linkHostId === source.hostId : matchesWithoutSource)
+// Why host only: the login is matched by siteId below and the label is display-only; a link without a source is matched by its site URL.
+function sameSource(item: WorkspaceAttachment, source?: TaskSourceContext | null): boolean {
+  return !source || !item.taskSourceContext || item.taskSourceContext.hostId === source.hostId
 }
 
 function itemSite(item: WorkspaceAttachment) {
@@ -57,13 +40,9 @@ function itemSite(item: WorkspaceAttachment) {
 export function jiraAttachmentMatchesIssue(
   item: WorkspaceAttachment,
   issue: JiraIssue,
-  source: TaskSourceContext | null | undefined,
-  matchesWithoutSource: boolean
+  source?: TaskSourceContext | null
 ): boolean {
-  if (
-    jiraKey(item) !== issue.key.toUpperCase() ||
-    !sameSource(item, source, matchesWithoutSource)
-  ) {
+  if (jiraKey(item) !== issue.key.toUpperCase() || !sameSource(item, source)) {
     return false
   }
   const { identity, parsed } = itemSite(item)
@@ -110,33 +89,29 @@ export function buildJiraIssueWorkspaceAttachmentIndex(
 export function findJiraIssueWorkspaceAttachmentsInIndex(
   index: JiraIssueWorkspaceAttachmentIndex,
   issue: JiraIssue,
-  source: TaskSourceContext | null | undefined,
-  servingHostId: ExecutionHostId
+  source?: TaskSourceContext | null
 ): readonly Worktree[] {
-  return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) => {
-    const matchesWithoutSource = isServedBy(workspace, servingHostId)
-    return getWorkspaceAttachments(workspace).some((item) =>
-      jiraAttachmentMatchesIssue(item, issue, source, matchesWithoutSource)
+  return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) =>
+    getWorkspaceAttachments(workspace).some((item) =>
+      jiraAttachmentMatchesIssue(item, issue, source)
     )
-  })
+  )
 }
 
 export function collectLinkedJiraIssueRefs(
   workspaces: readonly Worktree[],
   sites: readonly JiraSite[],
   selectedSiteId: string | null | undefined,
-  source: TaskSourceContext | null | undefined,
-  servingHostId: ExecutionHostId
+  source?: TaskSourceContext | null
 ): LinkedJiraIssueRef[] {
   const refs = new Map<string, LinkedJiraIssueRef>()
   for (const workspace of workspaces) {
     if (workspace.isArchived) {
       continue
     }
-    const matchesWithoutSource = isServedBy(workspace, servingHostId)
     for (const item of getWorkspaceAttachments(workspace)) {
       const key = jiraKey(item)
-      if (!key || !sameSource(item, source, matchesWithoutSource)) {
+      if (!key || !sameSource(item, source)) {
         continue
       }
       const { identity, parsed } = itemSite(item)
