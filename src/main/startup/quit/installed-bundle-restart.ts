@@ -1,5 +1,6 @@
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
+  deferredMacQuitCancelled,
   isNativeUpdateInstallUnderWay,
   isQuittingForUpdate
 } from '../../updater/updater-service-slot'
@@ -27,3 +28,12 @@ export const installedBundleRestart = createInstalledBundleRestartGate({
   recordRendererExitBreadcrumb: () =>
     recordDurableCrashBreadcrumb('renderer_gone_installed_bundle_replaced')
 })
+
+// A cancelled updater deferral never reaches the normal renderer quit-veto handler.
+if (process.platform === 'darwin') {
+  deferredMacQuitCancelled.subscribe(() => {
+    if (installedBundleRestart.isRestarting() && !isQuittingOrUpdating()) {
+      installedBundleRestart.onQuitAborted()
+    }
+  })
+}

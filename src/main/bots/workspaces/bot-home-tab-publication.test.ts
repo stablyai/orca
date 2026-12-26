@@ -8,7 +8,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { BOT_KICKOFF_METHODS } from '../../runtime/rpc/methods/bots-kickoff'
+import { BOT_KICKOFF_METHODS } from '../../runtime/rpc/methods/bots/chats/bots-kickoff'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 vi.mock('electron', () => ({

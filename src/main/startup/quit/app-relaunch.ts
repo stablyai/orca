@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
+import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
 import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'

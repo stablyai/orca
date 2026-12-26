@@ -44,7 +44,7 @@ export async function installBackendWindowsGitEnvironment(
   isPackaged: boolean
 ): Promise<() => void> {
   const { createWindowsShellPathHydration } =
-    await import('../startup/shell-environment/windows-shell-path-hydration')
+    await import('../shell-environment/windows-shell-path-hydration')
   const hydration = createWindowsShellPathHydration()
   const apply = (settings: ReturnType<Store['getSettings']>): void => {
     const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
