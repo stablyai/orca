@@ -4,7 +4,7 @@ import {
   botCloudLinkOwners,
   botLinkOwners,
   botLocalLinkOwners
-} from '../../../shared/bot-link-owners'
+} from '#shared/bot-link-owners'
 
 /** A bot's connectors belong to the account that made them, so no other account may become the
  * host's account while they exist. Local connectors (Telegram, Feishu/Lark) created before any

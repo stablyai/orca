@@ -83,7 +83,7 @@ import {
   signOutCurrentOrcaProfile
 } from '../cloud-auth/profile-cloud-service'
 import { botAccountSwitchBlocker } from '../../bots/chats/bot-account-switch-blocker'
-import { BotSchema, type Bot } from '../../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revoke is mocked; nothing reads an endpoint.
 const config = {} as OrcaCloudAuthConfig
