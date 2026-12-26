@@ -19,6 +19,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import {
   wslHostWindowsDriveRefusalForLinuxPath,
+  wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
@@ -109,20 +110,24 @@ export function useAddRepoServerPathFlow({
 
   const handleAddServerPath = useCallback(
     async (kind: 'git' | 'folder'): Promise<void> => {
-      const path = serverPath.trim()
-      if (!path) {
+      const typedPath = serverPath.trim()
+      if (!typedPath) {
         return
       }
+      const access = activeRuntimeEnvironmentId
+        ? getWindowsPathAccess(toRuntimeExecutionHostId(activeRuntimeEnvironmentId))
+        : null
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
-      const driveRefusal =
-        activeRuntimeEnvironmentId &&
-        getWindowsPathAccess(toRuntimeExecutionHostId(activeRuntimeEnvironmentId))
-          ? wslHostWindowsDriveRefusalForLinuxPath(path)
-          : null
+      // A path pasted from Explorer is checked and mapped as the folder picker does.
+      const driveRefusal = access
+        ? (wslHostWindowsDriveRefusalForPickedPath(typedPath) ??
+          wslHostWindowsDriveRefusalForLinuxPath(typedPath))
+        : null
       if (driveRefusal) {
         onWindowsDriveRefusal(driveRefusal)
         return
       }
+      const path = access?.fromWindows(typedPath) ?? typedPath
       const gen = ++serverAddGenRef.current
       setIsAddingServerPath(true)
       setAddProjectBusyLabel(

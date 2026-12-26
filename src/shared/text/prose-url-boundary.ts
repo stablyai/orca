@@ -1,7 +1,8 @@
 // Why not all non-ascii punctuation: titles keep `・`, `–` and `·` unencoded in a url
 // (`/wiki/ジョン・スミス`), so only brackets, quotes, spaces and sentence marks end one.
 // Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
-const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
+const PROSE_URL_TERMINATORS = String.raw`\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014`
+const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[${PROSE_URL_TERMINATORS}]`
 
 // Escaped ،؛؟۔. Arabic titles hold these inside a url (`/wiki/الرياض،_نجد`), so like `,` they end one only when trailing.
 const ARABIC_SENTENCE_MARKS = String.raw`\u060C\u061B\u061F\u06D4`
@@ -42,7 +43,14 @@ export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/(?:${IPV6_HTTP_HOST_S
 
 const PROSE_URL_CUT_SOURCE = `${PROSE_URL_TERMINATOR_SOURCE}|${TRAILING_ARABIC_MARK_SOURCE}`
 const PROSE_URL_TERMINATOR = new RegExp(PROSE_URL_TERMINATOR_SOURCE, 'u')
-const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_CUT_SOURCE}`, 'u')
+// In `/wiki/Foo_(ما_هذا؟)` a mark before the `)` is part of the title. With a `/`, the `(...)` can hold the next url.
+const URL_TITLE_PARENS_SOURCE = String.raw`\([^\s/${PROSE_URL_TERMINATORS}]*\)`
+const URL_TITLE_PARENS = new RegExp(URL_TITLE_PARENS_SOURCE, 'gu')
+const URL_RUN = /(?:https?:\/\/|www\.)[^\s<>]*/gi
+const PROSE_URL_END = new RegExp(
+  String.raw`${URL_TITLE_PARENS_SOURCE}|\s|${PROSE_URL_CUT_SOURCE}`,
+  'gu'
+)
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_CUT_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
@@ -64,8 +72,8 @@ const CJK_URL_START = new RegExp(
   'giu'
 )
 const PROSE_URL_END_OR_NEXT_START = new RegExp(
-  String.raw`\s|${PROSE_URL_CUT_SOURCE}|${CJK_URL_START_SOURCE}`,
-  'iu'
+  String.raw`${URL_TITLE_PARENS_SOURCE}|\s|${PROSE_URL_CUT_SOURCE}|${CJK_URL_START_SOURCE}`,
+  'giu'
 )
 // Only digits can follow a port (RFC 3986): CJK there is prose, or a password if an `@` follows.
 const PORT_BEFORE_CJK_PROSE = new RegExp(
@@ -281,26 +289,48 @@ function firstCutIndex(text: string): number {
   return (cjkCut ?? closerCut) === undefined ? -1 : url.length
 }
 
+/** The first match in a url that is not a `(...)` of its title. */
+function firstStop(url: string, stops: RegExp): RegExpExecArray | null {
+  stops.lastIndex = 0
+  let stop = stops.exec(url)
+  while (stop?.[0].startsWith('(')) {
+    stop = stops.exec(url)
+  }
+  return stop
+}
+
 /** Index of the first whitespace, terminator, unbalanced glued `)` or glued CJK prose, or -1. */
 export function findProseUrlEnd(text: string): number {
   // Linkify asks this per url, so try up to the next glued url before cutting all the text after it.
-  const stop = PROSE_URL_END_OR_NEXT_START.exec(text)
+  const stop = firstStop(text, PROSE_URL_END_OR_NEXT_START)
   if (stop?.[1]) {
     const cut = firstCutIndex(text.slice(0, stop.index + stop[0].length - stop[1].length))
     if (cut !== -1) {
       return cut
     }
   }
-  const end = stop?.[1] ? text.search(PROSE_URL_END) : (stop?.index ?? -1)
+  const end = (stop?.[1] ? firstStop(text, PROSE_URL_END) : stop)?.index ?? -1
   const cut = firstCutIndex(end === -1 ? text : text.slice(0, end))
   return cut === -1 ? end : cut
+}
+
+/** The text, equally long, with `-` for each `(...)` of a url's title when the text has Arabic marks. */
+function withoutUrlTitleParens(text: string): string {
+  if (!ARABIC_SENTENCE_MARK.test(text)) {
+    return text
+  }
+  return text.replace(URL_RUN, (url) =>
+    url.replace(URL_TITLE_PARENS, (parens) => '-'.repeat(parens.length))
+  )
 }
 
 /** The text cut around each run of terminators and glued CJK prose; odd entries are the runs, empty after a cut. */
 export function splitAtProseUrlTerminators(text: string, endsAtStrike = true): string[] {
   const openerEnds = endsAtStrike ? strikeOpenerEnds(text) : new Set<number>()
   let partStart = 0
-  return text.split(PROSE_URL_TERMINATOR_RUN).flatMap((piece, index) => {
+  const runs = withoutUrlTitleParens(text).split(PROSE_URL_TERMINATOR_RUN)
+  return runs.flatMap((masked, index) => {
+    const piece = text.slice(partStart, partStart + masked.length)
     if (index % 2 === 1) {
       partStart += piece.length
       return [piece]

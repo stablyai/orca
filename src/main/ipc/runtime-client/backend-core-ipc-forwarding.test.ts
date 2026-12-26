@@ -219,4 +219,28 @@ describe('backend core IPC forwarding and host', () => {
     await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
     forwarder.dispose()
   })
+
+  it('refuses workspacePorts:kill targeting Electron main without forwarding to the backend', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ ok: true }))
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(88)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const killHandler = ipcHandles.get('workspacePorts:kill')!
+
+    await expect(killHandler(event, { pid: process.pid, port: 9222 })).resolves.toEqual({
+      ok: false,
+      reason: 'Orca cannot stop its own process.'
+    })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    await expect(killHandler(event, { pid: process.pid + 1, port: 9222 })).resolves.toEqual({
+      ok: true
+    })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
+    forwarder.dispose()
+  })
 })
