@@ -1,15 +1,7 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -29,18 +21,8 @@ import {
   recordBotItemShow,
   withBotItemViewChanges
 } from './bot-item-view-scheduler'
+import { BotItemOwnerCheck } from './bot-item-owner-check'
 import { showBotItem, type BotItemShow } from './use-bot-items'
-
-export type OwnerCheckResult = 'present' | 'deleted' | 'forbidden' | 'failed'
-
-export function botItemOwnerCheckError(error: unknown): OwnerCheckResult {
-  if (isBotItemGone(error)) {
-    return 'deleted'
-  }
-  return isRuntimeScopeForbiddenError(error) ? 'forbidden' : 'failed'
-}
-// A bot-scoped not_found can mean the item moved to another group member.
-export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -51,6 +33,9 @@ export type BotItemViewRead = {
   refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
+  /** The last ask for older events failed; they still wait. */
+  earlierFailed?: boolean
+  /** The latest read failed; `item`, if any, is the last good read. */
   failed: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
@@ -324,10 +309,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
-    failed: (failed || earlierFailed || forbidden) && !deleted,
+    earlierFailed: earlierFailed && !deleted,
+    failed: (failed || forbidden) && !deleted,
     deleted,
     forbidden,
     loadEarlier,
-    retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
+    retry: () => setAttempt((value) => value + 1)
   }
 }
