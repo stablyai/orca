@@ -164,6 +164,27 @@ export type AgySwitchCandidateResolution =
   | { candidate: { accountId: string; label: string } }
   | { reason: AutomaticAccountSwitchSkipReason }
 
+const freshAgyReadingShowsGroupRoom = (
+  reading: ReturnType<typeof storedAntigravityReading>,
+  group: AgyQuotaGroup,
+  now: number,
+  staleMs: number
+) => {
+  if (!reading?.buckets?.length || reading.extraUsage?.enabled) {
+    return false
+  }
+  const hasGroupBucket = reading.buckets.some(
+    (bucket) =>
+      group === 'all' ||
+      (bucket.id
+        ? bucket.id.startsWith(`${group}-`)
+        : group === 'gemini'
+          ? /^gemini\b/i.test(bucket.group ?? '')
+          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+  )
+  return hasGroupBucket && !agyReadingVetoesGroup(reading, group, now, staleMs)
+}
+
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
   cooldowns: Readonly<Record<string, number>> | undefined,
@@ -211,8 +232,9 @@ export function resolveAgySwitchCandidate(
       stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
+    const freshRoom = freshAgyReadingShowsGroupRoom(freshReading, group, now, staleMs)
     if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      (!freshRoom && isAgyAccountCoolingDown(cooldowns, account.id, group, now)) ||
       agyReadingVetoesGroup(freshReading, group, now, staleMs)
     ) {
       flags.coolingDown = true

@@ -7,14 +7,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/credentials/native-file-credential-stage'
+import { projectAntigravityUsageLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import {
   DESTINATION,
   RESET,
   SOURCE,
   THIRD,
   createAgyHarness as createHarness,
+  storedAccount,
   stopAgyHarnessRateLimits
 } from './automatic-antigravity-account-switch.test-fixture'
+import { agyCooldownKey } from '../../antigravity/accounts/agy-quota-group'
+import { resolveAgySwitchCandidate } from './automatic-antigravity-quota-cuts'
 
 vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
   ...(await orig()),
@@ -64,6 +68,47 @@ afterEach(async () => {
   stopAgyHarnessRateLimits()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
+})
+
+it('lets a newer trusted room reading clear a stale group cooldown without ignoring a live block', () => {
+  const target = { runtime: 'host', wslDistro: null } as const
+  const now = RESET - 60_000
+  const cooldowns = { [agyCooldownKey('b', 'gemini')]: RESET }
+  const bucket = (id: string, usedPercent: number) => ({
+    id,
+    name: id,
+    group: 'Gemini models',
+    usedPercent,
+    windowMinutes: id.endsWith('weekly') ? 10_080 : 300,
+    resetsAt: RESET,
+    resetDescription: null
+  })
+  const reading = (buckets: ReturnType<typeof bucket>[], updatedAt = now) =>
+    projectAntigravityUsageLimits(
+      { session: null, weekly: null, buckets, emptyQuotaNote: null },
+      updatedAt
+    )
+  const pick = (usage?: ReturnType<typeof reading>) =>
+    resolveAgySwitchCandidate(
+      [{ account: storedAccount('b', DESTINATION, usage) }],
+      cooldowns,
+      'gemini',
+      target,
+      now,
+      60 * 60_000,
+      { isCurrent: () => true }
+    )
+
+  expect(pick(reading([bucket('gemini-weekly', 0)]))).toMatchObject({
+    candidate: { accountId: 'b' }
+  })
+  expect(pick(reading([bucket('gemini-5h', 100), bucket('gemini-weekly', 0)]))).toEqual({
+    reason: 'all-cooling-down'
+  })
+  expect(pick(reading([bucket('gemini-weekly', 0)], now - 2 * 60 * 60_000))).toEqual({
+    reason: 'all-cooling-down'
+  })
+  expect(pick()).toEqual({ reason: 'all-cooling-down' })
 })
 
 it.runIf(exchangeSupported)(
