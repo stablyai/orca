@@ -36,3 +36,20 @@ export async function run() {
   if (await again('\\n[automount]\\nenabled=false\\n')) { log('real folder ' + root(`mountpoint /mnt/c; mkdir -p /mnt/c/qaopen; echo 'LINUX file, mounting is off' > /mnt/c/qaopen/plain.qatxt; chown -R u /mnt/c/qaopen; cat /mnt/c/qaopen/plain.qatxt`)); await acts('mounting off', 'same name as on C:', c + 'plain.qatxt') } else log('SETUP: host not ready with mounting off')
   await q.killApp().catch(() => ''); process.exit(0)
 }
+
+/** #83670: the menus a user clicks for a workspace of the WSL host; code.exe is a stand-in, Explorer is the real one */
+export async function runMenus() {
+  app(); try {
+    q.hold('qarun'); const ed = join(TOOLS, 'editor.exe'); mkdirSync(TOOLS, { recursive: true }); log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(import.meta.dirname, 'stand-in-editor.cjs'), '--outfile', ed], 240000).slice(-150)); copyFileSync(ed, join(TOOLS, 'code.exe')); process.env.PATH = `${TOOLS};${process.env.PATH}`
+    const made = await hostProject('menus', 'menus1'); await q.leaveSettings?.(); log('editors ' + JSON.stringify(await js(`await g().updateSettings({openInApplications:[{id:'vscode',label:'VS Code',command:A.t+'\\\\code.exe'}]});g().setRightSidebarOpen(true);g().setRightSidebarTab('explorer');await zz(4000);return g().settings.openInApplications`, { t: TOOLS }))); log('watching ' + await watchMain())
+    const items = () => js(`return [...document.querySelectorAll('[role=menuitem]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim().replace(/\\n+/g,' | ')+(e.getAttribute('aria-disabled')||e.dataset.disabled!==undefined?' (off)':''))`)
+    const right = async (find) => { const at = await js(q.rect(find)); if (!Array.isArray(at)) return 'NOT FOUND'; const W = await q.win(); for (const type of ['mousePressed', 'mouseReleased']) await W.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'right', clickCount: 1 }); W.close(); await sleep(1500); return at }
+    const pick = (re) => q.click(q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.getClientRects().length&&${re}.test(e.innerText.trim()))`))
+    const ROW = `[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.getClientRects().length&&decodeURIComponent(e.dataset.worktreeId).includes('/menus1/cw'))`, FILE = `[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length&&!e.closest('[data-tab-id]')&&e.innerText?.trim()==='a.txt').pop()`
+    for (const [name, find, sub, re] of [['workspace row, File Explorer', ROW, true, '/^File Explorer/'], ['workspace row, VS Code', ROW, true, '/^VS Code/'], ['a.txt in the file list, Reveal', FILE, false, '/^Reveal in (File )?Explorer/'], ['a.txt in the file list, VS Code', FILE, true, '/^VS Code/']]) {
+      await q.esc(); const n = calls().length; await asked(); const at = await right(find), first = await items(); let opened = null; if (sub) { opened = await pick('/^Open in(?! New)/'); await sleep(1200) } const list = await items(); await q.shot('menu-' + name.replace(/\W+/g, '-')); const c = await pick(re); await sleep(6000); const toasts = await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=dialog]')].map(e=>e.innerText.slice(0,200))`)
+      log(`${name}: menu at ${JSON.stringify(at)} ${JSON.stringify(first)}; submenu ${opened} ${JSON.stringify(list)}`); log(`RESULT ${name}: ${c}; Orca asked for ${JSON.stringify(await asked())}; Explorer shows ${explorer() || 'nothing'}; stand-in ${calls().slice(n).join(' ') || 'NOT STARTED'}; messages ${JSON.stringify(toasts)}`)
+    }
+    log('workspace ' + JSON.stringify(made))
+  } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { await q.killApp().catch(() => ''); process.exit(0) }
+}
