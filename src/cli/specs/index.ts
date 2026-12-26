@@ -54,6 +54,7 @@ import { PLUGIN_INSTALL_COMMAND_SPECS } from './plugin-install'
 import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
 import { MCP_COMMAND_SPECS } from './mcp'
 import { WINDOW_COMMAND_SPECS } from './window'
+import { SETTINGS_COMMAND_SPECS } from './settings'
 
 export const COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
@@ -65,6 +66,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...FILE_COMMAND_SPECS,
   ...AUTOMATION_COMMAND_SPECS,
   ...WORKSPACE_CLEANUP_COMMAND_SPECS,
+  ...SETTINGS_COMMAND_SPECS,
   ...BROWSER_BASIC_COMMAND_SPECS,
   ...BROWSER_TAB_PROFILE_COMMAND_SPECS,
   ...BROWSER_ADVANCED_COMMAND_SPECS,

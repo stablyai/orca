@@ -70,3 +70,12 @@ These three only read. In `preview`, `rows[].evaluation` says what the user's ru
 `ORCA workspace cleanup run --json` applies the rules now: it checks each workspace again and removes what still matches. `ORCA workspace cleanup rules set --rule <rule> --on|--off --json` changes one rule for the whole host; a project's own setting still wins. A rule turned on can remove workspaces later by itself.
 
 In a general cleanup of Git worktrees or folders, never delete one that `ORCA worktree ps` lists for the same host, wherever it lies, unless the user asked to remove that workspace; compare real paths, not links. A missing row does not prove a folder is free: Orca can hide a worktree, `truncated: true` cuts the list, and hosts in `hostScope.omittedHostIds` were not read. When in doubt, keep it and tell the user.
+
+## Settings of an Orca host
+
+```text
+ORCA settings get [KEY] --json
+ORCA settings set KEY <json> --json
+```
+
+`get` reads the settings of the running Orca, or of a paired server with `--environment <server>`. Run `set` only when the user explicitly asks. The value is JSON, so quote text twice: `'"text"'`. A nested key such as `agentDefaultArgs.claude` changes one entry and keeps the others. If the command says a setting can only be changed in the Orca app, tell the user; do not try another way.

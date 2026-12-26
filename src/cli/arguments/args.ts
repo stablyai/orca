@@ -228,8 +228,25 @@ export function findCommandSpec(
   return specs.find((spec) => specPaths(spec).some((candidate) => matches(candidate, commandPath)))
 }
 
+/** A mistyped settings VALUE can be a secret in any place, so this error repeats none of the words. */
+function refuseMistypedSettings(spec: CommandSpec | undefined, parsed: ParsedArgs): void {
+  const { flags } = parsed
+  const complete = spec?.path[1] !== 'set' || (flags.has('key') && flags.has('value'))
+  const allowed = spec && effectiveAllowedFlags(spec)
+  if (complete && allowed && [...flags.keys()].every((flag) => allowed.includes(flag))) {
+    return
+  }
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `Cannot read this settings command. The words are not shown, because VALUE can be a secret. Use \`orca settings get [KEY]\` or \`orca settings set KEY VALUE\`, and put both quotes around text, for example '"--verbose"' or '"two words"'.`
+  )
+}
+
 export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs): void {
   const spec = findCommandSpec(specs, parsed.commandPath)
+  if (parsed.commandPath[0] === 'settings' && parsed.commandPath.length > 1) {
+    refuseMistypedSettings(spec, parsed)
+  }
   if (!spec) {
     const path = parsed.commandPath.join(' ')
     // A real group is not a typo; point at its help instead of unrelated suggestions.
