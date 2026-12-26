@@ -434,26 +434,32 @@ describe('the session an address check opens', () => {
   })
 
   it('is left alone when the server gives every client the same id', async () => {
-    const open = new Set<string>()
+    // A bot has used the server since before Orca first checks its address.
+    const open = new Set(['shared'])
+    const methods: string[] = []
     const fetch = async (url: string | URL, init?: RequestInit) => {
       if (new URL(url).pathname !== '/mcp') {
         return new Response('{}', { status: 404 })
       }
+      methods.push(init?.method ?? 'GET')
       if (init?.method === 'DELETE') {
         open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
         return new Response(null, { status: 204 })
       }
-      open.add('shared')
       return Response.json(
         { jsonrpc: '2.0', id: 1, result: answers[0][1] },
         { headers: { 'mcp-session-id': 'shared' } }
       )
     }
-    await discoverBotToolAuth(app.url, { fetch })
-    await vi.waitFor(() => expect([...open]).toEqual([]))
-    // A bot now uses the server; adding the same address to another bot checks it again.
-    open.add('shared')
-    await discoverBotToolAuth(app.url, { fetch })
+    const settled = () => new Promise((resolve) => setImmediate(resolve))
+    const address = `${app.url}?one-session-id`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    // The first check opens a second session to compare the two ids.
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await settled()
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await settled()
+    expect(methods).toEqual(['POST', 'POST', 'POST'])
     expect([...open]).toEqual(['shared'])
   })
 

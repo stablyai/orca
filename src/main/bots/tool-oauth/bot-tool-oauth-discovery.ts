@@ -50,8 +50,8 @@ export type BotToolDiscoveryOptions = {
 
 const PROBE_DEADLINE_MS = 15_000
 const END_SESSION_DEADLINE_MS = 5_000
-/** The session last ended at each address. */
-const endedSessions = new BoundedMap<string, string>({ maxEntries: 256 })
+/** Whether the app at an address gives every client the same session id. */
+const sharesSessionId = new BoundedMap<string, boolean>({ maxEntries: 256 })
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
@@ -62,17 +62,68 @@ async function latestProtocolVersion(): Promise<string> {
 
 class Unavailable extends Error {}
 
-/** The check needs only the answer to its `initialize`; without a DELETE the app keeps the session. */
-async function endSession(send: OAuthFetch, url: string, sessionId: string): Promise<void> {
+type SessionRequest = { send: OAuthFetch; url: string; signal: AbortSignal }
+
+function initialize({ send, url, signal }: SessionRequest, protocolVersion: string) {
+  return send(url, {
+    method: 'POST',
+    redirect: 'manual',
+    credentials: 'omit',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': protocolVersion
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion,
+        capabilities: {},
+        clientInfo: { name: 'Orca', version: '1' }
+      }
+    })
+  })
+}
+
+async function endSession({ send, url, signal }: SessionRequest, sessionId: string) {
   const ended = await send(url, {
     method: 'DELETE',
     redirect: 'manual',
     credentials: 'omit',
-    signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
+    signal,
     // No protocol version: an older app may refuse the one Orca asked for.
     headers: { 'mcp-session-id': sessionId }
   })
   await ended.body?.cancel()
+}
+
+/**
+ * The check needs only the answer to its `initialize`; without a DELETE the app keeps the session.
+ * Some apps give every client one id, where a DELETE would end an agent's live session, so the
+ * first session at an address is compared with a second one.
+ */
+async function endCheckSession(
+  request: SessionRequest,
+  sessionId: string,
+  protocolVersion: string
+): Promise<void> {
+  const opened = [sessionId]
+  if (!sharesSessionId.has(request.url)) {
+    const second = await initialize(request, protocolVersion)
+    await second.body?.cancel()
+    const secondId = second.headers.get('mcp-session-id')
+    if (!secondId) {
+      return
+    }
+    sharesSessionId.set(request.url, secondId === sessionId)
+    opened.push(secondId)
+  }
+  if (!sharesSessionId.get(request.url)) {
+    await Promise.allSettled(opened.map((id) => endSession(request, id)))
+  }
 }
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
@@ -86,27 +137,7 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const protocolVersion = await latestProtocolVersion()
   let response: Response
   try {
-    response = await send(url, {
-      method: 'POST',
-      redirect: 'manual',
-      credentials: 'omit',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': protocolVersion
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion,
-          capabilities: {},
-          clientInfo: { name: 'Orca', version: '1' }
-        }
-      })
-    })
+    response = await initialize({ send, url, signal }, protocolVersion)
   } catch {
     throw new Unavailable()
   }
@@ -120,11 +151,10 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const mcp = ok ? await answersInitialize(response).catch(() => false) : false
   await response.body?.cancel().catch(() => undefined)
   const sessionId = response.headers.get('mcp-session-id')
-  // An id seen before may be one the server gives everyone: a DELETE could end an agent's session.
-  if (ok && sessionId && endedSessions.get(url) !== sessionId) {
-    endedSessions.set(url, sessionId)
-    // Nothing waits on it, and no failure to send it may change the answer.
-    void endSession(send, url, sessionId).catch(() => undefined)
+  if (ok && sessionId) {
+    // Nothing waits on it, and no failure in it may change the answer.
+    const request = { send, url, signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS) }
+    void endCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
   }
   return { status: response.status, mcp, challenge }
 }
