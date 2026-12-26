@@ -3,8 +3,8 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
+import { formatAgentConversationRow } from './agent-conversation-text'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
@@ -14,20 +14,19 @@ import {
 } from '../hosts/omitted-host-scope-selectors'
 import {
   AGENT_READ_MAX_LIMIT,
-  type AgentConversationRow,
   type AgentListResult,
   type AgentReadEntry,
   type AgentReadResult,
   type AgentReadTool,
   type AgentShowResult
-} from '#shared/agent-conversations/agent-conversation-contracts'
-import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+} from '../../shared/agent-conversations/agent-conversation-contracts'
+import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
   isUnattachedAgentSessionReadRefusal
-} from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+} from '../../shared/agent-session/failures/structured-agent-session-read-refusal'
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
@@ -105,29 +104,12 @@ async function callAgentMethod<TResult>(client: RuntimeClient, method: string, p
   })
 }
 
-function address(row: { orcaSessionId: string | null }): string {
-  return row.orcaSessionId
-    ? `${ORCA_SESSION_ADDRESS_PREFIX}${row.orcaSessionId}`
-    : 'none yet (Orca names a terminal agent after its first report)'
-}
-
-function formatAgentRow(row: AgentConversationRow): string {
-  return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
-    `  id: ${address(row)}`,
-    ...(row.title ? [`  title: ${row.title}`] : []),
-    ...(row.lastAssistantMessage
-      ? [
-          `  last reply: ${sliceAtCodeUnitLimit(row.lastAssistantMessage.replace(/\s+/g, ' '), 200)}`
-        ]
-      : [])
-  ].join('\n')
-}
-
 function formatAgentList(result: WithAnnotatedHostScope<AgentListResult>): string {
   const scope = result.hostScope
   const lines = [
-    result.agents.length === 0 ? 'No open agents.' : result.agents.map(formatAgentRow).join('\n\n')
+    result.agents.length === 0
+      ? 'No open agents.'
+      : result.agents.map(formatAgentConversationRow).join('\n\n')
   ]
   if (result.truncated) {
     lines.push(
@@ -147,7 +129,7 @@ function formatAgentShow(result: AgentShowResult): string {
   if (result.places.length === 0) {
     return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
   }
-  return result.places.map(formatAgentRow).join('\n\n')
+  return result.places.map(formatAgentConversationRow).join('\n\n')
 }
 
 function formatTool(tool: AgentReadTool): string {

@@ -39,6 +39,8 @@ const childRuns = new WeakMap<
     permission?: string | null
     fallbackModel?: string
     steering?: AgentSessionCapabilities['steering']
+    reportedModel?: string
+    reportedModelObserved?: boolean
   }
 >()
 
@@ -63,6 +65,13 @@ export function structuredAgentSessionRuntimeSteering(
     : undefined
 }
 
+/** The model the ready child reports now; display-only, never saved intent or send authority. */
+export function structuredAgentSessionRuntimeReportedModel(
+  child: StructuredAgentSessionProviderChild
+): string | undefined {
+  return child.phase === 'ready' ? childRuns.get(child)?.reportedModel : undefined
+}
+
 /** The current child's startup report or applied evidence; never saved intent or send authority. */
 export function structuredAgentSessionRuntimePermission(
   child: StructuredAgentSessionProviderChild | undefined
@@ -78,8 +87,15 @@ export function noteStructuredAgentSessionRuntimeOptions(
   steering?: AgentSessionCapabilities['steering']
 ): void {
   const previous = childRuns.get(child)
+  if (reported.model !== undefined && (!initial || !previous?.reportedModelObserved)) {
+    childRuns.set(child, {
+      ...previous,
+      reportedModel: reported.model === 'default' ? undefined : reported.model,
+      reportedModelObserved: true
+    })
+  }
   if ('fallbackModel' in reported) {
-    childRuns.set(child, { ...previous, fallbackModel: reported.fallbackModel })
+    childRuns.set(child, { ...childRuns.get(child), fallbackModel: reported.fallbackModel })
   }
   if (
     reported.reportedPermissionMode !== undefined &&

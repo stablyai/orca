@@ -2,6 +2,7 @@ import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/
 import {
   structuredAgentSessionRuntimeFallbackModel,
   structuredAgentSessionRuntimePermission,
+  structuredAgentSessionRuntimeReportedModel,
   structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -69,8 +70,15 @@ export function structuredAgentSessionStatusSummary({
   const { openAsyncQuestion, ...projected } = state.summary
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
-  // Acknowledged record options remain authoritative across model switches.
-  const model = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  // Keep `model` as the saved pick for older clients; newer clients display `reportedModel` first.
+  const reportedModel = session.child
+    ? normalizeOptionalField(
+        structuredAgentSessionRuntimeReportedModel(session.child),
+        AGENT_MODEL_MAX_LENGTH
+      )
+    : undefined
+  const savedModel = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  const model = savedModel
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
@@ -114,6 +122,8 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
+    ...(reportedModel ? { reportedModel } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
@@ -210,6 +220,7 @@ export function renamedStructuredStatusSummary(
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
     model: prevModel,
+    savedModel: prevSavedModel,
     effort: prevEffort,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
@@ -217,9 +228,11 @@ export function renamedStructuredStatusSummary(
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
-  const model = record
+  const savedModel = record
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
-    : prevModel
+    : prevSavedModel
+  // Keep the legacy field tied to the saved pick so older clients still refresh their options.
+  const model = record ? savedModel : prevModel
   const effort = record ? record.options?.effort : prevEffort
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
@@ -234,6 +247,7 @@ export function renamedStructuredStatusSummary(
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
