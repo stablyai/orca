@@ -199,6 +199,83 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     expect(reports()).toHaveLength(1)
   })
 
+  it.each(['peek', 'fenced', 'take', 'peek and take'] as const)(
+    'decides a held finish when the notified Run check ends with %s',
+    async (outcome) => {
+      const { dispatchId, leadRunId } = setup()
+      const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+      const { messageWaiters } = runtime.parts.input
+      const mailbox = `run:${leadRunId}`
+      const deps = runtime.parts.workers.workerTurnStopReportDeps
+      const reports = () =>
+        db.inbox.getUnreadMessages(`run:${dispatch.run_id}`).filter((m) => m.type === 'escalation')
+      void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+      await check(WORKER_HANDLE, ctx)
+      const start = (peek: boolean) => {
+        const ready = Promise.withResolvers<void>()
+        vi.mocked(runtime.waitForMessage).mockImplementationOnce((...args) => {
+          const pending = messageWaiters.wait(...args)
+          ready.resolve()
+          return pending
+        })
+        const result = check(WORKER_HANDLE, ctx, { run: leadRunId, wait: true, peek })
+        return { ready: ready.promise, result }
+      }
+      const first = start(outcome.startsWith('peek'))
+      await first.ready
+      const second = outcome === 'peek and take' ? start(false) : undefined
+      await second?.ready
+      expect(
+        observeWorker(
+          db,
+          { kind: 'local', dispatch },
+          {
+            presence: 'at-rest',
+            fence: 'held',
+            legacyStopKey: 'held',
+            rest: { reason: 'finished', from: WORKER_HANDLE, lastOutput: undefined }
+          },
+          deps
+        )
+      ).toBe(false)
+      await harness.call(
+        'orchestration.send',
+        { from: 'term_coord', to: `dispatch:${dispatchId}`, subject: 'waiting' },
+        ctx
+      )
+      messageWaiters.notify(mailbox)
+      if (outcome === 'fenced') {
+        db.runBindings.bindRun({
+          runId: leadRunId,
+          coordinatorHandle: SUCCESSOR_HANDLE,
+          coordinatorPaneKey: 'tab_next:55555555-5555-4555-8555-555555555555'
+        })
+        await expect(first.result).rejects.toMatchObject({ code: 'consumer_fenced' })
+      } else {
+        await expect(first.result).resolves.toMatchObject({ messages: [{ subject: 'waiting' }] })
+        await second?.result
+      }
+      const consumed = outcome === 'take' || outcome === 'peek and take'
+      expect(readCoordinatorMailCount(db, dispatchId)).toBe(consumed ? 2 : 1)
+      expect(reports()).toHaveLength(consumed ? 0 : 1)
+      expect([...deps.redirectedMailWaits!.release(mailbox)]).toEqual([])
+    }
+  )
+
+  it('credits redirected group mail only after the lead takes its own copy', async () => {
+    const { dispatchId, leadRunId } = setup()
+    await harness.call(
+      'orchestration.send',
+      { from: 'term_coord', to: '@all', subject: 'group' },
+      ctx
+    )
+    expect(readCoordinatorMailCount(db, dispatchId)).toBe(0)
+    await expect(check(WORKER_HANDLE, ctx, { run: leadRunId })).resolves.toMatchObject({
+      messages: [{ subject: 'group' }]
+    })
+    expect(readCoordinatorMailCount(db, dispatchId)).toBe(1)
+  })
+
   it.each([
     ['the same process with a new handle', REISSUED_HANDLE, INCARNATION, 1],
     ['a replacement with the original handle', WORKER_HANDLE, REPLACEMENT, 0],

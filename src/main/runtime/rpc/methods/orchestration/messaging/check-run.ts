@@ -29,11 +29,9 @@ import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
-type CheckParamsInput = z.infer<typeof CheckParams>
-
 export async function checkRunMailbox(
   args: {
-    params: CheckParamsInput
+    params: z.infer<typeof CheckParams>
     runtime: OrcaRuntimeService
     db: OrchestrationDb
     handle: string
@@ -238,6 +236,8 @@ export async function checkRunMailbox(
   }
 
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
+  const runCheck = Promise.withResolvers<boolean>()
+  let delivered = false
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
@@ -255,6 +255,7 @@ export async function checkRunMailbox(
           : await runtime.waitForMessage(address, {
               typeFilter: typeFilter as string[] | undefined,
               timeoutMs: remainingMs,
+              runCheck: runCheck.promise,
               signal
             })
       try {
@@ -292,10 +293,12 @@ export async function checkRunMailbox(
       }
       const batch = await takeDelivery(typeFilter, waitResult)
       if (batch || !audienceReader) {
+        delivered = Boolean(batch?.messages.length)
         return result(batch)
       }
     }
   } finally {
+    runCheck.resolve(delivered)
     clearInterval(rearmRelays)
   }
 }
