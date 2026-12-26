@@ -24167,7 +24167,7 @@
         "signedInNextAccount": "已登录。你的下一条消息将使用 {{nextAccount}}",
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
-        "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",
+        "notSignedInOnAccount": "{{account}} 已退出登录。",
         "notSignedInNextAccount": "{{agent}} 尚未在 {{account}} 上登录。你的下一条消息将使用 {{nextAccount}}",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登录。",
         "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户尚未登录。",
@@ -24178,6 +24178,11 @@
         "runsCommand": "在终端中运行 {{command}}",
         "thenSlashCommand": "请先登录，然后输入 {{slashCommand}}",
         "signsInAgy": "在浏览器中使用 Google 登录 agy"
+      },
+      "keptAccount": {
+        "removed": "账户已移除",
+        "sendWith": "使用 {{account}} 发送",
+        "signInOnHost": "请在 {{host}} 上登录 {{account}}。"
       },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",

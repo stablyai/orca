@@ -25135,7 +25135,7 @@
         "signedInNextAccount": "Angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
-        "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",
+        "notSignedInOnAccount": "{{account}} ist abgemeldet.",
         "notSignedInNextAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
         "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist nicht angemeldet.",
@@ -25146,6 +25146,11 @@
         "runsCommand": "Führt {{command}} in einem Terminal aus",
         "thenSlashCommand": "Anmelden und dann {{slashCommand}} eingeben.",
         "signsInAgy": "Meldet agy im Browser mit Google an"
+      },
+      "keptAccount": {
+        "removed": "Konto entfernt",
+        "sendWith": "Mit {{account}} senden",
+        "signInOnHost": "Melde dich auf {{host}} bei {{account}} an."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity-Anmeldung: {{method}}. Ändern",

@@ -55,8 +55,8 @@ export function nativeChatNotSignedInSentence(
     }
     return t(
       'components.native-chat.signInNotice.notSignedInOnAccount',
-      "{{agent}} isn't signed in on {{account}}.",
-      { agent: agentName, account }
+      '{{account}} is signed out.',
+      { account }
     )
   }
   const host = setup?.hostLabel?.trim()

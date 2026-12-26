@@ -26213,7 +26213,7 @@
         "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
-        "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "notSignedInOnAccount": "{{account}} está desconectado.",
         "notSignedInOnHost": "O {{agent}} não está conectado em {{host}}.",
         "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
@@ -26223,6 +26223,11 @@
         "runsCommand": "Executa {{command}} em um terminal",
         "thenSlashCommand": "Entre e depois digite {{slashCommand}}.",
         "signsInAgy": "Faz login do agy com o Google no seu navegador"
+      },
+      "keptAccount": {
+        "removed": "Conta removida",
+        "sendWith": "Enviar com {{account}}",
+        "signInOnHost": "Entre em {{account}} em {{host}}."
       },
       "antigravityAuth": {
         "chipLabel": "O Antigravity entra com {{method}}. Alterar",

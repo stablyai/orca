@@ -24336,7 +24336,7 @@
         "signedInNextAccount": "Sesión iniciada. Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
-        "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",
+        "notSignedInOnAccount": "{{account}} tiene la sesión cerrada.",
         "notSignedInNextAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}». Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSignedInOnHost": "{{agent}} no ha iniciado sesión en {{host}}.",
         "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», en la que no se ha iniciado sesión.",
@@ -24347,6 +24347,11 @@
         "runsCommand": "Ejecuta {{command}} en un terminal",
         "thenSlashCommand": "Inicia sesión y luego escribe {{slashCommand}}.",
         "signsInAgy": "Inicia sesión en agy con Google en tu navegador"
+      },
+      "keptAccount": {
+        "removed": "Cuenta eliminada",
+        "sendWith": "Enviar con {{account}}",
+        "signInOnHost": "Inicia sesión en {{account}} en {{host}}."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity inicia sesión con {{method}}. Cambiar",
