@@ -50,6 +50,7 @@ import { AndroidStreamController } from '../android/android-stream-controller'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
 import { ANDROID_AVD_BOOT_TIMEOUT_MS } from '../../../shared/emulator/emulator-attach-timeouts'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
+import { sleep } from '#shared/timers/sleep'
 
 export type AndroidEmulatorBackendOptions = {
   runner?: AndroidCommandRunner
@@ -97,7 +98,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.sdkState = new AndroidSdkState(options.sdk !== undefined, options.sdk ?? null)
     this.bootTimeoutMs = options.bootTimeoutMs ?? ANDROID_AVD_BOOT_TIMEOUT_MS
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
-    this.sleep = options.sleep ?? defaultSleep
+    this.sleep = options.sleep ?? sleep
     this.ensureJar = options.ensureJar ?? ensureScrcpyServerJar
     this.startStreamSession = options.startStreamSession ?? startAndroidStreamSession
     this.streamMaxSize = options.streamMaxSize ?? 1280
@@ -309,8 +310,4 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private requireSdk(): AndroidSdkPaths {
     return this.sdkState.require()
   }
-}
-
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

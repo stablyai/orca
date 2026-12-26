@@ -19,8 +19,7 @@ import {
   subscribeLiveReadCache,
   watchLegacyItems
 } from './bot-item-live-cache'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Null until the host's own read lands: a list read carries no waiting ask, so it cannot stand in. */
 export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | null {

@@ -86,10 +86,6 @@ export function recordHostHeapSample(
   }
 }
 
-export function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
-
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string
