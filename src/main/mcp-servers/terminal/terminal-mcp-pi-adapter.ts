@@ -1,7 +1,9 @@
 // Pi's terminal: an extension Orca loads with it registers the host list's servers for that run.
 import { mkdir, readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/bot-tools-pi'
+import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/tools/bot-tools-pi'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   getDefaultPiAgentDir,
   ORCA_MANAGED_EXTENSION_MARKER,
@@ -90,10 +92,12 @@ export const pi: TerminalMcpAdapter = {
       return command ? delivered(command) : skip(NOT_PLAIN)
     }
     const env = effectiveLaunchEnv(launch)
-    const agentDir =
+    const agentDir = expandLeadingHomePath(
       env.ORCA_PI_SOURCE_AGENT_DIR ??
-      env.PI_CODING_AGENT_DIR ??
-      getDefaultPiAgentDir('pi', undefined)
+        env.PI_CODING_AGENT_DIR ??
+        getDefaultPiAgentDir('pi', undefined),
+      homedir()
+    )
     const installed = await installPiMcpExtension(agentDir)
     if (!installed) {
       return skip('its extension couldn’t be written to the Pi agent folder')

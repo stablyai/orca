@@ -13,13 +13,13 @@ import {
 import {
   BOT_AVATAR_COLORS,
   DEFAULT_BOT_AVATAR_COLOR
-} from '../../../../src/shared/bots/bot-avatar-color'
+} from '../../../../src/shared/bots/avatars/bot-avatar-color'
 import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
 import {
   BOT_AVATAR_OUTFITS,
   wornBotOutfit,
   type BotAvatarOutfit
-} from '../../../../src/shared/bots/bot-avatar-outfit'
+} from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
