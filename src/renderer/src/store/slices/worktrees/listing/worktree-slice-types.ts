@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult,
@@ -19,9 +18,6 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type WorktreeSliceGet = Parameters<StateCreator<AppState>>[1]
-export type WorktreeSliceSet = Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0]
-
 export type BackgroundRuntimeRefreshOptions = {
   reuseRecentCompatibilityFailure?: boolean
 }
@@ -29,6 +25,7 @@ export type BackgroundRuntimeRefreshOptions = {
 export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
   executionHostId: ExecutionHostId
   repoKind?: RepoKind
+  waitForStartupBatch?: () => Promise<void>
   requireAuthoritative?: boolean
   directSshAuthority?: DirectSshAuthority
   // Each caller’s purge snapshot needs its own teardown; never share it with coalesced scan state (#10562).
@@ -68,14 +65,6 @@ export type DetectedWorktreeRefreshOutcome =
       executionHostId: ExecutionHostId
       directSshAuthority?: DirectSshAuthority
     }
-
-export type WorktreeWithLineage = Worktree & {
-  parentWorktreeId?: string | null
-  childWorktreeIds?: string[]
-  lineage?: WorktreeLineage | null
-  /** worktree.show/set: the host's workspace record; older hosts omit it. */
-  workspaceLineage?: WorkspaceLineage | null
-}
 
 export type WorktreeHostMatchOptions = {
   unhostedWorktreesMatchHost?: boolean

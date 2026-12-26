@@ -1,3 +1,4 @@
+import { loadHeadlessEmulator } from '../../../../daemon/emulation/headless-emulator-loader'
 import {
   mobileSnapshotByteBudget,
   sendSnapshotFrames,
@@ -19,6 +20,7 @@ import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
+import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
 
@@ -46,8 +48,7 @@ async function publishSnapshot(
     clientId,
     isMobile,
     missingHeadlessStateBeforeMobileFit,
-    rendererMountRequestedBeforePty,
-    serializerGenerationBeforeMobileFit
+    rendererMountRequestedBeforePty
   } = args
   const { signal } = registration
   if (isMobile && clientId) {
@@ -66,11 +67,20 @@ async function publishSnapshot(
   }
 
   // After an exit only the held model is read: renderer seeding would build a model for a dead PTY.
-  const seedsFromRenderer = (): boolean =>
+  const needsRenderer = (): boolean =>
     missingHeadlessStateBeforeMobileFit && !registration.ptyExited
+  if (needsRenderer()) {
+    // Provider and renderer screens remain usable without a local model.
+    state.canSeedHeadlessFromRenderer = !!(await loadHeadlessEmulator().catch(() => null))
+    if (state.closed) {
+      return
+    }
+  }
   // Fit first so the seed uses the phone-owned grid.
   const hydratedFromRenderer =
-    seedsFromRenderer() && (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
+    state.canSeedHeadlessFromRenderer &&
+    needsRenderer() &&
+    (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
   if (state.closed) {
     return
   }
@@ -88,7 +98,7 @@ async function publishSnapshot(
   }
   // Missing model state, unlike blank text, means never-attached; null renderer answers fall back to mount wait even for stale host flags.
   const needsRendererScreen =
-    seedsFromRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
+    needsRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
   let rendererReady =
     needsRendererScreen &&
     (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
@@ -98,32 +108,10 @@ async function publishSnapshot(
   const mountRequested =
     needsRendererScreen &&
     !rendererReady &&
-    (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
+    (rendererMountRequestedBeforePty ||
+      runtime.rendererTerminalSerializer.requestTabMount(params.terminal))
   if (mountRequested) {
-    // Idle PTYs emit no later bytes; wait for evidence this remount settled before replay.
-    const mountWaitController = new AbortController()
-    const abortMountWait = (): void => mountWaitController.abort()
-    state.abortRendererMountWait = abortMountWait
-    if (signal.aborted) {
-      abortMountWait()
-    } else {
-      signal.addEventListener('abort', abortMountWait, { once: true })
-    }
-    const rendererReadyPromise = runtime
-      .waitForRendererTerminalSerializer(
-        ptyId,
-        serializerGenerationBeforeMobileFit,
-        undefined,
-        mountWaitController.signal
-      )
-      .catch(() => false)
-    const finishMountWait = (): void => {
-      signal.removeEventListener('abort', abortMountWait)
-      if (state.abortRendererMountWait === abortMountWait) {
-        state.abortRendererMountWait = () => {}
-      }
-    }
-    void rendererReadyPromise.then(finishMountWait, finishMountWait)
+    const rendererReadyPromise = startRendererMountWait(args, state)
     let deadlineTimer: ReturnType<typeof setTimeout> | null = null
     const initialDeadline = new Promise<boolean>((resolve) => {
       deadlineTimer = setTimeout(() => resolve(false), MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS)
@@ -144,7 +132,7 @@ async function publishSnapshot(
     }
   }
   let rendererSeed: { seq?: number } | null = null
-  if (rendererReady && seedsFromRenderer()) {
+  if (rendererReady && needsRenderer()) {
     if (!sendBinary) {
       read = await runtime.readTerminal(params.terminal)
     }
@@ -164,13 +152,13 @@ async function publishSnapshot(
     ) {
       serialized = stableRendererSnapshot
       // The PTY may have exited during the awaits: the phone still gets this screen, but a seed would outlive the PTY.
-      if (seedsFromRenderer()) {
+      if (state.canSeedHeadlessFromRenderer && needsRenderer()) {
         const trailingOutput = state.pendingOutput.flatMap((item) => {
           const output = getOutputAfterSnapshotSeq(item, stableRendererSnapshot.seq)
           const seq = item.meta?.seq
           return output && typeof seq === 'number' ? [{ data: output.data, seq }] : []
         })
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(
+        runtime.headlessTerminalRecovery.replaceFromRendererSnapshot(
           ptyId,
           stableRendererSnapshot,
           trailingOutput
@@ -207,7 +195,7 @@ async function publishSnapshot(
   }
   const size = runtime.getTerminalSize(ptyId)
   state.displayMode = runtime.getMobileDisplayMode(ptyId)
-  // Layout seq is the mobile stale-event high-water; undefined is fail-open (docs/mobile-terminal-layout-state-machine.md).
+  // Layout seq is the mobile stale-event high-water; undefined is fail-open.
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq

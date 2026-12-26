@@ -63,6 +63,13 @@ export type AgentListSection = Readonly<{
 
 type GroupDraft = { key: string; title?: string; hostId?: string; rows: AgentListRow[] }
 
+// A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
+export function agentRowWorkspaceKey({ hostId, entry }: AgentListRow): string {
+  return entry.executionHost
+    ? `${hostId}:${entry.executionHost.id}:${entry.worktreeId}`
+    : `${hostId}:${entry.worktreeId}`
+}
+
 function groupRows(
   rows: readonly AgentListRow[],
   keyOf: (row: AgentListRow) => Omit<GroupDraft, 'rows'>
@@ -109,19 +116,25 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
-): { sections: AgentListSection[]; anyLive: boolean } {
+): {
+  sections: AgentListSection[]
+  anyLive: boolean
+  /** The rows come from more than one computer, so they name theirs. */
+  nameDesktop: boolean
+} {
   const { view } = options
   const hosts = input.hosts
     .filter((host) => options.hostFilter === null || host.id === options.hostFilter)
     .map((host) => hostAgents(input, host.id))
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
-  const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
+  // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
+  const nameDesktop = hosts.filter((host) => host.roots.length > 0).length > 1
   const query = toComposedSearchQuery(options.query.trim())
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
-  const isUnread = (row: AgentListRow) => (row.unread ?? row.hostUnread) === true
+  const isUnread = (row: AgentListRow) => row.unread === true
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
     isUnread(row) ||
@@ -176,7 +189,8 @@ export function buildAgentList(
         rows.length > 0
           ? [section({ key: 'search', rows }, 'search', 'workspace', nameDesktop)]
           : [],
-      anyLive
+      anyLive,
+      nameDesktop
     }
   }
 
@@ -199,7 +213,7 @@ export function buildAgentList(
         }
       ]
     })
-    return { sections, anyLive }
+    return { sections, anyLive, nameDesktop }
   }
 
   if (view.groupBy === 'status') {
@@ -227,17 +241,14 @@ export function buildAgentList(
         })
       }
     }
-    return { sections, anyLive }
+    return { sections, anyLive, nameDesktop }
   }
 
   const rows = hosts.flatMap((host) => topLevel(host))
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
-          key: row.entry.executionHost
-            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
-            : `${row.hostId}:${row.entry.worktreeId}`,
+          key: agentRowWorkspaceKey(row),
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))
@@ -257,7 +268,7 @@ export function buildAgentList(
       ? section(draft, kind, 'workspace', nameDesktop)
       : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
   )
-  return { sections, anyLive }
+  return { sections, anyLive, nameDesktop }
 }
 
 /** Every row the list holds, folded and unshown ones included, once each: what "Mark all read" and "Clear finished" act on. */

@@ -1,4 +1,5 @@
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -6,7 +7,7 @@ import type {
   ArchiveHookSkipped
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
-import { botHomeFolder } from '../../bots/bot-home'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -14,6 +15,7 @@ import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { keepsWslMovedFolderSessions } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
@@ -38,9 +40,7 @@ function hasUnsavedDraft(
   ownerKey: string
 ): boolean {
   return (store.getWorkspaceSessionHostIds?.() ?? []).some((hostId) =>
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.openFilesByWorktree?.[ownerKey]?.some((file) => file.dirtyDraftContent !== undefined)
+    store.getWorkspaceSession?.(hostId)?.openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
   )
 }
 
@@ -118,9 +118,7 @@ export async function deleteFolderWorkspaceRow(
       if (!options.allowBotHome) {
         options.assertNoLiveChildWorker?.(worktreeId)
       }
-      const group = store
-        .getProjectGroups?.()
-        .find((entry) => entry.id === workspace.projectGroupId)
+      const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
       if (owner) {
         archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
@@ -169,7 +167,10 @@ export async function deleteFolderWorkspaceRow(
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
       // safe: the folder itself stays and sibling workspaces may share its path.
-      cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      // A kept moved folder's tabs still need its history and metadata.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {

@@ -1,10 +1,10 @@
 import type { FileLinkActions } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
-import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
+import type { NativeChatReplySource } from '@/store/native-chat/replies/native-chat-reply-target'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
@@ -53,8 +53,13 @@ export function readNativeChatContextMenuTarget(
   // The attribute, not the resolved `href` property, which rewrites chat file links into page URLs.
   const link = element?.closest('a[href], [data-native-chat-link-href]')
   const href = link?.getAttribute('data-native-chat-link-href') ?? link?.getAttribute('href')
-  const messageRow = element?.closest('[data-native-chat-message-id]')
-  const messageId = messageRow?.getAttribute('data-native-chat-message-id')
+  // Stop at the fold before reaching its outer row's first-message navigation anchor.
+  const messageRow = element?.closest(
+    '[data-native-chat-message-id], [data-native-chat-bot-fold-member], [data-native-chat-bot-fold]'
+  )
+  const messageId =
+    messageRow?.getAttribute('data-native-chat-message-id') ??
+    messageRow?.getAttribute('data-native-chat-bot-fold-member')
   const author = messageRow?.getAttribute('data-native-chat-message-author')
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {

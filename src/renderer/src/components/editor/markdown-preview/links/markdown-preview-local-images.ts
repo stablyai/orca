@@ -6,12 +6,8 @@ import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
 } from '../../../../../../shared/markdown/markdown-carousel'
-import { resolveImageAbsolutePath } from '../../markdown/link-routing/markdown-preview-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
-import {
-  getLocalImageCacheKey,
-  loadLocalImageAbsolutePath
-} from '../../document-images/useLocalImageSrc'
+import { getLocalImageSrcCacheKey, loadLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
@@ -23,7 +19,6 @@ type MarkdownImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'
 }
 
 export type MarkdownPreviewLocalImageCandidate = {
-  absolutePath: string
   cacheKey: string
   rawSrc: string
 }
@@ -86,7 +81,7 @@ export function extractMarkdownPreviewLocalImageCandidates(
   options: ExtractLocalImageCandidatesOptions = {}
 ): MarkdownPreviewLocalImageCandidate[] {
   const limit = Math.max(0, options.limit ?? MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_LIMIT)
-  if (limit === 0 || options.runtimeContext === null || !markdown.includes('!')) {
+  if (limit === 0 || options.runtimeContext === null || !markdown.includes('![')) {
     return []
   }
 
@@ -102,21 +97,18 @@ export function extractMarkdownPreviewLocalImageCandidates(
     if (candidates.length >= limit) {
       return
     }
-    const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
-    if (!absolutePath) {
-      return
-    }
-    const cacheKey = getLocalImageCacheKey(
-      absolutePath,
+    const cacheKey = getLocalImageSrcCacheKey(
+      rawSrc,
+      filePath,
       options.connectionId,
-      options.runtimeContext ?? undefined,
+      options.runtimeContext,
       documentResourceAccess(filePath)
     )
-    if (seenCacheKeys.has(cacheKey)) {
+    if (!cacheKey || seenCacheKeys.has(cacheKey)) {
       return
     }
     seenCacheKeys.add(cacheKey)
-    candidates.push({ absolutePath, cacheKey, rawSrc })
+    candidates.push({ cacheKey, rawSrc })
   }
 
   function visit(node: MarkdownImageAstNode): void {
@@ -161,8 +153,9 @@ export function prewarmMarkdownPreviewLocalImages(
   const loadImage =
     options.loadImage ??
     ((candidate: MarkdownPreviewLocalImageCandidate) =>
-      loadLocalImageAbsolutePath(
-        candidate.absolutePath,
+      loadLocalImageSrc(
+        candidate.rawSrc,
+        filePath,
         options.connectionId,
         options.runtimeContext,
         documentResourceAccess(filePath)

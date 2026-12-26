@@ -9,12 +9,13 @@ import {
   isAutosaveSuspendedForFile,
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
-} from '../flush/editor-pending-flush'
-import { createAutoSaveHolds, editorPathHoldKey } from '../../autosave/editor-autosave-holds'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
+import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
@@ -23,7 +24,7 @@ import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   markEditorSaveRefusal,
@@ -48,6 +49,7 @@ import {
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 
@@ -97,14 +99,16 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.
     if (
       trigger === 'autosave' &&
-      (isAutosaveSuspendedForFile(liveFile) || holds.isHeld(state, liveFile))
+      (isAutosaveSuspendedForFile(liveFile, state) || holds.isHeld(state, liveFile))
     ) {
       return 'failed'
     }
 
     const nothingToWrite = trigger === 'autosave' ? 'failed' : 'written'
     // Check the queued record’s generation before flushing discarded text; rejoined views may now have a different generation.
-    const discarded = (): boolean => request.discardGeneration.discarded
+    const discarded = (): boolean =>
+      request.discardGeneration.discarded ||
+      (trigger === 'autosave' && isEditDroppedOnClose(fileId))
     if (discarded()) {
       return nothingToWrite
     }
@@ -271,8 +275,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     }
     const viewIds = editorBufferSiblingViewIds(store.getState(), view.id)
     // Serialize edit, unstaged-diff and combined-diff writes to the same physical file.
-    return withEditorFileWriteLock(editorPathHoldKey(store.getState(), view, view.filePath), () =>
-      writeSave(view.id, viewIds, request)
+    return withEditorFileWriteLock(
+      editorPhysicalFileKey(store.getState(), view, view.filePath),
+      () => writeSave(view.id, viewIds, request)
     )
   })
 

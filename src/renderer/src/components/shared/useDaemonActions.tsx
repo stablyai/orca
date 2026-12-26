@@ -1,3 +1,4 @@
+// @protected-copy
 import React, { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -13,11 +14,10 @@ import {
 import { DialogCancel, DialogError } from '../ui/dialog-parts'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import {
-  runKillAllTerminalSurfaces,
-  snapshotKillAllTerminalSurfaceIds,
-  type KillAllTerminalSurfacesSummary
-} from './kill-all-terminal-surfaces'
+import { runKillAllTerminalSurfaces } from './kill-all-terminal-surfaces'
+import { snapshotKillAllTerminalSurfaceIds } from '@/lib/workspace/ownership/kill-all-terminal-targets'
+
+import { showKillAllTerminalSurfacesResult } from './kill-all-terminal-result'
 
 export type DaemonActionKind = 'restart' | 'killAll'
 
@@ -26,10 +26,13 @@ export type DaemonActionCallbacks = {
   onKillAllStart?: () => void
   onKillAllError?: () => void
   onKillAllSettled?: () => void
-  onRestartSettled?: () => void
+  onRestartSettled?: (terminalsRestarted: boolean) => void
 }
 
-type PendingConfirm = DaemonActionKind | null
+type PendingConfirm =
+  | DaemonActionKind
+  | { adoptedNonce: string; relay?: 'review' | 'confirm' }
+  | null
 
 export type DaemonActionsApi = {
   pending: PendingConfirm
@@ -41,105 +44,6 @@ export type DaemonActionsApi = {
   runRestart: () => Promise<void>
   runKillAll: () => Promise<void>
   runConfirmed: () => void
-}
-
-function showKillAllTerminalSurfacesResult(summary: KillAllTerminalSurfacesSummary): void {
-  const surfaceDescription =
-    summary.targetCount > 0
-      ? translate(
-          'auto.components.shared.useDaemonActions.71a8d342b0',
-          'Terminal tabs absent: {{value0}}/{{value1}}. Failed close attempts: {{value2}}. Exact PTY shutdown requests accepted: {{value3}}; failed: {{value4}}.',
-          {
-            value0: summary.absentTargetCount,
-            value1: summary.targetCount,
-            value2: summary.failedCloseAttemptCount,
-            value3: summary.exactKillAcceptedCount,
-            value4: summary.exactKillRejectedCount
-          }
-        )
-      : null
-  const daemonDescription =
-    summary.daemon.status === 'rejected'
-      ? translate(
-          'auto.components.shared.useDaemonActions.2e57c1a940',
-          'The daemon shutdown result is unverified because its management request failed.'
-        )
-      : translate(
-          'auto.components.shared.useDaemonActions.993af6052c',
-          'Daemon management reported exited: {{value0}}/{{value1}}; still present before exact cleanup: {{value2}}.',
-          {
-            value0: summary.daemon.killedCount,
-            value1: summary.daemon.killedCount + summary.daemon.remainingCount,
-            value2: summary.daemon.remainingCount
-          }
-        )
-  const inventoryWarning =
-    summary.daemon.status === 'fulfilled' && summary.daemon.listingIncomplete
-      ? translate(
-          'components.shared.useDaemonActions.someSessionsUnchecked',
-          'Some sessions couldn’t be checked.'
-        )
-      : null
-  const description = [
-    [surfaceDescription, daemonDescription].filter(Boolean).join(' '),
-    inventoryWarning
-  ]
-    .filter(Boolean)
-    .join('\n')
-  const noticeOptions = inventoryWarning
-    ? { description, classNames: { description: 'whitespace-pre-line' } }
-    : { description }
-  if (summary.daemon.status === 'rejected') {
-    toast.error(
-      translate(
-        'auto.components.shared.useDaemonActions.1f0d8ac762',
-        'Terminal cleanup finished with errors.'
-      ),
-      noticeOptions
-    )
-    return
-  }
-  if (summary.failedCloseAttemptCount > 0 || summary.exactKillRejectedCount > 0) {
-    toast.error(
-      translate(
-        'auto.components.shared.useDaemonActions.1f0d8ac762',
-        'Terminal cleanup finished with errors.'
-      ),
-      noticeOptions
-    )
-    return
-  }
-  if (summary.daemon.remainingCount > 0 || summary.daemon.listingIncomplete) {
-    toast.warning(
-      translate(
-        'auto.components.shared.useDaemonActions.80b6ea14cf',
-        'Terminal cleanup finished with warnings.'
-      ),
-      noticeOptions
-    )
-    return
-  }
-  if (summary.targetCount === 0 && summary.daemon.killedCount === 0) {
-    toast.info(
-      translate(
-        'auto.components.shared.useDaemonActions.47cd2a50e9',
-        'No sessions or terminal tabs were reported.'
-      )
-    )
-    return
-  }
-  toast.success(
-    summary.targetCount > 0
-      ? translate(
-          'auto.components.shared.useDaemonActions.c34fb1098d',
-          'Terminal tabs closed and shutdown requested.'
-        )
-      : translate(
-          'auto.components.shared.useDaemonActions.d9657ac204',
-          'Terminal session shutdown requested.'
-        ),
-    noticeOptions
-  )
 }
 
 export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActionsApi {
@@ -155,13 +59,15 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
 
   // Why keep it open on failure: nothing ran, so the same confirmation can retry in place.
   const settlePendingAction = useCallback(
-    (failure: string | null): void => {
+    (failure: string | null, next?: NonNullable<PendingConfirm>): void => {
       if (!mountedRef.current) {
         return
       }
       setBusyKind(null)
       setError(failure)
-      if (failure === null) {
+      if (next) {
+        setPending(next)
+      } else if (failure === null) {
         setPending(null)
       }
     },
@@ -171,28 +77,63 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   const runRestart = useCallback(async () => {
     setBusyKind('restart')
     setError(null)
-    const failure = translate(
-      'components.shared.useDaemonActions.restartFailed',
-      'Couldn’t restart the terminal service.'
-    )
-    let outcome: string | null = failure
+    const approval = pending && typeof pending === 'object' ? pending : undefined
+    let outcome: string | null = approval?.relay
+      ? translate(
+          'components.shared.useDaemonActions.relayRetryFailed',
+          'Couldn’t reach the agent relay. Try again.'
+        )
+      : translate(
+          'components.shared.useDaemonActions.restartFailed',
+          'Couldn’t restart the terminal service.'
+        )
+    let next: NonNullable<PendingConfirm> | undefined
+    let terminalsRestarted = false
     try {
-      const { success } = await window.api.pty.management.restart()
-      if (success) {
+      const result = await window.api.pty.management.restart(approval?.adoptedNonce)
+      terminalsRestarted = result.success || result.reason === 'relay-failed'
+      if (result.success) {
         outcome = null
         toast.success(
-          translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
+          approval?.relay
+            ? translate(
+                'components.shared.useDaemonActions.relayDone',
+                'Agent relay restart complete.'
+              )
+            : translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
+        )
+      } else if (result.reason === 'confirmation-required') {
+        next = { adoptedNonce: result.adoptedNonce, relay: approval?.relay ? 'confirm' : undefined }
+        outcome = null
+      } else if (result.reason === 'relay-failed') {
+        next = { adoptedNonce: result.relayNonce, relay: 'review' }
+        outcome = null
+      } else if (result.reason === 'stale') {
+        if (approval?.relay) {
+          outcome = null
+          toast.warning(
+            translate(
+              'components.shared.useDaemonActions.relayExpired',
+              'The relay restart request expired. The terminal service has already restarted.'
+            )
+          )
+          return
+        }
+        next = 'restart'
+        outcome = translate(
+          'components.shared.useDaemonActions.serviceChanged',
+          'The terminal service changed. Review the restart again.'
         )
       }
     } catch (err) {
       console.error('[terminal-service] restart failed:', err)
     } finally {
-      settlePendingAction(outcome)
+      settlePendingAction(outcome, next)
       if (mountedRef.current) {
-        callbacks?.onRestartSettled?.()
+        callbacks?.onRestartSettled?.(terminalsRestarted)
       }
     }
-  }, [callbacks, settlePendingAction, mountedRef])
+  }, [callbacks, settlePendingAction, mountedRef, pending])
 
   const runKillAll = useCallback(async () => {
     // Snapshot confirmed surfaces before callbacks/awaits so newly created tabs stay outside the destructive scope.
@@ -225,7 +166,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   }, [callbacks, settlePendingAction, mountedRef])
 
   const runConfirmed = useCallback(() => {
-    if (pending === 'restart') {
+    if (pending === 'restart' || (pending && typeof pending === 'object')) {
       void runRestart()
     } else if (pending === 'killAll') {
       void runKillAll()
@@ -251,7 +192,50 @@ type DaemonActionCopy = {
   busyLabel: string
 }
 
-function getCopy(kind: DaemonActionKind, t: Translate = translate): DaemonActionCopy {
+function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): DaemonActionCopy {
+  if (typeof kind === 'object' && kind.relay) {
+    return {
+      title:
+        kind.relay === 'review'
+          ? t(
+              'components.shared.useDaemonActions.relayFailed',
+              'Terminal service restarted, but the agent relay didn’t restart.'
+            )
+          : t('components.shared.useDaemonActions.relayTitle', 'Restart the agent relay?'),
+      description:
+        kind.relay === 'review'
+          ? t(
+              'components.shared.useDaemonActions.relayReview',
+              'Check the relay again without restarting your terminals. Orca will ask before stopping any running agents.'
+            )
+          : t(
+              'components.shared.useDaemonActions.relayConfirm',
+              'Restarting the relay will stop its running agents. Unsaved work will be lost. Your terminals will stay open.'
+            ),
+      confirmLabel:
+        kind.relay === 'review'
+          ? t('components.shared.useDaemonActions.checkRelay', 'Check relay')
+          : t('components.shared.useDaemonActions.restartRelay', 'Restart relay'),
+      busyLabel:
+        kind.relay === 'review'
+          ? t('components.shared.useDaemonActions.checkingRelay', 'Checking…')
+          : t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
+    }
+  }
+  if (typeof kind === 'object') {
+    return {
+      title: t(
+        'components.shared.useDaemonActions.adoptedTitle',
+        'Restart the running terminal service?'
+      ),
+      description: t(
+        'components.shared.useDaemonActions.adoptedDescription',
+        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+      ),
+      confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
+      busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
+    }
+  }
   if (kind === 'restart') {
     return {
       title: t(
@@ -279,7 +263,7 @@ function getCopy(kind: DaemonActionKind, t: Translate = translate): DaemonAction
 
 export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JSX.Element {
   const t = useTranslate()
-  const { pending, setPending, busyKind, isBusy, error, runConfirmed } = api
+  const { pending, setPending, isBusy, error, runConfirmed } = api
   const copy = pending ? getCopy(pending, t) : null
   return (
     <Dialog
@@ -308,8 +292,17 @@ export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JS
               <DialogCancel>
                 {t('auto.components.shared.useDaemonActions.01af244097', 'Cancel')}
               </DialogCancel>
-              <Button size="sm" variant="destructive" onClick={runConfirmed} disabled={isBusy}>
-                {isBusy && busyKind === pending ? copy.busyLabel : copy.confirmLabel}
+              <Button
+                size="sm"
+                variant={
+                  typeof pending === 'object' && pending?.relay === 'review'
+                    ? 'default'
+                    : 'destructive'
+                }
+                onClick={runConfirmed}
+                disabled={isBusy}
+              >
+                {isBusy ? copy.busyLabel : copy.confirmLabel}
               </Button>
             </DialogFooter>
           </>

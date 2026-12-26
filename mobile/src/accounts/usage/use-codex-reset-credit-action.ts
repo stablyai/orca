@@ -13,6 +13,7 @@ import {
 import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
 import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { getCodexAccountDisplayLabel } from '../../../../src/shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 type CodexResetDialog = { title: string; message: string }
 
@@ -148,7 +149,7 @@ export function useCodexResetCreditAction({
             'components.useCodexResetCreditAction.resetFailed',
             'Could not reset rate limits'
           ),
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       } finally {
         inFlightRef.current = false

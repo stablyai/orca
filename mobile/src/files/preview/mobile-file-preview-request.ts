@@ -28,7 +28,7 @@ import {
   type MobileTerminalArtifactPreviewSource,
   type TerminalArtifactRetryOptions
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
-import { settleMobileFilePreviewRead } from './mobile-html-chunk-read'
+import { readCachedLargeHtmlPreview, settleMobileFilePreviewRead } from './mobile-html-chunk-read'
 
 export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
 export type MobileTerminalArtifactPreviewReadMethod =
@@ -155,6 +155,10 @@ export async function loadMobileFilePreview(
       : mobileTerminalArtifactMedia(source)
   if (media) {
     return { status: 'ready', kind: 'media', media }
+  }
+  const largeCachedHtml = await readCachedLargeHtmlPreview(client, source, options)
+  if (largeCachedHtml) {
+    return largeCachedHtml
   }
   const request = createMobileFilePreviewRequest(source)
   let read = await sendMobileFilePreviewRead(client, request)

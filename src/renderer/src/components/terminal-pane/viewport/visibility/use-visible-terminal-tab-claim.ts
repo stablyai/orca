@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { registerVisibleTerminalTab } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { registerVisibleTerminalTab } from '@/store/terminals/parking/foreground-terminal-tabs'
 
 type VisibleTerminalTabClaimOptions = {
   isVisible: boolean

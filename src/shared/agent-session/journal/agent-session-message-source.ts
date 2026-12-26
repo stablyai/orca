@@ -13,7 +13,7 @@ import {
   salvagingArray
 } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { botItemOwnerSchema, type BotItemOwner } from '../../bots/bot-item-owner'
+import { botItemOwnerSchema, type BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** Resolve senders through the storing host's orchestration mailbox address (dispatch:<id> for federation), never a pane key. */
 export type AgentMessageSender = Readonly<{
@@ -53,8 +53,16 @@ export type OrchestrationMailMessage = Readonly<{
   messageId: string
   runId: string
   from: string
+  /** Its sender's place in `senders`, written only when several of them share `from`'s address (a
+   *  reused terminal). Host-written; absent from older hosts. */
+  senderIndex?: number
   /** Exact field ranges in the canonical text; avoids duplicating large messages in bounded frames. */
   content?: OrchestrationMailContent
+  /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
+   *  bot memory tag only when every message on the notice carries it. Host-written. */
+  ownerSourced?: true
+  /** An escalation, a question or urgent-priority mail: goes in even while Codex writes. */
+  urgent?: true
 }>
 
 /** "You have N orchestration messages": the pointer a terminal agent is typed, for a mailbox's
@@ -97,6 +105,15 @@ export function orchestrationMailNotice(
     : null
 }
 
+/** Mail or a Dispatch's Task: orchestration may take either back, and a failed turn lets both go first.
+ *  Matched by name, since a stored card can carry a kind a newer build wrote. */
+export function isOrchestrationMessage(
+  from: AgentMessageSource | undefined
+): from is AgentMessageSource & { orchestration: OrchestrationAgentMessage } {
+  const message = from?.kind === 'agent' ? from.orchestration?.message : undefined
+  return message === 'mail-notice' || message === 'task'
+}
+
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */
 export type AgentSessionMessageSource = Readonly<{ kind: 'user' | 'agent' }>
 
@@ -134,7 +151,10 @@ const mailNoticeSchema = lazyZodSchema(() =>
         messageId: z.string(),
         runId: z.string(),
         from: z.string(),
-        content: salvagedOptional('content', mailContentSchema)
+        senderIndex: salvagedOptional('senderIndex', z.number().int().nonnegative()),
+        content: salvagedOptional('content', mailContentSchema),
+        urgent: salvagedOptional('urgent', z.literal(true)),
+        ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })
     ),
     itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema)
