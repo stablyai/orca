@@ -131,7 +131,6 @@ export class HostDrains {
     connections.keepCountsForCloseLog()
     connections.closeSplices(RELAY_CLOSE_CODE.DRAINING, 'relay draining')
     const releases = this.pendingConnections.rejectAll(session, RELAY_CLOSE_CODE.DRAINING)
-    connections.clearPending()
     session.close()
     this.sessions.remove(session)
     const controlRelease = releaseControlActivity(this.context, session)

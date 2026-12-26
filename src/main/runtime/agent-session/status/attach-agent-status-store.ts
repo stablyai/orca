@@ -7,12 +7,12 @@ import { isOwnerFiled } from '../../terminal/records/pty-audience'
 
 type StatusReaders = Pick<
   RuntimeParts,
-  'orchestration' | 'records' | 'events' | 'agents' | 'bots' | 'tabs' | 'sidebar'
+  'orchestration' | 'records' | 'events' | 'agents' | 'bots' | 'tabs' | 'sidebar' | 'input'
 >
 
 /** Feeds the hook status rows to every part that reads them; returns the detach. */
 export function attachAgentStatusStore(
-  { orchestration, records, events, agents, bots, tabs, sidebar }: StatusReaders,
+  { orchestration, records, events, agents, bots, tabs, sidebar, input }: StatusReaders,
   store: AgentStatusStoreView
 ): () => void {
   const { crewChanges, crewStatusFreshness } = orchestration
@@ -34,14 +34,15 @@ export function attachAgentStatusStore(
     }
   })
   const subscribe = store.subscribeEnrichedStatus?.bind(store)
-  const detachTitles = subscribe
-    ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, tabs.agentTabTitles)
-    : () => {}
+  const detachHookStatus = subscribe && [
+    subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, tabs.agentTabTitles),
+    subscribe((row) => input.settleHookTurnStart(row))
+  ]
   return () => {
     detachCrew()
     detachRows()
     crewChanges.notify(new Set(['status', 'names']))
-    detachTitles()
+    detachHookStatus?.forEach((detach) => detach())
     detachTransitions()
     store.setHookRowWorkspace?.(null)
     detachSidebar?.()
