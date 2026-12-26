@@ -345,4 +345,56 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(received('oc_dm_mira')).toEqual(['photo', 'What is wrong here?'])
     expect(received('om_group_ask')).toEqual(['photo', 'What is wrong here?'])
   })
+
+  it.each([
+    [
+      234009,
+      'Lack of necessary permissions.',
+      "Could not read image: files can't be downloaded in external groups. Paste its text instead.",
+      'files cannot be downloaded in external groups'
+    ],
+    [
+      234038,
+      'Do not allow downloading of message resources in restricted mode.',
+      'Could not read image: downloads are restricted for this message or group.',
+      'downloads are restricted for this message or group'
+    ]
+  ])(
+    'says why Lark refused a picture (code %i) and still answers the text',
+    async (code, msg, notice, reason) => {
+      const { server: srv, deliveries } = await boot()
+      srv.addResource('om_plan', 'img_plan', {
+        status: 400,
+        bytes: Buffer.from(JSON.stringify({ code, msg })),
+        contentType: 'application/json'
+      })
+      await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_plan',
+          chat_id: 'oc_allowed_grp',
+          chat_type: 'group',
+          message_type: 'post',
+          content: JSON.stringify({
+            title: '',
+            content: [
+              [
+                { tag: 'at', user_id: '@_user_1' },
+                { tag: 'text', text: ' check this plan' }
+              ],
+              [{ tag: 'img', image_key: 'img_plan' }]
+            ]
+          }),
+          mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+        }
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+      expect(deliveries[0]!.text).toBe(`check this plan\n\n[file: image, not attached: ${reason}]`)
+      expect(
+        srv.ops.some(
+          (op) => op.kind === 'reply' && op.targetId === 'om_plan' && op.content?.includes(notice)
+        )
+      ).toBe(true)
+    }
+  )
 })
