@@ -12,7 +12,7 @@ import {
   useNativeChatNotesSnapshot
 } from './native-chat-notes-copy'
 import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
-import type { NativeChatMediaNote } from './native-chat-media-notes'
+import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
 import type {
   NativeChatNotesStatus,
   useNativeChatNotesEditor
@@ -217,7 +217,7 @@ export function useNativeChatNotesDelivery({
       console.error('[native-chat] notes hand-off failed', error)
       if (gone.current) {
         // The viewer went while the hand-off ran: nothing is left here to show the failure in.
-        showGoneNotAdded(destination.scopeKey, title, t)
+        showGoneNotAdded(destination.scopeKey, title, notes, t)
       } else {
         // Closing never keeps the user here: Discard closes without these notes.
         showError(nativeChatNotesCloseErrorText(t, error), discard)
@@ -307,7 +307,7 @@ async function handOffFromGoneViewer(
     // No primary message box was ever seen while the viewer was open: nowhere to add or report them.
     return
   }
-  const lost = (): void => showGoneNotAdded(scopeKey, title, t)
+  const lost = (): void => showGoneNotAdded(scopeKey, title, notes, t)
   if (
     !destination ||
     destination.scopeKey !== scopeKey ||
@@ -331,10 +331,16 @@ async function handOffFromGoneViewer(
   }
 }
 
-/** The notes of a viewer that went are gone with it: the line stays until the user has seen it,
- *  even when they come back to the chat later. */
-function showGoneNotAdded(scopeKey: string, title: string, t: typeof translate): void {
+/** Keep the copyable text and mark coordinates with the original draft's notice, never the image
+ *  or its host connection. This also covers a failed hand-off that outlived the viewer. */
+function showGoneNotAdded(
+  scopeKey: string,
+  title: string,
+  notes: readonly NativeChatMediaNote[],
+  t: typeof translate
+): void {
   showNativeChatNotesNotice(scopeKey, {
+    copyText: nativeChatNotesText(title, notes, null),
     text: t('components.native-chat.notes.goneNotAdded', 'Notes on {{name}} weren’t added.', {
       name: title
     })
