@@ -181,7 +181,8 @@ export function createWslMoveDriverDeps(
       ).map((row) => ({
         dispatchId: row.dispatch_id,
         worktreeId: row.worktree_id,
-        state: row.worker_state
+        state: row.worker_state,
+        agentHandle: row.agent_terminal_handle
       }))
   }
   const pausedByThisRun = new Set<string>()

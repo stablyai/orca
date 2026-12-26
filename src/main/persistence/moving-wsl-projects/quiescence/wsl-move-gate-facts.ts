@@ -16,6 +16,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -32,7 +33,12 @@ export type WslMoveLiveTerminal = {
   foregroundAgent: string | null
 }
 
-export type WslMoveDispatchRow = { dispatchId: string; worktreeId: string | null; state: string }
+export type WslMoveDispatchRow = {
+  dispatchId: string
+  worktreeId: string | null
+  state: string
+  agentHandle: string | null
+}
 
 export type WslMoveGateFactSources = {
   listTerminals: (workspaceIds: readonly string[]) => readonly WslMoveLiveTerminal[]
@@ -64,6 +70,12 @@ export type WslMoveGateFactSources = {
 const PROBE_TIMEOUT_MS = 3_000
 
 const LIVE_WORKER_STATES: ReadonlySet<string> = new Set(WSL_MOVE_LIVE_WORKER_STATES)
+// A crash or restart leaves a chat worker in these for good; `chats` tells whether it still runs.
+const UNDECIDED_WORKER_STATES: ReadonlySet<string> = new Set([
+  'start_unknown',
+  'stopping',
+  'stop_unknown'
+])
 
 export async function collectWslMoveGateInputs(
   sources: WslMoveGateFactSources,
@@ -132,7 +144,12 @@ export async function collectWslMoveGateInputs(
       .map((run) => run.id),
     activeDispatchIds: sources
       .dispatches()
-      .filter((row) => LIVE_WORKER_STATES.has(row.state) && inScope(row.worktreeId))
+      .filter(
+        (row) =>
+          LIVE_WORKER_STATES.has(row.state) &&
+          inScope(row.worktreeId) &&
+          !(UNDECIDED_WORKER_STATES.has(row.state) && isStructuredWorkerHandle(row.agentHandle))
+      )
       .map((row) => row.dispatchId)
   }
 }
