@@ -99,19 +99,36 @@ describe('Project persistence invariants', () => {
   })
 
   it.each([
-    ['a fork', '{"isFork":true,"parent":{"name":"r","owner":{"login":"parent"}}}', 'parent'],
-    ['not a fork', '{"isFork":false,"parent":null}', 'o']
+    [
+      'a fork',
+      '{"isFork":true,"parent":{"name":"r","owner":{"login":"parent"}}}',
+      'parent',
+      'www.github.com/o/r',
+      'origin'
+    ],
+    ['not a fork', '{"isFork":false,"parent":null}', 'o', 'www.github.com/o/r', 'origin'],
+    [
+      'keyed by a GitLab upstream',
+      '{"isFork":false,"parent":null}',
+      'o',
+      'gitlab.com/p/r',
+      'upstream'
+    ]
   ])(
-    'keeps a saved www.github.com project and its settings when it is %s',
-    async (_, repoView, siblingOwner) => {
+    'keeps a saved project with a www.github.com origin and its settings when it is %s',
+    async (_, repoView, siblingOwner, canonicalKey, remoteName) => {
       gh.repoView = repoView
       testState.dir = mkdtempSync(join(tmpdir(), 'orca-www-project-'))
       try {
         const path = join(testState.dir, 'r')
-        const remoteUrl = 'https://www.github.com/o/r.git'
+        const originUrl = 'https://www.github.com/o/r.git'
+        const remoteUrl = `https://${canonicalKey}.git`
         mkdirSync(path)
         fixtureGit(path, 'init', '--quiet')
-        fixtureGit(path, 'remote', 'add', 'origin', remoteUrl)
+        fixtureGit(path, 'remote', 'add', 'origin', originUrl)
+        if (remoteName !== 'origin') {
+          fixtureGit(path, 'remote', 'add', remoteName, remoteUrl)
+        }
         const sibling = { owner: siblingOwner, repo: 'r' }
         const saved = { displayName: 'r', badgeColor: '#146c54', createdAt: 1000, updatedAt: 1000 }
         writeDataFile({
@@ -120,18 +137,14 @@ describe('Project persistence invariants', () => {
             makeRepo({
               id: 'www',
               path,
-              gitRemoteIdentity: {
-                canonicalKey: 'www.github.com/o/r',
-                remoteName: 'origin',
-                remoteUrl
-              }
+              gitRemoteIdentity: { canonicalKey, remoteName, remoteUrl }
             }),
             makeRepo({ id: 'plain', upstream: sibling, repoIcon: githubAvatarIcon(sibling) })
           ],
           projects: [
             {
               ...saved,
-              id: 'git:www.github.com/o/r',
+              id: `git:${canonicalKey}`,
               shortCode: 'WWW',
               config: { envVars: { FROM: 'www' } },
               sourceRepoIds: ['www']
@@ -154,7 +167,7 @@ describe('Project persistence invariants', () => {
         expect(
           store.getProjects().map(({ id, shortCode, config }) => [id, shortCode, config?.envVars])
         ).toEqual([
-          ['git:www.github.com/o/r', 'WWW', { FROM: 'www' }],
+          [`git:${canonicalKey}`, 'WWW', { FROM: 'www' }],
           [`github:${siblingOwner}/r`, 'PLAIN', undefined]
         ])
       } finally {

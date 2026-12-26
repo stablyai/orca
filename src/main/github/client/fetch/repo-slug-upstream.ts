@@ -2,7 +2,8 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import {
   getRemoteUrlForRepo,
-  githubRepoContext
+  githubRepoContext,
+  type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import {
   parseGitHubRemoteIdentity,
@@ -17,10 +18,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../../source-control/hosted-review-git-options'
-import {
-  getGitHubApiRepositoryForRemote,
-  getOriginGitHubApiRepository
-} from '../../repositories/github-api-repository-remote-probe'
+import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
 import { githubRepositorySlugArg } from '../../repositories/github-repository-host'
 import {
   resolveGitHubRepoExecution,
@@ -28,6 +26,8 @@ import {
 } from '../../repositories/github-api-repository'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
+import { resolveOriginWithStandIn } from '../../../git/remotes/origin-stand-in-remote'
+import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
 import { withSharedRemoteUrlReads } from '../../../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../../../git/remotes/stable-missing-git-remote-error'
 import {
@@ -37,15 +37,44 @@ import {
 
 import { resolveSshConfigHostname } from '../../repositories/github-ssh-host-alias-resolution'
 import { hostedReviewLocalGitOptionArgs, sameOwnerRepo } from './../github-exec-scope'
+
+/** Answers here are saved as project identity, so folding www would re-key a project and orphan its settings. */
+function isWwwGitHubRemoteUrl(url: string): boolean {
+  return normalizeGitRemoteUrl(url)?.startsWith('www.github.com/') === true
+}
+
+async function getRepositoryForSavedIdentity(
+  repoPath: string,
+  remoteName: string,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<GitHubApiRepository | null> {
+  const repository = await getGitHubApiRepositoryForRemote(
+    repoPath,
+    remoteName,
+    connectionId,
+    localGitOptions
+  )
+  if (repository?.host !== 'github.com') {
+    return repository
+  }
+  const url = await getRemoteUrlForRepo(
+    githubRepoContext(repoPath, connectionId, localGitOptions),
+    remoteName
+  ).catch(() => null)
+  return url && !isWwwGitHubRemoteUrl(url) ? repository : null
+}
+
 export async function getRepoSlug(
   repoPath: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return getOriginGitHubApiRepository(
-    repoPath,
-    connectionId,
-    getHostedReviewLocalGitOptions(options)
+  const localGitOptions = getHostedReviewLocalGitOptions(options)
+  return withSharedRemoteUrlReads(() =>
+    resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (remoteName) =>
+      getRepositoryForSavedIdentity(repoPath, remoteName, connectionId, localGitOptions)
+    )
   )
 }
 
@@ -146,6 +175,9 @@ export async function probeRepoUpstream(
       if (!parsed) {
         return { upstream: null, origin }
       }
+      if (isWwwGitHubRemoteUrl(url)) {
+        return { upstream: undefined, origin }
+      }
       let host = parsed.host
       let hostResolved = true
       const alias = gitHubSshConfigHostAlias(url)
@@ -172,7 +204,7 @@ export async function probeRepoUpstream(
       if (!origin || !resolveParent) {
         return { upstream: undefined, origin }
       }
-      const upstream = await getGitHubApiRepositoryForRemote(
+      const upstream = await getRepositoryForSavedIdentity(
         repoPath,
         'upstream',
         connectionId,
