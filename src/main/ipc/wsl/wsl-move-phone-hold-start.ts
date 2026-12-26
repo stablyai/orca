@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file-async-write'
+import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const FILE_NAME = 'wsl-move-phone-hold.json'
@@ -73,7 +73,9 @@ export class PhoneHoldStart {
 
 async function save(path: string, starts: Record<string, number>): Promise<void> {
   try {
-    await writeDurableSecureJsonFile(path, starts)
+    if (!(await writeSecureFileAsync(path, JSON.stringify(starts), { durable: 'compatible' }))) {
+      console.warn('[wsl-move] Saved a phone hold without restricting access to its file')
+    }
   } catch (error) {
     console.warn('[wsl-move] Could not save a phone hold:', error)
   }

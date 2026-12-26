@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import { DEVICE_REGISTRY_FILENAME } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
@@ -27,7 +27,11 @@ beforeEach(async () => {
   holdStart = new PhoneHoldStart(dir)
   await holdStart.loaded
 })
-afterEach(() => removeTreeSync(dir))
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  removeTreeSync(dir)
+})
 
 function pairedDesktop(registry: DeviceRegistry) {
   const desktop = registry.addDevice('Desktop', 'runtime')
@@ -102,6 +106,34 @@ it('holds a month for a phone dated by a clock that was ahead', async () => {
   expect(hold(registry, now + 29 * DAY)).toBe('relayed-phone')
   await relaunch()
   expect(hold(registry, now + 31 * DAY)).toBeNull()
+})
+
+it('holds on for a phone that signs in again after a clock that was ahead dated it', async () => {
+  const start = Date.UTC(2030, 0, 1)
+  vi.useFakeTimers({ toFake: ['Date'], now: start + 400 * DAY })
+  const paired = new DeviceRegistry(dir)
+  const [{ deviceId }] = paired.upsertDelegatedMobileDevices(pairedDesktop(paired), [
+    { phoneKey: 'phone', name: 'Pixel' }
+  ])
+  paired.updateLastSeen(deviceId)
+  for (const day of [0, 1, 15, 29]) {
+    vi.setSystemTime(start + day * DAY)
+    const registry = new DeviceRegistry(dir)
+    expect(hold(registry, start + day * DAY)).toBe('relayed-phone')
+    registry.updateLastSeenDeferred(deviceId)
+    registry.flushPendingLastSeen()
+    await relaunch()
+  }
+  vi.setSystemTime(start + 31 * DAY)
+  expect(hold(new DeviceRegistry(dir), start + 31 * DAY)).toBe('relayed-phone')
+  expect(hold(new DeviceRegistry(dir), start + 60 * DAY)).toBeNull()
+})
+
+it('keeps the start of a hold over launches on Windows', async () => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+  expect(hold(null, 0)).toBe('relayed-phone-unreadable')
+  await relaunch()
+  expect(hold(null, 31 * DAY)).toBeNull()
 })
 
 it('holds no longer than a month when the hold itself began under a clock that was ahead', () => {
