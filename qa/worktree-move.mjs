@@ -266,7 +266,7 @@ async function newTerminal(title, folder) {
 const onlyNew = async (title, name, targets) => { const state = await known(name), rows = state?.worktrees.map(([path]) => path), wanted = [main(name), targets.a, targets.b]; await q.shot(title.replace(/\W+/g, '-')); log(`${title}: listed ${J(rows)}`); verdict(title, { 'only the main checkout and the two new folders are listed': rows?.length === 3 && wanted.every((folder) => rows.some((path) => same(path, folder))) }) }
 /** the move restarts Orca while an unsaved file is open in the main or in a second window */
 export async function restart(where) {
-  app(); const name = 'm-go'; FULL = [name]; NAMES = [name]; if (where === 'second') DIRTY = ['a']; OFF = { ...OFF, ...noParent() }; const title = `restart, unsaved file in the ${where} window`
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name]; if (where === 'second') DIRTY = ['a']; if (where === 'no') DIRTY = []; OFF = { ...OFF, ...noParent() }; const title = `restart, unsaved file in the ${where} window`
   try {
     await prepare(); const before = await look(name)
     if (where === 'second') { await open(oldFolder(name, 'a')); await toSecondWindow() } else log('unsaved texts by window ' + J(await drafts()))
