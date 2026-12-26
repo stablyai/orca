@@ -1212,7 +1212,9 @@
         "pairedComputer": "Gekoppelter Computer",
         "notConnected": "Nicht verbunden",
         "declined": "Abgelehnt",
-        "waitingOn": "Wartet auf Genehmigung auf {{computer}}"
+        "waitingOn": "Wartet auf Genehmigung auf {{computer}}",
+        "couldNotReach": "{{name}} war nicht erreichbar",
+        "waiting": "Wartet auf Antwort"
       },
       "offer": {
         "unknownAgent": "{{bot}} verwendet einen Agenten, den diese App nicht kennt. Über „Bearbeiten“ einen auswählen.",
@@ -1255,7 +1257,9 @@
         "agentOff": "In den Agenteneinstellungen auf {{computer}} ausgeschaltet",
         "cantRunOn": "Kann nicht auf {{computer}} laufen",
         "respondOnDesktop": "Öffne diesen Chat auf dem Desktop, um zu antworten.",
-        "updateAndRespondOnDesktop": "Aktualisiere den vorschlagenden Server und öffne diesen Chat auf dem Desktop."
+        "updateAndRespondOnDesktop": "Aktualisiere den vorschlagenden Server und öffne diesen Chat auf dem Desktop.",
+        "fallbackTitle": "Vorschlag für einen neuen Bot",
+        "createdCapsule": "{{name}} erstellt"
       },
       "toolAdded": {
         "added": "Hinzugefügt",
@@ -1504,6 +1508,15 @@
         "keysShort": "Schlüssel und Secret",
         "notSet": "Keines",
         "startsRealRun": "Startet einen echten Lauf"
+      },
+      "tool": {
+        "needsSignIn": "Anmeldung bei {{tool}} erforderlich",
+        "signInAgain": "Erneut bei {{tool}} anmelden",
+        "finishInBrowser": "Anmeldung bei {{tool}} abschließen",
+        "finishing": "Anmeldung bei {{tool}} wird abgeschlossen…",
+        "cantReach": "{{tool}} nicht erreichbar",
+        "unsupported": "{{tool}} wird noch nicht unterstützt",
+        "updateNeeded": "{{tool}} erfordert eine neuere Orca-Version"
       },
       "finishOnComputer": "In Orca auf deinem Computer abschließen",
       "importPlan": {
@@ -3255,6 +3268,11 @@
       "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
       "invites": "Einladungen",
+      "listedElsewhere": "Separat aufgeführt: {{names}}",
+      "pinPlace": "Angeheftet, {{position}} von {{count}}",
+      "pinnedOne": "{{name}} angeheftet",
+      "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
+      "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
       "allBots": "Alle Bots"
     },
@@ -3469,6 +3487,7 @@
       "unchecked": "Änderungen konnten nicht geprüft werden",
       "ignoredNamesMore": "{{names}} und weitere",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber das Projektstammverzeichnis hat keine orca.yaml.",
       "ignoredUnchecked": "Ignorierte Dateien konnten nicht vollständig geprüft werden",
       "removeTitle": "Arbeitsbereich entfernen",
       "removeFolderMessage": "„{{name}}“ aus Orca entfernen? Der Ordner auf dem Datenträger bleibt erhalten."
@@ -3491,7 +3510,8 @@
       "status": "Status",
       "handOff": "Übergeben",
       "handOffToAgent": "An einen Agenten",
-      "handOffToBot": "An einen Bot"
+      "handOffToBot": "An einen Bot",
+      "workspaceKept": "„{{name}}“ behalten"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fehlgeschlagen",
@@ -3605,7 +3625,9 @@
       "removeHostFailed": "Host konnte nicht entfernt werden. Erneut versuchen."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden."
+      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
     }
   },
   "navigation": {

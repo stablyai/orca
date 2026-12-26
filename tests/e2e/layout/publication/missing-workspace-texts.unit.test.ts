@@ -36,9 +36,12 @@ import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store/index'
 
 const created = vi.hoisted((): string[] => [])
+/** Main's answers to the window wait for this. */
+const mainAnswers = vi.hoisted(() => ({ open: Promise.resolve() }))
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
     created.push(worktreeId)
@@ -49,7 +52,10 @@ vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
-  callRuntimeRpc: async () => ({ ok: true, result: {} })
+  callRuntimeRpc: async () => {
+    await mainAnswers.open
+    return { ok: true, result: {} }
+  }
 }))
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: () => ({ close() {} })
@@ -392,3 +398,41 @@ it.each(['in one window', 'with a second window holding the workspace'])(
     expect(JSON.stringify(second?.mainWindowFrames ?? [])).not.toContain('typed')
   }
 )
+
+it('offers no second notice when a frame comes before main answers the open of the recovered file', async () => {
+  await typeAfterSave('typed')
+  savedTexts()
+  await mainScans(HERE)
+  await windowLists(HERE)
+  await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
+  let answer = (): void => {}
+  mainAnswers.open = new Promise<void>((resolve) => (answer = resolve))
+  onTestFinished(() => answer())
+  await mainScans(HERE, AWAY)
+  await windowLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts()).toEqual(['typed later']))
+  const session = store.getWorkspaceSession()
+  const [waiting] = session.openFilesByWorktree![AWAY]!
+  const other = { ...waiting!, filePath: '/away/b.txt', relativePath: 'b.txt' }
+  store.parts.sessionSnapshots.setWorkspaceSession({
+    ...session,
+    openFilesByWorktree: { ...session.openFilesByWorktree, [AWAY]: [waiting!, other] }
+  })
+  await framesArrive()
+  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(shownTexts()).toEqual(['typed later'])
+})
+
+it('opens the last typing too, which the editor still held when main dropped the workspace', async () => {
+  await typeAfterSave('typed')
+  onTestFinished(
+    registerPendingEditorFlush(FILE, () =>
+      useAppStore.getState().setEditorDraft(FILE, 'typed last')
+    )
+  )
+  await mainScans(HERE)
+  await windowLists(HERE)
+  await mainScans(HERE, AWAY)
+  await windowLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts()).toEqual(['typed last']))
+})

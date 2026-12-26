@@ -20334,7 +20334,6 @@
           "2faecab10b": "지금 실행",
           "13118faadf": "알 수 없는 프로젝트",
           "73f630b49d": "취소",
-          "1e2e41392f": "다시 묻지 마세요",
           "19a6e30eae": "자동화 새로고침",
           "77c2778945": "자동화",
           "e1bf9b1512": "워크스페이스를 사용할 수 없습니다.",
@@ -20357,8 +20356,6 @@
           "2430fecf53": "실행 위치를 선택하고 저장하기 전에 프롬프트를 입력하세요.",
           "376631ef2b": "재개",
           "b457436d6a": "일시 중지",
-          "8500baacb4": "외부 소스",
-          "36f71740a7": "선택된 워크스페이스",
           "cd8397cc32": "실행될 때마다 새 워크스페이스",
           "paused": "일시 중지됨",
           "missingWorkspace": "워크스페이스 없음",
@@ -20377,8 +20374,8 @@
           "tableLastRun": "마지막 실행",
           "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 새로고침하고 다시 시도하세요.",
           "setupSkippedChanged": "설정이 실행되지 않았습니다. 이번 실행 브랜치의 orca.yaml 설정 명령이 자동화를 저장할 때 승인된 명령과 다릅니다. 현재 명령을 검토하려면 자동화를 다시 저장하세요.",
-          "deleteAutomationDescription": "<name/> 및 실행 기록을 삭제합니다. 이전 실행에서 생성된 워크스페이스는 삭제되지 않습니다.",
-          "deleteExternalAutomationDescription": "<host/>의 <provider/>에서 <name/>을(를) 삭제합니다.",
+          "deleteAutomationDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+          "deleteExternalAutomationDescription": "{{host}}의 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_one": "예상 {{cost}} · 토큰 {{tokens}}개",
           "runUsageSummaryTokens_other": "예상 {{cost}} · {{tokens}} 토큰"
         },
@@ -23209,6 +23206,10 @@
         "imageCount_other": "이미지 {{count}}개",
         "queued": "대기 중",
         "clearAll": "모두 지우기",
+        "autoResumes": "자동 재개 예정",
+        "waitsForLimit": "한도 초기화 대기 중",
+        "pausedStopped": "중지됨",
+        "pausedFailed": "실패",
         "editReturned": "수정한 내용이 채팅 입력란에 있습니다.",
         "commandsUnsupported": "대기열의 메시지에는 명령을 저장할 수 없습니다.",
         "moveChanged": "이동하기 전에 대기열이 변경되었습니다. 메시지를 다시 드래그해 보세요.",
@@ -24753,6 +24754,7 @@
         "unsavedEdits": {
           "discarded_one": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
           "discarded_other": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
+          "discardedWithServer_other": "이 호스트에 있는 파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다.",
           "moreFiles": "외 {{value}}개",
           "blocked_one": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
           "blocked_other": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
@@ -28065,7 +28067,8 @@
     "delete": "삭제",
     "close": "닫기",
     "save": "저장",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
   },
   "fileExplorer": {
     "root": {
@@ -30405,6 +30408,7 @@
       "hostRow": "이 배포판에서 프로젝트 이동…",
       "projectMenu": "{{distro}} 호스트로 이동…",
       "hostRowOfferMove": "프로젝트 이동…",
+      "seeWhyNot": "이동할 수 없는 이유 보기…",
       "hostRowOffer_other": "프로젝트 {{count}}개가 이 배포판의 파일을 Windows에서 열고 있습니다.",
       "hostRowOffer_one": "프로젝트 {{count}}개가 Windows에서 이 배포판의 파일을 엽니다."
     },
@@ -30657,6 +30661,12 @@
       "autoMovedNoticeBlocked_other": "프로젝트 {{count}}개는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
       "autoMovedNoticeUnlisted_one": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
       "autoMovedNoticeUnlisted_other": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "pausedStep": {
+        "exportIncomplete": "프로젝트가 여기에 남아 있는 이유를 보려면 설정의 {{distro}} 호스트 메뉴에서 ‘이 배포판에서 프로젝트 이동’을 선택하세요.",
+        "manifestTooLarge": "필요 없는 탭을 닫거나, 설정의 {{distro}} 호스트 메뉴에서 ‘이 배포판에서 프로젝트 이동’을 선택해 한 번에 더 적은 프로젝트를 이동하세요."
+      },
+      "earlierMoveWaitsForText": "{{distro}} 호스트로의 이전 이동이 저장하지 않은 변경 사항을 기다리고 있습니다. 저장하지 않은 변경 사항을 저장하거나 실행 취소하세요. 파일이 열려 있지 않으면 파일을 편집한 변경 사항 보기(예: 모든 변경 사항)를 다시 여세요.",
+      "unsavedTextNotKept": "이동하면 일부 저장하지 않은 변경 사항을 유지할 수 없어 아무것도 이동하지 않았습니다. 저장하지 않은 변경 사항을 저장하거나 실행 취소하세요. 파일이 열려 있지 않으면 파일을 편집한 변경 사항 보기(예: 모든 변경 사항)를 다시 여세요.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
       "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
     },
@@ -30716,7 +30726,10 @@
       "restart": "Orca 다시 시작",
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
-      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
+      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "wsl1CannotMove": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 메뉴를 다시 열어 호스트에서 이 프로젝트를 사용하는 방법을 확인하거나 Orca에서 제거하세요.",
+      "cannotMoveWhy": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않으며, 이 프로젝트는 현재 상태로는 {{distro}} 호스트로 옮길 수 없습니다. 이유와 할 수 있는 일을 확인하거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "triesFailed": "최근 {{distro}} 호스트로 프로젝트를 옮기려는 시도가 실패했습니다."
     },
     "typingLock": {
       "title": "프로젝트 이동을 마무리하는 중…",
@@ -30749,7 +30762,15 @@
       "addFolderConfirm": "같은 폴더를 {{distro}} 호스트에서 이곳의 그룹에 속하지 않은 새 폴더 프로젝트로 열고, {{distro}}이(가) 중지되어 있으면 시작합니다. 채팅, 기록, 자동화는 이 컴퓨터에 남으며 함께 옮겨지지 않습니다. 이곳의 사본은 제거할 때까지 남아 있습니다.",
       "removeFailed": "Orca에서 {{name}}을(를) 제거하지 못했습니다",
       "removeLeavesHistory": "{{distro}} 호스트에서는 아무것도 바뀌지 않습니다. 이 사본의 탭과 터미널 기록이 Orca에서 제거되며, 채팅은 더 이상 프로젝트 아래에 표시되지 않습니다. 자동화는 목록에 남지만 더 이상 실행되지 않습니다. 이 중 어떤 것도 호스트로 옮겨지지 않습니다.",
-      "nowInHostProject": "{{distro}} 호스트에서는 이 폴더가 {{path}}에 있는 프로젝트에서 열립니다."
+      "nowInHostProject": "{{distro}} 호스트에서는 이 폴더가 {{path}}에 있는 프로젝트에서 열립니다.",
+      "outsideFoldersStay": "{{distro}} 밖에 있는 폴더도 함께 옮겨지지 않습니다. Orca는 디스크에 있는 해당 폴더를 그대로 둡니다."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}(‘워크트리 위치’ 설정)",
+      "more": "외 {{count}}개",
+      "changeSettingToo": "‘워크트리 위치’만 변경해서는 충분하지 않습니다. 위에 있는 다른 폴더도 {{distro}} 밖에 있습니다.",
+      "changeSetting": "프로젝트 설정에서 ‘워크트리 위치’를 {{distro}} 안의 폴더로 변경하거나 비우세요. 그런 다음 다시 확인하세요.",
+      "openSettings": "프로젝트 설정 열기"
     }
   },
   "automations": {
@@ -33630,7 +33651,7 @@
       "nextAt": "다음 실행 {{time}}",
       "deleting": "삭제 중…",
       "deleteFailed": "{{name}}을(를) 삭제하지 못했습니다",
-      "deleteDescription": "<name/> 및 실행 기록을 삭제합니다."
+      "deleteDescription": "실행 기록도 삭제됩니다."
     },
     "access": {
       "thisComputer": "이 컴퓨터",

@@ -1,11 +1,14 @@
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { parseDraftPane, pendingCreationId } from './native-chat-draft-scope'
-import { pendingLaunchReceipts } from './native-chat-launch-draft-checkpoint'
-import { preparePendingLaunchDraftMove } from './native-chat-launch-draft-recovery'
+import {
+  parseDraftPane,
+  pendingCreationId
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
+import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -13,14 +16,14 @@ import {
 import {
   hydrateNativeChatComposerDrafts,
   installMovedPaneDraft
-} from './native-chat-composer-draft-load'
-import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   pendingPaneDraftRecoveries,
   previousPaneDrafts,
   rememberPaneDraftMove,
   preparePaneDraftMove
-} from './native-chat-pane-draft-moves'
+} from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import {
   deferredRemovals,
   hasLocalChange,
@@ -32,12 +35,12 @@ import {
   records,
   resolveNativeChatComposerDraftOwner,
   type NativeChatDraftPosition
-} from './native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import type {
   CopiedPaneDraft,
   NativeChatComposerDraft,
   NativeChatComposerDraftOwner
-} from './native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   moveNativeChatPendingAttachments,
   nativeChatPendingAttachmentSnapshot
@@ -47,13 +50,13 @@ import {
   readNativeChatReplyTarget,
   setNativeChatReplyTarget
 } from '../composer/reply/native-chat-reply-target'
-import { moveDictationDraft } from '../../dictation/dictation-composer-registry'
-import { nativeChatPastedTextOperations } from '../paste/native-chat-pasted-text-reference'
+import { moveDictationDraft } from '@/store/slices/dictation/dictation-composer-registry'
+import { nativeChatPastedTextOperations } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   hasNativeChatStagedFiles,
   moveNativeChatStagedFiles,
   reconcileNativeChatStagedDraft
-} from './native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 function hasDraftOrAttachments(scope: string): boolean {
   return (

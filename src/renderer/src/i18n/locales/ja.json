@@ -6359,7 +6359,9 @@
             "6d0a8cd179": "ペットを表示",
             "1fbc51cc77": "ペットを非表示",
             "petFallbackLabel": "ペット",
-            "petHiddenLabel": "{{pet}} は非表示"
+            "petHiddenLabel": "{{pet}} は非表示",
+            "showOutsideWindow": "Orca ウィンドウの外に表示",
+            "outsideUnavailable": "Wayland では利用できません"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "外部ポートが検出されませんでした",
@@ -8416,9 +8418,12 @@
           "34f03eb0de": "ボード設定",
           "26cbc92150": "ワークスペースボードの設定",
           "87d24a0c2f": "ボードと Issue のステータスを同期",
-          "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。"
+          "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。",
+          "hostManagedStatuses": "ホストが管理するステータス",
+          "hostManagedStatusesReadOnly": "ここでは読み取り専用です。これらのステータスは、ペアリング済みの各ホストで編集してください。"
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "ここでは読み取り専用です。このステータスは、ペアリング済みのホストで編集してください。",
           "8ad104642b": "空",
           "3611d1ae7f": "ワークスペースボードの列のサイズを変更する",
           "2df01a03ff": "一致なし",
@@ -9006,6 +9011,8 @@
           "repair": "再ペアリング…"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "このステータスは別のホストに属しています。",
+          "statusDropPartiallyRefused": "一部のワークスペースでは、別のホストのステータスを使用できません。",
           "1975a4e480": "タスクステータスの同期に失敗しました",
           "e02b0d92ff": "タスクステータスの同期をスキップしました",
           "c1d2e3f4a5": "Linear Issue {{value0}} を読み取れませんでした。",
@@ -20136,6 +20143,8 @@
           "remote": "リモート",
           "historyUnavailable_other": "{{count}} 件のオートメーションで実行履歴を利用できません。集計には利用可能な履歴のみが含まれます。",
           "searchLabel": "実行を検索",
+          "noLoadedMatches": "読み込んだ実行に一致するものはありません",
+          "loadMore": "実行をさらに読み込む",
           "historyUnavailable_one": "{{count}} 件のオートメーションの実行履歴を利用できません。件数には利用可能な履歴のみが含まれます。"
         },
         "AutomationsPageBreadcrumb": {
@@ -20294,7 +20303,6 @@
           "2faecab10b": "今すぐ実行",
           "13118faadf": "不明なプロジェクト",
           "73f630b49d": "キャンセル",
-          "1e2e41392f": "今後表示しない",
           "19a6e30eae": "オートメーションを更新",
           "77c2778945": "自動化",
           "e1bf9b1512": "ワークスペースが利用できません。",
@@ -20317,8 +20325,6 @@
           "2430fecf53": "実行場所を選択し、プロンプトを入力してから保存してください。",
           "376631ef2b": "再開",
           "b457436d6a": "一時停止",
-          "8500baacb4": "外部ソース",
-          "36f71740a7": "選択したワークスペース",
           "cd8397cc32": "実行ごとに新規ワークスペース",
           "paused": "一時停止中",
           "missingWorkspace": "ワークスペースが見つかりません",
@@ -20337,8 +20343,8 @@
           "tableLastRun": "前回の実行",
           "ownerChanged": "このオートメーションのホストが変更されました。更新して再試行してください。",
           "setupSkippedChanged": "セットアップは実行されませんでした: この実行のブランチにある orca.yaml のセットアップコマンドが、オートメーション保存時に承認されたものと異なります。現在のコマンドを確認するには、オートメーションを再度保存してください。",
-          "deleteAutomationDescription": "<name/> とその実行履歴を削除します。過去の実行で作成されたワークスペースは削除されません。",
-          "deleteExternalAutomationDescription": "<host/> 上の <provider/> から <name/> を削除します。",
+          "deleteAutomationDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+          "deleteExternalAutomationDescription": "{{host}} 上の {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "推定 {{cost}} · {{tokens}} トークン",
           "runUsageSummaryTokens_one": "推定 {{cost}} · {{tokens}} トークン"
         },
@@ -22658,6 +22664,8 @@
         "showTerminal": "ターミナルを表示"
       },
       "resumeInNewChat": {
+        "tooltipMove": "会話を新しいチャットに移動します。",
+        "tooltipClose": "Agent がまだ実行中の場合、このターミナルは閉じられます。",
         "hostUpdateRequired": "チャット UI で続けるには、このホストの Orca を更新してください。",
         "exitUnconfirmedFromTerminal": "{{agent}} はまだこのターミナルでこの会話を実行しています。ここで {{agent}} を終了してから、セッション履歴からこの会話を開いてください。",
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",
@@ -23183,6 +23191,10 @@
         "imageCount_other": "画像 {{count}} 枚",
         "queued": "キュー待ち",
         "clearAll": "すべてクリア",
+        "autoResumes": "自動で再開",
+        "waitsForLimit": "上限のリセット待ち",
+        "pausedStopped": "停止",
+        "pausedFailed": "失敗",
         "editReturned": "編集内容をチャットの入力欄に戻しました。",
         "commandsUnsupported": "キュー内のメッセージにはコマンドを保存できません。",
         "moveChanged": "移動の前にキューが変更されました。もう一度メッセージをドラッグしてください。",
@@ -23760,7 +23772,9 @@
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
         "settingsLink": "設定 > チャット UI > ターンのアクティビティ",
-        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。"
+        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。",
+        "behaviorSettingsLink": "設定 > チャット UI > 動作",
+        "behaviorFailed": "保存できませんでした。「設定 > チャット UI > 動作」でオフにできます。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗:",
@@ -24490,7 +24504,7 @@
       "workflowRun": {
         "failed": "失敗",
         "running": "実行中",
-        "queued": "待機中",
+        "queued": "キュー待ち",
         "stopped": "停止",
         "unknown": "状態不明",
         "notRun": "未実行",
@@ -24709,6 +24723,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 個のファイルの未保存の編集は破棄されます：",
           "discarded_other": "{{count}} 個のファイルの未保存の編集は破棄されます：",
+          "discardedWithServer_other": "このホスト上の {{count}} 個のファイルの未保存の編集は破棄されます。",
           "moreFiles": "ほか {{value}} 件",
           "blocked_one": "先に {{name}} の未保存のファイル {{count}} 個を保存するか閉じてください",
           "blocked_other": "先に {{name}} の未保存のファイル {{count}} 個を保存するか閉じてください",
@@ -24721,6 +24736,7 @@
           "line_one": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}",
           "line_other": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "アーカイブスクリプトは実行されません：チェックアウトの orca.yaml にはありますが、プロジェクトのルートには orca.yaml がありません。実行するには、先に同じコマンドを「プロジェクト設定 › フック」に保存してください。",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ 件のローカル専用ファイル",
           "count_one": "{{count}} 件のローカル専用ファイル",
@@ -27191,6 +27207,10 @@
       "madeWithCli": "Orca CLI で作成",
       "stopPort": "停止",
       "stopNamedPort": "{{name}} を停止"
+    },
+    "workspaceDelete": {
+      "startFailed": "削除を開始できませんでした",
+      "startFailedDetail": "何も削除されませんでした。もう一度お試しください。"
     }
   },
   "editor": {
@@ -27998,7 +28018,8 @@
     "delete": "削除",
     "close": "閉じる",
     "save": "保存",
-    "undo": "元に戻す"
+    "undo": "元に戻す",
+    "deleteNamed": "「{{name}}」を削除しますか？"
   },
   "fileExplorer": {
     "root": {
@@ -28571,7 +28592,11 @@
       "turnOffAndStop": "共有をオフにしてサーバーを停止"
     },
     "paneMove": {
-      "failed": "ペインを新規タブに移動できませんでした。"
+      "failed": "ペインを新規タブに移動できませんでした。",
+      "pending": "ペインを移動中… 入力は一時停止中です。",
+      "toTabFailed": "ペインをこのタブに移動できませんでした。",
+      "unconfirmed": "Orca はペインの移動を確認できませんでした。再試行する前にタブを確認してください。",
+      "draftsUnavailable": "保存されたチャットの下書きを Orca が読み込むまで、このペインは移動できません。"
     },
     "paneTopBanner": {
       "openNewTerminal": "新規ターミナルを開く",
@@ -28867,6 +28892,8 @@
       "failedHowToRun": "削除はそのまま続行されました。リポジトリから手動でアーカイブスクリプトを実行するか、「プロジェクト設定 › フック」を確認してください。",
       "failedToStart": "アーカイブスクリプトは実行されませんでした：削除前に開始または完了できませんでした。",
       "manualHowToRun": "リポジトリから手動でアーカイブスクリプトを実行するか、「プロジェクト設定 › フック」を確認してください。",
+      "checkoutOnly": "アーカイブスクリプトは実行されませんでした：削除したチェックアウトの orca.yaml にしかありませんでした。",
+      "checkoutOnlyHowToRun": "次回の削除前に実行するには、同じコマンドを「プロジェクト設定 › フック」に保存してください。",
       "checkoutMissing": "アーカイブスクリプトは実行されませんでした：ワークツリーのチェックアウトがすでに存在しませんでした。",
       "checkoutMissingHowToRun": "クリーンアップが必要な場合は、リポジトリから手動でアーカイブスクリプトを実行してください。",
       "hostUnsupported": "アーカイブスクリプトは実行されませんでした：アーカイブスクリプトを実行するにはワークスペースのホストを更新する必要があります。",
@@ -30119,6 +30146,11 @@
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
       "appIconImage": "アプリアイコン画像"
+    },
+    "pet": {
+      "openOrca": "Orca を開く",
+      "moveInside": "Orca ウィンドウ内に戻す",
+      "hide": "ペットを非表示"
     }
   },
   "taskProviders": {
@@ -30313,6 +30345,7 @@
       "hostRow": "このディストリビューションからプロジェクトを移動…",
       "projectMenu": "{{distro}} ホストへ移動…",
       "hostRowOfferMove": "プロジェクトを移動…",
+      "seeWhyNot": "移動できない理由を表示…",
       "hostRowOffer_other": "{{count}} 件のプロジェクトがこのディストリビューションのファイルを Windows から開いています。",
       "hostRowOffer_one": "{{count}} 件のプロジェクトが Windows からこのディストリビューションのファイルを開いています。"
     },
@@ -30494,7 +30527,12 @@
       "gitUnreadable": "Orca は確認に必要な Git の詳細を時間内に読み取れなかったため、このコンピュータに残します。しばらくしてからもう一度確認してください。",
       "mappedDriveUnverifiable": "Orca はドライブ文字の参照先を確認できませんでした。エクスプローラーでドライブを開いて Windows に再接続させてから、「再確認」を選んでください。",
       "hostPathConflict": "このフォルダーは WSL ホスト上の別のプロジェクトで既に使用されているため、このコンピュータに残ります。どちらかを削除してから「再確認」してください。",
-      "movePathDuplicate": "今回の移動に含まれる別のプロジェクトが同じフォルダーを使用しているため、このコンピュータに残ります。どちらかを削除してから「再確認」してください。"
+      "movePathDuplicate": "今回の移動に含まれる別のプロジェクトが同じフォルダーを使用しているため、このコンピュータに残ります。どちらかを削除してから「再確認」してください。",
+      "savedStateBlocked": "Orca はこのプロジェクトの保存データの一部をまだ移動できないため、このコンピュータに残ります。",
+      "sharedAutomationBlocked": "別のプロジェクトとオートメーションを共有しており、Orca は両方の保存データの一部をまだ移動できないため、両方ともこのコンピュータに残ります。",
+      "savedStateClash": "保存データが今回の移動に含まれる別のプロジェクトと競合するため、このコンピュータに残ります。",
+      "outsideWorkspaceTabsMore": "このディストリビューションからアクセスできないフォルダーに開いているタブがあります（{{paths}} ほか {{more}} 件）。WSL でそれらのドライブをマウントするか、それらのワークスペースのターミナル、ファイル、ブラウザタブを閉じてから「再確認」してください。チャットは開いたままでかまいません。",
+      "outsideWorkspaceTabs": "このディストリビューションからアクセスできないフォルダーに開いているタブがあります（{{paths}}）。WSL でそのドライブをマウントするか、そこにあるターミナル、ファイル、ブラウザタブを閉じてから「再確認」してください。チャットは開いたままでかまいません。"
     },
     "reloadToast": {
       "title": "再読み込みして移動を完了"
@@ -30549,6 +30587,12 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca は {{distro}} プロジェクトの自動移動を停止しました。",
       "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。",
+      "pausedStep": {
+        "exportIncomplete": "プロジェクトがここに残る理由を確認するには、設定の {{distro}} ホストのメニューで「このディストリビューションからプロジェクトを移動」を選んでください。",
+        "manifestTooLarge": "不要なタブを閉じるか、設定の {{distro}} ホストのメニューで「このディストリビューションからプロジェクトを移動」を選んで、一度に移動するプロジェクトを減らしてください。"
+      },
+      "earlierMoveWaitsForText": "{{distro}} ホストへの以前の移動が、未保存の変更を待っています。未保存の変更を保存するか元に戻してください。ファイルが開いていない場合は、編集した変更ビュー（「すべての変更」など）をもう一度開いてください。",
+      "unsavedTextNotKept": "一部の未保存の変更を移動時に保持できないため、何も移動されませんでした。未保存の変更を保存するか元に戻してください。ファイルが開いていない場合は、編集した変更ビュー（「すべての変更」など）をもう一度開いてください。",
       "autoLeftBehindNotice": "一部の {{distro}} プロジェクトはこのコンピューターに残っています。",
       "autoMovedNoticeSkipped_one": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkipped_other": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
@@ -30612,7 +30656,10 @@
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く",
       "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
-      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。"
+      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
+      "wsl1CannotMove": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのメニューをもう一度開いて、ホストでこのプロジェクトを使う方法を確認するか、Orca から削除してください。",
+      "cannotMoveWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。このプロジェクトは現在の状態では {{distro}} ホストに移動できません。理由と対処方法を確認するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "triesFailed": "直近の {{distro}} ホストへのプロジェクトの移動はうまくいきませんでした。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
@@ -30625,8 +30672,8 @@
       "label": "WSL への移動前の未保存の編集",
       "title_one": "未保存の編集が {{count}} 件見つかりました",
       "title_other": "未保存の編集が {{count}} 件見つかりました",
-      "fromProjects": "WSL への移動前のものです: {{projects}}。「オープン」を選ぶと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
-      "fromMove": "WSL への移動前のものです。「オープン」を選ぶと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
+      "fromProjects": "WSL への移動前のものです: {{projects}}。開くと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
+      "fromMove": "WSL への移動前のものです。開くと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
       "openSome": "{{n}} 件を開く",
       "open": "オープン",
       "later": "後で",
@@ -30645,13 +30692,22 @@
       "addFolderConfirm": "同じフォルダーを、ここでのグループの外にある新しいフォルダープロジェクトとして {{distro}} ホスト上で開き、{{distro}} が停止している場合は起動します。チャット、履歴、オートメーションはこのコンピューターに残り、引き継がれません。ここにあるコピーは削除するまで残ります。",
       "removeFailed": "{{name}} を Orca から削除できませんでした",
       "removeLeavesHistory": "{{distro}} ホストでは何も変わりません。このコピーのタブとターミナル履歴は Orca から削除され、そのチャットはプロジェクトの下に表示されなくなります。オートメーションは一覧に残りますが、実行されなくなります。これらはいずれもホストには移りません。",
-      "nowInHostProject": "{{distro}} ホストでは、このフォルダーは {{path}} のプロジェクトで開きます。"
+      "nowInHostProject": "{{distro}} ホストでは、このフォルダーは {{path}} のプロジェクトで開きます。",
+      "outsideFoldersStay": "{{distro}} の外にあるフォルダーも引き継がれません。Orca はディスク上のそれらのフォルダーに手を加えません。"
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}（「ワークツリーの場所」の設定）",
+      "more": "ほか {{count}} 件",
+      "changeSettingToo": "「ワークツリーの場所」を変更するだけでは足りません。上にあるほかのフォルダーも {{distro}} の外にあります。",
+      "changeSetting": "プロジェクト設定で「ワークツリーの場所」を {{distro}} 内のフォルダーに変更するか、空にしてください。その後、再確認してください。",
+      "openSettings": "プロジェクト設定を開く"
     }
   },
   "automations": {
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",
+      "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
       "noDispatchHost": "オートメーションを起動できる Orca ウィンドウがありませんでした。",
       "unevaluableSchedule": "Orca はこのオートメーションを評価できず、今回の実行をスキップしました。",
       "noRunnableHost": "このオートメーションには実行するホストがありません。",
@@ -30719,6 +30775,7 @@
       "agentCommandMissing": "オートメーション Agent が起動しませんでした。このホストではコマンド（{{missingCommandLine}}）を実行できませんでした。",
       "agentNoResultWithin6h": "{{agent}} は 6 時間以内に結果を報告しませんでした。再実行する前にチャットを開いてください。",
       "agentUnconfirmedAfterRestart": "Orca の再起動後、{{agent}} はこの実行を確認できませんでした。再実行する前にワークスペースを開いてください。",
+      "agentStoppedOnError": "{{agent}} はこの実行を完了する前にエラーで停止しました。",
       "agentStoppedReporting": "{{agent}} はこの実行の結果報告を停止しました。再実行する前にチャットを開いてください。"
     },
     "extraAgentArgs": {
@@ -33582,7 +33639,7 @@
       "nextAt": "次回 {{time}}",
       "deleting": "削除中…",
       "deleteFailed": "{{name}} を削除できませんでした",
-      "deleteDescription": "<name/> とその実行履歴を削除します。"
+      "deleteDescription": "実行履歴も削除されます。"
     },
     "access": {
       "thisComputer": "このコンピュータ",
@@ -33792,7 +33849,7 @@
         "addTitle": "署名シークレットを追加",
         "note": "以降、Orca はこのシークレットで署名された呼び出しだけを受け付けます。URL が漏えいしても、それだけで「{{automation}}」を開始することはできません。",
         "sender": "送信元",
-        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーします。",
+        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーしてください。",
         "mode": "シークレットの入手元",
         "modeGenerate": "Orca が作成",
         "modePaste": "送信元のシークレットを貼り付け",
@@ -34094,7 +34151,7 @@
       "removePath": "{{name}} を削除",
       "sendStep": "移行元のボットにこのメッセージを送ってください",
       "copied": "コピーしました",
-      "addStep": "作成したフォルダーを追加",
+      "addStep": "移行元のボットが作成したフォルダーを追加してください",
       "replyLabel": "その返信",
       "rowDetail": "{{app}} {{kind}}",
       "titleFrom": "{{source}} からインポート",
@@ -34903,8 +34960,10 @@
       "signInFailure": {
         "unsupported": "このアプリにはまだ対応していません。",
         "unavailable": "このアプリに接続できません。アドレスを確認してから、もう一度お試しください。",
+        "privateSignInServer": "このアプリのサインインサーバー（{{origin}}）はプライベートアドレス上にあります。公開アドレス上のアプリでは、Orca はこれをブロックします。",
         "noTool": "このボットにはもうそのツールがありません。",
         "desktopOnly": "{{host}} の Orca からサインインしてください。",
+        "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
         "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
@@ -35481,13 +35540,21 @@
       "usePrevious": "従来の動作に戻す",
       "keepNew": "変更後の既定の動作を使う"
     },
+    "pins": {
+      "saveFailed": "このデバイスにピン留めを保存できませんでした。",
+      "removed": "{{name}} のピン留めを解除しました",
+      "position": "{{name}}、{{count}} 件中 {{at}} 件目",
+      "last": "最後の保留中の決定です"
+    },
     "folders": {
       "none": "フォルダーなし",
       "invalid": "ボットフォルダーが無効です",
       "new": "新規フォルダー",
       "rename": "フォルダー名を変更",
       "icon": "アイコンを変更",
+      "hiddenByHost": "{{name}} はホストフィルターで非表示になっています。",
       "add": "ボットやグループチャットを追加",
+      "addTo": "{{name}} に追加",
       "delete": "フォルダーを削除",
       "keep": "「{{name}}」を削除しますか？ボットとグループチャットは最上位に戻ります。会話はすべて保持されます。",
       "moveInto": "選択した項目を「{{name}}」に移動します。",
@@ -35498,6 +35565,7 @@
       "stale": "変更を適用できませんでした。フォルダーを開き直して、もう一度お試しください。",
       "moveSelected": "移動 ({{count}})",
       "moveEmpty": "移動",
+      "fromFolder": "{{name}} から",
       "create": "フォルダーを作成",
       "noColor": "色なし",
       "missing": "移動先のフォルダーはもう存在しません。",
@@ -36491,5 +36559,9 @@
       "destinationNotEmptyAtPath": "クローン先のフォルダーはすでに存在し、空ではありません: {{path}}。別のフォルダー名でクローンするか、既存のフォルダーを削除するか、代わりに既存のリポジトリを追加してください。",
       "httpsSignIn": "このクローンではサインインを求めることができないため、Git には、クローンを実行するマシンに保存されたこのホスト用の認証情報が必要です（GitHub の場合は gh auth login でサインインしてから、gh auth setup-git を実行してください）。複数のアカウントが保存されている場合は、使用するアカウントを URL に指定してください: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "「{{setting}}」を既定値に戻しました",
+    "undo": "元に戻す"
   }
 }

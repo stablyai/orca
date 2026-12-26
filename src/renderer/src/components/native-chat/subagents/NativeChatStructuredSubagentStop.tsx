@@ -8,7 +8,7 @@ import { structuredSessionBackgroundTaskGroups } from '../tools/tasks/background
 import { sayBackgroundTaskTranslated as sayTask } from '../tools/tasks/background-task-words-text'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
-import { NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE } from './native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 function rowFor(
   rows: readonly AgentChildRowModel[],

@@ -94,6 +94,50 @@ it.each([true, false])(
   }
 )
 
+it('asks the host to keep a name someone chose there since it listed the workspace', async () => {
+  registerWslMoveStayingHandOver(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the name and the texts are read.
+    {
+      getSettings: () => ({}),
+      getWorkspaceSession: () => ({}),
+      getWorktreeMetaForHost: () => ({ displayName: 'My name', displayNameIsPinned: true })
+    } as unknown as Store,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
+    {
+      remoteServerLayouts: {
+        partitions: {
+          overlay: {
+            ready: async () => {},
+            isMoveHandedOver: () => false,
+            stageMovedDrafts: () => {}
+          }
+        }
+      }
+    } as unknown as OrcaRuntimeService
+  )
+  const id = 'app::/mnt/z/trees/wt'
+  noteWslHostWorktreeListing(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kind is read.
+    { id: 'wsl:Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } as never },
+    'worktree.detectedList',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the result is read.
+    {
+      ok: true,
+      result: {
+        repoId: 'app',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id, path: '/mnt/z/trees/wt', branch: 'feat', displayNameMode: 'automatic' }]
+      }
+    } as unknown as RuntimeRpcResponse<unknown>
+  )
+  await vi.waitFor(() => expect(mocks.call).toHaveBeenCalled())
+  expect(mocks.call.mock.calls[0].slice(2, 4)).toEqual([
+    'worktree.set',
+    { worktree: `id:${id}`, displayName: 'My name', onlyIfNameAutomatic: true }
+  ])
+})
+
 it.each([
   { capabilities: undefined, methods: ['status.get'] },
   {
