@@ -42,12 +42,15 @@ export const BotUpNextSeen = lazyZodSchema(() =>
   z.object({ botId: requiredString('Missing bot id') })
 )
 
+/** Without a bot id, use the bot whose chat ran the command. */
+const lookAroundTarget = { botId: OptionalString, callerSessionId: OptionalString }
+
+export const BotLookAroundShow = lazyZodSchema(() => z.object(lookAroundTarget))
+
 /** `orca bot look-around set`: the bot changes its own Look around when its owner asks in chat. */
 export const BotLookAroundSet = lazyZodSchema(() =>
   z.object({
-    /** Absent: the bot whose chat ran the command. */
-    botId: OptionalString,
-    callerSessionId: OptionalString,
+    ...lookAroundTarget,
     on: z.boolean().optional(),
     every: z.enum(LOOK_AROUND_EVERY_CHOICES).optional(),
     weekdaysOnly: z.boolean().optional(),

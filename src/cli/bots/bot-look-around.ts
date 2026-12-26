@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { LOOK_AROUND_EVERY_LABELS, type BotLookAround } from '../../shared/bots/bot-look-around'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
@@ -38,6 +39,22 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     printResult(result, json, (value) => `Suggested: ${value.suggestion.title}`)
+  },
+  'bot look-around show': async ({ flags, client, json }) => {
+    const selector = getPresentStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<{ botId: string; lookAround: Omit<BotLookAround, 'since'> }>(
+      client,
+      'bots.lookAround.show',
+      { ...callerChat(), ...(botId ? { botId } : {}) }
+    )
+    printResult(result, json, ({ lookAround: { on, every, weekdaysOnly, focus } }) =>
+      [
+        `Look around: ${on ? 'on' : 'off'}`,
+        `Schedule: ${LOOK_AROUND_EVERY_LABELS[every]} (${weekdaysOnly ? 'weekdays' : 'every day'})`,
+        `Focus: ${focus || 'Anything waiting on the owner'}`
+      ].join('\n')
+    )
   },
   'bot look-around set': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
