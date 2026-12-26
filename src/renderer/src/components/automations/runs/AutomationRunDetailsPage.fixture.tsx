@@ -177,6 +177,19 @@ const scenarios = {
       })
     }
   },
+  tokenBreakdown: {
+    run: {
+      workspaceId: 'ws-2',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        inputTokens: 60_000,
+        cacheReadTokens: 1_020_000,
+        outputTokens: 20_000,
+        totalTokens: 1_100_000,
+        estimatedCostUsd: 0.65
+      })
+    }
+  },
   shortName: {
     run: {
       workspaceId: 'ws-2',
@@ -227,6 +240,15 @@ export const partlyPricedWide = defineFixture({
 export const partlyPricedNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
+export const tokenBreakdown = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.tokenBreakdown),
+  interact: async (frame) => {
+    frame.querySelector<HTMLElement>('button.cursor-help')?.focus()
+    // The card opens after its hover delay.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
 })
 export const shortNameWide = defineFixture({
   width: 1280,
