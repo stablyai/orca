@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -9,6 +10,7 @@ import {
   resolveRuntimeHookLiveAgentRow,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
+import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -96,13 +98,42 @@ it('still lets a silent foreground turn fall back to the title', () => {
   expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
 })
 
-it('does not count a restored monitoring row as a live agent before a hook confirms it', () => {
-  const restored = hookRow({
+it('publishes a turn held only by background shells as monitoring after hours without hooks', () => {
+  const monitoring = hookRow({
     workingMode: 'monitoring',
-    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour },
-    restoredUnconfirmed: true
+    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour }
   })
-  const lookup = selectRuntimeHookAgentRowForPane([restored])
+  const tab: RuntimeMobileSessionTerminalTab = {
+    type: 'terminal',
+    id: 'tab',
+    title: '\u2733 Claude Code',
+    parentTabId: 'tab',
+    leafId: 'leaf',
+    ptyId: 'pty-1',
+    isActive: true
+  }
+  const built = buildRuntimeMobileAgentStatus(
+    restingClaudeTitle,
+    tab,
+    null,
+    null,
+    () => [monitoring],
+    {
+      getPaneKey: () => 'tab:leaf',
+      getLeaf: () => null,
+      getTrackedTitle: () => null
+    }
+  )
+  expect(built.agentStatus?.state).toBe('working')
+  expect(built.agentStatus?.workingMode).toBe('monitoring')
+})
+
+it('gives an aged monitoring row no live agent identity', () => {
+  const monitoring = hookRow({
+    workingMode: 'monitoring',
+    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour }
+  })
+  const lookup = selectRuntimeHookAgentRowForPane([monitoring])
   expect(lookup.agentIsLive).toBe(false)
-  expect(lookup.live).toBeNull()
+  expect(lookup.agentType).toBeNull()
 })

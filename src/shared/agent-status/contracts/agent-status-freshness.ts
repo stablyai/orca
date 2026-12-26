@@ -1,4 +1,4 @@
-import type { AgentStatusEntry } from './agent-status-types'
+import type { AgentStatusEntry, AgentStatusPayload } from './agent-status-types'
 import { isLeadDoneUnderMonitoring } from '../lifecycle/agent-lead-status-fold'
 
 /** Retain explicit status past this threshold so silent hook streams decay working dots back to active. */
@@ -69,7 +69,8 @@ export function isAgentStatusFresh(
     | 'restoredUnconfirmed'
     | 'structuredHostOwned'
   > &
-    Partial<Pick<AgentStatusEntry, 'state' | 'workingMode' | 'mainAgent'>>,
+    Partial<Pick<AgentStatusEntry, 'state' | 'workingMode' | 'mainAgent'>> &
+    Pick<AgentStatusPayload, 'claudeTaskWakeupPending'>,
   now = Date.now(),
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
