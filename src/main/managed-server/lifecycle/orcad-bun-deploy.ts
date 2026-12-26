@@ -28,6 +28,7 @@ import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
 import { isBunSlotInstalled, readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
+import { canPairBunServer, isHostTestedForBunServer } from '../host-state/bun-server-host-support'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 
 type DeployInput = OrcadDeployOptions &
@@ -52,9 +53,14 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
     localOrcadDir
   })
   const node = (): Promise<RuntimeDeploy> => deploy(input.localOrcadDir)
-  const offer =
-    input.host.os === 'linux' ? await readOrcadBunOffer(input.target, input.signal) : null
-  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))) {
+  const offer = canPairBunServer(input.host)
+    ? await readOrcadBunOffer(input.target, input.signal)
+    : null
+  if (
+    !offer ||
+    !(await isHostTestedForBunServer(input.conn, input.target, input.signal)) ||
+    (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))
+  ) {
     return node()
   }
   const { version: bun, bunVersion } = offer
@@ -161,7 +167,7 @@ export async function installedFormOfOrcad(
     !record.active ||
     record.active === bundled ||
     record.activeAppVersion !== getAppEnvironment().getVersion() ||
-    context.host.os !== 'linux'
+    !canPairBunServer(context.host)
   ) {
     return bundled
   }
