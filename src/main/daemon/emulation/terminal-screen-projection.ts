@@ -31,9 +31,11 @@ function projectComposer(
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
-  const typed =
-    (region ? readMiniMaxCodeComposerDraft(context) : null) ??
-    readTerminalComposerTypedText(context)
+  const miniMaxDraft = readMiniMaxCodeComposerDraft(context)
+  if (miniMaxDraft !== null) {
+    return { region, typed: region ? miniMaxDraft || undefined : undefined }
+  }
+  const typed = readTerminalComposerTypedText(context)
   return { region, typed: typed === '' ? typed : region ? (typed ?? region.text) : undefined }
 }
 
