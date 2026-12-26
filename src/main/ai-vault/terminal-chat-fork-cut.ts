@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
-} from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { claudeDestinationBucket } from '../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
 import { homedir } from 'node:os'
@@ -12,7 +12,7 @@ import {
   getClaudeWslProfileRouter
 } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { historySessionPath } from './discovery/history-session-path'
 

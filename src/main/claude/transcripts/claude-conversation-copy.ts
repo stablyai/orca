@@ -14,7 +14,7 @@ import {
 } from '../structured/launch/claude-launch-account'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeForkCheckpoint } from './claude-conversation-fork-boundary'
 import { encodeClaudeProjectPath } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 

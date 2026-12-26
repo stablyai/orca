@@ -1,10 +1,10 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AiVaultCommitChatForkImportResult } from '../../../shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
+import type { AiVaultCommitChatForkImportResult } from '#shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeDestinationBucket } from '../../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../../claude/transcripts/claude-rewind-transcript'
-import type { AiVaultPrepareSessionResumeResult } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultPrepareSessionResumeResult } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { chatForkTransferStore } from './chat-fork-transfer-store'
 import { ChatForkTransferError, type StagedChatForkImport } from './chat-fork-transfer-ownership'
 

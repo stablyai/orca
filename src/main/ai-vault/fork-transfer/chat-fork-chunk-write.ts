@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { CHAT_FORK_TRANSFER_MAX_BYTES } from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+import { CHAT_FORK_TRANSFER_MAX_BYTES } from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import { ChatForkTransferError } from './chat-fork-transfer-ownership'
 
 type ChunkAck = { acknowledgedOffset: number }

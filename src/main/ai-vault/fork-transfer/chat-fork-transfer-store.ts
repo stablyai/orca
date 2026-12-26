@@ -1,12 +1,12 @@
 import { createHash, randomUUID, type Hash } from 'node:crypto'
 import { mkdir, open, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   CHAT_FORK_TRANSFER_CHUNK_BYTES,
   CHAT_FORK_TRANSFER_IDLE_MS,
   CHAT_FORK_TRANSFER_MAX_BYTES
-} from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+} from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import * as chunks from './chat-fork-chunk-write'
 import { ChatForkImportLaunches } from './chat-fork-import-launches'
 import {

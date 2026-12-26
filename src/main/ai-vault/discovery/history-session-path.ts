@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { wslHomeUnlessStopped } from '../../wsl/discovery/wsl-home-unless-stopped'
 import { configuredAdditionalCodexHomePaths } from './ai-vault-scan-roots'
 import { isDiscoverableSessionFile } from './session-file-discovery'
