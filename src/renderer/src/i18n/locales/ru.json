@@ -1463,6 +1463,8 @@
         "cursorToggleDescription": "Использование тарифа по данным входа в cursor-agent или Cursor IDE.",
         "zcodeToggleDescription": "Использованная квота Coding Plan.",
         "museToggleDescription": "Квота подписки по данным Muse CLI.",
+        "sizeTitle": "Размер строки состояния",
+        "sizeDescription": "Измените размер строки, текста и индикаторов использования, сохранив масштаб интерфейса.",
         "gitBlameTitle": "Авторство строк Git",
         "gitBlameDescription": "Показывать в строке состояния, кто последним изменил строку под курсором.",
         "gitBlameKeywordBlame": "blame",

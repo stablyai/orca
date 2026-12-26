@@ -4,9 +4,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
 import { useAppStore } from '@/store/index'
 import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -91,14 +91,7 @@ export function FloatingTerminalIconContextMenu({
         {children}
       </span>
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            aria-hidden
-            tabIndex={-1}
-            className="pointer-events-none fixed size-px opacity-0"
-            style={{ left: menuPoint.x, top: menuPoint.y }}
-          />
-        </DropdownMenuTrigger>
+        <DropdownMenuPointAnchor {...menuPoint} />
         <DropdownMenuContent sideOffset={0} align="start">
           <DropdownMenuItem
             className="whitespace-nowrap"

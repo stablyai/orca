@@ -1341,6 +1341,8 @@
         "cursorToggleDescription": "cursor-agent veya Cursor IDE oturumunuzun plan kullanımı.",
         "zcodeToggleDescription": "Kullanılan Coding Plan kotası.",
         "museToggleDescription": "Muse CLI abonelik kotası.",
+        "sizeTitle": "Durum çubuğu boyutu",
+        "sizeDescription": "Arayüzün yakınlaştırma düzeyini değiştirmeden çubuğu, metni ve kullanım göstergelerini ölçeklendirin.",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "İmlecin bulunduğu satırı en son kimin değiştirdiğini durum çubuğunda göster.",
         "gitBlameKeywordBlame": "blame",

@@ -17,7 +17,7 @@ import {
   workspaceBoardSheetWidth
 } from '../sidebar/workspace-board/surface/workspace-board-sheet-bounds'
 import {
-  STATUS_BAR_RESERVE_HEIGHT,
+  useStatusBarHeight,
   WORKSPACE_TOP_CHROME_HEIGHT
 } from '../../app-shell/chrome/workspace-chrome-metrics'
 import { AgentDashboardSettingsMenu } from './settings/AgentDashboardSettingsMenu'
@@ -196,7 +196,7 @@ export function AgentDashboardDrawer({
     railWidth
   })
   // Reserve the same status-row space as App so the portal cannot cover its controls.
-  const drawerBottom = `${statusBarVisible ? STATUS_BAR_RESERVE_HEIGHT : 0}px`
+  const drawerBottom = useStatusBarHeight(statusBarVisible)
 
   const guardSidebarInteraction = (
     event: CustomEvent<{ originalEvent: PointerEvent | FocusEvent }>

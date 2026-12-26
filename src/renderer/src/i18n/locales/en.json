@@ -1366,6 +1366,8 @@
         "cursorToggleDescription": "Plan usage from your cursor-agent or Cursor IDE login.",
         "zcodeToggleDescription": "Coding Plan quota used.",
         "museToggleDescription": "Subscription quota from the Muse CLI.",
+        "sizeTitle": "Status bar size",
+        "sizeDescription": "Scale the bar, text, and usage meters without changing UI zoom.",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "Show who last changed the cursor line in the status bar.",
         "gitBlameKeywordBlame": "blame",

@@ -11,6 +11,7 @@ import {
   normalizeAgentActivityDisplayMode
 } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
+import { DEFAULT_STATUS_BAR_SIZE, normalizeStatusBarSize } from '#shared/status-bar/status-bar-size'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
@@ -279,6 +280,12 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
       set({ statusBarVisible: v })
+    },
+    statusBarSize: DEFAULT_STATUS_BAR_SIZE,
+    setStatusBarSize: (size) => {
+      const statusBarSize = normalizeStatusBarSize(size)
+      window.api.ui.set({ statusBarSize }).catch(console.error)
+      set({ statusBarSize })
     },
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     setUsagePercentageDisplay: (display) => {

@@ -3,9 +3,9 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
 import { isAppRailOn } from '@/components/app-rail/app-rail-layout'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -36,14 +36,7 @@ export function StatusBarVisibilityMenu({
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-hidden
-          tabIndex={-1}
-          className="pointer-events-none absolute size-px opacity-0"
-          style={{ left: menuPoint.x, top: menuPoint.y }}
-        />
-      </DropdownMenuTrigger>
+      <DropdownMenuPointAnchor {...menuPoint} />
       <DropdownMenuContent className="min-w-0 w-fit" sideOffset={0} align="start">
         {statusBarVisibilityItems(t, detectedAgentIds, ownerUsage.rateLimits).map(
           ({ id, icon, label, feature }) => (

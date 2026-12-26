@@ -5,6 +5,20 @@ import { getPlanUsageStatusBarToggles } from './appearance-status-bar-plan-usage
 import { getTokenUsageStatusBarToggles } from './appearance-status-bar-token-usage-search'
 import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
 
+export const getStatusBarSizeEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.appearance.statusBar.sizeTitle', 'Status bar size'),
+  description: translate(
+    'settings.appearance.statusBar.sizeDescription',
+    'Scale the bar, text, and usage meters without changing UI zoom.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+    ['auto.components.settings.appearance.search.3ae5de6101', 'zoom'],
+    ['auto.components.settings.appearance.search.0952091186', 'scale'],
+    ['auto.components.settings.appearance.search.24094af355', 'font']
+  ])
+}))
+
 export const getStatusBarToggles = createLocalizedCatalog((): readonly StatusBarToggleEntry[] => [
   ...getTokenUsageStatusBarToggles(),
   ...getPlanUsageStatusBarToggles(),

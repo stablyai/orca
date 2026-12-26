@@ -1,3 +1,4 @@
+import { STATUS_BAR_SIZES } from '#shared/status-bar/status-bar-size'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -8,7 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
-import { getStatusBarToggles } from './appearance-status-bar-search'
+import { getStatusBarSizeEntry, getStatusBarToggles } from './appearance-status-bar-search'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import {
   getUsagePercentageDisplayEntry,
@@ -23,9 +24,11 @@ export function AppearanceStatusBarSetting({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const statusBarItems = useAppStoreKey('statusBarItems')
+  const statusBarSize = useAppStoreKey('statusBarSize')
   const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const visibleToggles = useAvailableStatusBarToggles(getStatusBarToggles())
+  const sizeEntry = getStatusBarSizeEntry(t)
   const percentageEntry = getUsagePercentageDisplayEntry()
   const usageFormatEntry = getStatusBarUsageFormatEntry()
   const title = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
@@ -40,6 +43,7 @@ export function AppearanceStatusBarSetting({
     keywords
   })
   const controlMatches =
+    matchesSettingsSearch(searchQuery, sizeEntry) ||
     matchesSettingsSearch(searchQuery, percentageEntry) ||
     matchesSettingsSearch(searchQuery, usageFormatEntry) ||
     visibleToggles.some((toggle) =>
@@ -61,6 +65,21 @@ export function AppearanceStatusBarSetting({
       <SettingsRow label={title} description={description} control={null} />
       {showControls ? (
         <SettingsGroupNestedRows>
+          <SearchableSetting {...sizeEntry}>
+            <SettingsRow
+              label={sizeEntry.title}
+              description={sizeEntry.description}
+              control={
+                <SettingsSegmentedControl
+                  ariaLabel={sizeEntry.title}
+                  value={statusBarSize}
+                  onChange={appStoreActions.setStatusBarSize}
+                  options={STATUS_BAR_SIZES.map((value) => ({ value, label: `${value}%` }))}
+                />
+              }
+            />
+          </SearchableSetting>
+
           <SearchableSetting
             id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
             title={percentageEntry.title}

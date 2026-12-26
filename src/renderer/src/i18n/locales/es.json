@@ -249,6 +249,8 @@
         "cursorToggleDescription": "Uso del plan desde tu sesión de cursor-agent o Cursor IDE.",
         "zcodeToggleDescription": "Cuota usada del plan de codificación.",
         "museToggleDescription": "Cuota de suscripción de la CLI de Muse.",
+        "sizeTitle": "Tamaño de la barra de estado",
+        "sizeDescription": "Ajusta el tamaño de la barra, el texto y los indicadores de uso sin cambiar el zoom de la interfaz.",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "Muestra en la barra de estado quién cambió por última vez la línea del cursor.",
         "gitBlameKeywordBlame": "blame",

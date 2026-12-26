@@ -1380,6 +1380,8 @@
         "cursorToggleDescription": "cursor-agent 或 Cursor IDE 登入帳戶的方案用量。",
         "zcodeToggleDescription": "Coding Plan 已用配額。",
         "museToggleDescription": "Muse CLI 的訂閱配額。",
+        "sizeTitle": "狀態列大小",
+        "sizeDescription": "調整狀態列、文字和用量指示器的大小，不影響使用者介面的縮放比例。",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "在狀態列中顯示最後修改游標所在行的人。",
         "gitBlameKeywordBlame": "追溯",

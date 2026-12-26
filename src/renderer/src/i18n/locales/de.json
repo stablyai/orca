@@ -1379,6 +1379,8 @@
         "cursorToggleDescription": "Tarifnutzung aus deiner Anmeldung bei cursor-agent oder Cursor IDE.",
         "zcodeToggleDescription": "Verbrauchtes Coding-Plan-Kontingent.",
         "museToggleDescription": "Abonnementkontingent aus der Muse CLI.",
+        "sizeTitle": "Größe der Statusleiste",
+        "sizeDescription": "Leiste, Text und Nutzungsanzeigen unabhängig vom UI-Zoom skalieren.",
         "gitBlameTitle": "Git Blame",
         "gitBlameDescription": "Zeigt in der Statusleiste, wer die Zeile am Cursor zuletzt geändert hat.",
         "gitBlameKeywordBlame": "blame",

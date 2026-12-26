@@ -2,7 +2,8 @@ import { useLayoutEffect, useState, type RefCallback } from 'react'
 import type { UsageRowWidths } from './status-bar-usage-collapse'
 
 function widthOf(element: Element | null): number {
-  return element?.getBoundingClientRect().width ?? 0
+  // Keep border-box widths in the same unzoomed CSS pixels as padding, gaps and label slack.
+  return element ? Number.parseFloat(getComputedStyle(element).width) || 0 : 0
 }
 
 function horizontalChrome(element: Element | null): number {

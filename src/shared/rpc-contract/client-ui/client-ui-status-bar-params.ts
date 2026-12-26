@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { STATUS_BAR_SIZES } from '../../status-bar/status-bar-size'
 import type { StatusBarItem as StatusBarItemId } from '../../ui-chrome/ui-chrome-types'
 
 const STATUS_BAR_ITEM_VALUES = [
@@ -84,6 +85,7 @@ export const ClientUiStatusBarFields = {
   _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
+  statusBarSize: lazyZodSchema(() => z.literal(STATUS_BAR_SIZES).optional()),
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
   statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional())
