@@ -1,4 +1,5 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
 import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
@@ -112,13 +113,47 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   }
 }
 
+/** `git@gitea-work:owner/repo` names a `~/.ssh/config` Host; the server is its HostName. */
+async function withSshConfigHostname(
+  ref: GiteaRepoRef,
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<GiteaRepoRef | null> {
+  const { hostname } = await resolveSshConfigHostname(ref.host, {
+    repoPath,
+    connectionId,
+    wslDistro: localGitOptions.wslDistro
+  })
+  const resolvedHost = hostname?.toLowerCase()
+  if (!resolvedHost || resolvedHost === ref.host) {
+    return ref
+  }
+  const owner = getPublicForgeProviderForHost(resolvedHost)
+  if (owner && owner !== 'gitea') {
+    return null
+  }
+  const authority = resolvedHost.includes(':') ? `[${resolvedHost}]` : resolvedHost
+  const webBaseUrl = `https://${authority}${ref.webBaseUrl.slice(`https://${ref.host}`.length)}`
+  return {
+    ...ref,
+    host: resolvedHost,
+    apiBaseUrl: apiBaseUrlFromWebBase(webBaseUrl),
+    webBaseUrl
+  }
+}
+
 export async function getGiteaRepoRefForRemote(
   repoPath: string,
   remoteName: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GiteaRepoRef | null> {
-  return repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  const ref = await repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  if (!ref || ref.explicitHttpRemote) {
+    return ref
+  }
+  return withSshConfigHostname(ref, repoPath, connectionId, localGitOptions)
 }
 
 export async function getGiteaRepoRef(

@@ -1,6 +1,18 @@
-import { afterEach, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
 import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
-import { parseGiteaRepoRef } from './repository-ref'
+import { getGiteaRepoRef, parseGiteaRepoRef } from './repository-ref'
+
+const sshHostnames = vi.hoisted(() => new Map<string, string>())
+vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
+  resolveSshConfigHostname: async (host: string) => {
+    const hostname = sshHostnames.get(host) ?? host
+    return { hostname, resolved: true }
+  }
+}))
 
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
@@ -36,4 +48,33 @@ it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are
 it('treats a Windows drive-path remote as a local path, not an scp-like host', () => {
   expect(parseGiteaRepoRef('C:/Users/me/repos/team/app.git')).toBeNull()
   expect(parseGiteaRepoRef('gitea.example:team/app.git')?.host).toBe('gitea.example')
+})
+
+it('reads an SSH config alias remote from the HostName it stands for', async () => {
+  sshHostnames.set('gitea-work', 'gitea.example')
+  sshHostnames.set('codeberg-work', 'codeberg.org')
+  sshHostnames.set('github-work', 'github.com')
+  setGiteaApiBaseUrlResolver(() => 'http://gitea.example:3000/sub')
+  const repoPath = mkdtempSync(join(tmpdir(), 'orca-gitea-alias-'))
+  const refFor = async (remote: string) => {
+    execFileSync('git', ['-C', repoPath, 'remote', 'set-url', 'origin', remote])
+    return getGiteaRepoRef(repoPath)
+  }
+  try {
+    execFileSync('git', ['init', '-q', repoPath])
+    execFileSync('git', ['-C', repoPath, 'remote', 'add', 'origin', 'git@gitea-work:team/repo.git'])
+
+    const aliased = await getGiteaRepoRef(repoPath)
+    expect(aliased).toMatchObject({ host: 'gitea.example', owner: 'team', repo: 'repo' })
+    expect(await giteaApiBaseUrlForRepo(aliased!)).toBe('http://gitea.example:3000/sub/api/v1')
+
+    expect(await refFor('ssh://git@codeberg-work/team/repo.git')).toMatchObject({
+      host: 'codeberg.org',
+      webBaseUrl: 'https://codeberg.org'
+    })
+    expect(await refFor('git@github-work:team/repo.git')).toBeNull()
+    expect(await refFor('https://gitea-work/team/repo.git')).toMatchObject({ host: 'gitea-work' })
+  } finally {
+    rmSync(repoPath, { recursive: true, force: true })
+  }
 })
