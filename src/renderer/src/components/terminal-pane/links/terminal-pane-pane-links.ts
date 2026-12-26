@@ -32,7 +32,8 @@ import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkif
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { terminalUrlHovers } from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
-import { handleOscLink } from './terminal-osc-link-routing'
+import { handleOscLink, opensExternalApp } from './terminal-osc-link-routing'
+import { getTerminalExternalAppOpenHint } from './terminal-link-open-hints'
 import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
 import { refreshLocalHostnameForLink } from './terminal-local-hostname'
 import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-selection-copy'
@@ -230,7 +231,9 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       refreshLocalHostnameForLink(resolvedText)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
-      const hint = getUrlOpenLinkHint(pane.id)
+      const hint = opensExternalApp(resolvedText)
+        ? getTerminalExternalAppOpenHint()
+        : getUrlOpenLinkHint(pane.id)
       pane.linkTooltip.textContent = `${resolvedText} (${hint})`
       pane.linkTooltip.style.display = ''
       void formatTerminalUrlTooltip(
