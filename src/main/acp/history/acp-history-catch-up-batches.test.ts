@@ -34,6 +34,8 @@ import type { AcpLoadHistoryFrame } from './acp-history-replay'
 const SESSION = 'session-acp-catch-up-batches'
 const PROVIDER_SESSION = 'ses_opencode_batches'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode')!.dialect
+const SOUL_UPDATE =
+  "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request.]\n\n"
 const ORCA_CONTEXT = '<orca_context>\nYour other chats: none.\n</orca_context>\n'
 const journals = createTrackedJournalOpener({ legacyInputs: true })
 const cleanups: (() => Promise<void>)[] = []
@@ -201,7 +203,7 @@ function messageTexts(items: readonly AgentJournalRenderItem[]): string[] {
 }
 
 describe('ACP history catch-up batch splitting', () => {
-  it('adds only the outside message when a replay returns prompts the agent never answered', async () => {
+  it('adds only the outside messages when a replay returns prompts the agent never answered', async () => {
     const { journal, sink, warnings, logger } = await openHarness()
     sink.appendLifecycleBatch?.('seed-unanswered-turns', [
       ...unansweredTurn('failed', 'Fix @README.md', 'Insufficient credits.'),
@@ -235,9 +237,10 @@ describe('ACP history catch-up batch splitting', () => {
             }
           }
         },
+        chunkFrame('user', 'msg_outside', `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`),
+        chunkFrame('user', 'msg_pasted', `${SOUL_UPDATE}Ask me first.\nList the open TODOs`),
         chunkFrame('user', 'msg_stopped', `${ORCA_CONTEXT}List the open TODOs`),
-        chunkFrame('user', 'msg_followup', 'Start with the cart'),
-        chunkFrame('user', 'msg_outside', `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`)
+        chunkFrame('user', 'msg_followup', 'Start with the cart')
       ],
       sink,
       assertCurrent: () => {},
@@ -251,7 +254,8 @@ describe('ACP history catch-up batch splitting', () => {
       'Fix @README.md',
       'List the open TODOs',
       'Start with the cart',
-      `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`
+      `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`,
+      `${SOUL_UPDATE}Ask me first.\nList the open TODOs`
     ])
   })
 

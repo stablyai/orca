@@ -1,8 +1,4 @@
-import {
-  isAntigravityOrcaContextPrefix as isOrcaContext,
-  stripAntigravityOrcaContextPrefix as withoutOrcaContext
-} from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { isOrcaContextTitle as opensWithOrcaContext } from '../../native-chat/conversation-naming/orca-context-title'
+import { isAntigravityOrcaContextPrefix as isOrcaContext } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import { OrderedAvailability } from './acp-history-ordered-availability'
 import { acpWordsDigest, type AcpNativeTurn, type AcpPromptWords } from './acp-history-turn-content'
 
@@ -60,18 +56,14 @@ export class AcpUnansweredPrompts {
     return undefined
   }
 
-  /** The agent got the person's words after any context Orca put ahead of them. */
+  /** Whole, or right after Orca's own context; one that doesn't say where it ends can't be told
+   *  from words typed outside Orca, so it never matches. */
   private *sentAs(prompt: string): Generator<string> {
     yield acpWordsDigest(prompt)
-    if (!opensWithOrcaContext(prompt)) {
-      return
-    }
-    // Some context doesn't say where it ends, so the words may start on any line after it.
-    const openEnded = opensWithOrcaContext(withoutOrcaContext(prompt))
     for (const length of this.lengths) {
       this.check()
       const start = prompt.length - length
-      if (start > 0 && prompt[start - 1] === '\n' && (openEnded || isOrcaContext(prompt, start))) {
+      if (start > 0 && prompt[start - 1] === '\n' && isOrcaContext(prompt, start)) {
         yield acpWordsDigest(prompt.slice(start))
       }
     }
