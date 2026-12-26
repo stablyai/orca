@@ -111,9 +111,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
         continue
       }
       const { row, agent, report, providerSession } = target
-      const statement = identity?.fromSavedRecord
-        ? undefined
-        : conversationLaunchStatement(launch, report)
+      const statement = conversationLaunchStatement(launch, report)
       const launchConfig =
         statement === undefined
           ? recordLaunchConfigForStatus(savedRecord, report)

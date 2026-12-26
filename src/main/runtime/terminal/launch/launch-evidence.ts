@@ -9,14 +9,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
   | {
       readonly kind: 'gone'
       /** After PTY exit no new command can inherit this process's token. */
       readonly ptyExited?: true
       readonly incarnationId: PtyIncarnationId | null
-      /** The launch that ended in this process; an agent typed after it inherits its token. */
-      readonly token?: string
     }
   | {
       readonly kind: 'held'
@@ -72,8 +70,10 @@ export function launchStatement(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
 ): SleepingAgentLaunchConfig | null | undefined {
-  const kind = pty?.launchEvidence?.kind ?? 'unknown'
-  return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+  const evidence = pty?.launchEvidence
+  // An update may have replaced a handed-over agent, so its launch counts as none until proven.
+  const unsure = !evidence || (evidence.kind === 'unknown' && !evidence.handedOver)
+  return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
 }
 
 /** Main's word on the launch behind a reported conversation. The report's own token names that launch,
@@ -91,13 +91,12 @@ export function conversationLaunchStatement(
     return undefined
   }
   const evidence = pty?.launchEvidence
-  if (!evidence || evidence.kind === 'unknown') {
-    return undefined
+  if (evidence?.kind !== 'held') {
+    return evidence?.kind === 'gone' && evidence.ptyExited
+      ? undefined
+      : launchStatement(pty, report.agentType)
   }
   const named = report.launchToken?.trim()
-  if (evidence.kind === 'gone') {
-    return !evidence.ptyExited && (!named || named === evidence.token) ? null : undefined
-  }
   if (!named || named !== evidence.token) {
     return undefined
   }
@@ -140,20 +139,21 @@ export function retireLaunch(
   ptyExited = false
 ): void {
   const ended = pty.launchEvidence
-  const token =
-    ended && ended.kind !== 'unknown' && ended.incarnationId === incarnationId
-      ? ended.token
-      : undefined
   const exited =
     ptyExited ||
     (ended?.kind === 'gone' && ended.incarnationId === incarnationId && ended.ptyExited)
   pty.launchEvidence = {
     kind: 'gone',
     incarnationId,
-    ...(token ? { token } : {}),
     ...(exited ? { ptyExited: true } : {})
   }
   pty.launchConfig = null
+}
+
+/** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
+export function isLaunchGone(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
 }
 
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
@@ -191,7 +191,12 @@ export function recordReattachedLaunch(
     retireLaunch(pty, incarnationId)
     return null
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
+  // A finish can beat the foreground read. Keep the token for retirement only.
+  const pending: LaunchEvidence = {
+    kind: 'unknown',
+    token: note?.launchToken,
+    handedOver: note?.handoverPgid !== undefined
+  }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null
 }

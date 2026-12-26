@@ -24,6 +24,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.acknowledgeAttention',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AcknowledgeAttentionParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
@@ -51,6 +52,11 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.subscribeTurnCompletions',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none' },
+      viewWindow: 'quiet-stream'
+    },
     params: SubscribeTurnCompletionsParams,
     handler: async (params, ctx, emit) => {
       const host = requireHost(ctx)

@@ -11,6 +11,7 @@ import {
   type BuildDetectedGitWorktreesResult,
   type ImportedExternalWorktreePathsSync
 } from './worktree-catalog-worker-protocol'
+import { toError } from '#shared/errors/to-error'
 
 type WorktreeCatalogWorkerSpawner = () => HostedWorkerThread
 type WorkerInput = Omit<BuildDetectedGitWorktreesRequest, 'type' | 'reqId' | 'importedPaths'> & {
@@ -40,8 +41,6 @@ let degradedUntilMs = 0
 let unexpectedExits: number[] = []
 const liveWorkers = new Set<CatalogWorker>()
 const importsRevByArray = new WeakMap<readonly string[], number>()
-const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)))
-
 function clearIdle(): void {
   if (idleTimer !== null) {
     clearTimeout(idleTimer)

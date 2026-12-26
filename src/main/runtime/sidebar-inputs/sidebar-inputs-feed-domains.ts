@@ -106,7 +106,7 @@ export function sidebarInputsFeedDomains(
           ...keyWorkspaceActivityByRow(facts.getWorkspaceActivityFacts().facts, rows),
           ...buildPairedServerActivityFacts(
             pairedSnapshot().servers,
-            (hostId) => sources.store()?.getWorkspaceSession?.(hostId) ?? null
+            (hostId) => sources.store()?.getWorkspaceSession(hostId) ?? null
           )
         }
       },
@@ -117,7 +117,7 @@ export function sidebarInputsFeedDomains(
           workspaceRows.revision.onChange(changed),
           pairedServerRows.revision.onChange(changed),
           // This desktop's saved session for a paired server holds its browser and chat tabs there.
-          sources.store()?.onWorkspaceSessionWritten?.((hostId) => {
+          sources.store()?.onWorkspaceSessionWritten((hostId) => {
             if (hostId === null || parseExecutionHostId(hostId)?.kind === 'runtime') {
               changed()
             }
@@ -226,7 +226,7 @@ export function sidebarInputsFeedDomains(
         const store = sources.store()
         const detaches = [
           watchCatalog(changed),
-          store?.onWorkspaceSessionWritten?.(() => changed()),
+          store?.onWorkspaceSessionWritten(() => changed()),
           // Pins, settings (saved with or without notifying), UI, and catalog saves (repos, folders, SSH).
           store?.onStateWritten?.((domains, options) => {
             if (

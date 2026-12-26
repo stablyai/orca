@@ -23,6 +23,7 @@ import {
   holdLaunch,
   launchStatement,
   recordFreshLaunch,
+  recordReattachedLaunch,
   retireLaunch,
   retireReplacedLaunch,
   type PtyLaunchFacts
@@ -405,6 +406,25 @@ it('a live report after sleep and wake drops the sleep mark and is judged as liv
   expect(conversationLaunchStatement(pty, afterWakeRow ?? {})).toBeNull()
 })
 
+it('drops old settings on a retired reattach even when sleep has only a saved row', async () => {
+  const pty: PtyLaunchFacts = { incarnationId: 'i1' }
+  recordReattachedLaunch(pty, 'i1', null)
+  expect(conversationLaunchStatement(pty, rowA)).toBeNull()
+  const capture = await captureWorktreeSleepResumeRecords({
+    worktreeId: 'wt-a',
+    paneKeysByPtyId: new Map([['p', [paneKey]]]),
+    launchByPtyId: new Map([['p', pty]]),
+    readRowsForPane: () => [],
+    readSavedRecord: async () => savedA,
+    checkAgentPresence: null,
+    capturedAt: 9
+  })
+  const next = applyWorktreeSleepResumeRecords(session, capture, ['p'])
+  const record = next?.sleepingAgentSessionsByPaneKey?.[paneKey]
+  expect(record?.providerSession).toEqual(sessionA)
+  expect(record?.launchConfig).toBeUndefined()
+})
+
 it('ended launch answers none for an agent typed after it or a launchless terminal, and unknown for sleep rows', () => {
   const launched: PtyLaunchFacts = { incarnationId: 'i2' }
   recordFreshLaunch(launched, { agent: 'claude', token: 'B', config: bypass })
@@ -421,7 +441,7 @@ it('ended launch answers none for an agent typed after it or a launchless termin
   ).toBeUndefined()
   expect(
     conversationLaunchStatement(launched, { agentType: 'claude', launchToken: 'A' })
-  ).toBeUndefined()
+  ).toBeNull()
 
   const plain: PtyLaunchFacts = { incarnationId: 'i1' }
   recordFreshLaunch(plain)
@@ -430,9 +450,7 @@ it('ended launch answers none for an agent typed after it or a launchless termin
   expect(
     conversationLaunchStatement(plain, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
   ).toBeUndefined()
-  expect(
-    conversationLaunchStatement(plain, { agentType: 'claude', launchToken: 'A' })
-  ).toBeUndefined()
+  expect(conversationLaunchStatement(plain, { agentType: 'claude', launchToken: 'A' })).toBeNull()
 })
 
 it('keeps saved settings on live, sleep, and quit after a restarted pane first report and terminal title restatement', async () => {

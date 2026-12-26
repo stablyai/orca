@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
-import { BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE } from '../items/use-bot-item-activity-window'
+import { BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE } from '../items/activity/use-bot-item-activity-window'
 
 type AnchorPoint = { node: Element; offset: number; scrollTop: number }
 type Anchor = AnchorPoint & { fallback?: AnchorPoint }

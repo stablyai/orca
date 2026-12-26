@@ -22,7 +22,7 @@ import {
   withBotItemViewChanges
 } from './bot-item-view-scheduler'
 import { BotItemOwnerCheck } from './bot-item-owner-check'
-import { showBotItem, type BotItemShow } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './list/use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null

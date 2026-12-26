@@ -12,11 +12,10 @@ import { isOwnBotHome } from '../../../../src/shared/bots/chats/bot-home-of'
 import { resolvePreWorkChatTabPresentation } from '../../../../src/shared/agent-session/conversation-naming/agent-session-chat-label'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 const fork = Symbol('fork')
 const userName = Symbol('userName')
-const noSubscription = () => () => {}
-
 type HomeTabBot = Pick<
   Bot,
   'name' | 'avatar' | 'avatarColor' | 'avatarOutfit' | 'chatSessionId'
@@ -109,7 +108,7 @@ export function useMobileSessionTabSummaries(
   const sessionId =
     preWorkAgent && activeSessionTab?.type === 'agent-session' ? activeSessionTab.sessionId : null
   const feed = client && sessionId ? mobileStructuredSessionStatusFeed(client) : null
-  const naming = useSyncExternalStore(feed?.subscribe ?? noSubscription, () => {
+  const naming = useSyncExternalStore(feed?.subscribe ?? subscribeToNothing, () => {
     const note = sessionId ? feed?.getNamingSnapshot().get(sessionId) : undefined
     if (note?.forkedFrom) {
       return fork
