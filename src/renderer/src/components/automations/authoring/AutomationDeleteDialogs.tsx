@@ -79,6 +79,10 @@ export function AutomationDeleteDialog({
         scrollable
         showCloseButton
         onOpenAutoFocus={(event) => {
+          // A disabled Delete can't take focus, so leave it to the first enabled control.
+          if (confirmDisabledReason) {
+            return
+          }
           event.preventDefault()
           confirmButtonRef.current?.focus()
         }}
@@ -115,10 +119,11 @@ export function AutomationDeleteDialog({
             {t('auto.components.automations.AutomationsPage.73f630b49d', 'Cancel')}
           </Button>
           {confirmDisabledReason ? (
-            // A disabled button takes no pointer, so its wrapper shows why.
+            // A disabled button takes no pointer, so its wrapper shows why, and repeats the footer's
+            // button rules, which reach only its direct children.
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="inline-flex cursor-not-allowed [&>[data-slot=button]]:text-[13px]">
+                <span className="inline-flex max-w-full cursor-not-allowed [&>[data-slot=button]]:h-auto [&>[data-slot=button]]:min-h-8 [&>[data-slot=button]]:max-w-full [&>[data-slot=button]]:py-1.5 [&>[data-slot=button]]:text-center [&>[data-slot=button]]:text-[13px] [&>[data-slot=button]]:whitespace-normal [&>[data-slot=button]]:[overflow-wrap:anywhere]">
                   {confirm}
                 </span>
               </TooltipTrigger>
