@@ -218,7 +218,8 @@ export async function deleteCheckedWorkspace(args: {
       const latestOrch = latest.status === 'ok' ? latest.byWorktreeId.get(worktreeId) : undefined
       if (
         items.status === 'ok' &&
-        isHeldByItemDispatch(items, latestOrch, evidence.summary.createdAt)
+        (isHeldByItemDispatch(items, latestOrch, evidence.summary.createdAt) ||
+          (items.dispatches.size > 0 && evidence.summary.createdAt !== workspace.input.createdAt))
       ) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }

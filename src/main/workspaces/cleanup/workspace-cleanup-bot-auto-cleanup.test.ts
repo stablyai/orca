@@ -155,7 +155,8 @@ function seedSettledBotWorker(
   db: OrchestrationDb,
   dispatchId: string,
   worktreeId: string,
-  createdCheckout = true
+  createdCheckout = true,
+  startedAt = OLD_ACTIVITY - 30_000
 ): void {
   db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
   db.db
@@ -177,7 +178,7 @@ function seedSettledBotWorker(
         createdCheckout ? [{ kind: 'worktree', id: worktreeId, action: 'created_child' }] : []
       )
     )
-  const createdAt = new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)
+  const createdAt = new Date(startedAt).toISOString().replace('T', ' ').slice(0, 19)
   db.db
     .prepare(
       `INSERT INTO worker_terminal_resources (
@@ -592,6 +593,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       change: 'an open item on the settled dispatch of a checkout replaced while queued',
       outcome: 'kept'
     },
+    { change: 'an open item on a checkout another worker replaced while queued', outcome: 'kept' },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
     const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
@@ -606,13 +608,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       change === 'an automation item on a local worktree with a same-ID remote twin'
     const owedMail = change === 'a closed item still owing mail on the finished dispatch'
     const followUp = change === 'a follow-up worker on an open item while queued'
-    const reusedCheckout =
-      change === 'an open item on the settled dispatch of a reused checkout' ||
-      change === 'an open item on the settled dispatch of a replacement checkout'
     const replacementCheckout =
       change === 'an open item on the settled dispatch of a replacement checkout'
-    const replacedWhileQueued =
-      change === 'an open item on the settled dispatch of a checkout replaced while queued'
+    const reusedCheckout =
+      replacementCheckout || change === 'an open item on the settled dispatch of a reused checkout'
+    const replacedWhileQueued = change.endsWith('replaced while queued')
     if (!generalCandidate && !sameIdRemoteTwin) {
       seedSettledBotWorker(db, 'finished', worktreeId, !reusedCheckout || replacementCheckout)
     }
@@ -777,6 +777,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
               } else if (reusedCheckout) {
                 itemWrite = items.add(itemInput('dispatch', 'finished'), itemActor)
               } else if (replacedWhileQueued) {
+                // A later worker that made this checkout is the newest creator, so only the first read tells it apart.
+                if (change.includes('another worker')) {
+                  seedSettledBotWorker(db, 'second', worktreeId, true, OLD_ACTIVITY - 10_000)
+                }
                 summary.createdAt = OLD_ACTIVITY - 10_000
               } else {
                 addQuestion()
