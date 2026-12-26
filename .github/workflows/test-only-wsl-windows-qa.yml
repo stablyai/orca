@@ -178,6 +178,14 @@ jobs:
           node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
           pnpm build:orcad-prebuilds
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: matrix.run.guest
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the guest program
+        if: matrix.run.guest
+        run: node config/scripts/remote-host-build/guest-program/build-guest-program.mjs --out-dir "$PWD/out/orcad-template/guest"
       - uses: actions/upload-artifact@v7
         with:
           name: server-${{ matrix.run.name }}
