@@ -96,6 +96,17 @@ export function claudeKeychainLeftMessage(services: readonly string[]): string {
 export const CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE =
   "Removed the account. Orca couldn't confirm which Claude folder in WSL holds its sign-in, so it deleted nothing in WSL. Don't delete anything there unless you know whose sign-in it is."
 
+/** What to tell the person when removal left part of the sign-in behind; none when all of it went. */
+export function claudeFolderCleanupWarning(folder: ClaudeAccountFolderRemoval): string | undefined {
+  if (folder === 'removed') {
+    return undefined
+  }
+  if (typeof folder === 'object') {
+    return claudeKeychainLeftMessage(folder.keychainLeft)
+  }
+  return folder === 'left' ? CLAUDE_WSL_FOLDER_LEFT_MESSAGE : CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE
+}
+
 export const CLAUDE_SELECTION_NOT_RESTORED_MESSAGE =
   'Orca also could not select it again, so new Claude launches may use System default; check the selected account.'
 

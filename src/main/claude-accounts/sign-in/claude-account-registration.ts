@@ -132,7 +132,7 @@ export class ClaudeAccountRegistration {
     if (this.removedAccountIds.has(signIn.accountId)) {
       throw new Error('This Claude account was removed. Add it again to sign in.')
     }
-    const saved = selection.findAccount(signIn.accountId)
+    let saved = selection.findAccount(signIn.accountId)
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     const staged = this.stagedReauths.get(signIn.accountId)
     // A saved account never signs in directly to its real folder; missing staging means no active login.
@@ -164,6 +164,8 @@ export class ClaudeAccountRegistration {
       })
       throw new Error(notSignedInMessage)
     }
+    // A start may have learned the account's user while the login was read.
+    saved &&= selection.findAccount(signIn.accountId) ?? saved
     const accounts = store.getSettings().claudeManagedAccounts
     const scope = {
       managedAuthRuntime: target.runtime ?? 'host',
@@ -184,6 +186,9 @@ export class ClaudeAccountRegistration {
           )
         })
         invalidateClaudeLoginRenewalChecks()
+        if (describeLogin(login) === describeLogin(saved)) {
+          throw new Error(notSignedInMessage)
+        }
         if (duplicate) {
           throw signInError(
             `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`,
@@ -232,6 +237,7 @@ export class ClaudeAccountRegistration {
           email: login.email,
           organizationUuid: login.organizationUuid,
           organizationName: login.organizationName,
+          claudeUser: login.claudeUser,
           managedAuthPath: realFolder.readPath,
           ...scope,
           wslLinuxAuthPath: target.runtime === 'wsl' ? realFolder.configDir : null,

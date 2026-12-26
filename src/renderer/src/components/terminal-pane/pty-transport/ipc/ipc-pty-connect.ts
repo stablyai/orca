@@ -6,6 +6,7 @@ import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-ho
 import { getHostShellForProjectRuntime } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
   clearConsumedPreHandlerPtyExit,
@@ -272,7 +273,8 @@ function handleConnectError(
         .onError?.('SSH connection is not active. Use the reconnect dialog or Settings to connect.')
     }
   } else {
-    context.getCallbacks().onError?.(message)
+    // Coded: the offline strip and the toast know this refusal by its code, and the toast translates it.
+    context.getCallbacks().onError?.(wslBridgeOfflineRefusal(error) ? errorMessage(error) : message)
   }
   return undefined
 }

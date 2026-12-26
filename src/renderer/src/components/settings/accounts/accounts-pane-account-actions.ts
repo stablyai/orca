@@ -9,7 +9,7 @@ import type {
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
+import * as signInRetry from '@/lib/provider-accounts/sign-in-retry-toast'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
@@ -30,15 +30,7 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
-
-/** A removal that dropped the row but left sign-in files says where they are. */
-function showCleanupWarning(warning: string | undefined): void {
-  if (warning) {
-    toast.warning(translate('accounts.removedWithLeftovers', 'Account removed with files left'), {
-      description: warning
-    })
-  }
-}
+import { takeCleanupWarning } from './account-cleanup-warning'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
@@ -72,20 +64,35 @@ export function createRetryTarget(key: string) {
   }
 }
 
-function showRetry(provider: Provider, owner: RuntimeClientTarget, error: unknown, run: Retry) {
-  const key = getProviderAccountsOwnerKey(owner)
-  const title =
-    provider === 'codex'
-      ? errors.getCodexAccountErrorDescription(error)
-      : errors.getClaudeAccountErrorDescription(error)
-  toast.error(title, {
-    duration: 10_000,
-    classNames: INLINE_ACTION_CLASS_NAMES,
-    action: {
-      label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-      onClick: () => [...mounted].findLast((pane) => pane.key === key)?.retry(provider, run)
+const latestAction = new WeakMap<ActionSetter, symbol>()
+
+function beginAction(
+  provider: Provider,
+  owner: RuntimeClientTarget,
+  action: ProviderAccountAction,
+  set: ActionSetter
+) {
+  const token = Symbol()
+  latestAction.set(set, token)
+  set(action)
+  const signsIn = action === 'adding' || action.startsWith('reauth:')
+  const attempt = signsIn ? signInRetry.beginSignInAttempt(provider) : 0
+  return {
+    finish: () => void (latestAction.get(set) === token && set('idle')),
+    retry: (error: unknown, run: Retry) => {
+      const key = getProviderAccountsOwnerKey(owner)
+      const title =
+        provider === 'codex'
+          ? errors.getCodexAccountErrorDescription(error)
+          : errors.getClaudeAccountErrorDescription(error)
+      // Rechecked when a queued retry finally runs.
+      const guarded: Retry = (runners) =>
+        signInRetry.isLatestSignInAttempt(provider, attempt) ? run(runners) : Promise.resolve()
+      signInRetry.showSignInClosedEarlyToast(provider, attempt, title, () =>
+        [...mounted].findLast((pane) => pane.key === key)?.retry(provider, guarded)
+      )
     }
-  })
+  }
 }
 
 type SharedActionContext = {
@@ -181,12 +188,11 @@ export function createCodexAccountActionRunner(
 
   // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    context.setCodexAction(action)
+    const started = beginAction('codex', accountOwner, action, context.setCodexAction)
     const before = current
     try {
-      const { cleanupWarning, ...next } = await operation()
+      const next = takeCleanupWarning(await operation())
       await applyCodexResult(action, before, next, toRuntimeList(actionRuntime))
-      showCleanupWarning(cleanupWarning)
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
@@ -201,9 +207,7 @@ export function createCodexAccountActionRunner(
         return
       }
       if (errors.isCodexSignInClosedEarly(error)) {
-        return showRetry('codex', accountOwner, error, (pane) =>
-          pane.codex(action, operation, actionRuntime)
-        )
+        return started.retry(error, (pane) => pane.codex(action, operation, actionRuntime))
       }
       toast.error(
         isRemoteAccountScope && action === 'adding'
@@ -219,7 +223,7 @@ export function createCodexAccountActionRunner(
         { description: errors.getCodexAccountErrorDescription(error) }
       )
     } finally {
-      context.setCodexAction('idle')
+      started.finish()
     }
   }
 }
@@ -246,13 +250,12 @@ export function createClaudeAccountActionRunner(
   }
 
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    context.setClaudeAction(action)
+    const started = beginAction('claude', accountOwner, action, context.setClaudeAction)
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
-      const { runningSessions, cleanupWarning, ...next } = await operation()
+      const { runningSessions, ...next } = takeCleanupWarning(await operation())
       await syncClaudeAccounts(next)
-      showCleanupWarning(cleanupWarning)
       context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId
@@ -297,9 +300,7 @@ export function createClaudeAccountActionRunner(
         return
       }
       if (errors.isClaudeSignInClosedEarly(error)) {
-        return showRetry('claude', accountOwner, error, (pane) =>
-          pane.claude(action, operation, actionRuntime)
-        )
+        return started.retry(error, (pane) => pane.claude(action, operation, actionRuntime))
       }
       toast.error(
         translate(
@@ -309,7 +310,7 @@ export function createClaudeAccountActionRunner(
         { description: errors.getClaudeAccountErrorDescription(error) }
       )
     } finally {
-      context.setClaudeAction('idle')
+      started.finish()
     }
   }
 }

@@ -1,6 +1,8 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
+import type { ListingRouter, SelectionRouter } from './claude-listing-logins'
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,
@@ -23,14 +25,7 @@ export type ClaudeAccountRuntime = Pick<
   ClaudeRuntimeAuthService,
   'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
 > & {
-  router: Pick<
-    ClaudeRuntimeAuthService['router'],
-    | 'accountHome'
-    | 'userConfigDir'
-    | 'systemDefaultHome'
-    | 'copiedLoginIntoSystemDefault'
-    | 'coveredBySystemDefault'
-  >
+  router: SelectionRouter
 }
 
 export type ClaudeAccountUsage = Pick<
@@ -38,3 +33,11 @@ export type ClaudeAccountUsage = Pick<
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
 > &
   Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
+
+// Sign-in only reads the proxy, so selection and registration never see network fields.
+export type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
+  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+}
+
+export type ClaudeAccountServiceRuntime = ClaudeAccountRuntime &
+  Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & { router: ListingRouter }

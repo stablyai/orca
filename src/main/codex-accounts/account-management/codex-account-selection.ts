@@ -73,14 +73,15 @@ export class CodexAccountSelection {
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
     const settings = this.dependencies.store.getSettings()
+    const selection = normalizeCodexRuntimeSelection(settings)
     return {
       accounts: settings.codexManagedAccounts
         .map((account) =>
           toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
         )
         .sort((a, b) => b.updatedAt - a.updatedAt),
-      activeAccountId: normalizeCodexRuntimeSelection(settings).host,
-      activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
+      activeAccountId: selection.host,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       systemDefault: await this.dependencies.resolveSystemDefault()
     }
   }
@@ -222,7 +223,8 @@ export class CodexAccountSelection {
     const nextSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(previousSettings),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     const patch = {
       activeCodexManagedAccountId:

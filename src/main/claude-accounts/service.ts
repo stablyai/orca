@@ -1,3 +1,4 @@
+import { prefetchDefaultLogin } from './selection/claude-listing-logins'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -6,31 +7,23 @@ import type {
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
-import {
-  ClaudeAccountSelection,
-  type ClaudeAccountRuntime,
-  type ClaudeAccountSettings,
-  type ClaudeAccountStore,
-  type ClaudeAccountUsage
-} from './selection/claude-account-selection'
+import { ClaudeAccountSelection } from './selection/claude-account-selection'
+import type {
+  ClaudeAccountServiceRuntime,
+  ClaudeAccountServiceStore,
+  ClaudeAccountUsage
+} from './selection/claude-account-selection-types'
 import { runClaudeCommandProcess } from './sign-in/claude-command-process'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
-import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
-
-// Sign-in only reads the proxy, so selection and registration never see network fields.
-type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
-}
 
 export class ClaudeAccountService {
   private readonly mutations: HostAccountMutationQueue
@@ -63,10 +56,7 @@ export class ClaudeAccountService {
   constructor(
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
-    private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
-        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
-      },
+    private readonly runtimeAuth: ClaudeAccountServiceRuntime,
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
@@ -100,20 +90,21 @@ export class ClaudeAccountService {
     return this.selection.list(mode)
   }
 
-  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
-   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
-   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
     const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
+    if (!accounts.length) {
+      const prefetched = await prefetchDefaultLogin(router)
+      return this.withSystemDefaultSignInStatus(this.selection.list(undefined, prefetched))
+    }
+    // Warm the cache, but recheck managed logins before selection can persist metadata.
     await Promise.allSettled([
-      ...this.store
-        .getSettings()
-        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
-        .map(async (account) =>
-          readClaudeFolderLoginAsync(
-            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
-          )
-        ),
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async ({ id }) => {
+          const file = await claudeStateFileAsync(router.accountHome(id), router.userHome)
+          return readClaudeFolderLoginAsync(file)
+        }),
       router.systemDefaultLoginAsync()
     ])
     return this.withSystemDefaultSignInStatus(this.selection.list())
