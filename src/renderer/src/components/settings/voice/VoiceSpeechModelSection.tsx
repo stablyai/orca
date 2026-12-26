@@ -38,7 +38,7 @@ type VoiceSpeechModelSectionProps = {
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
   onRefreshModelStates: () => void
-  /** Provider rows (API keys, base URL) shown under the cloud models. */
+  /** Provider rows (API keys, base URL), shown under the cloud models or while the team blocks them. */
   cloudSettings: React.ReactNode
 }
 
@@ -160,7 +160,7 @@ export function VoiceSpeechModelSection({
           ))}
         </div>
       </div>
-      {tab === 'cloud' ? cloudSettings : null}
+      {tab === 'cloud' || cloudBlocked ? cloudSettings : null}
       <VoiceDictationLanguageSetting
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}
