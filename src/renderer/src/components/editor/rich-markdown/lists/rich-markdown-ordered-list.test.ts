@@ -169,6 +169,16 @@ describe('blocks inside ordered list items', () => {
       [`${item}paragraph: a`, `${item}${item}paragraph: b`, `${item}${item}codeBlock: x\n\ny`]
     ],
     [
+      'a fence on a marker line left of tab-indented text',
+      '1. a\n\t\t1. b\n      1. ```\n         x\n         ```',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: `,
+        `${item}${item}${item}codeBlock: x`
+      ]
+    ],
+    [
       'numbers inside a nested bullet',
       '1. a\n   - b\n     1. c\n     2. d\n   - e\n\n   f\n2. g',
       [
