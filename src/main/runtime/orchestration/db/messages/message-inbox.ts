@@ -178,12 +178,7 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   getAllMessages(toHandle: string, limit = 20): MessageRow[] {
-    return selectMessageRows(
-      this.orchestration,
-      'FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?',
-      toHandle,
-      limit
-    )
+    return this.getAllMessagesForHandle(toHandle, limit)
   }
 
   getMessageById(id: string): MessageRow | undefined {
@@ -295,21 +290,13 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   // Resume after the outbound ask and return only replies addressed to this worker.
-  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence?: number): MessageRow[] {
-    if (afterSequence !== undefined) {
-      return selectMessageRows(
-        this.orchestration,
-        'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
-        threadId,
-        toHandle,
-        afterSequence
-      )
-    }
+  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence = 0): MessageRow[] {
     return selectMessageRows(
       this.orchestration,
-      'FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC',
+      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
       threadId,
-      toHandle
+      toHandle,
+      afterSequence
     )
   }
 }
