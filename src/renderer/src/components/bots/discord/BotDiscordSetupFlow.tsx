@@ -3,8 +3,6 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DiscordIcon } from '@/components/icons/DiscordIcon'
-import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { readHostBots, updateBot } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
@@ -14,7 +12,6 @@ import {
   refreshBotDiscord,
   rememberDiscordInstallReturnUrl,
   resumeDiscordInstallWatch,
-  startDiscordInstallWatch,
   useBotDiscordFresh,
   useDiscordAwait,
   type DiscordWait
@@ -23,24 +20,22 @@ import { useBotGitHub } from '@/lib/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botDiscordServers, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
-import {
-  BOT_DISCORD_OFF,
-  type ConnectorDiscordGuildListEntry
+import type {
+  ConnectorDiscordGuild,
+  ConnectorDiscordGuildListEntry
 } from '../../../../../shared/connector-bot-discord-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { BotHostSignInButton } from '../BotHostSignInButton'
 import {
   ConnectWaiting,
   ConnectorSetupHeader,
   SignedInAs,
   connectorSetupFor
-} from '../connector-connect-parts'
-import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import { signedOutHere } from '../bot-host-copy'
-import { botErrorMessage } from '../bot-presentation'
-import type { useSetupStepAside } from '../connector-setup-surface'
-import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
-import { useBotHostLabel } from '../use-bot-host-label'
+} from '../connectors/connector-connect-parts'
+import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
+import { botErrorMessage } from '../core/bot-presentation'
+import type { useSetupStepAside } from '../connectors/connector-setup-surface'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import {
   DiscordTwoStepView,
@@ -48,14 +43,16 @@ import {
   type DiscordInstallUiState
 } from './BotDiscordSetupSteps'
 import type { DiscordBrowserHandoff } from './DiscordSetupMount'
+import { DiscordSetupProblem } from './DiscordSetupProblem'
 import { DiscordSetupDoneView } from './DiscordTryItPreview'
 import {
   botDiscordSetupStep,
-  discordInstallBaseline,
   discordWorkspaceCapInfo,
   findNewlyConnectedDiscordGuild,
+  offeredDiscordGuilds,
   withDiscordServer
 } from './discord-setup-step'
+import type { DiscordInstallBaseline } from './use-discord-install-baseline'
 
 export const DISCORD = { id: 'discord', Icon: DiscordIcon } as const
 
@@ -66,6 +63,7 @@ export function BotDiscordSetupFlow({
   onClose,
   aside,
   waitRef,
+  installBaseline,
   stopWait,
   doneServer,
   onDone,
@@ -77,6 +75,7 @@ export function BotDiscordSetupFlow({
   onClose: () => void
   aside: ReturnType<typeof useSetupStepAside>
   waitRef: MutableRefObject<DiscordWait | null>
+  installBaseline: DiscordInstallBaseline
   stopWait: () => void
   doneServer: BotDiscordServer | null
   onDone: (server: BotDiscordServer) => void
@@ -89,15 +88,23 @@ export function BotDiscordSetupFlow({
   const gh = useBotGitHub(bot.hostId)
   const discordAwait = useDiscordAwait(bot.hostId)
   const confirmSignOut = useConfirmConnectorSignOut()
-  const [attachFailed, setAttachFailed] = useState(false)
   const [ui, setUi] = useState<DiscordInstallUiState>(INITIAL_DISCORD_INSTALL_UI)
   const patch = useCallback(
     (next: Partial<DiscordInstallUiState>) => setUi((p) => ({ ...p, ...next })),
     []
   )
-  const baselineRef = useRef<ReadonlySet<string> | null>(null)
+  const {
+    read: readBaseline,
+    offeredGuildIds,
+    capture: captureBaseline,
+    startWatch,
+    reset: resetBaseline,
+    attachingRef,
+    attachFailed,
+    setAttachFailed
+  } = installBaseline
+  const resumedWatchRef = useRef(false)
   const fetchedGuildsRef = useRef(false)
-  const attachingRef = useRef(false)
 
   const signIn = useResumeAfterConnect(bot.hostId, 'discord', {
     owner: `discord-setup:${bot.hostId}:${bot.id}`,
@@ -153,15 +160,19 @@ export function BotDiscordSetupFlow({
     }
     if (view.status === 'ready') {
       const guilds = view.discord.guilds
-      const pending = baselineRef.current ? null : readPendingDiscordInstall(bot.hostId, bot.id)
-      if (!baselineRef.current && (pending || freshReady)) {
-        baselineRef.current = discordInstallBaseline(bot, guilds, pending, readHostBots(bot.hostId))
+      if (!readBaseline() && freshReady) {
+        captureBaseline(guilds)
       }
-      if (baselineRef.current) {
-        if (!attachFailed && findNewlyConnectedDiscordGuild(guilds, baselineRef.current, guildId)) {
+      const baseline = readBaseline()
+      if (baseline) {
+        if (!attachFailed && findNewlyConnectedDiscordGuild(guilds, baseline, guildId)) {
           return
         }
-        waitRef.current = resumeDiscordInstallWatch(bot.hostId, pending, waitRef.current)
+        if (freshReady && !resumedWatchRef.current) {
+          resumedWatchRef.current = true
+          const pending = readPendingDiscordInstall(bot.hostId, bot.id)
+          waitRef.current = resumeDiscordInstallWatch(bot.hostId, pending, waitRef.current)
+        }
       }
     }
     if (!fetchedGuildsRef.current) {
@@ -197,7 +208,9 @@ export function BotDiscordSetupFlow({
     mintInvite,
     view,
     patch,
-    waitRef
+    waitRef,
+    readBaseline,
+    captureBaseline
   ])
 
   const attachServer = useCallback(
@@ -221,30 +234,35 @@ export function BotDiscordSetupFlow({
         toast.error(botErrorMessage(error))
       }
     },
-    [bot, aside, patch, stopWait, onDone]
+    [bot, aside, patch, stopWait, onDone, attachingRef, setAttachFailed]
   )
 
   useEffect(() => {
-    if (!inInstall || attachFailed || view.status !== 'ready' || !baselineRef.current) {
+    const baseline = readBaseline()
+    if (!inInstall || attachFailed || view.status !== 'ready' || !baseline) {
       return
     }
-    const fresh = findNewlyConnectedDiscordGuild(view.discord.guilds, baselineRef.current, guildId)
+    const fresh = findNewlyConnectedDiscordGuild(view.discord.guilds, baseline, guildId)
     if (fresh) {
       void attachServer({ guildId: fresh.guildId, guildName: fresh.name })
     }
-  }, [inInstall, attachFailed, view, guildId, attachServer])
+  }, [inInstall, attachFailed, view, guildId, attachServer, readBaseline])
 
   const startInstallWatch = () => {
     if (!ui.link) {
       return
     }
     setAttachFailed(false)
-    waitRef.current = startDiscordInstallWatch(
-      bot.hostId,
-      baselineRef.current
-        ? { botId: bot.id, baselineGuildIds: baselineRef.current, expiresAt: ui.link.expiresAt }
-        : null
-    )
+    startWatch(ui.link.expiresAt)
+  }
+
+  const offered =
+    view.status === 'ready' ? offeredDiscordGuilds(bot, view.discord.guilds, offeredGuildIds) : []
+
+  const attachOffered = async (entry: ConnectorDiscordGuild) => {
+    patch({ joiningGuildId: entry.guildId, error: null })
+    await attachServer({ guildId: entry.guildId, guildName: entry.name })
+    patch({ joiningGuildId: null })
   }
 
   const joinExisting = async (entry: ConnectorDiscordGuildListEntry) => {
@@ -275,19 +293,6 @@ export function BotDiscordSetupFlow({
   const byText = by
     ? t('bots.discord.connection.installedBy', 'installed by {{name}}', { name: by })
     : null
-  const retryable =
-    step.kind === 'failed' && step.code !== BOT_DISCORD_OFF && step.code !== 'discord_not_allowed'
-  const errBody =
-    step.kind === 'cap'
-      ? t(
-          'bots.discord.setup.workspaceCap',
-          '{{name}} is using {{used}} of {{limit}} connector workspace slots across Linear, GitHub, and Discord (Discord also uses 1 slot for direct messages). Remove a workspace before adding another server.',
-          { name: bot.name, used: step.used, limit: step.limit }
-        )
-      : step.kind === 'failed'
-        ? botDiscordErrorMessage(step.code, hostName)
-        : null
-
   const signedInLine =
     step.kind === 'install' ? (
       <SignedInAs
@@ -311,7 +316,7 @@ export function BotDiscordSetupFlow({
                   if (await confirmSignOut(readHostBots(bot.hostId), signOut)) {
                     stopWait()
                     clearPendingDiscordInstall(bot.hostId)
-                    baselineRef.current = null
+                    resetBaseline()
                     fetchedGuildsRef.current = false
                     patch({ waiting: false, error: null, joinable: [], joiningGuildId: null })
                     await signIn.anotherAccount(
@@ -345,24 +350,8 @@ export function BotDiscordSetupFlow({
           {t('bots.discord.setup.checking', 'Checking Discord…')}
         </p>
       )}
-      {errBody && (
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">{errBody}</p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={onClose}>
-              {t('bots.discord.setup.close', 'Close')}
-            </Button>
-            {step.kind === 'failed' && step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
-              <BotHostSignInButton bot={bot} onClose={onClose} />
-            ) : (
-              retryable && (
-                <Button onClick={() => void refreshBotDiscord(bot.hostId)}>
-                  {t('bots.discord.setup.retry', 'Try again')}
-                </Button>
-              )
-            )}
-          </DialogFooter>
-        </div>
+      {(step.kind === 'cap' || step.kind === 'failed') && (
+        <DiscordSetupProblem bot={bot} hostName={hostName} step={step} onClose={onClose} />
       )}
       {step.kind === 'waiting-link' && (
         <ConnectWaiting
@@ -376,10 +365,12 @@ export function BotDiscordSetupFlow({
           hostName={hostName}
           step={step}
           ui={ui}
+          offered={offered}
           discordAwait={discordAwait}
           actions={{
             close: onClose,
             link: (d) => void signIn.start({ bot, destination: d }),
+            addOffered: (entry) => void attachOffered(entry),
             join: (entry) => void joinExisting(entry),
             beforeInviteOpen: (d, opening, cancel) => {
               startInstallWatch()

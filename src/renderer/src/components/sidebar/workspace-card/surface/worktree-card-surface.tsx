@@ -1,10 +1,11 @@
 import React from 'react'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -100,14 +101,15 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       }
     }
   )
-  const parentCardContent = newCardStyle ? (
-    // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
-      {templateContent}
-    </WorktreeCardTitleStatusProvider>
-  ) : (
-    templateContent
-  )
+  const parentCardContent =
+    newCardStyle || isWindowMarker ? (
+      // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
+      <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+        {templateContent}
+      </WorktreeCardTitleStatusProvider>
+    ) : (
+      templateContent
+    )
   const { cardStyle } = geometryFor(frame.statusLane)
   const titleOnlyCard = frame.singleLine
 
@@ -124,7 +126,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
-        newCardStyleV2 && !frame.statusLane && 'pr-2',
+        card.compactLine
+          ? BOT_ROW_END_CLASS_NAME.card
+          : newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -146,7 +150,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
-      data-worktree-card-v2-active-paint={card.v2ActivePaint ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         !isWindowMarker && isActiveSurface && !isLineageDropTarget
@@ -183,27 +186,29 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         onTransitionRun={trackGridTransition}
         onTransitionCancel={trackGridTransition}
         onTransitionEnd={trackGridTransition}
-        data-worktree-sleeping-dim={newCardStyle && isSleeping && !isDeleting ? '' : undefined}
+        data-worktree-sleeping-dim={
+          newCardStyle && !card.compactLine && isSleeping && !isDeleting ? '' : undefined
+        }
       >
         {parentCardContent}
       </div>
     </div>
   )
 
-  const cardTrigger =
-    affiliateListMode || isWindowMarker ? (
-      cardBody
-    ) : (
-      <WorktreeContextMenu
-        worktree={worktree}
-        selectedWorktrees={selectedWorktrees}
-        onContextMenuSelect={handleContextMenuSelect}
-        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-      >
-        {cardBody}
-      </WorktreeContextMenu>
-    )
+  const cardTrigger = affiliateListMode ? (
+    cardBody
+  ) : (
+    <WorktreeContextMenu
+      worktree={worktree}
+      selectedWorktrees={selectedWorktrees}
+      onContextMenuSelect={handleContextMenuSelect}
+      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      windowMarker={isWindowMarker}
+    >
+      {cardBody}
+    </WorktreeContextMenu>
+  )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0

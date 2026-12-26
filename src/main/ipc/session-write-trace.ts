@@ -17,11 +17,16 @@ import {
   visibleSessionHostIds
 } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
-import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import {
+  isWslMoveUnsavedTextSaved,
+  isWslMoveWindowWriteHeld
+} from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
+import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
@@ -40,7 +45,7 @@ export function isSessionPartitionFenced(
     refusesWindowWrites(hostId) ||
     isFrozenOrcadSourceSessionPartition(store, hostId) ||
     Boolean(runtime.remoteServerLayouts?.isRuntimePartitionFrozen(hostId)) ||
-    isWslMoveWindowWriteHeld()
+    (isWslMoveWindowWriteHeld() && !isWslMoveUnsavedTextSaved())
   )
 }
 
@@ -197,6 +202,15 @@ export function registerSessionReadAndFlushHandlers(
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
   ipc.handle(
+    'session:list-unsaved-server-files',
+    async (_event, environmentId: string): Promise<string[]> => {
+      return (
+        (await runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId)) ??
+        []
+      )
+    }
+  )
+  ipc.handle(
     'session:save-pure-client-desktop-overlay',
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
@@ -221,8 +235,34 @@ export function registerSessionReadAndFlushHandlers(
       }
     }
   )
+  ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {
+    const texts = reopenedTextsSchema.parse(args)
+    if (!resolveSender(event)) {
+      return texts.map(() => false)
+    }
+    const partitions = store.getAllWorkspaceSessionPartitionIds().map((hostId) => ({
+      hostId,
+      session: store.getWorkspaceSession(hostId),
+      isFenced: isSessionPartitionFenced(store, runtime, hostId)
+    }))
+    const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+    const forgotten = texts.filter((_, index) => forgettable[index])
+    for (const { hostId, isFenced } of partitions) {
+      if (!isFenced) {
+        store.parts.sessionSnapshots.retireRecoveredTexts(forgotten, hostId)
+      }
+    }
+    return forgettable
+  })
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipc.handle('session:flush', () => store.flushPendingOrThrowAsync({ trackedOnly: true }))
+  ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
+    if (options?.unsavedTexts) {
+      const partitions = runtime.remoteServerLayouts?.partitions
+      await partitions?.ready()
+      partitions?.overlay.flushOrThrow()
+    }
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+  })
   ipc.handle(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {
@@ -252,6 +292,8 @@ export function registerSessionReadAndFlushHandlers(
     )
   })
   ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
-    typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+    typeof args?.ref === 'string'
+      ? store.parts.sessions.readTerminalScrollbackSnapshotAsync(args.ref)
+      : null
   )
 }

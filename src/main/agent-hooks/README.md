@@ -14,7 +14,10 @@ status store.
 - hooks not installed (a fresh SSH host, an agent run by hand),
 - programs with no integration at all,
 - hooks that went silent for 2 minutes on a state the program has since left. A finished turn is
-  silent by design, so only new work takes it; an approval reported after it rides the facet.
+  silent by design, so only new work takes it; an approval reported after it rides the facet,
+- Claude's session boundary, which only says no turn is running: its `blocked` "dialog open" report
+  (resuming under another account) takes that row at once, and a SessionStart hook that lands after
+  the report keeps it. A finished turn's row still waits out the 2 minutes.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
@@ -28,7 +31,7 @@ one resolver, `src/shared/program-status/presentation.ts`.
 
 ## OSC 7501 support matrix
 
-_Last updated: 2026-11-17._ Each "✅ live" row was checked by running the real CLI in a PTY whose
+_Last updated: 2026-12-24._ Each "✅ live" row was checked by running the real CLI in a PTY whose
 terminal answered queries the way Orca does.
 
 **Columns:**
@@ -40,29 +43,37 @@ terminal answered queries the way Orca does.
 
 ### Agents that send OSC 7501
 
-| Agent                  | Verified                                  | Probe                                      | States   | Kinds                | `msg` content                                                  | Children     | Orca integration | Use OSC 7501 for                                                              |
-| ---------------------- | ----------------------------------------- | ------------------------------------------ | -------- | -------------------- | -------------------------------------------------------------- | ------------ | ---------------- | ----------------------------------------------------------------------------- |
-| Claude Code (`claude`) | ✅ live, 2.1.302 (support since 2.1.295)  | required                                   | all five | all three            | task summary, "approve Write: …", "answer: Q? (A · B)", errors | ✅ subagents | hooks            | Fallback. Richest OSC 7501 of any harness, but no prompt and no session id. ¹ |
-| Grok (`grok`)          | ✅ live, 1.0.60 (`program_status = auto`) | required (`on` forces it)                  | all five | yes                  | live phase ("Writing command…"), "Turn complete in 19s."       | ✅           | hooks            | Fallback                                                                      |
-| pi (`pi`)              | ✅ live, 1.3.0                            | required (`PI_PROGRAM_STATUS=1` forces it) | all five | all three            | session name, dialog title, first line of an error             | —            | extension        | Fallback                                                                      |
-| oh-my-pi (`omp`)       | ✅ live, 18.10.3                          | sends without asking                       | all five | permission, question | on `blocked`/`error` only                                      | —            | extension        | Fallback                                                                      |
-| Codex (`codex`)        | ✅ live, 0.163.0                          | sends without asking                       | all five | none sent (0.163)    | none                                                           | —            | hooks            | Fallback; state only                                                          |
-| Kimi Code (`kimi`)     | ✅ live, 2.6.3 (also in 2.5.3)            | required (`PI_PROGRAM_STATUS=1` forces it) | 3 of 5   | —                    | the turn's prompt                                              | —            | hooks            | Fallback; reports as `app=kimi-code`                                          |
-| Kiro (`kiro`)          | reported on 3.1.0 (#40567), not run live  | —                                          | —        | —                    | —                                                              | —            | hooks            | Fallback; reports as `app=kiro-cli`                                           |
-| Qoder (`qoder`)        | source, 1.1.106 (CN 1.1.110)              | —                                          | —        | —                    | —                                                              | —            | hooks            | Fallback; reports as `app=qodercli` (CN: `app=qoderclicn`)                    |
+| Agent                              | Verified                                 | Probe                                      | Kinds                                        | `msg` content                                                  | Children                        | Orca integration                                        |
+| ---------------------------------- | ---------------------------------------- | ------------------------------------------ | -------------------------------------------- | -------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------- |
+| Claude Code (`claude`) ¹           | ✅ live, 2.1.355 (since 2.1.295)         | required                                   | all three                                    | task summary, "approve Write: …", "answer: Q? (A · B)", errors | ✅ subagents, background shells | hooks                                                   |
+| Codex (`codex`)                    | ✅ live, 0.179.0                         | sends without asking                       | permission seen; question and auth in source | none                                                           | —                               | hooks                                                   |
+| Grok (`grok`)                      | ✅ live, 1.0.116                         | required (`on` forces it)                  | all three                                    | live phase ("Responding"), the action to approve               | ✅                              | hooks                                                   |
+| Kimi Code (`kimi`)                 | ✅ live, 2.10.2                          | required (`PI_PROGRAM_STATUS=1` forces it) | all three                                    | session title, error text                                      | ✅                              | hooks; reports as `app=kimi-code`                       |
+| Copilot (`copilot`)                | ✅ live, 1.0.129 (since 1.0.106)         | sends without asking                       | permission, question                         | none                                                           | —                               | hooks                                                   |
+| Antigravity (`antigravity`)        | ✅ live, 1.6.2                           | required                                   | all three                                    | the action, the question, the reply on `done`                  | —                               | hooks                                                   |
+| pi (`pi`)                          | ✅ live, 1.10.0                          | required (`PI_PROGRAM_STATUS=1` forces it) | all three                                    | session name, dialog title, first line of an error             | —                               | extension                                               |
+| oh-my-pi (`omp`)                   | ✅ live, 19.8.9                          | sends without asking                       | permission, question                         | on `blocked`/`error` only                                      | —                               | extension                                               |
+| OpenCode (`opencode`, `opencode2`) | ✅ live, 2.6.6 (since 2.0.29)            | sends without asking                       | permission, question                         | a generic line                                                 | — ²                             | plugin                                                  |
+| Qwen Code (`qwen-code`)            | source, 0.31.1                           | sends without asking                       | all three                                    | what it waits for                                              | —                               | hooks                                                   |
+| Hermes (`hermes`)                  | source, 1.1.0                            | sends without asking                       | all three                                    | the command, the question, errors                              | —                               | plugin                                                  |
+| Crush (`crush`)                    | source, 1.1.0                            | sends without asking                       | all three                                    | a generic line                                                 | —                               | none                                                    |
+| Mistral Vibe (`mistral-vibe`)      | ✅ live, 3.2.9 (state only)              | sends without asking                       | permission, question (source)                | session title, the approval or question, errors                | —                               | none; reports as `app=vibe`                             |
+| Goose (`goose`)                    | source, 1.64.0                           | sends without asking                       | permission, question                         | tool name or question                                          | —                               | none                                                    |
+| Kiro (`kiro`)                      | reported on 3.1.0 (#40567), not run live | —                                          | —                                            | —                                                              | —                               | hooks; reports as `app=kiro-cli`                        |
+| Qoder (`qoder`)                    | source, 1.1.106 (CN 1.1.110)             | —                                          | —                                            | —                                                              | —                               | hooks; reports as `app=qodercli` (CN: `app=qoderclicn`) |
 
-### Agents that don't send OSC 7501 yet
+### Agents that didn't send OSC 7501 when last checked
 
-| Agent                                                                            | Checked                             | Orca integration           |
-| -------------------------------------------------------------------------------- | ----------------------------------- | -------------------------- |
-| OpenCode (`opencode`, `opencode2`)                                               | installed binary v2.0.16 and source | plugin                     |
-| Kilocode (`kilo`)                                                                | installed package and source        | —                          |
-| Cursor (`cursor`)                                                                | installed binary 2026.06.02         | hooks                      |
-| Amp, Droid, Hermes, Muse, Devin                                                  | installed binaries                  | hooks                      |
-| CodeBuddy (`codebuddy`)                                                          | installed package                   | hooks                      |
-| Jcode (`jcode`)                                                                  | installed binary 0.95.0             | hooks                      |
-| Qwen Code, Freebuff, DeepSeek (`dsh`)                                            | source                              | hooks (qwen-code, dsh)     |
-| Gemini, Antigravity, Copilot, Command Code, ZCode, OpenClaude, Mimo, Prime Agent | not checked                         | hooks / plugin / extension |
+| Agent                                              | Checked                                   | Orca integration           |
+| -------------------------------------------------- | ----------------------------------------- | -------------------------- |
+| Gemini (`gemini`)                                  | source, 0.74.1 (2026-12-24)               | hooks                      |
+| Kilocode (`kilo`)                                  | installed package and source (2026-11-17) | —                          |
+| Cursor (`cursor`)                                  | installed binary 2026.06.02               | hooks                      |
+| Amp, Droid, Muse, Devin                            | installed binaries (2026-11-17)           | hooks                      |
+| CodeBuddy (`codebuddy`)                            | installed package (2026-11-17)            | hooks                      |
+| Jcode (`jcode`)                                    | installed binary 0.95.0                   | hooks                      |
+| Freebuff, DeepSeek (`dsh`)                         | source (2026-11-17)                       | hooks (dsh)                |
+| Command Code, ZCode, OpenClaude, Mimo, Prime Agent | not checked                               | hooks / plugin / extension |
 
 ¹ Claude Code stops putting its `⠂`/`✳` status glyph in the window title once Orca answers the
 probe. So everything that read that glyph reads the program's activity instead while it reports:
@@ -73,11 +84,19 @@ agent in the same pane is classified by its own titles again. Because answering 
 paints, a client answers for a remote Orca host only when that host advertises
 `terminal.program-status.v1`.
 
+² OpenCode's root record covers the visible session, and its child records are other open sessions,
+not subagents. Orca ignores them.
+
 ## Could an agent drop its hook for OSC 7501?
 
 Not today. OSC 7501 has no field for the prompt, tool input, assistant reply, model, or provider
 session id. Native chat, resume, sidebar previews and notification text all need those. An agent
 can move to OSC 7501 only once its OSC 7501 output, or another channel, carries the same data.
+
+Events Orca no longer installs, because the rows are the same without them: Antigravity
+`PostInvocation`, and Copilot `subagentStart`, `subagentStop` and `preCompact`. The listener still
+accepts them from older installs. Copilot's `permissionRequest` looks redundant and is not: when
+tools run in parallel, it is what puts the tool awaiting approval on the row.
 
 ## Keeping this table current
 

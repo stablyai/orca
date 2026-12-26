@@ -20,7 +20,8 @@ export function keepLoadedDescription(
   // An issue's comments and activity can fail with its description, so an empty list may be a lost one.
   return {
     ...kept,
-    comments: details.comments.length > 0 ? details.comments : loaded.comments,
+    comments:
+      details.commentsLoaded || details.comments.length > 0 ? details.comments : loaded.comments,
     timelineItems: details.timelineItems?.length ? details.timelineItems : loaded.timelineItems
   }
 }

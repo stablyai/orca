@@ -1,11 +1,16 @@
-import { useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from 'react'
 import { View } from 'react-native'
 import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { foldedMailSenderLabel } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
-import {
-  workerActivityBadgeLabel,
-  type WorkerActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import { agentSenderIdentities } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+import { workerActivityBadgeLabel } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -15,7 +20,11 @@ import {
 import { MobileNativeChatEventIcon } from '../messages/MobileNativeChatEventRow'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
 import { useMobileNativeChatMessageTimeLabel } from '../messages/MobileNativeChatMessageTime'
-import { useMobileAgentMessageName } from './mobile-agent-message-context'
+import {
+  MobileAgentMessageContext,
+  resolveMobileAgentMessageName
+} from './mobile-agent-message-context'
+import type { MobileAgentMailBadge } from './mobile-agent-message-dock'
 
 /** A logo, glyph or bot's face at the notification row's mark size, in the glyph slot. */
 export const MAIL_TILE_LOGO = NOTIFICATION_MARK
@@ -40,7 +49,7 @@ export function MobileAgentMailRow({
 }: {
   leading: ReactNode
   /** The sender's live state on its logo. */
-  badge?: WorkerActivityBadge | null
+  badge?: MobileAgentMailBadge | null
   count?: number
   title: string
   preview?: string | null
@@ -65,7 +74,12 @@ export function MobileAgentMailRow({
     setOpen(false)
   }
   const time = useMobileNativeChatMessageTimeLabel(waiting ? null : timestamp, true)
-  const state = badge ? workerActivityBadgeLabel(badge, t) : null
+  const state =
+    badge === 'waiting'
+      ? t('chat.agentMessage.row.workerWaiting', 'Waiting')
+      : badge
+        ? workerActivityBadgeLabel(badge, t)
+        : null
   const several = (count ?? 0) > 1
   return (
     <View testID={testID}>
@@ -78,9 +92,7 @@ export function MobileAgentMailRow({
         count={count}
         title={title}
         preview={preview}
-        trailing={
-          waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : (time?.short ?? null)
-        }
+        trailing={waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : null}
         dimmed={waiting}
         onPress={details ? () => setOpen(true) : undefined}
         onLongPress={details ? onLongPress : undefined}
@@ -97,7 +109,7 @@ export function MobileAgentMailRow({
             after?.()
           }}
           title={sheetTitle}
-          subtitle={sheetSubtitle}
+          subtitle={[sheetSubtitle, time?.short].filter(Boolean).join(' · ')}
         >
           {details(close)}
         </MobileNativeChatEventSheet>
@@ -106,22 +118,64 @@ export function MobileAgentMailRow({
   )
 }
 
-/** Up to five senders' names as a row names them; it reads a fixed five so the hooks keep their order. */
+const noopUnsubscribe = () => {}
+
+function collectSenderIdentities(
+  senders: readonly AgentMessageSender[],
+  dispatchId: string | undefined
+): string[] {
+  const identities: string[] = []
+  for (const sender of senders) {
+    for (const identity of agentSenderIdentities(sender, dispatchId)) {
+      if (!identities.includes(identity)) {
+        identities.push(identity)
+      }
+    }
+  }
+  return identities
+}
+
+/** Shown senders' names as a row names them, subscribed through one live listener. */
 export function useMobileAgentMailSenderNames(
   senders: readonly AgentMessageSender[],
   unnamed: string,
   dispatchId?: string
 ): string[] {
-  const names = [
-    useMobileAgentMessageName(senders[0], dispatchId),
-    useMobileAgentMessageName(senders[1], dispatchId),
-    useMobileAgentMessageName(senders[2], dispatchId),
-    useMobileAgentMessageName(senders[3], dispatchId),
-    useMobileAgentMessageName(senders[4], dispatchId)
-  ]
-  return senders
-    .slice(0, names.length)
-    .map((sender, index) => foldedMailSenderLabel(sender, names[index] ?? null, unnamed))
+  const source = useContext(MobileAgentMessageContext)
+  const t = useMobileTranslation()
+  const identities = collectSenderIdentities(senders, dispatchId)
+  const identitiesKey = identities.length === 0 ? '' : JSON.stringify(identities)
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!source || !identitiesKey) {
+        return noopUnsubscribe
+      }
+      const parsed: string[] = JSON.parse(identitiesKey)
+      return source.subscribeIdentities(parsed, notify)
+    },
+    [source, identitiesKey]
+  )
+  const cached = useRef<string[] | null>(null)
+  const read = useCallback(() => {
+    const next = senders.map((sender) =>
+      foldedMailSenderLabel(
+        sender,
+        resolveMobileAgentMessageName(source, sender, dispatchId, t),
+        unnamed
+      )
+    )
+    const previous = cached.current
+    if (
+      previous &&
+      previous.length === next.length &&
+      previous.every((value, index) => value === next[index])
+    ) {
+      return previous
+    }
+    cached.current = next
+    return next
+  }, [source, senders, unnamed, dispatchId, t])
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 /** "Ava, Ben and 1 more". */

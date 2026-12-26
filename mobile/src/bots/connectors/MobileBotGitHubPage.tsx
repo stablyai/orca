@@ -1,18 +1,10 @@
 // One GitHub org's page in Connectors (or GitHub as a whole until it is linked and installed): the
 // desktop's BotGitHubCard with GitHubAccountSettings' default bot. Adding repositories opens GitHub's
 // install page in the phone's browser, and the host notices the change itself.
-import { saveRemovingMembers } from '../bot-sheet-operations'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { saveRemovingMembers } from '../core/bot-sheet-operations'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
-import {
-  ArrowUpRight,
-  BookMarked,
-  Ellipsis,
-  LogIn,
-  Plus,
-  RefreshCw,
-  Unlink
-} from 'lucide-react-native'
+import { Ellipsis, LogIn, Plus, RefreshCw, Unlink } from 'lucide-react-native'
 import {
   botMemberSource,
   botMembersFrom,
@@ -26,7 +18,7 @@ import {
   type ConnectorGitHubInstallation
 } from '../../../../src/shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -36,8 +28,8 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { gitHubSetDefaultBot, gitHubUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
 import {
@@ -48,7 +40,7 @@ import {
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
 
 export function MobileBotGitHubPage(props: {
   client: RpcClient | null
@@ -69,7 +61,6 @@ export function MobileBotGitHubPage(props: {
   /** `signIn`: the setup opens on GitHub's sign-in with the account picker. */
   onSetUp: (signIn?: boolean) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, installation, github, hostName } = props
   const [menuOpen, setMenuOpen] = useState(false)
@@ -199,19 +190,6 @@ export function MobileBotGitHubPage(props: {
   }
 
   const ready = account !== null && (state?.installations.length ?? 0) > 0
-  const defaultBot = account?.defaultBotId
-    ? (props.hostBots.find((other) => other.id === account.defaultBotId)?.name ??
-      t('bots.connect.otherComputer', 'A bot on another computer'))
-    : t('bots.connect.askEachTime', 'Ask which bot')
-  const repositories = installation
-    ? installation.repositories === null
-      ? [
-          t('bots.github.allRepositories', 'All repositories of {{account}}', {
-            account: installation.accountLogin
-          })
-        ]
-      : installation.repositories.map((repository) => repository.fullName)
-    : []
   /** `reconnect`: a wrong user is fixed by signing in again as the right one, as the desktop's Reconnect. */
   const unlink = (userId: string, reconnect: boolean) => {
     const client = props.client
@@ -325,38 +303,19 @@ export function MobileBotGitHubPage(props: {
         </SettingsSection>
       ) : null}
       {account ? (
-        <SettingsSection title={t('bots.connect.account', 'Account')}>
-          <ListRow title={t('bots.connect.linkedAs', 'Linked as')} value={`@${account.login}`} />
-          <ListRow
-            title={t('bots.connect.defaultBot', 'Default bot for my requests')}
-            value={defaultBot}
-            navigates
-            disabled={!props.online}
-            onPress={() => setPickingDefault(true)}
-          />
-        </SettingsSection>
+        <GitHubAccountSection
+          account={account}
+          hostBots={props.hostBots}
+          online={props.online}
+          onPickDefault={() => setPickingDefault(true)}
+        />
       ) : null}
       {installation ? (
-        <SettingsSection
-          title={t('bots.github.setup.repositories', 'Repositories')}
-          separatorInset={LIST_LEADING_INSET}
-        >
-          {repositories.map((name) => (
-            <ListRow
-              key={name}
-              leading={<BookMarked size={18} color={colors.textSecondary} />}
-              title={name}
-            />
-          ))}
-          <ListRow
-            leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-            accent
-            title={t('bots.github.addMore', 'Add repositories or an organization')}
-            accessibilityRole="link"
-            disabled={!props.online}
-            onPress={addRepositories}
-          />
-        </SettingsSection>
+        <GitHubRepositoriesSection
+          installation={installation}
+          online={props.online}
+          onAdd={addRepositories}
+        />
       ) : null}
       {followOn ? (
         <SettingsNote>

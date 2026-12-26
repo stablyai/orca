@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
-import { noteComposerLeavingWithDraft } from '../../prompts/native-chat-prompt-card-draft-handoff'
+import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 
 type MountedComposer = {
   input: NativeChatComposerInput

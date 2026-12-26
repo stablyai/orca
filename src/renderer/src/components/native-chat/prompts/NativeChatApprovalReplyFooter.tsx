@@ -2,9 +2,15 @@ import { useLayoutEffect, useRef } from 'react'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  nativeChatEnterAction,
+  nativeChatSendShortcut
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { replacesComposerMidDraft } from './native-chat-prompt-card-draft-handoff'
+import { replacesComposerMidDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply line beside the answers, under a hairline across the card.
@@ -25,6 +31,7 @@ export function NativeChatApprovalReplyFooter({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const typed = words.value.trim() !== ''
   // The quiet card's tighter padding; the dock and full cards share the wider one.
@@ -69,11 +76,18 @@ export function NativeChatApprovalReplyFooter({
           maxLength={APPROVAL_DECLINE_WORDS_MAX_LENGTH}
           onChange={(event) => words.onChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            const enter = nativeChatEnterAction(event, sendShortcut, isMacPlatform())
+            if (enter === 'send' || enter === 'alternate') {
               event.preventDefault()
               if (!event.repeat && typed) {
                 words.onSend()
               }
+              return
+            }
+            // A text area does not break the line on Alt+Enter on every platform.
+            if (enter === 'newline' && event.altKey) {
+              event.preventDefault()
+              event.currentTarget.ownerDocument.execCommand('insertText', false, '\n')
               return
             }
             // Esc clears typed words; on an empty line it reaches the card's cancel.
