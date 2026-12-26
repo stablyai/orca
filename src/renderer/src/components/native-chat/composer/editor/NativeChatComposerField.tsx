@@ -262,6 +262,10 @@ export function NativeChatComposerField({
           {joinedCard}
           <div
             ref={card}
+            // Docked height caps keyed on this attribute live in native-chat-prompt-editor.css.
+            data-native-chat-composer-fit={
+              launch ? undefined : !editSession && imageAttachments.length > 0 ? 'images' : 'text'
+            }
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
@@ -352,24 +356,15 @@ export function NativeChatComposerField({
                           : imageAttachments.length > 0
                             ? 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*42.5)))]'
                             : 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*25)))]',
-                        'text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]'
+                        'text-chat-foreground-strong placeholder:text-chat-foreground-faint'
                       ],
-                  // Under its own row of images, the message box gives up lines before the
-                  // transcript does, keeping 72 px: its height is its text up to that cap, so a
-                  // short message stays short. A queued edit keeps its own height.
-                  !launch &&
-                    !editSession &&
-                    imageAttachments.length > 0 &&
-                    '[[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:not(:has([data-native-chat-question-card]))_&]:max-h-[max(4.5rem,calc(3lh+0.5rem))]',
                   // A room's own hint is a reminder, not a status, so it reads paler than faint text.
                   showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
                   !launch &&
                     (editSession
                       ? 'min-h-7 pointer-coarse:min-h-11'
                       : 'min-h-12 pointer-coarse:min-h-14'),
-                  'overflow-y-auto scrollbar-sleek',
-                  // Why: the editor is a contenteditable, which `:disabled` never matches.
-                  '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
+                  'overflow-y-auto scrollbar-sleek'
                 )}
               />
               {placeholderSuggestion ? (
