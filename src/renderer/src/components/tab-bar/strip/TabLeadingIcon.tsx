@@ -25,6 +25,7 @@ export type TabLeadingIconSpec =
   | {
       kind: 'browser'
       faviconUrl?: string | null
+      isHtmlFile?: boolean
       loading: boolean
       agentDriving: boolean
       agentDrivingLabel: string
@@ -100,6 +101,7 @@ export function TabLeadingIcon({
       <BrowserFavicon
         faviconUrl={spec.faviconUrl}
         loading={spec.loading}
+        isHtmlFile={spec.isHtmlFile}
         className="mr-1 size-3"
         fallbackClassName="text-blue-500"
       />

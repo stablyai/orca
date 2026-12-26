@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
+import { HtmlFileIcon } from '@/components/icons/HtmlFileIcon'
 import { cn } from '@/lib/class-names'
 import { displayableFaviconUrl } from '../../../../../shared/browser/browser-favicon-url'
 
 export function BrowserFavicon({
   faviconUrl,
   loading = false,
+  isHtmlFile = false,
   className,
   fallbackClassName
 }: {
   faviconUrl: string | null | undefined
   loading?: boolean
+  /** A local HTML file without a favicon shows its own icon instead of the globe. */
+  isHtmlFile?: boolean
   className?: string
   fallbackClassName?: string
 }): React.JSX.Element {
@@ -54,6 +58,10 @@ export function BrowserFavicon({
         onError={() => setFailedUrl(displayUrl)}
       />
     )
+  }
+
+  if (isHtmlFile) {
+    return <HtmlFileIcon className={className} />
   }
 
   return <Globe className={cn('shrink-0', className, fallbackClassName)} aria-hidden="true" />
