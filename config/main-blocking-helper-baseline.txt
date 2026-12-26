@@ -635,7 +635,7 @@
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
 1 src/main/ipc/worktrees/worktree-remote.ts
-3 src/main/ipc/wsl/distro-worktree-move-handler.ts # one-shot: the user's click, right before a restart; same calls as wsl-drive-unc-conversion-handlers.ts
+4 src/main/ipc/wsl/distro-worktree-move-handler.ts # one-shot: the user's click, right before a restart; same calls as wsl-drive-unc-conversion-handlers.ts; +1 profile index read per opening of a project's settings
 2 src/main/ipc/wsl/wsl-drive-project-handlers.ts # +1 one-shot: registers the worktree move, which reads the profile only on the user's click
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
