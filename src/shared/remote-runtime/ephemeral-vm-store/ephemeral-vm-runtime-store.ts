@@ -21,6 +21,7 @@ import {
 import {
   mergeRuntimeFeatures,
   partitionRuntimesForRollback,
+  restoreSshBrowserControl,
   runtimeFeatureListsEqual
 } from './ephemeral-vm-runtime-rollback-projection'
 import {
@@ -241,7 +242,7 @@ function readEphemeralVmRuntimeStore(userDataPath: string): LoadedEphemeralVmRun
       version: 1,
       runtimes: withWriteAheadRuntimes(
         userDataPath,
-        restoreRuntimeFeatureList(parsed.runtimes, features.features)
+        restoreRuntimeFeatureList(restoreSshBrowserControl(parsed.runtimes), features.features)
       ).sort(compareRuntimeRecords)
     }
     if (features.writable && !RollbackEphemeralVmRuntimeStoreSchema.safeParse(persisted).success) {

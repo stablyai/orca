@@ -51,6 +51,10 @@ These describe how the user's desktop reaches the box; there is no `orca serve` 
   seconds. A value between 1 and 59, such as `30`, is rejected and takes the whole recipe result
   with it.
   Omit the field unless the user asked for a specific reconnect grace window.
+- `"allowRemoteCliControl": false` stops agents on the host from driving the desktop's browser tabs
+  with `orca tab` and the other browser commands. Set it when the user wants the environment kept
+  away from their desktop. Omitting it allows control. Return it from `resume` as well as `create`.
+  Orca versions without this field reject the whole result.
 
 ## Toolchain and agent auth on a persistent host
 

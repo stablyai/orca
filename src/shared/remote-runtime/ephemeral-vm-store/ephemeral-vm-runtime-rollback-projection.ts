@@ -23,9 +23,47 @@ export function partitionRuntimesForRollback(runtimes: readonly EphemeralVmRunti
   return { rollback, writeAhead }
 }
 
-export function projectRuntimeForRollback(
+/** Moves the recipe's browser control choice out of the SSH target, whose schema older builds check strictly. */
+function withoutSshBrowserControl(
   runtime: EphemeralVmProvisionedRuntimeRecord
+): EphemeralVmProvisionedRuntimeRecord {
+  const { recipeResult } = runtime
+  if (!('connection' in recipeResult) || recipeResult.connection.type !== 'ssh') {
+    return runtime
+  }
+  const { allowRemoteCliControl, ...target } = recipeResult.connection.target
+  return allowRemoteCliControl === undefined
+    ? runtime
+    : {
+        ...runtime,
+        sshAllowRemoteCliControl: allowRemoteCliControl,
+        recipeResult: { ...recipeResult, connection: { ...recipeResult.connection, target } }
+      }
+}
+
+export function restoreSshBrowserControl(
+  stored: readonly EphemeralVmRuntimeRecord[]
+): EphemeralVmRuntimeRecord[] {
+  return stored.map(({ sshAllowRemoteCliControl: allowRemoteCliControl, ...runtime }) => {
+    const { recipeResult } = runtime
+    if (
+      allowRemoteCliControl === undefined ||
+      !recipeResult ||
+      !('connection' in recipeResult) ||
+      recipeResult.connection.type !== 'ssh'
+    ) {
+      return runtime
+    }
+    const { connection } = recipeResult
+    const target = { ...connection.target, allowRemoteCliControl }
+    return { ...runtime, recipeResult: { ...recipeResult, connection: { ...connection, target } } }
+  })
+}
+
+export function projectRuntimeForRollback(
+  record: EphemeralVmProvisionedRuntimeRecord
 ): EphemeralVmRuntimeRecord {
+  const runtime = withoutSshBrowserControl(record)
   const recipe = runtime.recipe
     ? (({ checkoutMode: _checkoutMode, ...rollbackRecipe }) => rollbackRecipe)(runtime.recipe)
     : undefined
