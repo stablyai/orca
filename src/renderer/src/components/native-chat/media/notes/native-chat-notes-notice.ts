@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 
 // The line a chat's message box shows when a viewer's notes couldn't be added to it. In the
@@ -6,7 +8,7 @@ import type { NativeChatComposerNotice } from '../../composer/controls/native-ch
 // dismissed: the user must not miss it, even when they come back to the chat later. A later loss
 // adds to the line rather than replacing it, so every loss not yet dismissed is named.
 
-type NotesNotice = { text: string }
+type NotesNotice = { text: string; copyText: string }
 
 const notices = new Map<string, readonly NotesNotice[]>()
 const listeners = new Map<string, Set<() => void>>()
@@ -50,31 +52,38 @@ function subscribe(scopeKey: string, listener: () => void): () => void {
   }
 }
 
-const cached = new Map<readonly NotesNotice[], NativeChatComposerNotice>()
-
 /** The chat's notes line as a message-box notice, or null. */
 export function useNativeChatNotesNotice(
   scopeKey: string | undefined
 ): NativeChatComposerNotice | null {
+  const t = useTranslate()
   const held = useSyncExternalStore(
     (listener) => (scopeKey ? subscribe(scopeKey, listener) : () => {}),
     () => (scopeKey ? (notices.get(scopeKey) ?? null) : null)
   )
-  if (!held || !scopeKey) {
-    return null
-  }
-  // One notice object per line, so the message box doesn't re-render it as new.
-  let shown = cached.get(held)
-  if (!shown) {
-    shown = {
+  return useMemo<NativeChatComposerNotice | null>(() => {
+    if (!held || !scopeKey) {
+      return null
+    }
+    return {
       key: 'native-chat-notes',
       kind: 'attachment',
       // The same loss twice (two viewers of one image) is named once.
       text: [...new Set(held.map(({ text }) => text))].join(' '),
+      action: {
+        label: t('components.native-chat.notes.copyNotes', 'Copy notes'),
+        onClick: () => {
+          void copyClipboardText({
+            text: held.map(({ copyText }) => copyText).join('\n\n'),
+            successMessage: t('components.native-chat.copyMessage.copied', 'Copied'),
+            failureMessage: t(
+              'components.native-chat.notes.notesCopyFailed',
+              'Couldn’t copy the notes.'
+            )
+          })
+        }
+      },
       onDismiss: () => dismissNativeChatNotesNotice(scopeKey, held)
     }
-    cached.clear()
-    cached.set(held, shown)
-  }
-  return shown
+  }, [held, scopeKey, t])
 }

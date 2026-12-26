@@ -33,6 +33,7 @@ import {
   NativeChatLinkClickContext
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
+import { BotItemCommentNotesContext } from '@/components/bots/items/comments/BotItemCommentImages'
 import { BotItemActivityList } from './activity/BotItemActivityList'
 import { useBotItemStatusNotes } from './status/BotItemStatusNoteDialog'
 import { BotItemClampedText } from './comments/BotItemClampedText'
@@ -176,7 +177,13 @@ export function BotItemBody(
       ? { worktreeId, runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeContext.target) }
       : null
   }, [runtimeContext])
-  const { session: attachSession } = useBotItemCommentAttachments(viewBot, item, attachTo)
+  const commentRoot = useRef<HTMLDivElement | null>(null)
+  const { session: attachSession, hostNotice } = useBotItemCommentAttachments(
+    viewBot,
+    item,
+    attachTo
+  )
+  const notesRoot = !deleted && !offline && attachSession && !hostNotice ? commentRoot : undefined
   const pending = useBotItemPendingComments(
     viewBot,
     item.uid,
@@ -368,14 +375,16 @@ export function BotItemBody(
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                             {activityShown ? (
                               <BotItemBotNamesContext value={botNames}>
-                                <BotItemActivityList
-                                  bot={bot}
-                                  item={item}
-                                  events={view.events}
-                                  pending={pending}
-                                  quickReplies={quickReplies}
-                                  onWindowDrawn={follow.repinIfFollowing}
-                                />
+                                <BotItemCommentNotesContext value={notesRoot}>
+                                  <BotItemActivityList
+                                    bot={bot}
+                                    item={item}
+                                    events={view.events}
+                                    pending={pending}
+                                    quickReplies={quickReplies}
+                                    onWindowDrawn={follow.repinIfFollowing}
+                                  />
+                                </BotItemCommentNotesContext>
                               </BotItemBotNamesContext>
                             ) : activityLoading ? (
                               <BotItemActivityLoading />
@@ -402,6 +411,7 @@ export function BotItemBody(
             ) : (
               <BotItemCommentBox
                 ref={comment}
+                notesRootRef={commentRoot}
                 bot={viewBot}
                 item={item}
                 attachTo={attachTo}

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
@@ -19,7 +20,8 @@ type PasteParts = Pick<
  *  message-box notice of its own: the viewer that asked reports the failure. */
 export function useNativeChatGeneratedImageAttach(
   { startImageChip, saveClipboardImage, canPaste }: PasteParts,
-  resolveAttachmentOwner: UseNativeChatComposerPasteArgs['resolveAttachmentOwner']
+  resolveAttachmentOwner: UseNativeChatComposerPasteArgs['resolveAttachmentOwner'],
+  scopeKey: string | undefined
 ): (image: Blob, generated?: NativeChatGeneratedImageBytes) => Promise<string | null> {
   return useCallback(
     async (image: Blob, generated?: NativeChatGeneratedImageBytes): Promise<string | null> => {
@@ -35,6 +37,7 @@ export function useNativeChatGeneratedImageAttach(
       // Read before the chip starts, so a failed read leaves no pending chip behind.
       // Bytes read ahead let a caller attaching several images start each one at once.
       const png = generated?.png ?? new Uint8Array(await image.arrayBuffer())
+      const before = scopeKey ? readNativeChatComposerDraft(scopeKey) : undefined
       const { id: pendingId } = startImageChip(owner, image, {
         deferPreview: false,
         canShow: canPaste
@@ -43,19 +46,15 @@ export function useNativeChatGeneratedImageAttach(
         return null
       }
       return settleNativeChatImageOnlyPending(pendingId, async () =>
-        (await saveClipboardImage(
-          owner,
-          pendingId,
-          false,
-          undefined,
-          undefined,
+        (await saveClipboardImage(owner, pendingId, false, undefined, undefined, {
           png,
-          generated?.fileName
-        ))
+          fileName: generated?.fileName,
+          before
+        }))
           ? pendingId
           : null
       )
     },
-    [canPaste, resolveAttachmentOwner, saveClipboardImage, startImageChip]
+    [canPaste, resolveAttachmentOwner, saveClipboardImage, scopeKey, startImageChip]
   )
 }

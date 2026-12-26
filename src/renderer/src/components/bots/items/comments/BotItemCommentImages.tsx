@@ -1,7 +1,7 @@
 // A comment's images, fitted to the card: one at its own size, two side by side, more in rows of three,
 // read from the bot's host. One or two carry user-supplied filenames outside chat.
 // Past six, show five and a "+N" tile. The viewer checks folded images on demand.
-import { useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState, type RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
@@ -17,6 +17,11 @@ import {
   transcriptImageTiles
 } from '../../../native-chat/media/images/transcript-image-source'
 import { NativeChatMarkdownImageOwnerContext } from '../../../native-chat/media/images/native-chat-markdown-image-owner'
+
+// Posted images belong to the open item's reply box, even when the panel sits inside a chat.
+export const BotItemCommentNotesContext = createContext<
+  RefObject<HTMLDivElement | null> | undefined
+>(undefined)
 
 const SHOWN = 5
 
@@ -48,6 +53,7 @@ export function BotItemCommentImages({
   stagedScope?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const notesRoot = useContext(BotItemCommentNotesContext)
   const runtimeContext = useContext(NativeChatMarkdownImageOwnerContext)?.runtimeContext ?? null
   const [all, setAll] = useState(false)
   const blocks = useMemo(
@@ -111,6 +117,7 @@ export function BotItemCommentImages({
       ) : null}
       <NativeChatImageViewer
         {...viewer}
+        opener={inChat || stagedScope ? undefined : notesRoot}
         runtimeContext={runtimeContext}
         stagedScope={stagedScope}
       />

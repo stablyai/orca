@@ -4,6 +4,7 @@
 // adds a line; images paste, drop or attach as thumbnails with an "Image #N" pill at the caret, other
 // files as `@path` pills. Uploads go to the item's chat on the bot's host, which then holds them as its own.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -94,6 +95,7 @@ function BotItemCommentField({
   replyMark = NO_REPLY_MARK,
   onShowQuestion,
   onHeld,
+  notesRootRef,
   ref
 }: {
   bot: Bot
@@ -115,6 +117,7 @@ function BotItemCommentField({
   onHeld?: (askId: string) => void
   /** The item pane's previous / next arrows, between the attach and mic buttons. */
   nav?: React.ReactNode
+  notesRootRef?: Ref<HTMLDivElement>
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,6 +135,7 @@ function BotItemCommentField({
     draft
   )
   const box = useRef<HTMLDivElement | null>(null)
+  const setBox = useComposedRefs(box, notesRootRef)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
   useKeepFloatingTerminalTriggerClear(box)
@@ -351,7 +355,7 @@ function BotItemCommentField({
     // The chat composer's surface: attach, the text, then mic and send at its foot.
     <NativeChatComposerRoomProvider mentions={mentions}>
       <div
-        ref={box}
+        ref={setBox}
         data-native-chat-notes-root=""
         data-native-chat-composer-scope={scopeKey}
         onClick={(event) => focusBotItemCommentPaddingClick(event, input.current, caretToEnd)}
