@@ -6,6 +6,7 @@ import {
   PRUNE_BATCH_ROWS,
   PRUNE_MAX_BATCHES
 } from './durable-push-store.js'
+import { SWEEP_INTERVAL_MS } from './push-queue-claim.js'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract'
 import { reserveRequestConnection } from './push-background-database.js'
 import {
@@ -212,17 +213,18 @@ it.skipIf(!durablePushTestDatabaseUrl)(
   }
 )
 
-// Only the TTL term keeps the candidate scan off an unpruned backlog; expires_at is not indexed first.
+// Only the TTL term keeps a sweep off an unpruned backlog; expires_at is not in the index.
 it('never scans rows due before the notification TTL window', async () => {
   const { db, store, clock } = await fixture()
   const stale = clock() - PUSH_LIMITS.notificationTtlSeconds * 1000 - 1
-  const insert = `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at)
-    VALUES (?, 'host', ?, 'alert', ?, 'pending', ?, ?, 0, 0, ?)`
+  const insert = `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at, runnable_at)
+    VALUES (?, 'host', ?, 'alert', ?, 'pending', ?, ?, 0, 0, ?, ?)`
   // One unpruned backlog row, and one whose expires_at alone would admit it.
   await db.query(insert, [
     'backlog',
     'phone-a',
     JSON.stringify(notification(1)),
+    stale,
     stale,
     stale,
     stale
@@ -233,6 +235,7 @@ it('never scans rows due before the notification TTL window', async () => {
     JSON.stringify(notification(2)),
     stale,
     clock() + 60_000,
+    stale,
     stale
   ])
   await store.accept('host', 'phone-c', notification(3))
@@ -312,7 +315,8 @@ it('frees a device held by a crashed worker once its lease lapses', async () => 
   const crashed = (await new DurablePushStore(db, clock).claim())!
   advance(DELIVERY_LEASE_MS - 1)
   expect(await store.claim()).toBeNull()
-  advance(1)
+  // The next sweep finds it, at most a second later.
+  advance(SWEEP_INTERVAL_MS)
   const reclaimed = (await store.claim())!
   expect(reclaimed.id).toBe(crashed.id)
   expect(reclaimed.attempts).toBe(2)

@@ -51,7 +51,9 @@ const RUNNABLE_COLUMN =
   'ALTER TABLE push_delivery_batches ADD COLUMN IF NOT EXISTS runnable_at BIGINT'
 const RUNNABLE_INDEXES = [
   ['UNIQUE INDEX', 'push_batches_head', '(registration_id) WHERE runnable_at IS NOT NULL'],
-  ['INDEX', 'push_batches_ready', '(runnable_at, batch_id) WHERE runnable_at IS NOT NULL']
+  ['INDEX', 'push_batches_ready', '(runnable_at, batch_id) WHERE runnable_at IS NOT NULL'],
+  // Rows are queued already marked when nothing waits before them, so this holds only the rest.
+  ['INDEX', 'push_batches_waiting', "(registration_id) WHERE runnable_at IS NULL AND state = 'pending'"]
 ] as const
 
 const queueHeadSchema = (build: '' | 'CONCURRENTLY '): string[] => [

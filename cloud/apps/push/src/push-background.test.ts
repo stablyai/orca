@@ -20,6 +20,9 @@ async function fixture(mode: 'active' | 'validation' = 'active') {
   const deliveries = vi
     .spyOn(runtime.deliveryStore, 'prune')
     .mockResolvedValue({ deleted: 0, saturated: false })
+  const repairs = vi
+    .spyOn(runtime.deliveryStore, 'repairHeads')
+    .mockResolvedValue({ deleted: 0, saturated: false })
   vi.spyOn(runtime.worker, 'start').mockImplementation(() => {})
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.useFakeTimers()
@@ -28,7 +31,7 @@ async function fixture(mode: 'active' | 'validation' = 'active') {
     await stop()
     await harness.close()
   })
-  return { stop, challenges, sessions, deliveries, warn }
+  return { stop, challenges, sessions, deliveries, repairs, warn }
 }
 
 it('keeps one slow sweep per store while other stores keep their cadence', async () => {
@@ -164,11 +167,21 @@ it('keeps a delivery claim behind one statement while a backlog drains back to b
   }
 })
 
+it('repairs queue heads every second, since claims cannot see an unmarked row', async () => {
+  const h = await fixture()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(h.repairs).toHaveBeenCalledTimes(5)
+  await h.stop()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(h.repairs).toHaveBeenCalledTimes(5)
+})
+
 it('keeps validation mode free of sweeps and timers', async () => {
   const h = await fixture('validation')
   await vi.advanceTimersByTimeAsync(20 * 60_000)
   expect(h.challenges).not.toHaveBeenCalled()
   expect(h.sessions).not.toHaveBeenCalled()
   expect(h.deliveries).not.toHaveBeenCalled()
+  expect(h.repairs).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })

@@ -148,10 +148,10 @@ it('marks rows the previous revision queued, and those behind heads it deleted',
   await previous.finish(leased.id, leased.lease)
   expect(await headSeqs(db)).toEqual([])
   advance(1)
-  // This revision still claims by due time, so an unmarked row is sent, and marked on the way.
-  const second = (await store.claim())!
-  expect(second.notification.notificationSeq).toBe(2)
+  expect(await store.claim()).toBeNull()
+  await store.repairHeads()
   expect(await headSeqs(db)).toEqual([2])
+  expect((await store.claim())?.notification.notificationSeq).toBe(2)
 })
 
 it.skipIf(!durablePushTestDatabaseUrl)(
