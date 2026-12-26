@@ -19,15 +19,13 @@ import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import type { CdpPointerOwner } from './cdp-pointer-input'
 import {
   capturedPointerRoute,
+  planPointerRelease,
   isSessionGone,
   notePointerDelivery,
-  cancelAgentPress
+  cancelAgentPress,
+  type PointerPress
 } from './frame-pointer-capture'
-import {
-  cdpPointerButtonMask,
-  normalizeCdpPointerButton,
-  type CdpPointerButton
-} from './cdp-pointer-targets'
+import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import {
   frameOwnerMapping,
@@ -217,7 +215,8 @@ export async function sendOffscreenPagePointerInput(
     readDeviceMetricsEpoch?: () => number
     owner?: CdpPointerOwner
     intentButton?: unknown
-    releaseAgentPointer?: CdpPointerButton
+    releaseAgentPointer?: PointerPress
+    delivery?: { press?: PointerPress }
   } = {}
 ): Promise<unknown> {
   const { type, x, y } = params
@@ -243,7 +242,13 @@ export async function sendOffscreenPagePointerInput(
     )
   }
   const owner = options.owner ?? 'person'
-  const pressed = type === 'mouseWheel' ? undefined : capturedPointerRoute(webContents, owner)
+  const release = planPointerRelease(webContents, owner, params, options.intentButton)
+  const pressed =
+    type === 'mouseReleased'
+      ? release?.route
+      : type === 'mouseWheel'
+        ? undefined
+        : capturedPointerRoute(webContents, owner, params)
   const captured =
     pressed &&
     (type === 'mouseReleased' ||
@@ -284,7 +289,16 @@ export async function sendOffscreenPagePointerInput(
     result = await sendToRoute(webContents, currentSend, route, params, point)
   }
   if (type === 'mousePressed' || type === 'mouseReleased' || captured) {
-    notePointerDelivery(webContents, owner, params, route, options.intentButton)
+    notePointerDelivery(
+      webContents,
+      owner,
+      params,
+      route,
+      options.intentButton,
+      options.delivery?.press,
+      captured,
+      release
+    )
   }
   return result
 }

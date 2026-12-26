@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 
 import { runWithRemoteCliPageAdmission } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -154,7 +155,7 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
   ])
 })
 
-it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit'])(
+it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit', 'local-cli'])(
   'revoking a press retires it without taking over a later drag (%s)',
   async (stalledInput) => {
     const { guest, calls, aimAtOuter, stallInner } = visibleTab(stalledInput)
@@ -170,7 +171,9 @@ it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit'])(
       })
     const agent = cdpPointerStateFor(guest, 'agent')
     const cleanup = Promise.withResolvers<void>()
-    pressCdpPointerButton(agent, 'left')
+    if (stalledInput !== 'local-cli') {
+      pressCdpPointerButton(agent, 'left')
+    }
     await runWithRemoteCliPageAdmission(
       guest.id,
       () => {},
@@ -199,7 +202,11 @@ it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit'])(
       }
     )
     aimAtOuter(true)
-    await mouse('mousePressed', 'right', 2)
+    const right = (type: string, buttons: number) =>
+      runWithActiveRpcCaller(stalledInput === 'local-cli' ? { kind: 'local-cli' } : undefined, () =>
+        mouse(type, 'right', buttons)
+      )
+    await right('mousePressed', 2)
     stallInner()
     vi.useFakeTimers()
     try {
@@ -212,7 +219,7 @@ it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit'])(
     expect(agent.buttons).toBe(0)
     // A new hit test here would go back to the inner frame rather than finish the drag.
     aimAtOuter(false)
-    await mouse('mouseReleased', 'right', 0)
+    await right('mouseReleased', 0)
     expect(
       calls
         .filter((c) => c.params.type === 'mouseReleased')

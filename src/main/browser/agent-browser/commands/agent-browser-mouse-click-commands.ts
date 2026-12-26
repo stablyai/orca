@@ -176,26 +176,17 @@ export class AgentBrowserMouseClickCommands {
                 noteInjectedRightPress(wc, 'mouseReleased')
               }
               await runWithoutExpectedPageUrl(async () => {
+                // Keep the intended button for routing. Off-page dispatch neutralizes it on
+                // the wire and resets capture in the same frame after the final release.
                 await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
                   type: 'mouseReleased',
                   x: -1,
                   y: -1,
-                  button: 'none',
+                  button: cdpButton,
                   buttons: heldButtons,
                   modifiers: cdpModifiers,
                   clickCount: 0
                 })
-                if (heldButtons === 0) {
-                  // Release any pointer capture taken on pointerdown without firing click.
-                  await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-                    type: 'mouseMoved',
-                    x: -1,
-                    y: -1,
-                    button: 'none',
-                    buttons: 0,
-                    modifiers: cdpModifiers
-                  })
-                }
               })
                 .then(() => forgetRemoteCliHeldMousePress(target.webContentsId, cdpButton))
                 .catch(() => {})

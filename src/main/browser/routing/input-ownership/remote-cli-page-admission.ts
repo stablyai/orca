@@ -107,7 +107,7 @@ export function trackRemoteCliInput<T>(
   webContentsId: number | undefined,
   method: string,
   params: Record<string, unknown> | undefined,
-  deliver: () => Promise<T>
+  deliver: (press?: HeldInputRelease) => Promise<T>
 ): Promise<T> {
   const input = params ? heldInput(method, params) : undefined
   if (webContentsId === undefined || !input) {
@@ -120,10 +120,10 @@ export function trackRemoteCliInput<T>(
       admission.held.set(input.id, input.release)
     }
     if (notePress(webContentsId, input.id, input.release, admission)) {
-      return deliver()
+      return deliver(input.release)
     }
     // A failed desktop press must not transfer ownership of the host's held input.
-    return deliver().then((result) => {
+    return deliver(input.release).then((result) => {
       forgetHostPress(webContentsId, input.id)
       return result
     })
@@ -230,7 +230,7 @@ function heldInput(
     method === 'Input.dispatchMouseEvent' &&
     (type === 'mousePressed' || type === 'mouseReleased')
   ) {
-    const originalButton = String(params.button ?? 'left')
+    const originalButton = String(params.button ?? (type === 'mouseReleased' ? 'none' : 'left'))
     const id = `mouse:${originalButton}`
     // Cancel off-page with button:'none' so revocation never completes a click on a pointer-capturing control.
     return type === 'mouseReleased'

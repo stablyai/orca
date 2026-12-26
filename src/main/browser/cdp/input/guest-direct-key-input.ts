@@ -13,6 +13,7 @@ import {
 import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
+import { takeAgentPress } from './frame-pointer-capture'
 import { normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
 import { guestHtmlFullscreenExit } from '../../../window/presentation/webview-html-fullscreen-escape'
@@ -248,22 +249,21 @@ export async function releaseHeldPageInput(
     const button = normalizeCdpPointerButton(String(release.releaseButton ?? release.params.button))
     // Held input belongs to an SSH host's orca CLI, an agent.
     const state = cdpPointerStateFor(webContents, 'agent')
-    const remaining = { ...state }
-    releaseCdpPointerButton(remaining, button)
-    // Preserve other callers' held buttons when releasing this one.
-    try {
-      return await sendGuestCdpCommand(
-        webContents,
-        release.method,
-        { ...release.params, buttons: remaining.buttons },
-        undefined,
-        { releaseAgentPointer: button }
-      )
-    } finally {
-      // Revocation retires the press even when its frame has already gone away.
-      forgetRemoteCliHeldMousePress(webContents.id, button)
-      releaseCdpPointerButton(state, button)
+    const target = takeAgentPress(webContents, button, release)
+    if (!target) {
+      return
     }
+    // Retire before awaiting the debugger. An overlapping press can already own
+    // this button when cancellation completes.
+    forgetRemoteCliHeldMousePress(webContents.id, button)
+    releaseCdpPointerButton(state, button)
+    return await sendGuestCdpCommand(
+      webContents,
+      release.method,
+      { ...release.params, buttons: state.buttons },
+      undefined,
+      { releaseAgentPointer: target }
+    )
   } finally {
     lease.release()
   }

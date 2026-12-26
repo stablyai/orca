@@ -19,10 +19,15 @@ import {
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
-import { notePointerDelivery } from '../input/frame-pointer-capture'
+import {
+  resetAfterRelease,
+  planPointerRelease,
+  notePointerDelivery,
+  submittingPointer,
+  type PointerPress
+} from '../input/frame-pointer-capture'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import { activeRpcBrowserPagePicker } from '../../agent-browser/session-routing/person-pick-hold'
-import type { CdpPointerButton } from '../input/cdp-pointer-targets'
 import {
   assertRemoteCliPageAccess,
   isRemoteCliPageInput,
@@ -74,7 +79,7 @@ export function sendGuestCdpCommand(
   options?: {
     onMetricsApplied?: (epoch: number) => void
     fromDebugger?: boolean
-    releaseAgentPointer?: CdpPointerButton
+    releaseAgentPointer?: PointerPress
   }
 ): Promise<unknown> {
   const send = (): Promise<unknown> => {
@@ -87,6 +92,7 @@ export function sendGuestCdpCommand(
         )
       )
     }
+    const delivery: { press?: PointerPress } = {}
     const sendRaw = async (
       rawMethod: string,
       rawParams?: Record<string, unknown>,
@@ -100,9 +106,12 @@ export function sendGuestCdpCommand(
         sessionId
       )
       const scaled = scaleGuestCdpInput(guest, rawMethod, rawParams, rawSessionId)
-      const result = trackRemoteCliInput(guest.id, rawMethod, intent, () =>
-        guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
-      )
+      const result = trackRemoteCliInput(guest.id, rawMethod, intent, (release) => {
+        if (rawMethod === 'Input.dispatchMouseEvent' && !options?.releaseAgentPointer) {
+          delivery.press = submittingPointer(guest, release, rawSessionId) ?? delivery.press
+        }
+        return guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      })
       if (
         rawMethod === 'Input.dispatchMouseEvent' &&
         intent === params &&
@@ -111,11 +120,7 @@ export function sendGuestCdpCommand(
         ready?.button === 'none' &&
         !scaled.buttons
       ) {
-        void sendRaw(
-          rawMethod,
-          { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 },
-          rawSessionId
-        ).catch(() => {})
+        return resetAfterRelease(guest, result, sendRaw, rawSessionId, params?.modifiers)
       }
       // Revocation can reject the caller after Chromium has confirmed the debugger write.
       return options?.fromDebugger && rawSessionId === undefined
@@ -130,13 +135,24 @@ export function sendGuestCdpCommand(
           ? 'agent'
           : activeRpcBrowserPagePicker()
       if (sessionId !== undefined) {
+        const release = planPointerRelease(guest, owner, inputParams, params?.button, sessionId)
         return sendRaw(method, inputParams, sessionId).then((result) => {
-          notePointerDelivery(guest, owner, inputParams, sessionId)
+          notePointerDelivery(
+            guest,
+            owner,
+            inputParams,
+            sessionId,
+            params?.button,
+            delivery.press,
+            null,
+            release
+          )
           return result
         })
       }
       return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
         intentButton: params?.button,
+        delivery,
         owner,
         releaseAgentPointer: options?.releaseAgentPointer,
         readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
