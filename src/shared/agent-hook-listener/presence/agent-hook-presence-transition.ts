@@ -2,9 +2,17 @@ import type { AgentHookEventPayload } from '../listener-event'
 import { isSameAgentProcess } from '../../agent-status/process/agent-process-presence'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane-provider-session'
-import { extractAgentProviderSession } from '../../agent-session/lifecycle/agent-session-resume'
 import { resolveAgentStatusIdentity } from '../../agent-status/identity/agent-status-identity'
 import type { HookProcessVerdict } from './hook-process-root-evidence'
+import {
+  adoptsEventSession,
+  isUnprovenSender,
+  readReturningSession,
+  retiresUnprovenRecord,
+  standingAssociation,
+  withdrawsFallback,
+  withoutProvenProcess
+} from './hook-presence-preview-rules'
 
 /** Refuse before provider folds can mutate prompt, tool or child state. */
 export function isInheritedHookStatus(
@@ -55,32 +63,14 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
   const exit = incoming.agentPresence?.ended === true
   const sender = incoming.agentPresence?.process
   const prior = previous?.agentPresence
-  // Why: a fallback was recorded without proof; once this host proves its process is not the
-  // pane's own job it keeps the status and loses the process. A relay withdrawing its own
-  // fallback forwards the process-less association it kept, which this host mirrors.
-  const withdrawn = Boolean(
-    fromHook &&
-    prior?.fallback &&
-    !prior.ended &&
-    prior.process &&
-    (sender
-      ? isSameAgentProcess(prior.process, sender) &&
-        (rootVerdict === 'nested' || rootVerdict === 'competing' || rootVerdict === 'unattached')
-      : !exit && Boolean(incoming.connectionId) && incoming.agentPresence?.agent === prior.agent)
-  )
-  if (withdrawn && prior && previous) {
-    previous = {
-      ...previous,
-      agentPresence: { agent: prior.agent, ...(prior.session ? { session: prior.session } : {}) }
-    }
-  }
+  const withdrawn = fromHook && withdrawsFallback(incoming, prior, rootVerdict)
   // Why: the execution host proved this process is the pane's own agent, which outranks an
   // association that never proved a process, whatever its agent or session.
   const acquired = fromHook && rootVerdict === 'root' && !exit
-  if (acquired && previous?.agentPresence) {
-    previous = { ...previous, agentPresence: undefined }
+  const recorded = standingAssociation(prior, { acquired, withdrawn })
+  if (previous && recorded !== prior) {
+    previous = { ...previous, agentPresence: recorded }
   }
-  const recorded = previous?.agentPresence
   const recordedAgent = recorded?.agent
   const scopedSource = hasSeparateHookSessionAdmission(recordedAgent) ? recordedAgent : undefined
   let owner = recorded
@@ -89,56 +79,31 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
     owner = { ...recorded, session: undefined }
   } else if (
     fromHook &&
-    scopedSource &&
     recorded &&
-    !recorded.ended &&
-    !recorded.process &&
-    recorded.agent === incoming.payload.agentType &&
-    context.event.providerSession
+    context.event.providerSession &&
+    adoptsEventSession(recorded, incoming)
   ) {
     owner = { ...recorded, session: context.event.providerSession.id }
     statusAdmissionSession = context.event.providerSession.id
   }
   const previousBinding =
     previous && owner !== recorded ? { ...previous, agentPresence: owner } : previous
-  const refused =
-    fromHook && !withdrawn && (rootVerdict === 'nested' || rootVerdict === 'competing')
-  const owned =
-    recorded &&
-    !recorded.ended &&
-    (!previous?.providerSessionOnly || hasSeparateHookSessionAdmission(recorded.agent))
   let event = context.event
   if (acquired && event.agentPresence) {
     const { fallback: _fallback, ...proved } = event.agentPresence
     event = { ...event, agentPresence: rootBinding ? { ...proved, paneRoot: rootBinding } : proved }
-  } else if (
-    fromHook &&
-    !exit &&
-    (rootVerdict === 'unknown' ||
-      rootVerdict === 'unattached' ||
-      (rootVerdict === undefined && sender?.platform === 'win32')) &&
-    !(recorded?.process && sender && isSameAgentProcess(recorded.process, sender))
-  ) {
-    // Unproven evidence records nothing over an association; into an empty slot a generic unknown
-    // keeps main's captured process as a fallback, while an unverified tmux session stays status-only.
-    event =
-      rootVerdict === 'unknown' &&
-      !owned &&
-      sender?.platform !== 'win32' &&
-      event.agentPresence?.process
-        ? { ...event, agentPresence: { ...event.agentPresence, fallback: true as const } }
-        : { ...event, agentPresence: undefined }
+  } else if (fromHook && !exit && isUnprovenSender(sender, recorded, rootVerdict)) {
+    const paneIsOwned = readLiveOwner(previous) !== undefined
+    event = withoutProvenProcess(event, sender, rootVerdict, paneIsOwned)
   }
-  // Why: the pane's proven root exiting ends the same agent's unproven or fallback record it
-  // could never prove; only its own exit retires it, once, without first naming it a live owner.
+  const refused =
+    fromHook && !withdrawn && (rootVerdict === 'nested' || rootVerdict === 'competing')
   const retiring =
     fromHook &&
     exit &&
     rootVerdict === 'root' &&
     !previous?.providerSessionOnly &&
-    !recorded?.ended &&
-    (!recorded?.process || recorded.fallback) &&
-    recorded?.agent === incoming.agentPresence?.agent
+    retiresUnprovenRecord(recorded, incoming)
       ? recorded
       : undefined
   const session = context.event.providerSession?.id ?? retiring?.session
@@ -156,52 +121,62 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       }
     : refused
       ? undefined
-      : transitionHookPresence(event, previousBinding, fromHook)
-  const matched = Boolean(
-    fromHook &&
-    scopedSource &&
-    owner?.session &&
-    !owner.ended &&
-    owner.agent === incoming.payload.agentType &&
-    owner.session === statusAdmissionSession &&
-    (!owner.process ||
-      (incoming.agentPresence?.process &&
-        isSameAgentProcess(owner.process, incoming.agentPresence.process)))
-  )
+      : transitionHookPresence(
+          event,
+          previousBinding,
+          fromHook,
+          context.continuesOwnerSession,
+          context.continuesFromSession
+        )
+  // A verified process-less continuation advances the owner's session for identity checks too.
+  const next = transitioned?.agentPresence
+  const continuesOwner =
+    owner &&
+    !owner.process &&
+    context.continuesOwnerSession &&
+    next &&
+    !next.ended &&
+    next.agent === owner.agent &&
+    next.session === context.event.providerSession?.id
   return {
     ...context,
-    owner,
+    owner: continuesOwner ? next : owner,
     statusAdmissionSession,
     acquired,
     transitioned,
     /** Only an admitted exit from the owner's process ends it; a carried retirement record does not. */
     exited: fromHook && transitioned?.agentPresence?.ended === true,
-    returningProviderSession:
-      matched && owner && scopedSource
-        ? (extractAgentProviderSession(scopedSource, {
-            session_id: owner.session,
-            conversationId: owner.session
-          }) ?? undefined)
-        : undefined
+    returningProviderSession: fromHook
+      ? readReturningSession(owner, scopedSource, incoming, statusAdmissionSession)
+      : undefined
   }
+}
+
+/** The association a pane's own process still holds; a session-only row keeps none but a scoped one. */
+function readLiveOwner(
+  previous: AgentHookEventPayload | undefined
+): AgentHookEventPayload['agentPresence'] {
+  const recorded = previous?.agentPresence
+  return recorded &&
+    !recorded.ended &&
+    (!previous?.providerSessionOnly || hasSeparateHookSessionAdmission(recorded.agent))
+    ? recorded
+    : undefined
 }
 
 /** A pane has one owning agent; only the owner's own proven process can end it. */
 function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
-  fromHook: boolean
+  fromHook: boolean,
+  continuesOwnerSession = false,
+  continuesFromSession?: string
 ): AgentHookEventPayload | undefined {
   const recorded = previous?.agentPresence
   const sender = incoming.agentPresence?.process
   // Only admitted process-ending SessionEnd or host-proved exits mark ended; other SessionEnd events update status.
   const exit = incoming.agentPresence?.ended === true
-  const owner =
-    recorded &&
-    !recorded.ended &&
-    (!previous?.providerSessionOnly || hasSeparateHookSessionAdmission(recorded.agent))
-      ? recorded
-      : undefined
+  const owner = readLiveOwner(previous)
   if (!fromHook) {
     // Why: a terminal or inferred report proves no process or session, so it keeps the recorded
     // association as it is (suspended and retired ones too) and never names an owner itself.
@@ -222,10 +197,39 @@ function transitionHookPresence(
     }
     if (fromOwner) {
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
-      const { suspended: _suspended, session, ...kept } = owner
+      // Scoped-session agents keep their admitted root binding; relayed events carry the relay's owner verdict.
+      const { suspended: _suspended, session: ownerSession, ...kept } = owner
+      const session = hasSeparateHookSessionAdmission(owner.agent)
+        ? ownerSession
+        : incoming.connectionId
+          ? (incoming.agentPresence?.session ?? ownerSession)
+          : owner.agent === incoming.payload.agentType
+            ? (incoming.providerSession?.id ?? ownerSession)
+            : ownerSession
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
+      }
+    }
+    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
+    // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
+    const replacedSession =
+      continuesFromSession ??
+      (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)
+    if (
+      !owner.process &&
+      continuesOwnerSession &&
+      (!incoming.connectionId || !incoming.agentPresence?.process) &&
+      owner.agent === incoming.payload.agentType &&
+      !hasSeparateHookSessionAdmission(owner.agent) &&
+      owner.session !== undefined &&
+      incoming.providerSession?.id &&
+      incoming.providerSession.id !== owner.session &&
+      replacedSession === owner.session
+    ) {
+      return {
+        ...incoming,
+        agentPresence: { ...owner, session: incoming.providerSession.id }
       }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.

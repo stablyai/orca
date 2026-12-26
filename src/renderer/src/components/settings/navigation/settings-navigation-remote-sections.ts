@@ -4,10 +4,7 @@ import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/adv
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
 import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
-import {
-  getPluginsPaneSearchEntries,
-  getPluginsSectionPresentation
-} from '@/components/settings/plugins/plugins-search'
+import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
@@ -27,7 +24,7 @@ import {
   Bug,
   Cable,
   FlaskConical,
-  FolderGit2,
+  Folders,
   Lock,
   Server,
   ShieldCheck,
@@ -156,12 +153,11 @@ export function buildRemoteSettingsSections(
             title: t('auto.hooks.useSettingsNavigationMetadata.pluginsTitle', 'Plugins'),
             description: t(
               'auto.hooks.useSettingsNavigationMetadata.pluginsDescription',
-              'Install and manage Orca plugins (Alpha).'
+              'Install and manage Orca plugins.'
             ),
             icon: Blocks,
             searchEntries: getPluginsPaneSearchEntries(),
-            group: 'experimental',
-            badge: getPluginsSectionPresentation(t).badge
+            group: 'experimental'
           }
         ]
       : [])
@@ -171,7 +167,7 @@ export function buildRemoteSettingsSections(
 /** One page per project, last in Settings as projects are last in the sidebar. */
 export function buildProjectSettingsSections(
   {
-    isWindowsTerminalHost,
+    isLocalWindowsHost,
     repos,
     projectGroups = [],
     projectGrouping
@@ -183,14 +179,14 @@ export function buildProjectSettingsSections(
   const projectSettingsTitle = t('settings.breadcrumb.projectSettings', 'Project Settings')
   const projectSettingsDescription = t(
     'settings.projects.overviewDescription',
-    'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+    'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
   )
   return [
     {
       id: PROJECT_SETTINGS_SECTION_ID,
       title: projectSettingsTitle,
       description: projectSettingsDescription,
-      icon: FolderGit2,
+      icon: Folders,
       searchEntries: [
         {
           title: projectSettingsTitle,
@@ -228,7 +224,8 @@ export function buildProjectSettingsSections(
           : (setups[0]?.path ?? representativeRepo.path)
       const searchEntries = getRepositoryPaneSearchEntries(
         representativeRepo,
-        { windowsRuntimeSupported: isWindowsTerminalHost },
+        // Local projects live on this desktop, whichever host the Settings scope shows.
+        { windowsRuntimeSupported: isLocalWindowsHost },
         t
       )
       return {

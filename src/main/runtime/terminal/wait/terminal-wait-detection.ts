@@ -92,10 +92,17 @@ export function isQuietReadyScreenBody(
     })
     return ruled !== null && isStrongIdle(ruled) && ruled.requiresQuiet
   }
-  return (agent === null || agent === 'muse') && isMuseReadyPromptPreview(waitText)
+  if (agent !== null && agent !== 'muse') {
+    return false
+  }
+  // The tail ignores cursor moves, so a Muse notice drawn above the composer erases the header from it.
+  return (
+    isMuseReadyPromptPreview(waitText) ||
+    (agent === 'muse' && isMuseReadyPromptPreview(readScreenLines()?.join('\n') ?? ''))
+  )
 }
 
-function isStrongIdle(
+export function isStrongIdle(
   verdict: AgentStateVerdict
 ): verdict is Extract<AgentStateVerdict, { state: 'idle' }> {
   return verdict.state === 'idle' && verdict.strength === 'strong'

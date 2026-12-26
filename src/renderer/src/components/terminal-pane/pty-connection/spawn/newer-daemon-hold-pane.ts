@@ -1,16 +1,26 @@
 import {
   holdPaneForNewerDaemon,
   type HeldPaneReopenOutcome
-} from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+} from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 // Clears the saved screen the hold painted so the restore below paints it once.
 const CLEAR_HELD_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
 
+export type NewerDaemonHoldPaneSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'buildColdRestoreAgentResumeStartup'
+    | 'writeReplayData'
+    | 'waitTeardowns'
+  >
+
 /** Hold refused local restores read-only with saved output while a newer daemon may own the session; release reconnects. */
 export function holdForNewerDaemon(
-  session: ConnectPanePtySession,
+  session: NewerDaemonHoldPaneSession,
   sessionId: string,
   reconnect: () => Promise<HeldPaneReopenOutcome>
 ): void {
@@ -41,10 +51,6 @@ export function holdForNewerDaemon(
     }
   })
   session.waitTeardowns.push(forget)
-  // Why: a remote pane's layout restore already painted its saved buffer; local panes keep none.
-  if (session.deps.restoredViewportBlankingPanesRef?.current.has(session.pane.id)) {
-    return
-  }
   void window.api.pty
     .readNewerDaemonHeldScreen(sessionId)
     .catch(() => null)

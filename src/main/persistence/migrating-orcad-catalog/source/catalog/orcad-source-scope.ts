@@ -77,6 +77,19 @@ type OrcadMigrationScopeArgs = {
   repos: readonly Repo[]
 }
 
+/** One local project, whose unqualified rows are this computer's whoever else has the id. */
+export function localProjectScope(repoId: string): OrcadMigrationLocalWslSourceScope {
+  return {
+    kind: 'local-wsl',
+    targetId: null,
+    targetGeneration: null,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    repoIds: new Set([repoId]),
+    folderWorkspaceKeys: new Set(),
+    sharedRepoIds: new Set()
+  }
+}
+
 /** For the SSH conversion's own steps (census, subtraction): a WSL manifest reaching them throws. */
 export function createOrcadMigrationSourceScope(
   args: OrcadMigrationScopeArgs

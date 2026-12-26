@@ -1,13 +1,16 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
 import {
   conversationPlaceText,
   type ConnectorSource,
   type ExternalConversationBot,
-  type ExternalConversationLink
+  type ExternalConversationLink,
+  type SlackPlace
 } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorAsker,
+  ConnectorChoiceRef,
   ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 
@@ -24,6 +27,9 @@ export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
   paneKey: string
+  /** The requests the event's turn answers, as its journal names them (Feishu/Lark, and Telegram at a
+   *  turn's end; never sent); [] for a turn opened elsewhere, absent when the journal can't be read. */
+  answers?: readonly string[]
 }
 
 export function conversationPane(
@@ -45,6 +51,8 @@ export type ReplyTarget = {
   bot?: ExternalConversationBot
   /** Where its replies land, as a bot reads it. */
   place: string
+  /** Validated Slack coordinates for opaque Slack links, when known. */
+  slackPlace?: SlackPlace
   /** The delivery whose answer the running turn owes this conversation: its opener's stamp. */
   answerDeliveryId?: string
 }
@@ -70,6 +78,7 @@ export function replyTargetOf(
     turnId,
     worktreeId: workspace.worktreeId,
     ...(link.bot ? { bot: link.bot } : {}),
+    ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
     place: conversationPlaceText(link)
   }
 }
@@ -123,9 +132,15 @@ export type ConnectorMessage = {
   /** The same person's later messages that waited with it, read in the same turn. */
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
-  reply?: { account: string; carried?: string[] }
+  reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'bindingId' | 'carried' | 'directedSlack'>
   /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
   resume?: true
+  /** A choice button pressed on a bot's Slack reply (its postId and 0-based choice index). */
+  choice?: ConnectorChoiceRef
+  /** Inline images already saved in this host's attachment store for the turn to see. */
+  images?: readonly string[]
+  /** Async question id this delivery answers; refused if closed before admission. */
+  answerAsyncQuestionId?: string
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
@@ -138,7 +153,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images'
 > & {
   agent: string
   target: ExternalConversationBot
@@ -147,7 +162,9 @@ export type ConnectorStartInput = Pick<
 
 export type ConversationStart = { conversation: ConversationKey; initial: Delivery }
 
-export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
+export type Refused = Extract<Delivery, { outcome: 'refused' }>
+
+export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Refused {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }
 

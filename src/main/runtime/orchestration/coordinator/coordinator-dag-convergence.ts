@@ -7,7 +7,7 @@ export function evaluateDagConvergence(
   db: OrchestrationDb,
   onLog: (msg: string) => void
 ): DagConvergence {
-  const counts = db.countTasksByStatus()
+  const counts = db.tasks.countTasksByStatus()
   if (totalTaskCount(counts) === 0) {
     return 'empty'
   }

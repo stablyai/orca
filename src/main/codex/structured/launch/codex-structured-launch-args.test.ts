@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 
 describe('codexStructuredLaunchArgs', () => {
-  it('opens a chat with a terminal-only --remote in saved Arguments, dropping its address', () => {
-    expect(
-      codexStructuredLaunchArgs(['--remote', 'unix:///tmp/codex.sock', '-m', 'gpt-5'])
-    ).toEqual(['-m', 'gpt-5'])
-    expect(codexStructuredLaunchArgs(['--remote=unix:///tmp/x.sock', '--no-alt-screen'])).toEqual([
-      '--no-alt-screen'
-    ])
+  it('drops --full-auto alongside other permission switches so native chat opens', () => {
+    expect(codexStructuredLaunchArgs(['--full-auto', '-m', 'gpt-5'])).toEqual(['-m', 'gpt-5'])
+    expect(codexStructuredLaunchArgs(['--full-auto', '--yolo', '--search'])).toEqual(['--search'])
   })
 
-  it('drops a --remote-auth-token-env and sees past its value to the next option', () => {
-    expect(
-      codexStructuredLaunchArgs(['--remote-auth-token-env', 'ORCA_CODEX_TOKEN', '--search'])
-    ).toEqual(['--search'])
-    expect(
-      codexStructuredLaunchArgs(['--remote-auth-token-env=ORCA_CODEX_TOKEN', '-m', 'o3'])
-    ).toEqual(['-m', 'o3'])
+  it('keeps the next option after terminal-only Codex Cloud arguments', () => {
+    expect(codexStructuredLaunchArgs(['--cloud', '--env', 'team', '-m', 'o3'])).toEqual([
+      '-m',
+      'o3'
+    ])
   })
 
   it('drops a permission override in every spelling Codex accepts for -c/--config', () => {
@@ -35,11 +29,12 @@ describe('codexStructuredLaunchArgs', () => {
     ).toEqual(['-c=model="o3"'])
   })
 
-  it('refuses a --remote with no address rather than swallowing the next option', () => {
+  it('rejects a missing terminal-only value before consuming the next option', () => {
     for (const tokens of [
       ['--remote', '--search'],
       ['--remote'],
-      ['--remote-auth-token-env', '-m', 'o3']
+      ['--remote-auth-token-env', '-m', 'o3'],
+      ['--env', '--search']
     ]) {
       expect(() => codexStructuredLaunchArgs(tokens)).toThrow(
         expect.objectContaining({

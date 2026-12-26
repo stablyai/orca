@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { COMPUTER_USE_PERMISSION_REFRESH_EVENT } from '../feature-wall/setup/agent-capabilities/use-computer-use-permission-status'
 import { getComputerUsePermissionSetupState } from './setup-guide-progress-readiness'
 
 export function useSetupGuideComputerUsePermissions(enabled: boolean): {
@@ -37,18 +38,13 @@ export function useSetupGuideComputerUsePermissions(enabled: boolean): {
     const handleFocus = (): void => {
       void refresh()
     }
-    const handleVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible') {
-        void refresh()
-      }
-    }
-    // Users grant OS permissions elsewhere; refresh on return without remounting.
+    // Visibility alone (e.g. another app leaving full screen) must not launch the permission helper.
     window.addEventListener('focus', handleFocus)
-    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
     return () => {
       stale = true
       window.removeEventListener('focus', handleFocus)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
     }
   }, [enabled, readPermissions])
 

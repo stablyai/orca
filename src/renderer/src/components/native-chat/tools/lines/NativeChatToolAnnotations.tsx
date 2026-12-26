@@ -34,15 +34,13 @@ export function NativeChatCommandMetadata({
   block: NativeChatToolCallBlock
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const duration = formatToolDuration(block.durationMs, (value0) =>
-    t('components.native-chat.tool.milliseconds', '{{value0}}ms', { value0 })
-  )
+  const duration = formatToolDuration(block.durationMs, t)
   const exitCode = Number.isSafeInteger(block.exitCode) ? block.exitCode : undefined
   if (exitCode === undefined && duration === null) {
     return null
   }
   return (
-    <span className="ml-auto flex shrink-0 gap-1.5 font-sans text-xs tabular-nums text-chat-foreground-faint">
+    <span className="ml-auto flex shrink-0 gap-1.5 pl-2 font-sans text-xs tabular-nums text-chat-foreground-faint">
       {exitCode !== undefined ? (
         <span className={cn(exitCode !== 0 && 'text-destructive')}>
           {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
@@ -50,6 +48,7 @@ export function NativeChatCommandMetadata({
           })}
         </span>
       ) : null}
+      {exitCode !== undefined && duration ? <span aria-hidden="true">·</span> : null}
       {duration ? <span>{duration}</span> : null}
     </span>
   )

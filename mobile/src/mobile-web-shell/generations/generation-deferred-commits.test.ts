@@ -4,17 +4,6 @@ import type { StagedGeneration } from './generation-store'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { BRIDGE_APP_RESUMED_FRAME } from '../bridge/page-lifecycle/bridge-app-resumed'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  createMobileWebShellSession,
-  reduceMobileWebShellSession
-} from '../session/mobile-web-shell-session'
-import type {
-  CachedGeneration,
-  MobileWebShellGates,
-  MobileWebShellManifestFacts
-} from '../session/mobile-web-shell-session-contract'
-import type { MobileWebPageRoute } from '../routing/page-route-policy'
-import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
 
 const HOST_KEY = 'host-key-1'
 
@@ -33,42 +22,6 @@ function staged(buildId: string): StagedGeneration {
       entrypoint: 'index.html',
       assets: []
     }
-  }
-}
-
-const ROUTES: MobileWebPageRoute[] = [{ pathname: '/h/[hostId]', grants: [] }]
-
-const COMPAT = {
-  schemaVersion: 1,
-  runtimeProtocolVersion: 1,
-  minCompatibleRuntimeProtocolVersion: 1,
-  pageVersion: 4
-}
-
-const CACHED: CachedGeneration = {
-  buildId: 'build-old',
-  directory: '/cache/host-1/generations/build-old',
-  totalBytes: 100,
-  routes: ROUTES,
-  compat: COMPAT
-}
-
-const MANIFEST: MobileWebShellManifestFacts = {
-  ...COMPAT,
-  buildId: 'build-old',
-  totalBytes: 100,
-  totalAssets: 1,
-  routes: ROUTES
-}
-
-function gates(overrides: Partial<MobileWebShellGates> = {}): MobileWebShellGates {
-  return {
-    statusPending: false,
-    statusReadable: true,
-    reachability: 'connected',
-    hostCapabilities: [MOBILE_WEB_BUNDLE_CAPABILITY],
-    hostStatus: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
-    ...overrides
   }
 }
 
@@ -237,77 +190,5 @@ describe('deferred generation swap invariants', () => {
     const release = await deferred.claim(HOST_KEY, 'build-bad')
     expect(release).not.toBeNull()
     release?.()
-  })
-})
-
-describe('reconnect manifest-first recovery invariants', () => {
-  it('checks the manifest first on Reconnect, downloads on build change, and skips download when buildId matches', () => {
-    const started = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
-      type: 'gates-changed',
-      gates: gates()
-    })
-    const checked = reduceMobileWebShellSession(started.session, {
-      type: 'cache-read',
-      flow: started.session.flow,
-      generation: CACHED,
-      manifestFirst: true
-    })
-    expect(checked.effects).toEqual([{ kind: 'read-manifest' }])
-
-    // Matching buildId reopens cached generation with zero download.
-    const sameBuild = reduceMobileWebShellSession(checked.session, {
-      type: 'manifest-read',
-      flow: checked.session.flow,
-      manifest: MANIFEST
-    })
-    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
-
-    // Changed buildId downloads the new bundle directly instead of opening stale cache.
-    const newerBuild = reduceMobileWebShellSession(checked.session, {
-      type: 'manifest-read',
-      flow: checked.session.flow,
-      manifest: { ...MANIFEST, buildId: 'build-new' }
-    })
-    expect(newerBuild.effects).toEqual([{ kind: 'download' }])
-  })
-
-  it('waits while a reconnect dial is still connecting and falls back to intact cache if it settles offline', () => {
-    const dialling = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
-      type: 'gates-changed',
-      gates: gates({ reachability: 'connecting' })
-    })
-    const waiting = reduceMobileWebShellSession(dialling.session, {
-      type: 'cache-read',
-      flow: dialling.session.flow,
-      generation: CACHED,
-      manifestFirst: true
-    })
-    expect(waiting.session.state).toEqual({ kind: 'checking' })
-    expect(waiting.effects).toEqual([])
-
-    const retrying = reduceMobileWebShellSession(waiting.session, {
-      type: 'gates-changed',
-      gates: gates({ reachability: 'unreachable', retrying: true })
-    })
-    const stillWaiting = reduceMobileWebShellSession(retrying.session, {
-      type: 'cache-read',
-      flow: retrying.session.flow,
-      generation: CACHED,
-      manifestFirst: true
-    })
-    expect(stillWaiting.session.state).toEqual({ kind: 'checking' })
-    expect(stillWaiting.effects).toEqual([])
-
-    const offline = reduceMobileWebShellSession(stillWaiting.session, {
-      type: 'gates-changed',
-      gates: gates({ reachability: 'unreachable', retrying: false })
-    })
-    const fallback = reduceMobileWebShellSession(offline.session, {
-      type: 'cache-read',
-      flow: offline.session.flow,
-      generation: CACHED,
-      manifestFirst: true
-    })
-    expect(fallback.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
   })
 })

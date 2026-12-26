@@ -18,9 +18,13 @@ import {
   type StructuredAgentSessionOptionState
 } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import {
+  hostModelCatalogRefreshGeneration,
+  recordHostModelCatalogSnapshot,
+  subscribeHostModelCatalogForgotten
+} from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
   readAntigravityChatCatalogVersion,
   subscribeAntigravityChatSignIns
@@ -36,8 +40,7 @@ import {
 } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Warm visible chats from the host catalog and share one listing wait per chat. Recheck held unavailability on agent changes, focus and turn edges. */
 export function useHostModelCatalogUpgrade(args: {
@@ -99,9 +102,15 @@ export function useHostModelCatalogUpgrade(args: {
     () => (agent === 'antigravity' ? readAntigravityChatCatalogVersion(target) : 0),
     () => 0
   )
+  // Re-read visible chats when this host's catalog for `agent` is explicitly refreshed.
+  const hostCatalogRefreshGeneration = useSyncExternalStore(
+    enabled ? subscribeHostModelCatalogForgotten : subscribeToNothing,
+    () => (enabled ? hostModelCatalogRefreshGeneration(target, agent) : 0),
+    () => 0
+  )
   // Re-read Claude/Codex catalogs on active account switch, removal, or re-sign-in so chats at rest clear immediately.
-  const managedAccountKey = useAppStore((s) => {
-    const settings = enabled && target.kind === 'local' ? s.settings : null
+  const managedAccountKey = useAppStoreKey('settings', (fieldValue) => {
+    const settings = enabled && target.kind === 'local' ? fieldValue : null
     if (!settings || (agent !== 'claude' && agent !== 'codex')) {
       return ''
     }
@@ -265,6 +274,7 @@ export function useHostModelCatalogUpgrade(args: {
     catalogVersion,
     enabled,
     fence,
+    hostCatalogRefreshGeneration,
     newLaunch,
     onListingLanded,
     optionCatalog,

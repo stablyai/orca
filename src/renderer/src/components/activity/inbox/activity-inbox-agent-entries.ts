@@ -5,7 +5,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
-import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
+import { botOfWorkspace, isBotWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
@@ -21,11 +21,11 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
   }
   const state = useAppStore.getState()
   // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
-  // can fix, are. The same id-based check as the rail dot's, so the two never disagree.
+  // can fix, are. The rail dot asks the same.
   if (
     kind === 'outcome' &&
     activityThreadStatusId(thread) !== 'failed' &&
-    isBotWorkspaceId(state, bots, thread.worktree.id)
+    isBotWorkspace(state, bots, thread.worktree)
   ) {
     return { entry: null, hidden: true }
   }

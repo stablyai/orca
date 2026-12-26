@@ -1,7 +1,7 @@
-import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { useEffect, type MutableRefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
@@ -33,7 +33,7 @@ export function useBrowserPageWebviewShortcuts({
   showBrowserZoomFeedback: (level: number) => void
   reloadWebviewOrRecoverGuest: (ignoreCache: boolean) => void
 }): void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   // Logi Options+ remaps macOS side-buttons to history chords that chrome must handle here.
   useEffect(() => {

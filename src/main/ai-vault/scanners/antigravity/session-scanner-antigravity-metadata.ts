@@ -2,20 +2,15 @@ import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const ANTIGRAVITY_INDEX_MAX_BYTES = 32 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
 
 type JsonRecord = Record<string, unknown>
-function isRecord(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-function record(value: unknown): JsonRecord | null {
-  return isRecord(value) ? value : null
-}
 function entries(value: unknown): [string, unknown][] {
-  const object = record(value)
+  const object = asPlainRecord(value)
   return object ? Object.entries(object).slice(-MAX_INDEX_ENTRIES) : []
 }
 function parse(content: string | null): JsonRecord | null {
@@ -63,7 +58,11 @@ export function antigravityMetadataWorkspaces(
     lastConversations: string | null
   },
   homePaths: readonly string[] = []
-): { paths: Map<string, string | null>; workspaceUriPathById: Map<string, string | null> } {
+): {
+  paths: Map<string, string | null>
+  workspaceUriPathById: Map<string, string | null>
+  titleById: Map<string, string>
+} {
   const projectPaths = new Map<string, string | null>()
   for (const [key, value] of entries(parse(contents.projects))) {
     if (typeof value !== 'string') {
@@ -83,8 +82,9 @@ export function antigravityMetadataWorkspaces(
   }
   const selectWorkspace = createAntigravityWorkspaceSelector(homePaths)
   const workspaceUriPathById = new Map<string, string | null>()
+  const titleById = new Map<string, string>()
   for (const [id, value] of entries(parse(contents.metadata)?.conversations)) {
-    const summary = record(record(value)?.summary)
+    const summary = asPlainRecord(asPlainRecord(value)?.summary)
     const projectId = summary?.ProjectID
     const path = typeof projectId === 'string' ? projectPaths.get(projectId) : undefined
     if (path !== undefined) {
@@ -96,8 +96,14 @@ export function antigravityMetadataWorkspaces(
     if (uriPath !== undefined) {
       unique(workspaceUriPathById, id, uriPath)
     }
+    if (id && id.length <= 512 && typeof summary?.Title === 'string') {
+      const title = normalizeExplicitTitleText(summary.Title)
+      if (title) {
+        titleById.set(id, title)
+      }
+    }
   }
-  return { paths, workspaceUriPathById }
+  return { paths, workspaceUriPathById, titleById }
 }
 
 const MAX_WORKSPACE_URI_ENTRIES = 16
@@ -216,9 +222,9 @@ export function antigravityMetadataTitles(metadata: string | null): Map<string, 
     if (!id || id.length > 512) {
       continue
     }
-    const summary = record(record(value)?.summary)
+    const summary = asPlainRecord(asPlainRecord(value)?.summary)
     const rawTitle = typeof summary?.Title === 'string' ? summary.Title : null
-    const title = rawTitle ? normalizeTitleText(rawTitle) : null
+    const title = rawTitle ? normalizeExplicitTitleText(rawTitle) : null
     if (title) {
       titles.set(id, title)
     }

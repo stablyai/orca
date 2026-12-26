@@ -3,9 +3,9 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { JournalSqlWorkResult } from '../../agent-session-journal/current-work/journal-work-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { currentRequestsProjection } from './agent-session-current-requests'
 
 /** Finished observer answers; selection and live-work policy remain in the reader snapshot. */

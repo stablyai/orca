@@ -8,7 +8,7 @@ type CodexRateLimitHomeSource = {
   prepareForRateLimitFetch: (
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ) => CodexRateLimitHomeResolution
+  ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
 }
 
 type WslHomeGateDeps = {
@@ -26,7 +26,7 @@ const defaultDeps: WslHomeGateDeps = {
 }
 
 /**
- * A background quota poll never starts a stopped distro (E9). The distro is resolved once, gated,
+ * A background quota poll never starts a stopped distro. The distro is resolved once, gated,
  * then pinned for the home lookup, so the probe can't run in a distro it didn't read.
  */
 export async function resolveCodexRateLimitHomeUnlessStopped(
@@ -44,7 +44,7 @@ export async function resolveCodexRateLimitHomeUnlessStopped(
   if (!distro || !(await deps.isRunning(distro))) {
     return { kind: 'skip' }
   }
-  const resolution = source.prepareForRateLimitFetch(target, distro)
+  const resolution = await source.prepareForRateLimitFetch(target, distro)
   const home = resolution.kind === 'ready' && resolution.codexHomePath
   const homeDistro = home ? parseWslUncPath(home)?.distro : undefined
   // A home in another distro would boot that one: it was never read.

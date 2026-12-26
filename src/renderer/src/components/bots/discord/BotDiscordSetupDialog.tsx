@@ -1,19 +1,50 @@
 // @protected-copy: drawn inside the security-surface setup dialog
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { refreshBotDiscord, useDiscordAwait } from '@/lib/bot-discord-state'
+import {
+  refreshBotDiscord,
+  stopAwaitingDiscord,
+  useDiscordAwait,
+  type DiscordWait
+} from '@/lib/bot-discord-state'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
-import type { Bot } from '../../../../../shared/bot-types'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
-import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import type { Bot, BotDiscordServer } from '../../../../../shared/bot-types'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { BotDiscordSetupFlow, DISCORD } from './BotDiscordSetupFlow'
+import type { DiscordBrowserHandoff } from './DiscordSetupMount'
+import { useDiscordInstallBaseline } from './use-discord-install-baseline'
 
-type Props = { bot: Bot; guildId?: string; open: boolean; onOpenChange: (open: boolean) => void }
+type Props = {
+  bot: Bot
+  guildId?: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onBrowserOpen?: DiscordBrowserHandoff
+}
 
-export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange }: Props) {
+export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrowserOpen }: Props) {
   const t = useTranslate()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('discord', open)
+  // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch, baseline and done state.
+  const waitRef = useRef<DiscordWait | null>(null)
+  const installBaseline = useDiscordInstallBaseline(bot, waitRef)
+  const [doneServer, setDoneServer] = useState<BotDiscordServer | null>(null)
+  const stopWait = useCallback(() => {
+    if (waitRef.current) {
+      stopAwaitingDiscord(bot.hostId, waitRef.current)
+      waitRef.current = null
+    }
+  }, [bot.hostId])
+  useEffect(() => {
+    if (!open) {
+      stopWait()
+    }
+    return stopWait
+  }, [open, stopWait])
   const close = () => {
+    stopWait()
     cancelConnectorConnect(bot.hostId, 'discord')
     onOpenChange(false)
   }
@@ -46,6 +77,12 @@ export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange }: Prop
           title={title}
           onClose={close}
           aside={aside}
+          waitRef={waitRef}
+          installBaseline={installBaseline}
+          stopWait={stopWait}
+          doneServer={doneServer}
+          onDone={setDoneServer}
+          onBrowserOpen={onBrowserOpen}
         />
       </OrcaCloudSignInGate>
     </ConnectorSetupDialog>

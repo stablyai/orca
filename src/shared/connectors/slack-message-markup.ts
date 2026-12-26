@@ -112,7 +112,7 @@ export function slackMarkupPlainText(text: string): string {
 
 // A person, channel or ping written exactly as Slack writes one, ids and all.
 const SLACK_ID_TOKEN =
-  /<((?:@[UW][A-Z0-9]{2,}|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
+  /<((?:@(?:[UW][A-Z0-9]{2,}|ou_\w+|\d{17,19})|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
 const SLACK_ID_TOKEN_PROBE = new RegExp(SLACK_ID_TOKEN.source)
 
 export function hasSlackMentionMarkup(text: string): boolean {
@@ -127,30 +127,153 @@ export function slackMentionsPlainText(text: string): string {
     : text
 }
 
+/** Run `transform` while shielding resolved Slack mention text from syntax stripping (e.g. Markdown). */
+export function transformWithPlainSlackMentions(
+  text: string,
+  transform: (masked: string) => string
+): string {
+  if (!hasSlackMentionMarkup(text)) {
+    return transform(text)
+  }
+  let tag = '\uE000'
+  if (text.includes(tag)) {
+    const used = new Set<number>()
+    for (let i = 0; i < text.length; i += 1) {
+      used.add(text.charCodeAt(i))
+    }
+    let cp = 0xe002
+    while (cp <= 0xf8ff && used.has(cp)) {
+      cp += 1
+    }
+    tag = cp <= 0xf8ff ? String.fromCharCode(cp) : '\uE000\uE002'
+  }
+  const mentions: string[] = []
+  const masked = text.replace(SLACK_ID_TOKEN, (raw, body: string) => {
+    mentions.push(slackTokenSegment(raw, body).text)
+    return `${tag}${mentions.length - 1}\uE001`
+  })
+  return transform(masked).replace(
+    new RegExp(`${tag}(\\d+)\uE001`, 'g'),
+    (_, id: string) => mentions[Number(id)] ?? ''
+  )
+}
+
 /** A mention in the drawn form: a link to this marker, which the chat draws as a mention. */
 export const SLACK_MENTION_HREF = 'orca-mention:'
 // The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
 const TYPED_MARKER = /orca-mention:/gi
 
+const LANGUAGE_LINE = /^[\w+#.-]*[ \t]*\n/
+const LAST_LINE_BLANK = /\n[ \t]*$/
+const ONLY_LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*[ \t]*$/
+const LIST_OR_HEADING_MARKER = /^(?:[-*]+|\+|#{1,6}|\d{1,9}[.)])(?=\s|$)/
+const INDENTED_LINE_BELOW = /^[ \t]*\n(?: {4}| {0,3}\t)[ \t]*/
+
+function blockOnOwnLines(indent: string, code: string, languageLine: string): string {
+  const lines = code
+    .slice(languageLine.length)
+    .replace(LAST_LINE_BLANK, '')
+    .split('\n')
+    .map((line) => (!line || line.startsWith(indent) ? line : indent + line))
+  return `${indent}\`\`\`${languageLine || '\n'}${lines.join('\n')}\n${indent}\`\`\``
+}
+
+function escapeMarkerEnd(marker: string): string {
+  return `${marker.slice(0, -1)}&#${marker.charCodeAt(marker.length - 1)};`
+}
+
+function textBelowBlock(indent: string, text: string, last: boolean): string {
+  const lineBelow = indent ? null : INDENTED_LINE_BELOW.exec(text)
+  const words = lineBelow ? text.slice(lineBelow[0].length) : text.replace(/^[ \t]+/, '')
+  if (words.startsWith('\n') || (!words && last)) {
+    return words
+  }
+  // The words start no list or heading on their new line.
+  return `\n${indent}${words.replace(LIST_OR_HEADING_MARKER, escapeMarkerEnd)}`
+}
+
+/** Slack pairs fences in order wherever they stand, and glues them to a block's first and last lines;
+ *  markdown wants each on its own line. Gives a block that starts a line its own fences. A message
+ *  holding any block the two would still pair differently stays as it is: fixing only some of its
+ *  fences would move the text between the others into code. */
+function fencesOnOwnLines(markdown: string): string {
+  const parts = markdown.split('```')
+  if (parts.length < 3 || parts.length % 2 === 0 || markdown.includes('````')) {
+    return markdown
+  }
+  const drawn: string[] = []
+  let text = parts[0]!
+  for (let i = 1; i < parts.length; i += 2) {
+    const code = parts[i]!
+    const below = parts[i + 1]!
+    const last = i + 2 === parts.length
+    const multiLine = code.includes('\n')
+    const closesAtLineStart = LAST_LINE_BLANK.test(code)
+    const lineStart = text.lastIndexOf('\n') + 1
+    const before = text.slice(lineStart)
+    const startsLine = (i === 1 || lineStart > 0) && ONLY_LIST_MARKERS.test(before)
+    if (!multiLine || (!startsLine && !closesAtLineStart)) {
+      drawn.push(text, '```', code, '```')
+      text = below
+      continue
+    }
+    if (!startsLine || !/^ {0,3}$/.test(before)) {
+      return markdown
+    }
+    const closesOnOwnLine =
+      closesAtLineStart && (/^[ \t]*\n/.test(below) || (last && !below.trim()))
+    const languageLine = (closesOnOwnLine ? LANGUAGE_LINE : /^\n/).exec(code)?.[0] ?? ''
+    drawn.push(text.slice(0, lineStart), blockOnOwnLines(before, code, languageLine))
+    text = closesOnOwnLine ? below : textBelowBlock(before, below, last)
+  }
+  return drawn.join('') + text
+}
+
+// A drawn mention or link, or an escape: Slack's own, or a label's punctuation.
+const DRAWN_LINK_OR_ESCAPE = /\[([^[\]]*)\]\(<[^<>]*>\)|&(?:lt|gt|amp|#(\d+));/g
+
+/** One pass, so a typed `&#96;` (sent as `&amp;#96;`) stays as typed. */
+function shownCode(code: string): string {
+  return code.replace(DRAWN_LINK_OR_ESCAPE, (raw, label?: string, charCode?: string) =>
+    label !== undefined
+      ? shownCode(label)
+      : charCode
+        ? String.fromCharCode(Number(charCode))
+        : decodeEntities(raw)
+  )
+}
+
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] }
+
+/** Draws a Slack message's code as Slack does: its escapes as the characters typed, its mentions and
+ *  links as their text. Runs on the parsed drawn form: decoded before that, a message could get out
+ *  of its code and write HTML. */
+export function showSlackCodeEscapes(node: MarkdownNode): void {
+  if ((node.type === 'code' || node.type === 'inlineCode') && node.value) {
+    node.value = shownCode(node.value)
+  }
+  node.children?.forEach(showSlackCodeEscapes)
+}
+
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links and every label escaped. Null when the message holds no token. */
+ *  links, every label escaped, glued code fences on their own lines, and code left to
+ *  `showSlackCodeEscapes`. Null when both would equal the message. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!text.includes('<')) {
+  if (!/[<&]|```/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
-  if (segments.every((segment) => segment.kind === 'text')) {
-    return null
-  }
-  const readable = segments.map((segment) =>
-    segment.kind === 'text'
-      ? decodeEntities(segment.text)
-      : segment.kind === 'link' && segment.text !== segment.url
-        ? `${segment.text} (${segment.url})`
-        : segment.text
-  )
-  const markdown = segments.map((segment) =>
+  const readable = segments
+    .map((segment) =>
+      segment.kind === 'text'
+        ? decodeEntities(segment.text)
+        : segment.kind === 'link' && segment.text !== segment.url
+          ? `${segment.text} (${segment.url})`
+          : segment.text
+    )
+    .join('')
+  const drawn = segments.map((segment) =>
     segment.kind === 'text'
       ? segment.text.replace(TYPED_MARKER, 'orca-mention\u200d:')
       : segment.kind === 'link'
@@ -159,5 +282,6 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
           ? `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
           : escapeMarkdown(segment.text)
   )
-  return { text: readable.join(''), markdown: markdown.join('') }
+  const markdown = fencesOnOwnLines(drawn.join(''))
+  return readable === text && markdown === text ? null : { text: readable, markdown }
 }

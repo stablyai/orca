@@ -1,15 +1,20 @@
+import type { WindowVisibilitySubscriptionSpec } from './window-visibility-subscription-parking'
+
 /** One spec's subscription state inside a parking installation. */
 export type SubscriptionEntry = {
   desired: boolean
   generation: number
   visibilityGeneration: number
+  /** Started by a wake while hidden; its subscribe and cleanup are background traffic. */
+  background: boolean
+  /** With `background`: when the window was hidden at the wake. */
+  wakeHiddenSinceMs: number
   pending: Promise<void> | null
   retryAttempt: number
   /** Consecutive short-lived streams; resets only once one stays up past the retry ceiling. */
   endedStreak: number
   establishedAt: number
   retryTimer: ReturnType<typeof setTimeout> | null
-  startTimer: ReturnType<typeof setTimeout> | null
   unsubscribe: (() => void) | null
 }
 
@@ -18,12 +23,36 @@ export function createWindowVisibilitySubscriptionEntry(): SubscriptionEntry {
     desired: false,
     generation: 0,
     visibilityGeneration: 0,
+    background: false,
+    wakeHiddenSinceMs: 0,
     pending: null,
     retryAttempt: 0,
     endedStreak: 0,
     establishedAt: 0,
     retryTimer: null,
-    startTimer: null,
     unsubscribe: null
+  }
+}
+
+export function clearSubscriptionEntryRetry(entry: SubscriptionEntry): void {
+  if (entry.retryTimer !== null) {
+    clearTimeout(entry.retryTimer)
+    entry.retryTimer = null
+  }
+}
+
+export function unsubscribeSubscriptionEntry(
+  entry: SubscriptionEntry,
+  spec: WindowVisibilitySubscriptionSpec
+): void {
+  const unsubscribe = entry.unsubscribe
+  entry.unsubscribe = null
+  if (!unsubscribe) {
+    return
+  }
+  try {
+    unsubscribe()
+  } catch (error) {
+    spec.onUnsubscribeError?.(error)
   }
 }

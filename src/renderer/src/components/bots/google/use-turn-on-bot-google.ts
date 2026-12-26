@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -8,7 +8,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../../shared/google/google-who-can-ask-warning'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { setBotGoogle, type GoogleBotRead } from './set-bot-google'
 import type { BotOnHost } from '@/lib/bot-hosts'
 

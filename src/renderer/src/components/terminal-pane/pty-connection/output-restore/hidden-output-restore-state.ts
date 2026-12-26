@@ -1,66 +1,80 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneSessionBase,
+  HiddenOutputRestore,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { cancelTerminalScrollIntentBufferRebuildCompletions } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
-import {
-  HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MS,
-  HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX
-} from './hidden-output-restore-limits'
+import { HiddenOutputRestoreProgress } from './hidden-output-restore-progress'
+import { HiddenOutputRestoreQueue } from './hidden-output-restore-queue'
+import { HiddenOutputRestoreBudget } from './hidden-output-restore-budget'
+import { RestoreFloodCooldown } from './restore-flood-cooldown'
+import { RestoredSnapshotBaseline } from './restored-snapshot-baseline'
+import { HiddenDropEpisodes } from './hidden-drop-episodes'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 
-export function initializeHiddenOutputRestoreState(session: ConnectPanePtySession): void {
-  session.hiddenOutputRestoreNeeded = false
-  session.hiddenOutputRestoreInFlight = null
-  session.hiddenOutputRestorePendingChunks = []
-  session.hiddenOutputRestorePendingChars = 0
-  session.hiddenOutputRestorePendingOverflow = false
-  session.hiddenOutputRestoreFreshSnapshotNeeded = false
-  session.hiddenOutputRestoreRetryDeferred = false
-  session.hiddenOutputRestoreScheduled = false
-  session.hiddenOutputRestoreDeferredRetryTimer = null
-  session.hiddenOutputRestoreForegroundDeadlineTimer = null
-  session.hiddenOutputRestoreDeferredRetryAttempts = 0
-  session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
-  session.hiddenOutputRestoreLocalGateAttempts = 0
-  session.hiddenOutputRestoreLegacyPtyId = null
-  // Bounded quiet re-arms spent instead of the loss banner (per PTY stream).
-  session.hiddenOutputRestoreAbandonCycles = 0
-  // Track latest/disclosed drop episodes because main’s unserved-gap latch re-marks on every reveal.
-  session.hiddenOutputRestoreLatestDropEpisode = null
-  session.hiddenOutputRestoreUnhideSeq = null
-  session.hiddenOutputRestoreDisclosedGap = null
+export type HiddenOutputRestoreState = {
+  hiddenRestore: HiddenOutputRestoreProgress
+  hiddenRestoreQueue: HiddenOutputRestoreQueue
+  hiddenRestoreBudget: HiddenOutputRestoreBudget
+  restoreFlood: RestoreFloodCooldown
+  restoredSnapshot: RestoredSnapshotBaseline
+  hiddenDropEpisodes: HiddenDropEpisodes
+  hiddenOutputSnapshotScrollRestore: {
+    ptyId: string | null
+    generation: number
+    valid: boolean
+    started: boolean
+  } | null
+  cancelHiddenOutputSnapshotScrollRestore: () => void
+  scheduleHiddenOutputRestoreDeferredRetry: () => void
+  clearHiddenOutputRestoreState: () => void
+  cancelSnapshotScrollRestore: () => void
+  certifiedDeadRestoreRecoveryRequested: boolean
+  markHiddenOutputRestoreNeeded: () => void
+  markHiddenOutputRestoreAfterGap: (ptyId?: string | null, generation?: number) => boolean
+  resetHiddenOutputRestoreIfPtyChanged: () => void
+}
+
+export function initializeHiddenOutputRestoreState(
+  session: HiddenOutputRestoreState & Pick<ConnectPanePtySession, 'pane'>
+): void {
+  session.hiddenRestore = new HiddenOutputRestoreProgress(session.pane.terminal)
+  session.hiddenRestoreQueue = new HiddenOutputRestoreQueue()
+  session.hiddenRestoreBudget = new HiddenOutputRestoreBudget()
+  session.restoreFlood = new RestoreFloodCooldown()
+  session.restoredSnapshot = new RestoredSnapshotBaseline()
+  session.hiddenDropEpisodes = new HiddenDropEpisodes()
   session.hiddenOutputSnapshotScrollRestore = null
-  // Restore bookkeeping belongs to one PTY even when reattach reuses the pane object.
-  session.hiddenOutputRestorePtyId = null
   // One recovery re-kick per xterm instance. Generation-aware cooldown and
   // window-cap retries keep a fresh-but-wedged replacement from fossilizing.
   session.certifiedDeadRestoreRecoveryRequested = false
-  session.hiddenOutputRestoreGeneration = 0
-  // Flood-backpressure suppression (HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS).
-  session.hiddenOutputRestoreFloodSuppressedUntil = 0
-  // Queued snapshot writes can outlive abandonment; fallback drain must not duplicate the live bytes they cover.
-  session.hiddenOutputRestoreReplayingSnapshot = null
-  session.hiddenOutputRestoreFloodRepaintTimer = null
-  session.cancelHiddenOutputRestoreFloodRepaintPark = null
-  // Track restored seq and continuity per PTY to suppress ACK-backlog overlap and detect unmarked pending-cap trim gaps.
-  session.restoredSnapshotBaselineSeq = null
-  session.restoredSnapshotBaselinePtyId = null
-  session.restoredSnapshotExpectedStartSeq = null
-  // In-order once-only delivery limits backlog dedup to (pending window start, snapshot baseline].
-  session.restoredSnapshotDeliveryWindowStartSeq = null
 }
 
-export function bindHiddenOutputRestoreDemand(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreDemandSession = HiddenOutputRestorePtyResetSession &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'canUseHiddenOutputSnapshot'
+    | 'requestHiddenOutputRestoreIfNeeded'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'transportStreamGeneration'
+    | 'revokeHiddenGraphicsAfterGap'
+    | 'legacyRelayBridgePtyId'
+  >
+
+export function bindHiddenOutputRestoreDemand(session: HiddenOutputRestoreDemandSession): void {
   session.markHiddenOutputRestoreNeeded = function (): void {
     const ptyId = session.transport.getPtyId()
     if (!session.canUseHiddenOutputSnapshot(ptyId)) {
       return
     }
-    if (session.hiddenOutputRestorePtyId !== null && session.hiddenOutputRestorePtyId !== ptyId) {
+    if (session.hiddenRestore.ptyId !== null && session.hiddenRestore.ptyId !== ptyId) {
       session.clearHiddenOutputRestoreState()
     }
-    session.hiddenOutputRestorePtyId = ptyId
-    session.hiddenOutputRestoreNeeded = true
+    session.hiddenRestore.owe(ptyId)
     if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
       session.requestHiddenOutputRestoreIfNeeded()
     }
@@ -91,19 +105,21 @@ export function bindHiddenOutputRestoreDemand(session: ConnectPanePtySession): v
   }
 }
 
-export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreResetSession = PaneSessionBase &
+  HiddenOutputRestore &
+  Pick<ConnectPanePtySession, 'hiddenStartupRendererQueryPending' | 'hiddenRendererStateDirty'>
+
+export function bindHiddenOutputRestoreReset(session: HiddenOutputRestoreResetSession): void {
   session.scheduleHiddenOutputRestoreDeferredRetry = function (): void {
     if (
       session.disposed ||
-      session.hiddenOutputRestoreDeferredRetryTimer !== null ||
+      session.hiddenRestore.retryScheduled ||
       !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
     ) {
       return
     }
-    if (
-      session.hiddenOutputRestoreDeferredRetryAttempts >= HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX
-    ) {
-      const ptyId = session.hiddenOutputRestorePtyId
+    if (!session.hiddenRestoreBudget.spendDeferredRetry()) {
+      const { ptyId } = session.hiddenRestore
       if (ptyId !== null) {
         session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId)
       } else {
@@ -112,32 +128,23 @@ export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): vo
       }
       return
     }
-    session.hiddenOutputRestoreDeferredRetryAttempts += 1
     // Why: a null snapshot usually means remote output was still mutating; retry after one quiet tick instead of spinning.
-    session.hiddenOutputRestoreDeferredRetryTimer = setTimeout(() => {
-      session.hiddenOutputRestoreDeferredRetryTimer = null
-      if (session.disposed || !session.hiddenOutputRestoreNeeded) {
+    session.hiddenRestore.scheduleRetry(() => {
+      if (session.disposed || !session.hiddenRestore.needed) {
         return
       }
-      session.hiddenOutputRestoreRetryDeferred = false
+      session.hiddenRestore.allowRetry()
       session.requestHiddenOutputRestoreIfNeeded()
-    }, HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MS)
+    })
   }
 
   session.clearHiddenOutputRestoreState = function (): void {
     session.cancelSnapshotScrollRestore()
-    session.clearPendingLiveChunksDuringRestore()
-    // Re-arm budget is per PTY stream, like the rest of this state.
-    session.hiddenOutputRestoreAbandonCycles = 0
-    session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
-    session.hiddenOutputRestoreLocalGateAttempts = 0
+    session.hiddenRestoreQueue.clear()
+    session.hiddenRestore.reset()
+    session.hiddenRestoreBudget.reset()
     session.hiddenStartupRendererQueryPending = ''
     session.hiddenRendererStateDirty = false
-    session.hiddenOutputRestoreNeeded = false
-    session.hiddenOutputRestorePtyId = null
-    session.hiddenOutputRestoreReplayingSnapshot = null
-    session.hiddenOutputRestoreUnhideSeq = null
-    session.hiddenOutputRestoreGeneration += 1
   }
 
   session.cancelSnapshotScrollRestore = function (): void {
@@ -157,18 +164,29 @@ export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): vo
   session.cancelHiddenOutputSnapshotScrollRestore = session.cancelSnapshotScrollRestore
 }
 
-export function bindHiddenOutputRestorePtyReset(session: ConnectPanePtySession): void {
+type HiddenOutputRestorePtyResetSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'hiddenRestore'
+    | 'clearHiddenOutputRestoreState'
+    | 'restoredSnapshot'
+    | 'clearPaneMode2031State'
+    | 'restoreFlood'
+  >
+
+export function bindHiddenOutputRestorePtyReset(session: HiddenOutputRestorePtyResetSession): void {
   session.resetHiddenOutputRestoreIfPtyChanged = function (): void {
-    if (session.hiddenOutputRestorePtyId === null) {
+    if (session.hiddenRestore.ptyId === null) {
       return
     }
-    if (session.transport.getPtyId() !== session.hiddenOutputRestorePtyId) {
+    if (session.transport.getPtyId() !== session.hiddenRestore.ptyId) {
       // Why: renderer backlog is tied to the old PTY stream; after reattach it must not delay or replay before the new PTY.
       session.clearHiddenOutputRestoreState()
-      session.clearRestoredSnapshotBaseline()
+      session.restoredSnapshot.clear()
       session.clearPaneMode2031State()
       // Why: flood-backpressure evidence is per PTY stream too.
-      session.resetHiddenOutputRestoreFloodSuppression()
+      session.restoreFlood.reset()
       discardTerminalOutput(session.pane.terminal)
     }
   }

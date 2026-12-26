@@ -1,0 +1,81 @@
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import {
+  createResumeHarness,
+  jsonl,
+  rolloutTurn,
+  type ResumeHarness
+} from '../scanner-fixtures/session-resume-point-fixtures'
+
+let harness: ResumeHarness
+
+beforeEach(async () => {
+  harness = await createResumeHarness()
+})
+
+afterEach(async () => {
+  await harness.dispose()
+})
+
+// Proves the persisted fold is in use, so the re-read assertions below cannot pass by default.
+async function appendAndExpectResume(index: number): Promise<void> {
+  await appendFile(harness.transcript, jsonl(rolloutTurn(index)))
+  await harness.restart()
+  expect((await harness.scan()).stats).toMatchObject({ fullParses: 0, incremental: 1 })
+}
+
+it('resumes a grown Codex rollout after a scanner restart instead of re-reading it (#60825)', async () => {
+  await harness.scan()
+  const appended = jsonl([...rolloutTurn(20), ...rolloutTurn(21)])
+  await appendFile(harness.transcript, appended)
+  await harness.restart()
+
+  const resumed = await harness.scan()
+  expect(resumed.stats).toMatchObject({
+    fullParses: 0,
+    incremental: 1,
+    bytesRead: Buffer.byteLength(appended)
+  })
+
+  // A cold cache parses the same bytes from zero; the resumed fold must match it exactly.
+  const freshCache = await mkdtemp(join(tmpdir(), 'orca-resume-point-fresh-'))
+  try {
+    await harness.restart(freshCache)
+    const full = await harness.scan()
+    expect(full.stats).toMatchObject({ fullParses: 1 })
+    expect(resumed.result.sessions).toEqual(full.result.sessions)
+    expect(resumed.result.sessions[0]).toMatchObject({ messageCount: 22, totalTokens: 231 })
+  } finally {
+    await rm(freshCache, { recursive: true, force: true })
+  }
+})
+
+it('re-reads a rollout whose leading bytes changed while the scanner was down', async () => {
+  await harness.scan()
+  await appendAndExpectResume(20)
+  const original = await readFile(harness.transcript, 'utf8')
+  // Same length up to the old offset, so only the head window can tell.
+  await writeFile(
+    harness.transcript,
+    original.replace('/repo/app', '/repo/zzz') + jsonl(rolloutTurn(21))
+  )
+  await harness.restart()
+
+  const { result, stats } = await harness.scan()
+  expect(stats).toMatchObject({ fullParses: 1, incremental: 0 })
+  expect(result.sessions[0]?.cwd).toBe('/repo/zzz')
+})
+
+it('re-reads a rollout that was truncated while the scanner was down', async () => {
+  await harness.scan()
+  await appendAndExpectResume(20)
+  const original = await readFile(harness.transcript, 'utf8')
+  await writeFile(harness.transcript, `${original.split('\n').slice(0, 7).join('\n')}\n`)
+  await harness.restart()
+
+  const { result, stats } = await harness.scan()
+  expect(stats).toMatchObject({ fullParses: 1, incremental: 0 })
+  expect(result.sessions[0]?.messageCount).toBe(2)
+})

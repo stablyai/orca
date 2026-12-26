@@ -1,8 +1,7 @@
-/**
- * IPC for converting a WSL-runtime project on a Windows drive to Windows Git (D1c). Refused while
- * the internal WSL hosts gate is closed or off Windows, before anything is read.
- */
+// WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversion-handlers'
@@ -10,43 +9,126 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
+import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
+  isWslMappedDriveLastKnownInWsl,
+  wslMappedDriveAnswers
+} from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isGuessedWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import {
+  alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
-import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
+import {
+  classifyDriveLetters,
+  settledDriveLetterKinds
+} from '../../wsl/filesystem/drive-letter-kinds'
+import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
+import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
+import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
+import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
+import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
-export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
-  'wslDriveProject:preview',
-  'wslDriveProject:convert',
-  'wslDriveProject:repairWorktrees'
-] as const
-
-export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRuntimeService): void {
-  for (const channel of WSL_DRIVE_PROJECT_HANDLER_CHANNELS) {
-    ipcMain.removeHandler(channel)
+export function registerWslDriveProjectHandlers(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  if (ipc === ipcMain) {
+    for (const channel of WSL_DRIVE_PROJECT_HANDLER_CHANNELS) {
+      ipcMain.removeHandler(channel)
+    }
   }
-  registerWslDriveUncConversionHandlers(store, runtime)
-  ipcMain.handle('wslDriveProject:preview', async (_event, projectId: unknown) =>
-    previewWslDriveProjectWindowsGit(gatedDeps(store), requireId(projectId))
-  )
-  ipcMain.handle('wslDriveProject:convert', async (_event, args: unknown) => {
+  registerWslDriveUncConversionHandlers(store, runtime, ipc)
+  registerWindowsTargetHandlers(store, ipc)
+  ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
+    const parsedTarget = readTarget(target)
+    return previewWslDriveProjectWindowsGit(
+      gatedDeps(store, parsedTarget),
+      requireId(projectId),
+      parsedTarget
+    )
+  })
+  ipc.handle('wslDriveProject:convert', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const alignLineEndings = 'alignLineEndings' in request && request.alignLineEndings === true
+    const target = readTarget('target' in request ? request.target : undefined)
     return convertWslDriveProjectToWindowsGit(
-      gatedDeps(store),
+      gatedDeps(store, target),
       requireId('projectId' in request ? request.projectId : undefined),
-      { alignLineEndings }
+      { alignLineEndings, target }
     )
   })
   // A user's click only; Git for Windows rewrites just the named worktrees' links.
-  ipcMain.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
+  ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
-    return repairWslDriveProjectWorktrees(gatedDeps(store), {
+    const target = readTarget('target' in request ? request.target : undefined)
+    return repairWslDriveProjectWorktreesForRuntime(gatedDeps(store, target), {
       projectId: requireId('projectId' in request ? request.projectId : undefined),
       repoId: requireId('repoId' in request ? request.repoId : undefined)
     })
+  })
+}
+
+function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  // Reads only; no window calls it yet.
+  ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
+    const request = typeof args === 'object' && args !== null ? args : {}
+    return planDistroWorktreeMoves(
+      distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
+      {
+        projectId: requireId('projectId' in request ? request.projectId : undefined),
+        repoId: requireId('repoId' in request ? request.repoId : undefined)
+      }
+    )
+  })
+  ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
+    alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
+  )
+  // Removes only the shown ids, so a repo main queued after the window read the list survives.
+  ipc.handle('wslDriveProject:ackRetiredNotices', (_event, repoIds: unknown) => {
+    const ids = Array.isArray(repoIds) ? repoIds.filter((id) => typeof id === 'string') : []
+    const update = withoutWslRuntimeRetiredNotices(store.getSettings(), ids)
+    if (update) {
+      // Broadcast, so every window's copy drops the ids now rather than at relaunch.
+      store.updateSettings(update, { notifyListeners: true })
+    }
+  })
+  // Never reads a drive: reading one mapped to a distro share would boot the distro.
+  ipc.handle('wslDriveProject:mappedDrives', async (_event, letters: unknown, options: unknown) => {
+    // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.
+    const classified = settledDriveLetterKinds()
+    const known = [
+      ...classified,
+      ...wslMappedDriveAnswers()
+        .filter(
+          (answer) =>
+            !isGuessedWslMappedDriveAnswer(answer) &&
+            !classified.some((kind) => kind.letter === answer.letter)
+        )
+        .map(({ letter, share }) => ({ letter, share }))
+    ]
+    // Settled answers only: an advisory must not start a classification of its own.
+    if (
+      typeof options === 'object' &&
+      options !== null &&
+      'knownOnly' in options &&
+      options.knownOnly === true
+    ) {
+      return known
+    }
+    const unknown = (Array.isArray(letters) ? letters : [])
+      .filter((letter): letter is string => typeof letter === 'string')
+      .map((letter) => letter.toUpperCase())
+      .filter((letter) => !known.some((answer) => answer.letter === letter))
+    // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
+    // drive (the open-time ask can offer "Use Windows") and nothing is classified.
+    if (noWslForMappedDrives()) {
+      return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+    }
+    return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
   })
 }
 
@@ -57,9 +139,16 @@ function requireId(value: unknown): string {
   return value
 }
 
-function gatedDeps(store: Store): WslDriveProjectDeps {
-  // Opt-in, so the setting off or a block learned this run stops a conversion before it starts.
-  if (process.platform !== 'win32' || !wslHostsOptedIn(store.getSettings())) {
+function readTarget(value: unknown): WslDriveProjectTarget {
+  return value === 'windows' ? 'windows' : 'windows-git'
+}
+
+function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProjectDeps {
+  if (process.platform !== 'win32') {
+    throw new Error('wsl_drive_project_unavailable')
+  }
+  // Windows Git under WSL agents is a WSL-hosts feature; leaving WSL for Windows needs no host.
+  if (target === 'windows-git' && !wslHostsOptedIn(store.getSettings())) {
     throw new Error('wsl_drive_project_unavailable')
   }
   return {
@@ -75,6 +164,7 @@ function gatedDeps(store: Store): WslDriveProjectDeps {
     // Host Git on purpose: this checks whether Git for Windows can take the project over.
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true })).stdout,
-    readWorktreeLinks
+    readWorktreeLinks,
+    driveMapsIntoWsl: (path) => isWslMappedDriveLastKnownInWsl(path.slice(0, 1))
   }
 }

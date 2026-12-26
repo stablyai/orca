@@ -2,6 +2,7 @@
 // so it outlives the card leaving Projects when the workspace moves under the bot.
 import { useSyncExternalStore } from 'react'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** The clicked row itself, since a workspace id can repeat across computers; `key` remounts the flow
  *  when the same workspace is handed again. */
@@ -9,13 +10,11 @@ export type HandToBotRequest = { worktree: Worktree; key: number }
 
 let request: HandToBotRequest | null = null
 let opened = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(next: HandToBotRequest | null): void {
   request = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function openHandToBot(worktree: Worktree): void {
@@ -28,11 +27,5 @@ export function closeHandToBot(): void {
 }
 
 export function useHandToBotRequest(): HandToBotRequest | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => request
-  )
+  return useSyncExternalStore(listeners.subscribe, () => request)
 }

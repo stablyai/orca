@@ -7,6 +7,7 @@ import {
   writePairingKeychainItem
 } from '../../host-credentials/pairing-keychain'
 import { markHostCredentialWrite } from '../../host-credentials/host-credential-write-revision'
+import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -70,14 +71,6 @@ export async function deleteMobileRelayDirectUpgradeJournal(hostId: string): Pro
     return
   }
   await deletePairingKeychainItem(journalKey(hostId))
-}
-
-function encodeBase64Url(value: Uint8Array): string {
-  let binary = ''
-  for (const byte of value) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 function requireNativeSecretStore(): void {

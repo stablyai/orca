@@ -157,7 +157,6 @@ function Toolbar({
   return (
     <div className="h-[560px]">
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
         controls={{
           canGoBack: true,
           canGoForward: false,
@@ -207,6 +206,7 @@ function Toolbar({
               onFetchDetectedBrowsers,
               browserSessionImportState: null,
               pageRoute,
+              readPageSite: () => 'github.com',
               pickerOpen,
               onPickerOpenChange: setPickerOpen,
               onImportFromBrowser: (family, profile) =>
@@ -225,6 +225,7 @@ function Toolbar({
             siteDisplay={null}
             onZoomPage={noop}
             onSetSiteColorScheme={noop}
+            onSetSiteFitWidth={noop}
             overflow={overflow}
           />
         )}

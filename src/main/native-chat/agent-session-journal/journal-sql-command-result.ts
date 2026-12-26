@@ -1,17 +1,27 @@
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { latestJournalToolTurn } from './journal-domain-latest-task-list'
+import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
+import { claimJournalSqlItemInputs } from './items/journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { journalPreviewSkeleton } from './items/journal-preview-item-projection'
 import type Database from '../../sqlite/sync-database'
-import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
+import {
+  journalPlanWrite,
+  type JournalWriterCommit,
+  type JournalWriterPublication
+} from './writing/journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
 import {
   readJournalDomainQueueRevision,
   readJournalDomainWaitingCardCount
-} from './journal-domain-queue-revision'
+} from './queued-messages/journal-domain-queue-revision'
 
+const contextChanges = new Set(['context-clear', 'context-rewind', 'epoch-replace', 'rewind-cut'])
 export function finishJournalSqlCommand(
   db: Database.Database,
   stateDirectory: string,
@@ -26,6 +36,15 @@ export function finishJournalSqlCommand(
   invalidatedItemIds: string[] = []
 ): JournalWriterCommit {
   const physicalEpoch = coordinates.at(-1)?.epoch ?? command.target.epoch
+  if (coordinates.length && contextChanges.has(command.operation.kind)) {
+    // A rewind keeps its physical epoch. The last helper in each chain is its primary spawn.
+    const scope = [command.target.sessionId, physicalEpoch]
+    db.prepare(`DELETE FROM journal_settlements WHERE session_id=? AND epoch=? AND settlement_id GLOB 'codex-helper-ancestry:*'
+      AND (?='context-clear' OR json_extract(substr(settlement_id,instr(settlement_id,'[')),'$[#-1]') NOT IN (
+        SELECT coalesce(json_extract(child.value,'$.id'),'') FROM journal_items j INDEXED BY journal_items_kind,
+        json_each(j.payload_json,'$.body.codexSpawnedHelpers') child WHERE j.hidden=0 AND j.root=1 AND j.kind='turn'
+        AND j.session_id=? AND j.epoch=?))`).run(...scope, command.operation.kind, ...scope)
+  }
   const cursor =
     result.publicCursor ??
     (result.cursor.epoch !== physicalEpoch
@@ -51,7 +70,25 @@ export function finishJournalSqlCommand(
       )
     : []
   // Main-thread commit consumers only inspect metadata/placements; shorten oversized bodies before postMessage.
-  const boundedItems = result.items.map((item) => agentJournalItemForWire(item).item)
+  // A history catch-up publishes a whole import at once, so its messages go as skeletons.
+  const historyCatchUp = isHistoryCatchUp(command)
+  let planWrite: JournalWriterCommit['planWrite']
+  const boundedItems = result.items.map((item) => {
+    const write = item.body.kind === 'tool-call' && nativeChatTaskListTool(item.body.name)
+    const removal =
+      !planWrite &&
+      item.body.kind === 'status' &&
+      item.turnScope?.kind === 'turn' &&
+      readAntigravityPlanFrame(item.body.providerFrame)?.kind === 'removed' &&
+      latestJournalToolTurn(db, command.target.sessionId, physicalEpoch) ===
+        item.turnScope.turnItemId
+    if ((write || removal) && isRootAgentJournalItem(item)) {
+      planWrite = journalPlanWrite(item, cursor.epoch)
+    }
+    return historyCatchUp && item.body.kind === 'message'
+      ? journalPreviewSkeleton(item)
+      : agentJournalItemForWire(item).item
+  })
   const publication: JournalWriterPublication = {
     ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
       ? { resetPrompts: true as const }
@@ -81,6 +118,7 @@ export function finishJournalSqlCommand(
     : undefined
   return {
     cursor,
+    ...(planWrite ? { planWrite } : {}),
     inputChanged:
       result.inputChanged ||
       coordinates.some(
@@ -110,6 +148,15 @@ export function finishJournalSqlCommand(
     effects,
     ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
   }
+}
+
+function isHistoryCatchUp(command: JournalWriterCommand): boolean {
+  return (
+    command.operation.kind === 'steps' &&
+    command.operation.steps.some(
+      (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+    )
+  )
 }
 
 function publicJournalSqlValue(
@@ -184,6 +231,7 @@ function commandMayChangeWaitingCards(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':
     case 'queue-steer':

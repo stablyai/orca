@@ -3,6 +3,11 @@ import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLa
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 import { driveRootOf, isDrivePath } from '../../../../../shared/file-access/host-browse-paths'
+import {
+  includesComposedSearchText,
+  matchComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
   name: string
@@ -26,8 +31,8 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (!trimmedFilter) {
     return entries
   }
-  const q = trimmedFilter.toLowerCase()
-  return entries.filter((e) => e.name.toLowerCase().includes(q))
+  const query = toComposedSearchQuery(trimmedFilter)
+  return entries.filter((e) => includesComposedSearchText(e.name.toLowerCase(), query))
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
@@ -166,6 +171,19 @@ export type SegmentOutcome =
   | { type: 'descend'; name: string }
   | { type: 'error'; message: string }
 
+const equalsOrNull = (text: string, query: string): true | null => (text === query ? true : null)
+const startsWithOrNull = (text: string, query: string): true | null =>
+  text.startsWith(query) ? true : null
+
+// Why: macOS lists names decomposed (NFD) while pasted paths are composed (NFC); match like the filter does.
+function entryNameMatches(
+  name: string,
+  query: ReturnType<typeof toComposedSearchQuery>,
+  match: (text: string, query: string) => true | null
+): boolean {
+  return matchComposedSearchText(name.toLowerCase(), query, match) !== null
+}
+
 export function resolveSegmentStep(
   segment: string,
   basePath: string,
@@ -194,8 +212,12 @@ export function resolveSegmentStep(
     }
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
-  const segLower = segment.toLowerCase()
-  const ciExact = baseEntries.find((e) => e.name.toLowerCase() === segLower)
+  const query = toComposedSearchQuery(segment)
+  // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
+  const ciExact =
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
+    baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {
     if (ciExact.isDirectory) {
       return { type: 'descend', name: ciExact.name }
@@ -210,7 +232,7 @@ export function resolveSegmentStep(
     }
   }
   const dirMatches = baseEntries.filter(
-    (e) => e.isDirectory && e.name.toLowerCase().startsWith(segLower)
+    (e) => e.isDirectory && entryNameMatches(e.name, query, startsWithOrNull)
   )
   if (dirMatches.length === 1) {
     return { type: 'descend', name: dirMatches[0].name }

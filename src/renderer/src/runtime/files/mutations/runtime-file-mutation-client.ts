@@ -10,11 +10,14 @@ import {
   localAccess
 } from '../runtime-file-routing'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
+import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { formatFileSize } from '../../../../../shared/text/format-bytes'
 import {
   FILE_WRITE_OK,
+  FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
@@ -29,9 +32,10 @@ function remoteWriteTooLargeError(content: string): Error | null {
     return null
   }
   const bytes = new TextEncoder().encode(JSON.stringify(content)).length
+  // Why: size rounds up and limit down, so a refused size never reads at or below its limit.
   return bytes > REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES
     ? new Error(
-        `File is too large to save to a remote Orca server (${Math.ceil(bytes / 1024)} KB; the limit is ${REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES / 1024} KB).`
+        `File is too large to save to a remote Orca server (${formatFileSize(bytes, 'up')}; the limit is ${formatFileSize(REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES, 'down')}).`
       )
     : null
 }
@@ -153,7 +157,7 @@ export async function renameRuntimePath(
   const newRelativePath = getRelativePathInsideWorktree(context.worktreePath, newPath)
   if (!oldRemoteArgs || newRelativePath === null) {
     assertLocalFilesystemFallbackAllowed(context)
-    await window.api.fs.rename(
+    const result = await window.api.fs.rename(
       withSshMutationExpectation(context, {
         oldPath,
         newPath,
@@ -161,18 +165,25 @@ export async function renameRuntimePath(
         ...localAccess(context.connectionId, access)
       })
     )
+    if (result?.ok === false) {
+      throw new FileWriteRefusedError(result.message)
+    }
     return
   }
-  await callRuntimeFileMutation(
-    oldRemoteArgs.target,
-    'files.rename',
-    withSshMutationExpectation(context, {
-      worktree: oldRemoteArgs.worktreeSelector,
-      oldRelativePath: oldRemoteArgs.relativePath,
-      newRelativePath
-    }),
-    15_000
-  )
+  try {
+    await callRuntimeFileMutation(
+      oldRemoteArgs.target,
+      'files.rename',
+      withSshMutationExpectation(context, {
+        worktree: oldRemoteArgs.worktreeSelector,
+        oldRelativePath: oldRemoteArgs.relativePath,
+        newRelativePath
+      }),
+      15_000
+    )
+  } catch (error) {
+    throw isRuntimeFileWriteRefusal(error) ? new FileWriteRefusedError(error.message) : error
+  }
 }
 
 export async function copyRuntimePath(
@@ -254,7 +265,7 @@ export async function deleteRuntimeRelativePath(
     'files.delete',
     withSshMutationExpectation(context, {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      relativePath: normalizeRelativePath(relativePath),
+      relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
     15_000

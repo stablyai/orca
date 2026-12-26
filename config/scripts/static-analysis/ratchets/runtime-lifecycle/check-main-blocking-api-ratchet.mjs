@@ -1,10 +1,11 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { countSqliteCalls } from '../../process-boundaries/sqlite-call-use-collector.mjs'
+import {
+  eventLoopSourceFacts,
+  eventLoopSourceText
+} from '../../process-boundaries/event-loop-source-facts.mjs'
 import { isMainBlockingSource } from '../../process-boundaries/main-blocking-source-paths.mjs'
-import { propertyName } from '../../module-requests/static-module-specifiers.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
 
@@ -62,42 +63,30 @@ export function countBlockingApis(sources) {
     if (!isMainBlockingSource(file)) {
       continue
     }
-    const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+    const text = eventLoopSourceText(sources, file)
     for (const [category, collector] of collectors) {
-      const { count } = collector.collectUses(file, contents, source)
-      if (count) {
-        counts.get(category).set(file, count)
+      if (collector.couldMatch(file, contents, text)) {
+        const { count } = collector.countUses(file, eventLoopSourceFacts(sources, file).uses)
+        if (count) {
+          counts.get(category).set(file, count)
+        }
       }
     }
-    const sql = countSqliteCalls(file, contents, source)
-    if (sql) {
-      counts.get('sqlite').set(file, sql)
-    }
-    let ipc = 0
-    function visit(node) {
-      if (
-        (file.startsWith('src/preload/') || file.startsWith('src/shared/')) &&
-        ts.isCallExpression(node) &&
-        (ts.isPropertyAccessExpression(node.expression) ||
-          ts.isElementAccessExpression(node.expression)) &&
-        propertyName(node.expression) === 'sendSync'
-      ) {
-        ipc++
+    if (text.mayCallSqlite) {
+      const sql = eventLoopSourceFacts(sources, file).sqliteCallSites.length
+      if (sql) {
+        counts.get('sqlite').set(file, sql)
       }
-      if (
-        (file.startsWith('src/main/') || file.startsWith('src/shared/')) &&
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        (ts.isPropertyAccessExpression(node.left) || ts.isElementAccessExpression(node.left)) &&
-        propertyName(node.left) === 'returnValue'
-      ) {
-        ipc++
-      }
-      ts.forEachChild(node, visit)
     }
-    visit(source)
-    if (ipc) {
-      counts.get('ipc').set(file, ipc)
+    if (/sendSync|returnValue/.test(text.text)) {
+      const { sendSyncCalls, returnValueWrites } = eventLoopSourceFacts(sources, file).ipc
+      const inScope = (...roots) => roots.some((root) => file.startsWith(`src/${root}/`))
+      const ipc =
+        (inScope('preload', 'shared') ? sendSyncCalls : 0) +
+        (inScope('main', 'shared') ? returnValueWrites : 0)
+      if (ipc) {
+        counts.get('ipc').set(file, ipc)
+      }
     }
   }
   return counts

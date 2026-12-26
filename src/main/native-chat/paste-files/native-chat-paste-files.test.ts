@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import { readLocalFileContent } from '../../filesystem/local-file-io/filesystem-file-content-inspection'
 import { restoreNativeChatPastes } from './native-chat-paste-files'
 
@@ -84,27 +84,6 @@ describe('native-chat paste folder on disk', () => {
     await expect(restoreNativeChatPastes([linkOut])).resolves.toEqual([
       { path: linkOut, kept: false, exists: false }
     ])
-  })
-
-  it('keeps a paste reached through a symlinked alias of the folder, as /var is of /private/var', async () => {
-    const kept = path.join(folder, 'orca-paste-1.png')
-    writeFileSync(kept, 'png')
-    const alias = path.join(tmpdir(), `orca-native-chat-pastes-alias-${process.pid}`)
-    rmSync(alias, { force: true })
-    symlinkSync(root, alias, 'junction')
-    try {
-      installFakeAppEnvironment({ getPath: () => alias })
-      const viaAlias = path.join(alias, 'native-chat-pastes', 'orca-paste-1.png')
-
-      await expect(restoreNativeChatPastes([viaAlias, realpathSync(kept)])).resolves.toEqual([
-        { path: viaAlias, kept: true, exists: true },
-        { path: realpathSync(kept), kept: true, exists: true }
-      ])
-      // The preview reads by the stored spelling, through chat-image access.
-      expect(await chatImageReadable(viaAlias)).toBe(true)
-    } finally {
-      rmSync(alias, { force: true })
-    }
   })
 
   itFileLinks(

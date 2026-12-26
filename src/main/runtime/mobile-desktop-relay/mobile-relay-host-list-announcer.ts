@@ -124,6 +124,7 @@ export class RelayHostListAnnouncer {
       this.hosts.onStatusChanged(check),
       this.hosts.onEnvironmentRetired(check),
       this.hosts.onCatalogChanged?.(check),
+      this.hosts.onVmStateChanged?.(check),
       this.sources.onClientEvent((event) => {
         // SSH targets carry managed servers' labels and health; host label overrides live in settings.
         if (

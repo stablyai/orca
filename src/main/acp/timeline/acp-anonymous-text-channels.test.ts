@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
 import { createProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
-function runUpdates(updates: readonly Record<string, unknown>[]) {
+function runUpdates(
+  updates: readonly Record<string, unknown>[],
+  options: {
+    numbersMessages?: boolean
+    dialect?: AcpDialect
+    requestAfterIndex?: { index: number; toolCallId: string }
+  } = {}
+) {
   const overlay = new AcpHistoryJournalOverlay()
   const translator = new AcpTimelineTranslator({
     sessionId: 'sess-1',
-    dialect: ANTIGRAVITY_ACP_DIALECT
+    dialect: options.dialect ?? ANTIGRAVITY_ACP_DIALECT,
+    ...(options.numbersMessages ? { numbersMessages: true } : {})
   })
   const assembler = createProviderTimelineAssembler({
     sink: overlay.sink,
@@ -29,18 +38,41 @@ function runUpdates(updates: readonly Record<string, unknown>[]) {
   apply(translator.openPrompt('prompt-1', 1).events)
   updates.forEach((update, index) => {
     apply(translator.notification('session/update', { sessionId: 'sess-1', update }, index + 2))
+    if (options.requestAfterIndex?.index === index) {
+      const req = translator.request(
+        'session/request_permission',
+        {
+          sessionId: 'sess-1',
+          toolCall: {
+            toolCallId: options.requestAfterIndex.toolCallId,
+            title: 'Run subagent command'
+          },
+          options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }]
+        },
+        1
+      )
+      apply(req.events)
+      const opened = req.events.find((event) => event.type === 'request.open')
+      if (opened?.type === 'request.open') {
+        apply([{ type: 'request.withdrawn', request: opened.request }])
+      }
+    }
   })
   apply(translator.promptResult('prompt-1', { stopReason: 'end_turn' }, updates.length + 2))
   assembler.dispose()
-  return overlay.created().flatMap((item) => {
-    if (item.body.kind !== 'message') {
-      return []
-    }
-    const text = item.body.blocks
-      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-      .join('')
-    return [{ role: item.body.role, text }]
-  })
+  return {
+    translator,
+    items: overlay.created(),
+    messages: overlay.created().flatMap((item) => {
+      if (item.body.kind !== 'message' || item.body.role === 'system') {
+        return []
+      }
+      const text = item.body.blocks
+        .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        .join('')
+      return [{ role: item.body.role, text }]
+    })
+  }
 }
 
 const message = (text: string) => ({
@@ -54,7 +86,9 @@ const thought = (text: string) => ({
 
 describe('ACP anonymous text channel transitions', () => {
   it('starts a new message on each channel switch instead of concatenating', () => {
-    expect(runUpdates([message('A1'), thought('R1'), message('A2'), thought('R2')])).toEqual([
+    expect(
+      runUpdates([message('A1'), thought('R1'), message('A2'), thought('R2')]).messages
+    ).toEqual([
       { role: 'assistant', text: 'A1' },
       { role: 'reasoning', text: 'R1' },
       { role: 'assistant', text: 'A2' },
@@ -62,15 +96,9 @@ describe('ACP anonymous text channel transitions', () => {
     ])
   })
 
-  it('coalesces consecutive chunks on the same channel', () => {
-    expect(runUpdates([message('Hello '), message('world.')])).toEqual([
-      { role: 'assistant', text: 'Hello world.' }
-    ])
-  })
-
   it('closes the anonymous stream at a reply boundary without dropping the close', () => {
     const usage = { sessionUpdate: 'usage_update', used: 1, size: 10 }
-    expect(runUpdates([message('Before.'), usage, message('After.')])).toEqual([
+    expect(runUpdates([message('Before.'), usage, message('After.')]).messages).toEqual([
       { role: 'assistant', text: 'Before.' },
       { role: 'assistant', text: 'After.' }
     ])

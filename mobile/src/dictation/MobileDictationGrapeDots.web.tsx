@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { DICTATION_GRAPES } from '../../../src/shared/speech/dictation/dictation-audio-meter'
-import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
+import type { MobileDictationMeter } from './recording/mobile-dictation-meter'
 import { grapeDotStyle, grapeLift, grapeScale } from './dictation-grape-motion'
 
 /**

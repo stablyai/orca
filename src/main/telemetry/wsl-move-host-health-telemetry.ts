@@ -15,10 +15,27 @@ import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../wsl/host-lifecycle/wsl-host-service-instance'
+import type { WSL_MOVE_AGE_BUCKETS } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import { isTelemetryEnabled, track } from './client'
-import { wslMoveAgeBucket } from './wsl-move-undo-telemetry'
 
 type Props = EventProps<'wsl_move_host_health'>
+
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+
+/** Time since a move started, bucketed; a clock moved back reads as just now. */
+export function wslMoveAgeBucket(ageMs: number): (typeof WSL_MOVE_AGE_BUCKETS)[number] {
+  if (!(ageMs >= HOUR_MS)) {
+    return 'lt_1h'
+  }
+  if (ageMs < DAY_MS) {
+    return '1h_24h'
+  }
+  if (ageMs < 7 * DAY_MS) {
+    return '1d_7d'
+  }
+  return ageMs < 30 * DAY_MS ? '7d_30d' : 'gte_30d'
+}
 
 export type WslMovedHostHealthDeps = {
   statuses: () => readonly Pick<WslHostStatus, 'distro' | 'state'>[]

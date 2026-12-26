@@ -9,6 +9,7 @@ import {
   normalizeTriggerSql,
   type OrchestrationCacheRevisionScope
 } from './orchestration-cache-revision-schema'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type { OrchestrationCacheRevisionScope }
 
@@ -187,10 +188,6 @@ const READ_AGENT_SENDER_SCOPES_SQL = `SELECT
  JOIN temp.orchestration_cache_own_revisions o ON o.id = 1
  WHERE r.id = 1`
 
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
 function readScopeRow(db: Database.Database, sql: string): SqliteRow | undefined {
   if (!ensureOwnRevisionTracker(db)) {
     return undefined
@@ -210,7 +207,11 @@ function scopeVersion(
   const state = stateFor(db)
   if (row && typeof row.dv === 'number' && typeof row.sv === 'number') {
     try {
-      if (isRevision(row.rev) && isRevision(row.own) && triggersAreIntact(db, state, row.sv)) {
+      if (
+        isNonNegativeSafeInteger(row.rev) &&
+        isNonNegativeSafeInteger(row.own) &&
+        triggersAreIntact(db, state, row.sv)
+      ) {
         return formatScopeVersion(state, scope, row.rev, row.own, row.sv)
       }
     } catch {
@@ -258,10 +259,10 @@ export function readAgentSenderExternalVersions(db: Database.Database): {
     const row = db.prepare(READ_AGENT_SENDER_SCOPES_SQL).get()
     if (
       !row ||
-      !isRevision(row.h_rev) ||
-      !isRevision(row.h_own) ||
-      !isRevision(row.p_rev) ||
-      !isRevision(row.p_own) ||
+      !isNonNegativeSafeInteger(row.h_rev) ||
+      !isNonNegativeSafeInteger(row.h_own) ||
+      !isNonNegativeSafeInteger(row.p_rev) ||
+      !isNonNegativeSafeInteger(row.p_own) ||
       typeof row.dv !== 'number' ||
       typeof row.sv !== 'number'
     ) {

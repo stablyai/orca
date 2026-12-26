@@ -13,16 +13,16 @@ import {
   getConfirmedListSnapshot,
   listPendingTaskPageGitHubOpsForItem,
   deleteConfirmedListSnapshot
-} from '../mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   getLastConfirmedClientValue,
   deleteLastConfirmedClientValue
-} from '../mutations/task-page-github-confirmed-client-values'
-import { getOrCreateQuietRevalidateState } from './task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import {
   taskPageGitHubFamilyDirtyKey,
   taskPageGitHubItemKey
-} from '../mutations/task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
 
 export const MAX_LAG_TRAILS = 5
@@ -85,7 +85,7 @@ export function adoptQuietSearchFieldsForItem(args: {
       if (attempts < MAX_LAG_TRAILS && !wallExceeded) {
         needTrailing = true
       }
-      // K21: never force-accept lagging search.
+      // Never force-accept lagging search.
       return
     }
     adopt()
@@ -97,10 +97,13 @@ export function adoptQuietSearchFieldsForItem(args: {
   tryFamily(
     'state',
     () => {
-      args.patchWorkItem(args.item.id, { state: args.serverItem.state }, args.item.repoId, {
-        sourceContext: args.sourceContext,
-        ownerRepo
-      })
+      const { state, type, stateReason } = args.serverItem
+      args.patchWorkItem(
+        args.item.id,
+        type === 'issue' ? { state, stateReason } : { state },
+        args.item.repoId,
+        { sourceContext: args.sourceContext, ownerRepo }
+      )
     },
     () => {
       const last = getLastConfirmedClientValue(

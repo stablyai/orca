@@ -1,4 +1,4 @@
-import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'
@@ -17,6 +17,8 @@ import {
 import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synthetic-title-visibility'
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../../ipc/pty/delivery/pty-window-holder'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
@@ -39,8 +41,8 @@ type NeedsInputBellState = {
 // question stays open), so ringing on each restatement becomes an OS notification every few seconds.
 const needsInputBellByPaneKey = new Map<string, NeedsInputBellState>()
 
-function isSyntheticTitleWindowVisible(): boolean {
-  const window = state.mainWindow
+function isSyntheticTitleWindowVisible(ptyId?: string): boolean {
+  const window = (ptyId ? resolvePtyHolderWindow(ptyId) : null) ?? mainWindow()
   return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
 }
 
@@ -52,15 +54,15 @@ function sendSyntheticTitle(
   // Throttle decorative frames; force final/permission frames because they drive BEL.
   const deliverToWindow = shouldSendSyntheticTitleFrame({
     force: options.force === true,
-    windowVisible: isSyntheticTitleWindowVisible()
+    windowVisible: isSyntheticTitleWindowVisible(ptyId)
   })
   // Semantic updates must reach unseen/headless trackers or readiness retains stale ready titles.
   if (!deliverToWindow && options.semantic !== true) {
     return
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
-  state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
-  const window = state.mainWindow
+  state.core.runtime?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
+  const window = resolvePtyHolderWindow(ptyId) ?? mainWindow()
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
@@ -71,10 +73,24 @@ function sendSyntheticTitle(
 }
 
 function canSendDecorativeSyntheticTitle(): boolean {
-  return shouldSendSyntheticTitleFrame({
-    force: false,
-    windowVisible: isSyntheticTitleWindowVisible()
-  })
+  if (
+    shouldSendSyntheticTitleFrame({ force: false, windowVisible: isSyntheticTitleWindowVisible() })
+  ) {
+    return true
+  }
+  for (const paneKey of syntheticTitleSpinnerByPaneKey.keys()) {
+    const ptyId = getPtyIdForPaneKey(paneKey)
+    if (
+      ptyId &&
+      shouldSendSyntheticTitleFrame({
+        force: false,
+        windowVisible: isSyntheticTitleWindowVisible(ptyId)
+      })
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function stopSyntheticTitleSpinner(paneKey: string): void {
@@ -248,13 +264,16 @@ export function driveSyntheticTitleFromHookStatus(event: {
     return
   }
   // Profiles that leave working titles to the agent never reach the drive below on working.
-  if (!isNeedsInputState(event.payload.state)) {
+  const needsInput = isNeedsInputState(event.payload.state)
+  if (!needsInput) {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
   if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
     const { toolName, toolInput, interactivePrompt } = event.payload
     driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
-      promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
+      promptKey: needsInput
+        ? JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null])
+        : '',
       asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
       suppressBell: isTransientAuthBlockStatus({
         state: event.payload.state,

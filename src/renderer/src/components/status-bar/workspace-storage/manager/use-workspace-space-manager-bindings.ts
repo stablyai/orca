@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '../../../../store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import type {
@@ -9,44 +10,37 @@ import type {
 } from './workspace-space-presentation'
 import type { WorkspaceGitRefreshState } from './workspace-space-manager-state-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export function useWorkspaceSpaceManagerBindings() {
-  const analysis = useAppStore((state) => state.workspaceSpaceAnalysis)
-  const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
-  const scanError = useAppStore((state) => state.workspaceSpaceScanError)
-  const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
-  const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
-  const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
-  const removeWorkspaceSpaceWorktrees = useAppStore((state) => state.removeWorkspaceSpaceWorktrees)
-  const removeWorktree = useAppStore((state) => state.removeWorktree)
-  const deleteStateByWorktreeId = useAppStore((state) => state.deleteStateByWorktreeId)
-  const repoMap = useAppStore((state) => getIndexedRepoMap(state.repos))
-  const repos = useAppStore((state) => state.repos)
+  const analysis = useAppStoreKey('workspaceSpaceAnalysis')
+  const progress = useAppStoreKey('workspaceSpaceScanProgress')
+  const scanError = useAppStoreKey('workspaceSpaceScanError')
+  const isScanning = useAppStoreKey('workspaceSpaceScanning')
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
+  const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
+  const removeWorkspaceSpaceWorktrees = appStoreActions.removeWorkspaceSpaceWorktrees
+  const removeWorktree = appStoreActions.removeWorktree
+  const deleteStateByWorktreeId = useAppStoreKey('deleteStateByWorktreeId')
+  const repoMap = useAppStoreKey('repos', (repos) => getIndexedRepoMap(repos))
+  const repos = useAppStoreKey('repos')
   const worktreeMap = useAppStore((state) => getIndexedWorktreeMap(selectWorktreesByRepo(state)))
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
-  const tabsByWorktree = useAppStore((state) => state.tabsByWorktree)
-  const ptyIdsByTabId = useAppStore((state) => state.ptyIdsByTabId)
-  const agentStatusByPaneKey = useAppStore((state) => state.agentStatusByPaneKey)
-  const migrationUnsupportedByPtyId = useAppStore((state) => state.migrationUnsupportedByPtyId)
-  const runtimePaneTitlesByTabId = useAppStore((state) => state.runtimePaneTitlesByTabId)
-  const agentStatusEpoch = useAppStore((state) => state.agentStatusEpoch)
-  const openFiles = useAppStore((state) => state.openFiles)
-  const editorDrafts = useAppStore((state) => state.editorDrafts)
-  const browserTabsByWorktree = useAppStore((state) => state.browserTabsByWorktree)
-  const gitStatusByWorktree = useAppStore((state) => state.gitStatusByWorktree)
-  const remoteStatusesByWorktree = useAppStore((state) => state.remoteStatusesByWorktree)
-  const hostedReviewCache = useAppStore((state) => state.hostedReviewCache)
-  const issueCache = useAppStore((state) => state.issueCache)
-  const linearIssueCache = useAppStore((state) => state.linearIssueCache)
-  const settings = useAppStore((state) => state.settings)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore(
-    (state) => state.activeWorkspaceExecutionHostId
-  )
-  const setGitStatus = useAppStore((state) => state.setGitStatus)
-  const updateWorktreeGitIdentity = useAppStore((state) => state.updateWorktreeGitIdentity)
-  const setUpstreamStatus = useAppStore((state) => state.setUpstreamStatus)
-  const fetchUpstreamStatus = useAppStore((state) => state.fetchUpstreamStatus)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree')
+  const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId')
+  const agentStatusByPaneKey = useAppStoreKey('agentStatusByPaneKey')
+  const migrationUnsupportedByPtyId = useAppStoreKey('migrationUnsupportedByPtyId')
+  const runtimePaneTitlesByTabId = useAppStoreKey('runtimePaneTitlesByTabId')
+  const agentStatusEpoch = useAppStoreKey('agentStatusEpoch')
+  const openFiles = useAppStoreKey('openFiles')
+  const editorDrafts = useAppStoreKey('editorDrafts')
+  const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree')
+  const hostedReviewCache = useAppStoreKey('hostedReviewCache')
+  const issueCache = useAppStoreKey('issueCache')
+  const linearIssueCache = useAppStoreKey('linearIssueCache')
+  const settings = useAppStoreKey('settings')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const [query, setQuery] = useState('')
   const [onlyDeletable, setOnlyDeletable] = useState(false)
   const [sortKey, setSortKey] = useState<WorkspaceSpaceSortKey>('size')
@@ -58,7 +52,7 @@ export function useWorkspaceSpaceManagerBindings() {
     Record<string, WorkspaceGitRefreshState>
   >({})
   const [gitStatusByWorktreeIdentity, setGitStatusByWorktreeIdentity] = useState<
-    Map<string, GitStatusResult['entries']>
+    Map<string, GitStatusResult>
   >(() => new Map())
   const gitStatusScanGenerationRef = useRef<number | null>(analysis?.scannedAt ?? null)
   const gitStatusByWorktreeIdentityRef = useRef(gitStatusByWorktreeIdentity)
@@ -87,18 +81,12 @@ export function useWorkspaceSpaceManagerBindings() {
     openFiles,
     editorDrafts,
     browserTabsByWorktree,
-    gitStatusByWorktree,
-    remoteStatusesByWorktree,
     hostedReviewCache,
     issueCache,
     linearIssueCache,
     settings,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
-    setGitStatus,
-    updateWorktreeGitIdentity,
-    setUpstreamStatus,
-    fetchUpstreamStatus,
     query,
     setQuery,
     onlyDeletable,

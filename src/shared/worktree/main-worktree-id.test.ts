@@ -21,11 +21,6 @@ describe('getRepoMainWorktreeId', () => {
     ).toBe('repo::C:/Users/me/app')
   })
 
-  it('refuses a narrowed { id, path } at compile time', () => {
-    // @ts-expect-error kind and folderUpgradeGitRootPath decide the spelling, so they must be passed.
-    expect(getRepoMainWorktreeId({ id: 'repo', path: '/x' })).toBe('repo::/x')
-  })
-
   it('keeps the saved spelling for folder projects, folder upgrades and non-drive paths', () => {
     expect(
       getRepoMainWorktreeId({

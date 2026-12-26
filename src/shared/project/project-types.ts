@@ -10,25 +10,14 @@ import type { ProjectConfig, ProjectMember } from './project-config-types'
 import type { ProjectCloudTarget } from './cloud/project-cloud-target-types'
 
 export type {
-  ProjectCloudExternalVaultConfig,
-  ProjectCloudMachineSize,
-  ProjectCloudSecretProviderMode,
-  ProjectCloudTarget
-} from './cloud/project-cloud-target-types'
-
-export type {
   ProjectAgentDefaults,
   ProjectAwsSecretsManagerConnector,
   ProjectConfig,
-  ProjectConfigSource,
   ProjectMcpServerEntry,
-  ProjectMcpServerOverride,
   ProjectMember,
-  ProjectMemberKind,
   ProjectOnePasswordConnector,
   ProjectSecretConnectorsConfig,
-  ProjectSecretDeclaration,
-  ProjectSecretStage
+  ProjectSecretDeclaration
 } from './project-config-types'
 
 export type ProjectProviderIdentity = {
@@ -91,7 +80,7 @@ export type ProjectUpdateArgs = {
   >
 }
 
-export type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
+type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
 export type ProjectHostSetupMethod =
   | 'legacy-repo'
   | 'imported-existing-folder'
@@ -173,7 +162,10 @@ export type ProjectHostSetupUpdateArgs = ProjectHostSetupTarget & {
       | 'gitUsername'
       | 'kind'
     >
-  >
+  > & {
+    /** Bind the existing source setup only if it still belongs to this folder project. */
+    pinFolderProjectId?: string
+  }
 }
 
 export type ProjectHostSetupDeleteArgs = ProjectHostSetupTarget & {

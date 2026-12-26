@@ -1,17 +1,20 @@
+import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { useAgentMessageSenderBot } from '../agent-senders/native-chat-agent-message-sender-label'
+import { mailSenderKey } from '../../../../../../shared/agent-session/view/messages/mail-message-sender'
+import { useAgentMessageSenderBot } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
 const STACK_SIZE = 18
 const STACK_STEP = 13
 const STACK_GAP = 1.5
 const SPACING_PX = 4
+export const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
 const BOT_STACK_TILE = 'size-[18px] rounded-full border-0 text-3xs'
 
 export type FoldedIconStackItem = {
@@ -111,7 +114,7 @@ export function FoldedMailIconStack({
       slotClassName="bg-chat-pane"
       overflow={overflow}
       items={senders.map((sender) => ({
-        key: sender.party.address,
+        key: mailSenderKey(sender),
         icon: (
           <FoldedMailSenderGlyph
             sender={sender}
@@ -141,17 +144,9 @@ export function FoldedMailSenderGlyph({
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target)
   const view = useAgentMessageSenderView(sender, worktreeId, target)
-  if (bot) {
-    return <BotAvatar bot={bot} className={botTileClassName} />
-  }
-  if (sender.bot) {
-    return (
-      <CarriedBotAvatar
-        name={sender.name ?? ''}
-        avatar={sender.botAvatar ?? null}
-        className={botTileClassName}
-      />
-    )
+  const mark = senderBotAvatar(sender, bot, botTileClassName)
+  if (mark) {
+    return mark
   }
   if (!view.agentType && isSelfNamedScriptSender(sender)) {
     const iconSize = Math.max(10, size - 4)
@@ -165,4 +160,16 @@ export function FoldedMailSenderGlyph({
     )
   }
   return <AgentTypeIcon agentType={view.agentType} size={size} />
+}
+
+export function senderBotAvatar(
+  sender: AgentMessageSender | undefined,
+  bot: ReturnType<typeof useAgentMessageSenderBot>,
+  className: string
+) {
+  return senderBotMark(
+    sender,
+    bot ? <BotAvatar bot={bot} className={className} /> : null,
+    (identity) => <CarriedBotAvatar {...identity} className={className} />
+  )
 }

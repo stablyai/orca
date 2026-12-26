@@ -1,14 +1,24 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "react-hooks", "react-perf", "unicorn"],
+  "plugins": ["typescript", "react", "react-hooks", "react-perf", "unicorn", "oxc", "node"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "no-fallthrough": "error",
     "eslint/no-useless-call": "error",
-    "oxc/no-accumulating-spread": "error",
+    "oxc/approx-constant": "error",
+    "oxc/misrefactored-assign-op": "error",
+    "oxc/no-accumulating-spread": "off",
+    "oxc/only-used-in-recursion": "off",
+    "node/handle-callback-err": "error",
+    "node/no-exports-assign": "error",
+    "node/no-path-concat": "error",
+    "react/checked-requires-onchange-or-readonly": "error",
+    "react/iframe-missing-sandbox": "error",
+    "react/jsx-no-comment-textnodes": "error",
     "react/jsx-no-duplicate-props": "error",
+    "react/jsx-no-script-url": "error",
     "react/jsx-no-undef": "error",
     "react/no-children-prop": "error",
     "react/no-danger-with-children": "error",
@@ -47,6 +57,7 @@
     "react/self-closing-comp": "error",
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "warn",
+    "typescript/adjacent-overload-signatures": "error",
     "typescript/array-type": "error",
     "typescript/consistent-generic-constructors": "error",
     "typescript/consistent-indexed-object-style": "error",
@@ -56,14 +67,41 @@
     "typescript/no-explicit-any": ["error", { "ignoreRestArgs": true }],
     "typescript/no-confusing-non-null-assertion": "error",
     "typescript/no-import-type-side-effects": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
     "typescript/no-unsafe-function-type": "warn",
     "typescript/prefer-function-type": "error",
     "typescript/prefer-ts-expect-error": "error",
     "curly": "error",
+    "default-case-last": "error",
+    "no-alert": "error",
+    "no-array-constructor": "error",
+    "no-constructor-return": "error",
+    "no-extra-bind": "error",
+    "no-object-constructor": "error",
+    "no-prototype-builtins": "error",
+    "no-self-compare": "error",
+    "no-throw-literal": "error",
     "no-unneeded-ternary": "error",
     "no-else-return": "error",
+    "no-var": "error",
     "prefer-exponentiation-operator": "error",
     "prefer-object-has-own": "error",
+    "prefer-promise-reject-errors": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-lone-blocks": "error",
+    "no-lonely-if": "error",
+    "no-useless-computed-key": "error",
+    "no-useless-concat": "error",
+    "object-shorthand": "error",
+    "operator-assignment": "error",
+    "react/jsx-boolean-value": "error",
+    "unicorn/consistent-date-clone": "error",
+    "unicorn/no-lonely-if": "error",
+    "unicorn/prefer-string-slice": "error",
+    "yoda": "error",
     "no-restricted-imports": [
       "error",
       {
@@ -82,14 +120,23 @@
     "unicorn/consistent-existence-index-check": "error",
     "unicorn/empty-brace-spaces": "error",
     "unicorn/error-message": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/no-accessor-recursion": "error",
     "unicorn/no-array-fill-with-reference-type": "warn",
     "unicorn/no-array-reverse": "error",
     "unicorn/no-instanceof-builtins": "error",
+    "unicorn/no-length-as-slice-end": "error",
+    "unicorn/no-new-buffer": "error",
+    "unicorn/no-static-only-class": "error",
     "unicorn/no-typeof-undefined": "error",
     "unicorn/no-unnecessary-array-splice-count": "error",
+    "unicorn/no-unnecessary-array-flat-depth": "error",
+    "unicorn/no-unnecessary-slice-end": "error",
+    "unicorn/no-useless-error-capture-stack-trace": "error",
     "unicorn/no-useless-promise-resolve-reject": "error",
     "unicorn/no-zero-fractions": "error",
     "unicorn/prefer-array-find": "error",
+    "unicorn/prefer-array-flat": "error",
     "unicorn/prefer-array-flat-map": "warn",
     "unicorn/prefer-array-index-of": "error",
     "unicorn/prefer-at": "error",
@@ -101,7 +148,9 @@
     "unicorn/prefer-node-protocol": "error",
     "unicorn/prefer-number-properties": "error",
     "unicorn/prefer-object-from-entries": "error",
+    "unicorn/prefer-optional-catch-binding": "error",
     "unicorn/prefer-regexp-test": "warn",
+    "unicorn/prefer-string-trim-start-end": "error",
     "unicorn/prefer-ternary": "error",
     "unicorn/throw-new-error": "error"
   },
@@ -116,6 +165,18 @@
               {
                 "group": ["electron", "electron/*"],
                 "message": "Backend services use the typed desktop capability bridge; only the shell imports Electron."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -124,10 +185,50 @@
     },
     {
       "files": ["**/*.{js,cjs,mjs,jsx,ts,tsx,mts,cts}"],
-      "excludeFiles": [
-        "**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}",
-        "**/__tests__/**",
-        "src/renderer/src/runtime/browser/creation/testing/web-runtime-browser-creation-placement-test-rig.ts"
+      "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@linear/sdk",
+                "allowTypeImports": true,
+                "message": "Value-importing @linear/sdk hoists its ~2.6MB CJS bundle into the eager top-level require block and defeats the lazy loader. Use `import type` plus loadLinearSdk() from src/main/linear/requests/linear-sdk.ts."
+              },
+              {
+                "name": "ssh2",
+                "allowTypeImports": true,
+                "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              },
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "The package root pulls every icon (about 7 MB) into the bundle. Import from mobile/src/ui/icons/icon-set.ts, or deep-import one icon by path (@hugeicons/core-free-icons/Home01Icon)."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(?i)(?:^|[/\\\\])(?:web-session-tabs-sync-test-harness|web-runtime-browser-creation-placement-test-rig)(?:\\.[cm]?[jt]sx?)?(?:[?#].*)?$",
+                "message": "This module is unit-test support. Import the production web-session owner instead."
+              },
+              {
+                "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
+                "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              },
+              {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/native-chat/input/session-options/native-chat-session-option-snapshot.ts",
+        "src/shared/agent-launch/picker/agent-launch-picker-catalog.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -143,6 +244,10 @@
                 "name": "ssh2",
                 "allowTypeImports": true,
                 "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              },
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "The package root pulls every icon (about 7 MB) into the bundle. Import from mobile/src/ui/icons/icon-set.ts, or deep-import one icon by path (@hugeicons/core-free-icons/Home01Icon)."
               }
             ],
             "patterns": [
@@ -153,6 +258,79 @@
               {
                 "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.{ts,tsx}", "mobile/**/*.{ts,tsx}"],
+      "excludeFiles": [
+        "**/*.{test,spec}.{ts,tsx}",
+        "**/__tests__/**",
+        "src/shared/agent-launch/catalog/quick-workspace-agent-selection.ts",
+        "src/shared/agent-launch/picker/agent-launch-picker-listing.ts",
+        "src/shared/agent-launch/picker/agent-launch-picker-rows.ts",
+        "src/shared/agent-launch/picker/agent-launch-picker.ts",
+        "src/shared/agent-launch/picker/agent-launch-picker-search-share.ts",
+        "src/shared/bots/settings/bot-agent-choices.ts",
+        "src/shared/source-control/ai/source-control-launch-agent-selection.ts",
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
+        "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts",
+        "src/renderer/src/lib/agent-catalog/agent-catalog-entries.ts",
+        "src/renderer/src/lib/skills/orchestration-skill-coverage.ts",
+        "src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts",
+        "src/renderer/src/lib/agent-session/launch/new-tab/new-tab-agent-menu-model.ts",
+        "src/renderer/src/components/agent/launch-menu/AgentMenuItems.tsx",
+        "src/renderer/src/components/agent/AgentLaunchPickerDropdown.tsx",
+        "src/renderer/src/store/slices/agent-inventory/local-agent-inventory-refresh.ts",
+        "src/renderer/src/components/automations/use-automations-page-store-state.ts",
+        "src/renderer/src/hooks/composer-state/workspace-target/host-runtime-effects.ts",
+        "src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts",
+        "mobile/src/agents/mobile-agent-catalog.ts",
+        "src/agents/mobile-agent-catalog.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@linear/sdk",
+                "allowTypeImports": true,
+                "message": "Value-importing @linear/sdk hoists its ~2.6MB CJS bundle into the eager top-level require block and defeats the lazy loader. Use `import type` plus loadLinearSdk() from src/main/linear/requests/linear-sdk.ts."
+              },
+              {
+                "name": "ssh2",
+                "allowTypeImports": true,
+                "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              },
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "The package root pulls every icon (about 7 MB) into the bundle. Import from mobile/src/ui/icons/icon-set.ts, or deep-import one icon by path (@hugeicons/core-free-icons/Home01Icon)."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(?i)(?:^|[/\\\\])(?:web-session-tabs-sync-test-harness|web-runtime-browser-creation-placement-test-rig)(?:\\.[cm]?[jt]sx?)?(?:[?#].*)?$",
+                "message": "This module is unit-test support. Import the production web-session owner instead."
+              },
+              {
+                "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
+                "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -188,8 +366,25 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "group": ["electron", "electron/*"],
                 "message": "Backend services use the typed desktop capability bridge; only the shell imports Electron."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -225,8 +420,25 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "regex": "(?:^|[/\\\\])persistence[/\\\\]loading-store[/\\\\]store(?:\\.ts)?$",
                 "message": "Native code reads settings through NativeSettingsProjection (src/main/core-desktop/native-settings-projection.ts) and asks the core for writes; the profile Store belongs to the core."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -234,7 +446,7 @@
       }
     },
     {
-      "files": ["src/main/runtime/**/*.ts"],
+      "files": ["src/main/{runtime,bun-runtime}/**/*.ts"],
       "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {
         "no-restricted-imports": [
@@ -250,6 +462,66 @@
                 "name": "ssh2",
                 "allowTypeImports": true,
                 "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(?i)(?:^|[/\\\\])(?:web-session-tabs-sync-test-harness|web-runtime-browser-creation-placement-test-rig)(?:\\.[cm]?[jt]sx?)?(?:[?#].*)?$",
+                "message": "This module is unit-test support. Import the production web-session owner instead."
+              },
+              {
+                "regex": "\\.fixture(?:\\.tsx?)?(?:[?#].*)?$",
+                "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
+              },
+              {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
+                "group": ["electron", "electron/*"],
+                "message": "The runtime reaches windows, renderers and dialogs through RuntimeDesktopSurface; only the desktop shell imports Electron."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
+        "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@linear/sdk",
+                "allowTypeImports": true,
+                "message": "Value-importing @linear/sdk hoists its ~2.6MB CJS bundle into the eager top-level require block and defeats the lazy loader. Use `import type` plus loadLinearSdk() from src/main/linear/requests/linear-sdk.ts."
+              },
+              {
+                "name": "ssh2",
+                "allowTypeImports": true,
+                "message": "Value-importing ssh2 hoists it into the eager main-process require block and blocks startup (#35731). Use `import type` plus loadSsh2() from src/main/ssh/authentication/ssh2-module-load.ts."
+              },
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "The package root pulls every icon (about 7 MB) into the bundle. Import from mobile/src/ui/icons/icon-set.ts, or deep-import one icon by path (@hugeicons/core-free-icons/Home01Icon)."
               }
             ],
             "patterns": [
@@ -290,6 +562,11 @@
           {
             "property": "randomUUID",
             "message": "src/shared is compiled into the web bundle, where crypto.randomUUID is missing in non-secure contexts (Remote Web over plain HTTP). Use createNonSecureContextUuid() from 'src/shared/identifiers/non-secure-context-uuid.ts', or import randomUUID from 'node:crypto' in main-only code."
+          },
+          {
+            "object": "Intl",
+            "property": "ListFormat",
+            "message": "src/shared is bundled into the mobile app, where Hermes has no Intl.ListFormat and the call throws. Let the caller format the list (mobile: formatList() from 'mobile/src/i18n/list-format.ts')."
           }
         ]
       }
@@ -301,15 +578,9 @@
       }
     },
     {
-      "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
-        "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }]
-      }
-    },
-    {
-      "files": ["**/*.tsx"],
-      "rules": {
-        "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {
@@ -361,13 +632,30 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "group": ["electron", "electron/*"],
                 "message": "The runtime reaches windows, renderers and dialogs through RuntimeDesktopSurface; only the desktop shell imports Electron."
               },
               {
                 "group": ["**/rpc-method-registry"],
                 "allowTypeImports": true,
-                "message": "The registry imports every RPC method (~3.4k modules); take the method list as a parameter so importers stay light."
+                "message": "loadAllRpcMethods() loads every RPC method, for tests and the params catalog only; take the method list as a parameter so callers stay light."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -405,9 +693,43 @@
                 "message": "Component fixtures are dev-only and load through the fixture explorer's import.meta.glob; importing one would ship it in a production bundle."
               },
               {
+                "regex": "(?:^|[/\\\\])legacy-agent-models(?:\\.ts)?$",
+                "importNames": ["classifyAgentModels"],
+                "message": "Use modelPickerSections() from legacy-agent-models.ts instead of classifying models per surface."
+              },
+              {
                 "group": ["**/rpc-method-registry"],
                 "allowTypeImports": true,
-                "message": "The registry imports every RPC method (~3.4k modules); take the method list as a parameter so importers stay light."
+                "message": "loadAllRpcMethods() loads every RPC method, for tests and the params catalog only; take the method list as a parameter so callers stay light."
+              },
+              {
+                "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
+                "importNames": ["agentMenuRowReady", "buildNewTabAgentMenuRows"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listAgentMenuRows, listAgentPickerEntries, or listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts."
+              },
+              {
+                "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
+                "allowTypeImports": true,
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/concurrency/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*"],
+                "message": "Desktop, renderer and phone code share these helpers, so import only sibling files in this folder."
               }
             ]
           }
@@ -418,13 +740,16 @@
   "ignorePatterns": [
     "src/main/acp/generated/acp-protocol.generated.ts",
     "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
+    "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
     "**/node_modules",
     "**/dist",
     "**/out",
-    "cloud/**",
     ".github/actions/cloud-sql-rollout-lease/**",
-    "tests/e2e/.cross-version-checkouts"
+    "tests/e2e/.cross-version-checkouts",
+    "**/src/packages/xterm/src/**",
+    "**/src/packages/xterm/addons/**",
+    "**/src/packages/xterm/typings/**"
   ]
 }

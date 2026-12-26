@@ -1,21 +1,42 @@
-import { useMemo, useRef, useState } from 'react'
-import { Command, CommandList } from '@/components/ui/command'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import { useAppStore } from '@/store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
+import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
 } from '../../../../agent/AgentLaunchPickerDropdown'
+import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
+import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
+import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  codexChatPickDefaults,
+  codexLiveSwitchDefaults,
+  type AgentPickerEntry
+} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  sessionOptionsCliUpdateFromView,
+  useNativeChatCliUpdate
+} from '../../../host-access/native-chat-cli-update'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
-import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
+import {
+  NativeChatModelCliUpdatePrompt,
+  resolveModelCliUpdatePrompt
+} from './NativeChatModelCliUpdatePrompt'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
 import {
   buildHarnessSwitcherChatEntries,
@@ -27,12 +48,52 @@ import {
 
 type Agent = AgentPickerEntry['agent']
 
+let cachedClientAppVersion: string | null = null
+let clientAppVersionPromise: Promise<string | null> | null = null
+
+function readClientAppVersionOnce(): Promise<string | null> {
+  if (cachedClientAppVersion !== null) {
+    return Promise.resolve(cachedClientAppVersion)
+  }
+  clientAppVersionPromise ??= Promise.resolve(window.api?.updater?.getVersion?.())
+    .then((version) => {
+      const trimmed = typeof version === 'string' ? version.trim() : ''
+      cachedClientAppVersion = trimmed || null
+      return cachedClientAppVersion
+    })
+    .catch(() => null)
+    .finally(() => {
+      clientAppVersionPromise = null
+    })
+  return clientAppVersionPromise
+}
+
+function useClientAppVersion(enabled: boolean): string | null {
+  const [version, setVersion] = useState<string | null>(() => cachedClientAppVersion)
+  useEffect(() => {
+    if (!enabled || cachedClientAppVersion !== null) {
+      return
+    }
+    let cancelled = false
+    void readClientAppVersionOnce().then((resolved) => {
+      if (!cancelled && resolved !== null) {
+        setVersion(resolved)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+  return cachedClientAppVersion ?? version
+}
+
 type NativeChatHarnessSwitcherPopoverProps = {
   harnessSwitch: NativeChatHarnessSwitchControl
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
+  onActiveCliUpdated?: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onClose: () => void
   onNotePick: () => void
@@ -45,16 +106,69 @@ function HarnessSwitcherBody({
   options,
   pendingIds,
   cliUpdate,
+  onActiveCliUpdated,
   onSetOption,
   onClose,
   onNotePick,
-  onPaneChange
+  paneAgent,
+  onPaneChange,
+  loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  loadingAgents?: number
+  paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const draftScope = useAgentPickerDraftScope()
-  const { activeAgent, selectedAgent, pickedTargetSelection } = harnessSwitch
+  const { activeAgent, selectedAgent, pickedTargetSelection, unavailable, target } = harnessSwitch
+  const [searchQuery, setSearchQuery] = useState('')
+  const hostName = useAppStateValue((state) =>
+    unavailable
+      ? runtimeEnvironmentById(state.runtimeEnvironments, unavailable.environmentId)?.name.trim() ||
+        null
+      : null
+  )
+  const needHostVersion = unavailable?.reason === 'host-unsupported'
+  const hostAppVersion = useRuntimeHostStatusViewSelector(
+    needHostVersion ? unavailable.environmentId : null,
+    (entry) => entry?.status?.appVersion?.trim() || entry?.appVersion?.trim() || null
+  )
+  const clientAppVersion = useClientAppVersion(needHostVersion && hostAppVersion !== null)
+  const hostOutdated =
+    needHostVersion && isRemoteServerOlderThanClientVersion(hostAppVersion, clientAppVersion)
+  const lockReason = useMemo(() => {
+    if (!unavailable) {
+      return null
+    }
+    const host = hostName || t('components.native-chat.harnessSwitch.thisServer', 'this server')
+    if (unavailable.reason === 'host-unreachable') {
+      return t(
+        'components.native-chat.harnessSwitch.hostUnreachable',
+        "Can't reach {{host}}, so agents can't be switched right now",
+        { host }
+      )
+    }
+    if (hostOutdated) {
+      return t(
+        'components.native-chat.harnessSwitch.updateHostToSwitchAgents',
+        'Switching needs a newer version on {{host}}',
+        { host }
+      )
+    }
+    return hostName
+      ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
+          host: hostName
+        })
+      : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+  }, [hostName, hostOutdated, unavailable, t])
+  const agentDisabledReason = useMemo(
+    () =>
+      lockReason
+        ? (entry: AgentPickerEntry) => (entry.agent === activeAgent ? null : lockReason)
+        : undefined,
+    [activeAgent, lockReason]
+  )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
@@ -62,15 +176,64 @@ function HarnessSwitcherBody({
       ? effort.kind.currentValue
       : undefined
   const chatEntries = useMemo(
-    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent, effortLevel),
-    [entries, activeAgent, selectedAgent, effortLevel]
+    () =>
+      buildHarnessSwitcherChatEntries(
+        entries,
+        activeAgent,
+        selectedAgent,
+        effortLevel,
+        model,
+        options
+      ),
+    [entries, activeAgent, selectedAgent, effortLevel, model, options]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
   const close = () => void lastSwitch.current.then((saved) => saved && onClose())
-  const needsUpdate = cliUpdate?.models.filter(
-    (row) =>
-      model.kind.type !== 'select' || !model.kind.choices.some((choice) => choice.value === row.id)
+  const openingAgent = agentPickerOpeningAgent(
+    chatEntries,
+    isTuiAgent(selectedAgent) ? selectedAgent : null,
+    isTuiAgent(activeAgent) ? activeAgent : undefined
+  )
+  const displayedAgent = paneAgent ?? openingAgent ?? activeAgent
+  useEffect(() => {
+    if (target && isAgentCliUpdateAgent(displayedAgent)) {
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [displayedAgent], refreshModelList: true })
+    }
+  }, [target, displayedAgent])
+  const displayedEntry = chatEntries.find((entry) => entry.agent === displayedAgent)
+  const displayedOwnerKey = displayedEntry?.ownerKey
+  const onDisplayedCliUpdated = useCallback(() => {
+    if (displayedAgent === activeAgent) {
+      onActiveCliUpdated?.()
+    }
+    if (target) {
+      forgetHostModelCatalogSnapshots(target, [displayedAgent])
+    }
+    if (displayedOwnerKey) {
+      retryAgentPickerCatalog(displayedOwnerKey, displayedAgent, true)
+    }
+  }, [activeAgent, displayedAgent, displayedOwnerKey, onActiveCliUpdated, target])
+  const paneCliUpdateView = useNativeChatCliUpdate(target, displayedAgent, onDisplayedCliUpdated)
+  const displayedCliUpdate = useMemo(() => {
+    const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView)
+    return displayedAgent === activeAgent ? (resolved ?? cliUpdate) : resolved
+  }, [paneCliUpdateView, displayedAgent, activeAgent, cliUpdate])
+  const listedModelIds = useMemo(() => {
+    const ids = new Set<string>()
+    if (displayedEntry && displayedEntry.catalog.origin !== 'unknown') {
+      displayedEntry.catalog.models.forEach((row) => ids.add(row.id))
+    }
+    if (displayedAgent === activeAgent && model.kind.type === 'select') {
+      model.kind.choices.forEach((choice) => ids.add(choice.value))
+    }
+    return ids
+  }, [displayedEntry, displayedAgent, activeAgent, model])
+  const promptMatch = useMemo(
+    () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
+    [displayedCliUpdate, listedModelIds, searchQuery]
   )
   const value = useMemo(
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
@@ -81,24 +244,65 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
-  const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
+  const pick: AgentLaunchPickerDropdownPick = (
+    agent,
+    draft,
+    entry,
+    _surface,
+    _permissionPicked,
+    modelPicked
+  ) => {
     if (writing) {
       return
     }
     onNotePick()
     const chat = draft && { ...draft, surface: 'chat' as const }
-    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-    const picked = choices ? switchOptionsFromChoices(choices) : undefined
     if (agent !== activeAgent) {
+      const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
+      const defaults =
+        chat && entry
+          ? codexChatPickDefaults(
+              entry,
+              choices?.model && !chat.delegated?.includes('model')
+                ? { ...chat, choices: { ...chat.choices, model: choices.model } }
+                : chat,
+              { ignoreEffortDelegation: true }
+            )
+          : {}
+      const shownOptions =
+        chat &&
+        entry?.agent === 'codex' &&
+        choices?.options?.serviceTier !== undefined &&
+        agentPickerEffectiveChoices(entry, chat).options?.serviceTier === undefined
+          ? Object.fromEntries(
+              Object.entries(choices.options).filter(([key]) => key !== 'serviceTier')
+            )
+          : choices?.options
+      const picked = choices
+        ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
+        : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
+    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
+    const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+    const picked = choices
+      ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
+      : undefined
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const switched = harnessSwitch.switchTo(agent)
+    // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
+    if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {
+      apply()
+      lastSwitch.current = switched
+      return
+    }
     // Applied once the pick is saved, so a refused one changes nothing.
-    const writes = liveHarnessPick(picked, live)
-    lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
+    lastSwitch.current = switched.then((saved) => {
       if (saved) {
-        writes.forEach(([row, next]) => onSetOption(row, next))
+        apply()
       }
       return saved
     })
@@ -107,28 +311,44 @@ function HarnessSwitcherBody({
     <AgentLaunchPickerDropdown
       entries={chatEntries}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
+      keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
       draftScope={draftScope}
-      disabled={harnessSwitch.switching || writing}
+      disabled={harnessSwitch.switching}
+      optionWriteInFlight={writing}
       selectAgentOnTab
+      browseOnTab
+      flatModelList
       variant="switcher"
+      inPopover
+      effortDefault={false}
+      agentDisabledReason={agentDisabledReason}
+      loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}
+      onSearchQueryChange={setSearchQuery}
+      suppressEmptySearch={promptMatch !== null}
+      modelListHeader={
+        displayedCliUpdate && promptMatch ? (
+          <NativeChatModelCliUpdatePrompt
+            match={promptMatch}
+            cliUpdate={displayedCliUpdate}
+            density="switcher"
+          />
+        ) : null
+      }
       onPick={pick}
       onClose={close}
       footer={
         <>
-          {cliUpdate && needsUpdate?.length ? (
-            <div className="shrink-0 border-t border-border p-1">
-              <Command>
-                <CommandList>
-                  {needsUpdate.map((row) => (
-                    <NativeChatModelNeedsCliUpdateRow key={row.id} model={row} update={cliUpdate} />
-                  ))}
-                </CommandList>
-              </Command>
+          <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+          {lockReason ? (
+            <div
+              role="status"
+              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+            >
+              {lockReason}
             </div>
           ) : null}
-          <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
         </>
       }
     />
@@ -141,8 +361,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const entries = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} />
+  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */
@@ -154,6 +374,7 @@ export function NativeChatHarnessSwitcherPopover(
     <HarnessSwitcherBody
       {...props}
       entries={props.harnessSwitch.entries}
+      paneAgent={paneAgent}
       onPaneChange={setPaneAgent}
     />
   ) : (

@@ -1,27 +1,35 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from './claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
-
-/** A hash of the token the usage server rejected, never the token itself. */
-export type ClaudeRejectedToken = { fingerprint: string; error: unknown; rejectedAt: number }
+import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 
 export type ClaudeRateLimitFetchOptions = {
   authPreparation?: ClaudeRuntimeAuthPreparation
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
-  networkProxySettings?: NetworkProxySettings
-  /** By login home; a token listed here is re-sent at most hourly. */
-  rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
-  /** Defaults true for the active host account; inactive account reads set false. */
+  networkProxySettings?: ClaudeUsageProxySettings
   includeResetGrants?: boolean
+  explicit?: boolean
+  requestedAt?: number
+  previousReading?: ProviderRateLimits | null
+  paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
+  shouldCancelBeforeSend?: () => boolean
+  onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
+  onFreshDenial?: (retryAtMs?: number) => void
   signal?: AbortSignal
 }
 
 export type ClaudeManagedAccountUsageOptions = {
+  /** A user asked for this read, so a held 400 may be retried. */
+  explicit?: boolean
   allowUsagePanelSupplement?: boolean
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: ClaudeUsageProxySettings
   /** One cycle's reads by login home, so accounts sharing a login are read once. */
   readsByHome?: Map<string, Promise<ProviderRateLimits>>
-  rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
+  requestedAt?: number
+  paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
+  shouldCancelBeforeSend?: () => boolean
+  onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
+  onFreshDenial?: (retryAtMs?: number) => void
   signal?: AbortSignal
 }

@@ -4,6 +4,7 @@ import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { workerDoneRejectionReason } from './worker-done-resend'
+import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -38,7 +39,7 @@ export function isFederatedRelaySender(
   return (
     from === `dispatch:${dispatchId}` &&
     !paneKey &&
-    db.getFederatedDispatch(dispatchId) !== undefined
+    db.federatedDispatches.getFederatedDispatch(dispatchId) !== undefined
   )
 }
 
@@ -72,24 +73,6 @@ export type LifecycleRejectionResult = {
 type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
-
-function parseObjectPayload(msg: MessageRow, onInvalidJson: () => void): Record<string, unknown> {
-  if (!msg.payload) {
-    return {}
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(msg.payload)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    onInvalidJson()
-    return {}
-  } catch {
-    onInvalidJson()
-    return {}
-  }
-}
 
 function getPersistedLifecycleRejection(
   payload: Record<string, unknown>
@@ -142,7 +125,7 @@ function reconcileHeartbeatMessage(
     return { action: 'ignored' }
   }
 
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
   })
   const persistedRejection = getPersistedLifecycleRejection(payload)
@@ -157,7 +140,7 @@ function reconcileHeartbeatMessage(
     return { action: 'ignored' }
   }
 
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || dispatch.status !== 'dispatched') {
     // Late heartbeats remain auditable but must not advertise obsolete liveness.
     onLog(`Heartbeat for inactive dispatch ${dispatchId} suppressed`)
@@ -168,12 +151,12 @@ function reconcileHeartbeatMessage(
     // A wrong-pane timer must not mask the actual assignee's stall.
     const reason = buildLifecycleAuthorityRejectionReason(dispatchId, dispatch, msg)
     onLog(`Heartbeat rejected: ${reason}`)
-    db.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
+    db.inbox.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
     return { action: 'rejected', code: 'sender_not_assignee', reason }
   }
 
   // Update only this Dispatch so old heartbeats cannot mask a hung retry.
-  db.recordHeartbeat(dispatchId, msg.created_at)
+  db.dispatchCompletion.recordHeartbeat(dispatchId, msg.created_at)
   return { action: 'heartbeat_recorded', dispatchId }
 }
 
@@ -185,7 +168,7 @@ function reconcileWorkerDoneMessage(
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
   let invalidPayload = false
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     invalidPayload = true
     onLog(`Warning: invalid payload in worker_done from ${msg.from_handle}`)
   })
@@ -230,12 +213,12 @@ function reconcileWorkerDoneMessage(
   }
 
   // Task id alone cannot authorize completion across racing retries.
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   // A paired server's own worker: the server settles it, and a follow-up it started has a Task only there.
   if (!dispatch && getRemoteDispatch(db, dispatchId)?.task_id === taskId) {
     return { action: 'ignored' }
   }
-  const task = db.getTask(taskId)
+  const task = db.tasks.getTask(taskId)
   if (!task) {
     return rejectLifecycleMessage(
       db,
@@ -269,7 +252,7 @@ function reconcileWorkerDoneMessage(
   if (!hasLifecycleAuthority(dispatch, msg)) {
     const reason = buildLifecycleAuthorityRejectionReason(dispatchId, dispatch, msg)
     onLog(`Warning: worker_done rejected: ${reason}`)
-    db.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
+    db.inbox.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
     return { action: 'rejected', code: 'sender_not_assignee', reason }
   }
   // The send may release the DB lock before coordinator wake; reread must still observe completion.
@@ -291,7 +274,7 @@ function reconcileWorkerDoneMessage(
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
     completedAt: new Date().toISOString()
   })
-  const settlement = db.settleWorkerReport({
+  const settlement = db.workerReports.settleWorkerReport({
     taskId,
     dispatchId,
     outcome: outcome as WorkerReportOutcome,
@@ -301,7 +284,8 @@ function reconcileWorkerDoneMessage(
   if (settlement.action === 'rejected') {
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)
   }
-  const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId) ?? undefined
+  const autoReleaseAt =
+    db.terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(dispatchId) ?? undefined
 
   if (outcome === 'failed') {
     onLog(`Task ${taskId} failed by worker report`)
@@ -319,7 +303,7 @@ function rejectLifecycleMessage(
   onLog: LogFn
 ): LifecycleRejectionResult {
   onLog(`Warning: ${msg.type} rejected: ${reason}`)
-  db.convertLifecycleMessageToRejection(msg.id, code, reason)
+  db.inbox.convertLifecycleMessageToRejection(msg.id, code, reason)
   return { action: 'rejected', code, reason }
 }
 

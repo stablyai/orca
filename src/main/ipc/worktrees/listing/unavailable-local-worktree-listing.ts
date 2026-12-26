@@ -6,7 +6,7 @@ import {
   areWorktreePathsEqual,
   gitListingDrivePathSpelling
 } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { buildDisconnectedDetectedWorktrees } from './folder-workspace-catalog'
 import {
   createSshWorktreeMetaIndexForRepo,

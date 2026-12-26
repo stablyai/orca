@@ -6,10 +6,9 @@ import {
   getStructuredLaunchStateBySessionId,
   publishStructuredLaunchChange
 } from './structured-agent-session-launch-state-store'
-import { focusTerminalTabSurface } from '../../../components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { insertUnifiedTabAfterAnchor } from '../../workspace/tabs/unified-tab-anchor-insertion'
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import {
   declinedTerminalCanOpen,
@@ -17,8 +16,8 @@ import {
 } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { notifyHostDeclined } from '@/lib/agent-session/launch/structured-agent-session-launch-admission-notices'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { StructuredAgentSessionCreateRefusalError } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredAgentLaunchSettlement } from './continuation/structured-agent-launch-settlement'
@@ -153,12 +152,10 @@ export async function openTerminalForDeclinedChat(
     return settlement
   }
   const replacementEntityId = replacement.entityId
-  // Switch point: main places and pins the tab in one step; a pin sent alone would re-sort it.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await placeReplacementThroughMain(worktreeId, replacement, current)
-  } else {
-    placeReplacementAfterSource(worktreeId, replacement, current)
-  }
+  // Main places and pins the tab in one step; a pin sent alone would re-sort it.
+
+  await placeReplacementThroughMain(worktreeId, replacement, current)
+
   const placed = useAppStore.getState()
   current = source()
   replacement = (placed.unifiedTabsByWorktree[worktreeId] ?? []).find(
@@ -196,8 +193,8 @@ export async function openTerminalForDeclinedChat(
     useAppStore.getState().setActiveTabType('terminal', worktreeId)
     focusTerminalTabSurface(replacement.id)
   }
-  // Switch-on, main's close lands later and shows the group's active tab: make it the terminal.
-  const showsFirst = foreground && ORCA_LAYOUT_OWNER_IS_MAIN
+  // Main's close lands later and shows the group's active tab: make it the terminal.
+  const showsFirst = foreground
   if (showsFirst) {
     showReplacement()
   }

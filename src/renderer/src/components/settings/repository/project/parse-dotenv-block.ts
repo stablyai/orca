@@ -99,7 +99,7 @@ export function parseDotenvBlock(text: string): ParsedDotenvBlock {
     if (!line || line.startsWith('#')) {
       continue
     }
-    const stripped = line.startsWith('export ') ? line.slice('export '.length).trimStart() : line
+    const stripped = line.replace(/^export[ \t]\s*/, '')
     const eqIndex = stripped.indexOf('=')
     if (eqIndex <= 0) {
       skippedCount += 1

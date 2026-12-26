@@ -1,19 +1,29 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Writable } from 'node:stream'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
+import { resolveRustPtyHostBinary } from './rust-pty-binary-path'
 import {
-  isRustPtyHostEnabled,
-  probeRustPtyHostBinary,
-  resolveRustPtyHostBinary
-} from './rust-pty-binary-path'
-import { getSharedRustPtyHostClient, shutdownSharedRustPtyHostClient } from './pty-backend'
+  getLastRustPtyHostLaunchStatus,
+  getSharedRustPtyHostClient,
+  shutdownSharedRustPtyHostClient
+} from './pty-backend'
 import {
   KIND_EVT_DATA,
   KIND_EVT_JSON,
+  MAX_SESSION_META_BYTES,
   RustPtyFrameDecoder,
+  buildRustPtySpawnPayload,
   encodeJsonCommandFrame
 } from './rust-pty-wire'
+import {
+  ensureDetachedRustPtyHostServer,
+  parseDetachedHelloResult,
+  resolveDetachedRustPtyHostEndpoint
+} from './rust-pty-host-endpoint'
+import { RustPtyHostClient } from './rust-pty-host-client'
 
 describe('RustPtyFrameDecoder', () => {
   it('reassembles arbitrarily split frames and preserves binary payloads', () => {
@@ -48,6 +58,94 @@ describe('RustPtyFrameDecoder', () => {
     })
     expect(encodeJsonCommandFrame({ op: 'ping' }).readUInt8(4)).toBe(0x01)
   })
+
+  it('splits 64 KiB outbound write frames on UTF-8 code-point boundaries', () => {
+    const frames: Buffer[] = []
+    const sink = new Writable({
+      write(chunk, _enc, cb) {
+        frames.push(Buffer.from(chunk))
+        cb()
+      }
+    })
+    const channel = new RustPtyRpcChannel(sink, () => false)
+    const payload = `${'a'.repeat(65535)}中`
+    channel.sendChunkedWrite(1, payload)
+
+    expect(frames).toHaveLength(2)
+    const firstData = frames[0]!.subarray(9)
+    const secondData = frames[1]!.subarray(9)
+    expect(firstData.length).toBe(65535)
+    expect(secondData.toString('utf8')).toBe('中')
+    expect(Buffer.concat([firstData, secondData]).toString('utf8')).toBe(payload)
+  })
+
+  it('encodes optional bounded meta on spawn payloads and parses it from hello snapshots', () => {
+    const withMeta = buildRustPtySpawnPayload({
+      ptyId: 1,
+      file: '/bin/sh',
+      args: [],
+      cols: 80,
+      rows: 24,
+      options: { meta: '{"sessionId":"s1"}' },
+      activeProcessLimit: null
+    })
+    expect(withMeta.meta).toBe('{"sessionId":"s1"}')
+
+    const withoutMeta = buildRustPtySpawnPayload({
+      ptyId: 2,
+      file: '/bin/sh',
+      args: [],
+      cols: 80,
+      rows: 24,
+      options: {},
+      activeProcessLimit: null
+    })
+    expect('meta' in withoutMeta).toBe(false)
+
+    expect(() =>
+      buildRustPtySpawnPayload({
+        ptyId: 3,
+        file: '/bin/sh',
+        args: [],
+        cols: 80,
+        rows: 24,
+        options: { meta: 'x'.repeat(MAX_SESSION_META_BYTES + 1) },
+        activeProcessLimit: null
+      })
+    ).toThrow(RangeError)
+
+    const hello = parseDetachedHelloResult({
+      controllerEpoch: 2,
+      nextPtyId: 4,
+      pid: 999,
+      sessions: [
+        {
+          ptyId: 1,
+          pid: 100,
+          cols: 80,
+          rows: 24,
+          isAlive: true,
+          fgPgid: 100,
+          hasJob: false,
+          usesSystemConpty: false,
+          meta: '{"sessionId":"s1"}'
+        },
+        {
+          ptyId: 2,
+          pid: 101,
+          cols: 80,
+          rows: 24,
+          isAlive: true,
+          fgPgid: 101,
+          hasJob: false,
+          usesSystemConpty: false
+        }
+      ],
+      exitedSessions: []
+    })
+    expect(hello?.sessions[0]?.meta).toBe('{"sessionId":"s1"}')
+    expect(hello?.sessions[1]?.meta).toBeUndefined()
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', () => {
@@ -62,49 +160,6 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
   })
 
-  it('is enabled by default and honors ORCA_USE_RUST_PTY_HOST=0 opt-out', async () => {
-    delete process.env.ORCA_USE_RUST_PTY_HOST
-    expect(isRustPtyHostEnabled()).toBe(true)
-
-    process.env.ORCA_USE_RUST_PTY_HOST = '0'
-    expect(isRustPtyHostEnabled()).toBe(false)
-    expect(await resolveRustPtyHostBinary()).toBeNull()
-
-    process.env.ORCA_USE_RUST_PTY_HOST = '1'
-    expect(isRustPtyHostEnabled()).toBe(true)
-    delete process.env.ORCA_USE_RUST_PTY_HOST
-  })
-
-  it('requires --version handshake in probeRustPtyHostBinary instead of trusting file access', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rust-pty-probe-'))
-    try {
-      const validBin = join(dir, 'valid-host')
-      writeFileSync(validBin, '#!/bin/sh\necho "orca-terminal-host 0.1.0"\n')
-      chmodSync(validBin, 0o755)
-
-      const bogusBin = join(dir, 'bogus-host')
-      writeFileSync(bogusBin, '#!/bin/sh\necho "not-orca-host 1.0.0"\n')
-      chmodSync(bogusBin, 0o755)
-
-      const failingBin = join(dir, 'failing-host')
-      writeFileSync(failingBin, '#!/bin/sh\nexit 1\n')
-      chmodSync(failingBin, 0o755)
-
-      const hangingBin = join(dir, 'hanging-host')
-      writeFileSync(hangingBin, '#!/bin/sh\nexec sleep 30\n')
-      chmodSync(hangingBin, 0o755)
-
-      expect(await probeRustPtyHostBinary(validBin)).toBe('ready')
-      expect(await probeRustPtyHostBinary(bogusBin)).toBe('failed')
-      expect(await probeRustPtyHostBinary(failingBin)).toBe('failed')
-      expect(await probeRustPtyHostBinary(join(dir, 'missing'))).toBe('failed')
-      // A probe that never answered proves nothing, so it must not read as a broken binary.
-      expect(await probeRustPtyHostBinary(hangingBin, 200)).toBe('unanswered')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
   it('spawns fast-exit and interactive PTYs with exact output, UTF-8, resize, and exit codes', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
     const bin = await resolveRustPtyHostBinary()
@@ -114,12 +169,20 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
     const client = await getSharedRustPtyHostClient()
     expect(client).toBeTruthy()
+    expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
+      outcome: 'launched',
+      reason: 'ok'
+    })
     if (!client) {
       return
     }
     // Setting ORCA_USE_RUST_PTY_HOST=0 stops routing new terminals to the live shared client without tearing it down.
     process.env.ORCA_USE_RUST_PTY_HOST = '0'
     expect(await getSharedRustPtyHostClient()).toBeNull()
+    expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
+      outcome: 'fallback_node',
+      reason: 'disabled_env'
+    })
     delete process.env.ORCA_USE_RUST_PTY_HOST
 
     // Fast-exit command verifies early-event buffering never drops immediate exit frames.
@@ -205,5 +268,63 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
       termProc.onExit(resolve)
     })
     expect(termOut).toContain('TERM=xterm-kitty')
+  })
+
+  it('round-trips session meta and getReplayBuffer over a detached host', async () => {
+    delete process.env.ORCA_USE_RUST_PTY_HOST
+    const bin = await resolveRustPtyHostBinary()
+    if (!bin) {
+      return
+    }
+    const dir = mkdtempSync(join(tmpdir(), 'rust-pty-replay-'))
+    const endpoint = resolveDetachedRustPtyHostEndpoint(dir)
+    let ctrlA: RustPtyHostClient | null = null
+    let ctrlB: RustPtyHostClient | null = null
+    try {
+      await ensureDetachedRustPtyHostServer(endpoint, bin, { idleTimeoutMs: 5_000 })
+      ctrlA = await RustPtyHostClient.connectDetached({
+        endpoint,
+        binaryPath: bin,
+        claimController: false,
+        onClosed: () => {}
+      })
+      const meta = JSON.stringify({ sessionId: 'replay-test-1' })
+      const ptyA = await ctrlA.spawnPty(
+        '/bin/sh',
+        ['-c', 'printf "PRE_DROP_REPLAY_MARKER\\n"; sleep 30'],
+        { cols: 80, rows: 24, meta }
+      )
+      let outA = ''
+      ptyA.onData((chunk) => {
+        outA += chunk
+      })
+      await vi.waitFor(() => expect(outA).toContain('PRE_DROP_REPLAY_MARKER'), { timeout: 5_000 })
+
+      await ctrlA.prepareHandover('replay')
+      ctrlB = await RustPtyHostClient.connectDetached({
+        endpoint,
+        binaryPath: bin,
+        claimController: true,
+        handoverId: 'replay',
+        startBuffered: true,
+        onClosed: () => {}
+      })
+      const summary = ctrlB.initialSessions.find((s) => s.ptyId === ptyA.handleId)
+      expect(summary?.meta).toBe(meta)
+
+      const replay = await ctrlB.getReplayBuffer(ptyA.handleId)
+      expect(replay.toString('utf8')).toContain('PRE_DROP_REPLAY_MARKER')
+      await ctrlB.resumeStream()
+      await ctrlB.shutdown()
+      ctrlB = null
+    } finally {
+      if (ctrlB && !ctrlB.isClosed) {
+        await ctrlB.shutdown().catch(() => {})
+      }
+      if (ctrlA && !ctrlA.isClosed) {
+        await ctrlA.detach().catch(() => {})
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

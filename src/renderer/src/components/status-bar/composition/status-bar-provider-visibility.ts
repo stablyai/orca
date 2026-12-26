@@ -44,6 +44,7 @@ type UsageProviderSnapshots = {
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
+  mistralVibe?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -57,10 +58,24 @@ export function isProviderConfigured(
   provider: ProviderRateLimits | null | undefined
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
-  if (provider == null || provider.status === 'unavailable') {
+  if (provider == null) {
     return false
   }
-  if (provider.status === 'fetching' && !hasUsageData(provider)) {
+  // A failed keyring probe alone doesn't establish a Vibe account.
+  if (
+    provider.provider === 'mistral-vibe' &&
+    provider.usageMetadata?.failureKind === 'keychain-unavailable' &&
+    !provider.usageMetadata.credentialSource
+  ) {
+    return false
+  }
+  // An API-key login with tracking on has today's spend to show in place of plan windows; chats
+  // billing Google Cloud have that source to show.
+  if (provider.status === 'unavailable') {
+    return Boolean(provider.apiSpend || provider.usageMetadata?.chatBilledMethod)
+  }
+  // A refresh keeps the settled spend, which stays visible while it runs.
+  if (provider.status === 'fetching' && !hasUsageData(provider) && !provider.apiSpend) {
     return false
   }
   return true
@@ -157,6 +172,8 @@ export function isAntigravityUsageConfigured(options: {
   antigravityAccounts: readonly AntigravityAccountUsage[] | undefined
 }): boolean {
   const hasAccounts = (options.antigravityAccounts?.length ?? 0) > 0
+  // Chats can bill a key or gcloud with no Google account saved at all.
+  const chatsBilled = Boolean(options.antigravity?.usageMetadata?.chatBilledMethod)
   if (options.remoteOwned && !options.isWslOwner) {
     // Remote hosts publish providerDisabledUsageSnapshot (unavailable, updatedAt 0, no error/metadata) when disabled.
     const remoteDisabled =
@@ -167,7 +184,11 @@ export function isAntigravityUsageConfigured(options: {
     if (remoteDisabled) {
       return false
     }
-    return hasAccounts || options.antigravity?.usageMetadata?.failureKind === 'missing-credentials'
+    return (
+      hasAccounts ||
+      chatsBilled ||
+      options.antigravity?.usageMetadata?.failureKind === 'missing-credentials'
+    )
   }
   if (!isTuiAgentEnabled('antigravity', options.disabledTuiAgents)) {
     return false
@@ -179,7 +200,7 @@ export function isAntigravityUsageConfigured(options: {
   if (options.antigravity?.usageMetadata?.failureKind === 'cli-unavailable' && !hasAccounts) {
     return false
   }
-  return options.detectedAgentIds?.includes('antigravity') === true || hasAccounts
+  return options.detectedAgentIds?.includes('antigravity') === true || hasAccounts || chatsBilled
 }
 
 export function buildStatusBarUsageSettings(options: {
@@ -250,7 +271,8 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
   ) {
     return false
   }
@@ -268,7 +290,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
-    !isProviderConfigured(providers.deepseek)
+    !isProviderConfigured(providers.deepseek) &&
+    !isProviderConfigured(providers.mistralVibe)
   )
 }
 
@@ -285,6 +308,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
-    providers.deepseek
+    providers.deepseek,
+    providers.mistralVibe
   ].some((provider) => provider?.status === 'fetching')
 }

@@ -1,6 +1,5 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { resetWebSessionFocusIntentForTests } from '../navigation/web-session-focus-intent'
 import { resetWebSessionCloseIntentForTests } from '../closing/web-session-close-intent'
 import { resetWebSessionReorderIntentForTests } from '../navigation/web-session-reorder-intent'
@@ -14,9 +13,6 @@ export const WT = 'repo::/worktree'
 export const ENV = 'web-env-1'
 export const NOW = 1_700_000_000_000
 export const LEAF_ID = '11111111-1111-4111-8111-111111111111'
-export const SECOND_LEAF_ID = '22222222-2222-4222-8222-222222222222'
-export const THIRD_LEAF_ID = '33333333-3333-4333-8333-333333333333'
-export const HOST_SURFACE_ID = `host-tab-1::${LEAF_ID}`
 
 /** Drops every module-level intent/freshness record shared across the sync suites. */
 export function resetWebSessionTabsSyncTestState(): void {
@@ -26,16 +22,6 @@ export function resetWebSessionTabsSyncTestState(): void {
   resetWebSessionReorderIntentForTests()
   resetWebAgentSessionHandoffsForTests()
   resetWebRuntimeInitialTerminalBootstrapForTests()
-}
-
-export function layoutHasGroup(layout: TabGroupLayoutNode | undefined, groupId: string): boolean {
-  if (!layout) {
-    return false
-  }
-  if (layout.type === 'leaf') {
-    return layout.groupId === groupId
-  }
-  return layoutHasGroup(layout.first, groupId) || layoutHasGroup(layout.second, groupId)
 }
 
 export function makeState(

@@ -6,12 +6,13 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
 import { botGroupRouteHref } from '../../bots/bot-group-room-host'
-import { readHostBots } from '../../bots/host-bots-read'
-import type { PhoneBot } from '../../bots/host-bots-operations'
+import { readHostBots } from '../../bots/core/host-bots-read'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotGroupMembers } from '../../bots/MobileBotGroupMembers'
-import { botPlaceClient } from '../../bots/use-open-bot-home'
+import { botPlaceClient } from '../../bots/chats/use-open-bot-home'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -27,11 +28,14 @@ type GroupHostCandidate = {
 }
 
 /** Connected computers (paired or relayed) that make group rooms (`canCreateBotGroup`), from a live read. */
-function groupHostCandidates(input: {
-  hosts: readonly HostProfile[]
-  bots: Pick<HomeBots, 'computers' | 'labels'>
-  hostStates: Readonly<Record<string, ConnectionState>>
-}): GroupHostCandidate[] {
+function groupHostCandidates(
+  t: Translate,
+  input: {
+    hosts: readonly HostProfile[]
+    bots: Pick<HomeBots, 'computers' | 'labels'>
+    hostStates: Readonly<Record<string, ConnectionState>>
+  }
+): GroupHostCandidate[] {
   const hostById = new Map(input.hosts.map((host) => [host.id, host]))
   const candidates: GroupHostCandidate[] = []
   for (const computer of input.bots.computers) {
@@ -58,7 +62,7 @@ function groupHostCandidates(input: {
       pairedHostId: computer.pairedHostId,
       executionHost: computer.executionHost,
       label: input.bots.labels.get(computer.key) || host.name,
-      subtitle: own ? hostEndpointLabel(host.endpoint) : host.name
+      subtitle: own ? hostEndpointLabel(host.endpoint, t) : host.name
     })
   }
   // Disambiguate colliding label+subtitle rows (same-named pairings or same-named servers under one desktop).
@@ -91,7 +95,7 @@ export function useHomeNewGroup(input: {
   active: boolean
 }): { available: boolean; start: () => void; sheets: ReactNode } {
   const t = useMobileTranslation()
-  const candidates = groupHostCandidates(input)
+  const candidates = groupHostCandidates(t, input)
   const [offer, setOffer] = useState<{ keys: readonly string[]; open: boolean }>({
     keys: [],
     open: false
@@ -166,6 +170,7 @@ export function useHomeNewGroup(input: {
       />
       {editing ? (
         <MobileBotGroupMembers
+          place={editing.candidate}
           bots={editing.bots}
           client={editing.client}
           hostName={editing.candidate.label}

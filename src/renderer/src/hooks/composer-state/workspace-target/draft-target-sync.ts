@@ -1,70 +1,52 @@
 import { useEffect } from 'react'
-import type { ComposerModel } from '../composer-model'
+import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import type { ComposerGroups } from '../composer-groups'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 
-export type DraftTargetSyncInput = Pick<
-  ComposerModel,
-  | 'agentPrompt'
-  | 'attachmentPaths'
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'compareBaseRef'
-  | 'eligibleRepos'
-  | 'fetchSparsePresets'
-  | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
-  | 'linkedGitLabIssue'
-  | 'linkedGitLabMR'
-  | 'linkedIssue'
-  | 'linkedPR'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'note'
-  | 'persistDraft'
-  | 'pendingInitialWorkspaceTarget'
-  | 'repoId'
-  | 'selectedProjectGroup'
-  | 'selectedRepo'
-  | 'selectedRepoIsGit'
-  | 'selectedWorkspaceTarget'
-  | 'setNewWorkspaceDraft'
-  | 'setRepoId'
-  | 'sparsePresetsByRepo'
-  | 'taskSourceContext'
-  | 'tuiAgent'
->
-
-export function useDraftTargetSync(state: DraftTargetSyncInput): void {
+export function useDraftTargetSync(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+  >
+): void {
   const {
-    agentPrompt,
-    attachmentPaths,
+    eligibleRepos,
+    fetchSparsePresets,
+    persistDraft,
+    projectHostSetups,
+    setNewWorkspaceDraft,
+    sparsePresetsByRepo
+  } = groups.composerTargetStore
+  const {
+    pendingInitialWorkspaceTarget,
+    selectedProjectGroup,
+    setSelectedProjectHostSetupOverrideHostId,
+    setSelectedProjectHostSetupOverrideId
+  } = groups.initialTargetState
+  const {
+    folderSourceRepos,
+    isProjectGroupTarget,
+    repoId,
+    selectedRepo,
+    selectedRepoIsGit,
+    selectedWorkspaceTarget
+  } = groups.runtimeTargetSelection
+  const { agentPrompt, attachmentPaths, linkedWorkItem, name, note, setRepoId, taskSourceContext } =
+    groups.sourceContextState
+  const {
     baseBranch,
     baseBranchNamesWorkspace,
     compareBaseRef,
-    eligibleRepos,
-    fetchSparsePresets,
-    folderSourceRepos,
-    isProjectGroupTarget,
     linkedGitLabIssue,
     linkedGitLabMR,
     linkedIssue,
     linkedPR,
-    linkedWorkItem,
-    name,
-    note,
-    persistDraft,
-    pendingInitialWorkspaceTarget,
-    repoId,
-    selectedProjectGroup,
-    selectedRepo,
-    selectedRepoIsGit,
-    selectedWorkspaceTarget,
-    setNewWorkspaceDraft,
-    setRepoId,
-    sparsePresetsByRepo,
-    taskSourceContext,
     tuiAgent
-  } = state
+  } = groups.workspaceIdentityState
 
   useEffect(() => {
     if (!persistDraft) {
@@ -128,15 +110,43 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
   ])
 
   useEffect(() => {
-    if (isProjectGroupTarget || pendingInitialWorkspaceTarget) {
+    if (isProjectGroupTarget || pendingInitialWorkspaceTarget || repoId) {
       return
     }
-    // The default is the first listed project; a hidden one stays reachable only when named.
-    const firstListed = pickerRepos(eligibleRepos)[0]
-    if (!repoId && firstListed?.id) {
+    // Prefer the resolved default target (when listed) over the raw first listed repo; pin its setup to avoid duplicate-repo-id drift.
+    const listed = pickerRepos(eligibleRepos)
+    if (
+      selectedWorkspaceTarget.status === 'ready' &&
+      listed.some((repo) => repo.id === selectedWorkspaceTarget.target.repoId)
+    ) {
+      if (
+        canPinProjectHostSetup(
+          projectHostSetups,
+          selectedWorkspaceTarget.target.projectHostSetupId,
+          selectedWorkspaceTarget.target.hostId
+        )
+      ) {
+        setSelectedProjectHostSetupOverrideId(selectedWorkspaceTarget.target.projectHostSetupId)
+        setSelectedProjectHostSetupOverrideHostId(selectedWorkspaceTarget.target.hostId)
+      }
+      setRepoId(selectedWorkspaceTarget.target.repoId)
+      return
+    }
+    const firstListed = listed[0]
+    if (firstListed?.id) {
       setRepoId(firstListed.id)
     }
-  }, [eligibleRepos, isProjectGroupTarget, pendingInitialWorkspaceTarget, repoId, setRepoId])
+  }, [
+    eligibleRepos,
+    isProjectGroupTarget,
+    pendingInitialWorkspaceTarget,
+    projectHostSetups,
+    repoId,
+    selectedWorkspaceTarget,
+    setRepoId,
+    setSelectedProjectHostSetupOverrideHostId,
+    setSelectedProjectHostSetupOverrideId
+  ])
 
   useEffect(() => {
     if (!selectedProjectGroup) {

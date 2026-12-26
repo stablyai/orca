@@ -1,3 +1,4 @@
+import type { OrcadStayedTabNotTaken } from '../orcad-migration/orcad-stayed-tabs-import'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { EphemeralVmCheckoutMode } from '../workspace-setup/orca-yaml-hook-types'
@@ -5,6 +6,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  OrchestrationWorkspaceProvenance,
   WorkspaceBotOwner,
   WorkspaceCreatorProvenance,
   WorkspaceLinkedItem,
@@ -119,8 +121,14 @@ export type WorktreeMeta = {
   automationProvenance?: AutomationWorkspaceProvenance
   /** System-owned provenance for workspaces created via `orca worktree create`. */
   cliProvenance?: CliWorkspaceProvenance
+  /** System-owned provenance for workspaces created by an orchestration worker dispatch. */
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   /** System-owned bot ownership stamped at create or Hand to bot. */
   botOwner?: WorkspaceBotOwner
   /** System-owned connector threads whose agents run here; never published on `Worktree`. */
   externalConversations?: ExternalConversationLink[]
+  /** The move whose tabs for this workspace arrived after it, so a repeat never reopens closed ones. */
+  stayedTabsFromMigration?: string
+  /** What the host left out of them, for a repeat after a lost answer. */
+  stayedTabsNotTaken?: OrcadStayedTabNotTaken[]
 }

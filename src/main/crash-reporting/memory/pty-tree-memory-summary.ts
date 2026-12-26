@@ -6,13 +6,25 @@ export type CrashReportDetails = Record<string, CrashReportDetailValue>
 
 export const PTY_TREE_MEMORY_KEY_PREFIX = 'ptyTreeMemoryPreGone'
 const TOP_PROCESS_COUNT = 3
+const TOP_PROGRAM_COUNT = 5
 const BYTES_PER_MB = 1024 * 1024
+
+/** What a sweep attributes, captured before it so a tree ending mid-sweep keeps its evidence. */
+export type TrackedProcessRoots = {
+  ptys: readonly PtyRegistration[]
+  agentPids: readonly number[]
+}
+
+/** The sweep's rows under each kind of root; no process is in both. */
+export type TrackedProcessRows = { ptys: readonly ProcRow[]; agents: readonly ProcRow[] }
 
 const toMB = (bytes: number): number => Math.round(Math.max(0, bytes) / BYTES_PER_MB)
 
-function sumMemory(rows: readonly ProcRow[]): { memory: number; commit: number | null } {
+type MemoryTotal = { memory: number; commit: number | null }
+
+function sumMemory(index: ProcIndex, rows: readonly ProcRow[]): MemoryTotal {
   let memory = 0
-  let commit: number | null = 0
+  let commit: number | null = index.hasPrivateMemory ? 0 : null
   for (const row of rows) {
     memory += row.memory
     // One unreadable counter makes the total unknown, not smaller.
@@ -21,20 +33,17 @@ function sumMemory(rows: readonly ProcRow[]): { memory: number; commit: number |
   return { memory, commit }
 }
 
-function addMemoryDetails(
-  details: CrashReportDetails,
-  label: string,
-  total: { memory: number; commit: number | null }
-): void {
+function addMemoryDetails(details: CrashReportDetails, label: string, total: MemoryTotal): void {
   details[`${PTY_TREE_MEMORY_KEY_PREFIX}${label}MemoryMB`] = toMB(total.memory)
   if (total.commit !== null) {
     details[`${PTY_TREE_MEMORY_KEY_PREFIX}${label}CommitMB`] = toMB(total.commit)
   }
 }
 
+const rank = (row: ProcRow): number => row.privateMemory ?? row.memory
+
 /** One linear pass keeping the largest few; no sort of the whole tree. */
-export function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
-  const rank = (row: ProcRow): number => row.privateMemory ?? row.memory
+function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
   const top: ProcRow[] = []
   for (const row of rows) {
     let at = top.length
@@ -47,6 +56,28 @@ export function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
     }
   }
   return top
+}
+
+function addTopPrograms(
+  details: CrashReportDetails,
+  index: ProcIndex,
+  rows: readonly ProcRow[]
+): void {
+  const programs = new Map<string, { rows: ProcRow[]; rank: number }>()
+  for (const row of rows) {
+    const name = row.name ?? 'unknown'
+    const program = programs.get(name) ?? { rows: [], rank: 0 }
+    program.rows.push(row)
+    program.rank += rank(row)
+    programs.set(name, program)
+  }
+  const top = [...programs].sort(([, a], [, b]) => b.rank - a.rank).slice(0, TOP_PROGRAM_COUNT)
+  top.forEach(([name, program], i) => {
+    const label = `Program${i + 1}`
+    details[`${PTY_TREE_MEMORY_KEY_PREFIX}${label}Name`] = name
+    details[`${PTY_TREE_MEMORY_KEY_PREFIX}${label}ProcessCount`] = program.rows.length
+    addMemoryDetails(details, label, sumMemory(index, program.rows))
+  })
 }
 
 export function renamePtyTreeMemoryDetails(
@@ -65,26 +96,29 @@ export function renamePtyTreeMemoryDetails(
 
 export function summarizePtyTreeMemory(
   index: ProcIndex,
-  ptys: readonly PtyRegistration[],
+  roots: TrackedProcessRoots,
   daemonPid: number | null,
-  rows: readonly ProcRow[],
-  top: readonly ProcRow[]
+  rows: TrackedProcessRows
 ): CrashReportDetails {
+  const trackedRows = [...rows.ptys, ...rows.agents]
   const details: CrashReportDetails = {
-    [`${PTY_TREE_MEMORY_KEY_PREFIX}PtyCount`]: ptys.length,
-    [`${PTY_TREE_MEMORY_KEY_PREFIX}ProcessCount`]: rows.length,
+    [`${PTY_TREE_MEMORY_KEY_PREFIX}PtyCount`]: roots.ptys.length,
+    [`${PTY_TREE_MEMORY_KEY_PREFIX}ProcessCount`]: rows.ptys.length,
     [`${PTY_TREE_MEMORY_KEY_PREFIX}MemoryMetric`]: index.memoryMetric
   }
-  addMemoryDetails(details, '', sumMemory(rows))
-  // getAppMetrics omits the detached daemon. Its other descendants (console hosts, PTYs
-  // the registry could not attribute) are reported apart so they never read as daemon memory.
-  // The authenticated pid may be stale (restart, pid reuse): require it to parent a PTY root.
+  addMemoryDetails(details, '', sumMemory(index, rows.ptys))
+  details[`${PTY_TREE_MEMORY_KEY_PREFIX}AgentCount`] = roots.agentPids.length
+  details[`${PTY_TREE_MEMORY_KEY_PREFIX}AgentProcessCount`] = rows.agents.length
+  addMemoryDetails(details, 'Agent', sumMemory(index, rows.agents))
+  // getAppMetrics omits the detached daemon. Its other descendants (console hosts, PTYs or
+  // agents no registry attributes) are reported apart so they never read as daemon memory.
+  // The authenticated pid may be stale (restart, pid reuse): require it to parent a tracked root.
   // Windows keeps a dead parent's pid, so there it must also provably predate that root.
   const daemonStart = daemonPid === null ? undefined : index.byPid.get(daemonPid)?.startTicks
-  const parentsPtyRoot =
+  const parentsTrackedRoot =
     daemonPid !== null &&
-    ptys.some((pty) => {
-      const root = pty.pid == null ? undefined : index.byPid.get(pty.pid)
+    [...roots.ptys.map((pty) => pty.pid), ...roots.agentPids].some((pid) => {
+      const root = pid === null ? undefined : index.byPid.get(pid)
       if (root?.ppid !== daemonPid) {
         return false
       }
@@ -95,18 +129,18 @@ export function summarizePtyTreeMemory(
         daemonStart !== undefined && root.startTicks !== undefined && daemonStart <= root.startTicks
       )
     })
-  if (daemonPid !== null && parentsPtyRoot) {
+  if (daemonPid !== null && parentsTrackedRoot) {
     const daemonRow = index.byPid.get(daemonPid)
     if (daemonRow) {
-      addMemoryDetails(details, 'Daemon', sumMemory([daemonRow]))
-      const claimed = new Set(rows.map((row) => row.pid))
-      const others = collectSubtree(index, daemonPid, claimed).flatMap((pid) =>
+      addMemoryDetails(details, 'Daemon', sumMemory(index, [daemonRow]))
+      const claimed = new Set(trackedRows.map((row) => row.pid))
+      const others = collectSubtree(index, daemonPid, claimed, true).flatMap((pid) =>
         pid === daemonPid ? [] : (index.byPid.get(pid) ?? [])
       )
-      addMemoryDetails(details, 'Unattributed', sumMemory(others))
+      addMemoryDetails(details, 'Unattributed', sumMemory(index, others))
     }
   }
-  top.forEach((row, i) => {
+  topByCommit(rows.ptys).forEach((row, i) => {
     const key = `${PTY_TREE_MEMORY_KEY_PREFIX}Top${i + 1}`
     details[`${key}Name`] = row.name ?? 'unknown'
     details[`${key}MemoryMB`] = toMB(row.memory)
@@ -114,5 +148,6 @@ export function summarizePtyTreeMemory(
       details[`${key}CommitMB`] = toMB(row.privateMemory)
     }
   })
+  addTopPrograms(details, index, trackedRows)
   return details
 }

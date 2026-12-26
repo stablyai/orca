@@ -5,8 +5,8 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
+import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
+import { readJournalSqlDatabase } from '../agent-session-journal/chat-reads/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
@@ -791,11 +791,12 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
             itemBody: async () => ({
               kind: 'message' as const,
               role: 'user' as const,
-              parts: [{ type: 'text' as const, text: 'hello' }]
+              blocks: [{ type: 'text' as const, text: 'hello' }]
             }),
-            submission: async () => null
+            submission: async () => null,
+            automationResultNotes: async () => ({ items: [], submissions: [] })
           },
-          prepareHandover: async () => null,
+          prepareHandover: async () => ({ carried: null, personal: true }),
           resolveDispatch
         },
         fence: 1,

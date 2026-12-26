@@ -15,6 +15,11 @@ export type ConfirmShellForegroundRequest = Omit<GetForegroundProcessRequest, 't
   type: 'confirmShellForeground'
 }
 
+/** Its own request, not a flag: an older daemon rejects it without inspecting any process. */
+export type ConfirmMouseTrackingStaleRequest = Omit<GetForegroundProcessRequest, 'type'> & {
+  type: 'confirmMouseTrackingStale'
+}
+
 export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & {
   type: 'inspectProcess'
   payload: GetForegroundProcessRequest['payload'] & {
@@ -27,6 +32,8 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
     jobMembershipOnly?: boolean
     /** Older daemons still count detached daemons as children. */
     ignoreDetached?: boolean
+    /** Opt-in: include bounded foreground argv strings; older daemons ignore this and omit them. */
+    includeForegroundCommandLines?: boolean
   }
 }
 
@@ -50,6 +57,9 @@ export function inspectProcessOptions(
       : {}),
     ...(payload.steadyState === true ? { steadyState: true } : {}),
     ...(payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
-    ...(payload.ignoreDetached === true ? { ignoreDetached: true } : {})
+    ...(payload.ignoreDetached === true ? { ignoreDetached: true } : {}),
+    ...(payload.includeForegroundCommandLines === true
+      ? { includeForegroundCommandLines: true }
+      : {})
   }
 }

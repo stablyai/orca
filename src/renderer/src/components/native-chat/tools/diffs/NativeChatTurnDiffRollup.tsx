@@ -1,11 +1,12 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
-import { warmNativeChatDiffHighlighter } from './native-chat-diff-worker-pool'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 import { getRelativePathInsideRoot } from '@/lib/path'
@@ -15,10 +16,14 @@ import {
   NATIVE_CHAT_HIDEABLE_CARD_CLASS
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import {
+  NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
+  nativeChatTimelineChevronStateClass
+} from '../../messages/events/native-chat-timeline-row'
 import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
   nativeChatTurnDiffEditFile,
-  NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -26,7 +31,7 @@ import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   return (
-    <div className="pl-2">
+    <div className="pl-1.5">
       {file.edits.map((edit) => {
         const patch = nativeChatTurnDiffEditFile(edit)
         return patch ? (
@@ -42,7 +47,13 @@ function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.
   )
 }
 
-function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
+function TurnDiffFileRow({
+  file,
+  hideButton
+}: {
+  file: NativeChatTurnDiffFile
+  hideButton?: React.ReactNode
+}): React.JSX.Element {
   const t = useTranslate()
   const name = nativeChatEditFileBaseName(file.path)
   const disclosureKey = `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`
@@ -54,7 +65,7 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   const shownPath = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
   return (
     <div>
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="group/timeline-row flex min-w-0 items-center gap-0.5">
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -62,17 +73,15 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           detail={shownPath.slice(0, -name.length)}
           meta={
             <>
+              {file.deleted ? (
+                <span>{t('components.native-chat.turnDiff.deleted', 'Deleted')}</span>
+              ) : null}
               <DiffLineCounts added={file.added} removed={file.removed} />
-              <span>
-                {'· '}
-                {file.deleted
-                  ? t('components.native-chat.turnDiff.deleted', 'Deleted')
-                  : nativeChatFileType(file.path)}
-              </span>
             </>
           }
           action={openAction}
         />
+        {hideButton}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -83,10 +92,17 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           })}
           onClick={() => setOpen(!open)}
           // Its patches open with the row, before a card of theirs could load the grammar.
-          onPointerEnter={() => warmNativeChatDiffHighlighter(file.path)}
-          onFocus={() => warmNativeChatDiffHighlighter(file.path)}
+          onPointerEnter={() => warmNativeChatDiffCard(file.path)}
+          onFocus={() => warmNativeChatDiffCard(file.path)}
         >
-          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5',
+              nativeChatTimelineChevronStateClass(open),
+              NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS
+            )}
+          />
         </Button>
       </div>
       <NativeChatExpandable open={open}>
@@ -108,35 +124,48 @@ export function NativeChatTurnDiffRollup({
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
   )
+  const hideButton = (
+    <NativeChatCardHideButton
+      updates={{ nativeChatTurnDiffSummary: false }}
+      settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
+      hiddenMessage={t(
+        'components.native-chat.turnDiff.hidden',
+        "Orca won't show turn diffs anymore"
+      )}
+    />
+  )
+  // One whole file is its own summary: the row alone, one line tall, carries the Hide button.
+  const single = diff.files.length === 1 && !diff.truncated
   return (
     <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
+      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint ${single ? 'p-1' : 'p-2'}`}
     >
-      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
-        <span className="min-w-0 truncate">
-          {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-            count: diff.files.length,
-            defaultValue_one: '{{count}} changed file'
-          })}
-        </span>
-        <DiffLineCounts added={diff.added} removed={diff.removed} />
-        {diff.truncated ? (
-          <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-        ) : null}
-        <NativeChatCardHideButton
-          updates={{ nativeChatTurnDiffSummary: false }}
-          settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
-          hiddenMessage={t(
-            'components.native-chat.turnDiff.hidden',
-            "Orca won't show turn diffs anymore"
-          )}
-        />
-      </div>
+      {single ? null : (
+        <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1">
+          <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+            <span className="min-w-0 truncate">
+              {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+                count: diff.files.length,
+                defaultValue_one: '{{count}} changed file'
+              })}
+            </span>
+            <DiffLineCounts added={diff.added} removed={diff.removed} />
+            {diff.truncated ? (
+              <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
+            ) : null}
+          </span>
+          {hideButton}
+        </div>
+      )}
       <div className="space-y-0.5">
         {files.map((file) => (
-          <TurnDiffFileRow key={file.path} file={file} />
+          <TurnDiffFileRow
+            key={file.path}
+            file={file}
+            hideButton={single ? hideButton : undefined}
+          />
         ))}
         {remaining > 0 ? (
           <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>

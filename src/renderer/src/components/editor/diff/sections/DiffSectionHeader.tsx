@@ -9,6 +9,7 @@ import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitPathForDisplay } from '../../panel/header/editor-path-display'
+import { formatDiffLineCountsLabel } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
 
 export function DiffSectionHeader({
   path,
@@ -35,7 +36,8 @@ export function DiffSectionHeader({
   trailingContent?: ReactNode
 }): ReactElement {
   const t = useTranslate()
-  const displayPath = splitPathForDisplay(path)
+  const displayPath = splitPathForDisplay(path, 'posix')
+  const hasLineCounts = added > 0 || removed > 0
   const sectionToggleLabel = collapsed
     ? t('auto.components.editor.DiffSectionHeader.expandSection', 'Expand {{name}}', {
         name: displayPath.fileName
@@ -83,12 +85,24 @@ export function DiffSectionHeader({
         </span>
         <span className="ml-auto flex shrink-0 items-center">
           {dirty && <span className="font-medium ml-1">M</span>}
-          {(added > 0 || removed > 0) && (
+          {hasLineCounts && (
             <span className="diff-section-header-counts tabular-nums ml-2">
-              {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
-              {added > 0 && removed > 0 && <span> </span>}
-              {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              <span aria-hidden="true">
+                {added > 0 && (
+                  <span className="text-[color:var(--git-decoration-added)]">+{added}</span>
+                )}
+                {added > 0 && removed > 0 && <span> </span>}
+                {removed > 0 && (
+                  <span className="text-[color:var(--git-decoration-deleted)] dark:text-[color:color-mix(in_srgb,white_15%,var(--git-decoration-deleted))]">
+                    -{removed}
+                  </span>
+                )}
+              </span>
             </span>
+          )}
+          {/* Outside the counts so a narrow header's display:none cannot drop it from the a11y tree. */}
+          {hasLineCounts && (
+            <span className="sr-only">{formatDiffLineCountsLabel(added, removed, t)}</span>
           )}
         </span>
       </span>

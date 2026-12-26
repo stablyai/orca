@@ -82,6 +82,7 @@ export function commitAgentSessionRewindCompletion(
     ),
     // The rewound transcript decides its dividers; a repair must not re-add one it cut.
     providerSwitchDivider: undefined,
+    stagedTargetSelection: undefined,
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),
@@ -115,7 +116,8 @@ export function commitAgentSessionRewindCompletion(
         epoch: cursor.epoch,
         ...(rewind.contextClearOperationId ? { sequence: cursor.sequence } : {}),
         ...(rewind.filesRestored !== undefined ? { filesRestored: rewind.filesRestored } : {}),
-        ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+        ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
+        ...(rewind.filesPartlyRestored ? { filesPartlyRestored: rewind.filesPartlyRestored } : {})
       }
     }
   })

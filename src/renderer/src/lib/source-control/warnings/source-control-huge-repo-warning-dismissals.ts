@@ -1,12 +1,12 @@
 // Bound the recent working set independently of visibility-filtered ownership maps.
-export const HUGE_REPO_WARNING_DISMISSAL_MAX_WORKTREES = 1024
+const HUGE_REPO_WARNING_DISMISSAL_MAX_WORKTREES = 1024
 
-export type HugeRepoWarningWorktreeIdentity = {
+type HugeRepoWarningWorktreeIdentity = {
   id: string
   instanceId?: string
 }
 
-export type HugeRepoWarningProbe = {
+type HugeRepoWarningProbe = {
   readonly worktreeId: string
   readonly instanceId: string
   readonly lifecycleToken: symbol
@@ -100,8 +100,4 @@ export function forgetHugeRepoWarningDismissalsForWorktrees(
     // Invalidate outstanding probe tokens on removal so late completions cannot resurrect dismissals.
     hugeRepoWarningStateByWorktreeId.delete(worktreeId)
   }
-}
-
-export function clearHugeRepoWarningDismissalsForTests(): void {
-  hugeRepoWarningStateByWorktreeId.clear()
 }

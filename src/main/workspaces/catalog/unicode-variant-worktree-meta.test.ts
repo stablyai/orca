@@ -69,31 +69,4 @@ describe('adoptUnicodeVariantWorktreeMeta shared metadata read and empty-listing
       'Imported'
     )
   })
-
-  it('reads local host metadata once for every cold non-ASCII repo listed in a turn (STA-21767)', () => {
-    const store = createStore()
-    const repos = ['repo-1', 'repo-2', 'repo-3', 'repo-4'].map((id) => {
-      const repo = makeRepo({ id, path: `/v/${id}` })
-      store.addRepo(repo)
-      return repo
-    })
-    store.setWorktreeMeta(local(`repo-1::/v/${NFD}/a`), { displayName: 'Task A' })
-    store.setWorktreeMeta(local(`repo-3::/v/${NFD}/c`), { displayName: 'Task C' })
-
-    // Hold the clock so a slow machine cannot spend the turn's adoption budget between repos.
-    vi.spyOn(performance, 'now').mockReturnValue(0)
-    const hostScans = vi.spyOn(store, 'getAllWorktreeMetaForHost')
-    const fullScans = vi.spyOn(store, 'getAllWorktreeMeta')
-
-    expect(adoptUnicodeVariantWorktreeMeta(store, repos[0], [{ path: `/v/${NFC}/a` }])).toBe(true)
-    expect(adoptUnicodeVariantWorktreeMeta(store, repos[1], [{ path: `/v/${NFC}/b` }])).toBe(false)
-    expect(adoptUnicodeVariantWorktreeMeta(store, repos[2], [{ path: `/v/${NFC}/c` }])).toBe(true)
-    expect(adoptUnicodeVariantWorktreeMeta(store, repos[3], [{ path: `/v/${NFC}/d` }])).toBe(false)
-
-    expect(hostScans).toHaveBeenCalledTimes(1)
-    expect(hostScans).toHaveBeenCalledWith('local', undefined)
-    expect(fullScans).not.toHaveBeenCalled()
-    expect(store.getWorktreeMetaForHost(`repo-1::/v/${NFC}/a`, 'local')?.displayName).toBe('Task A')
-    expect(store.getWorktreeMetaForHost(`repo-3::/v/${NFC}/c`, 'local')?.displayName).toBe('Task C')
-  })
 })

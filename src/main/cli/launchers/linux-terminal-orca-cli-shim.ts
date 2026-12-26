@@ -2,6 +2,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, type Stats } 
 import { dirname, join, resolve } from 'node:path'
 import {
   hasAppImagePathEnvironment,
+  PACKAGE_TYPE_MARKER_MAX_BYTES,
+  readPayloadMarker,
   resolveAppImageRuntimeIdentity
 } from '../../updater/linux-package/appimage-runtime-identity'
 import {
@@ -13,7 +15,10 @@ import {
   removeAppImageLegacyLiveEndpoint
 } from '../appimage/appimage-stable-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
+import {
+  getBundledLauncherPath,
+  LINUX_CLI_COMMAND_NAME
+} from '../packaged-assets/bundled-cli-launcher-path'
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
@@ -36,14 +41,23 @@ export function ensureLinuxTerminalOrcaCliShimDir(
   const resourcesPath =
     options.resourcesPath === undefined ? process.resourcesPath : options.resourcesPath
   const hasExplicitAppImagePath = Object.hasOwn(options, 'appImagePath')
-  const runtimeIdentity = resolveAppImageRuntimeIdentity({ resourcesPath })
-  if (!hasExplicitAppImagePath && hasAppImagePathEnvironment() && !runtimeIdentity) {
-    return null
-  }
   const appImagePath = hasExplicitAppImagePath
     ? (options.appImagePath ?? null)
-    : (runtimeIdentity?.appImagePath ?? null)
-  if (appImagePath) {
+    : (resolveAppImageRuntimeIdentity({ resourcesPath })?.appImagePath ?? null)
+  const hasUnverifiedAppImage =
+    !hasExplicitAppImagePath && !appImagePath && hasAppImagePathEnvironment()
+  // apt/dnf upgrade deb/rpm files in place while Orca runs, so an inherited APPIMAGE must not pin them.
+  const packageType =
+    hasUnverifiedAppImage && resourcesPath
+      ? readPayloadMarker(
+          resourcesPath,
+          join(resourcesPath, 'package-type'),
+          PACKAGE_TYPE_MARKER_MAX_BYTES
+        )
+      : null
+  const isRootPackage = packageType === 'deb' || packageType === 'rpm'
+  // An unverified APPIMAGE (file moved, or inherited from another app) still leaves the running app's launcher.
+  if (appImagePath || (hasUnverifiedAppImage && !isRootPackage)) {
     return ensureAppImageShim(options, resourcesPath, appImagePath)
   }
 
@@ -52,14 +66,14 @@ export function ensureLinuxTerminalOrcaCliShimDir(
   }
   const launcherPath = getBundledLauncherPath('linux', resourcesPath)
   return launcherPath && existsSync(launcherPath)
-    ? ensureShimForLauncher(options.userDataPath, launcherPath)
+    ? ensureShimForScript(options.userDataPath, buildBareOrcaCliScript(launcherPath))
     : null
 }
 
 function ensureAppImageShim(
   options: LinuxTerminalOrcaCliShimOptions,
   resourcesPath: string | null,
-  appImagePath: string
+  appImagePath: string | null
 ): string | null {
   if (!resourcesPath) {
     return null
@@ -72,15 +86,16 @@ function ensureAppImageShim(
     return null
   }
 
-  const stableLauncherPath = ensureAppImageStableLauncher(cacheRootPath)
+  const stableLauncherPath = appImagePath ? ensureAppImageStableLauncher(cacheRootPath) : null
   if (
+    appImagePath &&
     stableLauncherPath &&
     isAppImageInstalledLauncherCurrent({
       appImagePath,
       cacheRootPath
     })
   ) {
-    return ensureShimForLauncher(options.userDataPath, stableLauncherPath)
+    return ensureShimForScript(options.userDataPath, buildBareOrcaCliScript(stableLauncherPath))
   }
 
   const fence = captureAppImageRuntimeFence(liveLauncherPath)
@@ -162,25 +177,37 @@ exec "$launcher" "$@"
 `
 }
 
-function ensureShimForLauncher(userDataPath: string, launcherPath: string): string | null {
-  const script = buildBareOrcaCliScript(launcherPath)
-
-  return ensureShimForScript(userDataPath, script)
-}
+// Delegating keeps the alias current even after a downgrade to a build that only rewrites `orca`.
+const ALIAS_SCRIPT = '#!/usr/bin/env bash\nexec "${0%/*}/orca" "$@"\n'
+// Per-process memo keeps steady-state spawns at one read and one chmod.
+let verifiedAliasPath: string | null = null
 
 function ensureShimForScript(userDataPath: string, script: string): string | null {
   const shimDir = join(userDataPath, SHIM_DIR_NAME)
-  const shimPath = join(shimDir, 'orca')
+  // Desktop launches advertise `orca-ide`; inside an AppImage that name is also the Electron binary.
+  const aliasPath = join(shimDir, LINUX_CLI_COMMAND_NAME)
+  const shims: [string, string][] = [
+    [join(shimDir, 'orca'), script],
+    [aliasPath, ALIAS_SCRIPT]
+  ]
   try {
-    if (readShim(shimPath) !== script) {
-      mkdirSync(shimDir, { recursive: true })
-      // Bash reads scripts incrementally; an in-place rewrite can run a half-old, half-new shim.
-      writeFileAtomically(shimPath, script, { mode: 0o755 })
+    for (const [shimPath, content] of shims) {
+      if (shimPath === verifiedAliasPath) {
+        continue
+      }
+      if (readShim(shimPath) !== content) {
+        mkdirSync(shimDir, { recursive: true })
+        // Bash reads scripts incrementally; an in-place rewrite can run a half-old, half-new shim.
+        writeFileAtomically(shimPath, content, { mode: 0o755 })
+        // A rewritten `orca` can mean the dir was recreated, so the alias needs a fresh check too.
+        verifiedAliasPath = null
+      }
+      chmodSync(shimPath, 0o755)
     }
-    chmodSync(shimPath, 0o755)
   } catch {
     return null
   }
+  verifiedAliasPath = aliasPath
   return shimDir
 }
 

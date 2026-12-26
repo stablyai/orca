@@ -13,10 +13,11 @@ import {
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { WorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { wasCreatedWorktreeSetupSkipped } from '../../../../../../../workspace-hooks/created-worktree-setup-trust'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey
+  parseWorkspaceKey,
+  type WorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
@@ -45,7 +46,10 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   botOwner?: WorkspaceBotOwner
 }): Promise<WorkerWorktreeCreationTarget> {
   const { requestedWorktree, repo } = args
-  const botOwner = args.botOwner ? { botOwner: { ...args.botOwner, how: 'created' as const } } : {}
+  const placement = requestedWorktree === 'new-top-level' ? { placement: 'top-level' as const } : {}
+  const botOwner = args.botOwner
+    ? { botOwner: { ...args.botOwner, how: 'created' as const, ...placement } }
+    : {}
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
     return { repoSelector: repo, ...botOwner }
@@ -133,6 +137,7 @@ export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
+  terminalTitle: string
   requestedWorktree: string
   target: WorkerWorktreeCreationTarget
   /** Recorded on the new workspace's lineage, so it reads as this worker's. */
@@ -168,18 +173,19 @@ export async function createWorkerWorktree(args: {
     params.setup,
     readUnattendedSetupTrustContext(runtime)
   )
+  const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
+  const creating = { dispatchId, stage: 'worktree_creating' }
+  const recordWorktreeLeft = (id: string): void => {
+    const residualResources = [{ kind: 'worktree', action, id }]
+    db.workerStages.recordWorkerStage({ ...creating, residualResources })
+  }
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-  const created = await runtime.createManagedWorktree({
+  db.workerStages.recordWorkerStage({ ...creating, effects })
+  const created = await runtime.parts.workspaceCreation.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({
-        dispatchId,
-        stage: 'worktree_creating',
-        terminalHandle: terminal.handle,
-        effects
-      })
+      db.workerStages.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
@@ -197,10 +203,16 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    onUnregisteredCheckoutLeft: recordWorktreeLeft,
+    onWorkspaceCreated: (id) => {
+      // Setup or a terminal can still fail after this, and the workspace stays.
+      recordWorktreeLeft(id)
+      args.onWorkspaceCreated?.(id)
+    },
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
+          startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
@@ -232,13 +244,14 @@ export async function createWorkerWorktree(args: {
   const terminalHandle = created.startupTerminal?.handle
   effects.push({
     kind: 'worktree',
-    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+    action,
     id: created.worktree.id,
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
-    hostScope: repoWorktreeHostScope(repo)
+    hostScope: repoWorktreeHostScope(repo),
+    baseRef: created.worktree.baseRef
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,
@@ -246,7 +259,7 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
-  const effectiveDecision = created.setupTrustMismatch ? 'skip' : setupLaunch.decision
+  const effectiveDecision = wasCreatedWorktreeSetupSkipped(created) ? 'skip' : setupLaunch.decision
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: effectiveDecision,
@@ -293,18 +306,11 @@ export async function createWorkerWorktree(args: {
       leafId: terminal.leafId
     })
   }
-  const setupTerminal = effects.find(
-    (effect) => effect.kind === 'terminal' && effect.role === 'setup'
-  )
+  const setupTerminal = effects.find(({ kind, role }) => kind === 'terminal' && role === 'setup')
   effects.push({
     kind: 'setup',
     action: effectiveDecision,
-    requested: setupReceipt.requested,
-    effective: setupReceipt.effective,
-    source: setupReceipt.source,
-    hookFound: setupReceipt.hookFound,
-    startupPolicy: setupReceipt.startupPolicy,
-    state: setupReceipt.state,
+    ...setupReceipt,
     terminalId: setupTerminalHandle ?? setupTerminal?.id
   })
   return {

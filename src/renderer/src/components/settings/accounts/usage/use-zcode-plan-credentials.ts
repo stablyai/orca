@@ -1,7 +1,8 @@
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../../store/index'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ZcodePlanCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -12,6 +13,7 @@ import {
   usageCredentialAccessAfterError,
   type UsageCredentialAccess
 } from './usage-credential-host'
+import { appStoreActions } from '@/store/actions'
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
 
@@ -21,7 +23,8 @@ export function useZcodePlanCredentials(
   owner: RuntimeClientTarget = LOCAL_OWNER
 ) {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const saved = useInlineSuccess()
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [status, setStatus] = useState<ZcodePlanCredentialsStatus | null>(null)
   const [access, setAccess] = useState<UsageCredentialAccess>(
     owner.kind === 'local' ? 'ready' : 'checking'
@@ -61,12 +64,23 @@ export function useZcodePlanCredentials(
     }
   }, [updatedAt, credentialBusy, ownerEnvironmentId])
 
+  const showUpdateFailed = (description: string | undefined): void => {
+    toast.error(
+      t(
+        'auto.components.settings.ZcodePlanAccountsSection.keySaveFailed',
+        'GLM Coding Plan credential update failed.'
+      ),
+      { description }
+    )
+  }
+
   const updateCredential = async (action: 'save' | 'clear'): Promise<void> => {
     if (mutationPending.current) {
       return
     }
     readGeneration.current += 1
     mutationPending.current = true
+    saved.clear()
     setCredentialBusy(true)
     try {
       const next =
@@ -78,15 +92,23 @@ export function useZcodePlanCredentials(
         typeof next.apiKeyConfigured !== 'boolean' ||
         typeof next.zcodeCliConfigured !== 'boolean'
       ) {
-        throw new Error(
-          'GLM Coding Plan keys can only be changed in the desktop app on the computer running Orca.'
+        showUpdateFailed(
+          t(
+            'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
+            'Change the plan site and API key in the desktop app on the computer running Orca.'
+          )
         )
+        return
+      }
+      if (action === 'save' && !next.apiKeyConfigured) {
+        showUpdateFailed(undefined)
+        return
       }
       setStatus(next)
       setApiKeyDraft('')
       recordFeatureInteraction('usage-tracking')
       if (action === 'save') {
-        toast.success(
+        saved.confirm(
           t(
             'auto.components.settings.ZcodePlanAccountsSection.keySaved',
             'GLM Coding Plan API key saved.'
@@ -97,12 +119,8 @@ export function useZcodePlanCredentials(
       if (error instanceof UsageCredentialsHostOutdatedError) {
         setAccess('outdated')
       }
-      toast.error(
-        t(
-          'auto.components.settings.ZcodePlanAccountsSection.keySaveFailed',
-          'GLM Coding Plan credential update failed.'
-        ),
-        { description: error instanceof Error ? error.message : String(error) }
+      showUpdateFailed(
+        error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       )
     } finally {
       mutationPending.current = false
@@ -114,7 +132,11 @@ export function useZcodePlanCredentials(
     status,
     access,
     apiKeyDraft,
-    setApiKeyDraft,
+    statusRegion: saved.statusRegion,
+    setApiKeyDraft: (draft: string) => {
+      saved.clear()
+      setApiKeyDraft(draft)
+    },
     credentialBusy,
     saveApiKey: () => updateCredential('save'),
     clearApiKey: () => updateCredential('clear')

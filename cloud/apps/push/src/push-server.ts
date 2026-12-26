@@ -1,3 +1,4 @@
+import { lookUpAdmittedSession } from './http/admitted-session-lookup.js'
 import { PushAuthAdmission } from './http/push-auth-admission.js'
 import { createAdaptorServer } from '@hono/node-server'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
@@ -6,7 +7,11 @@ import {
   PushHostChallengeRequestSchema,
   PushHostSessionRequestSchema
 } from '@orca-cloud/push-contract/host-auth-messages'
-import { PushSendRequestSchema, type PushSendResult } from '@orca-cloud/push-contract/send-messages'
+import {
+  PushSendRequestSchema,
+  pushReceiptHints,
+  type PushSendResult
+} from '@orca-cloud/push-contract/send-messages'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { ApnsClient } from './providers/apns/apns-client.js'
@@ -19,7 +24,7 @@ import {
   ClientIpRateLimiter,
   readClientIp
 } from './http/client-ip-rate-limit.js'
-import { DurablePushStore } from './delivery/durable-push-store.js'
+import { HostPacedPushStore } from './delivery/host-paced-push-store.js'
 import { DurablePushWorker } from './delivery/durable-push-worker.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './devices/device-registry-store.js'
@@ -70,7 +75,7 @@ export function createPushServer(
   const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
   const devices = new PushDeviceRegistryStore(database, now)
-  const deliveryStore = new DurablePushStore(
+  const deliveryStore = new HostPacedPushStore(
     database,
     now,
     reserveRequestConnection(database, config.databasePoolMax)
@@ -161,12 +166,11 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
-      const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
-      return result
-    })
+    const session = await lookUpAdmittedSession(
+      { sessions, admission: authAdmission, invalidBearerIps },
+      bearer,
+      ip
+    )
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)
@@ -181,7 +185,6 @@ export function createPushServer(
       return context.json({ error: 'rate_limited' }, 429)
     context.set('hostFingerprint', session.hostFingerprint)
     await next()
-    return
   }
   // `/v1/devices/*` matches `/v1/devices` itself; a second registration for the
   // bare path would run both middlewares twice on it.
@@ -262,7 +265,11 @@ export function createPushServer(
     const hostFingerprint = context.get('hostFingerprint')
     const owned = await devices.findOwned(hostFingerprint, body.data.registrationIds)
     const results: PushSendResult[] = []
-    for (const registrationId of body.data.registrationIds) {
+    const hints = pushReceiptHints(
+      context.req.header('x-orca-push-receipts'),
+      body.data.registrationIds.length
+    )
+    for (const [index, registrationId] of body.data.registrationIds.entries()) {
       const device = owned.get(registrationId)
       if (!device) {
         observability.record('send_error')
@@ -274,18 +281,14 @@ export function createPushServer(
         results.push({ registrationId, status: 'dead' })
         continue
       }
-      const reservation = await deliveryStore.accept(
+      const result = await deliveryStore.accept(
         hostFingerprint,
         registrationId,
-        body.data.notification
+        body.data.notification,
+        hints[index]
       )
-      if (reservation !== 'queued') {
-        observability.record(reservation === 'rate_limited' ? 'send_rate_limited' : 'send_error')
-        results.push({ registrationId, status: reservation })
-        continue
-      }
-      observability.record('send_queued')
-      results.push({ registrationId, status: 'queued' })
+      observability.record(`send_${result.status}`)
+      results.push(result)
     }
     if (results.some((result) => result.status === 'queued')) worker.wake()
     return context.json({ results })

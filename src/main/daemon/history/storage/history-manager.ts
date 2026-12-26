@@ -164,14 +164,15 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
     this.registerWriter(sessionId, recoveryFreeze)
     const writer = this.writers.get(sessionId)
-    if (!writer) {
-      return
+    if (writer) {
+      this.updateMeta(sessionId, { endedAt: null, exitCode: null })
     }
-    try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: null, exitCode: null })
-    } catch (err) {
-      this.handleWriteError(sessionId, err)
-    }
+  }
+
+  /** A restored shell can start elsewhere than the one it replaces; its writer may be suspended. */
+  recordRestoredStart(sessionId: string, cwd: string): void {
+    // The probed folder too: it outranks the checkpoint the old shell left.
+    this.updateMeta(sessionId, { cwd, lastProbedCwd: cwd })
   }
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
@@ -183,12 +184,12 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
   }
 
-  /** At log capacity, return needs-checkpoint so the caller can checkpoint and reset the log. */
+  /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */
   appendIncrements(
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
     const writer =
       !this.disabledSessions.has(sessionId) && records.length > 0
         ? this.writers.get(sessionId)
@@ -255,21 +256,14 @@ export class HistoryManager {
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
-    const writer = this.writers.get(sessionId)
-    if (!writer) {
+    if (!this.writers.delete(sessionId)) {
       return
     }
-
-    this.writers.delete(sessionId)
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
     await this.mutations.wait(sessionId)
-    try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode })
-    } catch (err) {
-      // Missing endedAt would falsely authorize cold restore on the next launch.
-      this.handleWriteError(sessionId, err)
-    }
+    // Missing endedAt would falsely authorize cold restore on the next launch.
+    this.updateMeta(sessionId, { endedAt: new Date().toISOString(), exitCode })
   }
 
   async removeSession(sessionId: string): Promise<void> {
@@ -313,6 +307,14 @@ export class HistoryManager {
       } catch {
         this.disabledSessions.add(sessionId)
       }
+    }
+  }
+
+  private updateMeta(sessionId: string, updates: Partial<SessionMeta>): void {
+    try {
+      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates)
+    } catch (err) {
+      this.handleWriteError(sessionId, err)
     }
   }
 

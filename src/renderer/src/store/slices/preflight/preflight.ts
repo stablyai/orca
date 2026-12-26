@@ -5,6 +5,7 @@ import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-prefli
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import type { StateCreator } from 'zustand'
 import type {
+  PreflightCheckOptions,
   PreflightRuntimeContext,
   PreflightStatus
 } from '../../../../../preload/api/preflight/preflight-api'
@@ -23,13 +24,18 @@ export type PreflightSlice = {
   preflightStatusError: string | null
   preflightStatusHost: PreflightStatusHost | null
 
-  /** `wakeWslDistro`: a user act (window focus, a click) that may start the focused workspace's stopped WSL distro. */
-  refreshPreflightStatus: (options?: { force?: boolean; wakeWslDistro?: boolean }) => Promise<void>
+  /** `wakeWslDistro`: a click meant to start the focused workspace's stopped WSL distro; focus is not one. */
+  refreshPreflightStatus: (options?: PreflightCheckOptions) => Promise<void>
   invalidatePreflightStatus: () => void
 }
 
 let nonForcedPreflightRequest: { key: string; promise: Promise<void> } | null = null
-let forcedPreflightRequest: { key: string; promise: Promise<void>; wake: boolean } | null = null
+let forcedPreflightRequest: {
+  key: string
+  promise: Promise<void>
+  wake: boolean
+  reuseWslHostedCli: boolean
+} | null = null
 let latestPreflightRequestId = 0
 
 function getErrorMessage(error: unknown): string {
@@ -40,7 +46,7 @@ function buildPreflightArgs(
   force: boolean,
   wake: boolean,
   context: LocalPreflightContext
-): (PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }) | undefined {
+): (PreflightRuntimeContext & PreflightCheckOptions) | undefined {
   const wslDistro = context?.wslDistro
   const wslDefault = context?.wslDefault === true
   const projectRuntime = context?.projectRuntime
@@ -84,6 +90,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
 
   refreshPreflightStatus: async (options) => {
     const force = options?.force === true
+    const reuseWslHostedCli = options?.reuseWslHostedCli === true
     const wake = options?.wakeWslDistro === true
     const context = getLocalPreflightContext(get())
     const contextKey = localPreflightContextKey(context)
@@ -97,7 +104,8 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     if (
       force &&
       forcedPreflightRequest?.key === contextKey &&
-      (forcedPreflightRequest.wake || !wake)
+      (forcedPreflightRequest.wake || !wake) &&
+      (reuseWslHostedCli || !forcedPreflightRequest.reuseWslHostedCli)
     ) {
       return forcedPreflightRequest.promise
     }
@@ -109,6 +117,9 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const runtimeTarget = workspaceTarget ?? defaultScopeHost(get().settings)
     const statusHost = { target: runtimeTarget, followsWorkspace: workspaceTarget !== null }
     const preflightArgs = buildPreflightArgs(force, wake, context)
+    if (preflightArgs && reuseWslHostedCli) {
+      preflightArgs.reuseWslHostedCli = true
+    }
     // A background re-ask keeps the shown answer; only a Re-check or a new context shows checking.
     const revalidating =
       !force && !contextChanged && get().preflightStatus !== null && !get().preflightStatusError
@@ -165,7 +176,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     if (!force) {
       nonForcedPreflightRequest = { key: contextKey, promise: request }
     } else {
-      forcedPreflightRequest = { key: contextKey, promise: request, wake }
+      forcedPreflightRequest = { key: contextKey, promise: request, wake, reuseWslHostedCli }
     }
 
     return request

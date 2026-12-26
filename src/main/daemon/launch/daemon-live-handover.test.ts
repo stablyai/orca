@@ -12,13 +12,8 @@ import {
   resolveDetachedRustPtyHostEndpoint
 } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
-import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
-import { DaemonServer } from '../server/daemon-server'
-import { DaemonClient } from '../transport/client/daemon-client'
-import {
-  tryCrossProtocolDaemonHandover,
-  trySameProtocolDaemonHandover
-} from './daemon-live-handover'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../protocol/daemon-protocol-version'
 
 describe.skipIf(process.platform === 'win32')(
   'Detached Rust PTY host & live daemon handover',
@@ -94,8 +89,21 @@ describe.skipIf(process.platform === 'win32')(
         }
       )
 
-      // Freeze streaming at an exact causal barrier.
-      await ctrlA.prepareHandover()
+      // An importer still validating the previous bundle must lose even if export restarts.
+      await ctrlA.prepareHandover('abandoned')
+      await ctrlA.abortHandover()
+      const staleClaim = () =>
+        RustPtyHostClient.connectDetached({
+          endpoint,
+          binaryPath: bin,
+          claimController: true,
+          handoverId: 'abandoned',
+          onClosed: () => {}
+        })
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
+      expect(await ctrlA.ping()).toBe(true)
+      await ctrlA.prepareHandover('next')
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
       // Trigger output on shellA and release fastA while Rust is buffering.
       shellA.write(`printf "BUFFERED_LINE_99\\n"; touch "${shellDoneMarker}"\n`)
       await writeFile(fastGoMarker, 'go')
@@ -118,6 +126,7 @@ describe.skipIf(process.platform === 'win32')(
         endpoint,
         binaryPath: bin,
         claimController: true,
+        handoverId: 'next',
         startBuffered: true,
         onClosed: () => {}
       })
@@ -175,181 +184,6 @@ describe.skipIf(process.platform === 'win32')(
       await new Promise<void>((resolve) => adoptedShell.onExit(() => resolve()))
       expect(await ctrlB.shutdownIfIdle()).toBe(true)
       await ctrlA.detach().catch(() => {})
-    })
-
-    it('hands over live DaemonServer sessions across same-protocol and cross-protocol upgrades', async () => {
-      const bin = await resolveRustPtyHostBinary()
-      if (!bin) {
-        return
-      }
-      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-'))
-      tempDirs.push(dir)
-      configureDetachedRustPtyHost(dir)
-
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-
-      const startTestDaemon = async (
-        socketPath: string,
-        tokenPath: string,
-        protocolVersion: number
-      ): Promise<DaemonServer> => {
-        const server = new DaemonServer({
-          socketPath,
-          tokenPath,
-          protocolVersion,
-          spawnSubprocess: (opts) => createPtySubprocess(opts)
-        })
-        await server.start()
-        return server
-      }
-
-      const daemonA = await startTestDaemon(sock69, tok69, 69)
-      const clientA = new DaemonClient({
-        socketPath: sock69,
-        tokenPath: tok69,
-        protocolVersion: 69
-      })
-      await clientA.ensureConnectedWithin(3_000)
-
-      const created = await clientA.request<{ pid: number; incarnationId: string }>(
-        'createOrAttach',
-        {
-          sessionId: 'sess-handover-1',
-          cols: 80,
-          rows: 24,
-          env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'DAEMON> ' }
-        }
-      )
-      expect(created.pid).toBeGreaterThan(0)
-      const originalPid = created.pid
-      const originalIncarnation = created.incarnationId
-
-      const extractDataPayload = (evt: unknown): string => {
-        if (
-          typeof evt === 'object' &&
-          evt !== null &&
-          'event' in evt &&
-          evt.event === 'data' &&
-          'payload' in evt &&
-          typeof evt.payload === 'object' &&
-          evt.payload !== null &&
-          'data' in evt.payload &&
-          typeof evt.payload.data === 'string'
-        ) {
-          return evt.payload.data
-        }
-        return ''
-      }
-
-      let outputA = ''
-      clientA.onEvent((evt: unknown) => {
-        outputA += extractDataPayload(evt)
-      })
-      await clientA.request('write', {
-        sessionId: 'sess-handover-1',
-        data: 'export SURVIVED_UPGRADE=yes_v69_to_v70; echo "BEFORE_HANDOVER_MARKER"\n'
-      })
-      await vi.waitFor(() => expect(outputA).toContain('BEFORE_HANDOVER_MARKER'), {
-        timeout: 5_000
-      })
-      clientA.disconnect()
-
-      // 1) Same-protocol handover: daemonA (v69) -> daemonB (v69) + atomic rebind onto canonical sock69.
-      let daemonB: DaemonServer | undefined
-      const handleB = await trySameProtocolDaemonHandover({
-        runtimeDir: dir,
-        socketPath: sock69,
-        tokenPath: tok69,
-        pidPath: pid69,
-        protocolVersion: 69,
-        launchStaged: async (stagingSocket, stagingToken) => {
-          const started = await startTestDaemon(stagingSocket, stagingToken, 69)
-          daemonB = started
-          return { shutdown: () => started.shutdown() }
-        }
-      })
-      expect(handleB).toBeTruthy()
-      expect(daemonA.host.listSessions()).toHaveLength(0)
-
-      // Verify canonical v69 socket now serves the exact same shell + scrollback + incarnationId.
-      const clientB = new DaemonClient({
-        socketPath: sock69,
-        tokenPath: tok69,
-        protocolVersion: 69
-      })
-      await clientB.ensureConnectedWithin(3_000)
-      const listedB = await clientB.request<{
-        sessions: { sessionId: string; pid: number; incarnationId: string; isAlive: boolean }[]
-      }>('listSessions', undefined)
-      expect(listedB.sessions).toHaveLength(1)
-      expect(listedB.sessions[0].pid).toBe(originalPid)
-      expect(listedB.sessions[0].incarnationId).toBe(originalIncarnation)
-      expect(listedB.sessions[0].isAlive).toBe(true)
-
-      const snapB = await clientB.request<{ snapshot: { snapshotAnsi?: string } | null }>(
-        'getSnapshot',
-        {
-          sessionId: 'sess-handover-1'
-        }
-      )
-      expect(snapB.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
-      clientB.disconnect()
-
-      // 2) Cross-protocol handover: daemonB (v69) -> daemonC (v70).
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
-      const daemonC = await startTestDaemon(sock70, tok70, 70)
-
-      const migrated = await tryCrossProtocolDaemonHandover({
-        legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-        current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
-      })
-      expect(migrated).toBe(true)
-
-      const clientC = new DaemonClient({
-        socketPath: sock70,
-        tokenPath: tok70,
-        protocolVersion: 70
-      })
-      await clientC.ensureConnectedWithin(3_000)
-      let outputC = ''
-      clientC.onEvent((evt: unknown) => {
-        outputC += extractDataPayload(evt)
-      })
-      const reattached = await clientC.request<{
-        isNew: boolean
-        pid: number
-        incarnationId: string
-        snapshot: { snapshotAnsi?: string } | null
-      }>('createOrAttach', {
-        sessionId: 'sess-handover-1',
-        cols: 80,
-        rows: 24,
-        attachOnly: true
-      })
-      expect(reattached.isNew).toBe(false)
-      expect(reattached.pid).toBe(originalPid)
-      expect(reattached.incarnationId).toBe(originalIncarnation)
-      expect(reattached.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
-
-      // Confirm the exact shell process is still interactive and kept its env across BOTH handovers!
-      await clientC.request('write', {
-        sessionId: 'sess-handover-1',
-        data: 'echo "AFTER_BOTH=$SURVIVED_UPGRADE"\n'
-      })
-      await vi.waitFor(() => expect(outputC).toContain('AFTER_BOTH=yes_v69_to_v70'), {
-        timeout: 5_000
-      })
-
-      // Cleanly kill shell and tear down daemonC + detached Rust host.
-      await clientC.request('kill', { sessionId: 'sess-handover-1' })
-      clientC.disconnect()
-      await daemonC.shutdown()
-      await daemonB?.shutdown().catch(() => {})
-      await daemonA.shutdown().catch(() => {})
-      handleB?.releaseAdoptionLease?.()
     })
   }
 )

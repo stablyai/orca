@@ -9,7 +9,9 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SessionTerminationController } from './session-termination-controller'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { createSessionInitialOutput } from './session-initial-output'
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { SessionState } from '../protocol/daemon-rpc-contract'
+import { withWslShellReportedExit } from './session-wsl-shell-exit-marker'
 
 export type SessionTeardownContext = {
   incarnationId: string
@@ -19,6 +21,8 @@ export type SessionTeardownContext = {
   setExitCause: (cause: TerminalExitCause | undefined) => void
   isDisposed: () => boolean
   drainStartupOutput: () => void
+  /** A WSL bridge pane: the status its guest shell's exit marker reported, if any. */
+  wslShellReportedStatus: () => number | undefined
   teardownSubprocess: () => void
   onSessionExit?: (code: number) => void
   initialOutput: ReturnType<typeof createSessionInitialOutput>
@@ -65,7 +69,11 @@ export function handleSessionSubprocessExit(
     return
   }
   ctx.drainStartupOutput()
-  cause = ctx.initialOutput.resolveExit(code, cause, ctx.incarnationId)
+  cause = withWslShellReportedExit(
+    ctx.initialOutput.resolveExit(code, cause, ctx.incarnationId),
+    code,
+    ctx.wslShellReportedStatus()
+  )
   ctx.setExitCause(cause)
   ctx.setExitCode(code)
   ctx.setState('exited')
@@ -91,6 +99,7 @@ export async function exportSessionHandoverRecord(
     readonly incarnationId: string
     readonly terminalHandle: string | null
     readonly launchAgent: TuiAgent | null
+    readonly launchNote: { forHandover: DaemonLaunchNote | null }
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
   },
@@ -115,6 +124,7 @@ export async function exportSessionHandoverRecord(
         incarnationId: session.incarnationId,
         terminalHandle: session.terminalHandle,
         launchAgent: session.launchAgent,
+        launchNote: session.launchNote.forHandover,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
         appliedSize: outputPlane.getAppliedSize(),

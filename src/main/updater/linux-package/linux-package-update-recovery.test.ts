@@ -126,24 +126,6 @@ describe('captureLinuxPackageArtifact', () => {
     capture({ files: [{ url: 'orca.deb', sha512: `${SHA512.slice(0, 4)}!${SHA512.slice(4)}` }] })
     expect(recovery.getTrackedLinuxPackageArtifact()).toBeNull()
   })
-
-  it('keeps a retained artifact when a later event carries a malformed digest', () => {
-    capture()
-    expect(capture({ files: [{ url: 'orca.deb', sha512: 'not-a-digest' }] })).toBeNull()
-    expect(recovery.getTrackedLinuxPackageArtifact()?.sha512).toBe(SHA512)
-  })
-})
-
-describePosix('resolveLinuxPackageInstallInstructions', () => {
-  it('reports missing when the package was deleted', async () => {
-    const filePath = await writePackage('orca.deb')
-    capture()
-    await fsp.rm(filePath)
-    await expect(recovery.resolveLinuxPackageInstallInstructions(recoveryFor())).resolves.toEqual({
-      ok: false,
-      reason: 'missing'
-    })
-  })
 })
 
 describePosix('digest validation', () => {

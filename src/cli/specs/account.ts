@@ -6,6 +6,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'add'],
     summary: 'Add a managed agent account by signing in on this Orca host',
+    rootHelp: { section: 'Accounts', summary: 'Add a managed agent account on this Orca host' },
     usage:
       'orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'label', 'integration', 'method', 'answer'],
@@ -13,7 +14,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Runs the agent login (`claude login` / `codex login`) in this terminal, then registers the account with the local Orca runtime.',
       'Codex uses device authorization so the browser can complete sign-in from a different machine.',
-      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. On macOS and Linux, Devin uses `devin auth login --force-manual-token-flow`; Devin on Windows always uses its System sign-in, so Orca cannot add separate Devin accounts there.',
+      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. Devin uses `devin auth login --force-manual-token-flow`.',
       'Use --integration <id> to skip the OpenCode integration picker; --label names the saved OpenCode or Devin profile.',
       'Use --method <id> and repeated --answer <key=value> to pass OpenCode its login method and form answers, so sign-in can finish without an interactive terminal.',
       'Antigravity accounts are saved from the current `agy` login in Orca Settings > AI Provider Accounts.',
@@ -30,6 +31,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'list'],
     summary: 'List managed agent accounts on this Orca host',
+    rootHelp: { section: 'Accounts' },
     usage: 'orca account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
     notes: [
@@ -41,6 +43,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'select'],
     summary: 'Select the account new agent launches use on this Orca host',
+    rootHelp: { section: 'Accounts', summary: 'Select the account new agent launches use' },
     usage:
       'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
@@ -59,6 +62,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     aliases: [['account', 'remove']],
     destructive: true,
     summary: 'Remove a managed agent account and its private data',
+    rootHelp: { section: 'Accounts' },
     usage:
       'orca account rm --agent claude|codex|opencode|devin|antigravity --account <id|email|label> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],

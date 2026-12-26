@@ -26,6 +26,7 @@ export const ORCAD_MIGRATION_PATH_FIELDS: readonly {
   { at: 'repositories[].worktreeBasePath', kind: 'maybe-absolute' },
   { at: 'repositories[].externalWorktreeInboxBaselinePaths[]', kind: 'absolute' },
   { at: 'repositories[].importedExternalWorktreePaths[]', kind: 'absolute' },
+  { at: 'repositories[].forgottenWorktreePaths[]', kind: 'absolute' },
   { at: 'repositories[].symlinkPaths[]', kind: 'relative' },
   { at: 'repositories[].customWorktreeVisibilitySources[].rootPath', kind: 'absolute' },
   { at: 'projectGroups[].parentPath', kind: 'absolute' },
@@ -173,29 +174,6 @@ export const ORCAD_MIGRATION_PATH_FIELDS: readonly {
     at: 'dormantState.clientState.clientHostedBrowserCloseIntents[].worktreeId',
     kind: 'worktree-id'
   }
-]
-
-/** Keep source keys for post-commit subtraction; recompute derived keys instead of mapping their strings. */
-export const ORCAD_MIGRATION_UNREWRITTEN_PATH_FIELDS: readonly { at: string; why: string }[] = [
-  { at: 'dormantState.worktreeMeta[].sourceKey', why: 'source-side key' },
-  { at: 'dormantState.worktreeLineage[].sourceKey', why: 'source-side key' },
-  { at: 'dormantState.workspaceLineage[].sourceKey', why: 'source-side key' },
-  { at: 'dormantState.retiredWorktreeNamespaces[].sourceNamespaceKeys[]', why: 'source-side key' },
-  {
-    at: 'dormantState.retiredWorktreeNamespaces[].namespaceKey',
-    why: 'normalized comparison key: recompute for the destination host'
-  },
-  {
-    at: 'dormantState.worktreeMeta[].meta.mobileDiffReview.files{key}',
-    why: 'relative paths only'
-  },
-  { at: 'repositories[].repoIcon.label', why: 'relative path only' },
-  {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.launchConfig.agentEnv{}',
-    why: 'free-form'
-  },
-  { at: 'repositories[].hookSettings', why: 'free-form shell text' },
-  { at: 'repositories[].gitRemoteIdentity.remoteUrl', why: 'git remote URL' }
 ]
 
 function docLocationFields(at: string): { at: string; kind: OrcadMigrationPathFieldKind }[] {

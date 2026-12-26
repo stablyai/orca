@@ -3,6 +3,7 @@ import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
 import type { MobileE2EETransport, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
+import { isRecord } from '../../validation/record'
 
 export type PairedE2EEFraming = 'legacy' | 'v2'
 
@@ -26,11 +27,16 @@ export type PairedE2EEDeviceKeyCredential = {
   | { signProof: (transcriptHashB64: string) => string }
 )
 
+export const PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE =
+  'Remote Orca runtime identity does not match the pinned host key. If the server was reinitialized or replaced, generate a new pairing code on the server and re-pair this client.'
+
 export type PairedE2EEReadyVerdict =
   | 'accepted'
   // Not JSON. Legacy clients treat this as an encrypted frame.
   | 'invalid'
-  // JSON, but not a ready this hello accepts (wrong type, bad v2 transcript, re-keyed host).
+  // Valid v2 e2ee_ready for this hello, but the server public key differs from our pinned key.
+  | 'host_key_mismatch'
+  // JSON, but not a ready this hello accepts (wrong type, bad v2 transcript, unsupported cipher).
   | 'unexpected'
   // A legacy ready from a host this client has seen speak v2.
   | 'downgrade_refused'
@@ -243,11 +249,7 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     precomputeSharedSecret: () => session.precomputeSharedSecret(),
     acceptReadyText: (frame) => {
       const ready = parseJsonOrUndefined(frame, parseJson)
-      return ready === undefined
-        ? 'invalid'
-        : session.acceptReady(ready)
-          ? 'accepted'
-          : 'unexpected'
+      return ready === undefined ? 'invalid' : session.classifyReady(ready)
     },
     transcriptHashB64: () => (session.isReady ? session.transcriptHashB64 : null),
     sealAuthSync: sealSyncAuth,
@@ -314,10 +316,6 @@ function parseJsonOrUndefined(text: string, parseJson: (text: string) => unknown
   } catch {
     return undefined
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readStringField(value: unknown, field: string): string | null {

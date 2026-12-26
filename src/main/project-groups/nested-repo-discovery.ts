@@ -4,9 +4,9 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
-import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
+import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -64,7 +64,7 @@ async function mayNeedGitDiscovery(path: string, signal?: AbortSignal): Promise<
   try {
     if (process.platform === 'win32') {
       // WSL can discover Git through its shell environment rather than this process's environment.
-      if (parseWslUncPath(path)) {
+      if (isWslBackedPath(path)) {
         return true
       }
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })
@@ -135,7 +135,7 @@ export async function scanNestedRepos(args: {
     isSelectedPathGitRepo: async (path: string) =>
       (await mayNeedGitDiscovery(path, args.signal)) &&
       !args.signal?.aborted &&
-      ((await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path)))
+      (await inspectGitRepoForRegistrationAsync(path)).isRepo
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,
@@ -160,7 +160,7 @@ export async function scanNestedRepos(args: {
     args.onProgress?.(buildResult('non_git_folder'))
   }
 
-  if (await filesystem.isSelectedPathGitRepo(args.path)) {
+  if (await filesystem.hasGitMarker(args.path)) {
     return buildResult('git_repo')
   }
   if (noteAbort()) {
@@ -266,5 +266,8 @@ export async function scanNestedRepos(args: {
     }
   }
 
-  return buildResult('non_git_folder')
+  // A plain folder offers the repos it holds; without any, only a tracked one stands for the repo around it.
+  const usesEnclosingRepo =
+    repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
+  return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')
 }

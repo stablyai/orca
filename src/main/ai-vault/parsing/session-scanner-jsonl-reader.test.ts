@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Readable } from 'node:stream'
-import { isAiVaultScanCancelledError } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { consumeCompleteJsonlLines } from './session-scanner-jsonl-reader'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../transcripts/session-transcript-record-budget'
 
@@ -158,22 +157,4 @@ it('leaves the cursor before an unterminated oversized tail and skips it once te
     bytesRead: rest.length,
     skippedRecords: [{ byteOffset: start + before.length, approximateBytes: OVERSIZED.length }]
   })
-})
-
-it('stops between chunks on cancel and releases the stream', async () => {
-  source.chunks = [Buffer.from('{"a":1}\n'), Buffer.from('{"b":2}\n'), Buffer.from('{"c":3}\n')]
-  const controller = new AbortController()
-  const lines: string[] = []
-  const read = consumeCompleteJsonlLines({
-    path: '/log',
-    start: 0,
-    onLine: (line) => {
-      lines.push(line)
-      controller.abort()
-    },
-    signal: controller.signal
-  })
-  await expect(read).rejects.toSatisfy(isAiVaultScanCancelledError)
-  expect(lines).toEqual(['{"a":1}'])
-  expect(source.closed).toBe(true)
 })

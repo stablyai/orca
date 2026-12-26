@@ -9,6 +9,7 @@ export type ChatHistorySweepKeptCounts = GoneFolderGroupKeptCounts & {
   idleGrace: number
   resumedElsewhere: number
   openInCodex: number
+  noWriterLocks: number
   forkReferenced: number
   attachedChild: number
   spawnedChild: number
@@ -42,6 +43,7 @@ const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
   'idleGrace',
   'resumedElsewhere',
   'openInCodex',
+  'noWriterLocks',
   'forkReferenced',
   'attachedChild',
   'spawnedChild',
@@ -81,6 +83,7 @@ export function buildChatHistorySweepSummary(input: {
       idleGrace: input.idleGrace,
       resumedElsewhere: input.resumedElsewhere,
       openInCodex: codexKept?.openInCodex ?? 0,
+      noWriterLocks: codexKept?.noWriterLocks ?? 0,
       forkReferenced: codexKept?.forkReferenced ?? 0,
       attachedChild: codexKept?.attachedChild ?? 0,
       spawnedChild: codexKept?.spawnedChild ?? 0,

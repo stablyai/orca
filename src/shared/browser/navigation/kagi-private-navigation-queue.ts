@@ -9,7 +9,7 @@ export function createKagiPrivateNavigationQueue() {
   const PENDING_NAVIGATION_TTL_MS = 5 * 60_000
   const pendingNavigations = new Map<
     string,
-    { expectedModelUrl: string; navigationUrl: string; expiresAt: number }
+    { expectedModelUrl: string; navigationUrl: string; expiresAt: number; partition?: string }
   >()
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -34,7 +34,7 @@ export function createKagiPrivateNavigationQueue() {
     }
   }
 
-  function queue(pageId: string, rawUrl: string): void {
+  function queue(pageId: string, rawUrl: string, partition?: string): void {
     discard(pageId)
     const url = normalizeBrowserNavigationUrl(rawUrl.trim()) ?? rawUrl.trim()
     if (!normalizeKagiSessionLink(url)) {
@@ -68,6 +68,7 @@ export function createKagiPrivateNavigationQueue() {
     pendingNavigations.set(pageId, {
       expectedModelUrl: redactKagiSessionToken(url),
       navigationUrl: parsed.toString(),
+      partition,
       expiresAt: Date.now() + PENDING_NAVIGATION_TTL_MS
     })
     if (pendingNavigations.size > MAX_PENDING_NAVIGATIONS) {
@@ -79,16 +80,36 @@ export function createKagiPrivateNavigationQueue() {
     scheduleExpiry()
   }
 
-  function take(pageId: string, modelUrl: string, fallbackUrl = modelUrl): string {
+  // Commit only this request on successful prepare. A newer address may already be queued.
+  function prepare(pageId: string, modelUrl: string, fallbackUrl = modelUrl, partition?: string) {
     const pending = pendingNavigations.get(pageId)
-    discard(pageId)
     if (!pending) {
-      return redactKagiSessionToken(fallbackUrl)
+      return { url: redactKagiSessionToken(fallbackUrl) }
     }
     const safeUrl = redactKagiSessionToken(modelUrl)
-    return pending && pending.expiresAt > Date.now() && pending.expectedModelUrl === safeUrl
-      ? pending.navigationUrl
-      : safeUrl
+    if (
+      pending.expiresAt <= Date.now() ||
+      pending.expectedModelUrl !== safeUrl ||
+      (pending.partition !== undefined && pending.partition !== partition)
+    ) {
+      discard(pageId)
+      return { url: safeUrl }
+    }
+    pending.partition = partition
+    return {
+      url: pending.navigationUrl,
+      consume: () => {
+        if (pendingNavigations.get(pageId) === pending) {
+          discard(pageId)
+        }
+      }
+    }
+  }
+
+  function take(pageId: string, modelUrl: string, fallbackUrl = modelUrl): string {
+    const request = prepare(pageId, modelUrl, fallbackUrl)
+    request.consume?.()
+    return request.url
   }
 
   function discard(pageId: string): void {
@@ -96,5 +117,5 @@ export function createKagiPrivateNavigationQueue() {
       scheduleExpiry()
     }
   }
-  return { queue, take, discard }
+  return { queue, prepare, take, discard }
 }

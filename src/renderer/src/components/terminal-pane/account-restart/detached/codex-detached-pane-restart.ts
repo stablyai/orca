@@ -16,7 +16,6 @@ import {
   getCachedWindowsTerminalCapabilities,
   hasCachedWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
-import '../../pty-transport/delivery/pty-dispatcher'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
@@ -33,6 +32,7 @@ import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { allowDetachedCodexPaneClaim } from '../codex-bulk-restart-claim'
 
 const inFlightPtyIds = new Set<string>()
 
@@ -63,15 +63,16 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     located = locateCodexPane(state, ptyId)
     if (!located) {
       // Wake migrates sleeping unbound IDs; resolve missing ownership only when an extant notice still blocks input.
-      if (state.codexRestartNoticeByPtyId[ptyId]) {
-        if (state.consumePendingPaneAccountRestart(ptyId)) {
-          state.clearCodexRestartNotice(ptyId)
-        }
+      if (state.codexRestartNoticeByPtyId[ptyId] && state.consumePendingPaneAccountRestart(ptyId)) {
+        state.clearCodexRestartNotice(ptyId)
       }
       return
     }
     // Mounted tabs register before transport bind; taking over in that gap would kill the PTY being attached.
     if (hasRegisteredRuntimeTerminalTab(located.tab.id, located.worktreeId)) {
+      return
+    }
+    if (!allowDetachedCodexPaneClaim(useAppStore.getState(), located, ptyId)) {
       return
     }
     const agent = useAppStore.getState().consumePendingPaneAccountRestart(ptyId)
@@ -187,7 +188,7 @@ async function executeDetachedCodexPaneRestart(
 
   const paneOwner = restartPaneOwner(state, worktreeId, tab.id, leafId)
   if (paneOwner === 'missing') {
-    // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
+    // A pane main's layout lacks has no tab to start into; a graft would invent one.
     reopenCurrentCodexRestartPrompt(located, ptyId)
     return
   }
@@ -195,7 +196,7 @@ async function executeDetachedCodexPaneRestart(
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
     paneOwner === 'held' &&
-    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
+    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen, agent))
   ) {
     return
   }

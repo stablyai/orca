@@ -1,9 +1,9 @@
-import type { JournalQueuePicks } from './journal-domain-submission-consume'
+import type { JournalQueuePicks } from './submissions/journal-domain-submission-consume'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { JournalCurrentWorkAuthority } from './journal-observer-read'
+import type { JournalCurrentWorkAuthority } from './status/journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
@@ -18,12 +18,14 @@ export type JournalAutomaticSelection = {
   } | null
   steering: StructuredMessageSteeringInputs
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
-   *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
-  mailJoinsTurn: boolean
-  /** The chat's current provider; cards whose saved `optionsAgent` differs drop stale options. */
-  provider?: string
-  /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */
-  providerSwitchedAtFence?: number
+   *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end.
+   *  'urgent': only mail marked so, since Codex is writing its answer. */
+  mailJoinsTurn: boolean | 'urgent'
+  /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */
+  takesSendNow?: true
+  /** Model-step queue boundary while background work keeps the running prompt open: `'drain'`
+   *  drains non-command follow-ups now; `'hold'` keeps later mail behind them until the step ends. */
+  queueBoundary?: 'drain' | 'hold'
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */

@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect } from 'node:tls'
 import { jwksOf, loadOrCreateKeys } from '../spike/lib'
+import { freePort, writeDevVars } from './dev-server'
 
-const EDGE_PORT = 8789
+const EDGE_PORT = await freePort()
 const FRONT_PORT = 8463
 const EDGE = `https://127.0.0.1:${EDGE_PORT}`
 const FRONT = `https://localhost:${FRONT_PORT}`
@@ -24,8 +25,29 @@ const LB_EGRESS = '192.0.2.10'
 
 if (!process.env.G1_LOCAL_DIR) {
   const dir = mkdtempSync(join(tmpdir(), 'relay-g1-local-'))
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'ignore' })
+  execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=localhost',
+      '-addext',
+      'subjectAltName=DNS:localhost,IP:127.0.0.1',
+      '-keyout',
+      join(dir, 'key.pem'),
+      '-out',
+      join(dir, 'cert.pem')
+    ],
+    { stdio: 'ignore' }
+  )
   const child = spawn(process.execPath, process.execArgv.concat(process.argv.slice(1)), {
     stdio: 'inherit',
     env: { ...process.env, G1_LOCAL_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem') }
@@ -42,7 +64,9 @@ if (!process.env.G1_LOCAL_DIR) {
 function lbHeaders(raw: string[], clientIp: string): [string, string][] {
   const out: [string, string][] = []
   for (let i = 0; i < raw.length; i += 2) {
-    if (!/^(host|x-orca-.*|cf-connecting-ip)$/i.test(raw[i]!)) { out.push([raw[i]!, raw[i + 1]!]) }
+    if (!/^(host|x-orca-.*|cf-connecting-ip)$/i.test(raw[i]!)) {
+      out.push([raw[i]!, raw[i + 1]!])
+    }
   }
   return out.concat([
     ['host', `127.0.0.1:${EDGE_PORT}`],
@@ -59,19 +83,41 @@ function frontDoor(dir: string) {
   const tls = { key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')) }
   const blocked = (path = '') => /^\/(__admin|__spike)\//.test(path)
   const server = createServer(tls, (req, res) => {
-    if (blocked(req.url)) { return void res.writeHead(404, { 'content-length': 0 }).end() }
-    const up = request({ host: '127.0.0.1', port: EDGE_PORT, method: req.method, path: req.url, headers: lbHeaders(req.rawHeaders, req.socket.remoteAddress ?? '').flat() }, (r) => {
-      res.writeHead(r.statusCode ?? 502, { ...r.headers, via: '1.1 google' })
-      r.pipe(res)
-    })
+    if (blocked(req.url)) {
+      return void res.writeHead(404, { 'content-length': 0 }).end()
+    }
+    const up = request(
+      {
+        host: '127.0.0.1',
+        port: EDGE_PORT,
+        method: req.method,
+        path: req.url,
+        headers: lbHeaders(req.rawHeaders, req.socket.remoteAddress ?? '').flat()
+      },
+      (r) => {
+        res.writeHead(r.statusCode ?? 502, { ...r.headers, via: '1.1 google' })
+        r.pipe(res)
+      }
+    )
     up.on('error', () => res.writeHead(502).end())
     req.pipe(up)
   })
   server.on('upgrade', (req, client: Socket, head: Buffer) => {
-    if (blocked(req.url)) { return void client.end('HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n') }
+    if (blocked(req.url)) {
+      return void client.end('HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n')
+    }
     const upstream = connect({ host: '127.0.0.1', port: EDGE_PORT })
-    upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n${lbHeaders(req.rawHeaders, req.socket.remoteAddress ?? '').map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`)
-    if (head.length) { upstream.write(head) }
+    upstream.write(
+      `${req.method} ${req.url} HTTP/1.1\r\n${lbHeaders(
+        req.rawHeaders,
+        req.socket.remoteAddress ?? ''
+      )
+        .map(([k, v]) => `${k}: ${v}\r\n`)
+        .join('')}\r\n`
+    )
+    if (head.length) {
+      upstream.write(head)
+    }
     upstream.pipe(client)
     client.pipe(upstream)
     upstream.on('error', () => client.destroy())
@@ -85,43 +131,78 @@ function frontDoor(dir: string) {
 async function run(): Promise<void> {
   const dir = process.env.G1_LOCAL_DIR!
   const keys = await loadOrCreateKeys()
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${ADMIN_KEY}`,
-      `ADMIN_ISSUER=${ADMIN_ISSUER}`,
-      `RELAY_JWKS='${jwksOf(keys)}'`,
-      `INGRESS_TOKENS=${TOKEN}`,
-      `INGRESS_ORIGINS=${FRONT}`,
-      // The emulated load balancer's egress (documentation range); direct calls come from 127.0.0.1.
-      'INGRESS_SOURCE_CIDRS=192.0.2.0/24',
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=4000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${ADMIN_KEY}`,
+    `ADMIN_ISSUER=${ADMIN_ISSUER}`,
+    `RELAY_JWKS='${jwksOf(keys)}'`,
+    `INGRESS_TOKENS=${TOKEN}`,
+    `INGRESS_ORIGINS=${FRONT}`,
+    // The emulated load balancer's egress (documentation range); direct calls come from 127.0.0.1.
+    'INGRESS_SOURCE_CIDRS=192.0.2.0/24',
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=4000'
+  ])
   writeFileSync(join(dir, 'admin-key'), ADMIN_KEY)
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-g1-local-state-'))
-  const dev = spawn('npx', ['wrangler', 'dev', '--port', String(EDGE_PORT), '--ip', '127.0.0.1', '--persist-to', stateDir, '--local-protocol', 'https',
-    '--https-key-path', join(dir, 'key.pem'), '--https-cert-path', join(dir, 'cert.pem')], { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore' })
+  const dev = spawn(
+    'npx',
+    [
+      'wrangler',
+      'dev',
+      '--port',
+      String(EDGE_PORT),
+      '--ip',
+      '127.0.0.1',
+      '--persist-to',
+      stateDir,
+      '--local-protocol',
+      'https',
+      '--https-key-path',
+      join(dir, 'key.pem'),
+      '--https-cert-path',
+      join(dir, 'cert.pem')
+    ],
+    { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore' }
+  )
   const front = frontDoor(dir)
   await new Promise<void>((r) => front.listen(FRONT_PORT, '127.0.0.1', () => r()))
   let code = 1
   try {
     for (let i = 0; ; i++) {
       try {
-        if ((await fetch(`${EDGE}/health`)).ok) { break }
+        if ((await fetch(`${EDGE}/health`)).ok) {
+          break
+        }
       } catch {}
-      if (i > 180) { throw new Error('wrangler dev did not start') }
+      if (i > 180) {
+        throw new Error('wrangler dev did not start')
+      }
       await new Promise((r) => setTimeout(r, 500))
     }
-    const g1 = spawn(process.execPath, ['--import', 'tsx', new URL('./g1-front-door.ts', import.meta.url).pathname], {
-      stdio: 'inherit',
-      env: { ...process.env, G1_FRONT_DOOR: FRONT, G1_EDGE: EDGE, G1_ADMIN_KEY_FILE: join(dir, 'admin-key'), G1_ADMIN_ISSUER: ADMIN_ISSUER, G1_HOLD_MS: process.env.G1_HOLD_MS ?? '20000', G1_EDGE_SERVER_HEADER: '', G4_HANDSHAKES: process.env.G4_HANDSHAKES ?? '90', G4_SOCKETS: process.env.G4_SOCKETS ?? '50', G4_HOLD_MS: process.env.G4_HOLD_MS ?? '10000' }
-    })
+    const g1 = spawn(
+      process.execPath,
+      ['--import', 'tsx', new URL('./g1-front-door.ts', import.meta.url).pathname],
+      {
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          G1_FRONT_DOOR: FRONT,
+          G1_EDGE: EDGE,
+          G1_ADMIN_KEY_FILE: join(dir, 'admin-key'),
+          G1_ADMIN_ISSUER: ADMIN_ISSUER,
+          G1_HOLD_MS: process.env.G1_HOLD_MS ?? '20000',
+          G1_EDGE_SERVER_HEADER: '',
+          G4_HANDSHAKES: process.env.G4_HANDSHAKES ?? '90',
+          G4_SOCKETS: process.env.G4_SOCKETS ?? '50',
+          G4_HOLD_MS: process.env.G4_HOLD_MS ?? '10000'
+        }
+      }
+    )
     code = await new Promise<number>((r) => g1.on('exit', (c) => r(c ?? 1)))
   } finally {
+    restoreDevVars()
     front.close()
     dev.kill('SIGINT')
     await new Promise((r) => setTimeout(r, 500))

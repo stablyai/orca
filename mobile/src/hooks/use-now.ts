@@ -75,11 +75,19 @@ function sharedClock(intervalMs: number): SharedClock {
   if (!clock) {
     clock = { now: Date.now(), listeners: new Set(), timer: null, stopWatchingApp: null }
     sharedClocks.set(intervalMs, clock)
-  } else if (clock.listeners.size === 0 && Date.now() - clock.now >= intervalMs) {
+  } else if (
+    clock.listeners.size === 0 &&
+    (Date.now() < clock.now || Date.now() - clock.now >= intervalMs)
+  ) {
     // A stopped clock catches up before render, once, so every reader in that render sees one time.
     clock.now = Date.now()
   }
   return clock
+}
+
+/** Read the same timestamp as subscribers in response to an external event. */
+export function readSharedNow(intervalMs: number): number {
+  return sharedClock(intervalMs).now
 }
 
 function tick(clock: SharedClock): void {
@@ -98,8 +106,8 @@ function stopTimer(clock: SharedClock): void {
  * The same clock as useNow, shared by every caller of one interval, so a list ticks only the rows that read it
  * (one timer, one timestamp). It runs only in the foreground and catches up on return.
  */
-export function useSharedNow(intervalMs = 30_000): number {
-  return useSharedNowSnapshot(intervalMs, readNow)
+export function useSharedNow(intervalMs = 30_000, enabled = true): number {
+  return useSharedNowSnapshot(intervalMs, readNow, enabled)
 }
 
 const readNow = (now: number): number => now
@@ -110,7 +118,8 @@ const subscribeWhileDisabled = (): (() => void) => () => {}
 export function useSharedNowSnapshot<T>(
   intervalMs: number,
   select: (now: number) => T,
-  enabled = true
+  enabled = true,
+  shouldTick?: (value: T) => boolean
 ): T {
   const clock = sharedClock(intervalMs)
   const subscribe = useCallback(
@@ -147,5 +156,6 @@ export function useSharedNowSnapshot<T>(
   )
   const read = useCallback(() => select(clock.now), [clock, select])
   const shown = useRouteShown()
-  return useSyncExternalStore(enabled && shown ? subscribe : subscribeWhileDisabled, read, read)
+  const active = enabled && shown && (shouldTick ? shouldTick(read()) : true)
+  return useSyncExternalStore(active ? subscribe : subscribeWhileDisabled, read, read)
 }

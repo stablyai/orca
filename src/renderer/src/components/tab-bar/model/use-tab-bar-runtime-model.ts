@@ -1,10 +1,9 @@
-import { shallow } from 'zustand/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
-import { buildStatusMap } from '../../../../../shared/git/status/git-path-decoration'
-import '@/lib/workspace/ownership/connection-context'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWorktreeGitStatusMap } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { isNativeChatTranscriptLocalReadable } from '../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
@@ -38,12 +37,11 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { appStoreActions } from '@/store/actions'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-type GitStatusEntries = AppStoreState['gitStatusByWorktree'][string]
-const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntries = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_PROJECTS: AppStoreState['projects'] = []
 const EMPTY_REPOS: AppStoreState['repos'] = []
@@ -96,35 +94,45 @@ export function useTabBarRuntimeModel({
   worktreeId: string
   groupId?: string
 }): TabBarRuntimeModel {
-  const generatedTabTitlesEnabled = useAppStore((s) => s.settings?.tabAutoGenerateTitle === true)
-  const mobileEmulatorEnabled = useAppStore((s) => s.settings?.mobileEmulatorEnabled !== false)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const mobileEmulatorTabIntroDismissed = useAppStore((s) => s.mobileEmulatorTabIntroDismissed)
+  const generatedTabTitlesEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.tabAutoGenerateTitle === true
+  )
+  const mobileEmulatorEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobileEmulatorEnabled !== false
+  )
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const mobileEmulatorTabIntroDismissed = useAppStoreKey('mobileEmulatorTabIntroDismissed')
   const showMobileEmulatorIntroCallout = shouldShowMobileEmulatorTabIntro({
     persistedUIReady,
     mobileEmulatorTabIntroDismissed,
     mobileEmulatorEnabled,
     isMacOs
   })
-  const gitStatusEntries = useAppStore((s) => {
-    const entries = s.gitStatusByWorktree[worktreeId] ?? EMPTY_GIT_STATUS_ENTRIES
-    if (entries.length === 0) {
-      return entries
+  const showGitStatusBadges = useAppStore((s) => {
+    if (!s.gitStatusByWorktree[worktreeId]?.length) {
+      return false
     }
     const hostId = getKnownExecutionHostIdForWorktree(s, worktreeId)
     const repo =
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
-    return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
+    return !(repo && isFolderRepo(repo))
   })
-  const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
-  const pinTab = useAppStore((s) => s.pinTab)
-  const unpinTab = useAppStore((s) => s.unpinTab)
-  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
-  const defaultWindowsShell = useAppStore(
-    (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'
+  const statusByRelativePath = useWorktreeGitStatusMap(worktreeId, showGitStatusBadges)
+  const unifiedTabs = useAppStoreEntry('unifiedTabsByWorktree', worktreeId) ?? EMPTY_UNIFIED_TABS
+  const { pinTab, unpinTab } = appStoreActions
+  const activeGroupIdForWorktree = useAppStoreEntry(
+    'activeGroupIdByWorktree',
+    groupId ? null : worktreeId
   )
-  const defaultWindowsPowerShellImplementation = useAppStore((s) =>
-    resolveWindowsPowerShellImplementationSetting(s.settings)
+  const defaultWindowsShell = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalWindowsShell ?? 'powershell.exe'
+  )
+  const defaultWindowsPowerShellImplementation = useAppStoreKey(
+    'settings',
+    resolveWindowsPowerShellImplementationSetting
   )
   // Why: use the worktree's owning host so offered Windows shells match the host that actually runs the terminal.
   const activeRuntimeEnvironmentId = useAppStore((s) =>
@@ -134,11 +142,11 @@ export function useTabBarRuntimeModel({
   const worktreeConnectionId = useAppStore(
     (s) => getConnectionIdFromState(s, worktreeId)?.trim() || null
   )
-  const worktreeRemotePlatform = useAppStore((s) => {
+  const worktreeRemotePlatform = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
     if (!worktreeConnectionId) {
       return null
     }
-    return s.sshConnectionStates.get(worktreeConnectionId)?.remotePlatform ?? null
+    return sshConnectionStates.get(worktreeConnectionId)?.remotePlatform ?? null
   })
   const isWebClient = (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
   const windowsTerminalCapabilityOwnerKey = getWindowsTerminalCapabilityOwnerKey(
@@ -202,16 +210,22 @@ export function useTabBarRuntimeModel({
   // Subscribe to project/worktree maps only for the local shell menu; their routine writes otherwise repaint every retained strip.
   const needsLocalProjectRuntime =
     showWindowsShellMenu && !activeRuntimeEnvironmentId?.trim() && !worktreeConnectionId
-  const settings = useAppStore((s) => (needsLocalProjectRuntime ? s.settings : null))
-  const projects = useAppStore((s) => (needsLocalProjectRuntime ? s.projects : EMPTY_PROJECTS))
-  const repos = useAppStore((s) => (needsLocalProjectRuntime ? s.repos : EMPTY_REPOS))
+  const settings = useAppStoreKey('settings', (settings) =>
+    needsLocalProjectRuntime ? settings : null
+  )
+  const projects = useAppStoreKey('projects', (projects) =>
+    needsLocalProjectRuntime ? projects : EMPTY_PROJECTS
+  )
+  const repos = useAppStoreKey('repos', (repos) => (needsLocalProjectRuntime ? repos : EMPTY_REPOS))
   const worktreesByRepo = useAppStore((s) =>
     needsLocalProjectRuntime ? selectWorktreesByRepo(s) : EMPTY_WORKTREES_BY_REPO
   )
   // Gated like the maps above: every retained strip would otherwise re-render on each workspace switch.
-  const activeRepoId = useAppStore((s) => (needsLocalProjectRuntime ? s.activeRepoId : null))
-  const activeWorktreeId = useAppStore((s) =>
-    needsLocalProjectRuntime ? s.activeWorktreeId : null
+  const activeRepoId = useAppStoreKey('activeRepoId', (activeRepoId) =>
+    needsLocalProjectRuntime ? activeRepoId : null
+  )
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
+    needsLocalProjectRuntime ? activeWorktreeId : null
   )
   const localProjectRuntime = useMemo(() => {
     if (!needsLocalProjectRuntime) {
@@ -245,7 +259,6 @@ export function useTabBarRuntimeModel({
   ])
   const projectRuntimeShellMenuMode = getProjectRuntimeShellMenuMode(localProjectRuntime)
   const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
-  const statusByRelativePath = useMemo(() => buildStatusMap(gitStatusEntries), [gitStatusEntries])
   const unifiedTabByVisibleId = useMemo(
     () => createUnifiedTabLookup(unifiedTabs, resolvedGroupId),
     [resolvedGroupId, unifiedTabs]
@@ -263,7 +276,7 @@ export function useTabBarRuntimeModel({
       ] as const
     }, shallow)
   // Why: tab-wide launch/title hints are safe only before split; gate the view-mode toggle to the active leaf's agent.
-  const toggleTabViewMode = useAppStore((s) => s.toggleTabViewMode)
+  const toggleTabViewMode = appStoreActions.toggleTabViewMode
   // Why: every retained TabBar observes the same hot maps; one selector shares their projections.
   const { tabAgentTypesByTabId, nativeChatTabWideFallbackUnsafeTabsById } = useAppStore(
     useShallow(selectTabBarAgentProjections)

@@ -4,15 +4,12 @@
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
-import { currentBotToolsRevision, readBotLaunchServers } from '../bots/bot-tools-file'
-import {
-  advanceBotToolsEpoch,
-  botToolsEpoch,
-  type BotLaunchedTools
-} from '../bots/bot-tools-revision'
-import { onMcpHostListSignInChanged } from './mcp-host-list-sign-in'
+import { currentBotToolsRevision, readBotLaunchServers } from '../bots/tools/bot-tools-file'
+import { botToolsEpoch, type BotLaunchedTools } from '../bots/tools/bot-tools-revision'
+import './mcp-host-list-epoch-sync'
 import { botToolRelay, type BotToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import {
+  isHostMcpConfigDirAbsent,
   mcpHostListAtEpoch,
   mcpServersWithDigestsForLaunch,
   type McpHostListRead
@@ -20,10 +17,6 @@ import {
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { botHostMcpAccess } from './bot-host-mcp-access'
 import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools'
-
-// An Orca sign-in to a host-list server is a list change its chats compare: only one whose server
-// it is restarts (its digest names the grant, never a token refresh or a lost sign-in).
-onMcpHostListSignInChanged(() => advanceBotToolsEpoch(mcpHostListFolder()))
 
 /** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
 type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }
@@ -43,7 +36,11 @@ export type HostLaunchedTools = {
 /** What a session launched with: its bot's own tools, and the host list's servers it got. */
 export type SessionLaunchedTools = { bot: BotLaunchedTools | null; host: HostLaunchedTools | null }
 
-type HostRead = { host: SessionHostMcpServers; launched: HostLaunchedTools }
+type HostRead = {
+  host: SessionHostMcpServers
+  launched: HostLaunchedTools
+  configFileMissing: boolean
+}
 
 /** The host list's servers for this launch, maybe none; undefined when the list can't be read. */
 async function hostServersFor(
@@ -56,15 +53,17 @@ async function hostServersFor(
   // Read before the list: a write in between makes this launch look stale, never current.
   const epoch = botToolsEpoch(folder)
   try {
-    const { servers, sharedProcesses, digests } = await mcpServersWithDigestsForLaunch(
-      agent,
-      workspace,
-      folder,
-      read ? (listFolder) => read(listFolder, epoch) : undefined
-    )
+    const { servers, sharedProcesses, digests, configFileMissing } =
+      await mcpServersWithDigestsForLaunch(
+        agent,
+        workspace,
+        folder,
+        read ? (listFolder) => read(listFolder, epoch) : undefined
+      )
     return {
       host: { folder, servers, sharedProcesses },
-      launched: { folder, agent, workspace, digests, epoch }
+      launched: { folder, agent, workspace, digests, epoch },
+      configFileMissing
     }
   } catch (error) {
     // A broken list never stops a chat starting; its settings page shows the file's problem.
@@ -157,7 +156,11 @@ export async function sessionMcpLaunchTools(
           },
           { host: read.host }
         )
-      : SessionMcpTools.none
+      : record.provider === 'antigravity' &&
+          read.configFileMissing &&
+          (await isHostMcpConfigDirAbsent(read.host.folder, launchDirectory))
+        ? SessionMcpTools.noneWithAbsentHostConfig
+        : SessionMcpTools.none
   return { tools, launched: { bot: null, host: read.launched } }
 }
 

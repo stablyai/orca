@@ -1,6 +1,8 @@
 import {
   configuredDeclarationModels,
-  mergedAgentModelCatalogModels
+  mergedAgentModelCatalogModels,
+  relistedLiveListing,
+  withoutDefaultModelFlags
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -26,6 +28,9 @@ import type { AgentSessionModelOption } from '../../../shared/agent-session/opti
 /** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
 export type AgentModelCatalogSource = 'discovery' | 'live'
 
+/** A process listing models again: the IDs it last listed, or whatever it holds after a reattach. */
+export type AgentModelCatalogRelisting = 'same-models' | 'reattached'
+
 export type AgentModelCatalogSuccess = {
   models: AgentSessionModelOption[]
   /** Transient probe progress; unvisited demands remain eligible for the next batch. */
@@ -35,9 +40,13 @@ export type AgentModelCatalogSuccess = {
   complete?: boolean
   accountKnown?: boolean
   canPersistVerification?: false
-  configured?: { model?: string; effort?: string }
+  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  offlineFallback?: true
+  configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
+  listsEveryModel?: true
   /** Successful model listings can still report that chats cannot start. */
   unavailable?: AgentSessionUnavailable
 }
@@ -47,6 +56,10 @@ export type AgentModelCatalogListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   at: number
+  /** When its model IDs were news, if before `at`. */
+  listedAt?: number
+  /** Discovery left out no model a chat in its folder can offer, so a chat's repeats add none. */
+  listsEveryModel?: true
   complete?: boolean
 }
 
@@ -56,6 +69,7 @@ export type AgentModelCatalogLiveListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
   /** null invalidates a stale default; absent means the session cannot resolve one. */
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
 }
@@ -101,15 +115,14 @@ export function agentModelCatalogResultFromEntry(
   listingNamesConfiguredModel: boolean,
   useConfigured = true
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const namesConfigured =
-    listingNamesConfiguredModel || (useConfigured && entry.configured !== null)
   const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
   return {
     origin: entry.origin,
-    models: models.map((model) => (namesDefault ? { ...model } : { ...model, isDefault: false })),
+    models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
     fetchedAt: entry.fetchedAt,
-    listingNamesConfiguredModel: namesDefault && namesConfigured
+    listingNamesConfiguredModel:
+      namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null))
   }
 }
 
@@ -142,7 +155,7 @@ export function agentModelCatalogEntry(
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
     ).map((model) =>
       modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
-        ? { ...model, isDefault: false }
+        ? withoutDefaultModelFlags(model, agent)
         : model
     ),
     ...(fastModeSupport ? { fastModeSupport } : {}),
@@ -187,6 +200,13 @@ export function agentModelCatalogEntryWithSuccess(
   }
 }
 
+/** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
+ *  stamp shows its saved list came from a signed-in check. */
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
+}
+
 function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -198,7 +218,11 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (success.complete !== true && previous?.discovered?.complete === true) {
+    if (
+      previous?.discovered?.complete === true &&
+      (success.complete !== true ||
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
+    ) {
       return previous
     }
     const choice = configuredCatalogChoice(
@@ -249,6 +273,7 @@ function buildEntryWithSuccess(
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
     at,
+    ...(success.listsEveryModel ? { listsEveryModel: true } : {}),
     ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
   }
   let configured = previous?.configured ?? null
@@ -264,7 +289,15 @@ function buildEntryWithSuccess(
   }
   return source === 'discovery'
     ? agentModelCatalogEntry(agent, fingerprint, listing, previous?.live ?? null, configured)
-    : agentModelCatalogEntry(agent, fingerprint, previous?.discovered ?? null, listing, configured)
+    : agentModelCatalogEntry(
+        agent,
+        fingerprint,
+        previous?.discovered ?? null,
+        previous?.discovered?.listsEveryModel
+          ? relistedLiveListing(listing, previous.live, success.relisted)
+          : listing,
+        configured
+      )
 }
 
 export function entryWithConfiguredDefault(
@@ -296,32 +329,4 @@ export function entryWithConfiguredDefault(
     entry.verifiedAt
   )
   return withSeenRows(rebuilt, entry.seen)
-}
-
-/** Display observations share listing lifetime but are never durable facts. */
-export function serializedAgentModelCatalogListing(
-  listing: AgentModelCatalogListing | null
-): AgentModelCatalogListing | null {
-  return (
-    listing && {
-      ...listing,
-      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
-    }
-  )
-}
-
-/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
-export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
-  const facts = (listing: AgentModelCatalogListing | null): unknown =>
-    listing && [
-      listing.origin,
-      serializedAgentModelCatalogListing(listing)?.models,
-      listing.fastModeSupport ?? null,
-      listing.complete ?? null
-    ]
-  return JSON.stringify([
-    facts(entry.discovered),
-    facts(entry.live),
-    configuredDefaultFacts(entry.configured)
-  ])
 }

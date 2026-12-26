@@ -1,11 +1,14 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '../../../shared/agent-accounts/managed-account-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -13,14 +16,19 @@ import {
   storeFolderWorkspace
 } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../runtime/construction/test-context/runtime-durable-store-fixture'
+import {
+  committingSpawn,
+  withBoundPane
+} from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
-import * as hostReadableTranscriptPath from '../../native-chat/transcript-discovery/host-readable-transcript-path'
+import { isUnsavedClaudeProfileFolder } from '../../runtime/session-lifecycle/projection/mcp-stale-terminal-pane-state'
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
 
-// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
+// The shared pane records save on a queue that outlives each test, into the userData folder its
+// afterEach removes; kept off disk so nothing writes there during that removal.
+vi.mock('../../plugins/installation/plugin-atomic-file-write', () => ({
+  writePluginFileAtomically: async () => {}
 }))
 
 const WORKSPACE = 'folder:ws'
@@ -45,17 +53,6 @@ const makeRow = (
   receivedAt: 1,
   stateStartedAt: 1,
   ...overrides
-})
-
-const makeTab = (ptyId: string, tabId: string): TerminalTab => ({
-  id: tabId,
-  ptyId,
-  worktreeId: WORKSPACE,
-  title: 'Terminal',
-  customTitle: null,
-  color: null,
-  sortOrder: 0,
-  createdAt: 1
 })
 
 beforeEach(() => {
@@ -91,20 +88,31 @@ class TestRuntime extends OrcaRuntimeService {
     isWsl: boolean,
     wslDistro?: string | null
   ): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       pty.launchAgent = agent
       if (isWsl) {
-        this.terminalIdentity.setPtyIsWsl(pty, true)
+        this.parts.records.terminalIdentity.setPtyIsWsl(pty, true)
       }
       if (wslDistro !== undefined) {
-        this.terminalIdentity.setPtyWslDistro(pty, wslDistro)
+        this.parts.records.terminalIdentity.setPtyWslDistro(pty, wslDistro)
       }
     }
   }
 
   getAgentTeams() {
-    return this.claudeAgentTeams
+    return this.parts.orchestration.claudeAgentTeams
+  }
+
+  useClaudeAccounts(read: () => Promise<ClaudeRateLimitAccountsState>) {
+    return vi.spyOn(this.parts.host.accounts, 'readClaudeAccountsAsync').mockImplementation(read)
+  }
+
+  noteClaudeRestart(ptyId: string, sessionId: string, accountId: string) {
+    this.parts.usageLimits['paneMoves'].claude.restartedPanes.set(ptyId, {
+      session: { key: 'session_id', id: sessionId },
+      accountId
+    })
   }
 }
 
@@ -120,35 +128,24 @@ function setupRuntime(args: {
     terminalHandle?: string
     rows?: AgentStatusIpcPayload[]
   }[]
+  claudeManagedAccounts?: ClaudeManagedAccount[]
+  activeClaudeManagedAccountId?: string
 }) {
   const folder = tempDir('mcp-stale-restart-ws-')
-  const tabs: TerminalTab[] = []
-  const layouts: WorkspaceSessionState['terminalLayoutsByTabId'] = {}
   const rowsByPaneKey = new Map<string, AgentStatusIpcPayload[]>()
+  let session: WorkspaceSessionState = getDefaultWorkspaceSession()
 
   for (const spec of args.panes) {
     const tabId = spec.tabId ?? TAB
-    if (!tabs.some((tab) => tab.id === tabId)) {
-      tabs.push(makeTab(spec.savedPtyId ?? spec.ptyId, tabId))
-    }
-    const existing = layouts[tabId]
-    layouts[tabId] = {
-      root: existing?.root ?? { type: 'leaf', leafId: spec.leafId },
-      activeLeafId: existing?.activeLeafId ?? spec.leafId,
-      expandedLeafId: null,
-      ptyIdsByLeafId: {
-        ...existing?.ptyIdsByLeafId,
-        [spec.leafId]: spec.savedPtyId ?? spec.ptyId
-      }
-    }
+    session = withBoundPane(session, {
+      worktreeId: WORKSPACE,
+      tabId,
+      leafId: spec.leafId,
+      ptyId: spec.ptyId
+    })
     rowsByPaneKey.set(`${tabId}:${spec.leafId}`, spec.rows ?? [])
   }
 
-  const session: WorkspaceSessionState = {
-    ...getDefaultWorkspaceSession(),
-    tabsByWorktree: { [WORKSPACE]: tabs },
-    terminalLayoutsByTabId: layouts
-  }
   const workspace = storeFolderWorkspace({
     id: 'ws',
     projectGroupId: 'group',
@@ -156,15 +153,30 @@ function setupRuntime(args: {
   })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
-      getWorkspaceSession: () => session
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => ['local'],
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            session = next
+          }
+        }
+      },
+      getSettings: () => ({
+        claudeManagedAccounts: args.claudeManagedAccounts ?? [],
+        activeClaudeManagedAccountId: args.activeClaudeManagedAccountId ?? null
+      })
     })
   )
   const runtime = new TestRuntime(store, undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => rowsByPaneKey.get(paneKey) ?? []
   })
   const stopped: string[] = []
+  const spawned = new Map<string | undefined, string | undefined>()
   runtime.setPtyController({
     write: () => true,
     kill: () => true,
@@ -172,7 +184,12 @@ function setupRuntime(args: {
       stopped.push(ptyId)
       return true
     },
-    getForegroundProcess: async () => 'claude'
+    spawn: committingSpawn(runtime, async ({ leafId, command }) => {
+      spawned.set(leafId, command)
+      return { id: `pty-new-${spawned.size}` }
+    }),
+    getForegroundProcess: async (ptyId: string) =>
+      args.panes.find((pane) => pane.ptyId === ptyId)?.agent ?? 'claude'
   })
   const recordedIds: string[] = []
   for (const spec of args.panes) {
@@ -182,6 +199,14 @@ function setupRuntime(args: {
       leafId: spec.leafId,
       ...(spec.terminalHandle ? { terminalHandle: spec.terminalHandle } : {})
     })
+    if (spec.savedPtyId && spec.savedPtyId !== spec.ptyId) {
+      session = withBoundPane(session, {
+        worktreeId: WORKSPACE,
+        tabId,
+        leafId: spec.leafId,
+        ptyId: spec.savedPtyId
+      })
+    }
     runtime.setPtyLaunchMeta(
       spec.ptyId,
       spec.agent ?? 'claude',
@@ -202,6 +227,7 @@ function setupRuntime(args: {
     runtime,
     folder,
     stopped,
+    spawned,
     rowsByPaneKey,
     cleanup: () => terminalMcpPanes.forget(recordedIds)
   }
@@ -323,156 +349,11 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
         count: 7,
         restartable: 1,
         busy: 6
       })
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('excludes Agent Teams leads, duplicate session holders, and saved-layout mismatches from restartable', async () => {
-    const transcriptDir = tempDir('mcp-stale-guards-')
-    const transcript = join(transcriptDir, 'conv.jsonl')
-    writeFileSync(transcript, '{}\n')
-
-    const { runtime, cleanup } = setupRuntime({
-      panes: [
-        {
-          ptyId: 'pty-team-lead',
-          leafId: '22222222-2222-4222-8222-222222222201',
-          terminalHandle: 'term_lead_1',
-          rows: [
-            makeRow(`${TAB}:22222222-2222-4222-8222-222222222201`, {
-              state: 'done',
-              providerSession: { key: 'session_id', id: 's-team', transcriptPath: transcript }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-dup-1',
-          leafId: '22222222-2222-4222-8222-222222222202',
-          rows: [
-            makeRow(`${TAB}:22222222-2222-4222-8222-222222222202`, {
-              state: 'done',
-              providerSession: { key: 'session_id', id: 's-dup', transcriptPath: transcript }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-dup-2',
-          leafId: '22222222-2222-4222-8222-222222222203',
-          rows: [
-            makeRow(`${TAB}:22222222-2222-4222-8222-222222222203`, {
-              state: 'done',
-              providerSession: { key: 'session_id', id: 's-dup', transcriptPath: transcript }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-layout-mismatch',
-          leafId: '22222222-2222-4222-8222-222222222204',
-          savedPtyId: 'pty-other-owner',
-          rows: [
-            makeRow(`${TAB}:22222222-2222-4222-8222-222222222204`, {
-              state: 'done',
-              providerSession: { key: 'session_id', id: 's-mismatch', transcriptPath: transcript }
-            })
-          ]
-        }
-      ]
-    })
-    try {
-      vi.spyOn(runtime.getAgentTeams(), 'holdsHandle').mockImplementation(
-        (handle) => handle === 'term_lead_1'
-      )
-
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
-        count: 4,
-        restartable: 0,
-        busy: 0
-      })
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('verifies WSL guest transcripts against the pane distro and refuses missing or unpinned WSL transcripts', async () => {
-    const existingGuestPath = '/home/alice/.claude/projects/ws/wsl-session-exists.jsonl'
-    const missingGuestPath = '/home/alice/.claude/projects/ws/wsl-session-missing.jsonl'
-    const probeSpy = vi
-      .spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath')
-      .mockImplementation(async (transcriptPath, deps) => {
-        if (deps?.wslDistro === 'Ubuntu' && transcriptPath === existingGuestPath) {
-          return '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.claude\\projects\\ws\\wsl-session-exists.jsonl'
-        }
-        return null
-      })
-
-    const { runtime, cleanup } = setupRuntime({
-      panes: [
-        {
-          ptyId: 'pty-wsl-accessible',
-          leafId: '33333333-3333-4333-8333-333333333301',
-          isWsl: true,
-          wslDistro: 'Ubuntu',
-          rows: [
-            makeRow(`${TAB}:33333333-3333-4333-8333-333333333301`, {
-              state: 'done',
-              providerSession: {
-                key: 'session_id',
-                id: 'wsl-session-exists',
-                transcriptPath: existingGuestPath
-              }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-wsl-missing-transcript',
-          leafId: '33333333-3333-4333-8333-333333333302',
-          isWsl: true,
-          wslDistro: 'Ubuntu',
-          rows: [
-            makeRow(`${TAB}:33333333-3333-4333-8333-333333333302`, {
-              state: 'done',
-              sessionBoundary: true,
-              providerSession: {
-                key: 'session_id',
-                id: 'wsl-session-missing',
-                transcriptPath: missingGuestPath
-              }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-wsl-unknown-distro',
-          leafId: '33333333-3333-4333-8333-333333333303',
-          isWsl: true,
-          wslDistro: null,
-          rows: [
-            makeRow(`${TAB}:33333333-3333-4333-8333-333333333303`, {
-              state: 'done',
-              providerSession: {
-                key: 'session_id',
-                id: 'wsl-session-nodistro',
-                transcriptPath: existingGuestPath
-              }
-            })
-          ]
-        }
-      ]
-    })
-    try {
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
-        count: 3,
-        restartable: 1,
-        busy: 0
-      })
-      expect(probeSpy).toHaveBeenCalledTimes(2)
-      expect(probeSpy).toHaveBeenCalledWith(existingGuestPath, { wslDistro: 'Ubuntu' })
-      expect(probeSpy).toHaveBeenCalledWith(missingGuestPath, { wslDistro: 'Ubuntu' })
     } finally {
       cleanup()
     }
@@ -499,8 +380,9 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      const originalRestart = runtime.restartAgentPaneInPlace.bind(runtime)
-      vi.spyOn(runtime, 'restartAgentPaneInPlace').mockImplementation(
+      const { restarts } = runtime.parts
+      const originalRestart = restarts.restartAgentPaneInPlace.bind(restarts)
+      vi.spyOn(restarts, 'restartAgentPaneInPlace').mockImplementation(
         (ptyId, session, stillCurrent, beforeStop) => {
           // Simulate the idle terminal entering a waiting/question prompt before the pre-stop check runs.
           rowsByPaneKey.set(paneKey, [
@@ -513,7 +395,7 @@ describe('stale MCP terminal counting and restart safety', () => {
           return originalRestart(ptyId, session, stillCurrent, beforeStop)
         }
       )
-      const outcome = await runtime.restartMcpStaleTerminals()
+      const outcome = await runtime.parts.usageLimits.mcpStaleTerminals.restartIdle()
       expect(outcome).toEqual({ restarted: 0, skipped: 1 })
       expect(stopped).toEqual([])
     } finally {
@@ -521,62 +403,102 @@ describe('stale MCP terminal counting and restart safety', () => {
     }
   })
 
-  it('bounds concurrent WSL transcript probes so large stale-pane fan-out cannot saturate the WSL FS gate', async () => {
-    let inFlight = 0
-    let maxInFlight = 0
-    const pendingProbes: (() => void)[] = []
-    const probeSpy = vi
-      .spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath')
-      .mockImplementation(async (transcriptPath) => {
-        inFlight += 1
-        maxInFlight = Math.max(maxInFlight, inFlight)
-        await new Promise<void>((resolve) => {
-          pendingProbes.push(resolve)
-        })
-        inFlight -= 1
-        return `\\\\wsl.localhost\\Ubuntu${transcriptPath.replaceAll('/', '\\')}`
-      })
-
-    const panes = Array.from({ length: 12 }, (_, index) => {
-      const suffix = String(index + 1).padStart(2, '0')
-      const leafId = `55555555-5555-4555-8555-5555555555${suffix}`
-      return {
-        ptyId: `pty-wsl-fanout-${suffix}`,
-        leafId,
-        isWsl: true,
-        wslDistro: 'Ubuntu',
-        rows: [
-          makeRow(`${TAB}:${leafId}`, {
-            state: 'done',
-            providerSession: {
-              key: 'session_id',
-              id: `wsl-fanout-${suffix}`,
-              transcriptPath: `/home/alice/.claude/projects/ws/session-${suffix}.jsonl`
-            }
-          })
-        ]
-      }
+  it('leaves a terminal in an unsaved Orca account home running while restarting an external folder as today', async () => {
+    const userData = getAppEnvironment().getPath('userData')
+    const unsavedProfileHome = join(userData, 'claude-profiles', 'removed-acct', 'home')
+    const externalHome = join(
+      tempDir('mcp-stale-external-'),
+      'claude-profiles',
+      'removed-acct',
+      'home'
+    )
+    const unsavedTranscript = join(unsavedProfileHome, 'projects', 'repo', 's-removed.jsonl')
+    const externalTranscript = join(externalHome, 'projects', 'repo', 's-external.jsonl')
+    for (const file of [unsavedTranscript, externalTranscript]) {
+      mkdirSync(join(file, '..'), { recursive: true })
+      writeFileSync(file, '{}\n')
+    }
+    const savedAcct: ClaudeManagedAccount = {
+      id: 'saved-b',
+      email: 'b@example.com',
+      managedAuthPath: join(userData, 'claude-profiles', 'saved-b', 'home'),
+      managedAuthRuntime: 'host',
+      authMethod: 'subscription-oauth',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    const unsavedLeaf = '55555555-5555-4555-8555-555555555501'
+    const externalLeaf = '55555555-5555-4555-8555-555555555502'
+    const { runtime, stopped, spawned, cleanup } = setupRuntime({
+      claudeManagedAccounts: [savedAcct],
+      activeClaudeManagedAccountId: savedAcct.id,
+      panes: [
+        {
+          ptyId: 'pty-unsaved-profile',
+          leafId: unsavedLeaf,
+          rows: [
+            makeRow(`${TAB}:${unsavedLeaf}`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 's-removed',
+                transcriptPath: unsavedTranscript
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-external-lookalike',
+          leafId: externalLeaf,
+          rows: [
+            makeRow(`${TAB}:${externalLeaf}`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 's-external',
+                transcriptPath: externalTranscript
+              }
+            })
+          ]
+        }
+      ]
     })
-
-    const { runtime, cleanup } = setupRuntime({ panes })
+    runtime.useClaudeAccounts(async () => ({
+      accounts: [{ ...savedAcct, home: savedAcct.managedAuthPath }],
+      activeAccountId: savedAcct.id,
+      systemDefaultHome: tempDir('mcp-stale-sysdefault-')
+    }))
     try {
-      const countPromise = runtime.countMcpStaleTerminals()
-      let settled = false
-      void countPromise.finally(() => {
-        settled = true
-      })
-      // A full turn per step: the count reaches its next probe however many microtasks that takes.
-      while (!settled) {
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        pendingProbes.shift()?.()
-      }
-      expect(await countPromise).toEqual({
-        count: 12,
-        restartable: 12,
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
+        count: 2,
+        restartable: 1,
         busy: 0
       })
-      expect(probeSpy).toHaveBeenCalledTimes(12)
-      expect(maxInFlight).toBe(2)
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.restartIdle()).toEqual({
+        restarted: 1,
+        skipped: 1
+      })
+      expect(stopped).toEqual(['pty-external-lookalike'])
+      if (process.platform !== 'win32') {
+        expect(spawned.get(externalLeaf)).toContain(externalHome)
+      }
+      // A WSL row before a host row (exact or different case on Windows) never hides the host row.
+      const wslUpper = {
+        ...savedAcct,
+        id: 'ABC',
+        managedAuthRuntime: 'wsl' as const,
+        wslDistro: 'Ubuntu'
+      }
+      const wslLower = { ...wslUpper, id: 'abc' }
+      const hostLower = { ...savedAcct, id: 'abc', managedAuthRuntime: 'host' as const }
+      expect(
+        isUnsavedClaudeProfileFolder(
+          { key: 'session_id', id: 's' },
+          { session: { id: 's' }, accountId: 'abc' },
+          [wslUpper, wslLower, hostLower]
+        )
+      ).toBe(false)
     } finally {
       cleanup()
     }

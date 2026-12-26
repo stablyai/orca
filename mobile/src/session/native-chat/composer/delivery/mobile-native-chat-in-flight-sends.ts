@@ -14,6 +14,7 @@ import type {
   MobileNativeChatSavedImage
 } from '../drafts/mobile-native-chat-saved-drafts'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -27,23 +28,16 @@ type InFlightEntry = {
 const inFlightSends = new Map<string, InFlightEntry>()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
 let savedInFlightVersion = 0
-const savedInFlightListeners = new Set<() => void>()
-
-function subscribeSavedInFlight(listener: () => void): () => void {
-  savedInFlightListeners.add(listener)
-  return () => {
-    savedInFlightListeners.delete(listener)
-  }
-}
+const savedInFlightListeners = createListenerSet()
 
 function notifyClaimable(): void {
   savedInFlightVersion += 1
-  savedInFlightListeners.forEach((listener) => listener())
+  savedInFlightListeners.notify()
 }
 
 export function useMobileNativeChatSavedInFlightVersion(): number {
   const read = (): number => savedInFlightVersion
-  return useSyncExternalStore(subscribeSavedInFlight, read, read)
+  return useSyncExternalStore(savedInFlightListeners.subscribe, read, read)
 }
 
 /** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
@@ -68,6 +62,9 @@ export function beginMobileNativeChatInFlightSend(
   const queued = extra.intent?.queued
   const carried = queued ?? extra.intent?.carried
   const id = queued?.id ?? createUuidV4()
+  const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
+  // A composer send goes back to the box, which can't hold a mode; only a queued one keeps its own.
+  const queuedMode = kind === 'structured' && queued ? extra.intent : undefined
   inFlightSends.set(id, {
     scope,
     held: true,
@@ -87,9 +84,12 @@ export function beginMobileNativeChatInFlightSend(
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
       ...(extra.command ? { command: true } : {}),
+      ...(queuedMode?.alternate ? { alternate: true } : {}),
+      ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
       baselineTailMessageId: origin.boundary.afterMessageId ?? null,
-      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {})
+      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {}),
+      ...(targetSelection ? { targetSelection } : {})
     }
   })
   saveMobileNativeChatDraft(scope, 'immediate')
@@ -205,6 +205,14 @@ export function registerSavedMobileNativeChatInFlightSends(
   }
   if (returned.length > 0) {
     notifyClaimable()
+  }
+}
+
+export function moveMobileNativeChatInFlightSends(from: string, to: string): void {
+  for (const entry of inFlightSends.values()) {
+    if (entry.scope === from) {
+      entry.scope = to
+    }
   }
 }
 

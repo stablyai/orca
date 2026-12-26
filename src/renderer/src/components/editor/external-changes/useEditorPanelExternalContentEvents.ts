@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -8,12 +9,13 @@ import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail,
   type EditorPathMutationTarget
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
+import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
-import { hasRecentSelfWrite } from './editor-self-write-registry'
+import { hasRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
@@ -28,6 +30,8 @@ export type EditorPanelContentLoadOptions = {
   externalEventGeneration?: number
   /** The active tab's load or its Retry: a user act that may start a stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Reads in a row before this one whose host connected anew before they ended. */
+  changedReads?: number
 }
 
 type UseEditorPanelExternalContentEventsParams = {
@@ -268,10 +272,10 @@ export function usePruneClosedEditorContent(
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 ): void {
-  const previousOpenFileIdsRef = useRef<Set<string>>(new Set())
+  const previousOpenFileIdsRef = useRef<ReadonlyMap<string, OpenFile> | null>(null)
 
   useEffect(() => {
-    const openIds = new Set(openFiles.map((f) => f.id))
+    const openIds = openFileIndex(openFiles)
     for (const fileId of Object.keys(fileLoadRetryAttemptsRef.current)) {
       if (!openIds.has(fileId)) {
         delete fileLoadRetryAttemptsRef.current[fileId]
@@ -279,22 +283,18 @@ export function usePruneClosedEditorContent(
     }
     // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
     for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
+      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
         delete fileReadGenerationRef.current[fileId]
       }
     }
     for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
+      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
         delete diffReadGenerationRef.current[fileId]
       }
     }
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
-    setDiffContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
+    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
+    setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
   }, [
     diffReadGenerationRef,
     fileLoadRetryAttemptsRef,

@@ -1,3 +1,4 @@
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -7,11 +8,13 @@ import type { FirstWorkRetryDeps } from './first-work-rename-retry'
 import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
+import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
@@ -29,15 +32,21 @@ export function firstWorkRenameDeps(
     | 'updateFolderWorkspace'
   > &
     Partial<
-      Pick<Store, 'migrateWorktreeIdentity' | 'getWorktreeIdForTab' | 'getWorktreeMetaForHost'>
-    >,
+      Pick<
+        Store,
+        'getWorktreeMetaForHost' | 'getProjects' | 'getProjectGroups' | 'getFolderWorkspaces'
+      >
+    > &
+    OptionalStorePartsPick<{
+      metadata: 'migrateWorktreeIdentity'
+      sessions: 'getWorktreeIdForTab'
+    }>,
   runtime: Pick<
     OrcaRuntimeService,
     | 'getCommitMessageAgentEnvironmentResolvers'
     | 'notifyFolderWorkspaceChanged'
     | 'notifyBranchRenamed'
-    | 'notifyWorktreeFolderRenamed'
-  >
+  > & { parts: { tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'> } }
 ): FirstWorkBranchRenameDeps {
   // Renames run on this host only, so read this host's row, not a same-id twin's.
   const localMeta = (worktreeId: string) =>
@@ -69,6 +78,7 @@ export function firstWorkRenameDeps(
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
+    getGenerationRuntime: (worktreeId) => firstWorkGenerationRuntime(store, worktreeId),
     getCurrentDisplayName: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       return scope?.type === 'folder'
@@ -127,15 +137,28 @@ export function firstWorkRenameDeps(
         firstAgentMessageRenameError: null
       })
     },
+    getTaskFolder: (worktreeId) => {
+      const meta = localMeta(worktreeId)
+      return meta?.taskFolderRoot && meta.taskFolderMembers
+        ? { root: meta.taskFolderRoot, members: meta.taskFolderMembers }
+        : undefined
+    },
+    // Renames run on this host only, so write this host's row.
+    setTaskFolderMembers: (worktreeId, taskFolderMembers) => {
+      store.setWorktreeMeta(
+        hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
+        { taskFolderMembers }
+      )
+    },
     renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
       ? (worktreeId, newLeaf) =>
           renameWorktreeFolderOnFirstWork(worktreeId, newLeaf, {
             getRepo: (repoId) => store.getRepo(repoId),
             getSettings: () => store.getSettings(),
             migrateWorktreeIdentity: (target, newId) =>
-              store.migrateWorktreeIdentity!(target, newId),
+              store.parts!.metadata!.migrateWorktreeIdentity!(target, newId),
             notifyWorktreeRenamed: (repoId, oldId, newId) =>
-              runtime.notifyWorktreeFolderRenamed(repoId, oldId, newId),
+              runtime.parts.tabEdits.notifyWorktreeFolderRenamed(repoId, oldId, newId),
             pathExists: (candidate) =>
               access(candidate).then(
                 () => true,
@@ -176,7 +199,7 @@ export function firstWorkRenameDeps(
       store.setWorktreeMeta(target, { firstAgentMessageRenameError: error })
       runtime.notifyBranchRenamed(getRepoIdFromWorktreeId(worktreeId))
     },
-    resolveWorktreeIdForTab: (tabId) => store.getWorktreeIdForTab!(tabId),
+    resolveWorktreeIdForTab: (tabId) => store.parts!.sessions!.getWorktreeIdForTab!(tabId),
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
         runtime.notifyFolderWorkspaceChanged()
@@ -234,7 +257,7 @@ export function firstWorkDismissDeps(
 export function firstWorkRetryDeps(
   store: Parameters<typeof firstWorkRenameDeps>[0],
   runtime: Parameters<typeof firstWorkRenameDeps>[1] &
-    Pick<OrcaRuntimeService, 'listWorkspaceStructuredSessions' | 'openAgentSessionRecordStore'>
+    Pick<OrcaRuntimeService, 'workspaceChatRecords' | 'openAgentSessionRecordStore'>
 ): FirstWorkRetryDeps {
   const localMeta = (worktreeId: string) =>
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
@@ -250,8 +273,14 @@ export function firstWorkRetryDeps(
       return meta?.createdAt ?? meta?.orcaCreatedAt
     },
     getBaseRef: (worktreeId) => localMeta(worktreeId)?.baseRef,
+    getCreatedWithAgent: (worktreeId) => {
+      const scope = parseWorkspaceKey(worktreeId)
+      return scope?.type === 'folder'
+        ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.createdWithAgent
+        : localMeta(worktreeId)?.createdWithAgent
+    },
     nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.listWorkspaceStructuredSessions(worktreeId),
+      listSessions: () => runtime.workspaceChatRecords.ofWorkspace(worktreeId),
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.openAgentSessionRecordStore()).firstSubmittedUserPrompt(sessionId, sinceMs)
     })

@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
 import {
@@ -7,6 +8,7 @@ import {
   writeFileDurable,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
+import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
@@ -34,24 +36,84 @@ export function usageSourceCachePath(cacheFile: string): string {
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
 export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+  return (await loadUsageSourceCache<T>(ref)).sources
+}
+
+type UsageSourceDocument<T> = {
+  schemaVersion: number
+  worktreeFingerprint: string | null
+  sources: T[]
+}
+
+type LoadedUsageSourceCache<T> = {
+  sources: T[]
+  unchangedGzip?: Stats
+}
+
+export async function loadUsageSourceCache<T>(
+  ref: UsageSourceCacheRef,
+  mode?: 'batched'
+): Promise<LoadedUsageSourceCache<T>> {
   try {
-    const parsed = await parseUsageCacheJson<{
-      schemaVersion: number
-      worktreeFingerprint: string | null
-      sources: T[]
-    }>(decodedUsageCacheText(ref.path))
+    let gzip: Stats | undefined
+    const chunks = decodedUsageCacheText(ref.path, (info) => {
+      gzip = info
+    })
+    const parsed =
+      mode === 'batched'
+        ? await parseBatchedSourceCacheJson<UsageSourceDocument<T>>(chunks, ref)
+        : await parseUsageCacheJson<UsageSourceDocument<T>>(chunks)
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
-      return []
+      return { sources: [] }
     }
-    // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
-      parsed.sources.filter(isSourceRecord),
+    // A sidecar can commit before its report. Check its own attribution fingerprint.
+    const valid = parsed.sources.filter(isSourceRecord)
+    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
+      return {
+        sources: valid,
+        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
+      }
+    }
+    const sources = await reattributeUsageSourcesForWorktrees(
+      valid,
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
       ref.worktreeFingerprint
     )
+    return { sources }
   } catch {
-    return []
+    return { sources: [] }
   }
+}
+
+// Only use with scanners that return original records exclusively for unchanged files.
+export async function canKeepUsageSourceCache<T>(
+  path: string,
+  previous: LoadedUsageSourceCache<T>,
+  processed: readonly T[]
+): Promise<boolean> {
+  const original = previous.unchangedGzip
+  if (
+    !original ||
+    processed.length !== previous.sources.length ||
+    !processed.every((file, index) => file === previous.sources[index])
+  ) {
+    return false
+  }
+  const current = await lstat(path).catch(() => null)
+  if (
+    !current?.isFile() ||
+    current.nlink !== 1 ||
+    (process.platform !== 'win32' && (current.mode & 0o7777) !== 0o600) ||
+    current.dev !== original.dev ||
+    current.ino !== original.ino ||
+    current.ctimeMs !== original.ctimeMs ||
+    current.mtimeMs !== original.mtimeMs ||
+    current.size !== original.size
+  ) {
+    return false
+  }
+  await removeStaleDurableWriteTempFiles(path)
+  return true
 }
 
 // One unreadable entry would otherwise fail every later scan, since a failed scan never rewrites the sidecar.
@@ -72,13 +134,6 @@ export async function writeUsageSourceCache(
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())
   }
-}
-
-export async function writeUsageSourceCacheText(
-  ref: UsageSourceCacheRef,
-  text: string
-): Promise<void> {
-  await writeUsageSourceCacheData(ref, text)
 }
 
 export async function writeUsageSourceCacheData(

@@ -1,7 +1,7 @@
 // First: config loads in the runner and every worker, before any seeding git call or app launch.
 import '../config/scripts/test-runtime/environment/inherited-git-env-setup'
 import { defineConfig } from '@stablyai/playwright-test'
-import { isAgent } from 'std-env'
+import { isAgentEnv } from './playwright-is-agent'
 import { resolveBuildSourceCommit } from '../config/scripts/build-identity/build-source-commit.mjs'
 
 // Run ORCA_BACKGROUND_LAUNCH=1 pnpm run test:e2e to build/run; SKIP_BUILD=1 reuses the current E2E build.
@@ -23,7 +23,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   // Agents read piped output, where 'line' still prints every test; 'dot' keeps full failure details.
-  reporter: isAgent ? 'dot' : 'list',
+  reporter: isAgentEnv() ? 'dot' : 'list',
   use: {
     // Disable retries so CI retains the first failure’s reliable trace.
     trace: 'retain-on-failure',

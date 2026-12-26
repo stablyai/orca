@@ -1,6 +1,8 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
-import React, { useCallback, useRef, useState } from 'react'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,13 +10,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -47,9 +47,7 @@ export function GHCommentComposer({
 }): React.JSX.Element {
   const t = useTranslate()
   const images = useGitHubImagePending()
-  const [body, setBody] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const submitInFlightRef = useRef(false)
+  const { body, setBody, sending: submitting, send } = useUnsentGitHubText('comment')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useMountedRef()
 
@@ -61,65 +59,52 @@ export function GHCommentComposer({
     el.style.height = 'auto'
     el.style.height = `${Math.max(80, Math.min(el.scrollHeight, 240))}px`
   }, [])
+  // Restored text opens at its height; an empty box keeps its resting one.
+  useEffect(() => {
+    if (textareaRef.current?.value) {
+      autoGrow()
+    }
+  }, [autoGrow])
 
   const handleSubmit = useCallback(async () => {
-    if (submitInFlightRef.current || images.pendingRef.current) {
+    if (images.pendingRef.current) {
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
+    if (bodyState.status !== 'ready') {
       return
     }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.PullRequestPage.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
-      return
-    }
-    submitInFlightRef.current = true
-    setSubmitting(true)
-    try {
-      const result = await addIssueCommentForRepo({
-        repoPath,
-        repoId: repoId ?? undefined,
-        sourceContext,
-        number: issueNumber,
-        body: bodyState.body,
-        type: itemType,
-        prRepo
-      })
-      if (result.ok) {
-        onCommentAdded(result.comment)
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      if (result.ok) {
-        setBody((current) => (current === body ? '' : current))
-        requestAnimationFrame(autoGrow)
-        // Why: use GitHub's returned comment so the optimistic row shows the real login/avatar without a reopen.
-      } else {
+    const reportFailure = (reason: string | undefined): void => {
+      if (mountedRef.current) {
         toast.error(
-          codeHostErrorText(result) ??
-            translate('auto.components.PullRequestPage.1208347ac0', 'Failed to add comment')
+          reason ?? translate('auto.components.PullRequestPage.1208347ac0', 'Failed to add comment')
         )
+      }
+    }
+    try {
+      const sent = await send(async () => {
+        const result = await addIssueCommentForRepo({
+          repoPath,
+          repoId: repoId ?? undefined,
+          sourceContext,
+          number: issueNumber,
+          body: bodyState.body,
+          type: itemType,
+          prRepo
+        })
+        if (result.ok) {
+          // Why: use GitHub's returned comment so the optimistic row shows the real login/avatar without a reopen.
+          onCommentAdded(result.comment)
+        } else {
+          reportFailure(codeHostErrorText(result))
+        }
+        return result.ok
+      })
+      if (sent) {
+        requestAnimationFrame(autoGrow)
       }
     } catch (err) {
-      if (mountedRef.current) {
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : translate('auto.components.PullRequestPage.1208347ac0', 'Failed to add comment')
-        )
-      }
-    } finally {
-      submitInFlightRef.current = false
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
+      reportFailure(readIpcErrorDetail(err))
     }
   }, [
     autoGrow,
@@ -132,9 +117,10 @@ export function GHCommentComposer({
     issueNumber,
     itemType,
     prRepo,
+    send,
     onCommentAdded
   ])
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -148,7 +134,9 @@ export function GHCommentComposer({
 
   return (
     <div className={cn('relative', className)}>
+      {field.hint}
       <MentionTextarea
+        fieldProps={field.props}
         imageUpload={{
           address: githubCommentImageUploadAddress({
             repoPath,
@@ -180,7 +168,7 @@ export function GHCommentComposer({
             type="button"
             size="icon-sm"
             onClick={handleSubmit}
-            disabled={!canSubmitComment || submitting || images.pending}
+            disabled={!field.canSubmit || submitting || images.pending}
             className="absolute bottom-3 right-3 shadow-sm"
             aria-label={t('auto.components.PullRequestPage.161d91ef02', 'Send comment')}
           >

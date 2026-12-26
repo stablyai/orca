@@ -4,7 +4,7 @@ import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
 } from '../../../../../shared/text/prompt-hidden-characters'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenu,
@@ -21,7 +21,8 @@ import { setPointMenu, type OpenPointMenu, type AddToChatSource } from './add-to
 /** The notes target list, adding the quote unsent to the chat or new agent the user picks. */
 function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource): React.JSX.Element {
   // A new agent opens where a new tab from this workspace would.
-  const groupId = useAppStore(
+  const groupId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (state) =>
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
@@ -53,7 +54,7 @@ export function AddToChatSubmenu(props: AddToChatSource): React.JSX.Element {
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
         <Quote />
-        {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+        {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-[220px]">
         <AddToChatTargets {...props} />

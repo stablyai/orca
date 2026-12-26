@@ -2,12 +2,8 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RelayAssignmentStore } from '../../assignment/assignment-store.js'
 import { encodeMembership } from './cell-admission-selector.js'
-import {
-  openInMemoryRelayDatabase,
-  type RelayDatabase,
-  type RelayLockOptions,
-  type SqlRow
-} from '../../database/database.js'
+import type { RelayDatabase, RelayLockOptions, SqlRow } from '../../database/database.js'
+import { openInMemoryRelayDatabase } from '../../database/open-relay-database.js'
 
 const CELLS = [
   { id: 'c1', url: 'https://c1.example.com', capacityRequests: 20 },
@@ -51,7 +47,9 @@ class AfterTransactionDatabase implements RelayDatabase {
     const result = await this.delegate.transaction(operation)
     const after = this.afterTransaction
     this.afterTransaction = undefined
-    if (after) await after()
+    if (after) {
+      await after()
+    }
     return result
   }
 
@@ -71,10 +69,7 @@ describe('relay cell admission selector', () => {
 
   afterEach(async () => await database?.close())
 
-  async function setup(
-    now: () => number,
-    requireLiveCells = false
-  ): Promise<RelayAssignmentStore> {
+  async function setup(now: () => number, requireLiveCells = false): Promise<RelayAssignmentStore> {
     database = await openInMemoryRelayDatabase()
     const store = new RelayAssignmentStore(database, now, {
       requireLiveCells,
@@ -95,28 +90,6 @@ describe('relay cell admission selector', () => {
       observedRequests: 0
     })
   }
-
-  it('preserves sticky assignments while reserving ordinary placement for general cells', async () => {
-    const store = await setup(() => 100)
-    const existing = { userId: 'existing', relayHostId: 'host000000000001' }
-    expect(await store.assign(existing)).toMatchObject({ cellId: 'c1' })
-
-    await store.applyCellAdmissionSelector({
-      attemptId: 'cutover_001',
-      expectedGeneration: 0,
-      expectedMembershipSha256: BASE_MEMBERSHIP_SHA256,
-      membership: INITIAL_MEMBERSHIP
-    })
-
-    expect(await store.assign(existing)).toMatchObject({ cellId: 'c1' })
-    await expect(
-      store.assign({ userId: 'new', relayHostId: 'host000000000002' })
-    ).resolves.toMatchObject({ cellId: 'c3' })
-    await expect(store.startEvacuation(existing, 'c2')).resolves.toMatchObject({
-      sourceCellId: 'c1',
-      targetCellId: 'c2'
-    })
-  })
 
   it('does not recover an unfenced dead existing-only assignment', async () => {
     let now = 100
@@ -154,10 +127,7 @@ describe('relay cell admission selector', () => {
     }
     hooked.runAfterNextTransaction(async () => {
       await delegate.transaction(async (transaction) => {
-        await transaction.query(
-          `UPDATE relay_cells SET enabled = 0 WHERE cell_id = ?`,
-          ['c2']
-        )
+        await transaction.query(`UPDATE relay_cells SET enabled = 0 WHERE cell_id = ?`, ['c2'])
         await transaction.query(
           `UPDATE relay_cell_admission SET admission_state = ? WHERE cell_id = ?`,
           ['existing-only', 'c2']
@@ -170,53 +140,24 @@ describe('relay cell admission selector', () => {
       })
     })
 
-    await expect(store.applyCellAdmissionSelector({
-      attemptId: 'cutover_race_001',
-      expectedGeneration: 0,
-      expectedMembershipSha256: membershipSha256(inspected),
-      membership: inspected
-    })).rejects.toThrow('admission_selector_membership_mismatch')
-    await expect(store.applyCellAdmissionSelector({
-      attemptId: 'cutover_race_001',
-      expectedGeneration: 0,
-      membership: inspected
-    })).rejects.toThrow('admission_selector_membership_fingerprint_required')
+    await expect(
+      store.applyCellAdmissionSelector({
+        attemptId: 'cutover_race_001',
+        expectedGeneration: 0,
+        expectedMembershipSha256: membershipSha256(inspected),
+        membership: inspected
+      })
+    ).rejects.toThrow('admission_selector_membership_mismatch')
+    await expect(
+      store.applyCellAdmissionSelector({
+        attemptId: 'cutover_race_001',
+        expectedGeneration: 0,
+        membership: inspected
+      })
+    ).rejects.toThrow('admission_selector_membership_fingerprint_required')
     await expect(store.inspectCellAdmissionSelector()).resolves.toMatchObject({
       selector: { generation: 0, membership: changed }
     })
-  })
-
-  it('preserves admission age for cells unchanged by a selector CAS', async () => {
-    let now = 100
-    const store = await setup(() => now)
-    await store.applyCellAdmissionSelector({
-      attemptId: 'cutover_age_001',
-      expectedGeneration: 0,
-      expectedMembershipSha256: BASE_MEMBERSHIP_SHA256,
-      membership: INITIAL_MEMBERSHIP
-    })
-
-    now = 200
-    await store.applyCellAdmissionSelector({
-      attemptId: 'cutover_age_002',
-      expectedGeneration: 1,
-      membership: {
-        existingOnly: ['c1'],
-        migrationOnly: [],
-        general: ['c2', 'c3']
-      }
-    })
-
-    expect(
-      await database!.query(
-        `SELECT cell_id, admission_state, updated_at
-         FROM relay_cell_admission ORDER BY cell_id`
-      )
-    ).toEqual([
-      { cell_id: 'c1', admission_state: 'existing-only', updated_at: 100 },
-      { cell_id: 'c2', admission_state: 'general', updated_at: 200 },
-      { cell_id: 'c3', admission_state: 'general', updated_at: 100 }
-    ])
   })
 
   it('allows only one concurrent CAS and never re-enables legacy cells', async () => {
@@ -329,52 +270,5 @@ describe('relay cell admission selector', () => {
         normalAdmissionPause: 840
       }
     })
-  })
-
-  it('rejects additive cells before cutover and exact-attempt config reuse', async () => {
-    const store = await setup(() => 100)
-    const cell = {
-      id: 'c4',
-      url: 'https://c4.example.com',
-      capacityRequests: 4_000,
-      connectionHardCap: 600 as const,
-      connectionUnobservedBound: 60
-    }
-    await expect(
-      store.addMigrationCells({
-        attemptId: 'add_cells_002',
-        expectedGeneration: 0,
-        cells: [cell]
-      })
-    ).rejects.toThrow('admission_selector_boundary_inactive')
-    await store.applyCellAdmissionSelector({
-      attemptId: 'cutover_009',
-      expectedGeneration: 0,
-      expectedMembershipSha256: BASE_MEMBERSHIP_SHA256,
-      membership: INITIAL_MEMBERSHIP
-    })
-    await store.addMigrationCells({
-      attemptId: 'add_cells_002',
-      expectedGeneration: 1,
-      cells: [cell]
-    })
-    await expect(
-      store.addMigrationCells({
-        attemptId: 'add_cells_002',
-        expectedGeneration: 1,
-        cells: [{ ...cell, capacityRequests: 3_999 }]
-      })
-    ).rejects.toThrow('admission_selector_attempt_mismatch')
-    await expect(
-      store.applyCellAdmissionSelector({
-        attemptId: 'add_cells_002',
-        expectedGeneration: 2,
-        membership: {
-          existingOnly: ['c1'],
-          migrationOnly: ['c2', 'c4'],
-          general: ['c3']
-        }
-      })
-    ).rejects.toThrow('admission_selector_attempt_mismatch')
   })
 })

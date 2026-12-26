@@ -5,6 +5,7 @@ import type {
   PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
+import { isFocusInsideOrUnclaimed } from '../pane-focus/pane-overlay-focus'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
@@ -70,19 +71,21 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
-  wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
-    ratio: args.opts?.ratio,
-    newPaneFirst: args.newPaneFirst
-  })
+  const wrapExisting = (): void =>
+    wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
+      ratio: args.opts?.ratio,
+      newPaneFirst: args.newPaneFirst
+    })
+  // The new split copies the existing pane's flex, which zoom overrides.
+  if (args.managerOptions.restructureWhileUnzoomed) {
+    args.managerOptions.restructureWhileUnzoomed(wrapExisting)
+  } else {
+    wrapExisting()
+  }
   if (activate) {
     args.setActivePaneId(newPane.id)
-  } else if (
-    focusedBefore instanceof HTMLElement &&
-    focusedBefore.isConnected &&
-    document.activeElement !== focusedBefore
-  ) {
-    // Reparenting the source pane drops its focus; give the user's keyboard back.
-    focusedBefore.focus({ preventScroll: true })
+  } else {
+    restoreFocusDroppedByMove(focusedBefore)
   }
   openSplitPane(args, newPane, existing.leafId, activate)
 
@@ -97,6 +100,17 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   }
 
   return toPublicPane(newPane)
+}
+
+/** Reparenting a pane drops its focus; give the user's keyboard back. */
+function restoreFocusDroppedByMove(focusedBefore: Element | null): void {
+  if (
+    focusedBefore instanceof HTMLElement &&
+    focusedBefore.isConnected &&
+    document.activeElement !== focusedBefore
+  ) {
+    focusedBefore.focus({ preventScroll: true })
+  }
 }
 
 function prepareMovedPanesForSplit(
@@ -188,6 +202,8 @@ function openSplitPane(
 
 type CloseManagedPaneArgs = {
   paneId: number
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
   activePaneId: number | null
   panes: Map<number, ManagedPaneInternal>
   root: HTMLElement
@@ -210,12 +226,25 @@ function teardownManagedPane(
   const successor =
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
-  removePaneContainer(args, pane)
+  const focusedBefore = document.activeElement
+  // A move can already have focused the destination in another visible group.
+  const focusSuccessor =
+    reason === 'detach'
+      ? pane.container.contains(focusedBefore)
+      : args.closedByUser === true || isFocusInsideOrUnclaimed(pane.container)
+  const restructure = (): void => removePaneContainer(args, pane)
+  const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
+  if (wrapRestructure) {
+    wrapRestructure(restructure)
+  } else {
+    restructure()
+  }
+  restoreFocusDroppedByMove(focusedBefore)
   if (reason === 'close') {
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
-  const nextActivePaneId = activateReplacementPane(args, successor)
+  const nextActivePaneId = activateReplacementPane(args, successor, focusSuccessor)
   applyActivePaneStyles(args.panes.values(), nextActivePaneId, args.styleOptions)
   // Split headers reserve space from .has-multiple-panes, so it must settle before the one fit.
   updateMultiPaneState(args.getDragCallbacks())
@@ -271,7 +300,8 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
 
 function activateReplacementPane(
   args: CloseManagedPaneArgs,
-  successor: ManagedPaneInternal | null
+  successor: ManagedPaneInternal | null,
+  focus: boolean
 ): number | null {
   if (args.activePaneId !== args.paneId) {
     return args.activePaneId
@@ -280,6 +310,8 @@ function activateReplacementPane(
     successor && args.panes.has(successor.id) ? successor : args.panes.values().next().value
   const nextActivePaneId = next?.id ?? null
   args.setActivePaneId(nextActivePaneId)
-  next?.terminal.focus()
+  if (focus) {
+    next?.terminal.focus()
+  }
   return nextActivePaneId
 }

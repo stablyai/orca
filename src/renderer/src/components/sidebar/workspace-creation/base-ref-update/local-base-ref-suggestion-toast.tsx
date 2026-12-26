@@ -9,7 +9,7 @@ import { NoticeCloseButton } from '../../../ui/notice-close-button'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
   getKeepLocalMainUpToDateTitle
-} from '../../../settings/source-control/keep-local-main-up-to-date-setting'
+} from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -24,15 +24,20 @@ type SuggestionToastDeps = {
 
 const CONFIRMATION_TOAST_DURATION_MS = 6000
 
+function settingsOwner(settingsHostScope?: RuntimeClientTarget): string {
+  return settingsHostScope?.kind === 'environment' ? `:${settingsHostScope.environmentId}` : ''
+}
+
 function toastId(
   suggestion: LocalBaseRefUpdateSuggestion,
   settingsHostScope?: RuntimeClientTarget
 ): string {
   // One per settings owner: a server's prompt must not take over this app's, since each saves to its own host.
-  const owner =
-    settingsHostScope?.kind === 'environment' ? `:${settingsHostScope.environmentId}` : ''
-  return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}${owner}`
+  return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}${settingsOwner(settingsHostScope)}`
 }
+
+// Settings owners whose prompt got "Not now": it offers an owner-wide setting, so it stays quiet until restart.
+const deferredThisSession = new Set<string>()
 
 function SuggestionToastConfirmedCard({
   suggestion,
@@ -216,7 +221,8 @@ export function showLocalBaseRefUpdateSuggestionToast(
   suggestion: LocalBaseRefUpdateSuggestion | undefined,
   deps: SuggestionToastDeps
 ): void {
-  if (!suggestion) {
+  const owner = settingsOwner(deps.settingsHostScope)
+  if (!suggestion || deferredThisSession.has(owner)) {
     return
   }
 
@@ -237,6 +243,7 @@ export function showLocalBaseRefUpdateSuggestionToast(
       return
     }
     skipPersistDismiss = true
+    deferredThisSession.add(owner)
     toast.dismiss(id)
   }
 

@@ -1,10 +1,13 @@
-import type { DivergedUpstreamProbe } from './git-upstream-status'
-import { isNoUpstreamError } from './git-remote-error'
+import { getPublishTargetRemoteRef } from './git-publish-target-status'
+import { readPullFastForwardOnly, type DivergedUpstreamProbe } from './git-upstream-status'
+import { isNoUpstreamError, isUnmappedUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget
+  resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
+import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
+import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
@@ -16,6 +19,7 @@ export type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 export type EffectiveGitUpstream =
   | {
       upstreamName: string
+      upstreamRef: string
       remoteName: string | null
       branchName: string
       isConfiguredUpstream: true
@@ -62,7 +66,7 @@ async function getConfiguredUpstream(
 ): Promise<EffectiveGitUpstream | null> {
   try {
     // Why: --abbrev-ref prints remotes/origin/main when a local branch or tag is named origin/main,
-    // so split the full ref and keep Git's unambiguous short name for revision arguments.
+    // so split the full ref and keep the abbreviated name for display.
     const { stdout } = await runGit([
       'rev-parse',
       '--symbolic-full-name',
@@ -81,6 +85,7 @@ async function getConfiguredUpstream(
         : null
     return {
       upstreamName,
+      upstreamRef: fullName || upstreamName,
       remoteName: parsed?.remoteName ?? null,
       branchName: parsed?.branchName ?? localBranchName ?? upstreamName,
       isConfiguredUpstream: true
@@ -89,8 +94,22 @@ async function getConfiguredUpstream(
     if (isNoUpstreamError(error)) {
       return null
     }
+    // Push records the branch even in a clone that never fetches it.
+    const pushed = isUnmappedUpstreamError(error) ? await getPushedUpstream(runGit) : null
+    if (pushed) {
+      return pushed
+    }
     throw error
   }
+}
+
+async function getPushedUpstream(runGit: GitCommandRunner): Promise<EffectiveGitUpstream | null> {
+  const branch = await getGitCurrentBranchName(runGit)
+  return branch
+    ? getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, branchName) =>
+        remoteTrackingRefExists(runGit, remoteName, branchName)
+      )
+    : null
 }
 
 function stripRefPrefix(refName: string, prefix: string): string | null {
@@ -112,9 +131,10 @@ async function remoteTrackingRefExists(
 
 async function resolveEffectiveGitUpstreamForBranch(
   runGit: GitCommandRunner,
-  currentBranchName: string | null
+  currentBranchName: string | null,
+  preloadedConfigured: EffectiveGitUpstream | null
 ): Promise<EffectiveGitUpstream | null> {
-  let configured = await getConfiguredUpstream(runGit)
+  let configured = preloadedConfigured
 
   if (configured) {
     if (
@@ -164,7 +184,11 @@ async function resolveEffectiveGitUpstreamForBranch(
     }
   }
 
-  if (currentBranchName && (await remoteTrackingRefExists(runGit, 'origin', currentBranchName))) {
+  if (
+    currentBranchName &&
+    (await remoteTrackingRefExists(runGit, 'origin', currentBranchName)) &&
+    !(await tracksOwnBranchOutsideOrigin(runGit, currentBranchName))
+  ) {
     return {
       upstreamName: `origin/${currentBranchName}`,
       remoteName: 'origin',
@@ -180,38 +204,114 @@ export async function resolveEffectiveGitUpstream(
   execGit: GitCommandRunner
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  return resolveEffectiveGitUpstreamForBranch(runGit, await getGitCurrentBranchName(runGit))
+  const [currentBranchName, configured] = await Promise.all([
+    getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit)
+  ])
+  return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
+
+type FormerBranchTipReader = (
+  runGit: GitCommandRunner,
+  branchName: string,
+  upstream: EffectiveGitUpstream
+) => Promise<string | null>
 
 export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
 ): Promise<GitUpstreamStatus> {
+  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream, readFormerBranchTip))
+    .status
+}
+
+export async function resolveGitUpstreamStatus(
+  execGit: GitCommandRunner,
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
+): Promise<{ upstream: EffectiveGitUpstream | null; status: GitUpstreamStatus }> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  const currentBranchName = await getGitCurrentBranchName(runGit)
-  const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName)
+  const [currentBranchName, configured] = await Promise.all([
+    getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit)
+  ])
+  const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    const hasConfiguredPushTarget = currentBranchName
-      ? await hasConfiguredBranchPushTarget(runGit, currentBranchName)
-      : false
-    return {
-      hasUpstream: false,
-      ahead: 0,
-      behind: 0,
-      ...(hasConfiguredPushTarget ? { hasConfiguredPushTarget: true } : {})
-    }
+    return { upstream, status: await getNoGitUpstreamStatus(runGit, currentBranchName) }
   }
 
-  return getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probeDivergedUpstream)
+  const status = await getGitUpstreamStatusForUpstreamName(
+    runGit,
+    upstream,
+    probeDivergedUpstream,
+    currentBranchName ?? undefined,
+    currentBranchName && (await readFormerBranchTip?.(runGit, currentBranchName, upstream))
+  )
+  return { upstream, status }
+}
+
+/** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
+async function pushDestinationIsUpstream(
+  runGit: GitCommandRunner,
+  branch: string,
+  upstreamName: string
+): Promise<boolean> {
+  // A status read never goes to the network; an answer that needs ls-remote counts as unknown.
+  let neededNetwork = false
+  const localOnly: GitCommandRunner = (args) => {
+    if (args[0] === 'ls-remote') {
+      neededNetwork = true
+      return Promise.reject(new Error('ls-remote skipped during status read'))
+    }
+    return runGit(args)
+  }
+  const target = await resolveConfiguredGitPushTarget(localOnly).catch(() => null)
+  if (neededNetwork || target?.kind !== 'target') {
+    return false
+  }
+  const remoteBranch =
+    target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:refs\/heads\//, '')
+  const destination = `${target.remote}/${remoteBranch}`
+  // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
+  return upstreamName === destination || upstreamName === `remotes/${destination}`
+}
+
+/** Status of a branch with no readable upstream ref; branch push config alone decides the push target. */
+export async function getNoGitUpstreamStatus(
+  runGit: GitCommandRunner,
+  currentBranchName: string | null
+): Promise<GitUpstreamStatus> {
+  const pushTarget = currentBranchName
+    ? await resolveConfiguredBranchPushTarget(runGit, currentBranchName)
+    : null
+  // Like getPublishTargetStatus, a missing target ref keeps its name so a linked review can match it.
+  return {
+    hasUpstream: false,
+    ...(pushTarget?.upstreamName ? { upstreamName: pushTarget.upstreamName } : {}),
+    ahead: 0,
+    behind: 0,
+    ...(pushTarget ? { hasConfiguredPushTarget: true } : {})
+  }
+}
+
+export function effectiveGitUpstreamRef(upstream: EffectiveGitUpstream): string {
+  // A local branch or tag can shadow even a formerly unambiguous display name between polls.
+  return upstream.isConfiguredUpstream ? upstream.upstreamRef : getPublishTargetRemoteRef(upstream)
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
 export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
-  upstreamName: string,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  upstream: EffectiveGitUpstream,
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  currentBranchName?: string,
+  formerBranchTip?: string | null
 ): Promise<GitUpstreamStatus> {
-  const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${upstreamName}`])
+  const { upstreamName } = upstream
+  // Force Push leases on this commit, so compare with it and not with a ref that a fetch can move.
+  const ref = formerBranchTip || effectiveGitUpstreamRef(upstream)
+  const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${ref}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
   if (counts.status === 'unexpected-field-count') {
     throw new Error(`Unexpected git rev-list output: ${JSON.stringify(stdout)}`)
@@ -222,17 +322,33 @@ export async function getGitUpstreamStatusForUpstreamName(
 
   const diverged =
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
-      ? await probeDivergedUpstream(upstreamName)
+      ? await probeDivergedUpstream(ref)
       : undefined
+  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
+  const [pushesToUpstream, pullFastForwardOnly] = diverged?.hasPatchIdCollision
+    ? await Promise.all([
+        currentBranchName
+          ? pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
+          : false,
+        readPullFastForwardOnly(runGit)
+      ])
+    : [false, false]
 
   return {
     hasUpstream: true,
     upstreamName,
     ahead: counts.ahead,
     behind: counts.behind,
+    ...(formerBranchTip ? { formerBranchTip } : {}),
     ...(diverged
       ? {
-          behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent,
+          ...(diverged.behindCommitsArePatchEquivalent !== undefined
+            ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
+            : {}),
+          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+          ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
+          ...(pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
+          ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }
       : {})

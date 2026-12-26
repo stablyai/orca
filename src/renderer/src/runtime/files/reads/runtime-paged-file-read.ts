@@ -68,13 +68,17 @@ export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): Runtime
  * methods already exist on hosts that page CSVs and downloads.
  */
 export async function readRemoteFileInChunks(
-  address: RuntimeRemoteFileAddress
+  address: RuntimeRemoteFileAddress,
+  maxBytes?: number
 ): Promise<PagedRemoteFileRead> {
   const remote = pinRemoteFileAddress(address)
-  return readFileInChunks({
-    stat: () => statRemoteRuntimeFile(remote),
-    readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
-  })
+  return readFileInChunks(
+    {
+      stat: () => statRemoteRuntimeFile(remote),
+      readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
+    },
+    { maxBytes }
+  )
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
@@ -212,7 +216,7 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean; preferBinaryBytes?: boolean }
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number }
 ): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
@@ -228,7 +232,7 @@ export async function readRemoteFilePreview(
     ) {
       throw error
     }
-    const paged = await readRemoteFileInChunks(remote)
+    const paged = await readRemoteFileInChunks(remote, options.maxPagedBytes)
     // Why: an older host that cannot page, or a file past the shared cap, keeps its size error.
     if (paged.kind !== 'ok') {
       throw error
@@ -300,6 +304,12 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (bytes.length === 0) {
+    return ''
+  }
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') {
+    return bytes.toBase64()
+  }
   const parts: string[] = []
   // Why: a multiple of 3, so slices join without padding; small enough for fromCharCode's args.
   const slice = 0x2000 * 3

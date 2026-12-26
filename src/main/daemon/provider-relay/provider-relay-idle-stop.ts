@@ -9,6 +9,7 @@ import {
   ProviderRelayWorkReader
 } from './provider-relay-work-markers'
 
+import type { ProviderDetachedJobs } from '../../provider-process/provider-detached-jobs'
 import type { ProviderRelayStop } from './provider-relay-detached-cap'
 
 export { readProviderRelayDetachPolicy } from './provider-relay-detach-policy'
@@ -32,6 +33,8 @@ type IdleStopHost = {
    */
   unacked: () => readonly ProviderRelayRecord[] | null
   stop: () => void
+  /** Jobs the agent's tools left running on their own, which the stop would end. */
+  detachedJobs?: () => Promise<ProviderDetachedJobs>
   /** Output no app has taken yet: the next launch shows it, so the agent isn't idle-stopped. */
   unread?: () => boolean
   /** Idle but for output no app took, or with work it lost count of: the detached cap counts it. */
@@ -54,6 +57,7 @@ export class ProviderRelayIdleStop {
   private handed: ProviderRelayOpenWork | null = null
   private ended: Record<string, string[][]> | null = null
   private armed = false
+  private lastPending = 0
   /** Busy when last checked: the next agent line starts a fresh window. */
   private waitingForLine = false
   private lastActivityAt = Date.now()
@@ -84,6 +88,7 @@ export class ProviderRelayIdleStop {
       relayId: string
       log?: (event: string, details?: Record<string, unknown>) => void
       onIdleUnread?: () => void
+      managed: { detachedJobs?: () => Promise<ProviderDetachedJobs> }
     },
     unacked: () => readonly ProviderRelayRecord[] | null
   ): ProviderRelayIdleStop {
@@ -104,6 +109,7 @@ export class ProviderRelayIdleStop {
         return lines === null || lines.length > 0
       },
       idleUnread: () => options.onIdleUnread?.(),
+      detachedJobs: options.managed.detachedJobs,
       stop: () => {
         relay.stoppedBy = 'idle'
         void relay.close().catch(() => {})
@@ -117,17 +123,23 @@ export class ProviderRelayIdleStop {
     return this.armed
   }
 
+  private workingPendingCount(): number {
+    return Math.max(0, this.host.pendingCount() - (this.host.askingCount?.() ?? 0))
+  }
+
   /**
-   * Tracked, but it lost count of the work (lines it never saw, or too many tasks), and nothing it
-   * does know of is open or waiting: the detached cap bounds it as it does unknown work.
+   * Tracked, but it lost count of the work (lines it never saw, or too many tasks), or only holds
+   * unendable work whose completion the daemon cannot observe, and nothing endable is open or
+   * running: the detached cap bounds it as it does unknown work.
    */
   get unaccounted(): boolean {
-    return (
-      this.armed &&
-      this.work?.unaccounted === true &&
-      !this.work.knownBusy &&
-      this.host.pendingCount() === 0
-    )
+    if (!this.armed || !this.work || this.workingPendingCount() > 0) {
+      return false
+    }
+    if (!this.work.unaccounted && !this.work.knownBusy) {
+      return false
+    }
+    return this.reader ? !this.reader.hasEndable(this.work) : !this.work.knownBusy
   }
 
   /**
@@ -159,6 +171,10 @@ export class ProviderRelayIdleStop {
     return this.armed && this.work !== null && !this.work.busy && this.host.pendingCount() === 0
   }
 
+  async detachedJobs(): Promise<ProviderDetachedJobs> {
+    return (await this.host.detachedJobs?.()) ?? 'none'
+  }
+
   /** Learned at spawn or attach, for a stream that drops without a detach of its own. */
   configure(policy: ProviderRelayDetachPolicy | null): void {
     if (policy) {
@@ -183,6 +199,7 @@ export class ProviderRelayIdleStop {
         lines === null || lines.some(({ line }) => isProviderRelayKeptLine(line, forgettable))
     }
     this.armed = this.work !== null
+    this.lastPending = this.workingPendingCount()
     this.host.log?.('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
     this.waitingForLine = false
     this.lastActivityAt = Date.now()
@@ -216,6 +233,7 @@ export class ProviderRelayIdleStop {
     // passes none on, since that app may have acked them already.
     this.ended = this.work?.endedKeys() ?? null
     this.armed = false
+    this.lastPending = 0
     this.waitingForLine = false
     this.work = null
     this.clearTimer()
@@ -233,11 +251,17 @@ export class ProviderRelayIdleStop {
       this.keptUnread = isProviderRelayKeptLine(line, this.forgettable)
     }
     if (this.armed && this.work && this.reader) {
-      this.reader.read(line).forEach((change) => this.work?.apply(change))
-      // Lost count of, or left only waiting on an approval, while detached: the cap counts it
-      // (from its detach) even with the idle stop off.
+      let changed = false
+      for (const change of this.reader.read(line)) {
+        this.work.apply(change)
+        changed = true
+      }
+      const pending = this.workingPendingCount()
+      const pendingDropped = this.lastPending > 0 && pending === 0
+      this.lastPending = pending
+      // Lost count of, left with only unendable work, or only waiting on an approval: cap counts it.
       const waiting = (this.host.askingCount?.() ?? 0) > 0 && this.onlyWaiting
-      if ((this.work.unaccounted && this.unaccounted) || waiting) {
+      if (((changed || pendingDropped) && this.unaccounted) || waiting) {
         this.host.idleUnread?.()
       }
     } else if (this.handed && this.reader) {
@@ -331,8 +355,22 @@ export class ProviderRelayIdleStop {
       this.host.idleUnread?.()
       return
     }
+    void this.stopUnlessJobRuns(policy.idleStopMs)
+  }
+
+  private async stopUnlessJobRuns(idleStopMs: number): Promise<void> {
+    const { work, lastActivityAt } = this
+    const jobs = await this.detachedJobs()
+    // Attached, ended or detached afresh meanwhile: that owns what happens next.
+    if (!this.armed || this.work !== work) {
+      return
+    }
+    if (jobs !== 'none' || this.lastActivityAt !== lastActivityAt) {
+      this.schedule(idleStopMs)
+      return
+    }
     this.armed = false
-    this.host.log?.('relay-idle-stop', { quietMs: quietFor })
+    this.host.log?.('relay-idle-stop', { quietMs: Date.now() - lastActivityAt })
     this.host.stop()
   }
 }

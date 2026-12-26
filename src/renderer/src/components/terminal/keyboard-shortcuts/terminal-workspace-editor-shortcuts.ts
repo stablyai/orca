@@ -3,10 +3,12 @@ import { useAppStore } from '../../../store/index'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
-} from '../../editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
-import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
+import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
 type EditorShortcutContext = {
   event: KeyboardEvent
@@ -66,7 +68,7 @@ export function handleTerminalWorkspaceEditorShortcut({
     const state = useAppStore.getState()
     const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
     const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
-    if (file && canToggleChangesModeForFile(file)) {
+    if (file && canToggleChangesModeForFile(file) && fileHasGitBaseline(state, file)) {
       // Why: Monaco ignores defaultPrevented, so a chord like Mod+Z would also run its own command.
       event.preventDefault()
       event.stopPropagation()
@@ -74,9 +76,10 @@ export function handleTerminalWorkspaceEditorShortcut({
         notifyTerminalCapture('editor.toggleChangesView')
         const nextMode = state.editorViewMode[file.id] === 'changes' ? 'edit' : 'changes'
         // Why: leaving a custom editor unmounts its frame, which may still hold debounced edits.
-        runAfterEditorFramesFlush(state, [file.id], () =>
+        runAfterEditorFramesFlush(state, [file.id], () => {
+          retirePendingEditorFocusRequest(file.id)
           state.setEditorViewMode(file.id, nextMode)
-        )
+        })
       }
       return true
     }

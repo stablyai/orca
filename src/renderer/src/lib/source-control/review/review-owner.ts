@@ -11,6 +11,7 @@ import {
   findIndexedReviewRepository,
   hasIndexedRepository
 } from '../../workspace/ownership/repository-owner-index'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
@@ -61,4 +62,22 @@ export function resolveReviewRepository(
       ? findIndexedReviewRepository(repos, workspace.repoId, LOCAL_EXECUTION_HOST_ID)
       : null)
   return repo && reviewRepositoryMatchesWorkspace(repo, workspace) ? repo : null
+}
+
+/** The registration whose review cache a workspace reads; `repoMap` comes from getIndexedRepoMap. */
+export function reviewRepositoryOf(
+  repoMap: Map<string, Repo>,
+  workspace: ReviewWorkspaceOwner
+): Repo | null {
+  const rows = getRepoRowsBehindMap(repoMap, workspace.repoId)
+  if (rows.length < 2) {
+    return rows[0] ?? null
+  }
+  const resolved = resolveReviewRepository(rows, workspace)
+  if (resolved) {
+    return resolved
+  }
+  // Review caches key by host and repo id, so when one host has every row, any of them reads the same entry.
+  const oneHost = new Set(rows.map(getRepoExecutionHostId)).size === 1
+  return oneHost ? (repoMap.get(workspace.repoId) ?? null) : null
 }

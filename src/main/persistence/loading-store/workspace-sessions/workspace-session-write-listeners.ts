@@ -1,7 +1,5 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { refileHeldLayouts } from './held-layouts'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
@@ -53,7 +51,7 @@ export type WorkspaceSessionOperationListener = (
 
 /** Full saves may contain untracked session edits; an absent host makes all partitions candidates. */
 export function notifyWorkspaceSessionWritten(
-  runtime: Pick<StoreRuntimeState, 'workspaceSessionWriteListeners' | 'heldLayouts' | 'state'>,
+  runtime: Pick<StoreRuntimeState, 'listeners' | 'heldLayouts' | 'state'>,
   dirtyDomains?: readonly string[],
   hostId?: WorkspaceSessionPartitionId,
   workspaces?: ReadonlySet<string>,
@@ -69,50 +67,31 @@ export function notifyWorkspaceSessionWritten(
     return
   }
   // Refile views before listeners project the updated session.
-  const refiled = refileHeldLayouts(runtime)
+  const refiled = runtime.heldLayouts.refile(runtime.state)
   // A refiled view can move between any of the partition's workspaces; writes re-add WSL-move-frozen workspaces last, reordering the partition beyond the reported ones.
   const scoped =
     workspaces !== undefined &&
     hostId !== undefined &&
     !refiled.has(hostId) &&
     !hasWslMoveFrozenSessions()
-  for (const listener of runtime.workspaceSessionWriteListeners) {
-    if (scoped) {
-      listener(hostId, workspaces, refs)
-    } else {
-      listener(hostId ?? null)
-    }
+  if (scoped) {
+    runtime.listeners.sessionWritten(hostId, workspaces, refs)
+  } else {
+    runtime.listeners.sessionWritten(hostId ?? null)
   }
 }
 
 /** Main-owned layouts report each declared partition before announcing mutation completion. */
 export function notifyWorkspaceSessionOperationEnded(
-  runtime: Pick<
-    StoreRuntimeState,
-    | 'workspaceSessionWriteListeners'
-    | 'workspaceSessionOperationListeners'
-    | 'heldLayouts'
-    | 'state'
-  >,
+  runtime: Pick<StoreRuntimeState, 'listeners' | 'heldLayouts' | 'state'>,
   hostIds: readonly WorkspaceSessionPartitionId[] | null,
   workspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    notifyWorkspaceSessionWritten(runtime)
-    return
-  }
   if (hostIds === null) {
     notifyWorkspaceSessionWritten(runtime)
   }
   for (const hostId of hostIds ?? []) {
     notifyWorkspaceSessionWritten(runtime, undefined, hostId, workspaces?.get(hostId))
   }
-  for (const listener of runtime.workspaceSessionOperationListeners) {
-    // Committed writes must survive a failed observer and still notify the remaining observers.
-    try {
-      listener(hostIds)
-    } catch (error) {
-      console.warn('[persistence] workspace-session operation listener failed:', error)
-    }
-  }
+  runtime.listeners.sessionOperationEnded(hostIds)
 }

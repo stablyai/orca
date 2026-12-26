@@ -135,7 +135,12 @@ export function useAutomationsPageController() {
       setSelectedAutomationRunPageId
     ]
   )
-  useAutomationsPageEscape({ store, local, navigation })
+  const back = useAutomationsPageEscape({
+    store,
+    local,
+    navigation,
+    automationName: list.selected?.name
+  })
   useAutomationsPageBotFilterRequest({
     local,
     navigation,
@@ -161,6 +166,7 @@ export function useAutomationsPageController() {
     runActions,
     externalActions,
     openRunWorkspace,
+    back,
     navigation
   }
 }

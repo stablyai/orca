@@ -203,7 +203,9 @@ export function readControlRenewalOutcomes(
   rows: SqlRow[],
   expected: number
 ): ControlRenewalOutcome[] {
-  if (rows.length !== expected) throw new Error('missing_control_renewal_outcome')
+  if (rows.length !== expected) {
+    throw new Error('missing_control_renewal_outcome')
+  }
   return rows.map((row, position) => {
     if (Number(row.row_index) !== position + 1) {
       throw new Error('misordered_control_renewal_outcome')

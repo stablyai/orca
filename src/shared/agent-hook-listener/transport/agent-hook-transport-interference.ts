@@ -1,4 +1,4 @@
-// Loopback IDS/AV resets otherwise disappear into fail-open hook errors; report truncated bodies (#11217). See docs/reference/agent-hook-transport.md.
+// Loopback IDS/AV resets otherwise disappear into fail-open hook errors; report truncated bodies (#11217).
 
 /** Thrown by the listener when a request closed before `end` with fewer bytes than `Content-Length` promised. */
 export class HookRequestTruncatedError extends Error {

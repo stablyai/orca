@@ -4,9 +4,25 @@ import {
   onOverrideChange
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
+import { lastKnownMode2031ByPtyId } from '../../emulation/terminal-mode-2031-replies'
 
-export function installPaneViewportClaim(session: ConnectPanePtySession): void {
+export type PaneViewportClaim = {
+  pendingVisibleRemoteViewportClaim: boolean
+  claimViewportForUserActivity: (input?: string) => void
+  claimPendingVisibleRemoteViewport: () => void
+  armVisibleRemoteViewportClaim: () => void
+  visibleRemoteViewportClaimPtyId: string | null
+  unsubscribeFitOverrideChange: () => void
+  suppressViewportClaimTerminalResize: boolean
+}
+
+type PaneViewportClaimSession = PaneSessionBase &
+  PaneViewportClaim &
+  Pick<ConnectPanePtySession, 'catchUpMode2031'>
+
+export function installPaneViewportClaim(session: PaneViewportClaimSession): void {
   session.claimViewportForUserActivity = (input?: string): void => {
     const currentPtyId = session.transport.getPtyId()
     if (!currentPtyId || getFitOverrideForPty(currentPtyId)?.mode !== 'remote-desktop-fit') {
@@ -67,6 +83,7 @@ export function installPaneViewportClaim(session: ConnectPanePtySession): void {
     } else {
       // The holder may have reported its own appearance; re-send ours once on release.
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+      lastKnownMode2031ByPtyId.delete(event.ptyId)
     }
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return

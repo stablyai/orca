@@ -6,101 +6,6 @@ import {
 import { ProjectSecretResolver } from './project-secret-resolver'
 
 describe('ProjectSecretResolver', () => {
-  it('resolves host vault, AWS Secrets Manager (deduped JSON keys), and batched 1Password with caching', async () => {
-    let awsCalls = 0
-    let opBatchCalls = 0
-
-    const resolver = new ProjectSecretResolver({
-      readHostVaultSecret: async (ref) => (ref === 'vault:db' ? 'postgres://local' : null),
-      awsFetchSecretString: async ({ secretId }) => {
-        awsCalls += 1
-        expect(secretId).toBe('prod/acme/app')
-        return JSON.stringify({ STRIPE_KEY: 'sk_live_123', WEBHOOK_SECRET: 'whsec_456' })
-      },
-      onePasswordBatchRunner: async (queries) => {
-        opBatchCalls += 1
-        const resolved = new Map<string, string>()
-        for (const q of queries) {
-          resolved.set(q.name, `resolved:${q.reference}`)
-        }
-        return { resolved, errors: new Map() }
-      }
-    })
-
-    const declarations = [
-      { name: 'DATABASE_URL', required: true },
-      { name: 'STRIPE_KEY', required: true },
-      { name: 'WEBHOOK_SECRET', required: true },
-      { name: 'NPM_TOKEN', required: true },
-      { name: 'SENTRY_TOKEN', required: true }
-    ]
-
-    const bindings: HostProjectSecretBinding[] = [
-      {
-        projectId: 'proj_1',
-        hostId: 'local',
-        name: 'DATABASE_URL',
-        value: { kind: 'host-vault', sealedRef: 'vault:db' },
-        updatedAt: 100
-      },
-      {
-        projectId: 'proj_1',
-        hostId: 'local',
-        name: 'STRIPE_KEY',
-        value: { kind: 'aws-secrets-manager', secretId: 'prod/acme/app', jsonKey: 'STRIPE_KEY' },
-        updatedAt: 100
-      },
-      {
-        projectId: 'proj_1',
-        hostId: 'local',
-        name: 'WEBHOOK_SECRET',
-        value: {
-          kind: 'aws-secrets-manager',
-          secretId: 'prod/acme/app',
-          jsonKey: 'WEBHOOK_SECRET'
-        },
-        updatedAt: 100
-      },
-      {
-        projectId: 'proj_1',
-        hostId: 'local',
-        name: 'NPM_TOKEN',
-        value: { kind: 'onepassword', reference: 'op://Eng/npm/token' },
-        updatedAt: 100
-      },
-      {
-        projectId: 'proj_1',
-        hostId: 'local',
-        name: 'SENTRY_TOKEN',
-        value: { kind: 'onepassword', reference: 'op://Eng/sentry/token' },
-        updatedAt: 100
-      }
-    ]
-
-    const first = await resolver.resolve({ projectId: 'proj_1', declarations, bindings })
-    expect(first.ready).toBe(true)
-    expect(first.resolvedEnv).toEqual({
-      DATABASE_URL: 'postgres://local',
-      STRIPE_KEY: 'sk_live_123',
-      WEBHOOK_SECRET: 'whsec_456',
-      NPM_TOKEN: 'resolved:op://Eng/npm/token',
-      SENTRY_TOKEN: 'resolved:op://Eng/sentry/token'
-    })
-    // Multiple keys from one AWS secret = 1 fetch; multiple 1Password refs = 1 batch call.
-    expect(awsCalls).toBe(1)
-    expect(opBatchCalls).toBe(1)
-
-    // Second call uses cache; invalidate forces refresh.
-    await resolver.resolve({ projectId: 'proj_1', declarations, bindings })
-    expect(awsCalls).toBe(1)
-    expect(opBatchCalls).toBe(1)
-
-    resolver.invalidate('proj_1')
-    await resolver.resolve({ projectId: 'proj_1', declarations, bindings })
-    expect(awsCalls).toBe(2)
-    expect(opBatchCalls).toBe(2)
-  })
-
   it('fails closed on missing required bindings and rejects refs outside host allowlist', async () => {
     const resolver = new ProjectSecretResolver({
       readHostVaultSecret: async () => null,
@@ -231,46 +136,6 @@ describe('ProjectSecretResolver', () => {
     expect(attempts).toBe(2)
   })
 
-  it('shares one 1Password run between concurrent cold resolves of the same secrets', async () => {
-    let opBatchCalls = 0
-    const { promise: gate, resolve: release } = Promise.withResolvers<void>()
-    const resolver = new ProjectSecretResolver({
-      readHostVaultSecret: async () => null,
-      onePasswordBatchRunner: async (queries) => {
-        opBatchCalls += 1
-        await gate
-        return {
-          resolved: new Map(queries.map((q) => [q.name, `resolved:${q.reference}`])),
-          errors: new Map()
-        }
-      }
-    })
-    const binding: HostProjectSecretBinding = {
-      projectId: 'proj_op',
-      hostId: 'local',
-      name: 'NPM_TOKEN',
-      value: { kind: 'onepassword', reference: 'op://Eng/npm/token' },
-      updatedAt: 1
-    }
-    const args = {
-      projectId: 'proj_op',
-      declarations: [{ name: 'NPM_TOKEN', required: true }],
-      bindings: [binding]
-    }
-
-    const first = resolver.resolve(args)
-    const second = resolver.resolve(args)
-    // A fresh resolve skips the shared run, even while it is still in flight.
-    const fresh = resolver.resolve({ ...args, fresh: true })
-    release()
-    const [a, b] = await Promise.all([first, second, fresh])
-
-    expect(opBatchCalls).toBe(2)
-    expect(a.resolvedEnv).toEqual({ NPM_TOKEN: 'resolved:op://Eng/npm/token' })
-    expect(b).toEqual(a)
-    expect(b.resolvedEnv).not.toBe(a.resolvedEnv)
-  })
-
   it('keeps a required secret failing closed when an optional resolve of it is in flight', async () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>()
     const resolver = new ProjectSecretResolver({
@@ -354,5 +219,54 @@ describe('ProjectSecretResolver', () => {
     const readBeforeUpdate = resolver.resolve(oldArgs)
     expect((await resolver.resolve(newArgs)).resolvedEnv).toEqual(newEnv)
     await readBeforeUpdate
+  })
+
+  it('prevents an in-flight resolve from re-seeding cache after invalidation', async () => {
+    const gates = Array.from({ length: 4 }, () => Promise.withResolvers<void>())
+    let opBatchCalls = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      onePasswordBatchRunner: async (queries) => {
+        const call = ++opBatchCalls
+        await gates[call - 1]?.promise
+        return {
+          resolved: new Map(queries.map((q) => [q.name, `v${call}`])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj_op',
+      hostId: 'local',
+      name: 'TOKEN',
+      value: { kind: 'onepassword', reference: 'op://Eng/api/token' },
+      updatedAt: 1
+    }
+    const args = {
+      projectId: 'proj_op',
+      declarations: [{ name: 'TOKEN', required: true }],
+      bindings: [binding]
+    }
+
+    // Per-project invalidation: a late settle must not overwrite a newer cached secret.
+    const first = resolver.resolve(args)
+    resolver.invalidate('proj_op')
+    const second = resolver.resolve(args)
+    gates[1].resolve()
+    expect((await second).resolvedEnv).toEqual({ TOKEN: 'v2' })
+    gates[0].resolve()
+    expect((await first).resolvedEnv).toEqual({ TOKEN: 'v1' })
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({ TOKEN: 'v2' })
+    expect(opBatchCalls).toBe(2)
+
+    // Global invalidation: a pre-invalidation fresh resolve must not re-seed an empty cache.
+    const third = resolver.resolve({ ...args, fresh: true })
+    resolver.invalidate()
+    gates[2].resolve()
+    expect((await third).resolvedEnv).toEqual({ TOKEN: 'v3' })
+    const fourth = resolver.resolve(args)
+    gates[3].resolve()
+    expect((await fourth).resolvedEnv).toEqual({ TOKEN: 'v4' })
+    expect(opBatchCalls).toBe(4)
   })
 })

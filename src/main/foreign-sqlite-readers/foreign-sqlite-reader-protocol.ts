@@ -34,7 +34,11 @@ export type CodexStateThreadDescendant = {
 }
 
 export type CodexStateThreadInfo =
-  | { ok: true; rolloutPath: string | null; children: CodexStateThreadDescendant[] }
+  | {
+      ok: true
+      rolloutPath: string | null
+      children: CodexStateThreadDescendant[]
+    }
   | { ok: false; error: string }
 
 function parseDescendant(v: unknown): CodexStateThreadDescendant | null {
@@ -78,11 +82,81 @@ export function parseCodexStateThreadInfo(v: unknown): CodexStateThreadInfo | nu
   return null
 }
 
+export type CodexThreadGoalStatusRead = {
+  status: string | null
+}
+
+export function parseCodexThreadGoalStatus(v: unknown): CodexThreadGoalStatusRead | null {
+  if (
+    typeof v === 'object' &&
+    v !== null &&
+    'status' in v &&
+    (v.status === null || typeof v.status === 'string')
+  ) {
+    return { status: v.status }
+  }
+  return null
+}
+
+export const CODEX_GONE_RUN_READ_TIMEOUT_MS = 2_000
+
+export type CodexGoneRunRolloutRead =
+  | { status: 'found'; suffix: string }
+  | { status: 'absent' | 'unsupported' | 'unavailable' }
+
+export function parseCodexGoneRunRolloutRead(value: unknown): CodexGoneRunRolloutRead | null {
+  if (typeof value !== 'object' || value === null || !('status' in value)) {
+    return null
+  }
+  const { status } = value
+  if (status === 'absent' || status === 'unsupported' || status === 'unavailable') {
+    return { status }
+  }
+  return status === 'found' && 'suffix' in value && typeof value.suffix === 'string'
+    ? { status, suffix: value.suffix }
+    : null
+}
+
+export type CodexGoneRunRolloutQuery = {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
+type CodexGoneRunRolloutRequest = CodexGoneRunRolloutQuery & {
+  id: number
+  kind: 'codexGoneRunRollout'
+}
+
+type CodexThreadGoalStatusRequest = {
+  id: number
+  kind: 'codexThreadGoalStatus'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
 type CodexStateThreadInfoRequest = {
   id: number
   kind: 'codexStateThreadInfo'
   dbPath: string
   threadId: string
+}
+
+type CodexStateDbBackfillRequest = {
+  id: number
+  kind: 'codexStateDbBackfill'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  countSessions: boolean
+}
+
+type CodexStateDbIndexedThreadsRequest = {
+  id: number
+  kind: 'codexStateDbIndexedThreads'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
 }
 
 type BrowserHistoryRequest = {
@@ -92,13 +166,25 @@ type BrowserHistoryRequest = {
   format: BrowserHistorySqliteFormat
 }
 
+type BrowserSiteCookieSourceRequest = {
+  id: number
+  kind: 'browserSiteCookieSource'
+  site: string
+  nowMs: number
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
+  | CodexThreadGoalStatusRequest
+  | CodexGoneRunRolloutRequest
+  | CodexStateDbBackfillRequest
+  | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
+  | BrowserSiteCookieSourceRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

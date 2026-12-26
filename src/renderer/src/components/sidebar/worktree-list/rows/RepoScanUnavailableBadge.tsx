@@ -1,13 +1,13 @@
 import React from 'react'
 import { Check, ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
 import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 import type { RepoScanFailure } from '../../../repo/toolchain/repo-scan-failure'
@@ -15,6 +15,10 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { appStoreActions } from '@/store/actions'
+
+// The card's height with a long reason under Details, plus its gap to the icon and the window edge.
+const EXPANDED_CARD_ROOM = 248
 
 export function RepoScanUnavailableBadge({
   repo,
@@ -24,10 +28,11 @@ export function RepoScanUnavailableBadge({
   failure: RepoScanFailure
 }): React.JSX.Element {
   const t = useTranslate()
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
+  const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
   // Counts copies in the feedback window, so each copy changes the announced text and is read again.
   const [copyCount, showCopyCount] = useCopyFeedbackState(0)
   // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
@@ -73,6 +78,17 @@ export function RepoScanUnavailableBadge({
     `Failure: ${reason}`
   ].join('\n')
 
+  const copyDiagnostics = async (): Promise<void> => {
+    const copied = await copyClipboardText({
+      text: diagnosticText,
+      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+    })
+    if (copied) {
+      copySequenceRef.current += 1
+      showCopyCount(copySequenceRef.current)
+    }
+  }
+
   const retry = (): void => {
     if (pending) {
       return
@@ -107,6 +123,12 @@ export function RepoScanUnavailableBadge({
       returnFocusToTrigger()
     }
     if (next) {
+      // Why: a card that fits below only until Details opens would jump above the icon, out from
+      // under the pointer, and close. Pick the side with room for both up front.
+      const icon = triggerRef.current?.getBoundingClientRect()
+      const roomBelow = window.innerHeight - (icon?.bottom ?? 0)
+      const roomAbove = icon?.top ?? 0
+      setSide(roomBelow < EXPANDED_CARD_ROOM && roomAbove > roomBelow ? 'top' : 'bottom')
       setOpen(true)
     } else {
       closeCard()
@@ -186,7 +208,7 @@ export function RepoScanUnavailableBadge({
           ref={cardRef}
           // Why notice-card: the sidebar is itself a lifted surface, so the card steps up from it as toasts do.
           variant="notice-card"
-          side="bottom"
+          side={side}
           sideOffset={8}
           collisionPadding={8}
           aria-label={cause ? `${cardTitle}. ${cause}` : cardTitle}
@@ -264,12 +286,7 @@ export function RepoScanUnavailableBadge({
                   'auto.components.sidebar.RepoScanUnavailableIndicator.copyDetails',
                   'Copy details'
                 )}
-                onClick={() =>
-                  void window.api.ui.writeClipboardText(diagnosticText).then(() => {
-                    copySequenceRef.current += 1
-                    showCopyCount(copySequenceRef.current)
-                  })
-                }
+                onClick={() => void copyDiagnostics()}
               >
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>

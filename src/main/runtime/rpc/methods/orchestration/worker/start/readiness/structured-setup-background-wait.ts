@@ -23,7 +23,10 @@ export async function watchStructuredSetup(
     if (!awaiting()) {
       return
     }
-    start.db.recordWorkerStage({ dispatchId: start.dispatchId, stage: 'agent_readiness' })
+    start.db.workerStages.recordWorkerStage({
+      dispatchId: start.dispatchId,
+      stage: 'agent_readiness'
+    })
     await start.handOver(verdict)
   } catch (error) {
     if (awaiting()) {

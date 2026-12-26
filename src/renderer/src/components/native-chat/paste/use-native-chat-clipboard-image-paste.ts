@@ -4,16 +4,23 @@ import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachme
 import {
   chipScopes,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
+  capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,
   resolveNativeChatStructuredDraftAttachmentOwner,
   type NativeChatAttachmentOwner
-} from '../attachments/uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
-import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
-import { structuredAgentSessionIdOfDraftScope } from '../drafts/native-chat-draft-scope'
+import {
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import {
+  nativeChatDraftScopeSupportsStagedRemoteUploads,
+  structuredAgentSessionIdOfDraftScope
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   nativeChatImagePasteFailedNotice,
   saveNativeChatPastedClipboardImage
@@ -61,6 +68,7 @@ function imagePasteDestinationCanUsePath(
 
 type ClipboardImagePasteOptions = Pick<
   UseNativeChatComposerPasteArgs,
+  | 'acceptsImages'
   | 'attachmentScopeKey'
   | 'disabled'
   | 'resolveAttachmentOwner'
@@ -73,6 +81,7 @@ type ClipboardImagePasteOptions = Pick<
 }
 
 export function useNativeChatClipboardImagePaste({
+  acceptsImages = true,
   attachmentScopeKey,
   disabled,
   resolveAttachmentOwner,
@@ -120,19 +129,28 @@ export function useNativeChatClipboardImagePaste({
       besideText: boolean,
       ready?: () => void,
       eventImage?: Blob,
-      png?: Uint8Array
+      png?: Uint8Array,
+      /** The name a drawn image is saved under. */
+      fileName?: string
     ): Promise<boolean> => {
+      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
+      const stageLocally =
+        acceptsImages &&
+        owner.kind === 'runtime-session' &&
+        attachmentScopeKey !== undefined &&
+        nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       const saved = await saveNativeChatPastedClipboardImage(owner, {
         besideText,
         ready,
         eventImage,
+        stageLocally,
         // A notes image's failure is reported by its viewer alone.
         canNotify: () =>
           !png &&
           canComplete() &&
           (!pendingId || pendingClipboardImages.get(pendingId) !== 'removed'),
         setNotice,
-        ...(png ? { png } : {})
+        ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
       })
       if (saved.status !== 'saved') {
         dropImagePaste(pendingId)
@@ -153,7 +171,9 @@ export function useNativeChatClipboardImagePaste({
         reason = 'removed'
       } else if (pendingId && scope !== undefined) {
         const scopedOwner = composerScope === scope ? composer.resolveAttachmentOwner : undefined
-        const currentOwner = resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
+        const currentOwner = paneDestination
+          ? paneDestination(scope)
+          : resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
         if (!imagePasteDestinationCanUsePath(scope, owner, currentOwner)) {
           reason = 'owner-changed'
         } else {
@@ -175,8 +195,11 @@ export function useNativeChatClipboardImagePaste({
               )
             ) {
               pendingClipboardImages.delete(pendingId)
-              if (staged) {
+              if (staged || stageLocally) {
                 stageNativeChatDraftFile(scope, saved.tempPath)
+                if (stageLocally && owner.kind === 'runtime-session') {
+                  void startNativeChatStagedUploads(scope, owner, [saved.tempPath])
+                }
               }
               return editInPlace
             }
@@ -202,6 +225,7 @@ export function useNativeChatClipboardImagePaste({
       return false
     },
     [
+      acceptsImages,
       attachmentScopeKey,
       canComplete,
       canPaste,

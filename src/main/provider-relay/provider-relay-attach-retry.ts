@@ -53,6 +53,9 @@ export async function retryRelayAttach<T>(
       ) {
         return null
       }
+      if (!retry.current()) {
+        return null
+      }
       const timedOut = error instanceof DaemonRequestTimeoutError
       if (!timedOut || attempt >= RELAY_ATTACH_ATTEMPTS || !retry.tagged()) {
         throw error

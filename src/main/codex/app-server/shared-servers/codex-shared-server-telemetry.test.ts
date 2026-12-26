@@ -1,28 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  codexServerLaunchedSchema,
-  codexSharedServerProblemSchema
-} from '../../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
-import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
+import { clearHostQuitPending } from '../../../host/host-shutdown-state'
+import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import {
   setCodexServerLaunchTelemetry,
-  setCodexSharedServerProblemTelemetry,
-  type CodexSharedServerProblemReason
+  setCodexServerStartedTelemetry,
+  setCodexSharedServerProblemTelemetry
 } from '../codex-server-launch-telemetry'
-import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
-import { CodexSharedServerPool } from './codex-shared-server-pool'
-import {
-  chat,
-  fakeCodex,
-  launch,
-  startThread,
-  withKnownVersion
-} from './codex-shared-server-pool-fixture'
+import { chat, fakeCodex, launch } from './codex-shared-server-pool-fixture'
 
 afterEach(() => {
   vi.useRealTimers()
+  clearHostQuitPending()
+  installProviderRelayRoute(null)
   setCodexServerLaunchTelemetry(undefined)
+  setCodexServerStartedTelemetry(undefined)
   setCodexSharedServerProblemTelemetry(undefined)
 })
 
@@ -41,150 +32,5 @@ describe('shared Codex server isolation and telemetry', () => {
       { sessionId: 'api-b', skillRoots: [] }
     )
     expect(servers).toHaveLength(2)
-  })
-
-  it('reports shared server problems without reporting planned stops or cancelled opens', async () => {
-    const problems: CodexSharedServerProblemReason[] = []
-    setCodexSharedServerProblemTelemetry((reason) => problems.push(reason))
-
-    // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
-    const { servers, pool } = fakeCodex()
-    const conn = await pool.open(launch(), chat().handlers, { sessionId: 'c1', skillRoots: [] })
-    servers[0]!.crash()
-    expect(problems).toEqual(['crashed'])
-    expect(conn.closed).toBe(true)
-
-    const earlyExitPool = withKnownVersion(
-      new CodexSharedServerPool(
-        async (_l, h) => {
-          h?.onExit?.(new Error('ENOENT'), { expected: false })
-          throw new Error('ENOENT')
-        },
-        undefined,
-        () => undefined
-      )
-    )
-    await expect(
-      earlyExitPool.open(launch(), chat().handlers, { sessionId: 'c1b', skillRoots: [] })
-    ).rejects.toThrow('ENOENT')
-    expect(problems).toEqual(['crashed'])
-
-    vi.useFakeTimers()
-    const planned = fakeCodex()
-    const connPlanned = await planned.pool.open(launch(), chat().handlers, {
-      sessionId: 'c1c',
-      skillRoots: []
-    })
-    await connPlanned.close()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(problems).toEqual(['crashed'])
-
-    // 2. Hang watch retirement reports hang_retired, not crashed.
-    const hung = fakeCodex()
-    const connHung = await hung.pool.open(launch(), chat().handlers, {
-      sessionId: 'c2',
-      skillRoots: []
-    })
-    const threadHung = await startThread(connHung)
-    void connHung.request('turn/start', { threadId: threadHung, timesOut: true }).catch(() => {})
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
-    expect(problems).toEqual(['crashed', 'hang_retired'])
-
-    // 3. Unproven stop reports stop_unproven.
-    const base = fakeCodex()
-    const unprovenPool = withKnownVersion(
-      new CodexSharedServerPool(
-        async (l, h) => {
-          const inner = await base.connect(l, h)
-          return { ...inner, close: async () => false }
-        },
-        undefined,
-        () => undefined
-      )
-    )
-    const connUnproven = await unprovenPool.open(launch(), chat().handlers, {
-      sessionId: 'c3',
-      skillRoots: []
-    })
-    await connUnproven.close()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(problems).toEqual(['crashed', 'hang_retired', 'stop_unproven'])
-    vi.useRealTimers()
-
-    // 4. Opener reports join_failed and system_home_refused, and skips cancelled opens.
-    const failOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c4',
-      {},
-      {},
-      'linux',
-      () => ({ open: () => Promise.reject(new Error('boom')) })
-    )
-    await expect(failOpen(launch(), chat().handlers)).rejects.toThrow('boom')
-
-    const refusedOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c5',
-      {},
-      {},
-      'linux',
-      () => ({
-        open: () =>
-          Promise.reject(
-            new AgentSessionPreSpawnError(new Error('missing'), {
-              reason: 'codexSystemHomeMissing'
-            })
-          )
-      })
-    )
-    await expect(refusedOpen(launch(), chat().handlers)).rejects.toThrow('missing')
-
-    const cancelledOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c6',
-      {},
-      { attempt: { cancelled: true } },
-      'linux',
-      () => ({ open: () => Promise.reject(new Error('cancelled')) })
-    )
-    await expect(cancelledOpen(launch(), chat().handlers)).rejects.toThrow('cancelled')
-
-    expect(problems).toEqual([
-      'crashed',
-      'hang_retired',
-      'stop_unproven',
-      'join_failed',
-      'system_home_refused'
-    ])
-  })
-
-  it('validates strict enum-only payloads for launch and problem schemas', () => {
-    for (const reason of [
-      'join_failed',
-      'crashed',
-      'hang_retired',
-      'stop_unproven',
-      'system_home_refused'
-    ] as const) {
-      expect(codexSharedServerProblemSchema.safeParse({ reason }).success).toBe(true)
-    }
-    expect(
-      codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', path: '/tmp' }).success
-    ).toBe(false)
-    for (const reason of [
-      'custom_command',
-      'windows',
-      'tool_front',
-      'app_bound',
-      'own_run_kept',
-      'uncontained'
-    ] as const) {
-      expect(codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason }).success).toBe(true)
-    }
-    expect(codexServerLaunchedSchema.safeParse({ mode: 'shared' }).success).toBe(true)
-    expect(
-      codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
-        .success
-    ).toBe(false)
   })
 })

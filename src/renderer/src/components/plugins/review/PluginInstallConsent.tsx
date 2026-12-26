@@ -26,8 +26,12 @@ import {
 } from '../presentation/plugin-capability-presentation'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
 import { useAppStore } from '@/store'
-import type { PluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustLabel, pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
+import {
+  pluginTrustLabel,
+  pluginTrustWarnings
+} from '@/store/plugins/installation/plugin-consent-copy'
 import { PluginConsentProvenance, type PluginConsentSource } from './PluginConsentProvenance'
 import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
 import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
@@ -111,10 +115,10 @@ export function PluginInstallConsent({
   const ready = capabilities !== null
   // Why: the listing's capabilities arrive before its files are read; no verdict until then.
   const settled = ready && !reading && !failed && !stale
-  const overrides = useAppStore((state) => state.keybindings)
+  const overrides = useAppStoreKey('keybindings')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const floatingWorkspaceInSettings = useAppStore((state) =>
-    isFloatingWorkspaceInSettings(state.settings)
+  const floatingWorkspaceInSettings = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
   )
   const platform = getShortcutPlatform()
   const conflicts = (shortcuts ?? []).flatMap((shortcut) => {

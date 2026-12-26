@@ -1,9 +1,8 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import {
   type WorkspaceCleanupCandidate,
-  type WorkspaceCleanupDismissal,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
@@ -20,22 +19,47 @@ import {
 } from './workspace-cleanup-removal-targets'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
 import { translate } from '@/i18n/i18n'
-import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
+import { forgetRemovedRows } from './workspace-cleanup-removed-rows'
+import { indexCleanupCandidateHosts } from './workspace-cleanup-host-local-context'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
+
+export type WorkspaceCleanupFailureReasonCode =
+  | 'uncommitted-changes'
+  | 'locked-by-git'
+  | 'agent-running'
+  | 'git-status-unavailable'
+  | 'changed-since-confirmation'
+  | 'nested-workspace-failed'
+  | 'workspace-missing'
+  | 'force-needs-approval'
+  | 'host-owner-unclear'
+  | 'paired-server-update-required'
+  | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
   worktreeId: string
   executionHostId?: ExecutionHostId
   displayName: string
+  branch?: string
   message: string
+  reasonCode?: WorkspaceCleanupFailureReasonCode
+  rawError?: string
   canDeleteAnyway?: boolean
   /** A timed-out or blocked delete whose real outcome is still pending; not a final failure. */
   provisional?: boolean
 }
+export type WorkspaceCleanupKeptReplacementFolder = {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+  displayName: string
+  branch?: string
+}
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
+  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
+  keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
 }
 export type WorkspaceCleanupRemoveOptions = {
@@ -47,16 +71,14 @@ export type WorkspaceCleanupRemoveOptions = {
 
 export async function removeWorkspaceCleanupCandidates(
   get: () => AppState,
-  set: (
-    partial: Partial<AppState> | ((state: AppState) => Partial<AppState>),
-    replace?: false
-  ) => void,
+  set: AppStoreSet,
   worktreeIds: readonly string[],
   options?: WorkspaceCleanupRemoveOptions
 ): Promise<WorkspaceCleanupRemoveResult> {
   const removedIds: string[] = []
-  const removedIdentities = new Set<string>()
+  const removed = new Map<string, (() => boolean) | undefined>()
   const failures: WorkspaceCleanupFailure[] = []
+  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
 
   // Carry confirmed owner throughout removal; re-deriving from active workspace can select a same-ID twin (STA-4343).
@@ -74,58 +96,38 @@ export async function removeWorkspaceCleanupCandidates(
     removableTargets.push(target)
   }
 
+  // A scan can see an unlisted twin that the catalog alone cannot resolve at dispatch.
+  const scannedHosts = new Map<string, Set<ExecutionHostId>>()
   const preflights = await preflightWorkspaceCleanupCandidates(
     removableTargets,
     get,
-    (candidates, state) =>
-      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false }),
+    (candidates, state) => {
+      indexCleanupCandidateHosts(candidates, scannedHosts)
+      return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
+    },
     {
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
     }
   )
-  const targetsToRemove: {
-    target: WorkspaceCleanupRemovalTarget
-    candidate: WorkspaceCleanupCandidate
-    sameIdSurvivingHostId?: ExecutionHostId
-    ignoreWorkspaceCleanupScanSurvivors?: boolean
-  }[] = []
-
+  const scheduled: ScheduledRemoval[] = []
   for (const preflight of preflights) {
-    if (!preflight.ok) {
+    if (preflight.ok) {
+      const { target, candidate, sameIdSurvivingHostId } = preflight
+      scheduled.push({
+        target,
+        candidate,
+        ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {})
+      })
+    } else {
       failures.push(preflight.failure)
-      continue
-    }
-    targetsToRemove.push({
-      target: preflight.target,
-      candidate: preflight.candidate,
-      ...(preflight.sameIdSurvivingHostId
-        ? { sameIdSurvivingHostId: preflight.sameIdSurvivingHostId }
-        : {})
-    })
-  }
-  const scheduledRemovalIdentities = new Set(
-    targetsToRemove.map(({ candidate }) => getWorkspaceCleanupCandidateIdentity(candidate))
-  )
-  for (const pendingRemoval of targetsToRemove) {
-    if (
-      pendingRemoval.sameIdSurvivingHostId &&
-      scheduledRemovalIdentities.has(
-        getWorkspaceCleanupHostIdentity(
-          pendingRemoval.sameIdSurvivingHostId,
-          pendingRemoval.candidate.worktreeId
-        )
-      )
-    ) {
-      delete pendingRemoval.sameIdSurvivingHostId
-      pendingRemoval.ignoreWorkspaceCleanupScanSurvivors = true
     }
   }
 
   // Why: nested workspaces can belong to different repos; parent removal must
   // not race child cleanup hooks, PTY teardown, or metadata deletion.
   for (const { target, candidate, sameIdSurvivingHostId, ignoreWorkspaceCleanupScanSurvivors } of [
-    ...targetsToRemove
+    ...withoutScheduledSurvivors(scheduled)
   ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
       { id: candidate.worktreeId, executionHostId: target.executionHostId },
@@ -135,7 +137,12 @@ export async function removeWorkspaceCleanupCandidates(
       {
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
-          assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
+          assertWorkspaceCleanupAgentStopApproved(
+            get(),
+            candidate,
+            target.approvedCandidate,
+            scannedHosts.get(candidate.worktreeId)
+          ),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),
         ...(ignoreWorkspaceCleanupScanSurvivors
           ? { ignoreWorkspaceCleanupScanSurvivors: true }
@@ -146,107 +153,81 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
+    if (result.ok && result.preservedBranch) {
+      preservedBranches.push(result.preservedBranch.cleanup)
+    }
     if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
-      removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
-      if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
-      }
+      removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
+    } else if (
+      result.ok &&
+      result.replacementCheckoutAtPath &&
+      keptCheckoutCertainty(result) !== 'unconfirmed'
+    ) {
+      // Keeping a folder reused by a replacement checkout is a safeguard, not a failure.
+      keptReplacementFolders.push(describeRow(target, candidate))
     } else {
       failures.push({
-        worktreeId: candidate.worktreeId,
-        ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
-        displayName: candidate.displayName,
-        message: !result.ok
-          ? result.error
-          : keptCheckoutCertainty(result) === 'unconfirmed'
-            ? translate(
+        ...describeRow(target, candidate),
+        ...(!result.ok
+          ? {
+              ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
+              message: result.error,
+              rawError: result.error
+            }
+          : {
+              reasonCode: 'git-status-unavailable' as const,
+              message: translate(
                 'workspaceCleanup.removal.gitUnconfirmed',
                 "Couldn't check with Git, so cleanup didn't finish"
               )
-            : translate(
-                'workspaceCleanup.removal.replacementCheckoutKept',
-                'A new checkout now uses this folder, so it was kept'
-              )
+            })
       })
     }
   }
 
-  if (removedIds.length > 0) {
-    invalidateWorkspaceCleanupScanProgress()
-    let prunableWorktreeIds = new Set(removedIds)
-    set((state) => {
-      const remainingCandidates = state.workspaceCleanupScan?.candidates.filter(
-        (candidate) => !removedIdentities.has(getWorkspaceCleanupCandidateIdentity(candidate))
-      )
-      // Same-ID survivors share dismissal/viewed keys; retain their marks or ignored rows reappear.
-      const survivingWorktreeIds = new Set(
-        (remainingCandidates ?? []).map((candidate) => candidate.worktreeId)
-      )
-      prunableWorktreeIds = new Set(
-        removedIds.filter((worktreeId) => !survivingWorktreeIds.has(worktreeId))
-      )
-      return {
-        workspaceCleanupLoading: false,
-        workspaceCleanupScan:
-          state.workspaceCleanupScan && remainingCandidates
-            ? { ...state.workspaceCleanupScan, candidates: remainingCandidates }
-            : state.workspaceCleanupScan,
-        // Why: dismissals and viewed marks for removed worktrees are dead
-        // weight in the store and in every persisted-dismissals write.
-        workspaceCleanupDismissals: pruneWorkspaceCleanupDismissals(
-          state.workspaceCleanupDismissals,
-          prunableWorktreeIds
-        ),
-        workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
-          state.workspaceCleanupViewedCandidates,
-          removedIdentities
-        )
-      }
-    })
-    if (prunableWorktreeIds.size > 0) {
-      void window.api.workspaceCleanup
-        .dismiss({ dismissals: [], removedWorktreeIds: [...prunableWorktreeIds] })
-        .catch((error: unknown) => {
-          console.warn('Failed to prune persisted cleanup dismissals', error)
-        })
-    }
-  }
+  forgetRemovedRows(set, removedIds, removed)
 
   return {
     removedIds,
-    removedIdentities: [...removedIdentities],
+    removedIdentities: [...removed.keys()],
+    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
+    ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
   }
 }
 
-function pruneWorkspaceCleanupDismissals(
-  dismissals: Record<string, WorkspaceCleanupDismissal>,
-  removedIds: ReadonlySet<string>
-): Record<string, WorkspaceCleanupDismissal> {
-  if (!Object.values(dismissals).some((dismissal) => removedIds.has(dismissal.worktreeId))) {
-    return dismissals
-  }
-  return Object.fromEntries(
-    Object.entries(dismissals).filter(([, dismissal]) => !removedIds.has(dismissal.worktreeId))
-  )
+type ScheduledRemoval = {
+  target: WorkspaceCleanupRemovalTarget
+  candidate: WorkspaceCleanupCandidate
+  /** Another host's row with this ID, which outlives the removal. */
+  sameIdSurvivingHostId?: ExecutionHostId
+  ignoreWorkspaceCleanupScanSurvivors?: boolean
 }
 
-function pruneWorkspaceCleanupRecord<T>(
-  record: Record<string, T>,
-  removedIds: ReadonlySet<string>
-) {
-  if (!Object.keys(record).some((id) => removedIds.has(id))) {
-    return record
+/** A same-ID row on another host does not survive when this run removes it too. */
+function withoutScheduledSurvivors(scheduled: readonly ScheduledRemoval[]): ScheduledRemoval[] {
+  const identities = new Set(
+    scheduled.map(({ candidate }) => getWorkspaceCleanupCandidateIdentity(candidate))
+  )
+  return scheduled.map((removal) => {
+    const { target, candidate, sameIdSurvivingHostId } = removal
+    return sameIdSurvivingHostId &&
+      identities.has(getWorkspaceCleanupHostIdentity(sameIdSurvivingHostId, candidate.worktreeId))
+      ? { target, candidate, ignoreWorkspaceCleanupScanSurvivors: true }
+      : removal
+  })
+}
+
+function describeRow(
+  target: WorkspaceCleanupRemovalTarget,
+  candidate: WorkspaceCleanupCandidate
+): WorkspaceCleanupKeptReplacementFolder {
+  return {
+    worktreeId: candidate.worktreeId,
+    ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
+    displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {})
   }
-  return Object.fromEntries(Object.entries(record).filter(([id]) => !removedIds.has(id)))
 }

@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { GmailAttachment } from '../../shared/google/google-read-types'
-import { htmlToText } from './google-html-text'
+import { htmlMessageToText } from './google-html-text'
 
 export type Part = {
   partId?: string
@@ -55,8 +55,11 @@ export const ThreadListSchema = lazyZodSchema(() =>
   })
 )
 
+const partHeader = (part: Part | undefined, name: string): string | undefined =>
+  part?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
+
 export const header = (message: Message, name: string): string | undefined =>
-  message.payload?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
+  partHeader(message.payload, name)
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
@@ -64,48 +67,105 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
-export function bodyParts(part: Part | undefined): Part[] {
-  const plain: Part[] = []
-  const html: Part[] = []
-  const walk = (node: Part): void => {
-    if (node.filename) {
-      return
+const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
+
+// A plain version with no payload must not hide the HTML one.
+const isPlain = (part: Part): boolean => part.mimeType === 'text/plain' && hasContent(part)
+
+// A quoted value is one token, so text inside it is never read as another parameter.
+const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]+))/g
+
+/** RFC 2387: the part the `start` parameter names. */
+function namedRoot(related: Part): Part | undefined {
+  const contentType = partHeader(related, 'Content-Type') ?? ''
+  for (const [, name, quoted, bare] of contentType.matchAll(HEADER_PARAMETER)) {
+    if (name?.toLowerCase() === 'start') {
+      const rootId = quoted ?? bare
+      return related.parts?.find((part) => partHeader(part, 'Content-ID')?.trim() === rootId)
     }
-    if (node.mimeType === 'text/plain') {
-      plain.push(node)
-    } else if (node.mimeType === 'text/html') {
-      html.push(node)
+  }
+  return undefined
+}
+
+/** The named root's text, even when empty; else the first part with something to read. */
+function relatedBodyParts(related: Part, isSkipped: (part: Part) => boolean): Part[] {
+  const root = namedRoot(related)
+  const rootText = root ? textParts(root, isSkipped) : []
+  if (rootText.length > 0) {
+    return rootText
+  }
+  for (const part of related.parts ?? []) {
+    const found = part === root ? [] : textParts(part, isSkipped)
+    if (found.some(hasContent)) {
+      return found
     }
-    node.parts?.forEach(walk)
   }
-  if (part) {
-    walk(part)
+  return []
+}
+
+const isNamedFile = (part: Part): boolean => Boolean(part.filename)
+
+// Senders may leave an attachment unnamed. A container's own text parts are still read.
+const isAttachment = (part: Part): boolean =>
+  isNamedFile(part) ||
+  (!part.parts?.length && /^\s*attachment\b/i.test(partHeader(part, 'Content-Disposition') ?? ''))
+
+/** The text parts to show, in message order, chosen within each MIME group. */
+export function bodyParts(payload: Part | undefined): Part[] {
+  if (!payload) {
+    return []
   }
-  return plain.length > 0 ? plain : html
+  const found = textParts(payload, isAttachment)
+  // A message whose only text is an unnamed attachment still shows it.
+  return found.length > 0 ? found : textParts(payload, isNamedFile)
+}
+
+function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
+  if (isSkipped(part)) {
+    return []
+  }
+  if (isPlain(part) || part.mimeType === 'text/html') {
+    return [part]
+  }
+  if (part.mimeType === 'multipart/related') {
+    return relatedBodyParts(part, isSkipped)
+  }
+  const children = part.parts ?? []
+  const found = children.flatMap((child) => textParts(child, isSkipped))
+  // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
+  const hasVersions =
+    part.mimeType === 'multipart/alternative' ||
+    children.some((child) => isPlain(child) && !isSkipped(child))
+  const plain = hasVersions ? found.filter(isPlain) : []
+  return plain.length > 0 ? plain : found
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */
-export function partText(part: Part, data: string | undefined): string {
-  return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
+export async function partText(part: Part, data: string | undefined): Promise<string> {
+  return part.mimeType === 'text/html' ? htmlMessageToText(decode(data)) : decode(data)
 }
 
 /** Gmail gives the top-level part an empty partId, so an attachment that is the whole message
  * is named by this instead. */
 export const TOP_PART_ID = 'top'
 
+// The name Gmail itself shows for one.
+const UNNAMED_ATTACHMENT = 'noname'
+
 type AttachmentPart = { attachment: GmailAttachment; body: NonNullable<Part['body']> }
 
 function attachmentParts(message: Message): AttachmentPart[] {
   const found: AttachmentPart[] = []
+  const shown = new Set(bodyParts(message.payload))
   const walk = (node: Part): void => {
     const body = node.body
     const partId = node.partId || (node === message.payload ? TOP_PART_ID : undefined)
-    if (node.filename && body && (body.attachmentId || body.data !== undefined) && partId) {
+    const listed = isNamedFile(node) || (isAttachment(node) && !shown.has(node))
+    if (listed && body && (body.attachmentId || body.data !== undefined) && partId) {
       found.push({
         attachment: {
           ref: `gmail:att:${message.id}:${partId}`,
-          name: node.filename,
+          name: node.filename || UNNAMED_ATTACHMENT,
           ...(node.mimeType ? { type: node.mimeType } : {}),
           ...(body.size !== undefined ? { size: body.size } : {})
         },

@@ -1,6 +1,6 @@
 import {
   WORKER_SETTLED_STATES,
-  type WorkerTerminalReleaseState
+  type WorkerTerminalResourceRow
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchState } from '../orchestration-records'
 import { dispatchCompletionEpoch } from '../dispatch-context/dispatch-completion-epoch'
@@ -8,9 +8,10 @@ import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import {
   readCreatedWorktreeEffect,
-  type CreatedWorktreeEffect
+  resolveCreatedWorkerStartedAt
 } from '../../terminal-authority/release/terminal-less-worker-release'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { findUnheldExternalWorkerTerminalIds } from './external-worker-terminal-holds'
 
 export type WorkerCreatedWorktree = {
   /** When the newest creating worker (or its terminal) started; a workspace made later at that path is not the worker's. */
@@ -31,18 +32,30 @@ type WorkerWorktreeUseRow = {
   terminal_handle: string | null
 }
 
-type WorkerTerminalRow = {
-  origin_dispatch_id: string
-  owner_dispatch_id: string
-  prior_owner_dispatch_ids: string
-  created_at: string
-  host_scope: string | null
-  worktree_id: string | null
-  release_state: WorkerTerminalReleaseState
-}
+/** The worker_terminal_resources fields WORKER_TERMINAL_HOLD_COLUMNS_SQL projects. */
+export type WorkerTerminalHoldRow = Pick<
+  WorkerTerminalResourceRow,
+  | 'id'
+  | 'origin_dispatch_id'
+  | 'owner_dispatch_id'
+  | 'prior_owner_dispatch_ids'
+  | 'created_at'
+  | 'host_scope'
+  | 'worktree_id'
+  | 'ownership_state'
+  | 'release_state'
+  | 'retained_reason'
+  | 'process_incarnation'
+  | 'release_completed_at'
+>
 
 export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN json_valid(start_options)
   THEN json_extract(start_options, '$.resolvedWorktreeId') END)`
+
+/** worker_terminal_resources columns (aliased `t`) that decide whether a terminal holds cleanup. */
+export const WORKER_TERMINAL_HOLD_COLUMNS_SQL = `t.id, t.origin_dispatch_id, t.owner_dispatch_id,
+  t.prior_owner_dispatch_ids, t.created_at, t.host_scope, t.worktree_id, t.ownership_state,
+  t.release_state, t.retained_reason, t.process_incarnation, t.release_completed_at`
 
 export const WORKER_DISPATCH_WORKTREE_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_worker_dispatches_worktree
@@ -173,16 +186,12 @@ function readWorkerTerminalRows(
   db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null,
   useRows: readonly WorkerWorktreeUseRow[]
-): WorkerTerminalRow[] {
+): WorkerTerminalHoldRow[] {
   if (scopedWorktreeIds === null) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
     return db.db
-      .prepare(
-        `SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
-                host_scope, worktree_id, release_state
-           FROM worker_terminal_resources`
-      )
-      .all() as WorkerTerminalRow[]
+      .prepare(`SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL} FROM worker_terminal_resources AS t`)
+      .all() as WorkerTerminalHoldRow[]
   }
   const dispatchIds = [...new Set(useRows.map((row) => row.dispatch_id))]
   const terminalHandles = [
@@ -194,26 +203,22 @@ function readWorkerTerminalRows(
     terminalHandles.length > 0
       ? `
        UNION
-       SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-              t.host_scope, t.worktree_id, t.release_state
+       SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
          FROM json_each(?) AS target
          CROSS JOIN worker_terminal_resources AS t
            ON t.terminal_handle = target.value`
       : ''
-  const sql = `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                      t.host_scope, t.worktree_id, t.release_state
+  const sql = `SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
                  FROM json_each(?) AS target
                  CROSS JOIN worker_terminal_resources AS t
                    ON t.worktree_id = target.value
                UNION
-               SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                      t.host_scope, t.worktree_id, t.release_state
+               SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
                  FROM json_each(?) AS target
                  CROSS JOIN worker_terminal_resources AS t
                    ON t.origin_dispatch_id = target.value
                UNION
-               SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                      t.host_scope, t.worktree_id, t.release_state
+               SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
                  FROM json_each(?) AS target
                  CROSS JOIN worker_terminal_resources AS t
                    ON t.owner_dispatch_id = target.value${handleBranch}`
@@ -222,7 +227,7 @@ function readWorkerTerminalRows(
       ? [worktreeJson, dispatchJson, dispatchJson, JSON.stringify(terminalHandles)]
       : [worktreeJson, dispatchJson, dispatchJson]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  return db.db.prepare(sql).all(...params) as WorkerTerminalRow[]
+  return db.db.prepare(sql).all(...params) as WorkerTerminalHoldRow[]
 }
 
 function readWorkerTerminals(
@@ -239,6 +244,7 @@ function readWorkerTerminals(
   heldWorktreeIds: Set<string>
 } {
   const rows = readWorkerTerminalRows(db, scopedWorktreeIds, useRows)
+  const unheldExternalIds = findUnheldExternalWorkerTerminalIds(db, rows)
   const terminals = {
     origins: new Set<string>(),
     startedAtByOrigin: new Map<string, number>(),
@@ -260,7 +266,8 @@ function readWorkerTerminals(
       )
     }
     terminals.owners.add(row.owner_dispatch_id)
-    if (row.release_state !== 'released') {
+    const holds = row.release_state !== 'released' && !unheldExternalIds.has(row.id)
+    if (holds) {
       terminals.heldOwners.add(row.owner_dispatch_id)
     }
     for (const dispatchId of parseWorkerTerminalPriorOwnerIds(row.prior_owner_dispatch_ids) ?? []) {
@@ -269,43 +276,11 @@ function readWorkerTerminals(
     // Includes a terminal placed in the workspace before its dispatch recorded the workspace.
     if (row.worktree_id !== null && row.release_state === 'released') {
       terminals.releasedWorktreeIds.add(row.worktree_id)
-    } else if (row.worktree_id !== null) {
+    } else if (row.worktree_id !== null && holds) {
       terminals.heldWorktreeIds.add(row.worktree_id)
     }
   }
   return terminals
-}
-
-// Upper bound for pre-fix rows without effect.createdAt: only quick startup failures use completed_at so long-lived dispatches cannot claim later manual workspaces.
-const LEGACY_CREATE_SETTLE_WINDOW_MS = 30_000
-
-function resolveCreatedWorkerStartedAt(
-  row: WorkerWorktreeUseRow,
-  createdEffect: CreatedWorktreeEffect,
-  terminals: { origins: ReadonlySet<string>; startedAtByOrigin: ReadonlyMap<string, number> }
-): number | undefined {
-  if (terminals.origins.has(row.dispatch_id)) {
-    return terminals.startedAtByOrigin.get(row.dispatch_id)
-  }
-  const hostScope = readWorkerTerminalHostScope(createdEffect.hostScope ?? row.host_scope).kind
-  if (hostScope !== 'absent' && hostScope !== 'local') {
-    return undefined
-  }
-  if (createdEffect.createdAt !== null) {
-    return createdEffect.createdAt
-  }
-  const createdAt = dispatchCompletionEpoch(row.created_at)
-  const completedAt = dispatchCompletionEpoch(row.completed_at)
-  if (
-    row.state === 'failed' &&
-    createdAt !== null &&
-    completedAt !== null &&
-    completedAt >= createdAt &&
-    completedAt - createdAt <= LEGACY_CREATE_SETTLE_WINDOW_MS
-  ) {
-    return completedAt
-  }
-  return createdAt ?? undefined
 }
 
 /** Whether a worker start's recorded effects created this workspace. */

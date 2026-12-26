@@ -13,25 +13,27 @@ import {
 } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
-import { validRelayBinding } from './device-registry-row-validation'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
+import type { AccountPhone } from './device-entry'
+import { validAccountPhone, validRelayBinding } from './device-registry-row-validation'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
-// The teammate's name is their share row's (botSharePersonName), never read from here. Each row is
-// still written with it as `name`, which older builds require to read the row at all.
 export type BotShareGrant = { botId: string; accountId: string }
 
-/** The `name` a row is written with for older builds: the teammate as their share row names them now. */
-export type BotShareLegacyName = (grant: BotShareGrant) => string
-
-/** Whether the share a row stands on is still on the bot's list; a row without one signs in as nothing. */
-export type BotShareGranted = (grant: Pick<BotShareGrant, 'botId' | 'accountId'>) => boolean
+/** Whether the share a row stands on is still on the bot's list, and its phone's sign-in not ended; a row without one signs in as nothing. */
+export type BotShareGranted = (
+  device: BotShareGrant & Pick<BotShareDevice, 'accountPhone'>
+) => boolean
 
 export type BotShareDevice = BotShareGrant & {
   deviceId: string
   /** `runtime`: the teammate's desktop; `mobile`: a phone that desktop provisioned (`parentDeviceId`). */
   scope: DeviceScope
+  /** A phone that accepted with its own sign-in: chat and nothing else (phone-chat-methods.ts), and only
+   *  while its pass counts (account-phone-sessions.ts). */
+  accountPhone?: AccountPhone
   devicePublicKeyB64: string
   pairedAt: number
   relayBinding?: RelayDeviceBinding
@@ -48,15 +50,19 @@ export type BotShareDeviceLookup =
   // The file can't be read (or wasn't whole), which proves nothing absent.
   | { kind: 'unavailable' }
 
+// How such a phone's scope is saved: builds that don't check its pass can't read the row, so they refuse
+// the device (as unavailable, so it keeps its key) and write the row back as it is.
+const SIGNED_IN_PHONE_SCOPE = 'signed-in-phone'
+
 const NonEmpty = lazyZodSchema(() => z.string().min(1))
 const BotShareDeviceRow = lazyZodSchema(() =>
   z.looseObject({
     deviceId: NonEmpty,
     botId: NonEmpty,
     accountId: NonEmpty,
-    // Written for older builds; never read.
+    // Legacy rows from older builds may carry `name`; accept and drop on save.
     name: z.unknown().optional(),
-    scope: z.enum(['runtime', 'mobile']),
+    scope: z.enum(['runtime', 'mobile', SIGNED_IN_PHONE_SCOPE]),
     devicePublicKeyB64: z.string().refine(isDevicePublicKeyB64),
     pairedAt: z.number().finite(),
     relayBinding: z.unknown().optional(),
@@ -68,16 +74,24 @@ const BotShareDevicesFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), devices: z.array(z.unknown()) })
 )
 
-/** A row is used only whole; one that fails its schema is refused, never read as anything else.
- *  `writtenName` is the `name` it was written with, kept only to know when to write it again. */
-function parseRow(value: unknown): { device: BotShareDevice; writtenName: unknown } | null {
+/** A row is used only whole; one that fails its schema is refused, never read as anything else. */
+function parseRow(value: unknown): BotShareDevice | null {
   const row = BotShareDeviceRow.safeParse(value)
   if (!row.success) {
     return null
   }
-  const { relayBinding, name: writtenName, ...rest } = row.data
+  const { relayBinding, name: _legacyName, ...saved } = row.data
+  const { scope } = saved
+  const rest: BotShareDevice =
+    scope === SIGNED_IN_PHONE_SCOPE
+      ? { ...saved, scope: 'mobile', accountPhone: validAccountPhone(saved.accountPhone) }
+      : { ...saved, scope }
   const binding = validRelayBinding(relayBinding, rest.deviceId)
-  return { device: binding ? { ...rest, relayBinding: binding } : rest, writtenName }
+  return binding ? { ...rest, relayBinding: binding } : rest
+}
+
+function savedRow(device: BotShareDevice): unknown {
+  return device.accountPhone ? { ...device, scope: SIGNED_IN_PHONE_SCOPE } : device
 }
 
 export class BotShareDeviceStore {
@@ -90,13 +104,10 @@ export class BotShareDeviceStore {
   /** Rows this build couldn't read, written back as they were: they may be another build's devices. */
   private unparsedRows: unknown[] = []
   private writing: Promise<void> = Promise.resolve()
-  /** Each row's `name` as last written, so a rename rewrites the file only when one changed. */
-  private writtenNames = new Map<string, unknown>()
 
   constructor(
     userDataPath: string,
-    private readonly granted: BotShareGranted,
-    private readonly legacyNameOf: BotShareLegacyName
+    private readonly granted: BotShareGranted
   ) {
     this.path = join(userDataPath, BOT_SHARE_DEVICES_FILENAME)
     this.load()
@@ -138,7 +149,7 @@ export class BotShareDeviceStore {
   }
 
   /** The row `match` finds, else a new one from `input` (`added`), in one turn of the write queue,
-   *  so concurrent asks for the same device never make two rows. */
+   *  so concurrent asks for the same device never make two rows. A phone found keeps its newest sign-in. */
   async findOrAdd(
     match: (device: BotShareDevice) => boolean,
     input: Omit<BotShareDevice, 'deviceId' | 'pairedAt'>
@@ -148,7 +159,12 @@ export class BotShareDeviceStore {
     await this.save((devices) => {
       found = devices.find(match)
       if (found) {
-        return null
+        const { accountPhone } = input
+        if (!accountPhone) {
+          return null
+        }
+        const signedInAgain = (found = { ...found, accountPhone })
+        return devices.map((row) => (row.deviceId === signedInAgain.deviceId ? signedInAgain : row))
       }
       added = { ...input, deviceId: randomUUID(), pairedAt: Date.now() }
       return [...devices, added]
@@ -192,15 +208,6 @@ export class BotShareDeviceStore {
     return bound
   }
 
-  /** Rewrites the rows whose teammate's name changed since they were written (for older builds). */
-  async syncLegacyNames(): Promise<void> {
-    await this.save((devices) =>
-      devices.some((device) => this.writtenNames.get(device.deviceId) !== this.legacyNameOf(device))
-        ? [...devices]
-        : null
-    )
-  }
-
   /** Its parent row is still here and its share still on the bot's list: a removed teammate's
    *  leftover row (a revoke that failed or raced an accept) refuses every frame and reconnect. */
   private signsIn(device: BotShareDevice): boolean {
@@ -221,8 +228,7 @@ export class BotShareDeviceStore {
       for (const row of file.data.devices) {
         const parsed = parseRow(row)
         if (parsed) {
-          this.devices.push(parsed.device)
-          this.writtenNames.set(parsed.device.deviceId, parsed.writtenName)
+          this.devices.push(parsed)
         } else {
           this.unparsedRows.push(row)
         }
@@ -232,7 +238,7 @@ export class BotShareDeviceStore {
         console.error('[runtime] Refused unreadable share device rows')
       }
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         return
       }
       this.unreadable = isUnreadableError(error)
@@ -269,13 +275,11 @@ export class BotShareDeviceStore {
       if (!next) {
         return
       }
-      const named = next.map((device) => ({ ...device, name: this.legacyNameOf(device) }))
-      const devices = [...named, ...this.unparsedRows]
+      const devices = [...next.map(savedRow), ...this.unparsedRows]
       await writeSecureFileAsync(this.path, JSON.stringify({ v: 1, devices }, null, 2), {
         durable: true
       })
       this.devices = next
-      this.writtenNames = new Map(named.map((device) => [device.deviceId, device.name]))
     })
     this.writing = write.catch(() => {})
     return write

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
+import { publishSystemResume, publishSystemSuspend } from '../../../power/system-power-lifecycle'
 import { RelayAuthCoordinator } from './relay-auth-coordinator'
 import type { RelayAuthContext } from './relay-auth-identity'
+import { ReconnectingRelayBroker } from '../testing/reconnecting-relay-broker.test-fixture'
 
 const SIGNED_IN: RelayAuthContext = {
   identity: { userId: 'user', profileId: 'profile', organizationId: 'org' },
@@ -8,40 +11,93 @@ const SIGNED_IN: RelayAuthContext = {
   relayEntitled: true
 }
 
-describe('RelayAuthCoordinator readiness', () => {
-  it('stops reporting a sign-out once a later read finds a signed-in account', async () => {
-    let context: RelayAuthContext | null = null
+describe('RelayAuthCoordinator overlapping work', () => {
+  it('renews through a reconcile that keeps the broker and refuses after a fence or account switch', async () => {
+    let context = SIGNED_IN
+    let finishRead = (): void => {}
+    let renew = (): Promise<RelayAccessTokenRefresh> => Promise.reject(new Error('not opened'))
     const coordinator = new RelayAuthCoordinator({
-      readContext: async () => context,
-      // The first broker connection after sign-in is still in flight at the mint deadline.
-      openBroker: () => new Promise(() => {}),
+      readContext: async () => {
+        const read = context
+        await new Promise<void>((resolve) => (finishRead = resolve))
+        return read
+      },
+      openBroker: async ({ refreshAccessToken }) => {
+        renew = refreshAccessToken
+        return new ReconnectingRelayBroker()
+      },
       onStatus: () => {}
     })
-    coordinator.reconcile()
-    expect(await coordinator.waitForReadiness(0)).toMatchObject({ reason: 'signed_out' })
+    const register = async (): Promise<void> => {
+      coordinator.reconcile()
+      finishRead()
+      expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
+    }
+    const renewDuring = (overlap: () => void): Promise<RelayAccessTokenRefresh> => {
+      const renewal = renew()
+      const finishRenewalRead = finishRead
+      overlap()
+      finishRenewalRead()
+      return renewal
+    }
 
-    context = SIGNED_IN
-    coordinator.reconcile()
-    expect(await coordinator.waitForReadiness(20)).toMatchObject({
-      ready: false,
-      reason: 'control_not_active'
+    await register()
+    await expect(renewDuring(() => coordinator.reconcile())).resolves.toEqual({
+      accessToken: 'token'
     })
+    finishRead()
+    await expect(renewDuring(() => coordinator.fenceAndCloseNow())).resolves.toEqual({
+      accessToken: null
+    })
+
+    await register()
+    const staleRenew = renew
+    context = {
+      ...SIGNED_IN,
+      identity: { ...SIGNED_IN.identity, organizationId: 'org-2' },
+      accessToken: 'token-2'
+    }
+    const switched = staleRenew()
+    finishRead()
+    await expect(switched).resolves.toEqual({ accessToken: null })
+    await register()
+    await expect(staleRenew()).resolves.toEqual({ accessToken: null })
     coordinator.stop()
   })
 
-  it('keeps a connection failure reason while the next connect is in flight', async () => {
-    let open = (): Promise<never> => Promise.reject(new Error('relay_control_closed_4429'))
+  it('releases a control whose demand ended while asleep and still opening', async () => {
+    vi.useFakeTimers()
+    let demand = true
+    let finishOpen = (): void => {}
+    const broker = new ReconnectingRelayBroker()
+    const statuses: string[] = []
     const coordinator = new RelayAuthCoordinator({
       readContext: async () => SIGNED_IN,
-      openBroker: () => open(),
-      onStatus: () => {}
+      hasDemand: () => demand,
+      openBroker: async () => {
+        await new Promise<void>((resolve) => (finishOpen = resolve))
+        return broker
+      },
+      onStatus: (status) => statuses.push(status),
+      lingerMs: 1_000
     })
-    coordinator.reconcile()
-    expect(await coordinator.waitForReadiness(0)).toMatchObject({ reason: 'rate_limited' })
+    try {
+      coordinator.reconcile()
+      await vi.advanceTimersByTimeAsync(0)
+      publishSystemSuspend()
+      demand = false
+      coordinator.reconcile(true)
+      publishSystemResume()
+      finishOpen()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(statuses).toEqual(['connecting', 'standby'])
 
-    open = () => new Promise(() => {})
-    coordinator.reconcile()
-    expect(await coordinator.waitForReadiness(20)).toMatchObject({ reason: 'rate_limited' })
-    coordinator.stop()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(broker.isLive()).toBe(false)
+    } finally {
+      coordinator.stop()
+      publishSystemResume()
+      vi.useRealTimers()
+    }
   })
 })

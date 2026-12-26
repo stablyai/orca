@@ -1,38 +1,39 @@
 import { classifyFilesystemDirectoryEntries } from '../../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { findSymlinkBelowRoot } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
+import { registerSymlinkReadHandlers } from './filesystem-symlink-read-handlers'
 import { markdownDocumentsFromRelativePaths } from '../../../../shared/file-listing/markdown-document-paths'
 import {
   capturePathExistence,
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../../shared/file-access/path-existence-batch'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import type { ConvertedImageDestination } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath,
   resolveLocalListRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { listMarkdownDocuments } from '../search/markdown-documents'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
+import { forgetPreviewRevision } from '../../../media/preview-grant-registry'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -41,15 +42,16 @@ import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/r
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
-  readLocalLogSnapshot,
-  type LocalFileContent
+  readLocalLogSnapshot
 } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
+import type { LocalFileContent } from '../../../../shared/file-content/local-file-content'
 
 export function registerFilesystemReadHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
+  registerSymlinkReadHandlers(context, ipc)
   const { store } = context
 
   ipc.handle(
@@ -98,7 +100,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw error
+        throw await explainRefusedReadDir(error, args, store)
       }
     }
   )
@@ -116,6 +118,9 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+        decodeUtf16Bom?: boolean
+        notebookLimit?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
@@ -138,7 +143,11 @@ export function registerFilesystemReadHandlers(
           return args.includeLocalLogMetadata === true
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
-                imageBySignature: args.access?.kind === 'chat-image'
+                imageBySignature: args.access?.kind === 'chat-image',
+                decodeUtf16Bom: args.decodeUtf16Bom === true,
+                // Why: the editor picks its view from the requested name, so a link to a
+                // notebook under another name opens as raw text and keeps the text limit.
+                notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
               })
         },
         { wake: args.wakeWslDistro === true }
@@ -150,6 +159,10 @@ export function registerFilesystemReadHandlers(
     'fs:readPreviewRange',
     (event, args: { url: string; offset: number; length: number }) =>
       readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
+  )
+
+  ipc.handle('fs:forgetPreviewRevision', (event, args: { url: string }) =>
+    forgetPreviewRevision(String(args?.url), event.sender.id)
   )
 
   ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
@@ -198,8 +211,9 @@ export function registerFilesystemReadHandlers(
         connectionId?: string
         access?: LocalFileAccess
         wakeWslDistro?: boolean
+        includeFileIdentity?: boolean
       }
-    ): Promise<PathStat> => {
+    ): Promise<PathStat & { fileIdentity?: string }> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -207,11 +221,24 @@ export function registerFilesystemReadHandlers(
         args.filePath,
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
+            const entry = await stat(filePath, { bigint: true })
+            return {
+              size: Number(entry.size),
+              isDirectory: entry.isDirectory(),
+              mtime: Number(entry.mtimeNs) / 1e6,
+              ctime: Number(entry.ctimeNs) / 1e6,
+              ...(entry.isFile() && entry.ino !== 0n
+                ? { fileIdentity: `${entry.dev}:${entry.ino}` }
+                : {})
+            }
+          }
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
           return {
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
+            ctime: stats.ctimeMs,
             mode: stats.mode & 0o777
           }
         },
@@ -224,12 +251,12 @@ export function registerFilesystemReadHandlers(
   ipc.handle(
     'fs:saveConvertedImage',
     async (
-      _event,
+      event,
       args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
     ) => {
-      const { saveConvertedAgentImage } =
+      const { saveConvertedImageForSender } =
         await import('../../../native-chat/image-conversion/converted-agent-image-save')
-      return saveConvertedAgentImage(args)
+      return saveConvertedImageForSender(event.sender, args)
     }
   )
   ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {
@@ -237,23 +264,6 @@ export function registerFilesystemReadHandlers(
       await import('../../../native-chat/image-conversion/converted-agent-image-save')
     return discardConvertedAgentImages(paths)
   })
-
-  ipc.handle(
-    'fs:findSymlinkBelowRoot',
-    (
-      _event,
-      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
-    ): Promise<string | null> =>
-      guardWslUncPathAccess(args.rootPath, async () => {
-        // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
-        await resolveDesktopAuthorizedPath(args.rootPath, store)
-        return findSymlinkBelowRoot(
-          args.rootPath,
-          args.path,
-          args.which === 'first' ? 'first' : 'deepest'
-        )
-      })
-  )
 
   ipc.handle(
     'fs:pathsExist',

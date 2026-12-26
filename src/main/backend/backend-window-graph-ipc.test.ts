@@ -1,0 +1,344 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+
+const mocks = vi.hoisted(() => {
+  const browserWindows: {
+    id: number
+    isDestroyed: () => boolean
+    webContents: { id: number; isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
+  }[] = []
+  return {
+    ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    browserWindows
+  }
+})
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: vi.fn((ch: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+      mocks.ipcHandles.set(ch, fn)
+    }),
+    on: vi.fn(),
+    removeHandler: vi.fn((ch: string) => {
+      mocks.ipcHandles.delete(ch)
+    }),
+    removeAllListeners: vi.fn()
+  },
+  BrowserWindow: {
+    fromWebContents: () => null,
+    getAllWindows: () => mocks.browserWindows
+  },
+  webContents: { fromId: () => null },
+  shell: { trashItem: vi.fn(async () => {}) }
+}))
+
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
+import {
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BackendRuntimeCoreIpcInvokeParamsSchema
+} from '../../shared/backend/backend-runtime-contract'
+import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
+import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
+import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
+import { publishHeadlessRuntimeGraph } from '../runtime/session-graph/headless-runtime-graph'
+import { registerBoundPty, storeOf } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import {
+  setupLayoutOwnerRuntime,
+  WORKTREE_ID as WORKTREE_A
+} from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
+
+const WORKTREE_B = 'repo-1::/workspace-b'
+const TAB_A = '11111111-1111-4111-8111-111111111111'
+const LEAF_A = '22222222-2222-4222-8222-222222222222'
+const TAB_B = '33333333-3333-4333-8333-333333333333'
+const LEAF_B = '44444444-4444-4444-8444-444444444444'
+
+function createRealRuntime() {
+  const fixture = setupLayoutOwnerRuntime()
+  const { runtime } = fixture
+  registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
+  registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
+  const store = storeOf(runtime)!
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    {
+      ...session,
+      tabGroups: {
+        ...session.tabGroups,
+        [WORKTREE_A]: [
+          { id: 'group-a1', worktreeId: WORKTREE_A, activeTabId: TAB_A, tabOrder: [TAB_A] }
+        ],
+        [WORKTREE_B]: [
+          { id: 'group-b1', worktreeId: WORKTREE_B, activeTabId: TAB_B, tabOrder: [TAB_B] }
+        ]
+      }
+    },
+    'local'
+  )
+  return runtime
+}
+
+function makeFakeWindow(
+  id: number,
+  kind: 'main' | 'workspace' | 'bot' | 'dashboard',
+  windowKey: string
+) {
+  const wcEmitter = new EventEmitter()
+  const winEmitter = new EventEmitter()
+  const mainFrame = { id: `frame-${id}` }
+  let loading = false
+  let destroyed = false
+  const webContents = {
+    id: id * 10,
+    mainFrame,
+    isDestroyed: () => destroyed,
+    getURL: () => 'http://localhost:5173/index.html',
+    isLoadingMainFrame: () => loading,
+    setLoading: (next: boolean) => {
+      loading = next
+    },
+    send: vi.fn(),
+    on: wcEmitter.on.bind(wcEmitter),
+    once: wcEmitter.once.bind(wcEmitter),
+    off: wcEmitter.off.bind(wcEmitter),
+    removeListener: wcEmitter.removeListener.bind(wcEmitter),
+    emit: wcEmitter.emit.bind(wcEmitter),
+    listenerCount: wcEmitter.listenerCount.bind(wcEmitter)
+  }
+  const win = {
+    id,
+    webContents,
+    isDestroyed: () => destroyed,
+    isFocused: () => true,
+    on: winEmitter.on.bind(winEmitter),
+    once: winEmitter.once.bind(winEmitter),
+    off: winEmitter.off.bind(winEmitter),
+    emit: winEmitter.emit.bind(winEmitter),
+    closeNow: () => {
+      destroyed = true
+      winEmitter.emit('closed')
+    }
+  }
+  mocks.browserWindows.push(win)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
+  registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
+    kind,
+    windowKey,
+    restore: 'window-list'
+  })
+  return { win, webContents, event: { sender: webContents, senderFrame: mainFrame } }
+}
+
+function createHarness(initialRuntime = createRealRuntime()) {
+  let runtime = initialRuntime
+  let coreHost = createBackendCoreIpcHost()
+  let disposeBackend = registerBackendWindowGraphIpcHandlers({
+    registrar: coreHost.registrar,
+    runtime
+  })
+  const control = {
+    callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
+        return null
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        return coreHost.invoke(
+          BackendRuntimeControlInvokeParamsSchema.parse(params),
+          signal ?? new AbortController().signal
+        )
+      }
+      expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+      return coreHost.invoke(
+        BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+        signal ?? new AbortController().signal
+      )
+    }
+  }
+  const runtimeForwarder = createBackendRuntimeForwarder(control)
+  const coreForwarder = createBackendCoreIpcForwarder(control, {
+    trackSender: () => {},
+    getBackendIncarnation: () => 'inc-1'
+  })
+  coreForwarder.register()
+  const lifecycle = installBackendWindowGraphLifecycle(control)
+  lifecycle.connectionChanged(true)
+
+  return {
+    get runtime() {
+      return runtime
+    },
+    get coreHost() {
+      return coreHost
+    },
+    runtimeForwarder,
+    lifecycle,
+    invoke: (channel: string, event: unknown, ...args: unknown[]) =>
+      mocks.ipcHandles.get(channel)!(event, ...args),
+    notifyBackend: (channel: string, args: unknown[]) =>
+      coreHost.notify(
+        BackendRuntimeControlNotifyParamsSchema.parse({ channel, senderId: 0, args })
+      ),
+    restartBackend: (nextRuntime = createRealRuntime()) => {
+      lifecycle.connectionChanged(false)
+      disposeBackend()
+      coreHost.dispose()
+      runtime = nextRuntime
+      coreHost = createBackendCoreIpcHost()
+      disposeBackend = registerBackendWindowGraphIpcHandlers({
+        registrar: coreHost.registrar,
+        runtime
+      })
+      publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
+      lifecycle.connectionChanged(true)
+      return runtime
+    },
+    dispose: () => {
+      lifecycle.dispose()
+      coreForwarder.dispose()
+      runtimeForwarder.dispose()
+      disposeBackend()
+      coreHost.dispose()
+    }
+  }
+}
+
+describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDelay push', () => {
+  beforeEach(() => {
+    mocks.ipcHandles.clear()
+    mocks.browserWindows.length = 0
+    resetAppWindowRegistryForTests()
+    reportProfileStateSaveDelay(false)
+  })
+
+  afterEach(() => {
+    reportProfileStateSaveDelay(false)
+    resetAppWindowRegistryForTests()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {
+    const runtime = createRealRuntime()
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
+    const h = createHarness(runtime)
+    const unavailableSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphUnavailable')
+    const reloadFailedSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphReloadFailed')
+    const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
+    try {
+      await h.invoke('runtime:syncWindowGraph', mainWin.event, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-live-1',
+        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
+      })
+      expect(runtime.getStatus().graphStatus).toBe('ready')
+
+      // Start a same-origin reload: marks reloading without calling markGraphUnavailable.
+      mainWin.webContents.emit(
+        'did-start-navigation',
+        {},
+        'http://localhost:5173/index.html?reload=1',
+        false,
+        true
+      )
+      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      expect(unavailableSpy).not.toHaveBeenCalled()
+      await expect(
+        h.invoke('runtime:syncWindowGraph', mainWin.event, {
+          tabs: [],
+          leaves: [],
+          rendererGeneration: 'gen-live-1'
+        })
+      ).rejects.toThrow('superseded renderer generation')
+
+      // Cancel reload: surviving document returns to ready and keeps publishing under gen-live-1.
+      mainWin.webContents.emit(
+        'will-navigate',
+        { defaultPrevented: true },
+        'http://localhost:5173/index.html?reload=1',
+        false,
+        true
+      )
+      await Promise.resolve()
+      expect(runtime.getStatus().graphStatus).toBe('ready')
+      expect(unavailableSpy).not.toHaveBeenCalled()
+      await expect(
+        h.invoke('runtime:syncWindowGraph', mainWin.event, {
+          tabs: [],
+          leaves: [],
+          rendererGeneration: 'gen-live-1',
+          mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
+        })
+      ).resolves.toMatchObject({ graphStatus: 'ready', authoritativeWindowId: 41 })
+
+      // Renderer crash calls markGraphReloadFailed, not markGraphUnavailable.
+      mainWin.webContents.emit('render-process-gone')
+      expect(reloadFailedSpy).toHaveBeenCalledWith(41, 'renderer-process-gone')
+      expect(unavailableSpy).not.toHaveBeenCalled()
+
+      // Actual window close calls markGraphUnavailable and removes lifecycle listeners.
+      mainWin.win.closeNow()
+      expect(unavailableSpy).toHaveBeenCalledTimes(1)
+      expect(unavailableSpy).toHaveBeenCalledWith(41)
+      expect(mainWin.webContents.listenerCount('did-start-navigation')).toBe(0)
+      expect(mainWin.webContents.listenerCount('render-process-gone')).toBe(0)
+    } finally {
+      h.dispose()
+    }
+  })
+
+  it('keeps headless authority when a graph is rejected after promotion times out', async () => {
+    vi.useFakeTimers()
+    const runtime = createRealRuntime()
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
+    const h = createHarness(runtime)
+    const main = makeFakeWindow(94, 'main', MAIN_WINDOW_KEY)
+    const tab = {
+      tabId: TAB_A,
+      worktreeId: WORKTREE_A,
+      title: null,
+      activeLeafId: null,
+      layout: null
+    }
+    const graph = { leaves: [], rendererGeneration: 'gen-main' }
+    const sync = (tabs: (typeof tab)[], window = main) =>
+      h.invoke('runtime:syncWindowGraph', window.event, { ...graph, tabs })
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
+      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      vi.advanceTimersByTime(15_000)
+      expect(runtime.getStatus()).toMatchObject(headless)
+      timers.mockClear()
+
+      await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
+      expect.soft(runtime.getStatus()).toMatchObject(headless)
+      expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
+
+      const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
+      await expect(sync([], secondary)).resolves.toMatchObject({ authoritativeWindowId: 95 })
+      await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
+      secondary.win.closeNow()
+      expect(runtime.getStatus()).toMatchObject(headless)
+
+      await expect(sync([tab])).resolves.toMatchObject({
+        authoritativeWindowId: 94,
+        graphStatus: 'ready'
+      })
+    } finally {
+      timers.mockRestore()
+      h.dispose()
+      vi.useRealTimers()
+    }
+  })
+})

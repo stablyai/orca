@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
-import { CircleStop, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { getAddRepoLocalStartActions } from './add-repo-local-start-actions'
 import { useTranslate } from '@/i18n/use-translate'
+import { AddRepoNestedImportStopButton } from '../nested-import/AddRepoNestedImportStep'
 
 type AddRepoNestedScanProgressNoticeProps = {
   busyLabel: string
@@ -21,34 +21,12 @@ function AddRepoNestedScanProgressNotice({
   nestedScanId,
   onStopNestedScan
 }: AddRepoNestedScanProgressNoticeProps): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
       <Loader2 className="size-3.5 shrink-0 animate-spin" />
       <span className="min-w-0 flex-1">{busyLabel}</span>
       {nestedScanInProgress && nestedScanId ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="group text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:ring-destructive/40"
-              aria-label={t('auto.components.sidebar.AddRepoStartSteps.9906cae183', 'Stop scan')}
-              title={t('auto.components.sidebar.AddRepoStartSteps.69ea7f8dc4', 'Stop scanning')}
-              onClick={onStopNestedScan}
-            >
-              <Loader2 className="size-3.5 animate-spin text-annotation-highlight group-hover:hidden group-focus-visible:hidden" />
-              <CircleStop className="hidden size-3.5 group-hover:block group-focus-visible:block" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {t(
-              'auto.components.sidebar.AddRepoStartSteps.d301db1c9a',
-              'Scanning repositories. Click to stop.'
-            )}
-          </TooltipContent>
-        </Tooltip>
+        <AddRepoNestedImportStopButton onStopScan={onStopNestedScan} />
       ) : null}
     </div>
   )

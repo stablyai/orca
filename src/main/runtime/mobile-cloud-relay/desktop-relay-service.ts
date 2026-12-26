@@ -8,6 +8,7 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RelayHostCloseReason } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import { readRelayAuthContext } from './authentication/relay-auth-context'
 import { relayIdentityKey } from './authentication/relay-auth-identity'
 import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
@@ -65,8 +66,7 @@ export class DesktopRelayService {
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
-      readContext: (authOrigin) =>
-        readRelayAuthContext(options.authConfig, options.userDataPath, authOrigin),
+      readContext: () => readRelayAuthContext(options.authConfig, options.userDataPath),
       hasDemand: ({ identity }) => this.demandLedger.hasDemand(relayIdentityKey(identity)),
       openBroker: async ({ context, isCurrent, refreshAccessToken }) => {
         const broker = await RelaySessionBroker.connect({
@@ -109,10 +109,8 @@ export class DesktopRelayService {
 
   fenceAndCloseNow(hostCloseReason?: RelayHostCloseReason): void {
     // Hard sign-out fences must stop ticks until the next auth mutation re-arms demand.
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.fenceAndCloseNow(hostCloseReason)
   }
 
@@ -158,7 +156,8 @@ export class DesktopRelayService {
       return { v: 1, relay: null }
     }
     return await this.withTransientDemand(`endpoints:${context.deviceId}`, async () => {
-      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS).catch(
+      // A reconnecting control answers relay:null now; the phone asks again rather than block.
+      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS, false).catch(
         () => null
       )
       if (!broker?.endpoint) {
@@ -176,7 +175,9 @@ export class DesktopRelayService {
       if (params.resumeConfirmReqId) {
         if (
           context.transport.transport !== 'relay' ||
-          context.transport.credentialKind !== 'resume'
+          context.transport.credentialKind !== 'resume' ||
+          // Its connection is another share's, whose credential this would renew instead.
+          context.transport.carrier
         ) {
           throw new Error('resume_confirmation_unavailable')
         }
@@ -239,14 +240,10 @@ export class DesktopRelayService {
 
   stop(): void {
     this.stopped = true
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.stop()
   }
 
@@ -298,8 +295,8 @@ export class DesktopRelayService {
     }
   }
 
-  private async requireActiveBroker(waitMs: number): Promise<RelaySessionBroker> {
-    const readiness = await this.coordinator.waitForReadiness(waitMs)
+  private async requireActiveBroker(waitMs: number, recover = true): Promise<RelaySessionBroker> {
+    const readiness = await this.coordinator.waitForReadiness(waitMs, recover)
     if (readiness.ready && readiness.broker instanceof RelaySessionBroker) {
       return readiness.broker
     }
@@ -308,23 +305,23 @@ export class DesktopRelayService {
     )
   }
 
-  private refreshDemand(): void {
+  private refreshDemand(background = false): void {
     if (this.stopped) {
       return
     }
-    if (!this.livenessTimer) {
-      this.livenessTimer = setInterval(() => this.ensureLive(), RELAY_LIVENESS_INTERVAL_MS)
-    }
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    this.coordinator.reconcile()
+    this.livenessTimer ??= setInterval(() => {
+      if (!isBackgroundRefreshSuspended()) {
+        this.ensureLive()
+      }
+    }, RELAY_LIVENESS_INTERVAL_MS)
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    this.coordinator.reconcile(background)
     const expiresAt = this.demandLedger.nextPendingExpiry()
     if (expiresAt !== null) {
       // Expired unscanned invites must release standing control even without a surviving renderer.
       const delay = Math.max(1, expiresAt - Date.now() + 1)
-      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(), delay)
+      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(true), delay)
     }
   }
 }

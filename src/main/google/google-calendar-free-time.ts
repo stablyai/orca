@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { CalendarSuggestView, FreeSlot } from '../../shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
 import { parseDuration } from './google-event-time'
 import { addDays, weekdayOf, windowBound, zonedDate, zonedInstant } from './google-time-zone'
@@ -61,15 +62,9 @@ export async function suggestCalendarTime(
     now: number
   }
 ): Promise<CalendarSuggestView> {
-  const people = [...new Set(args.with.map((entry) => entry.trim().toLowerCase()))].filter(
+  const people = [...new Set(attendeeEmails(args.with))].filter(
     (email) => email !== api.email.toLowerCase()
   )
-  const named = people.find((entry) => !/^[^\s@]+@[^\s@]+$/.test(entry))
-  if (named) {
-    throw new GoogleToolError(
-      `"${named.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
-    )
-  }
   if (people.length > MAX_PEOPLE) {
     throw new GoogleToolError(`Check up to ${MAX_PEOPLE} people at once.`)
   }
@@ -106,6 +101,7 @@ export async function suggestCalendarTime(
     {
       method: 'POST',
       url: `${CALENDAR}/freeBusy`,
+      lookup: true,
       json: {
         timeMin: new Date(from).toISOString(),
         timeMax: new Date(to).toISOString(),
@@ -123,9 +119,14 @@ export async function suggestCalendarTime(
   const busy: { start: number; end: number }[] = []
   for (const id of ['primary', ...people]) {
     const entry = answer.calendars[id]
-    const reason = entry ? entry.errors?.[0]?.reason : 'notFound'
-    if (!entry || reason) {
-      unknown.push({ email: id, reason: REASONS[reason ?? ''] ?? `Google said ${reason}` })
+    if (!entry || (entry.errors?.length ?? 0) > 0) {
+      const reason = entry ? entry.errors?.find((error) => error.reason)?.reason : 'notFound'
+      unknown.push({
+        email: id,
+        reason: reason
+          ? (REASONS[reason] ?? `Google said ${reason}`)
+          : "Google couldn't share their availability"
+      })
       continue
     }
     busy.push(

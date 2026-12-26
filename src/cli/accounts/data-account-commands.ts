@@ -47,10 +47,7 @@ export async function addDataAccount(
   }
   if (provider === 'devin' && process.platform === 'win32') {
     // Windows Devin ignores XDG/APPDATA overrides, so a staged login would replace the System sign-in and capture nothing.
-    throw new RuntimeClientError(
-      'unsupported',
-      'Devin on Windows always uses its System sign-in, so Orca cannot add separate Devin accounts here. Sign in with `devin auth login` and Orca will use that sign-in.'
-    )
+    throw new RuntimeClientError('unsupported', 'Managed accounts are unavailable on this host.')
   }
   const label = ctx.flags.get('label') ?? provider
   if (typeof label !== 'string' || !label.trim() || label.trim().length > 120) {

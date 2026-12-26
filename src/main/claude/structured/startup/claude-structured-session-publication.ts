@@ -1,6 +1,7 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
 import { refreshClaudeStructuredSessionOptions } from '../launch/claude-structured-session-options'
 import type {
@@ -21,12 +22,14 @@ import type {
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
+import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
+import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
 
 export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
@@ -40,6 +43,8 @@ export function claudeSessionInitialization(input: {
   requestTimeoutMs: number | undefined
 }): ClaudeSession['initialization'] {
   const { launch, proof, contextActivity, onLateRefusal, startup, naming, connection } = input
+  const launchExternalAuth = claudeLaunchExternalAuth(launch.env)
+  const launchSendsCustomAuthHeader = launchExternalAuth.customAuthHeader === true
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -48,6 +53,7 @@ export function claudeSessionInitialization(input: {
         providerSessionId: launch.providerSessionId,
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
+        launchSendsCustomAuthHeader,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -76,6 +82,8 @@ export function claudeSessionInitialization(input: {
     proof,
     ...(facts ? { facts } : {}),
     account: launch.account,
+    launchSendsCustomAuthHeader,
+    launchExternalAuth,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,
@@ -111,6 +119,7 @@ export function createClaudeSessionPublication(input: {
   >
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
   const acquisitionGeneration = mintClaudeAcquisitionGeneration(input.deps)
+  const childWork = new ClaudeChildWorkDecoder(input.translator?.taskInvocations)
   const linkId = input.deps.mintLinkId?.()
   const link = claudeProviderHandleLink({
     sessionId: input.launch.providerSessionId,
@@ -128,12 +137,40 @@ export function createClaudeSessionPublication(input: {
       input.launch.resumeLeafUuid
       ? { providerSessionId: input.launch.providerSessionId, leafUuid: input.launch.resumeLeafUuid }
       : undefined
+  const initialization = claudeSessionInitialization({
+    ...input.initialization,
+    launch: input.launch,
+    connection: input.connection,
+    requestTimeoutMs: input.deps.requestTimeoutMs
+  })
+  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
-      ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir)
+      launchAccount: kept
+        ? {
+            kind: 'kept',
+            ...(input.launch.accountRecipe
+              ? { accountAcquisitionGeneration: acquisitionGeneration }
+              : {})
+          }
+        : {
+            kind: 'fresh',
+            route: input.launch.accountRecipe?.route ?? 'unknown',
+            accountHome: agentSessionAccountHome(
+              CLAUDE_STRUCTURED_AGENT,
+              input.launch.claudeConfigDir
+            ),
+            ...(input.launch.accountRecipe
+              ? {
+                  accountAcquisition: {
+                    generation: acquisitionGeneration,
+                    recipe: input.launch.accountRecipe
+                  }
+                }
+              : {})
+          }
     },
     session: {
       connection: input.connection,
@@ -147,11 +184,15 @@ export function createClaudeSessionPublication(input: {
       dispatchWaiters: [],
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
-      backgroundTasks: new ClaudeBackgroundTaskTracker(),
-      childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
+      backgroundTasks: new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        childWork.workflowMembers.has(id)
+      ),
+      childWork,
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
+      latestReadDispatchSequence: 0,
       optionMutationSequence: 0,
       options: new Map(input.launch.savedOptions.options),
       capabilities: [],
@@ -165,17 +206,14 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
+      ...(input.launch.readOnly ? { readOnly: true } : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,
       ...(input.unbindReadingControl ? { unbindReadingControl: input.unbindReadingControl } : {}),
       link,
-      initialization: claudeSessionInitialization({
-        ...input.initialization,
-        launch: input.launch,
-        connection: input.connection,
-        requestTimeoutMs: input.deps.requestTimeoutMs
-      })
+      usesExternalAuth: claudeUsesExternalAuth({ launch: initialization.launchExternalAuth }),
+      initialization
     }
   }
 }

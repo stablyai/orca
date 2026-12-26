@@ -1,0 +1,26 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../.oxlintrc.json"],
+  "overrides": [
+    {
+      // check-cloud-file-size-ratchet.mjs applies the root caps here, less its baseline.
+      "files": ["**/*.ts"],
+      "rules": { "max-lines": "off" }
+    },
+    {
+      // Too close to their size cap for oxfmt to expand the braces; drop each once it is split.
+      "files": [
+        "apps/push/src/push-server.ts",
+        "apps/relay/src/assignment/public-admission/public-assignment-admission.ts",
+        "apps/relay/src/assignment/reserve-placement/reserve-assignment.ts",
+        "apps/relay/src/cell/admission/cell-admission-migration-registration.ts",
+        "apps/relay/src/cell/admission/cell-admission-selector.ts",
+        "apps/relay/src/cell/seats/shadow-seat-directory.ts",
+        "apps/relay/src/config.ts",
+        "apps/relay/src/credentials/credential-store.ts",
+        "apps/relay/src/observability/relay-observability.ts"
+      ],
+      "rules": { "curly": "off" }
+    }
+  ]
+}

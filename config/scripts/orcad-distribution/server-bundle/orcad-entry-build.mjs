@@ -10,19 +10,33 @@ const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
 // require avoids MODULE_TYPELESS_PACKAGE_JSON from ESM-importing TS under typeless package.json.
 const {
-  ORCAD_SERVER_ENTRY_FILENAME
+  ORCAD_BOOT_FILENAME,
+  ORCAD_BUNDLED_LAUNCHER_ENV,
+  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_SERVER_TARGET_FILENAME,
+  ORCAD_VERSION_FILENAME,
+  orcadNodeRuntimeRelativePath
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  NODE_RUNTIME_ASSETS,
+  NODE_RUNTIME_COMPAT_ASSETS,
+  NODE_RUNTIME_PIN
+} = require('../../../../src/shared/node-runtime/node-runtime-pin.ts')
+const {
+  ORCAD_EXIT_CONFIGURATION
+} = require('../../../../src/main/orcad/serve-startup/orcad-configuration-exit.ts')
 const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
-export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
-export const ORCAD_SERVER_BUILD_TARGET = 'node24'
-// Host entry points must load before Orca selects its bundled runtime.
-const ORCAD_COMPAT_BUILD_TARGET = 'node18'
+export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.cjs'
+export const ORCAD_BOOT_ENTRY_POINT = 'src/main/orcad/boot.ts'
+const ORCAD_SERVER_NODE_MAJOR = 24
+export const ORCAD_SERVER_BUILD_TARGET = `node${ORCAD_SERVER_NODE_MAJOR}`
 export const ORCAD_CHILD_ENTRY_POINTS = {
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
-  watcher: 'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts',
+  watcher: 'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
   daemonRelay: 'src/main/daemon/daemon-relay-entry.ts',
   writer: 'src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts',
@@ -35,16 +49,22 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
+  pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
+  wslTranscriptFs:
+    'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',
   workerThreadChildProcess:
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts',
+  speechMigration: 'src/main/speech/speech-migration-worker-entry.ts',
   claudeProfileSetup:
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts',
   codexHistoryDiskUsage:
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts',
   codexAccountCopies: 'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts',
+  githubCacheWriter:
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts',
   codexRolloutHistoryReferences:
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts',
   codexProjectTrust: 'src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts',
@@ -54,7 +74,9 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
+  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  cookieSourceSites:
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
@@ -69,15 +91,21 @@ export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher'
 const ORCAD_BUILD_MODE =
   process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
 
+export const ORCAD_PRODUCTION_DEFINES = {
+  'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+  // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+  'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+  // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+  ...darkBuildDefines()
+}
+
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
-    'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
-    ...darkBuildDefines()
+    ...ORCAD_PRODUCTION_DEFINES
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
@@ -121,34 +149,29 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
-const LAYOUT_OWNER_SWITCH_IMPORT_RE =
-  /^import\s*\{\s*ORCA_LAYOUT_OWNER_IS_MAIN\s*\}\s*from\s*['"][^'"]*\/layout-owner-switch(?:\.ts)?['"];?\r?$/gm
-
-// esbuild does not cross-module inline imported constants; replace switch-off imports with a compile-time define so dead branches tree-shake.
-const foldOffLayoutOwnerSwitch = {
-  name: 'fold-off-layout-owner-switch',
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
   setup(pluginBuild) {
-    if (darkBuildDefines().ORCA_LAYOUT_OWNER !== '"window"') {
-      return
-    }
-    pluginBuild.initialOptions.define = {
-      ...pluginBuild.initialOptions.define,
-      ORCA_LAYOUT_OWNER_IS_MAIN: 'false'
-    }
-    pluginBuild.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }) => {
-      if (path.endsWith('layout-owner-switch.ts')) {
-        return null
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
       }
-      const source = await readFile(path, 'utf8')
-      if (!source.includes('ORCA_LAYOUT_OWNER_IS_MAIN')) {
-        return null
-      }
-      const contents = source.replace(LAYOUT_OWNER_SWITCH_IMPORT_RE, '')
-      if (contents === source) {
-        return null
-      }
-      return { contents, loader: 'ts', resolveDir: dirname(path) }
-    })
+    )
   }
 }
 
@@ -157,7 +180,7 @@ export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
   claudeSdkAsciiDeviceNames,
-  foldOffLayoutOwnerSwitch
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.
@@ -261,7 +284,7 @@ export function buildOrcadCli(outfile) {
     entryPoints: [join(root, 'src/cli/index.ts')],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: ORCAD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     plugins: ORCAD_BUNDLE_PLUGINS,
@@ -272,16 +295,16 @@ export function buildOrcadCli(outfile) {
   })
 }
 
-export function buildOrcadLauncher(outfile) {
-  const serverSha256 = createHash('sha256')
-    .update(readFileSync(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME)))
-    .digest('hex')
+const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+
+export function buildOrcadBoot(outfile) {
+  const serverSha256 = sha256File(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME))
   return build({
     ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [join(root, ORCAD_LAUNCHER_ENTRY_POINT)],
+    entryPoints: [join(root, ORCAD_BOOT_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: ORCAD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,
@@ -293,4 +316,46 @@ export function buildOrcadLauncher(outfile) {
     },
     logLevel: 'error'
   })
+}
+
+const LAUNCHER_BUILD_PLACEHOLDER = '__ORCAD_LAUNCHER_BUILD__'
+
+/** Copies the plain launcher, filling in what it must know before any Orca code can load. */
+export function buildOrcadLauncher(outfile) {
+  const runtimes = Object.fromEntries(
+    Object.entries({ ...NODE_RUNTIME_ASSETS, ...NODE_RUNTIME_COMPAT_ASSETS }).map(
+      ([target, { executableSha256 }]) => [
+        target,
+        {
+          sha256: executableSha256,
+          path: orcadNodeRuntimeRelativePath(target, executableSha256)
+        }
+      ]
+    )
+  )
+  const constants = {
+    // The boot digest covers the server digest, so the launcher's hash still names the whole build.
+    boot: {
+      filename: ORCAD_BOOT_FILENAME,
+      sha256: sha256File(join(dirname(outfile), ORCAD_BOOT_FILENAME))
+    },
+    channelEnv: ORCAD_BUNDLED_LAUNCHER_ENV,
+    configurationExitCode: ORCAD_EXIT_CONFIGURATION,
+    files: {
+      runtimeMarker: ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+      target: ORCAD_SERVER_TARGET_FILENAME,
+      version: ORCAD_VERSION_FILENAME
+    },
+    minimumNodeMajor: ORCAD_SERVER_NODE_MAJOR,
+    nodeVersion: NODE_RUNTIME_PIN.version,
+    runtimes
+  }
+  const [before, after, ...rest] = readFileSync(
+    join(root, ORCAD_LAUNCHER_ENTRY_POINT),
+    'utf8'
+  ).split(LAUNCHER_BUILD_PLACEHOLDER)
+  if (after === undefined || rest.length > 0) {
+    throw new Error(`${ORCAD_LAUNCHER_ENTRY_POINT} must use ${LAUNCHER_BUILD_PLACEHOLDER} once`)
+  }
+  writeFileSync(outfile, `${before}${JSON.stringify(constants)}${after}`)
 }

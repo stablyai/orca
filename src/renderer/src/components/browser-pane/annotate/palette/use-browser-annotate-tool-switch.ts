@@ -19,11 +19,7 @@ import {
   type BrowserAnnotateToolSwitch
 } from './browser-annotate-tool-types'
 
-export {
-  getBrowserAnnotateActiveTool,
-  type BrowserAnnotateTool,
-  type BrowserAnnotateToolSwitch
-} from './browser-annotate-tool-types'
+export type { BrowserAnnotateTool, BrowserAnnotateToolSwitch } from './browser-annotate-tool-types'
 
 /**
  * The one owner of Annotate / Grab / Draw transitions for a page. Every entry (palette, toolbar, chords, page keys)

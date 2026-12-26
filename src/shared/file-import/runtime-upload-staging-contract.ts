@@ -1,6 +1,6 @@
 import type { SshMutationExpectation } from '../remote-runtime/ssh/ssh-types'
 
-export type RuntimeUploadSkipReason = 'missing' | 'symlink' | 'permission-denied' | 'unsupported'
+type RuntimeUploadSkipReason = 'missing' | 'symlink' | 'permission-denied' | 'unsupported'
 
 /** Fence source swaps between staging and upload; size alone misses same-size replacements. */
 export type StagedRuntimeUploadFileIdentity = {
@@ -26,8 +26,6 @@ export type StagedRuntimeUploadSource =
     }
   | { sourcePath: string; status: 'skipped'; reason: RuntimeUploadSkipReason }
   | { sourcePath: string; status: 'failed'; reason: string }
-
-export type StageRuntimeUploadResult = { sources: StagedRuntimeUploadSource[] }
 
 /** Renderer → main request to pump one staged file's bytes to the runtime. */
 export type RuntimeUploadFileStreamRequest = {

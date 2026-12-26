@@ -5,12 +5,11 @@ import type {
   BrowserPage,
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useServerPageOpenExternalResolver } from '../../describe-page/use-server-page-open-external'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import type { BrowserAddressBarEditSessionBinding } from '../address-bar/use-browser-address-bar-edit-session'
@@ -18,6 +17,7 @@ import { BrowserPageStateChips } from '../address-bar/browser-address-chips'
 import { BrowserPasswordSaveButton } from '../../passwords/BrowserPasswordSaveButton'
 import { RemoteRuntimeEgressIndicator } from '../feedback/browser-egress-indicator'
 import { BrowserPagePasskeyBanner } from '../feedback/BrowserPasskeyRequestBanner'
+import { BrowserPageSignInImportBanner } from '../feedback/BrowserPageSignInImportBanner'
 import { BrowserChromeToolbar } from '../toolbar/browser-chrome-toolbar'
 import { BrowserReloadControl } from '../toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from '../toolbar/BrowserToolbarMenu'
@@ -89,9 +89,11 @@ export function ClientHostedBrowserPageToolbar({
     `${browserTab.url}\n${loading}`
   )
   return (
-    <>
+    <div
+      className="relative z-10 isolate"
+      data-contextual-tour-target="client-hosted-browser-controls"
+    >
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId, browserPageId }}
         showTourAnchors
         controls={{
           canGoBack: browserTab.canGoBack,
@@ -215,6 +217,13 @@ export function ClientHostedBrowserPageToolbar({
         pageUrl={browserTab.url}
         resolveOpenExternal={resolveOpenExternal}
       />
-    </>
+      <BrowserPageSignInImportBanner
+        browserPageId={browserPageId}
+        worktreeId={worktreeId}
+        profileId={browserProfileId}
+        clientHostEnvironmentId={runtimeEnvironmentId}
+        onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
+      />
+    </div>
   )
 }

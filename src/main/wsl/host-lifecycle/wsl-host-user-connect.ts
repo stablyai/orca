@@ -6,6 +6,7 @@
  */
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
+import type { WslHostStatusBoard } from './wsl-host-status-board'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { assertWslHostRunAllowed } from './wsl-host-gate'
 import { admitConnectToPendingHost } from './wsl-host-removal'
@@ -15,6 +16,10 @@ import {
   WslHostPairedAccountMissingError
 } from '../orcad/wsl-orcad-account-facts'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
+import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
+import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
 export type WslHostUserConnectPort = {
   deps: WslHostServiceDependencies
@@ -22,13 +27,28 @@ export type WslHostUserConnectPort = {
   /** Hosts whose server is stopping; nothing else reconnects them meanwhile. */
   removing: Set<string>
   parked: Set<string>
+  board: Pick<WslHostStatusBoard, 'duringUserStart'>
 }
 
-export async function connectWslHostForUser(
+export function connectWslHostForUser(
+  port: WslHostUserConnectPort,
+  record: WslHostDeploymentRecord,
+  request: WslHostConnectRequest & { withdrawPendingRemoval: boolean }
+): Promise<void> {
+  const connect = (): Promise<void> => connectWslHost(port, record, request)
+  return request.background || request.noBoot
+    ? connect()
+    : port.board.duringUserStart(record.environmentId, connect)
+}
+
+async function connectWslHost(
   port: WslHostUserConnectPort,
   record: WslHostDeploymentRecord,
   {
     withdrawPendingRemoval,
+    noBoot,
+    background,
+    acceptReplacedDistro,
     ...options
   }: WslHostConnectRequest & { withdrawPendingRemoval: boolean }
 ): Promise<void> {
@@ -37,14 +57,33 @@ export async function connectWslHostForUser(
   await admitConnectToPendingHost(port.deps.userDataPath(), record, withdrawPendingRemoval)
   port.connector.forgetPairingFailures?.(environmentId)
   port.parked.delete(environmentId)
-  const { intent, pastLiveTerminals } = options
+  const { intent, pastLiveTerminals, setAsideLeftovers } = options
   if (intent !== 'restart-as-wsl-host') {
-    const connect = (signal?: AbortSignal) =>
-      port.connector.connect(distro, {
+    // Only the user's own click may pair with a replaced distro's server; every other connect
+    // (automatic preparation, runtime calls, Add's keep) holds to the pinned check.
+    const replacedGuid = acceptReplacedDistro
+      ? await replacedWslDistroGuid(port.deps, record)
+      : null
+    const connect = async (signal?: AbortSignal, more: WslOrcadConnectIntent = {}) => {
+      // Read here, past every await above: the user may have disconnected the host meanwhile.
+      if (background && isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+        throw new Error(`${distro}'s WSL host was disconnected by the user.`)
+      }
+      return port.connector.connect(distro, {
         ...(intent ? { intent } : {}),
         ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
-        ...(signal ? { signal } : {})
+        ...(setAsideLeftovers ? { setAsideLeftovers } : {}),
+        ...(signal ? { signal } : {}),
+        ...(noBoot ? { noBoot } : {}),
+        ...(background ? { background } : {}),
+        ...more
       })
+    }
+    if (replacedGuid) {
+      // Else the server could start with the old distro's id, still cached, and refuse every move.
+      await rereadWslDistroRegistryIdShared(distro)
+      return connectReplacedWslDistro(port, record, replacedGuid, connect)
+    }
     await connect().catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.
       const mismatch =
