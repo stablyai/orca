@@ -133,13 +133,15 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
       { launchEnv, purpose, permissionMode },
       { stateDirectory, hostLaunchEnvironment, hostSettings, launchArgs }
     ) => {
+      const hostModes: Partial<Record<string, string>> | undefined =
+        spec.hostBackend?.spec.permissionModeConfig?.values
       // A host program without the chat's permission mode never takes it; `own` sets none.
       const host =
         spec.hostBackend &&
         (purpose === 'launch' || purpose === 'catalog') &&
         (permissionMode === undefined ||
           permissionMode === 'own' ||
-          spec.hostBackend.spec.permissionModeConfig?.values[permissionMode] !== undefined)
+          hostModes?.[permissionMode] !== undefined)
           ? await hostLaunchEnvironment(spec.agent)
               .then((env) =>
                 purpose === 'catalog'
