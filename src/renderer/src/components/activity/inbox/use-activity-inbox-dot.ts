@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -7,8 +8,9 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isBotWorkspaceId, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
+import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
 import {
+  isLiveAccessRequest,
   hasActivityInboxAgentAttention,
   hasActivityInboxBotAttention,
   readActivityInboxBotKeys,
@@ -42,7 +44,7 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (worktreeId) => isBotWorkspaceId(state, readBots(), worktreeId) : null
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
       )
   )
 
@@ -71,6 +73,26 @@ export type ActivityInboxAttention = {
   bots: boolean
   /** The counted bots with an item re-marked unread, as one key; empty for none. */
   unreadMarkBotKeys: string
+}
+
+// One-off measurements use the same sources as the dot without subscribing to them.
+export function readActivityInboxAttention(state: AppState): boolean {
+  const enabled = selectBotsEnabled(state)
+  const bots = enabled ? readBots() : []
+  return (
+    hasActivityInboxAgentAttention(
+      state,
+      getAgentStatusEpochNow(state.agentStatusEpoch),
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
+    ) ||
+    (enabled &&
+      (hasActivityInboxBotAttention(enabled) ||
+        readRequests().some((request) => isLiveAccessRequest(request)) ||
+        createMarkedUnreadSelector()(
+          state.botItemActivityMarks,
+          readActivityInboxBotKeys(enabled)
+        ) !== ''))
+  )
 }
 
 /** What the Activity inbox has for you. Reads only what the renderer already holds; never fetches. */

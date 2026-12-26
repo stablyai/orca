@@ -55,11 +55,26 @@ function isSuppressedDocumentSuggestionCell(
   return !isBoxDrawingOrBorderChar(c.getChars?.() || ' ')
 }
 
-function readDocumentCellDecorations(c: TerminalDocumentCell | undefined): string {
+export function readDocumentCellDecorations(c: TerminalDocumentCell | undefined): string {
   if (!c) {
     return ''
   }
   return `${c.isUnderline?.() ? ' underline' : ''}${c.isStrikethrough?.() ? ' line-through' : ''}${c.isOverline?.() ? ' overline' : ''}`.trim()
+}
+
+export function createBlankDocumentCursorCell(
+  drawCol: number,
+  char = ''
+): DocumentOverlayCursorCell {
+  return {
+    drawCol,
+    width: 1,
+    char,
+    bold: false,
+    italic: false,
+    decoration: '',
+    decorationStyle: ''
+  }
 }
 
 export function readDocumentCursorCell(
@@ -91,15 +106,7 @@ export function readDocumentCursorCell(
   const line = buf.getLine(buf.baseY + predRow)
   let drawCol = predCol
   let c = line?.getCell?.(drawCol, reusableCell)
-  const blank = (): DocumentOverlayCursorCell => ({
-    drawCol: predCol,
-    width: 1,
-    char: needsChar ? ' ' : '',
-    bold: false,
-    italic: false,
-    decoration: '',
-    decorationStyle: ''
-  })
+  const blank = () => createBlankDocumentCursorCell(predCol, needsChar ? ' ' : '')
   if (isSuppressedDocumentSuggestionCell(c, drawCol, predRow, liveRow, liveCol)) {
     return blank()
   }

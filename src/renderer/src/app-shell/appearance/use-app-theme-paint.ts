@@ -23,15 +23,17 @@ import {
 } from './terminal-app-theme'
 
 /** The Match Terminal app theme while the requested mode's slot selects it, else null. */
-function useTerminalAppTheme(selected: boolean): TerminalAppTheme | null {
+function useTerminalAppTheme(selected: boolean, requestedDark: boolean): TerminalAppTheme | null {
   const systemPrefersDark = useSystemPrefersDark()
+  // Why the requested mode, not the setting: a capture's --theme picks that mode's palette.
+  const theme: GlobalSettings['theme'] = requestedDark ? 'dark' : 'light'
   // Why only these fields: unrelated settings writes must not re-derive and repaint the theme.
   const inputs = useAppStoreFields(
     ['settings'],
     useShallow((s) =>
       selected && s.settings
         ? {
-            theme: s.settings.theme,
+            theme,
             terminalThemeDark: s.settings.terminalThemeDark,
             terminalThemeLight: s.settings.terminalThemeLight,
             terminalUseSeparateLightTheme: s.settings.terminalUseSeparateLightTheme,
@@ -76,11 +78,14 @@ export function useAppThemePaint(): AppThemePaintState {
   )
   const pluginThemes = usePluginThemes()
   const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
-  const terminalTheme = useTerminalAppTheme(matchTerminal)
+  const terminalTheme = useTerminalAppTheme(matchTerminal, requestedDark)
   // Why find by id: a disabled or removed plugin drops out of the list, which restores built-in colors.
   const pluginTheme =
     pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ?? null
-  const appTheme = matchTerminal ? terminalTheme : pluginTheme
+  // Why match the mode, like plugin themes: a capture's --theme paints that mode even where
+  // Match Terminal follows a terminal of the other.
+  const terminalPaints = terminalTheme !== null && (terminalTheme.base === 'dark') === dark
+  const appTheme = matchTerminal ? (terminalPaints ? terminalTheme : null) : pluginTheme
   // Why Match Terminal needn't wait: it derives from settings alone, not the plugin list.
   const pluginThemesLoaded = usePluginThemeStore((s) => s.loaded)
   const ready = matchTerminal || pluginThemesLoaded

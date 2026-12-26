@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
+import { floatingWorkspaceUnavailableReason } from '@/store/workspaces/floating/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '../../ui/button'
@@ -136,7 +136,7 @@ export function FloatingWorkspacePane({
           )}
           description={t(
             'auto.components.settings.FloatingWorkspacePane.81afb79785',
-            "New floating terminal tabs start here. Markdown notes are saved in Orca's app-owned floating workspace."
+            'New floating terminals start here. Notes stay in Orca’s floating workspace.'
           )}
           control={
             <div className="flex w-72 max-w-full gap-2">

@@ -6,13 +6,14 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
-  type AgentSessionReadVisualImageResult,
   type AgentSessionReadVisualResult,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import type { NativeChatVisualImageCall } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+import {
+  visualImageLabels,
+  type NativeChatVisualImageCall
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
 import { createNativeChatVisualShownPages } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shown-pages'
-import type { NativeChatVisualImageLabels } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
 
 export type NativeChatVisualIdentity = {
   target: RuntimeClientTarget
@@ -43,15 +44,7 @@ const MAX_SHOWN_CHARS = 64 * 1024 * 1024
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, NativeChatVisualDocument>()
-/** What a placeholder says for each image that can't be shown. */
-export function nativeChatVisualImageLabels(): NativeChatVisualImageLabels {
-  return {
-    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
-    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
-    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
-    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
-  }
-}
+export const nativeChatVisualImageLabels = () => visualImageLabels(translate)
 
 const shown = createNativeChatVisualShownPages<NativeChatVisualDocument>(
   MAX_SHOWN_CHARS,
@@ -80,7 +73,7 @@ export function nativeChatVisualImageCall(
 ): NativeChatVisualImageCall {
   return async (params) => {
     try {
-      return await callRuntimeRpc<AgentSessionReadVisualImageResult>(
+      return await callRuntimeRpc(
         target,
         'agentSession.readVisualImage',
         { ...scope, ...params },
@@ -172,7 +165,7 @@ async function readOnce(
 ): Promise<NativeChatVisualReadOutcome> {
   const known = cache.get(key)?.revision
   try {
-    const result = await callRuntimeRpc<AgentSessionReadVisualResult>(
+    const result = await callRuntimeRpc(
       identity.target,
       'agentSession.readVisual',
       {
@@ -188,7 +181,7 @@ async function readOnce(
       cache.delete(key)
       return interpret(
         key,
-        await callRuntimeRpc<AgentSessionReadVisualResult>(
+        await callRuntimeRpc(
           identity.target,
           'agentSession.readVisual',
           { sessionId: identity.sessionId, file: identity.file },

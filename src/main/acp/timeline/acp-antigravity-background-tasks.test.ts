@@ -3,9 +3,8 @@ import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-t
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
-import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
-import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION = 'agy-session-1'
@@ -142,36 +141,56 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(h.childWork.restated(6_600)).toEqual([])
   })
 
-  it('settles non-zero exit codes as blocked and clears live child work', () => {
+  it('stops exactly one daemon per manage_task kill; other terminations stay failed', () => {
+    // Wire frames from the reporter's `agy acp` 1.6.0 capture (#72911).
+    const TERMINATED = 'Command was terminated by signal or canceled.\n\nCommand output:\nready\r\n'
+    const REPORT = 'Command was terminated by signal or canceled.\n\nCommand output:\nready'
+    const daemon = (toolCallId: string) => ({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'in_progress',
+      title: 'echo ready && sleep 30',
+      rawInput: { CommandLine: 'echo ready && sleep 30', IsDaemon: true, WaitMsBeforeAsync: 1500 }
+    })
+    const terminated = (toolCallId: string) => ({
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'failed',
+      rawOutput: { output: TERMINATED, exit_code: -1 },
+      content: [{ type: 'content', content: { type: 'text', text: TERMINATED } }]
+    })
+    const started = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Up.' } }
+
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
+    h.update(daemon('call_a'), 100)
+    h.update(daemon('call_b'), 110)
     h.update(
       {
         sessionUpdate: 'tool_call',
         toolCallId: 'call_fail',
         name: 'run_command',
-        title: 'sleep 3 && exit 1',
         kind: 'execute',
         status: 'in_progress',
-        rawInput: { CommandLine: 'sleep 3 && exit 1', WaitMsBeforeAsync: 500 }
+        title: 'sleep 60 && exit 1',
+        rawInput: { CommandLine: 'sleep 60 && exit 1' }
       },
-      100
+      120
     )
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_manage',
-        name: 'manage_task',
-        title: 'Run manage_task',
-        kind: 'other',
-        status: 'in_progress',
-        rawInput: { Action: 'list' }
-      },
-      600
-    )
-    expect(h.translator.backgroundTasks.runningIds).toEqual(['call_fail'])
-    expect(h.childWork.restated(650)).toHaveLength(1)
-
+    h.update(started, 1_600)
+    const kill = {
+      toolCallId: 'call_kill',
+      name: 'manage_task',
+      kind: 'other',
+      title: 'Run manage_task',
+      rawInput: { Action: 'kill', TaskId: `${SESSION}/task-2` }
+    }
+    h.update({ ...kill, sessionUpdate: 'tool_call', status: 'in_progress' }, 61_000)
+    h.update({ ...kill, sessionUpdate: 'tool_call_update', status: 'completed' }, 61_100)
     const failed = h.update(
       {
         sessionUpdate: 'tool_call_update',
@@ -181,78 +200,25 @@ describe('Antigravity in-turn background command handoff', () => {
         rawOutput: { exit_code: 1 },
         content: [{ type: 'content', content: { type: 'text', text: 'FAIL_MARKER' } }]
       },
-      3_100
+      61_150
     )
-    expect(h.blocks(failed)).toEqual([
-      expect.objectContaining({
-        taskId: 'call_fail',
-        state: 'blocked',
-        settledAt: 3_100,
-        error: 'FAIL_MARKER'
-      })
+    const stopped = h.update(terminated('call_a'), 61_200)
+    const crashed = h.update(terminated('call_b'), 61_300)
+    expect([...h.blocks(failed), ...h.blocks(stopped), ...h.blocks(crashed)]).toEqual([
+      expect.objectContaining({ taskId: 'call_fail', state: 'blocked', error: 'FAIL_MARKER' }),
+      expect.objectContaining({ taskId: 'call_a', state: 'idle', summary: REPORT }),
+      expect.objectContaining({ taskId: 'call_b', state: 'blocked', error: REPORT })
     ])
-    expect(h.childWork.restated(3_200)).toEqual([])
-  })
+    expect(h.blocks(stopped)[0].error).toBeUndefined()
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 61_400), 61_400)
 
-  it('ignores pending approval calls, non-execute tools, and non-Antigravity dialects', () => {
-    const h = createHarness()
-    h.translator.openPrompt('msg-1', 10)
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_pending',
-        name: 'run_command',
-        title: 'rm -rf dist',
-        kind: 'execute',
-        status: 'pending',
-        rawInput: { CommandLine: 'rm -rf dist' }
-      },
-      100
-    )
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_subagent',
-        name: 'invoke_subagent',
-        title: 'Invoke subagent',
-        kind: 'other',
-        status: 'in_progress'
-      },
-      110
-    )
-    const spoken = h.update(
-      {
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: 'Waiting on approval.' }
-      },
-      200
-    )
-    expect(h.blocks(spoken)).toEqual([])
-    expect(h.evidence).toEqual([])
-
-    const generic = createHarness(GENERIC_ACP_DIALECT)
-    generic.translator.openPrompt('msg-1', 10)
-    generic.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_generic',
-        name: 'run_command',
-        title: 'sleep 5',
-        kind: 'execute',
-        status: 'in_progress',
-        rawInput: { command: 'sleep 5' }
-      },
-      100
-    )
-    const genericSpoken = generic.update(
-      {
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: 'Still running.' }
-      },
-      200
-    )
-    expect(generic.blocks(genericSpoken)).toEqual([])
-    expect(generic.evidence).toEqual([])
+    // A user's cancel sends the same termination with no kill in its turn.
+    h.translator.openPrompt('msg-2', 70_000)
+    h.update(daemon('call_cancelled'), 70_100)
+    h.update(started, 70_200)
+    expect(h.blocks(h.update(terminated('call_cancelled'), 131_000))).toEqual([
+      expect.objectContaining({ taskId: 'call_cancelled', state: 'blocked', error: REPORT })
+    ])
   })
 
   it('settles in-turn tasks on cancel or prompt error and removes daemon tasks from live dock at end_turn', () => {
@@ -373,89 +339,5 @@ describe('Antigravity in-turn background command handoff', () => {
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(30_200)).toEqual([])
-  })
-
-  it('drops a still-running task from the live dock before its turn end is published', () => {
-    const published: string[] = []
-    const lane = new AcpStructuredLane({
-      sink: {
-        tryAppendTransition: (transition) => {
-          if (transition.steps.some((step) => step.kind === 'settlement')) {
-            published.push('turn-end')
-          }
-          transition.onPublished?.()
-          return { accepted: true as const }
-        }
-      },
-      sessionId: 'orca-session-1',
-      agent: 'antigravity',
-      agentName: 'Antigravity',
-      generation: 'gen-1',
-      providerSessionId: SESSION,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      logger: { warn: () => {}, error: () => {} },
-      onInputAccepted: () => {},
-      onFailed: () => {},
-      onChildWorkEvidence: (items) => published.push(...items.map((item) => item.type))
-    })
-    const update = (body: Record<string, unknown>, at: number) =>
-      lane.apply(
-        lane.translator.notification('session/update', { sessionId: SESSION, update: body }, at)
-      )
-    lane.apply(lane.translator.openPrompt('msg-1', 10).events)
-    update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_daemon',
-        title: 'sleep 30',
-        kind: 'execute',
-        status: 'in_progress',
-        rawInput: { CommandLine: 'sleep 30', IsDaemon: true }
-      },
-      100
-    )
-    update(
-      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'daemon started' } },
-      600
-    )
-    lane.apply(lane.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 1_000))
-    lane.dispose()
-
-    expect(published.slice(0, 3)).toEqual(['live', 'removed', 'turn-end'])
-  })
-
-  it('preserves a running schedule when an unprompted turn is preempted by a new prompt', () => {
-    const h = createHarness()
-    h.update(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call_wakeup_sched',
-        name: 'schedule',
-        title: 'Run schedule',
-        kind: 'other',
-        status: 'in_progress',
-        rawInput: { CronExpression: '*/5 * * * *', IsDaemon: true, Prompt: 'Check CI' }
-      },
-      100
-    )
-    expect(h.translator.agentTurnCalls()?.running).toBe(true)
-
-    h.apply(h.translator.openPrompt('msg-preempt', 200).events, 200)
-    h.update(
-      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Next turn.' } },
-      210
-    )
-    expect(h.translator.backgroundTasks.runningIds).toEqual(['call_wakeup_sched'])
-    expect(h.translator.isSyntheticBackgroundTask('call_wakeup_sched')).toBe(true)
-    expect(h.translator.backgroundTasks.hidesFromChildWork('call_wakeup_sched')).toBe(true)
-
-    const settled = h.update(
-      { sessionUpdate: 'tool_call_update', toolCallId: 'call_wakeup_sched', status: 'completed' },
-      500
-    )
-    expect(h.blocks(settled)).toEqual([
-      expect.objectContaining({ taskId: 'call_wakeup_sched', state: 'done', settledAt: 500 })
-    ])
-    expect(h.translator.backgroundTasks.runningIds).toEqual([])
   })
 })

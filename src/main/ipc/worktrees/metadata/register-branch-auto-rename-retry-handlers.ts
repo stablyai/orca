@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -23,7 +22,7 @@ import {
   installFirstWorkAttemptNotifier,
   waitForFirstWorkAttempt
 } from '../../../agent-hooks/first-work/first-work-rename-attempts'
-import { sendToAllFullWindows } from '../../../window/app-window-routing'
+import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 
 type RetryArgs = { worktreeId: string; executionHostId?: string }
@@ -42,11 +41,11 @@ function localWorktreeId(args: RetryArgs | undefined): string | null {
 
 export function registerBranchAutoRenameRetryHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, runtime } = context
   installFirstWorkAttemptNotifier((event) =>
-    sendToAllFullWindows('worktrees:branchAutoRenameAttempt', event)
+    broadcastToFullWindowsOrFallback(null, 'worktrees:branchAutoRenameAttempt', event)
   )
   ipc.handle(
     'worktrees:getBranchAutoRenameRetryAvailability',

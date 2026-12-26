@@ -5,30 +5,29 @@ import {
   onQueuedRestartPaneBound,
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
+import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
 
 export function useReadyPaneAccountRestarts({
-  consumePendingPaneAccountRestart,
-  managerRef,
-  paneTransportsRef,
-  tabId,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  storeActions,
   buildAccountRestartStartup,
   handleRestartPane,
   panePtyLayoutBindings
-}: Pick<
-  TerminalPaneCloseController,
-  'consumePendingPaneAccountRestart' | 'managerRef' | 'paneTransportsRef' | 'tabId' | 'worktreeId'
-> & {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'storeActions'> & {
   buildAccountRestartStartup: ReturnType<
     typeof usePaneAccountRestartStartup
   >['buildAccountRestartStartup']
   handleRestartPane: ReturnType<typeof usePaneProcessRestart>['handleRestartPane']
-  panePtyLayoutBindings: TerminalPaneCloseController['savedLayout']['ptyIdsByLeafId']
+  panePtyLayoutBindings: TerminalPaneGroups['savedTab']['savedLayout']['ptyIdsByLeafId']
 }) {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { consumePendingPaneAccountRestart } = storeActions
   // Why primitive ids: another tab's queued restart stays shallow-equal and skips this pane.
   const queuedRestartPtyIds = useAppStore(
     useShallow((state) => selectReadyAccountRestartPtyIds(state, tabId))
@@ -62,6 +61,9 @@ export function useReadyPaneAccountRestarts({
           continue
         }
         focusOnRestart = verification.focusOnRestart
+      }
+      if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
+        continue
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null

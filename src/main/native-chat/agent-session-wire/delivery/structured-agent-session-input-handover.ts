@@ -2,6 +2,7 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
+import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -20,7 +21,11 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import { assertStructuredAgentSessionInputReady } from './structured-agent-session-input-readiness'
+import {
+  assertStructuredAgentSessionInputReady,
+  rejectUnreadyInput,
+  settleRestartSelection
+} from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
@@ -31,9 +36,7 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
+const unreached = { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) }
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -43,7 +46,7 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission,
+  next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -71,12 +74,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await session.journal.resolveDispatch({
-      clientMessageId: next.clientMessageId,
-      fence: binding.fence,
-      ...error.outcome
-    })
-    return null
+    return rejectUnreadyInput(session, next, binding.fence, error.outcome, isDisposed())
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -86,7 +84,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -127,7 +125,7 @@ export async function beginStructuredAgentSessionInputHandover(
           )
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
-          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+          deps.serialize(sessionId, () => failed(unreached, binding.fence))
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -191,7 +189,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 return null
               }
               await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
+                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
@@ -205,7 +203,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next)
             }),
             signal
           )
@@ -246,6 +244,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
+              await assertRestartKeptConversation(reason, next, sessionId, session, deps)
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
@@ -293,8 +292,10 @@ export async function beginStructuredAgentSessionInputHandover(
       acquireAborts: deps.acquireAborts,
       deliveryOrder: deps.deliveryOrder,
       workChanged: () => deps.workChanged?.(sessionId),
+      quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      settled: (id) => settleRestartSelection(session, id),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

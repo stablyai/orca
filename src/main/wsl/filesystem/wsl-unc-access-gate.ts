@@ -9,15 +9,16 @@ import {
 } from '../discovery/wsl-user-act-scope'
 import {
   noteWslDistroWoken,
-  noteWslDistrosRunning,
   wasWslDistroMayHaveStoppedSince
 } from '../discovery/wsl-background-distro-gate'
+import { releaseWslDistroWorkAfterAct } from '../discovery/wsl-distro-act-release'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
-import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import { blockedWslDistroForPath, type BlockedWslDistro } from './wsl-path-blocked-distro'
+import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import {
   assertWslBridgePathOnline,
   WslBridgeOfflineError
@@ -94,6 +95,31 @@ export function wslDistrosForPath(path: string, wslDistro?: string | null): stri
 }
 
 /**
+ * The distro the project-runtime router runs `path`'s Git in (a `C:\` WSL-runtime project), or null.
+ * A path-only gate misses it, since the path names no distro; Git would still boot it (32e804dd6f9).
+ */
+export function wslGitRuntimeDistro(path: string): string | null {
+  // A path already in a distro runs its Git there; the router could stat that stopped share.
+  if (parseWslUncPath(path) || wslMappedDriveDistroForPath(path)) {
+    return null
+  }
+  return localGitRuntimeDistro(path) ?? null
+}
+
+/** wslDistroForPath for a gate before Git: also the distro the router runs the path's Git in. */
+export function wslGitDistroForPath(path: string): string | null {
+  return wslDistroForPath(path, wslGitRuntimeDistro(path))
+}
+
+/** blockedWslDistroForPath for a gate before Git: also checks the distro the path's Git runs in. */
+export function blockedWslGitForPath(
+  path: string,
+  options?: Parameters<typeof blockedWslDistroForPath>[2]
+): Promise<BlockedWslDistro | null> {
+  return blockedWslDistroForPath(path, wslGitRuntimeDistro(path), options)
+}
+
+/**
  * Refuses a background touch of a stopped (or unverifiable) distro's UNC path. `wake` is a user act:
  * it may boot the distro, and its success proves the distro runs so work waiting on it resumes.
  * `wslDistro` covers a host path whose Git or gh runs in that distro.
@@ -127,9 +153,7 @@ export function noteWslDistroWokenForPath(
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
     noteWslDistroWoken(distro, actStartedAt)
-  }
-  if (distros.length > 0) {
-    noteWslDistrosRunning(distros)
+    releaseWslDistroWorkAfterAct(distro, actStartedAt)
   }
 }
 
@@ -168,13 +192,17 @@ export async function assertWslUncPathRunning(
     wslDistro,
     options.fresh ? { leaseMs: 0, fresh: true } : {}
   )
-  if (blocked?.state === 'offline') {
-    throw new WslBridgeOfflineError(blocked.distro)
-  }
-  if (blocked?.state === 'stopped') {
-    throw new WslDistroStoppedError(blocked.distro)
-  }
   if (blocked) {
-    throw new WslDistroUnverifiableError(blocked.distro)
+    throw wslBlockedDistroError(blocked)
   }
+}
+
+/** The refusal a background touch of a blocked distro's path reports. */
+export function wslBlockedDistroError(blocked: BlockedWslDistro): Error {
+  if (blocked.state === 'offline') {
+    return new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
+  }
+  return blocked.state === 'stopped'
+    ? new WslDistroStoppedError(blocked.distro)
+    : new WslDistroUnverifiableError(blocked.distro)
 }

@@ -1,10 +1,12 @@
 import path from 'node:path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type {
   WorkspacePort,
   WorkspacePortOwner,
   WorkspacePortProbe
 } from '../../shared/workspace/ports/workspace-ports'
+import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
 import type {
@@ -22,13 +24,11 @@ const HTTP_PORTS = new Set([80, 3000, 3001, 4200, 5000, 5173, 5174, 8000, 8080, 
 const HTTPS_PORTS = new Set([443, 8443])
 
 export function attributePortToWorkspace(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   worktrees: WorkspacePortProbe[]
 ): WorkspacePortOwner | undefined {
-  return attributePortToNormalizedWorkspaces(
-    port,
-    new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
-  )
+  const index = new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
+  return toOwner(attributePortToNormalizedWorkspaces(port, index))
 }
 
 export function normalizeWorkspacePortProbes(
@@ -83,25 +83,45 @@ export function refreshMissingTrackedWorktreeAliases(
   )
 }
 
-function attributePortToNormalizedWorkspaces(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
+type WorkspacePortMatch = {
+  probe: WorkspacePortProbe
+  confidence: WorkspacePortOwner['confidence']
+}
+
+export function attributePortToNormalizedWorkspaces(
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   index: WorkspacePortPathIndex
-): WorkspacePortOwner | undefined {
+): WorkspacePortMatch | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
 
   const cwdMatch = cwd ? index.findCwd(cwd) : undefined
   if (cwdMatch) {
-    return toOwner(cwdMatch.worktree, 'cwd')
+    return { probe: cwdMatch.worktree, confidence: 'cwd' }
   }
 
-  if (!port.commandLine) {
-    return undefined
+  if (port.commandLine) {
+    const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
+    if (commandMatch) {
+      return { probe: commandMatch.worktree, confidence: 'command' }
+    }
   }
 
-  const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
-  return commandMatch ? toOwner(commandMatch.worktree, 'command') : undefined
+  // A container backend started from a terminal serves every workspace; Stop must not end it.
+  if (port.terminalWorktreeId && !isContainerProcess(port)) {
+    const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
+    if (terminalMatch) {
+      return { probe: terminalMatch.worktree, confidence: 'command' }
+    }
+  }
+
+  return undefined
 }
-type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwner | undefined }
+
+type AttributedListeningPort = {
+  port: RawListeningPort
+  owner: WorkspacePortOwner | undefined
+  probe?: WorkspacePortProbe
+}
 
 export function attributePortsToWorkspaces(
   ports: readonly RawListeningPort[],
@@ -118,18 +138,19 @@ export function attributePortsToWorkspaces(
     }
     return index
   }
-  return ports.map((port) => ({
-    port,
-    owner:
-      worktrees.length > 0 && (port.cwd || port.commandLine)
+  return ports.map((port) => {
+    const match =
+      worktrees.length > 0 && (port.cwd || port.commandLine || port.terminalWorktreeId)
         ? attributePortToNormalizedWorkspaces(port, getIndex())
         : undefined
-  }))
+    return { port, owner: toOwner(match), probe: match?.probe }
+  })
 }
 
 export function enrichPort(
-  { port, owner }: AttributedListeningPort,
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'>
+  { port, owner, probe }: AttributedListeningPort,
+  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
+  mode: 'live' | 'metadata-skipped' | 'stale' = 'live'
 ): WorkspacePort {
   const base = {
     id: `${port.host}:${port.port}:${port.pid ?? 'unknown'}`,
@@ -142,12 +163,25 @@ export function enrichPort(
   }
 
   if (owner) {
-    // Limit URL enrichment to workspace-owned ports so unrelated terminals cannot label external/container ports.
-    const advertised = urlWatcher.lookup(owner.worktreeId, port.port, port.pid)
+    // Only live metadata can pin or evict a banner. Late results need prior validation.
+    const entry: CachedAdvertisedUrl | undefined = urlWatcher?.lookup(
+      owner.worktreeId,
+      port.port,
+      mode === 'live' ? port.pid : undefined
+    )
+    const listenerPid =
+      entry?.validatedListenerPid ??
+      entry?.reprintListenerPid ??
+      (mode === 'metadata-skipped' ? entry?.snapshotListenerPid : undefined)
+    const advertised =
+      mode === 'live' || (port.pid !== undefined && listenerPid === port.pid) ? entry : undefined
     return {
       ...base,
+      // Clients enable Stop from the PID. URL validation above still needs the observed PID.
+      pid: probe?.hostId === LOCAL_EXECUTION_HOST_ID && probe.instanceId ? port.pid : undefined,
       protocol: advertised?.protocol ?? base.protocol,
       kind: 'workspace',
+      ...(port.socketId ? { socketId: port.socketId } : {}),
       owner,
       ...(advertised ? { advertisedUrl: advertised.origin } : {})
     }
@@ -163,7 +197,9 @@ export function reconcileAdvertisedUrls(
   worktrees: readonly NormalizedWorkspacePortProbe[],
   urlWatcher: Pick<AdvertisedUrlWatcher, 'reconcileWorkspaces'> &
     Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>>,
-  scannedWorktreeIds?: ReadonlySet<string>
+  scannedWorktreeIds?: ReadonlySet<string>,
+  fullScan = false,
+  isCurrent?: (worktreeId: string) => boolean
 ): void {
   const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
@@ -191,7 +227,14 @@ export function reconcileAdvertisedUrls(
     }
   }
   // Invalidate disappeared/changed listeners before lazy lookup can pin a stale banner.
-  urlWatcher.reconcileWorkspaces(observationsByWorktree)
+  if (isCurrent) {
+    for (const id of observationsByWorktree.keys()) {
+      if (!isCurrent(id)) {
+        observationsByWorktree.delete(id)
+      }
+    }
+  }
+  urlWatcher.reconcileWorkspaces(observationsByWorktree, fullScan, isCurrent)
 }
 
 export function compareWorkspacePorts(a: WorkspacePort, b: WorkspacePort): number {
@@ -214,10 +257,11 @@ export function isContainerProcess(
   return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
 }
 
-function toOwner(
-  worktree: WorkspacePortProbe,
-  confidence: WorkspacePortOwner['confidence']
-): WorkspacePortOwner {
+function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | undefined {
+  if (!match) {
+    return undefined
+  }
+  const { probe: worktree, confidence } = match
   return {
     worktreeId: worktree.id,
     repoId: worktree.repoId,

@@ -1,11 +1,12 @@
 // Mail one bot (or something acting for one) sent another, with the record Orca wrote for it: who asked,
 // where, and for which original message. Its own table, made on every open like the removed-work
 // record; changes to it are numbered migrations (migrate-v48).
+import type Database from '../../../../sqlite/sync-database'
 import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
+import type { BotRequestPurpose } from '../../../../bots/requests/bot-request-policy'
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (
@@ -43,158 +44,24 @@ export type BotRequestAdmission =
 
 const SAVEPOINT = 'bot_request_admission'
 
-/**
- * Stores the mail and its request record together, or neither: the same send again while the first
- * is still open returns the first.
- */
-export function admitBotRequest(
-  this: OrchestrationDb,
-  input: {
-    rootKey: string
-    /** The send's sender turn, target, purpose and text; absent for a send no turn names. */
-    sendKey?: string
-    fromBotId: string | null
-    toBotId: string
-    purpose: BotRequestPurpose
-    depth: number
-    record: string
-    message: MessageInsert
-    /** Commits with the stored request, before anyone is woken for it. */
-    onAdmitted?: () => void
-  }
-): BotRequestAdmission {
-  return withinAdmission(this, () => {
-    const admission = admitWithin(this, input)
-    if (admission.kind === 'sent') {
-      input.onAdmitted?.()
-    }
-    return admission
-  })
-}
-
-function withinAdmission<T>(db: OrchestrationDb, write: () => T): T {
-  db.db.exec(`SAVEPOINT ${SAVEPOINT}`)
-  try {
-    const result = write()
-    db.db.exec(`RELEASE ${SAVEPOINT}`)
-    return result
-  } catch (error) {
-    // An I/O error can end the whole transaction first; rolling back then would hide it.
-    if (db.db.isTransaction) {
-      db.db.exec(`ROLLBACK TO ${SAVEPOINT}`)
-      db.db.exec(`RELEASE ${SAVEPOINT}`)
-    }
-    throw error
-  }
-}
-
-type AdmissionKey = Pick<Parameters<typeof admitBotRequest>[0], 'sendKey' | 'purpose'>
-
-/** Why this request can't reach this bot now: the same send is still open. A new request to a bot
- *  the chain already reached is no duplicate. */
-export function botRequestBlocked(
-  this: OrchestrationDb,
-  input: AdmissionKey
-): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
-  // Status holds no place: information sent twice is sent twice.
-  if (input.sendKey && input.purpose !== 'status') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
-    const earlier = this.db
-      .prepare(
-        `SELECT r.message_id FROM bot_requests r
-         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.send_key = ? AND o.message_id IS NULL`
-      )
-      .get(input.sendKey) as { message_id: string } | undefined
-    if (earlier) {
-      return { kind: 'duplicate', messageId: earlier.message_id }
-    }
-  }
-  return null
-}
-
-function admitWithin(
-  db: OrchestrationDb,
-  input: Parameters<typeof admitBotRequest>[0]
-): BotRequestAdmission {
-  const blocked = db.botRequestBlocked(input)
-  if (blocked) {
-    return blocked
-  }
-  const message = db.insertMessage(input.message)
-  insertRequestRow(db, message.id, input)
-  return { kind: 'sent', message }
-}
-
-type BotRequestReservation = Omit<
-  Parameters<typeof admitBotRequest>[0],
-  'message' | 'onAdmitted'
-> & {
-  messageId: string
-}
-
-/**
- * Holds a request's place before anything is made for it (a new chat): the same dedupe as
- * admission, decided and stored at once, so a competing send gets this one as its duplicate.
- * `admitReservedBotRequest` then stores the mail; `releaseBotRequest` gives the place back.
- */
-export function reserveBotRequest(
-  this: OrchestrationDb,
-  input: BotRequestReservation
-): Exclude<BotRequestAdmission, { kind: 'sent' }> | { kind: 'reserved' } {
-  const blocked = this.botRequestBlocked(input)
-  if (blocked) {
-    return blocked
-  }
-  insertRequestRow(this, input.messageId, input)
-  return { kind: 'reserved' }
-}
-
-/** Stores the mail of a reserved request under the id it was reserved with; `onAdmitted` commits with it. */
-export function admitReservedBotRequest(
-  this: OrchestrationDb,
-  message: MessageInsert & { id: string },
+type BotRequestInput = {
+  rootKey: string
+  /** The send's sender turn, target, purpose and text; absent for a send no turn names. */
+  sendKey?: string
+  fromBotId: string | null
+  toBotId: string
+  purpose: BotRequestPurpose
+  depth: number
+  record: string
+  message: MessageInsert
+  /** Commits with the stored request, before anyone is woken for it. */
   onAdmitted?: () => void
-): MessageRow {
-  if (!this.getBotRequest(message.id)) {
-    throw new Error(`bot request ${message.id} is not reserved`)
-  }
-  return withinAdmission(this, () => {
-    const stored = this.insertMessage(message)
-    onAdmitted?.()
-    return stored
-  })
 }
 
-/** Gives back a reserved place whose mail was never stored. */
-export function releaseBotRequest(this: OrchestrationDb, messageId: string): void {
-  if (this.getMessageById(messageId)) {
-    return
-  }
-  this.db.prepare('DELETE FROM bot_requests WHERE message_id = ?').run(messageId)
-}
+type AdmissionKey = Pick<BotRequestInput, 'sendKey' | 'purpose'>
 
-function insertRequestRow(
-  db: OrchestrationDb,
-  messageId: string,
-  input: Omit<BotRequestReservation, 'messageId'>
-): void {
-  db.db
-    .prepare(
-      `INSERT INTO bot_requests
-         (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, send_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      messageId,
-      input.rootKey,
-      input.fromBotId,
-      input.toBotId,
-      input.purpose,
-      input.depth,
-      input.record,
-      input.sendKey ?? null
-    )
+type BotRequestReservation = Omit<BotRequestInput, 'message' | 'onAdmitted'> & {
+  messageId: string
 }
 
 const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
@@ -209,22 +76,153 @@ const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
   'send_key'
 ])
 
-export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
-  return this.db
-    .prepare(
-      `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
-    )
-    .get(messageId) as BotRequestRow | undefined
-}
+export const BOT_REQUEST_QUALIFIED_COLUMNS = `${BOT_REQUEST_COLUMNS.split(', ')
+  .map((column) => `r.${column}`)
+  .join(', ')}, r.taken_by, r.awaiting`
 
-/** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
-export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): number {
-  return withinAdmission(this, () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
-    const rows = this.db
+export class BotRequestStore {
+  constructor(
+    private readonly db: Database.Database,
+    private readonly orchestration: OrchestrationDb
+  ) {}
+
+  /**
+   * Stores the mail and its request record together, or neither: the same send again while the first
+   * is still open returns the first.
+   */
+  admitBotRequest(input: BotRequestInput): BotRequestAdmission {
+    return this.withinAdmission(() => {
+      const admission = this.admitWithin(input)
+      if (admission.kind === 'sent') {
+        input.onAdmitted?.()
+      }
+      return admission
+    })
+  }
+
+  private withinAdmission<T>(write: () => T): T {
+    this.db.exec(`SAVEPOINT ${SAVEPOINT}`)
+    try {
+      const result = write()
+      this.db.exec(`RELEASE ${SAVEPOINT}`)
+      return result
+    } catch (error) {
+      // An I/O error can end the whole transaction first; rolling back then would hide it.
+      if (this.db.isTransaction) {
+        this.db.exec(`ROLLBACK TO ${SAVEPOINT}`)
+        this.db.exec(`RELEASE ${SAVEPOINT}`)
+      }
+      throw error
+    }
+  }
+
+  /** Why this request can't reach this bot now: the same send is still open. A new request to a bot
+   *  the chain already reached is no duplicate. */
+  botRequestBlocked(input: AdmissionKey): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
+    // Status holds no place: information sent twice is sent twice.
+    if (input.sendKey && input.purpose !== 'status') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
+      const earlier = this.db
+        .prepare(
+          `SELECT r.message_id FROM bot_requests r
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+         WHERE r.send_key = ? AND o.message_id IS NULL`
+        )
+        .get(input.sendKey) as { message_id: string } | undefined
+      if (earlier) {
+        return { kind: 'duplicate', messageId: earlier.message_id }
+      }
+    }
+    return null
+  }
+
+  private admitWithin(input: BotRequestInput): BotRequestAdmission {
+    const blocked = this.botRequestBlocked(input)
+    if (blocked) {
+      return blocked
+    }
+    const message = this.orchestration.messages.insertMessage(input.message)
+    this.insertRequestRow(message.id, input)
+    return { kind: 'sent', message }
+  }
+
+  /**
+   * Holds a request's place before anything is made for it (a new chat): the same dedupe as
+   * admission, decided and stored at once, so a competing send gets this one as its duplicate.
+   * `admitReservedBotRequest` then stores the mail; `releaseBotRequest` gives the place back.
+   */
+  reserveBotRequest(
+    input: BotRequestReservation
+  ): Exclude<BotRequestAdmission, { kind: 'sent' }> | { kind: 'reserved' } {
+    const blocked = this.botRequestBlocked(input)
+    if (blocked) {
+      return blocked
+    }
+    this.insertRequestRow(input.messageId, input)
+    return { kind: 'reserved' }
+  }
+
+  /** Stores the mail of a reserved request under the id it was reserved with; `onAdmitted` commits with it. */
+  admitReservedBotRequest(
+    message: MessageInsert & { id: string },
+    onAdmitted?: () => void
+  ): MessageRow {
+    if (!this.getBotRequest(message.id)) {
+      throw new Error(`bot request ${message.id} is not reserved`)
+    }
+    return this.withinAdmission(() => {
+      const stored = this.orchestration.messages.insertMessage(message)
+      onAdmitted?.()
+      return stored
+    })
+  }
+
+  /** Gives back a reserved place whose mail was never stored. */
+  releaseBotRequest(messageId: string): void {
+    if (this.orchestration.inbox.getMessageById(messageId)) {
+      return
+    }
+    this.db.prepare('DELETE FROM bot_requests WHERE message_id = ?').run(messageId)
+  }
+
+  private insertRequestRow(
+    messageId: string,
+    input: Omit<BotRequestReservation, 'messageId'>
+  ): void {
+    this.db
       .prepare(
-        `SELECT r.message_id
+        `INSERT INTO bot_requests
+         (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, send_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        messageId,
+        input.rootKey,
+        input.fromBotId,
+        input.toBotId,
+        input.purpose,
+        input.depth,
+        input.record,
+        input.sendKey ?? null
+      )
+  }
+
+  getBotRequest(messageId: string): BotRequestRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
+    return this.db
+      .prepare(
+        `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
+      )
+      .get(messageId) as BotRequestRow | undefined
+  }
+
+  /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
+  pruneSettledBotRequests(botId: string): number {
+    return this.withinAdmission(() => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
+      const rows = this.db
+        .prepare(
+          `SELECT r.message_id
            FROM bot_requests r
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
           WHERE r.to_bot_id = ?
@@ -237,44 +235,23 @@ export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): n
           WHERE r.from_bot_id = ?
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+        )
+        .all(botId, botId) as { message_id: string }[]
+      if (rows.length === 0) {
+        return 0
+      }
+      const idsJson = JSON.stringify(rows.map((row) => row.message_id))
+      const deleted = Number(
+        this.db
+          .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
+          .run(idsJson).changes
       )
-      .all(botId, botId) as { message_id: string }[]
-    if (rows.length === 0) {
-      return 0
-    }
-    const idsJson = JSON.stringify(rows.map((row) => row.message_id))
-    const deleted = Number(
       this.db
-        .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
-        .run(idsJson).changes
-    )
-    this.db
-      .prepare(
-        'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
-      )
-      .run(idsJson)
-    return deleted
-  })
-}
-
-export type BotRequestStoreMethods = {
-  admitBotRequest: typeof admitBotRequest
-  reserveBotRequest: typeof reserveBotRequest
-  admitReservedBotRequest: typeof admitReservedBotRequest
-  releaseBotRequest: typeof releaseBotRequest
-  botRequestBlocked: typeof botRequestBlocked
-  getBotRequest: typeof getBotRequest
-  pruneSettledBotRequests: typeof pruneSettledBotRequests
-}
-
-export function attachBotRequestStore(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    admitBotRequest,
-    reserveBotRequest,
-    admitReservedBotRequest,
-    releaseBotRequest,
-    botRequestBlocked,
-    getBotRequest,
-    pruneSettledBotRequests
-  })
+        .prepare(
+          'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
+        )
+        .run(idsJson)
+      return deleted
+    })
+  }
 }

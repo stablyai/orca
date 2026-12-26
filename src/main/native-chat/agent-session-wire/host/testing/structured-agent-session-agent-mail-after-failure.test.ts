@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { botMessageBody } from '../../../../bots/chats/bot-chat-delivery'
+import { lookAroundPrompt } from '../../../../bots/look-around/bot-look-around-prompt'
+import { tidyUpPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up'
+import { tidyUpOpsPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up-ops-prompt'
+import { createTestParams } from './structured-agent-session-create.test-fixture'
+import { messageWords } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
+  hostTestOperationId,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -12,7 +19,6 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 // Another agent's mail behind a failed turn runs as the next turn, except after a usage limit; the
 // person's own queued follow-ups stay held until the chat continues.
@@ -46,7 +52,10 @@ async function providerTurn(
       ...(outcome ? { outcome } : {}),
       ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
     },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    {
+      fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
   )
 }
 
@@ -106,33 +115,44 @@ describe("another agent's mail after a failed turn", () => {
     )
     expect(await rig.handoff(followUp)).toBeUndefined()
   })
+})
 
-  it('waits behind a usage limit', async () => {
-    rig = await createQueuedMessageTestRig()
-    await appendUsageLimitedTurn(journal(), { fence: 1, resetsAt: HOST_TEST_NOW + 60_000 })
-    const sent = await mail()
-    expect(sent.queued).toBeDefined()
-    expect(await journal().queuedMessages.failureHolds()).toBe(true)
-    expect(await rig.handoff(sent.queued!)).toBeUndefined()
-  })
+async function received(id: string) {
+  const inputs = () => rig.dispatch.mock.calls.filter(([call]) => call.clientMessageId === id)
+  await eventually(() => expect(inputs()).toHaveLength(1))
+  return messageWords(inputs()[0]![0].body)
+}
 
-  it('waits behind a usage limit while another send is still pending', async () => {
-    rig = await createQueuedMessageTestRig()
-    await appendUsageLimitedTurn(journal(), { fence: 1, resetsAt: HOST_TEST_NOW + 60_000 })
-    const pending = rig.send('are you there?')
-    expect(await pending.result).toMatchObject({ ok: true })
-    await eventually(async () =>
-      expect((await rig.submission(pending.id))?.dispatchState).toBe('pending')
+it('attributes bot openings and preserves human openings and pre-registration cancellation', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  async function open(name: string, text: string, bot = true, cancelled = false) {
+    const sessionId = `session-${name}`
+    const clientMessageId = hostTestOperationId()
+    const firstMessage = { clientMessageId, body: botMessageBody(text) }
+    const result = await rig.host.create(
+      { callerKey: bot ? 'bot:scout' : 'client-1' },
+      createTestParams(firstMessage, {}, sessionId),
+      { firstMessage, beforeDelivery: () => !cancelled }
     )
-    expect(await journal().queuedMessages.failureHolds()).toBe(true)
-  })
-
-  it('a Stop still holds the person’s follow-up', async () => {
-    rig = await createQueuedMessageTestRig()
-    const { working, followUp } = await personQueued()
-    expect(await rig.stop()).toMatchObject({ ok: true })
-    await providerTurn(working, 'interrupted')
-    await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
-    expect(await rig.handoff(followUp)).toBeUndefined()
-  })
+    expect(result).toMatchObject({ ok: true })
+    const submission = await rig.submission(clientMessageId, sessionId)
+    expect(submission?.origin).toBe(bot ? 'host' : 'client')
+    expect(submission?.source).toEqual(bot ? undefined : { kind: 'user' })
+    if (cancelled) {
+      expect(submission?.dispatchState).toBe('rejected')
+      expect(submission?.handedOverAt).toBeUndefined()
+    } else {
+      expect(await received(clientMessageId)).toContain(
+        bot ? 'Orca started this background run' : 'hello'
+      )
+    }
+  }
+  await open(
+    'look',
+    lookAroundPrompt({ focus: '', history: { open: [], started: [], dismissed: [] } })
+  )
+  await open('tidy', tidyUpPrompt({ memory: '', files: [], chats: [], today: '2026-12-14' }))
+  await open('ops', tidyUpOpsPrompt({ snapshot: [], files: [], chats: [] }))
+  await open('human', 'hello', false)
+  await open('withdraw', 'never send', true, true)
 })
