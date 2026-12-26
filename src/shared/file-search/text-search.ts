@@ -45,8 +45,6 @@ export type SearchOptionsLike = Pick<
   SearchOptions,
   'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
 > & {
-  /** Replaces the include globs with an ignore file, plus the include's own negated globs. */
-  includeRules?: { ignoreFilePath: string; excludeGlobs: readonly string[] }
   /** Root-relative, `/`-separated folders to skip. */
   excludePathPrefixes?: readonly string[]
 }
@@ -56,9 +54,14 @@ const MAX_EXCLUDE_FOLDER_GLOB_CHARS = 16_000
 
 function excludeFolderGlobs(prefixes: readonly string[]): string[] {
   let chars = 0
-  return prefixes
-    .map((prefix) => `!/${escapeGlobPath(prefix)}`)
-    .filter((glob) => (chars += glob.length + '--glob "" '.length) <= MAX_EXCLUDE_FOLDER_GLOB_CHARS)
+  return (
+    prefixes
+      // rg trims an unescaped trailing space.
+      .map((prefix) => `!/${escapeGlobPath(prefix).replace(/ $/, '\\ ')}`)
+      .filter(
+        (glob) => (chars += glob.length + '--glob "" '.length) <= MAX_EXCLUDE_FOLDER_GLOB_CHARS
+      )
+  )
 }
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
@@ -76,10 +79,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...modeArgs,
-    ...(opts.includeRules ? ['--ignore-file', opts.includeRules.ignoreFilePath] : []),
-    ...(opts.includeRules?.excludeGlobs ?? toRgIncludeGlobs(opts.includePattern ?? '')).flatMap(
-      (glob) => ['--glob', glob]
-    ),
+    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
     // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
     ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.').flatMap((glob) => [
       '--glob',
@@ -103,8 +103,7 @@ export function ingestRgJsonLine(
   rootPath: string,
   acc: SearchAccumulator,
   maxResults: number,
-  transformAbsPath?: (p: string) => string | null,
-  includesPath?: (relativePath: string) => boolean
+  transformAbsPath?: (p: string) => string | null
 ): 'continue' | 'stop' {
   if (acc.totalMatches >= maxResults) {
     return 'stop'
@@ -136,9 +135,6 @@ export function ingestRgJsonLine(
   }
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
-  if (includesPath && !includesPath(relPath)) {
-    return 'continue'
-  }
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
