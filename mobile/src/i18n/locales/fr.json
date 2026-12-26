@@ -1219,7 +1219,9 @@
         "pairedComputer": "Ordinateur appairé",
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
-        "waitingOn": "En attente d’approbation sur {{computer}}"
+        "waitingOn": "En attente d’approbation sur {{computer}}",
+        "couldNotReach": "Impossible de joindre {{name}}",
+        "waiting": "En attente de réponse"
       },
       "offer": {
         "unknownAgent": "{{bot}} utilise un agent que cette app ne connaît pas. Touchez « Modifier » pour en choisir un.",
@@ -1262,7 +1264,9 @@
         "agentOff": "Désactivé dans les paramètres des agents sur {{computer}}",
         "cantRunOn": "Ne peut pas s’exécuter sur {{computer}}",
         "respondOnDesktop": "Ouvrez ce chat sur ordinateur pour répondre.",
-        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur."
+        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur.",
+        "fallbackTitle": "Proposition de nouveau bot",
+        "createdCapsule": "{{name}} créé"
       },
       "toolAdded": {
         "added": "Ajouté",
@@ -1512,6 +1516,15 @@
         "keysShort": "Clé et secret",
         "notSet": "Aucun",
         "startsRealRun": "Lance une vraie exécution"
+      },
+      "tool": {
+        "needsSignIn": "Connexion à {{tool}} requise",
+        "signInAgain": "Se reconnecter à {{tool}}",
+        "finishInBrowser": "Terminez la connexion à {{tool}}",
+        "finishing": "Finalisation de la connexion à {{tool}}…",
+        "cantReach": "Impossible de joindre {{tool}}",
+        "unsupported": "{{tool}} n’est pas encore pris en charge",
+        "updateNeeded": "{{tool}} nécessite une version plus récente d’Orca"
       },
       "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
       "importPlan": {
