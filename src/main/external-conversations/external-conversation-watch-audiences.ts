@@ -88,12 +88,15 @@ export class WatchAudiences {
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
     if (!host.localBridge) {
-      const hears = (key: ConversationKey) => {
-        const account = host.account && this.accountOf(key)
+      const hears = (key: ConversationKey, dropped?: string) => {
+        const account = host.account && (dropped ?? this.accountOf(key))
         return !account || account === host.account
       }
       const stop = start((told) => {
-        if (told.kind !== 'snapshot' && !hears(told.conversation)) {
+        if (
+          told.kind !== 'snapshot' &&
+          !hears(told.conversation, told.kind === 'unlinked' ? told.account : undefined)
+        ) {
           return
         }
         const event =

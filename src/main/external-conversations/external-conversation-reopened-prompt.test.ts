@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -429,6 +430,16 @@ it("sends the answer of a chat's own request to it after a restart, with its wor
   expect(told.filter((event) => event.endsWith('in Orca'))).toEqual([])
 })
 
+const ENDED = {
+  kind: 'turn-ended' as const,
+  worktreeId: 'workspace-1',
+  paneKey: chatPaneKey(SESSION_ID),
+  turnId: 1,
+  stopReason: 'success' as const,
+  at: 1,
+  lastAssistantMessage: ANSWER
+}
+
 /** Approves and ends the running request, until `told` hears its end. */
 async function finishRequest(
   chat: Awaited<ReturnType<typeof reopenedChat>>,
@@ -497,16 +508,7 @@ it.each(
     const local = chat.connect(true)
     const first = chat.connect(false, 'user-a')
     await vi.advanceTimersByTimeAsync(HOLD_MS)
-    const held = {
-      kind: 'turn-ended' as const,
-      conversation,
-      worktreeId: 'workspace-1',
-      paneKey: chatPaneKey(SESSION_ID),
-      turnId: 1,
-      stopReason: 'success' as const,
-      at: 1,
-      lastAssistantMessage: ANSWER
-    }
+    const held = { ...ENDED, conversation }
 
     const heardByFirst = [...first]
     chat.seam.resetAccount()
@@ -534,6 +536,32 @@ it.each(
     expect(first).toEqual(heardByFirst)
   }
 )
+
+it('tells the next account nothing of a chat that is deleted, or answered by a run, for the last one', async () => {
+  const chat = await reopenedChat({ conversation: SLACK_DM })
+  const run = { source: 'github' as const, externalId: 'sample/garden#8' }
+  const local = chat.connect(true)
+  chat.connect(false, 'user-a')
+  chat.seam.resetAccount()
+  const linked = chat.seam.adoptRun(
+    run,
+    {
+      worktreeId: folderWorkspaceKey(FOLDER_ID),
+      sessionId: 'run-session',
+      agent: 'claude',
+      bot: { kind: 'bot', botId: 'bot-1' },
+      account: 'user-a'
+    },
+    'Sample run'
+  )
+  expect(linked).toBe(true)
+  const other = chat.connect(false, 'user-b')
+  chat.seam.goneChats.release(SLACK_DM)
+  expect(local).toContain('unlinked')
+  expect(other).toEqual(['snapshot none'])
+  expect(chat.seam.tellTurnEnd({ ...ENDED, conversation: run })).toBe(false)
+  expect(other).toEqual(['snapshot none'])
+})
 
 it('loses no Telegram answer that is being read as the account changes', async () => {
   const chat = await reopenedChat({ askedLater: true })

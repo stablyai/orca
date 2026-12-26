@@ -204,6 +204,8 @@ export type AutomationRunEvent = {
   google?: { account: string; ref: string }
   /** The cloud conversation the event came in; a run that answers in the thread links to it. */
   conversation?: { source: AutomationConnectorEventTrigger['source']; externalId: string }
+  /** The Orca account whose cloud brought that conversation. */
+  account?: string
   /** The chat that already owns that thread, and whom it acts for (null: not recorded, so the owner
    *  only), as the cloud found it; a run may go into it instead of taking the thread. */
   threadOwner?: {

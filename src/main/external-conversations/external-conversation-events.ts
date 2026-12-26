@@ -128,7 +128,8 @@ export class ConversationEvents {
     this.confirmedAsync.delete(link.paneKey)
     this.chats.dates.forget(link.paneKey)
     this.activity.forget(link.paneKey)
-    this.emit({ kind: 'unlinked', ...conversationPane(link, workspace.worktreeId) })
+    const pane = conversationPane(link, workspace.worktreeId)
+    this.emit({ kind: 'unlinked', ...pane, account: link.account })
   }
 
   /** Records that a connector posted an interactive card for `promptId` in `paneKey`. */
