@@ -1,3 +1,4 @@
+import { rememberTurnSpend } from '../../../native-chat/agent-session-wire/publication/history/agent-session-turn-spend'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage
@@ -176,7 +177,10 @@ export class CodexContextUsageTracker {
     const usage = this.forTurn(sessionId, turnId)
     const result = usage ? { ...lifecycle, contextUsage: usage } : lifecycle
     const tokenUsage = this.spend.read(turnId)
-    return tokenUsage ? { ...result, tokenUsage } : result
+    if (tokenUsage) {
+      rememberTurnSpend(sessionId, lifecycle, tokenUsage)
+    }
+    return result
   }
 
   settlePrimarySpend(turnId: string): void {

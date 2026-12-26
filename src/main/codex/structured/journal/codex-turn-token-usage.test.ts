@@ -1,3 +1,4 @@
+import { withPageSpend } from '../../../native-chat/agent-session-wire/publication/history/agent-session-turn-spend'
 import { expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
@@ -10,7 +11,26 @@ it('keeps thread spend separate from context, replay and incomplete turn counts'
     sink: {
       appendItem: (_, body) => {
         if (body.kind === 'turn' && body.state === 'completed') {
-          settled.push(body)
+          expect(body).not.toHaveProperty('tokenUsage')
+          const item = { itemId: body.turnId, revision: 1, sequence: 1, observedAt: 1, body }
+          const page = {
+            sessionId: 's',
+            epoch: 'e',
+            direction: 'tail' as const,
+            items: [item],
+            removedItemIds: [],
+            submissions: [],
+            window: { oldest: null, newest: null, nextCursor: { epoch: 'e', sequence: 1 } },
+            hasOlder: false,
+            hasNewer: false
+          }
+          expect(withPageSpend({ ...page, sessionId: 'other' }, 4096).items).toBe(page.items)
+          expect(
+            withPageSpend({ ...page, items: [{ ...item, agentId: 'child' }] }, 4096).items[0].body
+          ).toBe(body)
+          expect(withPageSpend(page, 1)).toBe(page)
+          settled.push(withPageSpend(page, 4096).items[0].body)
+          expect(body).not.toHaveProperty('tokenUsage')
         }
       },
       appendTombstone: () => {},
