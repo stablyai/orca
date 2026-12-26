@@ -1,9 +1,12 @@
 /** What the saved profile knows of worktrees in a distro: their chats, and checkouts inside them. */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
+import type { DistroWorktreeMove } from './distro-worktree-move-journal'
 
 export type SavedWorktreeState = Pick<PersistedState, 'repos' | 'worktreeMeta' | 'workspaceSession'>
 
@@ -51,6 +54,28 @@ export function savedCheckouts(saved: SavedWorktreeState, distro: string): strin
     )
   ]
   return folders.flatMap((folder) => wslUncPathToLinux(folder, distro) ?? [])
+}
+
+/**
+ * Folder projects inside an old folder that Git didn't make again in the new one, such as one in an
+ * ignored folder. Any other follows: its files are in both, and work goes on in the new one.
+ */
+export function foldersLeftBehind(
+  saved: Pick<PersistedState, 'repos' | 'folderWorkspaces'>,
+  { distro, worktrees }: Pick<DistroWorktreeMove, 'distro' | 'worktrees'>
+): string[] {
+  return [
+    ...saved.repos.filter(isFolderRepo).map(({ path }) => path),
+    ...(saved.folderWorkspaces ?? []).map(({ folderPath }) => folderPath)
+  ]
+    .flatMap((folder) => wslUncPathToLinux(folder, distro) ?? [])
+    .filter((folder) =>
+      worktrees.some(
+        ({ oldPath, targetPath }) =>
+          folder.startsWith(`${oldPath}/`) &&
+          !existsSync(join(targetPath, folder.slice(oldPath.length)))
+      )
+    )
 }
 
 /** The conversations open in a tab of any workspace. */

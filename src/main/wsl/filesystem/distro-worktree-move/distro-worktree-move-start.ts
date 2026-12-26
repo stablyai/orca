@@ -84,14 +84,14 @@ async function checkSleepAndMove(
   }
   const { distro } = checks
   const worktrees: MovingDistroWorktree[] = []
-  for (const { repoId, repoPath, entry, check } of checks.worktrees) {
+  for (const { repoIds, repoPath, entry, check } of checks.worktrees) {
     const asked = request.worktrees.find(({ path }) => path === check.path)
     // One that isn't asked for would be left without a Git that can read it.
     if (!check.canMove || check.branch !== asked?.branch || check.commit !== asked.commit) {
       return { outcome: 'changed', worktrees: checks.worktrees.map((row) => row.check) }
     }
     worktrees.push({
-      repoId,
+      repoIds,
       repoPath,
       entry,
       oldPath: check.path,

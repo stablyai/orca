@@ -67,7 +67,7 @@ export async function checkDistroWorktree(
   }
   const operation = (await isThere(join(entry, 'BISECT_LOG')))
     ? 'bisect'
-    : await readOperationInGitDir(entry)
+    : await readOperationInGitDir(entry, 'throw')
   if (operation) {
     return blocked({ kind: 'operation-in-progress', operation })
   }

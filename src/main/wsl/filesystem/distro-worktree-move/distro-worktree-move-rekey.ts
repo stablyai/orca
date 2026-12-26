@@ -50,6 +50,9 @@ export function rekeyDistroWorktrees(
   const worktreeIds = new Map<string, string>()
   let state = saved
   const worktrees = move.worktrees.map((worktree): MovingDistroWorktree => {
+    if (worktree.keepsSavedState) {
+      return worktree
+    }
     try {
       const rekeyed = rekeyDistroWorktree(state, distro, worktree, stayed)
       state = rekeyed.state
@@ -77,15 +80,15 @@ function rekeyDistroWorktree(
   worktree: MovingDistroWorktree,
   stayed: readonly string[]
 ): SavedStateRekey {
-  const { repoId, oldPath, targetPath } = worktree
+  const { repoIds, oldPath, targetPath } = worktree
   const oldFolder = toWindowsWslUncPath(oldPath, distro)
   // Out before the re-key, which would else hide the new folder in the old one's place.
-  const visible = withForgottenPaths(saved, repoId, [oldFolder, targetPath], 'release')
+  const visible = withForgottenPaths(saved, repoIds, [oldFolder, targetPath], 'release')
   const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
-    repoIds: [repoId],
+    repoIds,
     folders: movedFoldersOf({ distro, worktrees: [worktree] }, stayed)
   })
-  return { state: withForgottenPaths(state, repoId, [oldFolder], 'forget'), worktreeIds }
+  return { state: withForgottenPaths(state, repoIds, [oldFolder], 'forget'), worktreeIds }
 }
 
 /** WSL Git can't follow the links Git for Windows wrote into the new folders. */
@@ -110,14 +113,14 @@ function withProjectOnWindowsGit(
 
 function withForgottenPaths(
   state: PersistedState,
-  repoId: string,
+  repoIds: readonly string[],
   paths: readonly string[],
   action: 'forget' | 'release'
 ): PersistedState {
   return {
     ...state,
     repos: state.repos.map((repo) =>
-      repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      repoIds.includes(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
         ? { ...repo, ...forgottenPathUpdate(repo, paths, action) }
         : repo
     )

@@ -3,18 +3,24 @@
  * folder, so neither the move nor its recovery needs the distro. The old folder only lets go of its
  * branch: its files, index and commit stay. Every step can be the last before a crash.
  */
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, relative, sep, win32 } from 'node:path'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, win32 } from 'node:path'
 import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'
-import type { MovingDistroWorktree } from './distro-worktree-move-journal'
+import type { DistroWorktreeMove, MovingDistroWorktree } from './distro-worktree-move-journal'
+import { holdsOnlyCommittedFiles } from './distro-worktree-new-folder-content'
 
-type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'>
+type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'> &
+  Pick<DistroWorktreeMove, 'migrationId'>
 
 // Git for Windows can't see the old folder, so without a lock its prune would drop the record.
 const LOCK_REASON = 'Orca moved this worktree to a Windows folder; this one is kept.'
+// Git writes it before anything else in the record, so a checkout without it is somebody else's.
+const targetLockReason = ({ migrationId }: Pick<Move, 'migrationId'>): string =>
+  `Orca is moving a worktree to this folder (${migrationId}).`
 
 /** Throws when Git refuses a step; `putBranchBack` then puts things back. */
 export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Promise<void> {
@@ -44,13 +50,20 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
     [
       'worktree',
       'add',
+      '--lock',
+      '--reason',
+      targetLockReason(move),
       ...(branch ? [] : ['--detach']),
       '--',
       targetPath,
       branch ? branch.slice('refs/heads/'.length) : commit
     ],
     repoPath
-  )
+  ).catch((error: unknown) => {
+    throw isUnsupportedWorktreeAddLockReasonError(error)
+      ? new Error('distro_worktree_windows_git_too_old', { cause: error })
+      : error
+  })
   if (!(await isBranchMoved(git, move))) {
     throw new Error('distro_worktree_target_incomplete')
   }
@@ -65,8 +78,21 @@ export async function putBranchBack(
   move: Move
 ): Promise<'put-back' | 'left'> {
   const outcome = await undoBranchMove(git, move)
-  await unlockOldRecord(move.entry)
+  await unlockTarget(move)
+  if (await isKeptOldRecord(move.entry)) {
+    await rm(join(move.entry, 'locked'))
+  }
   return outcome
+}
+
+/** The new folder is an ordinary worktree again. Safe to repeat. */
+export async function unlockTarget(
+  move: Pick<Move, 'entry' | 'targetPath' | 'migrationId'>
+): Promise<void> {
+  const target = await targetRecord(move)
+  if (target) {
+    await rm(join(target, 'locked'))
+  }
 }
 
 async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-back' | 'left'> {
@@ -74,9 +100,11 @@ async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-b
   const target = await targetRecord(move)
   if (target) {
     // Git writes the index last: without one, this checkout never finished.
-    const isAsGitLeftIt =
-      !(await isThere(join(target, 'index'))) || (await isBranchMoved(git, move))
-    if (isAsGitLeftIt && (await holdsOnlyCommittedFiles(git, move))) {
+    const isFinished = await isThere(join(target, 'index'))
+    if (
+      (!isFinished || (await isBranchMoved(git, move))) &&
+      (await holdsOnlyCommittedFiles(git, move, { readFiles: !isFinished }))
+    ) {
       // Twice: Git keeps its own lock on it until the checkout is done.
       await git(['worktree', 'remove', '--force', '--force', '--', targetPath], repoPath)
     } else {
@@ -97,33 +125,14 @@ async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-b
     const old = await headOf(git, move, entry)
     if (old.ref !== branch) {
       const tip = (await git(['rev-parse', '--verify', branch], repoPath)).trim()
-      if (old.ref || old.commit !== commit || tip !== commit) {
+      const holder = await git(['for-each-ref', '--format=%(worktreepath)', branch], repoPath)
+      if (old.ref || old.commit !== commit || tip !== commit || holder.trim()) {
         return 'left'
       }
       await git([`--git-dir=${entry}`, 'symbolic-ref', 'HEAD', branch], repoPath)
     }
   }
   return 'put-back'
-}
-
-/** No file in the new folder has a name the commit doesn't have, so nobody put one there. */
-async function holdsOnlyCommittedFiles(git: WindowsGitRunner, move: Move): Promise<boolean> {
-  const { repoPath, commit, targetPath } = move
-  const entries = await readdir(targetPath, { recursive: true, withFileTypes: true }).catch(
-    (error: unknown) => {
-      if (hasErrorCode(error, 'ENOENT')) {
-        return []
-      }
-      throw error
-    }
-  )
-  const listed = await git(['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit], repoPath)
-  const committed = new Set(['.git', ...listed.split('\0')])
-  return entries.every(
-    (entry) =>
-      entry.isDirectory() ||
-      committed.has(relative(targetPath, join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
-  )
 }
 
 /** The new folder has the branch at the commit and every file as committed. */
@@ -140,11 +149,14 @@ export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<
   )
 }
 
-/** The new folder's record, once Git made one. */
-async function targetRecord(move: Move): Promise<string | null> {
+/** The new folder's record, once this move made one; never another checkout at the same path. */
+async function targetRecord(
+  move: Pick<Move, 'entry' | 'targetPath' | 'migrationId'>
+): Promise<string | null> {
   const wanted = win32.resolve(move.targetPath, '.git').toLowerCase()
   const records = await readWorktreeLinks(dirname(move.entry))
-  return records.find(({ link }) => win32.resolve(link).toLowerCase() === wanted)?.entry ?? null
+  const entry = records.find(({ link }) => win32.resolve(link).toLowerCase() === wanted)?.entry
+  return entry && (await lockOf(entry)) === targetLockReason(move) ? entry : null
 }
 
 async function headOf(
@@ -167,14 +179,12 @@ async function lockOldRecord(entry: string): Promise<void> {
   })
 }
 
-async function unlockOldRecord(entry: string): Promise<void> {
-  if (await isKeptOldRecord(entry)) {
-    await rm(join(entry, 'locked'))
-  }
-}
-
 /** The record of a folder whose worktree moved out before. */
 export async function isKeptOldRecord(entry: string): Promise<boolean> {
+  return (await lockOf(entry)) === LOCK_REASON
+}
+
+async function lockOf(entry: string): Promise<string | null> {
   const file = join(entry, 'locked')
-  return (await isThere(file)) && (await readFile(file, 'utf8')) === LOCK_REASON
+  return (await isThere(file)) ? (await readFile(file, 'utf8')).trim() : null
 }

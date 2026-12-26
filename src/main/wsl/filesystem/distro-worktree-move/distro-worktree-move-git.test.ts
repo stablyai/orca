@@ -6,7 +6,12 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isThere } from './distro-worktree-move-check'
-import { isBranchMoved, moveBranchToTarget, putBranchBack } from './distro-worktree-move-git'
+import {
+  isBranchMoved,
+  moveBranchToTarget,
+  putBranchBack,
+  unlockTarget
+} from './distro-worktree-move-git'
 
 const run = promisify(execFile)
 const BRANCH = 'refs/heads/feat'
@@ -49,6 +54,7 @@ const setUp = async (): Promise<void> => {
   await writeFile(join(old, '.env'), 'SECRET=1')
   move = {
     repoPath,
+    migrationId: 'm1',
     entry: join(repoPath, '.git', 'worktrees', 'feat'),
     targetPath: join(root, 'windows', 'feat'),
     branch: BRANCH,
@@ -75,6 +81,8 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await isLocked()).toBe(true)
     await expectOldFolderIntact()
     expect(await recoverBranchMove(git, move)).toBe('finished')
+    await unlockTarget(move)
+    await git(['worktree', 'remove', move.targetPath], move.repoPath)
   })
 
   it('leaves the branch in exactly one folder wherever it is stopped', async () => {
@@ -119,7 +127,6 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     const record = join(move.repoPath, '.git', 'worktrees', 'feat1')
     await rm(join(record, 'index'))
     await rm(join(move.targetPath, 'a.txt'))
-    await writeFile(join(record, 'locked'), 'initializing')
   }
 
   it('puts the branch back also when the recovery itself is stopped, at any step', async () => {
@@ -196,6 +203,37 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await readFile(notes, 'utf8')).toBe('mine')
   })
 
+  it.each([
+    ['typed into', 'typed since', 'a.txt'],
+    ['without a change but with Windows line ends', 'a\r\nb\r\n', null]
+  ])('knows a file of a half-made checkout %s', async (_name, text, kept) => {
+    await writeFile(join(old, 'a.txt'), 'a\nb\n')
+    await git(['commit', '-qam', 'lines'], old)
+    move = { ...move, commit: await commitOf(old) }
+    await killCheckoutHalfway()
+    await writeFile(join(move.targetPath, 'a.txt'), text)
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await isThere(join(move.targetPath, 'a.txt'))).toBe(kept !== null)
+  })
+
+  it('neither removes nor counts a checkout someone else made in the new folder', async () => {
+    await git(['worktree', 'add', '-q', '--detach', move.targetPath, move.commit], move.repoPath)
+    await expect(moveBranchToTarget(git, move)).rejects.toThrow('already exists')
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await headRef(move.targetPath)).toBe('HEAD')
+    expect(await isThere(join(move.targetPath, 'a.txt'))).toBe(true)
+  })
+
+  it('does not take the branch back from a folder someone else checked it out in', async () => {
+    await git(['update-ref', '--no-deref', 'HEAD', move.commit], old)
+    await git(['worktree', 'add', '-q', move.targetPath, 'feat'], move.repoPath)
+    expect(await recoverBranchMove(git, move)).toBe('left')
+    expect(await headRef(old)).toBe('HEAD')
+    expect(await headRef(move.targetPath)).toBe(BRANCH)
+  })
+
   it('leaves another branch in the new folder attached', async () => {
     await moveBranchToTarget(git, move)
     await git(['checkout', '-q', '-b', 'mine'], move.targetPath)
@@ -229,7 +267,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
       const folder = side === 'old' ? old : move.targetPath
       await git(['commit', '-q', '--allow-empty', '-m', 'since'], folder)
       if (side === 'old') {
-        await git(['worktree', 'remove', move.targetPath], move.repoPath)
+        await git(['worktree', 'remove', '-f', '-f', move.targetPath], move.repoPath)
       }
       const before = await commitOf(folder)
       expect(await recoverBranchMove(git, move)).toBe('left')
@@ -241,7 +279,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
 
   it('does not give back a branch that points elsewhere now', async () => {
     await moveBranchToTarget(git, move)
-    await git(['worktree', 'remove', move.targetPath], move.repoPath)
+    await git(['worktree', 'remove', '-f', '-f', move.targetPath], move.repoPath)
     await git(['branch', '-f', 'feat', 'main'], move.repoPath)
     expect(await recoverBranchMove(git, move)).toBe('left')
     expect(await commitOf(old)).toBe(move.commit)

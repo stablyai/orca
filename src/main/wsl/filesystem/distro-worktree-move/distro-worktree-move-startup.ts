@@ -19,8 +19,10 @@ import {
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
+import { unlockTarget } from './distro-worktree-move-git'
 import { rekeyDistroWorktrees, type DistroWorktreesRekey } from './distro-worktree-move-rekey'
 import { settleDistroWorktreeMoves } from './distro-worktree-move-run'
+import { foldersLeftBehind } from './distro-worktree-saved-state'
 import { isDistroWorktreeMoveComplete } from './distro-worktree-move-window-stores'
 
 type StartupPaths = {
@@ -86,10 +88,17 @@ async function followBranch(
     writeDistroWorktreeMove(deps.userDataPath, move)
   }
   if (move.phase === 'checked-out') {
+    for (const { entry, targetPath } of move.worktrees) {
+      await unlockTarget({ entry, targetPath, migrationId: move.migrationId })
+    }
     let rekeyed: DistroWorktreesRekey | null = null
     commitSavedStateRekey(
       deps,
-      (saved) => (rekeyed = rekeyDistroWorktrees(saved, move)),
+      (saved) =>
+        (rekeyed = rekeyDistroWorktrees(saved, {
+          ...move,
+          stayed: [...move.stayed, ...foldersLeftBehind(saved, move)]
+        })),
       // The window's stores follow later, by the same folders.
       (ids) =>
         update({

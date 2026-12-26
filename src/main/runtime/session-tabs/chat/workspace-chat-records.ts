@@ -55,14 +55,22 @@ export class WorkspaceChatRecords {
     return this.host.hasSavedRecords() ? (await this.host.openRecords()).listRecords() : []
   }
 
-  /** This computer's chats an agent holds a conversation for, also ones this build can't fully read. */
+  /**
+   * This computer's chats an agent holds a conversation for, also ones this build can't fully read.
+   * Rejects when a saved chat doesn't even say where it belongs: the list would miss it.
+   */
   async listContinuable(): Promise<
     { sessionId: string; workspaceId: string; name: string | null }[]
   > {
-    const chats = this.host.hasSavedRecords()
-      ? (await this.host.openRecords()).listConversations()
-      : []
-    return chats
+    if (!this.host.hasSavedRecords()) {
+      return []
+    }
+    const store = await this.host.openRecords()
+    if (store.conversationCount() < store.listHeldSessionIds().length) {
+      throw new Error('saved_chat_unreadable')
+    }
+    return store
+      .listConversations()
       .filter(
         ({ location, neverStarted }) =>
           location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted

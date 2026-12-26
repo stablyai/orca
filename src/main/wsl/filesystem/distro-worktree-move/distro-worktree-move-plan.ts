@@ -53,7 +53,8 @@ export type DistroWorktreeMovePlanDeps = Pick<
 const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
 
 type CheckedDistroWorktree = {
-  repoId: string
+  /** All of the project's repos that share its Git folder. */
+  repoIds: string[]
   repoPath: string
   /** Its record under the repo's `.git/worktrees`. */
   entry: string
@@ -101,7 +102,9 @@ export async function planDistroWorktreeMoves(
         const id = splitWorktreeId(workspaceId)
         const path = id && wslUncPathToLinux(id.worktreePath, distro)
         return path &&
-          checks.worktrees.some(({ repoId, check }) => repoId === id.repoId && check.path === path)
+          checks.worktrees.some(
+            ({ repoIds, check }) => repoIds.includes(id.repoId) && check.path === path
+          )
           ? [{ path, name, isOpen: openIds.has(sessionId) }]
           : []
       }) ?? null,
@@ -143,11 +146,25 @@ export async function checkDistroWorktrees(
   const recordedPaths: string[] = []
   const worktrees: CheckedDistroWorktree[] = []
   const pickTarget = targetPicker(deps)
+  // A checkout and its main one can both be repos of the project, with the same worktrees.
+  const byGitFolder = new Map<string, { repo: Repo; repoIds: string[]; commonDir: string }>()
   for (const repo of repos) {
     if (!(await windowsGitAvailable(deps.runWindowsGit, repo.path))) {
       return { outcome: 'windows-git-missing' }
     }
-    const checks = await checkRepo(deps, repo, distro, {
+    const commonDir = win32.resolve(
+      repo.path,
+      (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
+    )
+    const known = byGitFolder.get(commonDir.toLowerCase())
+    if (known) {
+      known.repoIds.push(repo.id)
+    } else {
+      byGitFolder.set(commonDir.toLowerCase(), { repo, repoIds: [repo.id], commonDir })
+    }
+  }
+  for (const { repo, repoIds, commonDir } of byGitFolder.values()) {
+    const checks = await checkRepo(deps, { repo, repoIds, commonDir }, distro, {
       only,
       pickTarget: (name, path) => pickTarget(repo, name, confirmed.get(path))
     })
@@ -162,7 +179,7 @@ export async function checkDistroWorktrees(
 
 async function checkRepo(
   deps: DistroWorktreeMovePlanDeps,
-  repo: Repo,
+  { repo, repoIds, commonDir }: { repo: Repo; repoIds: string[]; commonDir: string },
   distro: string,
   options: {
     only: string | undefined
@@ -175,10 +192,6 @@ async function checkRepo(
   | Exclude<DistroWorktreeMovePlan, { outcome: 'checked' }>
   | { recordedPaths: string[]; worktrees: CheckedDistroWorktree[] }
 > {
-  const commonDir = win32.resolve(
-    repo.path,
-    (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
-  )
   const readRecords =
     deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
   let records: Awaited<ReturnType<typeof readRecords>>
@@ -224,7 +237,7 @@ async function checkRepo(
       }
       check = { path, canMove: false, blocker: { kind: 'check-failed' } }
     }
-    worktrees.push({ repoId: repo.id, repoPath: repo.path, entry, check })
+    worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }
   return { recordedPaths, worktrees }
 }

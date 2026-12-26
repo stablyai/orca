@@ -1,5 +1,5 @@
 // The profile is held in memory; the re-key, the journal and their order are real.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,6 +13,10 @@ import {
   worktreeMeta
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { resolveWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-fence'
+import {
+  isWslMoveCwdFenced,
+  loadWslMoveFence
+} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { SavedStateRekey } from '../saved-state-rekey'
 import * as branchMove from './distro-worktree-move-git'
 import {
@@ -22,6 +26,7 @@ import {
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
 import { finishDistroWorktreeMoves } from './distro-worktree-move-startup'
+import { foldersLeftBehind } from './distro-worktree-saved-state'
 import {
   listPendingDistroWorktreeWindowStores,
   recordDistroWorktreeWindowStore
@@ -62,7 +67,7 @@ const move: DistroWorktreeMove = {
   distro: 'Ubuntu',
   worktrees: [
     {
-      repoId: 'r',
+      repoIds: ['r'],
       repoPath: 'C:\\app',
       entry: 'C:\\app\\.git\\worktrees\\feat',
       oldPath: '/home/dev/feat',
@@ -191,7 +196,8 @@ it('leaves files of every checkout inside the old folder where they are', async 
       forgottenWorktreePaths: [inside('forgotten')],
       importedExternalWorktreePaths: [inside('imported')]
     },
-    repo('other', inside('other repo'))
+    repo('other', inside('other repo')),
+    { ...repo('folder', inside('folder project')), kind: 'folder' }
   ]
   state.workspaceSession.tabsByWorktree[`r::${inside('only tabs')}`] = []
   const stay = ['forgotten', 'imported', 'other repo', 'only tabs'].map(inside)
@@ -206,6 +212,11 @@ it('leaves files of every checkout inside the old folder where they are', async 
     ...stay.map((folder) => `${folder}\\a.ts`),
     `${TARGET}\\src\\a.ts`
   ])
+  expect(
+    saved()
+      .repos.map(({ path }) => path)
+      .slice(1)
+  ).toEqual([inside('other repo'), inside('folder project')])
   // The window's own stores go by the same list.
   const [pending] = listPendingDistroWorktreeWindowStores(userDataPath)
   expect(pending?.movedFolders?.stayed).toEqual(
@@ -269,6 +280,16 @@ it('keeps the project on WSL Git when the worktrees went back', async () => {
   expect(isFenced()).toBe(false)
 })
 
+it('opens no terminal in the old or the new folder until saved state follows', () => {
+  loadWslMoveFence(userDataPath)
+  writeDistroWorktreeMove(userDataPath, move)
+  const inFolders = ['/home/dev/feat/src', 'c:\\Orca\\app\\feat', 'C:/orca/app/feat/src']
+  expect(inFolders.map(isWslMoveCwdFenced)).toEqual([true, true, true])
+  expect(['C:\\orca\\app', 'C:\\orca\\app\\feat2'].map(isWslMoveCwdFenced)).toEqual([false, false])
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'profile-rewritten' })
+  expect(inFolders.map(isWslMoveCwdFenced)).toEqual([false, false, false])
+})
+
 it('leaves the move of another profile', async () => {
   writeDistroWorktreeMove(userDataPath, { ...move, profileId: 'p2' })
   await nextStart()
@@ -286,4 +307,38 @@ it('switches the project also when a new folder got saved data of its own, and k
   expect(saved().repos).toEqual(state.repos)
   expect(gitOfProject()).toBe('windows-host')
   expect(listPendingDistroWorktreeWindowStores(userDataPath)[0]?.movedFolders?.moved).toEqual([])
+  // A start that stopped before the phase changed goes through the same worktree again.
+  writeDistroWorktreeMove(userDataPath, { ...journal()!, phase: 'checked-out' })
+  await nextStart()
+  expect(saved().repos).toEqual(state.repos)
+})
+
+it('lets saved state follow from every repo on the same Git folder', async () => {
+  const state = before()
+  const linkedId = `linked::${OLD_SHARE}`
+  state.repos.push(repo('linked', 'C:\\app-linked'))
+  state.worktreeMeta[linkedId] = worktreeMeta('feat')
+  profile.saved = state
+  writeDistroWorktreeMove(userDataPath, {
+    ...move,
+    worktrees: [{ ...move.worktrees[0]!, repoIds: ['r', 'linked'] }]
+  })
+  await nextStart()
+  expect(Object.keys(saved().worktreeMeta)).toEqual(
+    expect.arrayContaining([newId, `linked::${TARGET}`])
+  )
+})
+
+it('takes a folder project along only when Git made its folder again', () => {
+  mkdirSync(join(userDataPath, 'src'))
+  const inside = (name: string) => ({
+    ...repo(name, `${OLD_SHARE}\\${name}`),
+    kind: 'folder' as const
+  })
+  expect(
+    foldersLeftBehind(
+      { repos: [inside('src'), inside('build')], folderWorkspaces: [] },
+      { distro: 'Ubuntu', worktrees: [{ ...move.worktrees[0]!, targetPath: userDataPath }] }
+    )
+  ).toEqual(['/home/dev/feat/build'])
 })

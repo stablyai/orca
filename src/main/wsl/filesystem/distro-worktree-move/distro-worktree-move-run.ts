@@ -55,7 +55,7 @@ export async function runDistroWorktreeMove(
       return putBack(deps, move, { path, check })
     }
     try {
-      await moveBranchToTarget(deps.git, worktree)
+      await moveBranchToTarget(deps.git, { ...worktree, migrationId: move.migrationId })
     } catch (error) {
       return putBack(deps, move, { path, detail: errorMessage(error) })
     }
@@ -87,7 +87,7 @@ export async function settleDistroWorktreeMoves(deps: MoveDeps, profileId: strin
 
 async function areAllMoved(deps: MoveDeps, move: DistroWorktreeMove): Promise<boolean> {
   for (const worktree of move.worktrees) {
-    if (!(await isBranchMoved(deps.git, worktree))) {
+    if (!(await isBranchMoved(deps.git, { ...worktree, migrationId: move.migrationId }))) {
       return false
     }
   }
@@ -103,7 +103,7 @@ async function putBack(
   const outcomes: MovedDistroWorktreeOutcome[] = []
   for (const worktree of move.worktrees) {
     const path = worktree.oldPath
-    const outcome = await putBranchBack(deps.git, worktree)
+    const outcome = await putBranchBack(deps.git, { ...worktree, migrationId: move.migrationId })
     const failed = failure?.path === path ? failure : null
     outcomes.push(
       failed && 'check' in failed

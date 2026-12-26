@@ -10,6 +10,7 @@ import {
   onWslMoveJournalChange,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
+import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
 import type {
   WslMappedDrive,
@@ -90,13 +91,30 @@ export function resolveWslMoveFence(userDataPath: string): WslMoveFenceState {
     ...listDistroWorktreeMoves(userDataPath)
       .filter((move) => !isDistroWorktreeMoveSettled(move))
       .map(({ distro, worktrees }) => ({
+        mappedDrives: windowsDrivesOf(worktrees, distro),
         phase: 'prepared' as const,
         distro,
-        repoIds: worktrees.map(({ repoId }) => repoId),
+        repoIds: worktrees.flatMap(({ repoIds }) => repoIds),
         folderWorkspaceIds: [],
-        rootPaths: worktrees.map(({ oldPath }) => oldPath)
+        rootPaths: worktrees.flatMap(({ oldPath, targetPath, targetInDistro }) => [
+          oldPath,
+          targetPath,
+          targetInDistro
+        ])
       }))
   ])
+}
+
+/** The new folders' drives as if mapped to the distro, so that `C:\x` compares like a WSL folder. */
+function windowsDrivesOf(
+  worktrees: readonly { targetPath: string }[],
+  distro: string
+): WslMappedDrive[] {
+  const letters = new Set(worktrees.map(({ targetPath }) => targetPath.slice(0, 1).toUpperCase()))
+  return [...letters].map((letter) => ({
+    letter,
+    share: toWindowsWslUncPath(`/mnt/${letter.toLowerCase()}`, distro)
+  }))
 }
 
 /**
@@ -106,10 +124,10 @@ export function resolveWslMoveFence(userDataPath: string): WslMoveFenceState {
  */
 export function withWslDriveUncConversions(
   fence: WslMoveFenceState,
-  conversions: readonly Pick<
+  conversions: readonly (Pick<
     WslDriveUncConversion,
     'phase' | 'distro' | 'repoIds' | 'folderWorkspaceIds' | 'rootPaths'
-  >[]
+  > & { mappedDrives?: readonly WslMappedDrive[] })[]
 ): WslMoveFenceState {
   const pending = conversions.filter((conversion) => conversion.phase === 'prepared')
   if (pending.length === 0) {
@@ -124,9 +142,10 @@ export function withWslDriveUncConversions(
   }
   const fencedRoots = [
     ...fence.fencedRoots,
-    ...pending.map(({ distro, rootPaths }) => ({
+    ...pending.map(({ distro, rootPaths, mappedDrives }) => ({
       distro,
-      roots: rootPaths.flatMap((root) => comparableWslPath(root, distro) ?? [])
+      roots: rootPaths.flatMap((root) => comparableWslPath(root, distro, mappedDrives) ?? []),
+      ...(mappedDrives && { mappedDrives })
     }))
   ]
   return { ...fence, fenced, fencedRoots }

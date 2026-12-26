@@ -68,7 +68,7 @@ const setUp = async (): Promise<void> => {
   await git(['commit', '-qm', 'first'], repoPath)
   const commit = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
   worktrees = NAMES.map((name) => ({
-    repoId: 'r',
+    repoIds: ['r'],
     repoPath,
     entry: join(repoPath, '.git', 'worktrees', name),
     oldPath: join(root, 'home', name),
@@ -192,5 +192,14 @@ describe.skipIf(process.platform === 'win32')('moving worktrees together', () =>
     ])
     expect(phases()).toEqual([])
     await expectAllOld()
+  })
+  it('neither takes over nor deletes a checkout someone made where the second would go', async () => {
+    const { repoPath, targetPath, commit } = worktrees[1]!
+    await git(['worktree', 'add', '-q', '--detach', targetPath, commit], repoPath)
+    const outcomes = await start()
+    expect(outcomes.map(({ outcome }) => outcome)).toEqual(['put-back', 'put-back'])
+    expect(existsSync(worktrees[0]!.targetPath)).toBe(false)
+    expect(existsSync(join(targetPath, 'a.txt'))).toBe(true)
+    expect(await headRef(worktrees[1]!.oldPath)).toBe('refs/heads/two')
   })
 })

@@ -14,7 +14,8 @@ import { createMigrationJournalDirectory } from '../../../persistence/migrating-
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const
 
 export type MovingDistroWorktree = {
-  repoId: string
+  /** Every repo of the project on this Git folder; saved state may name the worktree by any. */
+  repoIds: string[]
   /** On the Windows drive, like `entry`. */
   repoPath: string
   /** The old folder's record, `<commonDir>/worktrees/<name>`. */
@@ -123,7 +124,7 @@ function parseMove(value: unknown): DistroWorktreeMove {
 function parseWorktree(value: unknown): MovingDistroWorktree {
   if (
     !isPlainRecord(value) ||
-    !isText(value.repoId) ||
+    !isTextList(value.repoIds) ||
     !isText(value.repoPath) ||
     !isText(value.entry) ||
     !isText(value.oldPath) ||
@@ -139,7 +140,7 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
     throw new Error('distro_worktree_move_malformed')
   }
   return {
-    repoId: value.repoId,
+    repoIds: value.repoIds,
     repoPath: value.repoPath,
     entry: value.entry,
     oldPath: value.oldPath,

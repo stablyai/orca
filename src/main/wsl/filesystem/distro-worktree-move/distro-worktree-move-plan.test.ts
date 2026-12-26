@@ -158,6 +158,12 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     expect(await blocker()).toEqual({ kind: 'operation-in-progress', operation: 'bisect' })
   })
 
+  it('is not moved while it can not be told whether a sequence is paused', async () => {
+    // Unreadable for root as well, unlike a file mode.
+    await mkdir(join(repo, '.git', 'worktrees', 'feat', 'sequencer', 'todo'), { recursive: true })
+    await expect(check()).rejects.toThrow('EISDIR')
+  })
+
   it('moves a detached HEAD only while a branch or tag holds its commit', async () => {
     await git(['checkout', '-q', '--detach'], worktree)
     expect(await check()).toMatchObject({ canMove: true, branch: null })
@@ -353,12 +359,27 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 
     it('checks every repo of the project, each for a folder of its own', async () => {
       planDeps.getProjects = () => [{ ...project, sourceRepoIds: ['r', 'r2'] }]
-      planDeps.getRepos = () => ['r', 'r2'].map((id) => ({ ...folder, id, path: 'C:\\app' }))
+      planDeps.getRepos = () => ['r', 'r2'].map((id) => ({ ...folder, id, path: `C:\\${id}` }))
+      planDeps.runWindowsGit = (args, cwd) => git(args, cwd.startsWith('C:') ? repo : cwd)
       const result = await plan()
       expect(
         result.outcome === 'checked' &&
           new Set(result.worktrees.map((entry) => entry.canMove && entry.targetPath)).size
       ).toBe(4)
+    })
+
+    it('checks a worktree once for two repos on the same Git folder', async () => {
+      planDeps.getProjects = () => [{ ...project, sourceRepoIds: ['linked', 'r'] }]
+      planDeps.getRepos = () => ['linked', 'r'].map((id) => ({ ...folder, id, path: `C:\\${id}` }))
+      planDeps.runWindowsGit = async (args, cwd) =>
+        args.includes('--git-common-dir')
+          ? 'C:\\r\\.git\n'
+          : git(args, cwd.startsWith('C:') ? repo : cwd)
+      const checks = await checkDistroWorktrees(planDeps, 'p')
+      expect(checks.outcome === 'checked' && checks.worktrees).toMatchObject([
+        { repoIds: ['linked', 'r'], check: { path: worktree, canMove: true } },
+        { repoIds: ['linked', 'r'], check: { canMove: true } }
+      ])
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {

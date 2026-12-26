@@ -81,7 +81,7 @@ beforeEach(() => {
       worktrees: checks
         .filter(({ path }) => !only || only === path)
         .map((check) => ({
-          repoId: 'r',
+          repoIds: ['r'],
           repoPath: 'C:\\app',
           entry: `C:\\app\\.git\\worktrees${check.path}`,
           check

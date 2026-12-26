@@ -18,7 +18,7 @@ const journal = (phase: DistroWorktreeMove['phase'], oldPath = '/home/dev/feat')
     distro: 'Ubuntu',
     worktrees: [
       {
-        repoId: 'r',
+        repoIds: ['r'],
         repoPath: root,
         entry,
         oldPath,
