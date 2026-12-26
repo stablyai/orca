@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { z } from 'zod'
 import { pluginUsageProviderUpdateSchema } from '../contributions/plugin-usage-provider-contribution'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
@@ -12,6 +13,6 @@ export const PLUGIN_USAGE_PROVIDER_API = {
     mutation: false,
     surfaces: WORKER_ONLY,
     params: pluginUsageProviderUpdateSchema,
-    result: z.strictObject({ ok: z.literal(true) })
+    result: lazyZodSchema(() => z.strictObject({ ok: z.literal(true) }))
   })
 }
