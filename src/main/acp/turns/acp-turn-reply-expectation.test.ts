@@ -209,6 +209,29 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
   })
 
   it.each(['batch', 'member'])(
+    "keeps the reply check for a worker's report in a group room in a %s notice",
+    (shape) => {
+      db = new OrchestrationDb(':memory:')
+      const report = db.messages.insertMessage({
+        from: 'term_worker',
+        to: MAILBOX,
+        type: 'worker_done',
+        subject: 'Done'
+      })
+      const batch = structuredMailBatchSource({
+        db,
+        mailboxHandle: MAILBOX,
+        sessionId: 'bot-group-member-1',
+        dispatchId: null,
+        batch: [report],
+        senderSnapshot: () => ({ name: 'sender', agent: null })
+      })
+      const from = shape === 'batch' ? batch.from : batch.memberSources().get(report.id)!
+      expect(promptMeta({ ...person, from }, HERMES_ACP_DIALECT)).toBeUndefined()
+    }
+  )
+
+  it.each(['batch', 'member'])(
     'keeps the reply check for a thread-only answer in a %s notice',
     (shape) => {
       db = new OrchestrationDb(':memory:')
