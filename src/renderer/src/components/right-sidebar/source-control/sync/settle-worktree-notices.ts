@@ -19,21 +19,22 @@ import { remoteActionErrorSettledByUpstream } from './remote-refresh'
 export function settleCommitNotice(
   context: RuntimeGitContext & { worktreeId: string },
   ownerHostId: ExecutionHostId | null,
-  { conflictOperation, didHitLimit, entries, head, readError }: GitStatusResult
+  { branch, conflictOperation, didHitLimit, entries, head, readError }: GitStatusResult
 ): void {
   const store = findWorktreeOperationStore(context.worktreeId, ownerHostId)
   if (!store || readError !== undefined) {
     return
   }
   const { commitError, sentCommit } = store.getState()
-  store.setState({ observedStatus: { head, entries } })
+  const observedStatus = { branch, head, entries }
+  store.setState({ observedStatus })
   if (
     !commitError ||
     !sentCommit ||
     // A capped list cannot show that a sent file or a conflict operation is gone.
     didHitLimit ||
     conflictOperation !== 'unknown' ||
-    !sentCommitIsDone(sentCommit, head, entries)
+    !sentCommitIsDone(sentCommit, observedStatus)
   ) {
     return
   }
@@ -41,7 +42,8 @@ export function settleCommitNotice(
   // The next commit must not reuse the message, but one that no commit holds is still unsent.
   getRuntimeGitHistory(context).then(
     ({ items }) => {
-      if (historyHoldsSentCommit(items, sentCommit)) {
+      // A commit sent during this read owns the draft now.
+      if (store.getState().sentCommit === sentCommit && historyHoldsSentCommit(items, sentCommit)) {
         writeWorktreeCommitDraft(store, (draft) =>
           draft.trim() === sentCommit.message ? '' : draft
         )
@@ -63,17 +65,18 @@ export function settleRemoteActionNotice(
   if (!store || conflictOperation !== 'unknown') {
     return
   }
-  const { observedUpstreamStatus, remoteActionError } = store.getState()
+  const currentBranch = branch ? branchName(branch) : null
+  const { observedUpstream, remoteActionError } = store.getState()
+  // Another branch's counts must not replace those the failed branch is compared with.
+  if (remoteActionError && remoteActionError.branchName !== currentBranch) {
+    return
+  }
   const settled =
     remoteActionError !== null &&
-    remoteActionErrorSettledByUpstream(
-      remoteActionError,
-      observedUpstreamStatus,
-      upstreamStatus,
-      branch ? branchName(branch) : null
-    )
+    observedUpstream?.branch === currentBranch &&
+    remoteActionErrorSettledByUpstream(remoteActionError, observedUpstream.status, upstreamStatus)
   store.setState({
-    observedUpstreamStatus: upstreamStatus,
+    observedUpstream: { branch: currentBranch, status: upstreamStatus },
     ...(settled ? { remoteActionError: null } : {})
   })
 }

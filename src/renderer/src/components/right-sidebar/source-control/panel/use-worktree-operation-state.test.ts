@@ -21,7 +21,7 @@ const STAGED: GitStatusEntry = {
 const UNSTAGED: GitStatusEntry = { ...STAGED, area: 'unstaged', indexOid: 'blob-old' }
 const HISTORY: GitHistoryResult = {
   items: [
-    { id: 'c3', parentIds: ['c2'], subject: 'Add a', message: 'PROJ-1 Add a\n' },
+    { id: 'c3', parentIds: ['c2'], subject: 'Add a', message: 'Add a\n' },
     { id: 'c1', parentIds: [], subject: 'init', message: 'init' }
   ],
   hasIncomingChanges: false,
@@ -110,9 +110,9 @@ async function landStatus(
   )
 }
 
-async function failCommitAndPush(panel: Panel): Promise<void> {
+async function failCommitAndPush(panel: Panel, message = 'Add a'): Promise<void> {
   await act(async () => {
-    panel.current.updateCommitDraft('Add a')
+    panel.current.updateCommitDraft(message)
     expect(await panel.current.handleCommit()).toBe(false)
     panel.current.operationStore.setState({
       remoteActionError: {
@@ -144,6 +144,10 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
   await land('c2', [UNSTAGED], 1)
   expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 
+  // The files are stashed and another branch is checked out.
+  await land('c0', [], 0, 'other')
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
+
   // The commit lands with one file still being edited, then the push does.
   await land('c3', [{ ...STAGED, area: 'unstaged' }], 2)
   expect(notices(result)).toEqual([null, 'Push failed'])
@@ -154,8 +158,21 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
   expect(notices(result)).toEqual([null, 'Push failed'])
   await land('c3', [], 2)
   expect(notices(result)).toEqual([null, 'Push failed'])
+  // The push happens while another branch is checked out.
+  await land('c0', [], 0, 'other')
   await land('c3', [], 0)
   expect(notices(result)).toEqual([null, undefined])
+})
+
+it('keeps an unsent message that is only a part of the landed one', async () => {
+  selectHost('part', 'local')
+  const { result } = mountPanel('part')
+  await landStatus('part', 'local', 'c1', [STAGED], 0)
+  await failCommitAndPush(result, 'Add')
+
+  await landStatus('part', 'local', 'c3', [], 1)
+  expect(notices(result)).toEqual([null, 'Push failed'])
+  expect(result.current.operationStore.getState().draft).toBe('Add')
 })
 
 it.each([

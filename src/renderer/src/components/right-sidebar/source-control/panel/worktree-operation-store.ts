@@ -104,8 +104,8 @@ export type WorktreeOperationRecord = {
   createPrIntentTarget: CreatePrIntentCurrentTarget
   observedConflictOperation: GitConflictOperation
   // This copy's own last answers; the store's status slots may hold a same-id twin's.
-  observedStatus: Pick<GitStatusResult, 'head' | 'entries'> | null
-  observedUpstreamStatus: GitUpstreamStatus | null
+  observedStatus: Pick<GitStatusResult, 'branch' | 'head' | 'entries'> | null
+  observedUpstream: { branch: string | null; status: GitUpstreamStatus } | null
 }
 
 export type WorktreeOperationStore = StoreApi<WorktreeOperationRecord>
@@ -154,7 +154,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     createPrIntentTarget: {},
     observedConflictOperation: 'unknown',
     observedStatus: null,
-    observedUpstreamStatus: null
+    observedUpstream: null
   }
 }
 

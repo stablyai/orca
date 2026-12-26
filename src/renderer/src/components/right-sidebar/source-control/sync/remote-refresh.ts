@@ -88,16 +88,11 @@ function upstreamShowsRemoteActionDone(
 
 /** True once status sees the failed action's goal reached; counts that said so before are stale. */
 export function remoteActionErrorSettledByUpstream(
-  error: SourceControlActionError,
-  previous: GitUpstreamStatus | null,
-  current: GitUpstreamStatus,
-  currentBranchName: string | null
+  { kind }: SourceControlActionError,
+  previous: GitUpstreamStatus,
+  current: GitUpstreamStatus
 ): boolean {
   return (
-    // Another branch's counts say nothing about the one that failed.
-    error.branchName === currentBranchName &&
-    previous !== null &&
-    !upstreamShowsRemoteActionDone(error.kind, previous) &&
-    upstreamShowsRemoteActionDone(error.kind, current)
+    !upstreamShowsRemoteActionDone(kind, previous) && upstreamShowsRemoteActionDone(kind, current)
   )
 }
