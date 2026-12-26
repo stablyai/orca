@@ -36,7 +36,8 @@ export function resolveUsageLimitReadState(args: {
   const record = deps.host.store.getRecord(id)
   return disp.resolvePublishedUsageLimitState({
     cut,
-    hold: (verdictCut) => holds.verdict(id, verdictCut, now),
+    // Keep the stored reset on published state: the one unnamed early try never frees queued sends.
+    hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => eligible(id, cut),
@@ -104,8 +105,6 @@ export function retainUsageLimitShown(args: {
   args.retainables.forEach((c) => c?.retain(shown))
   return shown
 }
-
-export type UsageLimitCutDisposition = disp.UsageLimitCutDisposition
 
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps

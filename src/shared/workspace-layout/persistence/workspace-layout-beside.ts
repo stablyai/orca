@@ -92,7 +92,8 @@ export const EDITOR_DRAFT_FIELDS = [
   'dirtyDraftContent',
   'lastKnownDiskSignature',
   'strandedDrafts',
-  'fromProjectMove'
+  'fromProjectMove',
+  'workspaceMissing'
 ] as const
 
 export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>

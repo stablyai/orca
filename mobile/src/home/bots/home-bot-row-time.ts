@@ -2,7 +2,7 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
 import type { BotListWait } from '../../../../src/shared/bots/automations/bot-list-waits'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'

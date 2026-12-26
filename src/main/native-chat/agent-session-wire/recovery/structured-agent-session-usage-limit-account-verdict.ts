@@ -6,17 +6,11 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-
-export type HoldVerdictCut = Pick<
-  NativeChatUsageLimitCut,
-  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
-> &
-  SwitchReset & { resetsAt: number; chain?: number }
 
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
 export const recordQuotaDemand = (r: QRec, group?: string) => {
@@ -47,7 +41,7 @@ const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 const stoppingWindowRecovered = (
-  cut: HoldVerdictCut,
+  cut: UsageLimitHoldCut,
   reading: ProviderRateLimits,
   allowUnnamed: boolean
 ) => {
@@ -68,6 +62,21 @@ const stoppingWindowRecovered = (
   )
 }
 
+/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
+const deadlineOnlyStopRecovered = (
+  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
+  turnEndedAt: number,
+  reading: ProviderRateLimits,
+  redeemedAt: number | undefined
+) =>
+  !window &&
+  !blockers?.length &&
+  redeemedAt !== undefined &&
+  redeemedAt > turnEndedAt &&
+  reading.updatedAt >= redeemedAt &&
+  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+  (reading.weekly?.usedPercent ?? 100) < 100
+
 export function accountHoldVerdict({
   cut,
   movedCut,
@@ -80,7 +89,7 @@ export function accountHoldVerdict({
   now,
   roomAt
 }: {
-  cut: HoldVerdictCut
+  cut: UsageLimitHoldCut
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
@@ -178,7 +187,12 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading, cut.chain === 0 && cut.turnEndedAt > unnamedAfter)
+    (stoppingWindowRecovered(
+      cut,
+      currentReading,
+      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+    ) ||
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&

@@ -34,7 +34,7 @@ import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/turns/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/runs/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../bots/chats/bot-chat-session'
 import {
   localReplyAccount,
   queueLocalReply
