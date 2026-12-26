@@ -157,7 +157,9 @@ function oncePerSender(
   const seen = new Set<string>()
   return askers.filter((asker) => {
     // The authority key bot-acts-for's distinctAskers reads: another app is never a role.
-    const key = asker ? `${asker.source}:${asker.userId}:${asker.app ? 'app' : asker.role}` : ''
+    const key = asker
+      ? `${asker.source}:${asker.userId}:${asker.app ? 'app' : asker.role}:${asker.via ? 'via' : ''}`
+      : ''
     if (seen.has(key)) {
       return false
     }

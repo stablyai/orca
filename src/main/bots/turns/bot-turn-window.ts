@@ -10,6 +10,8 @@ import {
   type BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
 import { runActsFor } from '../../../shared/bots/chats/bot-home-of'
+import { isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
 import type {
   BotActingTurn,
   BotActingTurnLookups,
@@ -113,6 +115,55 @@ function stampedAsker(
   }
 }
 
+const UNKNOWN_SENDER: BotRequestAsker = { kind: 'unknown' }
+
+/** Who sent one message and those it carried; `prompt` when it is an automation's, which no one sent. */
+function messageSentBy(
+  { item, reading }: { item: AgentJournalRenderItem; reading: ItemReading },
+  own: (asker: ConnectorMessageAsker | null | undefined) => BotRequestAsker,
+  sends: PersonSends
+): { senders: BotRequestAsker[]; prompt?: true } {
+  const body = item.body.kind === 'message' ? item.body : null
+  const carried = (body?.carriedAskers ?? []).map(own)
+  if (reading.kind === 'agent') {
+    // A person's item comment comes as mail from no session.
+    return { senders: isBotItemMailSource(body?.from) ? [UNKNOWN_SENDER, ...carried] : carried }
+  }
+  if (reading.kind === 'asker') {
+    return { senders: [body?.asker ? own(body.asker) : reading.asker, ...carried] }
+  }
+  if (reading.kind === 'conversation' && (body?.memorySource || body?.automationRun)) {
+    return { senders: carried, prompt: true }
+  }
+  // Another bot's request records whom its turn acted for, not who sent it.
+  const sender =
+    reading.kind === 'conversation' && typedInOrcaByOwner(item, sends)
+      ? OWNER_ACTS_FOR[0]!
+      : UNKNOWN_SENDER
+  return { senders: [sender, ...carried] }
+}
+
+/** Who sent each of a turn's messages, by Orca's stamps alone: anything it can't name is unknown,
+ *  never the owner or whom the conversation acts for. Worker mail sends for no one, and a turn only
+ *  automations' prompts opened names no one. */
+function turnSentBy(
+  readings: readonly { item: AgentJournalRenderItem; reading: ItemReading }[],
+  workspaceId: string | null,
+  sends: PersonSends
+): BotRequestAsker[] {
+  // Words another Orca bot wrote for them, or another app's, are no person's own.
+  const own = (asker: ConnectorMessageAsker | null | undefined): BotRequestAsker =>
+    asker && !asker.via && !asker.app ? stampedPerson(asker, workspaceId) : UNKNOWN_SENDER
+  const messages = readings.map((entry) => messageSentBy(entry, own, sends))
+  if (!messages.some(({ senders }) => senders.length > 0)) {
+    return []
+  }
+  // Beside someone's message, a prompt's words are still no one Orca can name.
+  return distinctAskers(
+    messages.flatMap(({ senders, prompt }) => (prompt ? [UNKNOWN_SENDER, ...senders] : senders))
+  )
+}
+
 /** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when
  *  no message in it opened a turn, such as a turn only a worker's report woke. */
 export function readTurnWindow(
@@ -158,6 +209,7 @@ export function readTurnWindow(
     )
     return {
       rootItemId: first.item.itemId,
+      sentBy: turnSentBy(readings, lookups.conversationWorkspaceId, sends),
       askers: distinctAskers([
         ...lookups.conversationActsFor,
         ...fromRequests,
@@ -224,6 +276,7 @@ export function readTurnWindow(
     )
     return {
       rootItemId: opener.item.itemId,
+      sentBy: turnSentBy(readings, lookups.conversationWorkspaceId, sends),
       // Every opener's people at once, so a mixed turn is held to the least trusted.
       askers: distinctAskers([
         ...(typedByOwner

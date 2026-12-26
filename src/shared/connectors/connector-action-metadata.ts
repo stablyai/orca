@@ -13,14 +13,15 @@ export type CoreChatVerb = (typeof CORE_CHAT_VERBS)[number]
 
 /** Connector calls that post as a bot chat and say whom its turn acts for: the CLI sends its session
  *  and the host verifies it, so a chat can only speak for its own turn. A reaction too: the host
- *  tells the cloud it is the owner's only for a chat it verified. */
+ *  tells the cloud it is the owner's only for a chat it verified. Reading who asked its turn too. */
 export const CONNECTOR_POST_METHOD_NAMES = [
   'connector.act',
   'connector.reply',
   'connector.react',
   'connector.leaveThread',
   'connector.wakeReplyPlace',
-  'connector.postOwner'
+  'connector.postOwner',
+  'connector.turnAsker'
 ] as const
 
 // The most files one `orca bot reply` posts with its words.

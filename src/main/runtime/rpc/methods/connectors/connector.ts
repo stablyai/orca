@@ -26,6 +26,7 @@ import {
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from './connector-react'
+import { CONNECTOR_TURN_ASKER_METHOD } from './connector-turn-asker'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
@@ -249,6 +250,7 @@ export const CONNECTOR_METHODS = [
   }),
   CONNECTOR_ACT_METHOD,
   CONNECTOR_REACT_METHOD,
+  CONNECTOR_TURN_ASKER_METHOD,
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
 

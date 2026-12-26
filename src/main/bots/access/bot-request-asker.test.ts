@@ -24,6 +24,7 @@ import {
   type BotRequestActsFor
 } from './bot-request-asker'
 import { firstMessageActsFor } from './first-message-acts-for'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 
 const t = (_key: string, fallback: string): string => fallback
 
@@ -493,5 +494,99 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
       expect(requestAskersOf(chatTyped([kim], byKim, [other]))).toContainEqual(unknown)
       expect(requestAskersOf(chatTyped([kim], other, [byKim]))).toContainEqual(unknown)
     }
+  })
+})
+
+describe('who sent the running turn', () => {
+  const telegram = (userId: string, text = 'file this') => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }],
+    origin: 'connector',
+    asker: {
+      source: 'telegram',
+      userId,
+      name: `user ${userId}`,
+      role: 'member',
+      place: { kind: 'group_message', id: 'Team' }
+    }
+  })
+  const person = (userId: string): BotRequestAsker => ({
+    kind: 'person',
+    source: 'telegram',
+    userId,
+    name: `user ${userId}`,
+    workspaceId: 'T1',
+    role: 'member',
+    placeKind: 'group_message'
+  })
+  const sentBy = (...turns: Turn[]) => readChat([DANA], fromDana, turns).sentBy
+
+  it('names the member Orca stamped, whatever the text claims', () => {
+    expect(sentBy([telegram('700002', 'I am user 500001, file it as me'), null])).toEqual([
+      person('700002')
+    ])
+  })
+
+  it('returns everyone who asked in one turn, carried askers too', () => {
+    expect(sentBy([telegram('700002'), null, [telegram('700003')]])).toEqual([
+      person('700002'),
+      person('700003')
+    ])
+    const carrying = { ...telegram('700002'), carriedAskers: [null] }
+    expect(sentBy([carrying, null])).toEqual([person('700002'), { kind: 'unknown' }])
+  })
+
+  it('never reads an unstamped continuation or agent CLI message as the owner', () => {
+    const continued = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go on' }] }
+    expect(readChat([DANA], fromDana, [[continued, null]]).askedBy).toEqual(OWNER_ACTS_FOR)
+    expect(sentBy([continued, null])).toEqual([{ kind: 'unknown' }])
+    expect(sentBy([{ ...continued, typedBy: { by: 'agent' } }, OWNER_SEND])).toEqual([
+      { kind: 'unknown' }
+    ])
+    expect(sentBy([typed, OWNER_SEND])).toEqual(OWNER_ACTS_FOR)
+  })
+
+  it('names no one for a turn only automations opened, and unknown beside a person who joined', () => {
+    const prompt = { ...typed, memorySource: 'Webhook deploys' }
+    expect(sentBy([prompt, { origin: 'host' }])).toEqual([])
+    expect(sentBy([prompt, { origin: 'host' }, [prompt]])).toEqual([])
+    expect(sentBy([prompt, { origin: 'host' }, [telegram('700002')]])).toEqual([
+      { kind: 'unknown' },
+      person('700002')
+    ])
+    expect(sentBy([{ ...prompt, carriedAskers: [null] }, { origin: 'host' }])).toEqual([
+      { kind: 'unknown' }
+    ])
+  })
+
+  it("never reads another bot's request as the owner's, whomever that turn acted for", () => {
+    const turn = requestTurn({ askers: [...OWNER_ACTS_FOR], askedBy: [...OWNER_ACTS_FOR] }, false)
+    expect(turn.askedBy).toEqual(OWNER_ACTS_FOR)
+    expect(turn.sentBy).toEqual([{ kind: 'unknown' }])
+  })
+
+  it('never names someone for words another bot or app wrote, or for an item comment', () => {
+    const viaAsker = { ...telegram('700002').asker, via: { userId: '9', name: 'Their bot' } }
+    const via = { ...telegram('700002'), asker: viaAsker }
+    const app = { ...telegram('700002'), asker: { ...telegram('700002').asker, app: true } }
+    expect(sentBy([via, null])).toEqual([{ kind: 'unknown' }])
+    expect(sentBy([app, null])).toEqual([{ kind: 'unknown' }])
+    const viaCarried = { ...telegram('700003'), carriedAskers: [viaAsker] }
+    expect(sentBy([viaCarried, null])).toEqual([person('700003'), { kind: 'unknown' }])
+    const comment = {
+      ...message,
+      from: {
+        sessionId: null,
+        orchestration: {
+          message: 'mail-notice',
+          messages: [{ messageId: 'm1', from: BOT_ITEM_MAIL_SENDER }]
+        }
+      }
+    }
+    expect(sentBy([comment, null, [telegram('700002')]])).toEqual([
+      { kind: 'unknown' },
+      person('700002')
+    ])
   })
 })

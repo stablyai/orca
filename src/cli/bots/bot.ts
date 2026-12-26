@@ -25,8 +25,17 @@ import {
 } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
+
+type BotAskerResult = {
+  sessionId: string
+  botId: string
+  turnId: string
+  askedBy: BotRequestAsker[]
+  conversation: { source: string; externalId: string } | null
+}
 
 export function callBots<TResult>(
   client: HandlerContext['client'],
@@ -135,6 +144,10 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot asker': async ({ client, json }) => {
+    const result = await callBots<BotAskerResult>(client, 'connector.turnAsker')
+    printResult(result, json, (value) => JSON.stringify(value, null, 2))
   },
   'bot chats close': async ({ flags, client, json }) => {
     const chatIds = getRepeatedStringFlag(flags, 'chat')
