@@ -37,15 +37,12 @@ type AccountFacts = {
   attempt?: { accountId: string | null }
 }
 
+type KeptFailure = 'removed' | 'signed_out' | 'cannot_check'
 export type StructuredAccountRoute =
   | { kind: 'existing' }
   | { kind: 'keep-child' }
   | { kind: 'account'; accountId: string | null }
-  | {
-      kind: 'unavailable'
-      reason?: 'removed' | 'signed_out' | 'cannot_check'
-      accountId?: string | null
-    }
+  | { kind: 'unavailable'; reason?: KeptFailure; accountId?: string | null }
 
 export function structuredAgentAccountRoute(
   record: AgentSessionRecord,

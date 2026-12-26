@@ -1,3 +1,9 @@
+import * as support from '../providers/structured-agent-session-provider-support'
+import { discoverChats } from '../../../runtime/agent-session/installation/manual-switch-chats'
+import type {
+  Batch,
+  Pick as AccountPick
+} from '../../../runtime/agent-session/installation/manual-switch-selection'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
 import { claudeChatSidecar } from '../../../claude/structured/launch/claude-chat-account'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -243,22 +249,35 @@ it('keeps the limit on its own account while previewing a move to the selected a
       deps: { host, sessions: new Map(), now: () => SWITCHED + 20000 },
       holds,
       attempts: new Map(),
-      cold: { has: () => true, readForSweep: async () => raw },
+      cold: { readUnread: async () => {}, has: () => true, readForSweep: async () => raw },
       activeCut: () => raw,
       available: () => true
     } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
-    const preview = chats.preview('claude')
     const usage = vi.spyOn(host.usageLimitAutoContinue!, 'accountUsage')
-    for (const id of [a.sessionId, 'another']) {
-      const rows = await preview.list('claude', SWITCHED, () => true, undefined, {
-        ids: [id],
-        reserved: new Set(),
-        auto: false
-      })
-      if (id === a.sessionId) {
-        expect(rows[0]?.eligible).toBe(true)
+    const room = vi.fn()
+    vi.spyOn(support, 'hostCanStartRecord').mockReturnValue(true)
+    vi.spyOn(cuts, 'openUsageLimitChats').mockReturnValue([a.sessionId, b.sessionId])
+    vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unavailable quota service ends discovery before a move can run.
+    const pick = {
+      provider: 'claude',
+      current: () => true,
+      running: () => true,
+      runtime: { getUsageRateLimits: room, parts: { orchestration: {} } },
+      host: {
+        deps: host,
+        moveSession: () => undefined,
+        usageLimitContinue: { selected: chats },
+        reads: { agentStarting: () => false, startWindingDown: () => false }
       }
+    } as unknown as AccountPick
+    const batch: Batch = { rows: new Map() }
+    await discoverChats(pick, batch)
+    expect(batch.rows.size).toBe(2)
+    for (const inspect of batch.rows.values()) {
+      await inspect()
     }
+    expect(room).toHaveBeenCalledTimes(1)
     expect(usage).toHaveBeenCalledTimes(1)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(false)
     await holds.attribute(a.sessionId, host, raw, SWITCHED, true)

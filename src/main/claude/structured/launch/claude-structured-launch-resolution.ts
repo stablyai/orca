@@ -156,14 +156,10 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    const { resumeAccount, bound } = await chatLaunchAccount(
-      basis,
-      sources,
-      cwd,
-      deps.cliFlags,
-      !!keptAccountHome,
-      followDesktopSelection
-    )
+    const kept = !!keptAccountHome
+    const desktop = followDesktopSelection
+    const account = await chatLaunchAccount(basis, sources, cwd, deps.cliFlags, kept, desktop)
+    const { resumeAccount, bound } = account
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,
