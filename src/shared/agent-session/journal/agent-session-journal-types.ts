@@ -92,7 +92,8 @@ export type AgentJournalMessageItem = {
    *  this chat's request (room history, a thread, an event), so an agent that runs a `/name`
    *  anywhere in a prompt is kept from running theirs. Host-written like `from`. */
   quoted?: readonly (readonly [number, number])[]
-  /** Reasoning rows only: absence means unknown, never live. observedAt marks the start. */
+  /** Reasoning rows, and `completed` on a reply whose agent said its text ended. Absence means
+   *  unknown, never live. observedAt marks the start. */
   state?: AgentJournalMessageState
   /** Host-observed message/turn/stream end; absent for history or crash recovery without a live end, so no duration is claimed. */
   completedAt?: number

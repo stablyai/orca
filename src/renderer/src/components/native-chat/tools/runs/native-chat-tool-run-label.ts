@@ -5,7 +5,59 @@ import {
   type NativeChatToolRunSentenceWords
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
+} from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import { describeLatestToolCall } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
+import type { NativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import type { Translate } from '@/i18n/use-translate'
+import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
+
+/** More than the widest header shows; its end is cut there. */
+const MAX_LIVE_COMMAND_LENGTH = 400
+
+/** What a run's header says of its calls. Between its calls a live run reads as finished. */
+export function nativeChatRunCallWords(
+  header: Pick<NativeChatToolRunHeader, 'callCount' | 'latestCallLabel' | 'latestCallCommand'>,
+  loneCommand: { text: string } | null,
+  running: NativeChatToolCallBlock | undefined,
+  t: Translate
+): {
+  /** A lone call names itself instead of its count: "Running" and its command, "Reading" and its file. */
+  ownWords: string | null
+  /** The newest call, beside the count. */
+  callLabel: string | null
+  callCommand: string | null
+  /** Whether the running call's clock stands here. */
+  clock: boolean
+} {
+  const line = running && nativeChatToolLineLabel({ ...running, state: 'running' })
+  // A subagent has a row of its own below, so the header only counts it.
+  if (!line || line.verb === 'subagent') {
+    const ownWords = (!running && loneCommand?.text) || null
+    return {
+      ownWords,
+      callLabel: ownWords === null ? header.latestCallLabel : null,
+      callCommand: header.latestCallCommand,
+      clock: false
+    }
+  }
+  const { verb, target, fullCommand } = line
+  const command =
+    fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
+  const words = command || target
+  const ownWords =
+    header.callCount === 1 && verb && words ? `${nativeChatToolRowVerb(verb, t)} ${words}` : null
+  return {
+    ownWords,
+    callLabel: ownWords === null ? command || describeLatestToolCall(running).label : null,
+    callCommand: fullCommand,
+    clock: true
+  }
+}
 
 /** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {

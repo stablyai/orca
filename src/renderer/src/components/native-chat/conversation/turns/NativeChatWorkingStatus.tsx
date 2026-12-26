@@ -58,7 +58,8 @@ export function NativeChatWorkingStatus({
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
-  pendingLabel?: string
+  /** Drawn in place of the clock. */
+  pendingLabel?: ReactNode
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
@@ -81,7 +82,10 @@ export function NativeChatWorkingStatus({
     { workedSeconds, elapsedSeconds, verdict },
     t
   )
-  const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const label =
+    workedSeconds == null && elapsedSeconds < 1
+      ? t('components.native-chat.status.workingNow', 'Working')
+      : turnStatusLabel(key, duration, t)
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
@@ -123,14 +127,14 @@ export function NativeChatWorkingStatus({
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">
-        {label}
+        {pendingLabel ?? label}
         {caret}
       </span>
     </>
   ) : (
     <>
       {identity}
-      <span>{label}</span>
+      <span className="min-w-0">{pendingLabel ?? label}</span>
       {caret}
     </>
   )

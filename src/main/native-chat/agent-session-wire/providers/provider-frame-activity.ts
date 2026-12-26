@@ -10,6 +10,7 @@ import {
   readCodexErrorMessage,
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
+import { CODEX_ITEM_START_ACTIVITY } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 import { asPlainRecord } from '#shared/validation/plain-record'
@@ -74,26 +75,6 @@ export function providerActivityText(value: unknown): string | null {
   return `${clipped.trimEnd()}…`
 }
 
-const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
-  agentMessage: 'Drafting a response',
-  plan: 'Updating the plan',
-  reasoning: 'Thinking through the request',
-  commandExecution: 'Running a command',
-  fileChange: 'Editing files',
-  mcpToolCall: 'Using an external tool',
-  dynamicToolCall: 'Using an external tool',
-  functionCallOutput: 'Reviewing tool results',
-  collabAgentToolCall: 'Coordinating with another agent',
-  subAgentActivity: 'Coordinating with another agent',
-  webSearch: 'Searching the web',
-  imageView: 'Inspecting an image',
-  imageGeneration: 'Generating an image',
-  enteredReviewMode: 'Reviewing changes',
-  exitedReviewMode: 'Reviewing changes',
-  contextCompaction: NATIVE_CHAT_COMPACTING_ACTIVITY,
-  hookPrompt: 'Processing workspace guidance'
-}
-
 export function codexProviderFrameActivity(
   method: string,
   payload: unknown,
@@ -156,7 +137,10 @@ export function codexProviderFrameActivity(
   if (method !== 'item/started') {
     return undefined
   }
-  return textActivity(itemType ? (CODEX_ITEM_ACTIVITY[itemType] ?? null) : null)
+  if (itemType === 'contextCompaction') {
+    return textActivity(NATIVE_CHAT_COMPACTING_ACTIVITY)
+  }
+  return textActivity(itemType ? (CODEX_ITEM_START_ACTIVITY[itemType] ?? null) : null)
 }
 
 function isClaudeRetryClearingFrameKind(kind: string): boolean {
@@ -233,8 +217,46 @@ export function createClaudeProviderActivityReader(): (
   }
 }
 
-/** Retain the current headline without materializing the full transcript. */
+/** Publishes what the newest item still open last said: only its own end takes an item's words away. */
 export function createCodexProviderActivityReader(): (
+  method: string,
+  payload: unknown,
+  observedAt?: number
+) => ProviderFrameActivityUpdate {
+  const read = createCodexFrameActivityReader()
+  const words = new Map<string, ProviderFrameActivityUpdate>()
+  // Items as they last spoke; one that ended is dropped once it comes last.
+  const order: string[] = []
+  return (method, payload, observedAt) => {
+    const update = read(method, payload, observedAt)
+    const source = record(payload)
+    const item = stringField(record(source?.item), 'id') ?? stringField(source, 'itemId')
+    if (update === undefined && !(method === 'item/completed' && item && words.has(item))) {
+      return undefined
+    }
+    if (!item) {
+      // A retry or a finished compaction leaves no item's words behind.
+      words.clear()
+      order.length = 0
+      return update
+    }
+    const shown = order.at(-1)
+    if (update) {
+      words.set(item, update)
+      if (item !== shown) {
+        order.push(item)
+      }
+      return update
+    }
+    words.delete(item)
+    order.length = order.findLastIndex((id) => words.has(id)) + 1
+    const last = order.at(-1)
+    return last && last === shown ? undefined : (words.get(last ?? '') ?? null)
+  }
+}
+
+/** Retain the current headline without materializing the full transcript. */
+function createCodexFrameActivityReader(): (
   method: string,
   payload: unknown,
   observedAt?: number

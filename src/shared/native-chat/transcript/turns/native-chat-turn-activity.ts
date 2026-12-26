@@ -19,6 +19,37 @@ export type NativeChatTurnActivity = {
   retry?: AgentSessionTurnRetryActivity
 }
 
+/** What a host says as each kind of Codex item starts, for a client that draws no row for it. */
+export const CODEX_ITEM_START_ACTIVITY: Readonly<Record<string, string>> = {
+  agentMessage: 'Drafting a response',
+  plan: 'Updating the plan',
+  reasoning: 'Thinking through the request',
+  commandExecution: 'Running a command',
+  fileChange: 'Editing files',
+  mcpToolCall: 'Using an external tool',
+  dynamicToolCall: 'Using an external tool',
+  functionCallOutput: 'Reviewing tool results',
+  collabAgentToolCall: 'Coordinating with another agent',
+  subAgentActivity: 'Coordinating with another agent',
+  webSearch: 'Searching the web',
+  imageView: 'Inspecting an image',
+  imageGeneration: 'Generating an image',
+  enteredReviewMode: 'Reviewing changes',
+  exitedReviewMode: 'Reviewing changes',
+  hookPrompt: 'Processing workspace guidance'
+}
+const ITEM_START_WORDS: ReadonlySet<string> = new Set(Object.values(CODEX_ITEM_START_ACTIVITY))
+
+/** Codex's generic words for an item's kind; an older host leaves them up after the item has ended. */
+export function isItemStartActivity(agent: string, text: string | undefined): boolean {
+  return agent === 'codex' && text !== undefined && ITEM_START_WORDS.has(text)
+}
+
+/** Codex's own pause with a set length, as its host words it. */
+export function isTimedWaitActivity(text: string): boolean {
+  return /^Waiting for \d/.test(text)
+}
+
 const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000
 
 /** Correct remote host wall-clock skew without introducing sub-second transport jitter. */

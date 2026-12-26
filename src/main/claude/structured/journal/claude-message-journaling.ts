@@ -20,6 +20,7 @@ import {
   readClaudeMessageEnvelope,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
+import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { claudeEnvelopeStopHookFeedbackRow } from './claude-stop-hook-feedback'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
 import {
@@ -154,6 +155,10 @@ export function journalClaudeMessage(
   const terminalIdentity = root && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
+  // Claude sends a reply's whole text only once that text has ended.
+  if (messageBody && envelope.role === 'assistant') {
+    Object.assign(messageBody, endedJournalReasoning(streamed ? observedAt : undefined))
+  }
   const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
   ctx.streamedText.forget(agentJournalItemKey(identity))
   if (streamed?.retired) {

@@ -7,7 +7,10 @@ import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/a
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+import {
+  isItemStartActivity,
+  selectStructuredAgentTurnActivity
+} from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   offersQueuedCommandStop,
   structuredSessionBackgroundTasksView
@@ -26,6 +29,8 @@ const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 export type StructuredAgentSessionHostWork = {
   actionablePromptIds?: readonly string[]
   working?: boolean
+  /** Client minus host clock, for starts the host stamped in the running turn. */
+  hostClockOffsetMs?: number
 }
 
 export function useStructuredAgentSessionTransportState(
@@ -54,15 +59,12 @@ export function useStructuredAgentSessionTransportState(
   )
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
+  // Each item draws its own row here, so words for its mere kind would only hide the clock.
+  const activity =
+    enabled && !isItemStartActivity(agent, state.activity?.text) ? state.activity : null
   const turnActivity = useMemo(
-    () =>
-      selectStructuredAgentTurnActivity(
-        rows,
-        turnId,
-        enabled ? state.activity : null,
-        retryHostClock
-      ),
-    [enabled, retryHostClock, rows, state.activity, turnId]
+    () => selectStructuredAgentTurnActivity(rows, turnId, activity, retryHostClock),
+    [activity, retryHostClock, rows, turnId]
   )
   const turnTiming = useStructuredAgentTurnTiming(
     {
@@ -91,12 +93,14 @@ export function useStructuredAgentSessionTransportState(
       ),
     [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
   )
+  const { hostClockOffsetMs } = turnTiming
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
-      ...(hostWorking !== undefined ? { working: hostWorking } : {})
+      ...(hostWorking !== undefined ? { working: hostWorking } : {}),
+      ...(hostClockOffsetMs !== undefined ? { hostClockOffsetMs } : {})
     }),
-    [actionablePromptIds, hostWorking]
+    [actionablePromptIds, hostWorking, hostClockOffsetMs]
   )
   return {
     journalItems,

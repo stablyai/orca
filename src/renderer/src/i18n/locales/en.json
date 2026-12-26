@@ -23952,6 +23952,8 @@
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
+        "thinkingFor": "Thinking for {{duration}}",
+        "workingNow": "Working",
         "workingFor": "Working for {{value0}}",
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",

@@ -5,7 +5,7 @@ import {
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
-import { useId } from 'react'
+import { useContext, useId } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -26,7 +26,11 @@ import {
 import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import {
+  NativeChatLiveSweep,
+  NativeChatTextsAppearingContext,
+  NativeChatThinkingLabel
+} from '../../conversation/turns/NativeChatLiveClock'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -35,12 +39,12 @@ function statusLabel(
   t: Translate = translate
 ): string {
   switch (key) {
+    // The generic line shows only while the turn is quiet, which reads as thinking.
     case 'thinking':
+    case 'working':
       return t('components.native-chat.status.thinking', 'Thinking')
     case 'stopping':
       return t('components.native-chat.status.stopping', 'Stopping…')
-    case 'working':
-      return t('components.native-chat.status.working', 'Working…')
   }
 }
 
@@ -203,8 +207,9 @@ export function NativeChatTurnActivityLine({
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const textsAppearing = useContext(NativeChatTextsAppearingContext)
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
@@ -247,15 +252,35 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const labelClassName =
-    resolved.source === 'retry'
-      ? 'min-w-0 truncate tabular-nums text-chat-foreground'
-      : 'min-w-0 truncate text-chat-foreground'
+  const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
+  // Nothing stands below text still appearing, except what stops or holds up the turn. An open
+  // thought's own words count too, but they are the line's.
+  if (textsAppearing > 0 && waits && !open) {
+    return null
+  }
+  const shimmeringLabel = (
+    <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
+      {thinking ? (
+        <>
+          {/* Announced once: the visible words change every second. */}
+          <span className="sr-only">{label}</span>
+          <NativeChatThinkingLabel />
+        </>
+      ) : (
+        <>
+          {label}
+          <NativeChatLiveSweep words={label} />
+        </>
+      )}
+    </span>
+  )
   return (
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
-        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
+        // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
+        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"
@@ -268,10 +293,7 @@ export function NativeChatTurnActivityLine({
                 tabIndex={0}
                 className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <LoadingSpinner className="size-4 shrink-0" />
-                <span id={labelId} className={labelClassName}>
-                  {label}
-                </span>
+                {shimmeringLabel}
               </span>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
@@ -279,12 +301,7 @@ export function NativeChatTurnActivityLine({
             </TooltipContent>
           </Tooltip>
         ) : (
-          <>
-            <LoadingSpinner className="size-4 shrink-0" />
-            <span id={labelId} className={labelClassName}>
-              {label}
-            </span>
-          </>
+          shimmeringLabel
         )}
         {reasoning ? (
           <>
