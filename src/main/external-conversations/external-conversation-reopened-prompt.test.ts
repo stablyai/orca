@@ -494,7 +494,7 @@ it.each(
     chat.pane('waiting')
     await chat.open()
     await chat.agent('ready')
-    chat.connect(true)
+    const local = chat.connect(true)
     const first = chat.connect(false, 'user-a')
     await vi.advanceTimersByTimeAsync(HOLD_MS)
     const held = {
@@ -523,7 +523,7 @@ it.each(
     chat.pane('done')
     await chat.committed()
     vi.useRealTimers()
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await vi.waitFor(() => expect(local).toContain('turn-ended'))
     expect(other).toEqual(['snapshot none'])
 
     chat.seam.resetAccount()
