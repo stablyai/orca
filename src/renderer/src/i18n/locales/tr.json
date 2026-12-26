@@ -2284,6 +2284,8 @@
         "inline": "Satır içi diff görünümü"
       },
       "confirmations": {
+        "multipleTabs": "Birden fazla sekmeyi kapatma",
+        "multipleTabsHelp": "Çalışan sohbetler ve terminaller kendi ayarını kullanır.",
         "title": "Onaylar",
         "pinned": "Sabitlenmiş bir sekmeyi kapatma",
         "running": "Çalışan bir sohbeti veya terminali kapatma",

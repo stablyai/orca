@@ -1594,6 +1594,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "Cerrar varias pestañas",
+        "multipleTabsHelp": "Los chats y terminales en ejecución mantienen su propio ajuste.",
         "artifactHelp": "Quien tenga su enlace público pierde el acceso.",
         "pinned": "Cerrar una pestaña fijada",
         "workspace": "Eliminar un espacio de trabajo",

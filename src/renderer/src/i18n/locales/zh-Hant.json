@@ -2929,6 +2929,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "關閉多個分頁",
+        "multipleTabsHelp": "執行中的聊天和終端機仍使用各自的設定。",
         "artifactHelp": "任何持有其公開連結的人都會失去存取權。",
         "pinned": "關閉固定的分頁",
         "workspace": "刪除工作區",

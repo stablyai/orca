@@ -1998,6 +1998,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "Closing multiple tabs",
+        "multipleTabsHelp": "Running chats and terminals keep their own setting.",
         "artifactHelp": "Anyone with its public link loses access.",
         "pinned": "Closing a pinned tab",
         "workspace": "Deleting a workspace",

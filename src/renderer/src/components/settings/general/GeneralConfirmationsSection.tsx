@@ -26,6 +26,12 @@ export function GeneralConfirmationsSection({
         updateSettings({ confirmClosePinnedTab: !(settings.confirmClosePinnedTab ?? true) })
     },
     {
+      ...entries.multipleTabs,
+      checked: !settings.skipCloseMultipleTabsConfirm,
+      onChange: () =>
+        updateSettings({ skipCloseMultipleTabsConfirm: !settings.skipCloseMultipleTabsConfirm })
+    },
+    {
       ...entries.running,
       checked: !settings.skipCloseTerminalWithRunningProcessConfirm,
       onChange: () =>

@@ -20,7 +20,7 @@ export function useTabGroupCloseScopeCommands({
   closeMany: (itemIds: string[]) => void
 }) {
   const closeEmptyGroup = appStoreActions.closeEmptyGroup
-  const confirmBulkClose = useBulkTabCloseConfirmation()
+  const confirmBulkClose = useBulkTabCloseConfirmation(worktreeId)
   const selectTabIds = useCallback(
     (scope: BulkTabCloseScope, itemId?: string): string[] => {
       const state = useAppStore.getState()

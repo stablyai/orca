@@ -342,6 +342,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeAgentTeamsDefaultDisabledMigrated?: boolean
   /** Why: closing a terminal with child processes kills foreground work; keep this skip separate from other confirmations. */
   skipCloseTerminalWithRunningProcessConfirm: boolean
+  /** Why: opting out of the bulk-close question must not opt out of the running-work one above. */
+  skipCloseMultipleTabsConfirm: boolean
   /** Why: deleting an automation also deletes its run history; keep this skip separate from worktree deletion. */
   skipDeleteAutomationConfirm: boolean
   /** Why: deleting an artifact breaks a public link others may already hold; keep this skip separate from local deletions. */

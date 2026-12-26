@@ -857,6 +857,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "複数のタブを閉じるとき",
+        "multipleTabsHelp": "実行中のチャットとターミナルには専用の設定が適用されます。",
         "artifactHelp": "パブリックリンクを知っているユーザーはアクセスできなくなります。",
         "pinned": "ピン留めしたタブを閉じるとき",
         "workspace": "ワークスペースを削除するとき",

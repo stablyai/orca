@@ -19,6 +19,22 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       )
     ])
   },
+  multipleTabs: {
+    id: 'general-skip-close-multiple-tabs-confirm',
+    title: translate('settings.general.confirmations.multipleTabs', 'Closing multiple tabs'),
+    description: translate(
+      'settings.general.confirmations.multipleTabsHelp',
+      'Running chats and terminals keep their own setting.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.2a254b725e', 'tab'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.afa37a34e1', 'close'],
+      ['settings.general.search.keywords.ask_before', 'ask before'],
+      translate('components.tab.bar.EditorFileTabContextMenu.closeOthers', 'Close Others')
+    ])
+  },
   running: {
     title: translate(
       'settings.general.confirmations.running',

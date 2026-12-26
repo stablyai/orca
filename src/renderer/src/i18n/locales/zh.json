@@ -1133,6 +1133,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "关闭多个标签页",
+        "multipleTabsHelp": "运行中的聊天和终端仍使用各自的设置",
         "artifactHelp": "持有其公开链接的人将无法再访问",
         "pinned": "关闭固定的标签页",
         "workspace": "删除工作区",

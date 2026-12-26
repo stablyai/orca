@@ -22,7 +22,7 @@ export function useTerminalBulkCloseActions(
   >
 ) {
   const { activeWorktreeId, closeTab, queueEditorCloseRequests } = controller
-  const confirmBulkClose = useBulkTabCloseConfirmation()
+  const confirmBulkClose = useBulkTabCloseConfirmation(activeWorktreeId)
   const closeTabBarTabsNow = useCallback(
     (tabIds: string[]) => {
       if (!activeWorktreeId) {

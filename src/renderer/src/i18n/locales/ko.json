@@ -1540,6 +1540,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "여러 탭 한 번에 닫기",
+        "multipleTabsHelp": "실행 중인 채팅과 터미널에는 별도 설정이 적용됩니다.",
         "artifactHelp": "공개 링크를 가진 모든 사람이 접근 권한을 잃습니다.",
         "pinned": "고정된 탭 닫기",
         "workspace": "워크스페이스 삭제",
