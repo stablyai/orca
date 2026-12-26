@@ -6,6 +6,7 @@
  */
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
+import type { WslHostStatusBoard } from './wsl-host-status-board'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { assertWslHostRunAllowed } from './wsl-host-gate'
 import { admitConnectToPendingHost } from './wsl-host-removal'
@@ -25,9 +26,21 @@ export type WslHostUserConnectPort = {
   /** Hosts whose server is stopping; nothing else reconnects them meanwhile. */
   removing: Set<string>
   parked: Set<string>
+  board: Pick<WslHostStatusBoard, 'duringUserStart'>
 }
 
-export async function connectWslHostForUser(
+export function connectWslHostForUser(
+  port: WslHostUserConnectPort,
+  record: WslHostDeploymentRecord,
+  request: WslHostConnectRequest & { withdrawPendingRemoval: boolean }
+): Promise<void> {
+  const connect = (): Promise<void> => connectWslHost(port, record, request)
+  return request.background || request.noBoot
+    ? connect()
+    : port.board.duringUserStart(record.environmentId, connect)
+}
+
+async function connectWslHost(
   port: WslHostUserConnectPort,
   record: WslHostDeploymentRecord,
   {

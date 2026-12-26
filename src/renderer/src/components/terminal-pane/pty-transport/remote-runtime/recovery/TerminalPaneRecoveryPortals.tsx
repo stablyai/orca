@@ -13,6 +13,7 @@ import {
 } from '../../recovery/server-outage/remote-server-notice-claims'
 import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+import { useWslHostStartingPanes } from '../../recovery/wsl/use-wsl-host-starting-panes'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
   selectWslHostWait,
@@ -34,6 +35,12 @@ const RemoteServerOutageNotice = lazy(() =>
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
+  }))
+)
+
+const WslHostStartingCard = lazy(() =>
+  import('../../recovery/wsl/WslHostStartingCard').then((module) => ({
+    default: module.WslHostStartingCard
   }))
 )
 
@@ -142,6 +149,8 @@ export function TerminalPaneRecoveryPortals({
     paneTransportsRef,
     clearHostRefusalErrors
   )
+  // After the retry above: it reopens the panes this then waits for.
+  const isStartingPane = useWslHostStartingPanes(ownerWslHost, controller)
   const isolated = controller.isolatedPaneKey !== null
   // Why: a pane waiting for SSH sign-in says so itself; "reconnecting" over it would be false.
   const awaitingSignInHere = managedPanes.some(
@@ -156,6 +165,7 @@ export function TerminalPaneRecoveryPortals({
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
     stoppedWslDistro === null &&
+    !managedPanes.some((pane) => isStartingPane(pane.id)) &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
   const serverDown = useRetryingServerOutage(ownerEnvironmentId)
@@ -220,11 +230,31 @@ export function TerminalPaneRecoveryPortals({
               <WslHostStoppedCard
                 environmentId={ownerEnvironmentId}
                 distro={stoppedWslDistro}
+                // The button goes at once, so the terminal takes the focus now, never later from elsewhere.
+                onStart={() => pane.terminal.focus()}
                 onStarted={onReconnect}
               />
             </Suspense>,
             pane.container,
             `wsl-host-stopped-${pane.id}`
+          )
+        }
+        if (
+          ownerWslHost &&
+          isStartingPane(pane.id) &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: ownerWslHost.distro,
+            ownerEnvironmentId,
+            paneEnvironmentId
+          })
+        ) {
+          return createPortal(
+            <Suspense fallback={null}>
+              <WslHostStartingCard distro={ownerWslHost.distro} />
+            </Suspense>,
+            pane.container,
+            `wsl-host-starting-${pane.id}`
           )
         }
         if (
