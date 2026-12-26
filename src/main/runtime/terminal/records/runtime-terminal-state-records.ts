@@ -250,6 +250,8 @@ export type RuntimePtyTitleTrackerEntry = {
   programActivity: AgentStatus | null
   /** The last observed title, so a program's activity change can re-classify it. */
   lastTitle: { raw: string; normalized: string } | null
+  /** The program's mode 2031 subscription; `ending` once a finish mark arrived that the shell has not confirmed. */
+  mode2031: 'subscribed' | 'ending' | null
 }
 
 export type RuntimeHeadlessTerminal = {
