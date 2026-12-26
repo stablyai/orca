@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { agentSessionUnresolvedFailureRows } from '../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 
-/** Setup failure rows no later successful turn resolved, as desktop reads them. */
+/** Failure rows no later successful turn resolved, as desktop reads them. */
 export function useMobileUnresolvedFailureRows(
   items: readonly AgentJournalRenderItem[]
 ): ReadonlySet<string> {
