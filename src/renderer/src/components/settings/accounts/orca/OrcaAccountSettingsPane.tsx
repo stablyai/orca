@@ -14,7 +14,7 @@ import {
   getOrcaCloudTeamCapabilities
 } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { connectorAskerInitials } from '../../../../../../shared/connectors/connector-message-asker-view'
+import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsNavigationRow } from '@/components/settings/form-controls/SettingsNavigationRow'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'

@@ -2,7 +2,7 @@ import { cn } from '@/lib/class-names'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { connectorAskerInitials } from '../../../../../shared/connectors/connector-message-asker-view'
+import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
 import type { SettingsSidebarPage } from './SettingsSidebarPageNav'
 
 /** The pinned Orca Account row: who is signed in on this computer, or the way to sign in. */
