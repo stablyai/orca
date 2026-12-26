@@ -44,6 +44,7 @@ export const PET_WINDOW_IPC_CHANNELS = [
   'petWindow:fit',
   'petWindow:drag',
   'petWindow:endDrag',
+  'petWindow:openOrca',
   'petWindow:openMenu'
 ] as const
 
