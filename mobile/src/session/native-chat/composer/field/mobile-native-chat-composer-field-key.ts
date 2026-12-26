@@ -1,6 +1,11 @@
 // Modern Hangul letters and syllables. Archaic letters such as ㆍ are Cheonjiin's unfinished vowel strokes.
 const HANGUL_TEXT = /^[ㄱ-ㅣ가-힣]+$/
 
+const SPACE_KEY_TEXT = /^[^\S\r\n]$/
+
+export const isSpaceKeyText = (text: string | null): boolean =>
+  text !== null && SPACE_KEY_TEXT.test(text)
+
 export type MobileNativeChatComposerFieldKey = Pick<
   KeyboardEvent,
   'key' | 'keyCode' | 'isComposing' | 'repeat' | 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'

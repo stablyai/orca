@@ -19,7 +19,10 @@ import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDicta
 import { createPromptComposition, flushDomObserver } from './mobile-prompt-composition.web'
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
-import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
+import {
+  isSpaceKeyText,
+  mobileNativeChatComposerFieldKeyAction
+} from './mobile-native-chat-composer-field-key'
 import {
   PromptSuggestionSwipeOverflow,
   promptSuggestionSwipeStyle
@@ -130,6 +133,17 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const beforeInput = useEffectEvent((view: EditorView, event: InputEvent): boolean => {
     composition.beforeInput(view, event)
     if (event.defaultPrevented) {
+      return true
+    }
+    if (
+      props.onAcceptSuggestion &&
+      value === '' &&
+      event.cancelable &&
+      !view.composing &&
+      isSpaceKeyText(event.data)
+    ) {
+      event.preventDefault()
+      props.onAcceptSuggestion()
       return true
     }
     const key = DELETE_KEYS[event.inputType]

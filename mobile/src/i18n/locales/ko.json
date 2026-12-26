@@ -888,7 +888,8 @@
       "sendQueueHint": "현재 턴이 끝난 뒤 실행됩니다",
       "sendSteerHint": "에이전트가 지금 하고 있는 작업에 들어갑니다",
       "promptSuggestionHint": "오른쪽으로 스와이프하여 제안 수락",
-      "acceptPromptSuggestion": "제안 수락"
+      "acceptPromptSuggestion": "제안 수락",
+      "spaceToAcceptSuggestion": "스페이스로 수락"
     },
     "contextUsage": {
       "title": "컨텍스트",

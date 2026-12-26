@@ -318,7 +318,7 @@ export function MobileNativeChatComposer({
               {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
-                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
+                {...{ collapsed, focused, fieldPlaceholder, mentionBots, draftScopeKey }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
                 value={menu.display.text}

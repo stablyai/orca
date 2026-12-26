@@ -485,7 +485,8 @@
       "sendQueueHint": "Выполнится после текущего хода",
       "sendSteerHint": "Попадёт в то, что агент делает сейчас",
       "promptSuggestionHint": "Смахните вправо, чтобы принять подсказку",
-      "acceptPromptSuggestion": "Принять подсказку"
+      "acceptPromptSuggestion": "Принять подсказку",
+      "spaceToAcceptSuggestion": "Пробел, чтобы принять"
     },
     "contextUsage": {
       "title": "Контекст",

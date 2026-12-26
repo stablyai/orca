@@ -532,7 +532,8 @@
       "sendQueueHint": "Läuft nach dem aktuellen Durchgang",
       "sendSteerHint": "Fließt in das ein, was der Agent gerade tut",
       "promptSuggestionHint": "Nach rechts wischen, um Vorschlag anzunehmen",
-      "acceptPromptSuggestion": "Vorschlag annehmen"
+      "acceptPromptSuggestion": "Vorschlag annehmen",
+      "spaceToAcceptSuggestion": "Leertaste zum Annehmen"
     },
     "contextUsage": {
       "title": "Kontext",
