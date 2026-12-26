@@ -24,7 +24,7 @@ const CONNECTION: WslOrcadConnection = {
 
 /** A connected distro that runs `boot`, or is stopped while `boot` is 0. */
 async function connectedDistro() {
-  const state = { boot: 1, retired: false }
+  const state = { boot: 1, orcad: 1, retired: false }
   const published: WslOrcadConnectionStatus['state'][] = []
   const ensure = vi.fn(async () => CONNECTION)
   const deferUntilRunning = vi.fn((_distro: string, _key: string, _task: () => unknown) => {})
@@ -45,7 +45,7 @@ async function connectedDistro() {
     readRunning,
     readIdentity: async () => ({
       distroInstance: `boot-${state.boot}`,
-      orcad: `orcad-${state.boot}`
+      orcad: `orcad-${state.boot}-${state.orcad}`
     }),
     openWatch: async () => ({
       signal: 'ready',
@@ -98,6 +98,18 @@ it('reconnects to a distro that something else started again', async () => {
   const { published, reconnects } = await refuseAfterRestart('after-stop')
   expect(published.at(-1)).toBe('ready')
   expect(reconnects).toBe(1)
+})
+
+it('reconnects to a server that only restarted, though a stop was suspected meanwhile', async () => {
+  const { state, published, ensure, supervisor } = await connectedDistro()
+  const openedAt = performance.now()
+  noteWslDistroMayHaveStopped('Ubuntu')
+  state.orcad = 2
+  supervisor.noteBridgeRefused('Ubuntu', openedAt)
+  await vi.waitFor(() => expect(['ready', 'distro-stopped']).toContain(published.at(-1)))
+  expect(published.at(-1)).toBe('ready')
+  expect(ensure).toHaveBeenCalledOnce()
+  await supervisor.dispose()
 })
 
 it('reconnects after a refusal that was explained: orcad answered, or the distro was seen stopped', async () => {
