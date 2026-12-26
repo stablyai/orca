@@ -285,7 +285,19 @@ export function selectWorkspaceLastActivityAt(
 
 const stampedRows = new WeakMap<ActivityRow, { lastActivityAt: number; stamped: ActivityRow }>()
 
-/** Rows with live stamps applied; memoized per (row, stamp) so unaffected rows keep their identity. */
+/** Memoized per (row, stamp) so unaffected rows keep their identity. */
+function stampRow<T extends ActivityRow>(row: T, lastActivityAt: number): T {
+  const cached = stampedRows.get(row)
+  if (cached && cached.lastActivityAt === lastActivityAt) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cached.stamped was constructed as `{ ...row, lastActivityAt }` for this exact `row: T`.
+    return cached.stamped as T
+  }
+  const stamped = { ...row, lastActivityAt }
+  stampedRows.set(row, { lastActivityAt, stamped })
+  return stamped
+}
+
+/** Rows with live stamps applied. */
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: T[],
   slots: WorkspaceActivityStampSlots
@@ -313,15 +325,7 @@ export function withWorkspaceActivityStamps<T extends ActivityRow>(
     )
     if (lastActivityAt !== row.lastActivityAt) {
       result ??= rows.slice()
-      const cached = stampedRows.get(row)
-      if (cached && cached.lastActivityAt === lastActivityAt) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cached.stamped was constructed as `{ ...row, lastActivityAt }` for this exact `row: T`.
-        result[index] = cached.stamped as T
-      } else {
-        const stamped = { ...row, lastActivityAt }
-        stampedRows.set(row, { lastActivityAt, stamped })
-        result[index] = stamped
-      }
+      result[index] = stampRow(row, lastActivityAt)
     }
   }
   return result ?? rows
@@ -346,7 +350,7 @@ export function withFolderActivityStamps(
       return folder
     }
     changed = true
-    return { ...folder, lastActivityAt }
+    return stampRow(folder, lastActivityAt)
   })
   return changed ? stamped : folders
 }

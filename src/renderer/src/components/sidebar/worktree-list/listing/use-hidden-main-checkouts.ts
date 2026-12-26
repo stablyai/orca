@@ -11,7 +11,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getHiddenMainCheckouts } from '../../../../../../shared/sidebar-list/selection/hidden-main-checkouts'
 
-type RecencyRows = { worktrees: Worktree[]; folderWorkspaces: readonly FolderWorkspace[] }
+type RecencyRows = { worktrees: Worktree[]; folderWorkspaces: FolderWorkspace[] }
 
 /** Main checkouts the row filters dropped; they hold their project's chats, so their activity still ranks it. */
 export function useHiddenMainCheckouts({
@@ -53,12 +53,15 @@ export function useProjectRecencyRows(
     0
   )
   const rows = useMemo(() => {
-    const live = { worktrees: [...visibleWorktrees, ...hiddenMainCheckouts], folderWorkspaces }
+    const live = {
+      worktrees: [...visibleWorktrees, ...hiddenMainCheckouts],
+      folderWorkspaces: [...folderWorkspaces]
+    }
     return ranksByActivity ? stampRowsAt(settledSortEpoch, live) : live
   }, [visibleWorktrees, hiddenMainCheckouts, folderWorkspaces, ranksByActivity, settledSortEpoch])
   // An epoch that moved no stamp must not replan the list.
   const worktrees = useReusedArrayIdentity(rows.worktrees)
-  const stampedFolders = selectFolderWorkspaces(rows)
+  const stampedFolders = useReusedArrayIdentity(selectFolderWorkspaces(rows))
   return useMemo(
     () => ({ worktrees, folderWorkspaces: stampedFolders }),
     [worktrees, stampedFolders]
@@ -70,6 +73,6 @@ function stampRowsAt(_settledSortEpoch: number, rows: RecencyRows): RecencyRows 
   const state = useAppStore.getState()
   return {
     worktrees: withWorkspaceActivityStamps(rows.worktrees, state),
-    folderWorkspaces: withFolderActivityStamps(selectFolderWorkspaces(rows), state)
+    folderWorkspaces: [...withFolderActivityStamps(selectFolderWorkspaces(rows), state)]
   }
 }
