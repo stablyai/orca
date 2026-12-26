@@ -225,7 +225,8 @@ async function forgetDeletedHome(
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  options?: { skipBotHandover?: boolean }
 ): Promise<OrcaChatDeleteResult> {
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -285,13 +286,16 @@ export async function deleteOrcaChat(
   )
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
-    const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
-    await handOverBotChatToHome(runtime, currentBot, {
-      sessionIds: chat.records.map((r) => r.sessionId),
-      chatId: chat.root,
-      chatTitle,
-      reason: 'deleted'
-    })
+    if (!options?.skipBotHandover) {
+      const currentBot =
+        runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
+      await handOverBotChatToHome(runtime, currentBot, {
+        sessionIds: chat.records.map((r) => r.sessionId),
+        chatId: chat.root,
+        chatTitle,
+        reason: 'deleted'
+      })
+    }
     db = undefined
   }
   for (const record of chat.records) {
