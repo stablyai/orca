@@ -100,7 +100,7 @@ export class RuntimeRepositoryRegistrationController {
     const { detectRepoLocalMetadata } = await import('../../repository-icons/repo-icon-autodetect')
     const [detected, keep] = await Promise.all([
       detectRepoLocalMetadata({ repoPath, kind, executionHostId: LOCAL_EXECUTION_HOST_ID }),
-      kind === 'folder' ? hasGitMarker(repoPath) : false
+      kind === 'folder' ? hasGitMarker(repoPath, { followSymlink: true }) : false
     ])
     // A concurrent add of the same folder can finish while the awaits above are pending.
     const raceWinner = findAtPath() ?? sameHostRepos().find(isMainCheckout)
