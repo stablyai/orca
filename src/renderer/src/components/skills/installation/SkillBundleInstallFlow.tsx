@@ -216,23 +216,7 @@ export function SkillBundleInstallFlow(props: {
     }
   }
 
-  const cancelInstall = async (): Promise<void> => {
-    if (!installProgress.activeOperationId) {
-      return
-    }
-    const cancelled = await window.api.skills.cancelInstall({
-      operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' ? {} : { environmentId })
-    })
-    if (!cancelled.cancelled) {
-      setError(
-        t(
-          'auto.components.skills.install.destinationAlreadyFinished',
-          'The destination had already finished this installation.'
-        )
-      )
-    }
-  }
+  const visibleError = error ?? installProgress.cancelError
 
   const retryIds = retryableSkillIds(result)
 
@@ -308,9 +292,9 @@ export function SkillBundleInstallFlow(props: {
           />
         </SkillBundleInstallReview>
       )}
-      {error ? (
+      {visibleError ? (
         <p className="text-xs text-destructive wrap-anywhere" role="alert">
-          {error}
+          {visibleError}
         </p>
       ) : null}
       {installProgress.phaseLabel ? (
@@ -323,7 +307,11 @@ export function SkillBundleInstallFlow(props: {
           {t('auto.components.skills.SkillBundleInstallFlow.01c5a13e01', 'Close')}
         </Button>
         {busy && installProgress.activeOperationId ? (
-          <Button type="button" variant="secondary" onClick={() => void cancelInstall()}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void installProgress.cancel(environmentId)}
+          >
             {t('auto.components.skills.SkillBundleInstallFlow.01c5a13e02', 'Cancel installation')}
           </Button>
         ) : null}

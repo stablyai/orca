@@ -99,6 +99,7 @@ export function SkillInstallManagementDialog({
   }, [load])
 
   const selectInstall = async (group: SkillManagedInstallGroup): Promise<void> => {
+    installProgress.resetCancel()
     const generation = ++detailGeneration.current
     setSelectedKey(group.key)
     setDetails(null)
@@ -145,6 +146,7 @@ export function SkillInstallManagementDialog({
   }
 
   const collapse = (): void => {
+    installProgress.resetCancel()
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
@@ -258,24 +260,6 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const cancelInstall = async (): Promise<void> => {
-    if (!installProgress.activeOperationId) {
-      return
-    }
-    const cancelled = await window.api.skills.cancelInstall({
-      operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' ? {} : { environmentId })
-    })
-    if (!cancelled.cancelled) {
-      setError(
-        t(
-          'auto.components.skills.install.destinationAlreadyFinished',
-          'The destination had already finished this installation.'
-        )
-      )
-    }
-  }
-
   const remove = async (discardLocal = false): Promise<void> => {
     if (!selected) {
       return
@@ -284,6 +268,7 @@ export function SkillInstallManagementDialog({
       setConfirmRemove(true)
       return
     }
+    installProgress.resetCancel()
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -324,6 +309,7 @@ export function SkillInstallManagementDialog({
   }
 
   const resetSelection = (): void => {
+    installProgress.resetCancel()
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
@@ -359,7 +345,7 @@ export function SkillInstallManagementDialog({
         copy={copy}
         details={details}
         environmentId={environmentId}
-        error={error}
+        error={error ?? installProgress.cancelError}
         groups={groups}
         installs={installs}
         installActive={Boolean(installProgress.activeOperationId)}
@@ -369,7 +355,7 @@ export function SkillInstallManagementDialog({
         runtimeEnvironments={runtimeEnvironments}
         selectedKey={selectedKey}
         versionId={versionId}
-        onCancelInstall={() => void cancelInstall()}
+        onCancelInstall={() => void installProgress.cancel(environmentId)}
         onClose={close}
         onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
