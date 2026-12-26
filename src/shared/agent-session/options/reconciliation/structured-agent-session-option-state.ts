@@ -87,10 +87,13 @@ export function structuredAgentSessionOptionStamp(
         | 'fastMode'
         | 'serviceTier'
         | 'interactionMode'
+        | 'agentInteractionMode'
+        | 'reportedInteractionMode'
       >
     | undefined
 ): string {
-  return [
+  // An agent's own mode id may hold any separator.
+  return JSON.stringify([
     summary?.model,
     summary?.fallbackModel,
     summary?.steering,
@@ -98,8 +101,8 @@ export function structuredAgentSessionOptionStamp(
     summary?.effort,
     summary?.fastMode,
     summary?.serviceTier,
-    summary?.interactionMode
-  ]
-    .map((value) => value ?? '')
-    .join('|')
+    summary?.interactionMode,
+    summary?.agentInteractionMode,
+    summary?.reportedInteractionMode
+  ])
 }

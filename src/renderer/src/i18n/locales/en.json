@@ -23645,6 +23645,8 @@
         "planMode": "Plan",
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
+        "agentMode": "Mode",
+        "agentModeValue": "Mode: {{mode}}",
         "sendShortcutHint": "{{shortcut}} to send",
         "alternateSteerHint": "{{shortcut}} to steer",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",

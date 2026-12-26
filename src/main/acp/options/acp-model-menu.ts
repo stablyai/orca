@@ -11,6 +11,7 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+import { acpInteractionModes } from './acp-interaction-modes'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -193,14 +194,20 @@ export function buildAcpOptionsMenu(
     | 'invalidOptionValue'
     | 'fastConfigId'
     | 'wireEffortValue'
+    | 'interactionModes'
+    | 'listsAgentModes'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   forkSupport: AgentSessionOptionsResult['forkSupport']
-): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
+): Pick<
+  AgentSessionOptionsResult,
+  'models' | 'current' | 'forkSupport' | 'fastModeSupport' | 'interactionModes'
+> {
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
+  const modes = acpInteractionModes(dialect, acpSelectByCategory(configOptions, 'mode'))
   const models = acpModelMenuModels({
     dialect,
     modelOption,
@@ -216,9 +223,12 @@ export function buildAcpOptionsMenu(
     {
       models,
       forkSupport,
+      ...(modes ? { interactionModes: modes.choices } : {}),
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        // The mode the agent runs now, current_mode_update included; a saved pick outranks it.
+        ...(modes?.current !== undefined ? { interactionMode: modes.current } : {}),
         confirmed
       }
     },

@@ -1,6 +1,6 @@
+import { acpInteractionModeValue } from './acp-interaction-modes'
 import {
   acpEffortOption,
-  acpInteractionModeValue,
   acpListedModels,
   acpSelectByCategory,
   acpSelectChoices
@@ -89,7 +89,7 @@ export function resolveAcpOptionWrite(
   }
   if (key === 'interactionMode') {
     const option = acpSelectByCategory(configOptions, 'mode')
-    const native = acpInteractionModeValue(dialect.interactionModes, option, value)
+    const native = acpInteractionModeValue(dialect, option, value)
     return option && native ? { method: 'config', configId: option.id, value: native } : null
   }
   return null

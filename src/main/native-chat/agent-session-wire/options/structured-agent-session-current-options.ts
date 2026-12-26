@@ -9,6 +9,7 @@ import {
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions
 } from './structured-agent-session-option-models'
+import { structuredAgentSessionShownInteractionMode } from './structured-agent-session-option-intent'
 
 /** The next turn's options from the saved choices and what the agent reports, with where each came from. */
 export function structuredAgentSessionCurrentOptions({
@@ -56,12 +57,11 @@ export function structuredAgentSessionCurrentOptions({
       selected.current.fastMode ??
       (model === reported.current.model ? reported.current.fastMode : undefined),
     // The saved tier as the shared speed rule runs it under the saved model.
-    ...(restingRules?.acceptsKey('interactionMode')
-      ? {
-          interactionMode:
-            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
-        }
-      : {}),
+    ...structuredAgentSessionShownInteractionMode(
+      restingRules,
+      saved.interactionMode,
+      reported.current.interactionMode
+    ),
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier

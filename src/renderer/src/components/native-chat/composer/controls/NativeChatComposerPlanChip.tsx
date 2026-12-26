@@ -20,7 +20,13 @@ export function useNativeChatPlanMode({
   // Kept with the chat tab: a view released while plan mode is being left returns still pending.
   const [pending, setPending] = useNativeChatViewGuard<string | null>('plan-mode-exit', null)
   const descriptor = snapshot.find((entry) => entry.id === 'interactionMode')
-  if (!surface || descriptor?.kind.type !== 'select' || descriptor.kind.currentValue !== 'plan') {
+  // An agent that lists its own modes shows Plan in its mode picker instead.
+  if (
+    !surface ||
+    descriptor?.kind.type !== 'select' ||
+    descriptor.agentListedChoices ||
+    descriptor.kind.currentValue !== 'plan'
+  ) {
     return null
   }
   return {

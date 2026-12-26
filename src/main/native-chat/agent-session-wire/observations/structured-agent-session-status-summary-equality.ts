@@ -28,6 +28,8 @@ const PLAIN_FIELDS = [
   'fastMode',
   'serviceTier',
   'interactionMode',
+  'agentInteractionMode',
+  'reportedInteractionMode',
   'toolName',
   'toolInput',
   'lastAssistantMessage',

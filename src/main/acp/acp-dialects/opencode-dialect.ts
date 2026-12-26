@@ -228,6 +228,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   diffNullOldTextIsNewFile: true,
   effortChangesModel: true,
   interactionModes: { default: 'build', plan: 'plan' },
+  // Its mode select lists every primary agent, custom ones and forks' own modes included.
+  listsAgentModes: true,
   linksFileMentions: true,
   normalizeToolUpdate,
   notification: (method, params) =>
