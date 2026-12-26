@@ -4,7 +4,7 @@ import { nextBotMove, oldBotReminderDue } from '../../../shared/bots/moving/bot-
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { runtimeBotOwnerNotice } from '../automations/bot-could-not-finish'
-import { botOwnerNoticeText } from '../bot-owner-notice-copy'
+import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
 /** When the old bot last took a question, from Orca's own record of requests to it. */
 function lastQuestionAt(runtime: OrcaRuntimeService, botId: string): number | undefined {

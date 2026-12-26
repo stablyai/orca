@@ -11,7 +11,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   sealBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../../shared/bots/bot-team-share-seal'
+} from '../../../../shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,7 +22,7 @@ import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
-import type * as ChatSession from '../../../bots/bot-chat-session'
+import type * as ChatSession from '../../../bots/chats/bot-chat-session'
 import type * as ChatTreeHost from '../../../bots/chat-tree/bot-chat-tree-host'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
@@ -30,7 +30,7 @@ withTeamSharingOn()
 
 // Making a chat needs a real agent: stood in for, recording whom it acts for as the real one does.
 const started = vi.hoisted(() => ({ count: 0 }))
-vi.mock('../../../bots/bot-chat-session', async (importOriginal) => ({
+vi.mock('../../../bots/chats/bot-chat-session', async (importOriginal) => ({
   ...(await importOriginal<typeof ChatSession>()),
   startBotSession: vi.fn(
     async (runtime: OrcaRuntimeService, _bot: Bot, input: { actsFor: { actsFor: [] } }) => {
@@ -87,8 +87,8 @@ beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-held-dispatch-'))
   runtime = new OrcaRuntimeService()
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime.bots, 'assertEnabled').mockReturnValue(undefined)
   const bot = {
     id: 'bot-1',
@@ -195,7 +195,7 @@ describe('a held message through the dispatcher', () => {
     // Its record isn't gone yet.
     const teammates = new TeammatePhones({ passes: { verify: vi.fn() }, endPhones: () => {} })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a held message reads only the teammates' phones.
-    runtime.phoneAccess = { teammates } as unknown as PhoneAccountAccess
+    runtime.parts.bots.phoneAccess = { teammates } as unknown as PhoneAccountAccess
     const accountPhone = { accountId: 'acct-alice', sessionId: 'rtf_alice', phoneKey: 'key' }
     const row = await server.getBotShareDevices()!.add({
       botId: 'bot-1',

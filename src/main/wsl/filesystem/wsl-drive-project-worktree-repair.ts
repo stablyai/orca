@@ -18,7 +18,12 @@ import {
   checkWorktreeFolder,
   type WorktreeFolderCheck
 } from '../../git/worktrees/removal/worktree-git-file-link'
-import { isForeignLink, readWorktreeLinks } from '../../git/worktrees/removal/worktree-prune-guard'
+import {
+  isForeignLink,
+  readWorktreeLinks,
+  WorktreeLinksUnreadableError
+} from '../../git/worktrees/removal/worktree-prune-guard'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import type { WslDriveProjectDeps } from './wsl-drive-project-windows-git'
 
 export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit'> & {
@@ -41,7 +46,14 @@ async function wslRecords(
 ): Promise<{ entry: string; link: string }[]> {
   const read =
     deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
-  return (await read(commonDir)).filter(({ link }) => isForeignLink(link, false))
+  try {
+    return (await read(commonDir)).filter(({ link }) => isForeignLink(link, false))
+  } catch (error) {
+    if (getErrorCode(error) === undefined) {
+      throw error
+    }
+    throw new WorktreeLinksUnreadableError(win32.join(commonDir, 'worktrees'), { cause: error })
+  }
 }
 
 /** A WSL-written record whose worktree is a live drive folder whose `.git` points back at it. */

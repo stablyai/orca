@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
 import {
   type BotMove,

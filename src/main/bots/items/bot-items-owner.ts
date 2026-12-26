@@ -25,13 +25,13 @@ import {
   botItemWaitText,
   type BotItemOwnerActor,
   type BotItemWriteOutcome
-} from '../bot-items-input'
+} from './bot-items-input'
 import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
 export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
 import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
-import { askedTextOf, skippedQuestionsOf } from '../bot-item-waiting-ask-keep'
+import { askedTextOf, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 

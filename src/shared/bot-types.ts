@@ -9,7 +9,7 @@ import {
   type BotMember,
   type BotSlackLink,
   type BotTelegramLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
@@ -49,7 +49,7 @@ export {
   type BotDiscordLink,
   type BotTelegramLink,
   type BotLarkLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)

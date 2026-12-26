@@ -1,4 +1,5 @@
 import { closeRetriedFailedSetup } from './worker-bound-terminal-close'
+import { closeTerminalsLeftByStop } from '../worker-release'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { completeWorkerTerminalRelease } from './worker-release-completion'
@@ -17,8 +18,16 @@ export function releaseRetriedWorkerTerminal(
   }
   try {
     const owned = db.workerTerminals.getWorkerTerminalResourceByOwner(retryOf)
+    const state = db.workerDispatches.getWorkerDispatch(retryOf)?.state
+    // A worker the user kept open is not released, and keeps everything it opened.
+    if (state === 'stopped' && owned?.release_state === 'released') {
+      void closeTerminalsLeftByStop(runtime, db, retryOf).catch((error: unknown) => {
+        console.warn('[orchestration] terminals of a retried worker not closed', retryOf, error)
+      })
+      return
+    }
     if (
-      db.workerDispatches.getWorkerDispatch(retryOf)?.state !== 'failed' ||
+      state !== 'failed' ||
       owned?.ownership_state !== 'owned' ||
       owned.release_state !== 'not_requested'
     ) {
