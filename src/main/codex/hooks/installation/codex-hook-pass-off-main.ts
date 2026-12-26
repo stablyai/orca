@@ -5,6 +5,7 @@ import {
   captureFileObservation
 } from '../../../filesystem/file-content-observation'
 import { runCodexHookPassOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
+import { WorkerThreadTimeoutError } from '../../../worker-threads/worker-thread-transport'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { getConfigPath } from '../definitions/codex-hook-definition'
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
@@ -38,6 +39,7 @@ export async function runCodexHookPassEffectsOffMain(
     adoptFileObservation({ matches: false, files: [] })
     const effects = await recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
     if (
+      error instanceof WorkerThreadTimeoutError ||
       request.mode !== 'refresh' ||
       !request.launch ||
       !configMirror ||
@@ -49,7 +51,7 @@ export async function runCodexHookPassEffectsOffMain(
     try {
       result = await runCodexHookPassOnTrustWorker({
         ...request,
-        configMirror: null,
+        configMirror: configPreparation?.run() === false ? configMirror : null,
         observation: null
       })
     } catch {

@@ -1,9 +1,10 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type {
-  WorkerQueueOwnerFailures as OwnerFailures,
-  WorkerQueuePendingCall as PendingCall,
-  WorkerThreadRequestOwner,
-  WorkerThreadRequestQueueOptions
+import {
+  workerTimeoutError,
+  type WorkerQueueOwnerFailures as OwnerFailures,
+  type WorkerQueuePendingCall as PendingCall,
+  type WorkerThreadRequestOwner,
+  type WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
 
 export type { WorkerThreadRequestOwner }
@@ -107,7 +108,7 @@ export class WorkerThreadRequestQueue<
             return
           }
           this.queue = this.queue.filter((queued) => queued !== call)
-          this.settle(call, () => reject(new Error(this.options.describeTimeout(call.timeoutMs))))
+          this.settle(call, () => reject(workerTimeoutError(this.options, call.timeoutMs)))
           this.afterSettle()
         }, timeoutMs)
         call.timer.unref?.()
@@ -152,9 +153,7 @@ export class WorkerThreadRequestQueue<
       }
       if (head.deadlineAt !== undefined && head.deadlineAt <= Date.now()) {
         this.queue.shift()
-        this.settle(head, () =>
-          head.reject(new Error(this.options.describeTimeout(head.timeoutMs)))
-        )
+        this.settle(head, () => head.reject(workerTimeoutError(this.options, head.timeoutMs)))
         continue
       }
       if (head.targetWorker && this.host.current !== head.targetWorker) {
@@ -235,7 +234,7 @@ export class WorkerThreadRequestQueue<
     if (this.active !== call) {
       return
     }
-    this.onWorkerFault(new Error(this.options.describeTimeout(call.timeoutMs)))
+    this.onWorkerFault(workerTimeoutError(this.options, call.timeoutMs))
   }
 
   private onWorkerExit(code: number): void {

@@ -25,6 +25,7 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
+import { WorkerThreadTimeoutError } from '../../worker-threads/worker-thread-transport'
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
 import { _internals as reconciliation } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 
@@ -52,6 +53,7 @@ let installGate: ReturnType<typeof suspension> | undefined
 let refreshReplyGate: ReturnType<typeof suspension> | undefined
 let activeWorkerPasses = 0
 let failWorkerPasses = 0
+let workerFailure: Error | undefined
 let onWorkerPass: ((request: Parameters<typeof runCodexHookPassRequest>[0]) => void) | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
@@ -67,7 +69,7 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
     onWorkerPass?.(request)
     if (failWorkerPasses > 0) {
       failWorkerPasses -= 1
-      throw new Error('trust worker failed')
+      throw workerFailure ?? new Error('trust worker failed')
     }
     if (request.mode === 'mirror' && mirrorGate) {
       await mirrorGate.pause()
@@ -145,6 +147,7 @@ describe('managed hook selection', () => {
     refreshReplyGate = undefined
     activeWorkerPasses = 0
     failWorkerPasses = 0
+    workerFailure = undefined
     onWorkerPass = undefined
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -525,13 +528,19 @@ describe('managed hook selection', () => {
     expect(runtimeHooks).toContain('echo keep-user')
   })
 
-  it.each([1, 2])('recovers settings and hooks (worker exits: %i)', async (failures) => {
+  it.each([
+    { name: '1 exit', failures: 1, declineMain: false, timeout: false },
+    { name: '2 exits', failures: 2, declineMain: false, timeout: false },
+    { name: '2 exits, declined main copy', failures: 2, declineMain: true, timeout: false },
+    { name: 'timeout', failures: 1, declineMain: false, timeout: true }
+  ])('recovers settings and hooks ($name)', async ({ failures, declineMain, timeout }) => {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'worker-fails-home')
     mkdirSync(systemHomePath, { recursive: true })
     mkdirSync(runtimeHomePath, { recursive: true })
 
     writeFileSync(join(systemHomePath, 'config.toml'), 'model = "fallback"\n')
+    writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "old"\n')
     seedDisabledHooks(systemHomePath, runtimeHomePath)
 
     let totalCopies = 0
@@ -542,12 +551,18 @@ describe('managed hook selection', () => {
         totalCopies += 1
         if (activeWorkerPasses === 0) {
           mainThreadCopies += 1
+          if (declineMain) {
+            return false
+          }
         }
         return realSync(homes)
       }
     )
 
+    const modes: string[] = []
+    onWorkerPass = (request) => modes.push(request.mode)
     failWorkerPasses = failures
+    workerFailure = timeout ? new WorkerThreadTimeoutError('trust worker timed out') : undefined
     const pinnedDeps = {
       getRuntimeHome: () => ({ prepareAccountHistoryForPinnedHome: async () => {} }),
       getSettings: () => hooksOffSettings('settled'),
@@ -560,13 +575,16 @@ describe('managed hook selection', () => {
       )
     )
     expect(mainThreadCopies).toBe(failures === 2 ? 1 : 0)
-    expect(totalCopies).toBe(1)
+    expect(totalCopies).toBe(declineMain ? 2 : 1)
+    expect(modes).toEqual(timeout ? ['refresh', 'mirror'] : ['refresh', 'mirror', 'refresh'])
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
       'model = "fallback"'
     )
     const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
-    expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
     expect(runtimeHooks).toContain('echo keep-user')
+    if (!timeout) {
+      expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
+    }
   })
 
   it('reuses unchanged named starts with 0 copies and writes nothing on a failed ownership check', async () => {
