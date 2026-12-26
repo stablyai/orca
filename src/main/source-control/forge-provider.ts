@@ -44,6 +44,11 @@ type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
   number: number
 }
 
+export type ForgeReviewCreationOptions = HostedReviewExecutionOptions & {
+  // Recovery must use the checkout inspected before submission, even if HEAD has moved.
+  currentHeadOid?: string | null
+}
+
 export type ForgeProvider = {
   id: ForgeProviderId
   supportsReviewCreation: boolean
@@ -54,7 +59,7 @@ export type ForgeProvider = {
     repoPath: string,
     input: CreateHostedReviewInput,
     executionHostId: ExecutionHostId,
-    options?: HostedReviewExecutionOptions
+    options?: ForgeReviewCreationOptions
   ): Promise<CreateHostedReviewResult>
 }
 
@@ -279,7 +284,7 @@ const giteaForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
+      input
     )
     return pr ? mapGiteaReview(pr) : null
   },
