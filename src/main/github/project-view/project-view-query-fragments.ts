@@ -106,6 +106,7 @@ export function fieldValuesSelection(
       ... on ProjectV2ItemFieldDateValue         { field { ...FieldConfig } date }
       ... on ProjectV2ItemFieldLabelValue        { field { ...FieldConfig } labels(first:10) { nodes { name color } } }
       ... on ProjectV2ItemFieldUserValue         { field { ...FieldConfig } users(first:5) { nodes { login name avatarUrl } } }
+      ... on ProjectV2ItemFieldMilestoneValue    { field { ...FieldConfig } milestone { title } }
       ${linkedPullRequestsFrag}
       ${issueFieldsFrag}
     }
