@@ -97,13 +97,12 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const groupSelector = getOptionalStringFlagAllowingEmpty(flags, 'group')
     const group =
       groupSelector === undefined ? undefined : await resolveProjectGroup(client, groupSelector)
+    const displayName = getOptionalStringFlag(flags, 'display-name')
     const result = await client
       .call<{ repo: Record<string, unknown> }>('repo.add', {
         path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
         ...(kind === undefined ? {} : { kind }),
-        ...(getOptionalStringFlag(flags, 'display-name') === undefined
-          ? {}
-          : { displayName: getOptionalStringFlag(flags, 'display-name') })
+        ...(displayName === undefined ? {} : { displayName })
       })
       .catch((error: unknown) => {
         if (
@@ -121,11 +120,17 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         throw error
       })
     let finalResult = result
+    if (displayName !== undefined) {
+      finalResult = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
+        repo: `id:${String(result.result.repo.id)}`,
+        updates: { displayName }
+      })
+    }
     if (group) {
       finalResult = await client.call<{ repo: Record<string, unknown> }>(
         'projectGroup.moveProject',
         {
-          repo: String(result.result.repo.id),
+          repo: `id:${String(result.result.repo.id)}`,
           groupId: group.id
         }
       )
@@ -148,7 +153,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    const groupSelector = getOptionalStringFlag(flags, 'group')
+    const groupSelector = getOptionalStringFlagAllowingEmpty(flags, 'group')
     const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
     if (
       visibility === undefined &&
