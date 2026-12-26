@@ -1,4 +1,7 @@
-import { replayIntoTerminal, replayIntoTerminalAsync } from '../../snapshots/replay-guard'
+import {
+  replayIntoTerminal,
+  replayIntoTerminalAsync
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalOutputPrefersRenderRefresh } from '@/lib/pane-manager/terminal-rendering/terminal-complex-script'
 import {
   buildPostReplayLiveAgentReattachReset,
@@ -19,6 +22,8 @@ import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/t
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 const TERMINAL_RENDERER_RISK_SCAN_TAIL_CHARS = 256
 
@@ -44,8 +49,21 @@ export type FreshSpawnFollowReset = {
   prepareFreshShellViewportForSpawn: (options: FreshSpawnOptions) => void
 }
 
+export type FreshSpawnFollowResetSession = PaneSessionBase &
+  FreshSpawnFollowReset &
+  Pick<
+    ConnectPanePtySession,
+    | 'cancelFreshSpawnFollowReset'
+    | 'freshSpawnFollowResetDisposables'
+    | 'idleCursorReset'
+    | 'shouldRefreshForegroundSynchronously'
+    | 'kittyKeyboardModes'
+    | 'shouldPreserveAgentReattachModes'
+    | 'windowsPtyModel'
+  >
+
 /** Follow-output reset, replay writes, and the fresh-shell viewport. */
-export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void {
+export function bindFreshSpawnFollowReset(session: FreshSpawnFollowResetSession): void {
   session.resetFreshSpawnFollowOutput = (): void => {
     session.cancelFreshSpawnFollowReset()
     markTerminalFollowOutput(session.pane.terminal)
@@ -209,7 +227,7 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
 }
 
 /** Nothing on screen or in scrollback, and the cursor home: no content or stale position to fix. */
-function isTerminalBlank(terminal: ConnectPanePtySession['pane']['terminal']): boolean {
+export function isTerminalBlank(terminal: ManagedPane['terminal']): boolean {
   const buffer = terminal.buffer.active
   if (buffer.baseY > 0 || buffer.cursorX > 0 || buffer.cursorY > 0) {
     return false

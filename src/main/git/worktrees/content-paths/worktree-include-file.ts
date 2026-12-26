@@ -8,6 +8,7 @@ import {
   listWorktreeIncludePatternCandidates,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
+import { getSafeRelativePath } from './worktree-symlink-detection'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
 export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
@@ -38,7 +39,14 @@ export function parseWorktreeIncludeFile(content: string): {
       patterns.push(line.replace(/^(!?)\.\//, '$1/'))
       continue
     }
-    const normalized = line.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    // One leading slash means the repo root, as in .gitignore; a second one stays and is rejected as unsafe.
+    const normalized = line
+      .replace(/\\/g, '/')
+      .replace(/^\//, '')
+      .split('/')
+      .filter((segment) => segment !== '.')
+      .join('/')
+      .replace(/\/+$/, '')
     if (normalized) {
       literals.add(normalized)
     }
@@ -130,8 +138,11 @@ async function resolvePatterns(
       options
     )
     const candidates = matches
-      // The copier trims names, which would point it at a different file.
-      .filter((path) => isSafeIncludePath(path) && path === path.trim())
+      // The copier normalizes names, which would point it at a different file.
+      .filter((path) => {
+        const safePath = getSafeRelativePath(path, { preserveEdgeSpaces: true })
+        return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
+      })
       .sort()
     const copyable = await withoutLinkedWorktrees(
       repoPath,

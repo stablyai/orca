@@ -14,12 +14,15 @@ import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-repor
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import type { RedirectedMailWaits } from './redirected-mail-waits'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
+  | 'interrupted'
   | 'errored'
   | 'needs-input'
   | 'exited'
@@ -51,6 +54,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** A person closed its chat, so it is not to be started again unasked. */
+  closedBy?: 'user'
   /** Optional sanitized warning attached to a `start-failed` stop. */
   warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
@@ -60,8 +65,8 @@ export type WorkerTurnStop = {
   /** A start that never got a terminal has no output to read. */
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
-   *  is still not ready. */
-  blockedStart?: { screen: string; readyBy: number }
+   *  is still not ready; a reused terminal's start waits however long the person takes. */
+  blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
@@ -118,14 +123,20 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
+  /** The same wait on the worker's own Run, where its Dispatch's mail is redirected. */
+  redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
+  /** The coordinator open here that a mailbox reaches; unknown reads as none. */
+  liveCoordinator?: (mailbox: string) => ApprovalCoordinator | null
   /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */
   coordinatorApprovals?: () => boolean
   /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
   chatWaitsOnBackground?: (sessionId: string) => boolean
+  /** Silence, not the agent, ended this chat's last turn: its model-wait watch reports it instead. */
+  chatTurnEndInferred?: (sessionId: string) => boolean
   /** A chat whose open turn waits on a command it moved to the background. */
   chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
@@ -157,23 +168,31 @@ export function isDeliberateRest(
     | 'requestError'
     | 'backgroundWait'
   >,
-  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
-): boolean {
+  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'redirectedMailWaits'>
+): boolean | 'reported' | { mailboxes: string[] } {
   const dispatchId = workerTurnStopDispatchId(target)
-  if (stop.requestError && !stop.requestError.heldByWaits) {
+  if (stop.reason === 'interrupted' || (stop.requestError && !stop.requestError.heldByWaits)) {
     return false
   }
   if (stop.reason === 'background-wait') {
     return true
   }
-  return (
-    deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-    (stop.reason === 'finished' &&
-      (db.awaitsAnswerToLatestQuestion(dispatchId) ||
-        rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
-        hasOutboundCoordinatorReport(db, target, stop) ||
-        (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))))
-  )
+  const dispatchWait = deps.isWaitingForMail(`dispatch:${dispatchId}`)
+  if (stop.reason !== 'finished') {
+    return dispatchWait
+  }
+  const runWait = deps.redirectedMailWaits?.hold(db, dispatchId)
+  if (
+    dispatchWait ||
+    db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
+    (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
+  ) {
+    return runWait ?? true
+  }
+  if (hasOutboundCoordinatorReport(db, target, stop)) {
+    return 'reported'
+  }
+  return runWait ?? rejectedReportInTurn(db, dispatchId, stop.turnStartedAt)
 }
 
 /** Writes a stop report under `id`; `stored` runs in the same transaction as a local report's mail.
@@ -192,10 +211,11 @@ export function sendWorkerReport(
     dispatchId,
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
+    ...(stop.closedBy ? { closedBy: stop.closedBy } : {}),
     ...(stop.approval ? { approval: stop.approval } : {})
   }
   // A worker_done its Run home has not acknowledged yet is still a report.
-  if (target.kind === 'remote' && db.hasPendingFederatedWorkerReport(dispatchId)) {
+  if (target.kind === 'remote' && db.relayReports.hasPendingFederatedWorkerReport(dispatchId)) {
     return false
   }
   const woken: [string, string][] = []
@@ -266,7 +286,7 @@ function mailWorkerReport(
           taskId: dispatch.task_id,
           dispatchId: dispatch.id,
           chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
-          taskReady: db.getTask(dispatch.task_id)?.status === 'ready',
+          taskReady: db.tasks.getTask(dispatch.task_id)?.status === 'ready',
           coordinatorApprovals: deps.coordinatorApprovals?.() === true
         })
       }),
@@ -275,7 +295,7 @@ function mailWorkerReport(
     },
     (handle, type) => woken.push([handle, type])
   )
-  return db.getMessageById(id) !== undefined
+  return db.inbox.getMessageById(id) !== undefined
 }
 
 const FAILED_LEAD_FENCE_PREFIX = 'failed-lead:'
@@ -315,7 +335,7 @@ export function reportWorkerApprovalClosed(
   refines = false
 ): void {
   const { approval, selfAnswered = false } = closed
-  const status = db.getDispatchContextById(dispatch.id)?.status
+  const status = db.dispatches.getDispatchContextById(dispatch.id)?.status
   // Unanswered, and its worker already ended: the card reads that on its own, and the coordinator
   // was told the worker ended; a second notice adds nothing.
   if (!approval.outcome?.decision && status !== 'pending' && status !== 'dispatched') {

@@ -8,23 +8,23 @@ import {
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { botItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
-} from '../../../bots/bot-item-dispatch-facts'
+} from '../../../bots/items/bot-item-dispatch-facts'
 import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
-import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-items-edits'
-import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/items/bot-items-edits'
+import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
 import {
   assertBotItemLinkRoom,
-  linkWords,
+  uniqueBotItemLinks,
   type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Automation } from '../../../../shared/automations/automation-definition'
@@ -46,6 +46,7 @@ const ADD = defineMethod({
   name: 'bots.items.add',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsAdd,
   handler: addItem
 })
@@ -54,6 +55,7 @@ const SET = defineMethod({
   name: 'bots.items.set',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
@@ -159,6 +161,7 @@ const COMMENT = defineMethod({
   name: 'bots.items.comment',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
@@ -229,6 +232,7 @@ const DONE = defineMethod({
   name: 'bots.items.done',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsDone,
   handler: (params, context) => closeBotItem(context, params, 'done')
 })
@@ -237,6 +241,7 @@ const CANCEL = defineMethod({
   name: 'bots.items.cancel',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsCancel,
   handler: (params, context) => closeBotItem(context, params, 'canceled')
 })
@@ -245,6 +250,7 @@ const LINK = defineMethod({
   name: 'bots.items.link',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
@@ -263,8 +269,7 @@ const LINK = defineMethod({
     const links = linksOutsideLinkedChains(db, held, requested)
     if (params.check) {
       // The write's own bound, so nothing is created that can't link.
-      const fresh = links.filter((l) => !held.some((h) => h.kind === l.kind && h.ref === l.ref))
-      assertBotItemLinkRoom(held.length, new Set(fresh.map(linkWords)).size)
+      assertBotItemLinkRoom(held.length, uniqueBotItemLinks(links, held).length)
       return null
     }
     const outcome = await store.link(

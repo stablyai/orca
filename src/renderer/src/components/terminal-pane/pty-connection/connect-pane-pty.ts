@@ -22,6 +22,8 @@ import type { AgentType } from '../../../../../shared/agent-status/contracts/age
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 
 import { shouldWritePtyOutputForeground } from './output/foreground-output-visibility'
+import { ReattachLiveDataDeferral } from './output/reattach-live-data-deferral'
+import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -108,9 +110,7 @@ export function connectPanePty(
   session.pendingHiddenSnapshotFit = null
   session.pendingReattachFit = null
   session.cancelFreshSpawnFollowReset = (): void => {}
-  session.cleanupHiddenOutputRestoreDeferredRetry = (): void => {}
-  session.cleanupHiddenOutputRestoreForegroundDeadline = (): void => {}
-  session.cleanupHiddenOutputRestoreFloodRepaint = (): void => {}
+  initializeHiddenOutputRestoreState(session)
   session.flushRemoteProgramRedraw = (): void => {}
   session.resetRendererOrderedSeqForPtyExit = () => {}
   session.cleanupStartupDraftPasteTimers = (): void => {}
@@ -293,9 +293,7 @@ export function connectPanePty(
   initializeTerminalInputActivityState(session)
 
   session.hasReceivedPtyOutput = false
-  session.deferredReattachLiveData = null
-  session.reattachLiveDataDeferralDepth = 0
-  session.deferredReattachLiveDataOwners = new Map<number, { failed: boolean }>()
+  session.reattachDeferral = new ReattachLiveDataDeferral(session)
   session.transportStreamGeneration = 0
   installTerminalInputActivity(session)
   bindAcceptedTerminalInputActivity(session)

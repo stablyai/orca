@@ -33,6 +33,8 @@ export type InstalledAgentSkillScan = {
 export type InstalledAgentSkillVerdict = {
   /** Nothing proves the skill absent, so no surface may render it as undone. */
   installedUnverifiable: boolean
+  /** The request itself failed, unlike an unreadable folder, which affects only its readers. */
+  scanFailed: boolean
   /** The scan's own failure, else the advisory an unverifiable negative earns. */
   error: string | null
 }
@@ -49,6 +51,7 @@ export function getInstalledAgentSkillVerdict(
       (!scan.settled && scan.error !== null))
   return {
     installedUnverifiable,
+    scanFailed: scan.error !== null,
     error:
       scan.error ??
       (installedUnverifiable

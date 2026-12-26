@@ -1,6 +1,8 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
@@ -41,6 +43,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     name: 'orchestration.dispatch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -71,7 +74,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
         const maxDepth = runtime.getNestedWorkerMaxDepth()
-        const previewDepth = db.resolveChildDispatchDepth(
+        const previewDepth = db.dispatchDepth.resolveChildDispatchDepth(
           resolveDispatchCreator(runtime, params.from, orchestrationCaller),
           maxDepth
         )
@@ -160,7 +163,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       revalidateLegacyCoordinator?.()
-      const ctx = db.createDispatchContext({
+      const ctx = db.dispatches.createDispatchContext({
         taskId: params.task,
         assigneeHandle: to,
         assigneePaneKey,
@@ -207,7 +210,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               runsOnNativeWindows: cliTarget.runsOnNativeWindows
             })
             if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
-              db.recordDispatchBriefContext(ctx.id, {
+              db.dispatchBriefs.recordDispatchBriefContext(ctx.id, {
                 runsInAntigravity: cliTarget.runsInAntigravity
               })
             }
@@ -239,7 +242,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.failDispatch(ctx.id, errorMessage(err))
+            db.dispatchCompletion.failDispatch(ctx.id, errorMessage(err))
           }
           throw err
         }
@@ -262,18 +265,25 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
       }
-      const ctx = db.getDispatchContext(params.task)
+      // A paired retry can supersede a failed local dispatch. Preamble previews stay local.
+      const remote = !params.preamble && currentRemoteAttempt(db, params.task)
+      if (remote) {
+        const { dispatch } = await remoteWorkerShow(runtime, remote)
+        return { dispatch }
+      }
+      const ctx = db.dispatches.getDispatchContext(params.task)
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
-        const task = db.getTask(params.task)
+        const task = db.tasks.getTask(params.task)
         if (!task) {
           throw new Error(`Task not found: ${params.task}`)
         }

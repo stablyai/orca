@@ -1,7 +1,7 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -18,13 +18,7 @@ import {
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export {
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  type TelegramPendingStatusMessage,
-  type TelegramSeenPerson,
-  type TelegramSentAnswerProgress,
-  type TelegramTrackedThread
-} from './telegram-state-codec'
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS } from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
@@ -104,23 +98,26 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  claimMessage = (telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> =>
-    this.claimMessages(telegramBotId, [dedupKey], now)
+  /**
+   * After a quiet week Telegram picks its next update ID at random, maybe lower. Only then is a whole
+   * batch below the offset, so only then does the offset move down.
+   */
+  followIdRestart(telegramBotId: string, updateIds: readonly number[]): void {
+    const bot = this.ensureBot(telegramBotId)
+    if (updateIds.length > 0 && updateIds.every((id) => id < bot.updateOffset)) {
+      bot.updateOffset = Math.min(...updateIds)
+      this.schedulePersist()
+    }
+  }
 
-  /** Claims every key at once; false when all of them were claimed before. */
-  async claimMessages(
-    telegramBotId: string,
-    dedupKeys: readonly string[],
-    now: number
-  ): Promise<boolean> {
+  async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
     await this.load()
-    const { seenMessages } = this.ensureBot(telegramBotId)
-    pruneSeenMessages(seenMessages, now)
-    const unclaimed = dedupKeys.filter((key) => !(key in seenMessages))
-    if (unclaimed.length === 0) {
+    const bot = this.ensureBot(telegramBotId)
+    pruneSeenMessages(bot.seenMessages, now)
+    if (dedupKey in bot.seenMessages) {
       return false
     }
-    unclaimed.forEach((key) => (seenMessages[key] = now))
+    bot.seenMessages[dedupKey] = now
     this.schedulePersist()
     return true
   }

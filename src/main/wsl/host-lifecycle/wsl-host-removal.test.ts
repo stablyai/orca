@@ -6,6 +6,7 @@ import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-su
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
+import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 const store = vi.hoisted((): { removed: string[]; pending: string[] } => ({
@@ -125,14 +126,14 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
     expect(store).toEqual({ removed: [record.environmentId], pending: [] })
   })
 
-  it('keeps an older sealed port refusal pending, as any unproven stop', async () => {
+  it('removes it on the first Remove once its distro was replaced', async () => {
     const connector = unreachableConnector()
     connector.stopServer = async () => {
-      throw OrcadManagedIdentityError.foreignPort(6800, 'socket closed (4003)', true)
+      throw new WslDistroReplacedError(record.distro)
     }
     const removal = await removeWslHostServer(userDataPath, connector, record)
-    expect(removal.removed).toBe(false)
-    expect(store.pending).toEqual([record.environmentId])
+    expect(removal).toEqual({ removed: true, serverStop: { stopped: true } })
+    expect(store).toEqual({ removed: [record.environmentId], pending: [] })
   })
 
   it('forgets it without contacting the distro', async () => {

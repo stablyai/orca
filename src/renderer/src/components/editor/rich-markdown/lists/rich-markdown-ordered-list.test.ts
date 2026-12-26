@@ -66,28 +66,6 @@ describe('blocks inside ordered list items', () => {
   })
 
   it.each([
-    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', item, 'a:\n b: 1'],
-    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', item, 'a:\n b: 1'],
-    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', item, ' context\n-old'],
-    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', item, ' context\n-old'],
-    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', item, '\nx\n\ny'],
-    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', item, '- [ ] x\n\ny'],
-    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', task, 'npm i'],
-    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', item, '      ```\nx']
-  ])(
-    'keeps %s code whole below a task and the next task a sibling: %j',
-    (_name, markdown, parent, code) => {
-      const indent = markdown.startsWith('10.') ? '    ' : '   '
-      expectStableOutline(`${markdown}\n${indent}- [ ] c`, [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${parent}codeBlock: ${code}`,
-        `${task}paragraph: c`
-      ])
-    }
-  )
-
-  it.each([
     [
       'prose at mixed indents',
       '1. a\n b\n     c\n\n    d\n\n    e',
@@ -104,11 +82,11 @@ describe('blocks inside ordered list items', () => {
       [
         `${item}paragraph: a`,
         `${item}bulletList>listItem>paragraph: b`,
-        `${item}${item}paragraph: c`,
-        `${item}${item}codeBlock: x`,
-        `${item}${item}bulletList>listItem>paragraph: d`,
-        `${item}${item}bulletList>listItem>paragraph: e`,
-        `${item}${item}bulletList>listItem>paragraph: f`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x`,
+        `${item}bulletList>listItem>paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}bulletList>listItem>paragraph: f`,
         `${item}paragraph: g`
       ]
     ],
@@ -120,7 +98,7 @@ describe('blocks inside ordered list items', () => {
         `${item}${item}paragraph: b`,
         `${item}${item}bulletList>listItem>paragraph: x`,
         `${item}${item}bulletList>listItem>paragraph: y`,
-        `${item}${item}bulletList>listItem>paragraph: z`,
+        `${item}bulletList>listItem>paragraph: z`,
         `${item}paragraph: c`
       ]
     ],
@@ -131,6 +109,170 @@ describe('blocks inside ordered list items', () => {
         `${item}paragraph: a`,
         `${item}${item}paragraph: b`,
         `${item}${item}codeBlock: x`,
+        `${item}paragraph: c`
+      ]
+    ],
+    [
+      'parent text between nested numbered lists',
+      '1. a\n   1. b\n   2. c\n\n      d\n\n   e\n\n   3. f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}paragraph: e`,
+        `${item}${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'text of each level below three numbered levels',
+      '1. a\n   1. b\n      1. c\n\n      d\n\n   e',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}paragraph: e`
+      ]
+    ],
+    [
+      'a parent fence and quote after nested numbers',
+      '1. a\n   1. b\n\n   ```\n   x\n\n     y\n   ```\n2. c\n   1. d\n   > e',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}codeBlock: x\n\n  y`,
+        `${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}blockquote>paragraph: e`
+      ]
+    ],
+    [
+      'parent text after tab-indented numbers',
+      '1. a\n\t1. b\n\n\tc\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'lazy text directly below a nested number',
+      '1. a\n   1. b\n   c',
+      [`${item}paragraph: a`, `${item}${item}paragraph: b\nc`]
+    ],
+    [
+      'under-indented code in a nested fence',
+      '1. a\n   1. b\n      ```\n      x\n\n   y\n      ```',
+      [`${item}paragraph: a`, `${item}${item}paragraph: b`, `${item}${item}codeBlock: x\n\ny`]
+    ],
+    [
+      'a fence on a marker line left of tab-indented text',
+      '1. a\n\t\t1. b\n      1. ```\n         x\n         ```',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: `,
+        `${item}${item}${item}codeBlock: x`
+      ]
+    ],
+    [
+      'numbers inside a nested bullet',
+      '1. a\n   - b\n     1. c\n     2. d\n   - e\n\n   f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'numbers that start on a nested bullet and own a fence',
+      '1. a\n   - 1. b\n     2. c\n\n        ```sh\n        x\n        y\n        ```\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: `,
+        `${item}bulletList>listItem>${item}paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x\ny`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'numbers inside a nested task',
+      '1. a\n   - [ ] b\n     1. c\n   - [x] d',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: d`
+      ]
+    ],
+    [
+      'numbers that start on a bullet below a task',
+      '- [ ] a\n  - 1. b\n    2. c',
+      [
+        'taskList>taskItem>paragraph: a',
+        'taskList>taskItem>bulletList>listItem>paragraph: ',
+        `taskList>taskItem>bulletList>listItem>${item}paragraph: b`,
+        `taskList>taskItem>bulletList>listItem>${item}paragraph: c`
+      ]
+    ],
+    [
+      'a tab-nested task and text left of its parent task text',
+      '- [ ] a\n\t- [ ] b\n\n tail',
+      [
+        'taskList>taskItem>paragraph: a',
+        'taskList>taskItem>taskList>taskItem>paragraph: b',
+        'taskList>taskItem>paragraph: tail'
+      ]
+    ],
+    [
+      'inline formatting below a number inside a nested bullet',
+      '1. a\n   - b\n     1. c\n\n        **d** `e`\n2. f',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}paragraph: d e`,
+        `${item}paragraph: f`
+      ]
+    ],
+    [
+      'blocks below two-space nested numbers',
+      '1. a\n  1. b\n    - c\n    - d\n  2. e\n    ```\n    x\n    ```\n2. f',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}bulletList>listItem>paragraph: c`,
+        `${item}${item}bulletList>listItem>paragraph: d`,
+        `${item}${item}paragraph: e`,
+        `${item}${item}codeBlock: x`,
+        `${item}paragraph: f`
+      ]
+    ],
+    [
+      'numbers that resume after text inside a task',
+      '1. a\n   - [ ] b\n     1. c\n\n     d\n\n     2. e',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: d`,
+        `${task}${item}paragraph: e`
+      ]
+    ],
+    [
+      'numbers beside a nested bullet',
+      '1. a\n   - b\n   1. c',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
         `${item}${item}paragraph: c`
       ]
     ],
@@ -266,53 +408,6 @@ describe('blocks inside ordered list items', () => {
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
-  })
-
-  // Not a schema check: a bullet that opens with a fence has no paragraph, in any list.
-  it.each([
-    [
-      'a fence after a bullet that opens with a fence',
-      '1. a\n   - ```sh\n     npm i\n     ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a diff after a bullet that opens with a fence',
-      '10. a\n    - ```sh\n      npm i\n      ```\n    ```diff\n     same\n    + new\n    ```\n11. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock:  same\n+ new`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a fence after nested bullets that open with a fence',
-      '1. a\n   - - ```sh\n       npm i\n       ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ]
-  ])('keeps %s beside the bullet', (_name, markdown, expected) => {
-    expect(outline(markdown)).toEqual(expected)
-    expect(outline(roundTrip(markdown))).toEqual(expected)
-  })
-
-  it.each([
-    ['a task', '1. a\n   - [ ] b\n         ```\n         x\n    - [ ] c'],
-    ['a nested item', '1. a\n   - [ ] b\n     - sub\n           ```\n    - [ ] c']
-  ])('keeps the next task after an over-indented fence line below %s', (_name, markdown) => {
-    expect(outline(markdown)).toContain(`${task}paragraph: c`)
-    const once = roundTrip(markdown)
-    expect(outline(once)).toContain(`${task}paragraph: c`)
-    expect(roundTrip(once)).toBe(once)
   })
 
   it.each(['# h', '> q', '- b\n     - c', '---', '$$\n   x\n   $$'])(

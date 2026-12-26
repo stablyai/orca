@@ -3,14 +3,13 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   hostUsageLimitStops,
   type HostUsageLimitStop
-} from '../../../../src/shared/bots/host-usage-limit-stops'
+} from '../../../../src/shared/bots/hosts/host-usage-limit-stops'
 import { readSharedNow, useSharedNowSnapshot } from '../../hooks/use-now'
 import { mobileStructuredSessionStatusFeed } from '../../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import { useRpcClientContext } from '../../transport/connection/client-context'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 type TimedStop = HostUsageLimitStop & { now: number }
-
-const noSubscription = (): (() => void) => () => {}
 
 /** `pairedHostId`: the paired computer whose feed lists the bot's sessions; null reads nothing.
  *  The host's stops are derived once for every row; each compares one string, so a stop elsewhere
@@ -23,7 +22,7 @@ export function useMobileBotUsageLimitStop(
   const clients = useRpcClientContext()
   const subscribe = useCallback(
     (notify: () => void) =>
-      pairedHostId ? clients.subscribeHostState(pairedHostId, notify) : noSubscription(),
+      pairedHostId ? clients.subscribeHostState(pairedHostId, notify) : subscribeToNothing(),
     [clients, pairedHostId]
   )
   const readClient = useCallback(
@@ -44,7 +43,7 @@ export function useMobileBotUsageLimitStop(
     const stop = stopAt(readSharedNow(intervalMs))
     return stop ? JSON.stringify(stop) : ''
   }, [stopAt, intervalMs])
-  const key = useSyncExternalStore(stops?.subscribe ?? noSubscription, readStop, readStop)
+  const key = useSyncExternalStore(stops?.subscribe ?? subscribeToNothing, readStop, readStop)
   const stop = useMemo<HostUsageLimitStop | null>(() => (key ? JSON.parse(key) : null), [key])
   // A clock change can expire a stop or restore one after a backwards time adjustment.
   const now = useSharedNowSnapshot(

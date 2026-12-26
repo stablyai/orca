@@ -10,7 +10,7 @@ function withEditor<T>(source: string, run: (editor: Editor) => T): T {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
+    extensions: createRichMarkdownExtensions({ codec, hidesIndentation: true }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
   })
@@ -132,18 +132,36 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
     })
   })
 
-  it('keeps escapes inside lists and blockquotes without escaping multiline raw inline HTML', () => {
-    const nested = '- \\- x\n- 1\\. y\n\n> \\# z\n'
-    expect(roundTrip(nested)).toBe(nested.trimEnd())
-    expect(readDocJson(roundTrip(nested))).toEqual(readDocJson(nested))
+  it('keeps a numbered line after a hard break inside a list item as text', () => {
+    // Why: `15\\. März` lost its escape on save and reopened as a new list item.
+    const source = '1. Anreise:  \n15\\. März 2027\n2. Hotel buchen'
+    expect(roundTrip(source)).toBe(source)
+    expect(readDocJson(roundTrip(source))).toEqual(readDocJson(source))
+  })
 
-    const rawHtml = 'Hello <span title="a\n- b">world</span>\n\\- c'
-    expect(roundTrip(rawHtml)).toBe(rawHtml)
-    expect(readDocJson(roundTrip(rawHtml))).toEqual(readDocJson(rawHtml))
-
-    const linkTitleAndRawHtml =
-      '[x **y**](https://example.com "a\nb") <span title="c\n- d">x</span>'
-    expect(roundTrip(linkTitleAndRawHtml)).toBe(linkTitleAndRawHtml)
-    expect(readDocJson(roundTrip(linkTitleAndRawHtml))).toEqual(readDocJson(linkTitleAndRawHtml))
+  it('saves indented text as the text it shows and leaves the rest of the file alone', () => {
+    const source = 'Title\n=====\n\n* one\n\nend\n'
+    withEditor(source, (editor) => {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      const indented = ['    total = w * h * 2', '    ', '\t- return my_sum'].map((text) => ({
+        type: 'paragraph',
+        content: [{ type: 'text', text }]
+      }))
+      editor.commands.insertContentAt(editor.state.doc.content.size, indented)
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        `${source}\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n`
+      )
+      editor.commands.insertContentAt(secondParagraphStart(editor) + 'one'.length + 2, {
+        type: 'listItem',
+        content: indented.slice(0, 1)
+      })
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        'Title\n=====\n\n* one\n* total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+      )
+    })
   })
 })

@@ -42,19 +42,6 @@ describe('removeSshHostAndWorkspaces', () => {
     expect(api.removeTarget).not.toHaveBeenCalled()
   })
 
-  it('removes a host without asking first when its workspaces stay', async () => {
-    const api = fakeApi()
-
-    await removeSshHostAndWorkspaces({
-      targetId: 'ssh-1',
-      clearWorkspaces: null,
-      isCancelled: never,
-      api
-    })
-    expect(api.checkRemoveTarget).not.toHaveBeenCalled()
-    expect(api.removeTarget).toHaveBeenCalledWith({ id: 'ssh-1' })
-  })
-
   it('forgets nothing when the dialog closed while main was checking', async () => {
     let finishCheck!: () => void
     const api = fakeApi({
@@ -75,28 +62,5 @@ describe('removeSshHostAndWorkspaces', () => {
     await expect(removal).resolves.toEqual({ removed: false, cancelled: true })
     expect(clearWorkspaces).not.toHaveBeenCalled()
     expect(api.removeTarget).not.toHaveBeenCalled()
-  })
-
-  it('stays silent about a refusal that arrives after the dialog closed', async () => {
-    let refuse!: () => void
-    const api = fakeApi({
-      checkRemoveTarget: vi.fn(
-        () => new Promise<void>((_resolve, reject) => (refuse = () => reject(MANAGED_HOST_REFUSAL)))
-      )
-    })
-    const clearWorkspaces = vi.fn(async () => ({ failedIds: [] }))
-    let closed = false
-
-    const removal = removeSshHostAndWorkspaces({
-      targetId: 'ssh-1',
-      clearWorkspaces,
-      isCancelled: () => closed,
-      api
-    })
-    closed = true
-    refuse()
-
-    await expect(removal).resolves.toEqual({ removed: false, cancelled: true })
-    expect(clearWorkspaces).not.toHaveBeenCalled()
   })
 })

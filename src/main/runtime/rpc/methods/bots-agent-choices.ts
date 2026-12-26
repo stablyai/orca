@@ -15,9 +15,9 @@ import {
   newBotAgent,
   readyBotDefaultAgent,
   type BotNewChatAgent
-} from '../../../../shared/bots/bot-agent-choices'
+} from '../../../../shared/bots/settings/bot-agent-choices'
 import type { BotAgent } from '../../../../shared/bot-types'
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
@@ -152,6 +152,7 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
   share: SHARE_SCOPED,
+  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
   params: BotAgentChoices,
   handler: async ({ proposedName }, context) => {
     const share = botShareScopedView(context)?.['bots.agentChoices']

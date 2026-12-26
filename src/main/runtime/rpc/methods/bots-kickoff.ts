@@ -1,12 +1,12 @@
 import { BotChat } from '../../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../../shared/bot-types'
-import { botFirstKickoff } from '../../../../shared/bots/bot-import'
-import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
-import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
-import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
-import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
+import { botFirstKickoff } from '../../../../shared/bots/create/bot-import'
+import { releaseReplacedHomes } from '../../../bots/workspaces/bot-home-chat-name'
+import { retryBotKickoff } from '../../../bots/create/bot-kickoff-retry'
+import { BotSessionRefusedError } from '../../../bots/chats/bot-session-refused-error'
+import { requireStructuredHost, runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { callerHomeOf } from './bots-caller-home'
 
@@ -54,6 +54,7 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
@@ -84,6 +85,7 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.kickoff.retry',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotChat,
     // A new bot's Try again: its first turn ended without a word.
     handler: async (params, { runtime }) => {

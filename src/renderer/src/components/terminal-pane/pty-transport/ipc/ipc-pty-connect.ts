@@ -1,10 +1,12 @@
 import { markFreshPtyDuringShutdown } from '../shutdown/pty-shutdown-data-suspension'
-import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { admitTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { getHostShellForProjectRuntime } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
   clearConsumedPreHandlerPtyExit,
@@ -141,7 +143,11 @@ export async function connectIpcPty(
       (spawnResult.wslDistro
         ? 'wsl.exe'
         : isWindows && spawnResult.wslDistro === null
-          ? 'powershell.exe'
+          ? // Null proves only that the shell is not WSL; main forgets which one across a restart.
+            getHostShellForProjectRuntime(
+              transportOptions.shellOverride,
+              transportOptions.localEffectiveShell
+            )
           : undefined)
     if (resolvedShell) {
       context.noteEffectiveShell?.(resolvedShell)
@@ -267,7 +273,8 @@ function handleConnectError(
         .onError?.('SSH connection is not active. Use the reconnect dialog or Settings to connect.')
     }
   } else {
-    context.getCallbacks().onError?.(message)
+    // Coded: the offline strip and the toast know this refusal by its code, and the toast translates it.
+    context.getCallbacks().onError?.(wslBridgeOfflineRefusal(error) ? errorMessage(error) : message)
   }
   return undefined
 }

@@ -1,5 +1,12 @@
 // What a flush's builds keep as the window drew it, for one frame source.
 
+import {
+  getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
@@ -16,13 +23,20 @@ export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>
 ): LayoutFrameBuildHolds {
-  const isRemote =
-    source.target.kind === 'environment' || Boolean(source.subscribeParams?.environmentId)
+  const environmentId =
+    source.target.kind === 'environment'
+      ? source.target.environmentId
+      : source.subscribeParams?.environmentId
+  const isRemote = Boolean(environmentId)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
+    draftsOnArrivalOnly: isRemote,
+    arrivingFiles: source.arrivingFiles,
+    isShownInAnotherWindow: (key, isFileElsewhere) =>
+      isShownInAnotherWindow(key, environmentId, isFileElsewhere),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {
@@ -31,4 +45,21 @@ export function layoutFrameSourceHolds(
       return fields
     }
   }
+}
+
+/** Another window shows the workspace, or some of its tabs. `isFileElsewhere`: what the frame says of one file. */
+export function isShownInAnotherWindow(
+  key: string,
+  environmentId?: string,
+  isFileElsewhere?: boolean
+): boolean {
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const { splitByWorkspace } = getWindowOwnershipSnapshot()
+  return (
+    // Until it knows the owners, a second window counts every workspace as not its own.
+    (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
+    // Frames tell of a tab's move to another window before the ownership does.
+    (isFileElsewhere ??
+      Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length))
+  )
 }

@@ -2,26 +2,26 @@ import React, { Suspense, useState } from 'react'
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { AttentionDot } from '../AttentionDot'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
-import { useBotComputerLabel } from '../use-bot-host-label'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
@@ -85,17 +85,17 @@ export function BotLarkCard(p: {
   const people = useLarkWhoCanAsk(bot, app)
 
   const copyAdminApprovalLink = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(larkAdminApprovalUrl(app.region, app.appId))
-      toast.success(
-        t('bots.lark.connection.adminLinkCopied', 'Admin approval link copied to clipboard')
+    await copyClipboardText({
+      text: larkAdminApprovalUrl(app.region, app.appId),
+      failureMessage: t(
+        'bots.lark.connection.adminLinkCopyFailed',
+        'Could not copy admin approval link'
+      ),
+      successMessage: t(
+        'bots.lark.connection.adminLinkCopied',
+        'Admin approval link copied to clipboard'
       )
-    } catch (error: unknown) {
-      toast.error(
-        t('bots.lark.connection.adminLinkCopyFailed', 'Could not copy admin approval link'),
-        { description: describeClipboardWriteFailure(error) }
-      )
-    }
+    })
   }
 
   const checkApproval = async (): Promise<void> => {

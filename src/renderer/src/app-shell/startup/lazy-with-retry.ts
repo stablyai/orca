@@ -25,7 +25,9 @@ import {
   waitForInFlightRecovery,
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
+import { waitForWebServer } from './wait-for-web-server'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { sleep } from '#shared/timers/sleep'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -71,8 +73,6 @@ let reloadRequestsThisDocument = 0
 // Settles once the in-flight request has unwound its guard and budget; a landed reload never settles it.
 let inFlightReload: Promise<LazyChunkRecoveryAttemptOutcome> | null = null
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** Recovery is spent, so name the failure in the one way the boundary can contain. */
 function containedChunkFailure(
   lastError: unknown,
@@ -104,7 +104,7 @@ export async function loadChunkWithRetry<T>(
       lastError = error
       if (attempt < retries) {
         // Exponential backoff absorbs transient fetch hiccups (HTTP / relay / SSH).
-        await wait(baseDelayMs * 2 ** attempt)
+        await sleep(baseDelayMs * 2 ** attempt)
         if (options.retryWhileNeeded && canRecover?.() === false) {
           break
         }
@@ -112,14 +112,27 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = errorMessage(lastError)
-  const reloadGuardState = readChunkReloadGuardState()
-
   if (canRecover?.() === false) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
     // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
     throw containedChunkFailure(lastError, reloadKey, bundleReplaced)
   }
+
+  // While the server is down, a reload would replace the page with the browser's error page.
+  const server = await waitForWebServer()
+  if (server === 'returned') {
+    return loadChunkWithRetry(factory, options)
+  }
+  if (server === 'slow') {
+    // Once only: a server that is always slow must still reach the reload.
+    try {
+      return await factory()
+    } catch (error) {
+      lastError = error
+    }
+  }
+  const failureMessage = errorMessage(lastError)
+  const reloadGuardState = readChunkReloadGuardState()
 
   if (
     typeof window !== 'undefined' &&
@@ -218,6 +231,28 @@ export function lazyWithRetry<T extends AnyComponent>(
   options?: LazyWithRetryOptions
 ): LazyExoticComponent<T> {
   return lazy(() => loadLazyWithRetry(factory, options))
+}
+
+/** Only the first load may reload the window. Boundary retries just fetch the missing chunk. */
+export function lazyWithLocalRetry<T extends AnyComponent>(
+  factory: LazyFactory<T>,
+  options?: Pick<LazyWithRetryOptions, 'reloadKey'>
+): LazyMount<T> {
+  let loaded: T | null = null
+  let firstLoad = true
+  return createLazyMount(
+    () => loaded,
+    async (canRecover) => {
+      const allowReload = firstLoad
+      firstLoad = false
+      const module = await loadLazyWithRetry(factory, {
+        ...options,
+        canRecover: () => allowReload && canRecover()
+      })
+      loaded = module.default
+      return module
+    }
+  )
 }
 
 export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<ComponentProps<T>> & {

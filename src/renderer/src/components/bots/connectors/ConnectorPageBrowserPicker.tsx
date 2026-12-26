@@ -9,9 +9,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { cn } from '@/lib/class-names'
@@ -19,6 +22,118 @@ import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+
+// A paired web window has no other browser to offer.
+function shownConnectorBrowsers(choices: readonly ConnectorBrowser[]): readonly ConnectorBrowser[] {
+  return isPairedWebClientWindow() ? [choices[0] ?? 'regular'] : choices
+}
+
+function readHostLabel(bot: BotRef): string {
+  return selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId) ?? bot.hostId
+}
+
+function connectorBrowserOptions(t: Translate, service: string, host: string) {
+  return {
+    regular: {
+      label: t('bots.connectorBrowser.regularBrowser', 'Regular browser on this computer'),
+      description: t(
+        'bots.connectorBrowser.regularSignIn',
+        '{{service}} sign-in in your regular browser.',
+        {
+          service
+        }
+      ),
+      Icon: Globe
+    },
+    local: {
+      label: t('bots.connectorBrowser.localOrcaBrowser', 'Orca browser on this computer'),
+      description: t(
+        'bots.connectorBrowser.localOrcaSignIn',
+        '{{service}} sign-in in Orca on this computer.',
+        {
+          service
+        }
+      ),
+      Icon: Monitor
+    },
+    paired: {
+      label: t('bots.connectorBrowser.pairedOrcaBrowser', 'Orca browser on {{host}}', { host }),
+      description: t(
+        'bots.connectorBrowser.pairedOrcaSignIn',
+        '{{service}} sign-in in Orca for {{host}}.',
+        {
+          service,
+          host
+        }
+      ),
+      Icon: Server
+    }
+  }
+}
+
+type ConnectorBrowserMenuProps = {
+  bot: BotRef
+  service: string
+  choices: readonly ConnectorBrowser[]
+  onChoose: (destination: ConnectorBrowser) => void
+}
+
+function ConnectorBrowserMenuItems({
+  bot,
+  service,
+  choices,
+  onChoose
+}: ConnectorBrowserMenuProps): React.JSX.Element {
+  const t = useTranslate()
+  const [host] = useState(() => (choices.includes('paired') ? readHostLabel(bot) : ''))
+  const options = connectorBrowserOptions(t, service, host)
+  return (
+    <>
+      {choices.map((destination) => {
+        const { label, description, Icon } = options[destination]
+        return (
+          <DropdownMenuItem key={destination} onSelect={() => onChoose(destination)}>
+            <Icon />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <span className="block font-medium">{label}</span>
+              <span className="block text-xs text-muted-foreground">{description}</span>
+            </span>
+          </DropdownMenuItem>
+        )
+      })}
+    </>
+  )
+}
+
+/** The picker as an entry of a menu: a submenu of the browsers, or a plain item when there is one. */
+export function ConnectorPageBrowserMenuEntry({
+  icon,
+  label,
+  choices,
+  onChoose,
+  ...props
+}: ConnectorBrowserMenuProps & { icon: React.ReactNode; label: string }): React.JSX.Element {
+  const shown = shownConnectorBrowsers(choices)
+  if (shown.length <= 1) {
+    return (
+      <DropdownMenuItem onSelect={() => onChoose(shown[0] ?? 'regular')}>
+        {icon}
+        {label}
+      </DropdownMenuItem>
+    )
+  }
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {icon}
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-w-[min(28.875rem,calc(100vw-5.125rem))]">
+        <ConnectorBrowserMenuItems {...props} choices={shown} onChoose={onChoose} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
 
 export function ConnectorPageBrowserPicker({
   bot,
@@ -30,6 +145,7 @@ export function ConnectorPageBrowserPicker({
   choices,
   className,
   size = 'default',
+  variant = 'outline',
   autoFocus,
   disabled,
   ariaLabel,
@@ -40,10 +156,11 @@ export function ConnectorPageBrowserPicker({
 }: {
   bot: BotRef
   service: string
-  label: string
+  label: React.ReactNode
   choices: readonly ConnectorBrowser[]
   className?: string
   size?: 'default' | 'sm' | 'xs'
+  variant?: 'outline' | 'default'
   autoFocus?: boolean
   disabled?: boolean
   ariaLabel?: string
@@ -64,7 +181,6 @@ export function ConnectorPageBrowserPicker({
   const t = useTranslate()
   const launch = useRef<{ controller: AbortController; revealing: boolean } | null>(null)
   const [resolving, setResolving] = useState(false)
-  const [menuHost, setMenuHost] = useState<string | null>(null)
   useLayoutEffect(() => {
     const invalidated = launch.current
     if (invalidated) {
@@ -147,12 +263,12 @@ export function ConnectorPageBrowserPicker({
   }
 
   const primary = choices[0] ?? 'regular'
-  const shown = isPairedWebClientWindow() ? [primary] : choices
+  const shown = shownConnectorBrowsers(choices)
   if (shown.length <= 1 && !onCopyLink) {
     return (
       <Button
         type="button"
-        variant="outline"
+        variant={variant}
         size={size}
         className={cn('w-full', className)}
         autoFocus={autoFocus}
@@ -167,72 +283,37 @@ export function ConnectorPageBrowserPicker({
   }
 
   const openIn = t('bots.connectorBrowser.openIn', 'Open in…')
-  const readHostLabel = () => selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId)
-  const host = menuHost ?? (primary === 'paired' ? readHostLabel() : null) ?? bot.hostId
-  const options = {
-    regular: {
-      label: t('bots.connectorBrowser.regularBrowser', 'Regular browser on this computer'),
-      description: t(
-        'bots.connectorBrowser.regularSignIn',
-        '{{service}} sign-in in your regular browser.',
-        {
-          service
-        }
-      ),
-      Icon: Globe
-    },
-    local: {
-      label: t('bots.connectorBrowser.localOrcaBrowser', 'Orca browser on this computer'),
-      description: t(
-        'bots.connectorBrowser.localOrcaSignIn',
-        '{{service}} sign-in in Orca on this computer.',
-        {
-          service
-        }
-      ),
-      Icon: Monitor
-    },
-    paired: {
-      label: t('bots.connectorBrowser.pairedOrcaBrowser', 'Orca browser on {{host}}', { host }),
-      description: t(
-        'bots.connectorBrowser.pairedOrcaSignIn',
-        '{{service}} sign-in in Orca for {{host}}.',
-        {
-          service,
-          host
-        }
-      ),
-      Icon: Server
-    }
-  }
+  const primaryHost = primary === 'paired' ? readHostLabel(bot) : ''
+  const primaryLabel = connectorBrowserOptions(t, service, primaryHost)[primary].label
   return (
-    <DropdownMenu
-      modal={false}
-      onOpenChange={(open) => {
-        if (open && shown.includes('paired')) {
-          setMenuHost(readHostLabel())
-        }
-      }}
-    >
+    <DropdownMenu modal={false}>
       <ButtonGroup className={cn('w-full', className)}>
         <Button
           type="button"
-          variant="outline"
+          variant={variant}
           size={size}
           className="min-w-0 flex-1 whitespace-normal"
           autoFocus={autoFocus}
           aria-label={ariaLabel}
           disabled={disabled || resolving}
-          title={options[primary].label}
+          title={primaryLabel}
           onClick={() => open(primary)}
         >
           {label}
           <ExternalLink />
         </Button>
+        {variant === 'default' ? (
+          <span
+            aria-hidden
+            className={cn('w-px bg-primary', (disabled || resolving) && 'opacity-50')}
+          >
+            <span className="block h-full bg-primary-foreground/20" />
+          </span>
+        ) : null}
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            variant="outline"
+            variant={variant}
             size={size === 'default' ? 'icon' : size === 'sm' ? 'icon-sm' : 'icon-xs'}
             className={cn(size === 'default' && 'w-10')}
             disabled={disabled || resolving}
@@ -248,18 +329,7 @@ export function ConnectorPageBrowserPicker({
         surface="security"
         className="w-[min(28.875rem,calc(100vw-5.125rem))]"
       >
-        {shown.map((destination) => {
-          const { label: browserLabel, description, Icon } = options[destination]
-          return (
-            <DropdownMenuItem key={destination} onSelect={() => open(destination)}>
-              <Icon />
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="block font-medium">{browserLabel}</span>
-                <span className="block text-xs text-muted-foreground">{description}</span>
-              </span>
-            </DropdownMenuItem>
-          )
-        })}
+        <ConnectorBrowserMenuItems bot={bot} service={service} choices={shown} onChoose={open} />
         {onCopyLink ? (
           <>
             <DropdownMenuSeparator />

@@ -12,10 +12,11 @@ import { shouldClaimRemoteDesktopViewport } from '../../viewport/remote-desktop-
 import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
 // Hidden (display:none) worktrees collapse panes to 0x0, where fit proposals clamp to 2x1; reporting that would poison desktop restore baselines.
 function readVisibleProposedTerminalGrid(
-  session: ConnectPanePtySession
+  session: Pick<ConnectPanePtySession, 'readPaneSize' | 'readProposedTerminalGrid'>
 ): { cols: number; rows: number } | null {
   const paneSize = session.readPaneSize()
   if (paneSize && (paneSize.width <= 0 || paneSize.height <= 0)) {
@@ -34,7 +35,11 @@ export type PtyResizeGeometry = {
   cancelScheduledConnectFrame: () => void
 }
 
-export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
+type PtyResizeGeometrySession = PaneSessionBase &
+  PtySizing &
+  Pick<ConnectPanePtySession, 'liveScrollbackRestore' | 'connectFrame'>
+
+export function installPtyResizeGeometry(session: PtyResizeGeometrySession): void {
   session.handleObservedPaneGeometry = (): void => {
     session.pendingGeometryReportRaf = null
     if (session.disposed) {
@@ -116,7 +121,7 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
     typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver(() => {
-          session.foregroundGridDriftProbeSettled = false
+          session.gridDriftProbe.noteGeometryChange()
           const paneSize = session.readPaneSize()
           if (
             paneSize &&
