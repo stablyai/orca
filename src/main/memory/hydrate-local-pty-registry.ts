@@ -153,6 +153,7 @@ async function hydrateLocalPtyRegistry(
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
+            keepDistrosStopped: true,
             signal
           }),
           signal
