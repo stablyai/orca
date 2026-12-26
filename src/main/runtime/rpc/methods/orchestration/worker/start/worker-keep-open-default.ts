@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { botOfSession } from '../../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 
 /** Whether a started worker stays open after it reports when the caller asked nothing. A worker in its
  *  own new workspace is that workspace's chat, so it stays; one a bot's chat started (itself, or through
@@ -45,13 +45,15 @@ export function startedForBot(
   let id: string | null = dispatchId
   while (id && !seen.has(id) && seen.size < 100) {
     seen.add(id)
-    const context = db.getDispatchContextById(id)
+    const context = db.dispatches.getDispatchContextById(id)
     if (!context) {
       return false
     }
     const session =
       context.creator_orca_session_id ??
-      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
+      (context.creator_dispatch_id
+        ? null
+        : db.runs.getRun(context.run_id)?.coordinator_orca_session_id)
     if (session && isBotChat(session)) {
       return true
     }

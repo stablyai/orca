@@ -1,22 +1,33 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
-  AGENT_HOOK_CONSENT_ACTIVE,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import type {
   LocalAgentHookFootprint,
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
-const FOOTPRINT_WAIT_MS = 2_000
+export type AgentHookBirthCheckResult =
+  | { check: 'new'; check_reason: 'clean' }
+  | { check: 'existing'; check_reason: 'orca_trace' | 'hooks_found' }
+  | { check: 'unknown'; check_reason: 'unreadable' | 'timeout' | 'trace_unknown' }
+
+const birthCheckResults = new WeakMap<object, AgentHookBirthCheckResult>()
+export const agentHookBirthCheckResult = (store: object): AgentHookBirthCheckResult | undefined =>
+  birthCheckResults.get(store)
+
+// Only a first launch pays this, and those are often busy.
+const FOOTPRINT_WAIT_MS = 5_000
 
 let pendingProof: Promise<void> | null = null
+let decisionRetry: ReturnType<typeof setTimeout> | undefined
 
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
@@ -44,7 +55,7 @@ export type BirthProofStore = {
   profileBornThisLoad: boolean
   isWritesFrozen?: () => boolean
   getSettings?: () => AdmissionSettings
-  getOnboarding?: () => Pick<OnboardingState, 'lastCompletedStep' | 'closedAt'>
+  parts?: { preferences?: { getOnboarding?: () => Pick<OnboardingState, 'closedAt'> } }
   updateSettings?: (updates: AdmissionPatch) => unknown
   updateSettingsAndFlush: (
     updates: AdmissionPatch,
@@ -80,9 +91,9 @@ export function editsAgentHooks(edit: object): boolean {
   )
 }
 
-function reachedMilestone(store: BirthProofStore): boolean {
-  const state = store.getOnboarding?.()
-  return !!state && (state.lastCompletedStep >= 1 || state.closedAt !== null)
+function setupClosed(store: BirthProofStore): boolean {
+  const state = store.parts?.preferences?.getOnboarding?.()
+  return state?.closedAt != null
 }
 
 const waiting: AdmissionPatch = {
@@ -90,7 +101,7 @@ const waiting: AdmissionPatch = {
   agentHookAdmission: { ...AGENT_HOOK_BIRTH_ADMISSION, autoOff: true }
 }
 
-async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<void> {
+async function commitAdmission(store: BirthProofStore, birth = false, attempt = 1): Promise<void> {
   const patch = { ...waiting }
   const barrier = pendingProof
   let decided = false
@@ -106,7 +117,7 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
         ) {
           return false
         }
-        decided = reachedMilestone(store)
+        decided = setupClosed(store)
         if (decided) {
           const cli = current.agentDefaultSurface !== 'chat'
           patch.agentStatusHooksEnabled = cli
@@ -128,79 +139,93 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
     if (birth && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
       store.updateSettings?.(waiting)
     }
+    if (attempt < 5 && canAdvance(store)) {
+      decisionRetry = setTimeout(
+        () => {
+          decisionRetry = undefined
+          void advanceAgentHookAdmission(store, attempt + 1)
+        },
+        1000 * 2 ** (attempt - 1)
+      )
+      decisionRetry.unref()
+    }
+    if (attempt === 1 && !isHookStartupQuitting(store)) {
+      reportAgentHookFailure('save', 'none', error)
+    }
     throw error
   }
-  if (birth && !decided && reachedMilestone(store)) {
+  if (birth && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
   }
 }
 
-export function advanceAgentHookAdmission(store: BirthProofStore): Promise<void> | null {
-  if (
-    pendingProof ||
-    readAgentHookAdmissionPhase(store.getSettings?.()) !== 'waiting' ||
-    !reachedMilestone(store) ||
-    isHookStartupQuitting(store)
-  ) {
-    return null
-  }
-  return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store, false)))
+function canAdvance(store: BirthProofStore): boolean {
+  return (
+    readAgentHookAdmissionPhase(store.getSettings?.()) === 'waiting' &&
+    setupClosed(store) &&
+    !isHookStartupQuitting(store)
+  )
 }
 
-export type BirthProofAdoptOptions = { signal: AbortSignal; timeoutMs: number }
+export function advanceAgentHookAdmission(
+  store: BirthProofStore,
+  attempt = 1
+): Promise<void> | null {
+  if (pendingProof || !canAdvance(store)) {
+    return null
+  }
+  clearTimeout(decisionRetry)
+  decisionRetry = undefined
+  return trackAgentHookBirthProof(
+    Promise.resolve().then(() => commitAdmission(store, false, attempt))
+  )
+}
 
 export type BirthProofOptions = {
   active?: boolean
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
   readFootprint?: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
 }
 
-function withinWait(
-  run: (signal: AbortSignal, deadline: number) => Promise<LocalAgentHookFootprint>,
-  waitMs: number
-): Promise<LocalAgentHookFootprint> {
-  const deadline = performance.now() + waitMs
+async function checkFootprint({
+  readFootprint,
+  waitMs = FOOTPRINT_WAIT_MS
+}: BirthProofOptions): Promise<{ footprint: LocalAgentHookFootprint; timedOut: boolean }> {
   if (waitMs <= 0) {
-    return Promise.resolve('unknown')
+    return { footprint: 'unknown', timedOut: true }
   }
-  return new Promise((resolve) => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      controller.abort()
+  const deadline = performance.now() + waitMs
+  let timedOut = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'unknown'>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true
       resolve('unknown')
     }, waitMs)
-    void run(controller.signal, deadline)
-      .catch((): LocalAgentHookFootprint => 'unknown')
-      .then((footprint) => {
-        clearTimeout(timer)
-        resolve(controller.signal.aborted || performance.now() >= deadline ? 'unknown' : footprint)
-      })
   })
-}
-
-async function readFootprintAfterLoginShellHomes(
-  deadline: number,
-  signal: AbortSignal,
-  adoptHomes: ((options: BirthProofAdoptOptions) => Promise<boolean>) | undefined,
-  readFootprint: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
-): Promise<LocalAgentHookFootprint> {
-  if (adoptHomes) {
-    const adopted = await adoptHomes({
-      signal,
-      timeoutMs: Math.max(0, deadline - performance.now())
+  const scan = async () => {
+    const read =
+      readFootprint ?? (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint
+    return read({
+      timeoutMs: deadline - performance.now(),
+      onTimeout: () => {
+        timedOut = true
+      }
     })
-    if (!adopted || signal.aborted) {
-      return 'unknown'
+  }
+  try {
+    const result = await Promise.race([scan(), timeout])
+    if (timedOut || performance.now() >= deadline) {
+      return { footprint: 'unknown', timedOut: true }
     }
+    return { footprint: result, timedOut: false }
+  } catch {
+    return { footprint: 'unknown', timedOut }
+  } finally {
+    clearTimeout(timer)
   }
-  const remainingMs = deadline - performance.now()
-  if (remainingMs <= 0 || signal.aborted) {
-    return 'unknown'
-  }
-  return readFootprint({ timeoutMs: remainingMs })
 }
 
 export function startAgentHookBirthProof(
@@ -211,35 +236,37 @@ export function startAgentHookBirthProof(
     return advanceAgentHookAdmission(store)
   }
   if (
-    !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
+    options.active === false ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
-    !store.profileBornThisLoad ||
-    (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'
+    !store.profileBornThisLoad
   ) {
     return null
   }
-  const waitMs = options.waitMs ?? FOOTPRINT_WAIT_MS
-  const adoptHomes =
-    options.adoptLoginShellHomes ??
-    (options.readFootprint
-      ? undefined
-      : async (adoptOptions: BirthProofAdoptOptions) =>
-          (await import('./agent-home-login-shell')).adoptLoginShellAgentHomesForBirthProof(
-            process.env,
-            adoptOptions
-          ))
-  const readFootprint =
-    options.readFootprint ??
-    (async (footprintOptions: LocalAgentHookFootprintOptions) =>
-      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint(footprintOptions))
+  const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
+  if (rootTrace !== 'absent') {
+    birthCheckResults.set(
+      store,
+      rootTrace === 'present'
+        ? { check: 'existing', check_reason: 'orca_trace' }
+        : { check: 'unknown', check_reason: 'trace_unknown' }
+    )
+    return null
+  }
   return trackAgentHookBirthProof(
-    withinWait(
-      (signal, deadline) =>
-        readFootprintAfterLoginShellHomes(deadline, signal, adoptHomes, readFootprint),
-      waitMs
-    ).then(async (footprint) => {
+    checkFootprint(options).then(async ({ footprint, timedOut }) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
-      if (footprint === 'absent' && !isHookStartupQuitting(store)) {
+      if (isHookStartupQuitting(store)) {
+        return
+      }
+      birthCheckResults.set(
+        store,
+        footprint === 'absent'
+          ? { check: 'new', check_reason: 'clean' }
+          : footprint === 'present'
+            ? { check: 'existing', check_reason: 'hooks_found' }
+            : { check: 'unknown', check_reason: timedOut ? 'timeout' : 'unreadable' }
+      )
+      if (footprint === 'absent') {
         await commitAdmission(store, true)
       }
     })

@@ -66,6 +66,11 @@ export type TelegramMessage = {
   date: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
+  quote?: { text: string }
+  /** Set on a forwarded message, whose words are someone else's. */
+  forward_origin?: unknown
+  /** Set on a message the sender posted through an inline bot, which wrote its words. */
+  via_bot?: TelegramUser
   text?: string
   caption?: string
   entities?: TelegramMessageEntity[]
@@ -97,6 +102,8 @@ export type TelegramUpdate = {
   edited_message?: TelegramMessage
   channel_post?: TelegramMessage
   callback_query?: TelegramCallbackQuery
+  /** Set by folding: the updates an album arrived as, in order. */
+  albumUpdates?: TelegramUpdate[]
 }
 
 export type TelegramWebhookInfo = {
@@ -180,6 +187,8 @@ export class TelegramApiError extends Error {
   readonly retryAfterSec: number | undefined
   readonly migrateToChatId: number | undefined
   readonly kind: TelegramApiErrorKind
+  /** Whether the connection dropped; read by `isRetryableDownloadError`. */
+  readonly retryable: boolean
 
   constructor(params: {
     method: string
@@ -189,6 +198,7 @@ export class TelegramApiError extends Error {
     retryAfterSec?: number
     migrateToChatId?: number
     kind?: TelegramApiErrorKind
+    retryable?: boolean
   }) {
     const safe = redactTelegramTokenFromText(params.description)
     super(`Telegram ${params.method} failed (${params.errorCode ?? params.httpStatus}): ${safe}`)
@@ -199,6 +209,7 @@ export class TelegramApiError extends Error {
     this.description = safe
     this.retryAfterSec = params.retryAfterSec
     this.migrateToChatId = params.migrateToChatId
+    this.retryable = params.retryable ?? false
     this.kind = params.kind ?? classifyTelegramApiError(params.httpStatus, params.errorCode, safe)
   }
 }

@@ -40,7 +40,7 @@ export type TerminalPaneMountContext = {
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   onShowSessionRestoredBanner: (paneId: number, reason?: SessionRestoredBannerReason) => void
-  queueResizeAll: (focusActive: boolean) => void
+  queueResizeAll: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
   syncCanExpandState: () => void

@@ -1,7 +1,7 @@
 // A setup's browser page must be one of its own agent's tabs: a stale or copied page id would let one
 // agent's key download finish another agent's setup.
 import { z } from 'zod'
-import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { Bot } from '../../shared/bot-types'
 import { DESKTOP_BROWSER_BRIDGE_SCOPE_CODE } from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { GoogleSetupWrite } from '../../shared/rpc-contract/google-setup-params'
@@ -13,6 +13,7 @@ import {
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { BrowserError } from '../browser/browser-error'
 import { getRuntimeBrowserPageRegistry } from '../runtime/browser/client-pages/runtime-browser-page-registry'
+import { getActiveRpcDesktopBridgeRequester } from '../runtime/rpc/callers/active-call'
 import {
   isDesktopBrowserBridgeHostEnabled,
   peekDesktopBrowserBridgeRegistry
@@ -76,11 +77,19 @@ async function isDesktopBridgeTabInWorkspace(
   }
   let result: unknown
   try {
+    const active = getActiveRpcDesktopBridgeRequester()
+    const { attachmentId } = bridge.selectAttachment({
+      page,
+      ...(active?.peerKey ? { peerKey: active.peerKey } : {}),
+      ...(active?.agentSessionId ? { agentSessionId: active.agentSessionId } : {}),
+      ...(active?.terminalHandle ? { terminalHandle: active.terminalHandle } : {})
+    })
     result = await bridge.forward(
       {
         method: 'browser.tabList',
         params: { worktree: `id:${expectedWorkspace}` },
-        workspaceId: expectedWorkspace
+        workspaceId: expectedWorkspace,
+        attachmentId
       },
       { timeoutMs: DESKTOP_BRIDGE_PAGE_CHECK_TIMEOUT_MS, signal }
     )

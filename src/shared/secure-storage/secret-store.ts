@@ -13,6 +13,8 @@ export type AsyncSecretProtectionAdapter = {
   isProtectedAsync(): Promise<boolean>
   sealAsync(plainText: string): Promise<Buffer>
   unsealAsync(cipher: Buffer): Promise<string>
+  /** Why the OS key is unusable and how to recover, without touching the keychain. */
+  describeRefusal(): string
 }
 
 export type SecretStore = {

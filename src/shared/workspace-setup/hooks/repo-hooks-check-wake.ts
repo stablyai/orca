@@ -1,6 +1,6 @@
 /**
- * `repo.hooksCheck` params: only a launch's `wakeWslDistro` lets a server open a stopped WSL distro
- * (E9). `background` keeps older servers, which wake unless it is set, from opening it for a probe.
+ * `repo.hooksCheck` params: only a launch's `wakeWslDistro` lets a server open a stopped WSL distro.
+ * `background` keeps older servers, which wake unless it is set, from opening it for a probe.
  */
 export function repoHooksCheckWakeParams(
   background: boolean | undefined

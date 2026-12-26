@@ -1,16 +1,23 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const HOST_NOTE =
   'Runs on the Orca that owns the repos: this computer by default, or a paired server with --environment or --pairing-code.'
 const RULES_UNCHANGED_NOTE =
   'Rules are changed in Orca settings or `orca workspace cleanup rules set`; this command never changes them.'
 
+const USER_ASKED_NOTE = 'Agents: run this only when the user explicitly asks for it.'
+
 export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['workspace', 'cleanup', 'rules'],
     destructive: false,
     summary: 'Read the host-wide automatic cleanup rules',
+    rootHelp: {
+      section: 'Workspace Cleanup',
+      order: 1,
+      summary: 'Read host-wide cleanup rules; rules set toggles one rule'
+    },
     usage: 'orca workspace cleanup rules [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [HOST_NOTE, 'Read-only. Project-specific cleanup overrides still apply.'],
@@ -27,6 +34,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'rule', 'on', 'off'],
     booleanFlags: ['on', 'off'],
     notes: [
+      USER_ASKED_NOTE,
       HOST_NOTE,
       'Rules: bot-workspaces, merged, unchanged, inactive, automation-runs, orchestration-workers. Pass exactly one bare --on or --off.',
       'Changes only the selected enabled flag; keeps age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
@@ -41,6 +49,10 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['workspace', 'cleanup', 'preview'],
     summary: 'Show what the cleanup rules would remove now, and why the rest stay',
+    rootHelp: {
+      section: 'Workspace Cleanup',
+      summary: 'Show what the cleanup rules would remove now'
+    },
     usage: 'orca workspace cleanup preview [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -54,9 +66,11 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     path: ['workspace', 'cleanup', 'run'],
     destructive: true,
     summary: 'Run the cleanup rules now and print what was removed, kept and failed',
+    rootHelp: { section: 'Workspace Cleanup', summary: 'Run the cleanup rules now' },
     usage: 'orca workspace cleanup run [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
+      USER_ASKED_NOTE,
       HOST_NOTE,
       RULES_UNCHANGED_NOTE,
       'Each workspace is checked again right before it is removed, and nothing is forced. If a run is already going, this waits for it and prints its result.',
@@ -67,6 +81,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['workspace', 'cleanup', 'report'],
     summary: 'Show the last cleanup runs and when the next one is due',
+    rootHelp: { section: 'Workspace Cleanup', summary: 'Show the last cleanup runs' },
     usage: 'orca workspace cleanup report [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [HOST_NOTE, RULES_UNCHANGED_NOTE],

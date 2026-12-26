@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import {
   getGitDiffEncodingOptions,
   type GitDiffEncodingOptions
@@ -10,11 +9,12 @@ import type {
   GitStatusResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } from '../../worktrees/git/worktree-git-status-ref-watch'
+import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } from '../../../workspaces/watchers/git-directory/worktree-git-status-ref-watch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
+import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
@@ -23,15 +23,15 @@ import {
   appendFolderToGitignore,
   findKnownHugeFolderPathsToIgnore
 } from '../../../git/source-control/ignores/huge-folder-ignore'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
-} from '../../worktrees/local-worktree-runtime-options'
+} from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
+import { applyGitStatusUpstreamRefWatchRequest } from '../../../workspaces/watchers/git-directory/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
   readWorktreeGitUnlessWslStopped,
@@ -49,7 +49,7 @@ import {
 
 export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, gitStatusCancellations } = context
   ipc.handle(
@@ -94,7 +94,7 @@ export function registerFilesystemGitStatusHandlers(
           : []
         const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
-          // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+          // Background poll: its Git or UNC read would boot a stopped WSL distro.
           await assertWslUncPathRunning(args.worktreePath)
           const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
           // Reuse one registered-worktree lookup for frequent status polls and repo metadata reads.
@@ -148,7 +148,7 @@ export function registerFilesystemGitStatusHandlers(
       }
     ): Promise<GitStatusResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Re-read on every status change: a background poll (E9).
+      // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
       return readWorktreeGitUnlessWslStopped(
         store,
         args.worktreePath,
@@ -208,7 +208,7 @@ export function registerFilesystemGitStatusHandlers(
       args: { worktreePath: string; connectionId?: string }
     ): Promise<GitConflictOperation> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro (E9).
+      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -259,23 +259,29 @@ export function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getDiff(
-            worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
-            args.staged,
-            args.compareAgainstHead,
+        (worktreePath, gitOptions, repo) =>
+          readFolderAwareDiff(
+            store,
+            repo,
             {
-              ...gitOptions,
-              admissionTier: 'interactive',
-              ...getGitDiffEncodingOptions(
-                args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
-              ),
-              ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
-                : {})
-            }
+              staged: args.staged,
+              gitOptions,
+              worktreePath,
+              filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
+              oldPath: args.oldPath
+                ? validateGitRelativeFilePath(worktreePath, args.oldPath)
+                : undefined
+            },
+            (paths) =>
+              getDiff(paths.worktreePath, paths.filePath, args.staged, args.compareAgainstHead, {
+                ...gitOptions,
+                admissionTier: 'interactive',
+                ...getGitDiffEncodingOptions(
+                  args.encoding?.fileEncoding,
+                  args.encoding?.guessFileEncoding
+                ),
+                ...(paths.oldPath ? { oldPath: paths.oldPath } : {})
+              })
           ),
         args.taskFolderWorktreeId
       )

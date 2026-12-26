@@ -1,4 +1,5 @@
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
+import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
 import type { WorkspaceSource } from '../../../../../../shared/workspace/creation/workspace-source'
@@ -21,37 +22,30 @@ export function createDirectWorkItemWorktree(args: {
   readonly itemNumber: number | null
   readonly prStart?: GitHubPrStartPoint
   readonly executionHostId?: ExecutionHostId
+  readonly agent: TuiAgent | null
 }) {
   const { store, item, itemType, itemNumber, prStart } = args
-  return store.createWorktree(
-    args.repoId,
-    args.workspaceName,
-    args.resolvedBaseBranch,
-    args.setupDecision,
-    undefined,
-    args.telemetrySource,
-    args.displayName,
-    itemType === 'issue' && itemNumber ? itemNumber : undefined,
-    itemType === 'pr' && itemNumber ? itemNumber : undefined,
-    prStart?.pushTarget,
-    undefined,
-    item.linearIdentifier,
-    prStart?.branchNameOverride,
-    undefined,
-    itemType === 'mr' && itemNumber ? itemNumber : undefined,
-    gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
-    undefined,
-    undefined,
-    undefined,
-    item.linearWorkspaceId,
-    item.linearOrganizationUrlKey,
-    undefined,
-    undefined,
-    undefined,
-    prStart?.compareBaseRef,
-    {
+  return store.createWorktree({
+    repoId: args.repoId,
+    name: args.workspaceName,
+    baseBranch: args.resolvedBaseBranch,
+    setupDecision: args.setupDecision,
+    telemetrySource: args.telemetrySource,
+    displayName: args.displayName,
+    linkedIssue: itemType === 'issue' && itemNumber ? itemNumber : undefined,
+    linkedPR: itemType === 'pr' && itemNumber ? itemNumber : undefined,
+    pushTarget: prStart?.pushTarget,
+    linkedLinearIssue: item.linearIdentifier,
+    branchNameOverride: prStart?.branchNameOverride,
+    linkedGitLabMR: itemType === 'mr' && itemNumber ? itemNumber : undefined,
+    linkedGitLabIssue: gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
+    linkedLinearIssueWorkspaceId: item.linearWorkspaceId,
+    linkedLinearIssueOrganizationUrlKey: item.linearOrganizationUrlKey,
+    compareBaseRef: prStart?.compareBaseRef,
+    options: {
       executionHostId: args.executionHostId,
+      ...(args.agent ? { agentStartedLater: args.agent } : {}),
       ...pickApprovedSetupHashes(args.confirmedSetup)
     }
-  )
+  })
 }
