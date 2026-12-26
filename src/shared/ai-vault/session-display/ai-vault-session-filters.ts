@@ -277,7 +277,7 @@ function searchableMatchesTerm(text: SearchableSessionText, term: ComposedSearch
   return text.composed.includes(term.composed)
 }
 
-function sessionSortTime(session: AiVaultSession, sort: AiVaultSort): number {
+export function sessionSortTime(session: AiVaultSession, sort: AiVaultSort): number {
   const value = sort === 'created' ? session.createdAt : session.updatedAt
   return Date.parse(value ?? session.modifiedAt)
 }

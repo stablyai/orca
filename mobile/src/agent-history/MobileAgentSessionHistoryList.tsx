@@ -5,7 +5,7 @@ import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { MobileAgentHistorySection } from './agent-history-sections'
+import type { MobileAgentHistoryRow, MobileAgentHistorySection } from './agent-history-sections'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -40,15 +40,15 @@ function SessionHistoryList({
   const colorScheme = useMobileColorScheme()
 
   const renderItem = useCallback(
-    ({ item }: { item: AiVaultSession }) => (
+    ({ item }: { item: MobileAgentHistoryRow }) => (
       <AgentHistorySessionRow
         session={item}
         activeWorktreePath={activeWorktreePath}
         showCurrentWorktreeBadge={showCurrentWorktreeBadges}
         resumingSessionId={resumingSessionId}
-        onResume={onResume}
+        onResume={item.searchResultReadOnly ? undefined : onResume}
         primaryAction={primaryAction}
-        onLongPress={onLongPress}
+        onLongPress={item.searchResultReadOnly ? undefined : onLongPress}
       />
     ),
     [
