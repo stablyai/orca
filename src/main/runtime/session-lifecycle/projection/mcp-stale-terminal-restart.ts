@@ -60,7 +60,8 @@ export class McpStaleTerminals {
         pty?.connected &&
         pty.connectionId === null &&
         !isRemoteRuntimePtyId(ptyId) &&
-        pane.fingerprint !== null
+        pane.fingerprint !== null &&
+        !this.isSharedClaude(pty)
       ) {
         live.push({ pty, pane })
       }
@@ -164,6 +165,16 @@ export class McpStaleTerminals {
       return false
     }
     return this.panes.statusRowsOf(recorded).some(isBusyAgentStatusRow)
+  }
+
+  private isSharedClaude(pty: RuntimePtyWorktreeRecord): boolean {
+    const key = this.panes.paneKeyOf(pty)
+    return (
+      !!key &&
+      this.panes
+        .statusRowsOf(key)
+        .some((r) => r.agentType === 'claude' && r.executionHost === 'shared')
+    )
   }
 
   /**

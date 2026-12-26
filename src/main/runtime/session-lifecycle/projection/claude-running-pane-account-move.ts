@@ -125,7 +125,7 @@ export class ClaudeRunningPaneMoves {
     let notMoved = 0
     let canRestart = 0
     for (const pane of panes) {
-      if (onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) {
+      if ((onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) || pane.cannotFollow) {
         continue
       }
       const folder = resolveHostClaudePaneFolder(
@@ -150,7 +150,6 @@ export class ClaudeRunningPaneMoves {
         running !== true ||
         !pane.session ||
         !folder ||
-        pane.cannotFollow ||
         this.panes.isAgentTeamsLead(pane.pty.ptyId) ||
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.

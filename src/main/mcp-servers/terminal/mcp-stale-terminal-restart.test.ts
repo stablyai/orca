@@ -504,86 +504,49 @@ describe('stale MCP terminal counting and restart safety', () => {
     }
   })
 
-  it('leaves a shared Claude pane alone on stale MCP restart while restarting an ordinary Claude pane and a shared Codex pane once', async () => {
-    const transcriptDir = tempDir('mcp-stale-shared-')
-    const makeTranscript = (name: string): string => {
-      const path = join(transcriptDir, `${name}.jsonl`)
-      writeFileSync(path, '{}\n')
-      return path
+  it('excludes shared Claude viewers from stale MCP notices while keeping duplicate protection, pre-stop refusal, ordinary Claude, and shared Codex', async () => {
+    const dir = tempDir('mcp-stale-shared-')
+    const pane = (ptyId: string, leaf: string, id: string, agent?: 'codex', shared?: true) => {
+      const leafId = `66666666-6666-4666-8666-6666666666${leaf}`
+      const transcriptPath = join(dir, `${ptyId}.jsonl`)
+      writeFileSync(transcriptPath, '{}\n')
+      const providerSession = { key: 'session_id' as const, id, transcriptPath }
+      const row = makeRow(`${TAB}:${leafId}`, {
+        agentType: agent ?? 'claude',
+        ...(shared ? { executionHost: 'shared' as const } : {}),
+        providerSession
+      })
+      return { ptyId, leafId, agent, providerSession, rows: [row] }
     }
-    const sharedClaudeLeaf = '66666666-6666-4666-8666-666666666601'
-    const ownClaudeLeaf = '66666666-6666-4666-8666-666666666602'
-    const sharedCodexLeaf = '66666666-6666-4666-8666-666666666603'
-    const sharedClaudeSession = {
-      key: 'session_id' as const,
-      id: 's-shared-claude',
-      transcriptPath: makeTranscript('shared-claude')
+    const soloSpec = pane('pty-shared-solo', '01', 's-shared', undefined, true)
+    const solo = setupRuntime({ panes: [soloSpec] })
+    try {
+      const { mcpStaleTerminals, parts } = solo.runtime
+      expect(await mcpStaleTerminals.count()).toEqual({ count: 0, restartable: 0, busy: 0 })
+      const res = await parts.restarts.restartAgentPaneInPlace('pty-shared-solo', {
+        agent: 'claude',
+        providerSession: soloSpec.providerSession
+      })
+      expect(res).toEqual({ ok: false, reason: 'shared_session' })
+    } finally {
+      solo.cleanup()
     }
-    const { runtime, stopped, cleanup } = setupRuntime({
+
+    const mix = setupRuntime({
       panes: [
-        {
-          ptyId: 'pty-shared-claude',
-          leafId: sharedClaudeLeaf,
-          rows: [
-            makeRow(`${TAB}:${sharedClaudeLeaf}`, {
-              state: 'done',
-              executionHost: 'shared',
-              providerSession: sharedClaudeSession
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-own-claude',
-          leafId: ownClaudeLeaf,
-          rows: [
-            makeRow(`${TAB}:${ownClaudeLeaf}`, {
-              state: 'done',
-              providerSession: {
-                key: 'session_id',
-                id: 's-own-claude',
-                transcriptPath: makeTranscript('own-claude')
-              }
-            })
-          ]
-        },
-        {
-          ptyId: 'pty-shared-codex',
-          leafId: sharedCodexLeaf,
-          agent: 'codex',
-          rows: [
-            makeRow(`${TAB}:${sharedCodexLeaf}`, {
-              agentType: 'codex',
-              state: 'done',
-              executionHost: 'shared',
-              providerSession: {
-                key: 'session_id',
-                id: 's-shared-codex',
-                transcriptPath: makeTranscript('shared-codex')
-              }
-            })
-          ]
-        }
+        pane('pty-shared-claude', '02', 's-shared', undefined, true),
+        pane('pty-own-claude', '03', 's-own'),
+        pane('pty-dup-claude', '04', 's-shared'),
+        pane('pty-shared-codex', '05', 's-codex', 'codex', true)
       ]
     })
     try {
-      expect(await runtime.mcpStaleTerminals.count()).toEqual({
-        count: 3,
-        restartable: 2,
-        busy: 0
-      })
-      expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({
-        restarted: 2,
-        skipped: 1
-      })
-      expect([...stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
-      expect(
-        await runtime.parts.restarts.restartAgentPaneInPlace('pty-shared-claude', {
-          agent: 'claude',
-          providerSession: sharedClaudeSession
-        })
-      ).toEqual({ ok: false, reason: 'shared_session' })
+      const { mcpStaleTerminals } = mix.runtime
+      expect(await mcpStaleTerminals.count()).toEqual({ count: 3, restartable: 2, busy: 0 })
+      expect(await mcpStaleTerminals.restartIdle()).toEqual({ restarted: 2, skipped: 1 })
+      expect([...mix.stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
     } finally {
-      cleanup()
+      mix.cleanup()
     }
   })
 })
