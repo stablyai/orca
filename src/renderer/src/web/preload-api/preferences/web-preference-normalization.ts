@@ -27,7 +27,10 @@ import { hasTypedAgentPermission } from '../../../../../shared/agent-launch/perm
 import { migrateAgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
-import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  normalizeDefaultTuiAgent,
+  normalizeDisabledTuiAgents
+} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
@@ -241,11 +244,19 @@ export function isStoredSettingsObject(raw: string | null): boolean {
   }
 }
 
-/** Workspace root and nesting settings owned by the paired serving host. */
-export function runtimeWorkspaceDirectorySettings(
+/** Workspace root, nesting and agent choices owned by the paired serving host. */
+export function runtimeHostOwnedSettings(
   settings: Partial<GlobalSettings>
-): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+): Partial<
+  Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'defaultTuiAgent' | 'disabledTuiAgents'>
+> {
   return {
+    ...(settings.defaultTuiAgent !== undefined
+      ? { defaultTuiAgent: normalizeDefaultTuiAgent(settings.defaultTuiAgent) }
+      : {}),
+    ...(settings.disabledTuiAgents !== undefined
+      ? { disabledTuiAgents: settings.disabledTuiAgents }
+      : {}),
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
     ...(typeof settings.nestWorkspaces === 'boolean'
       ? { nestWorkspaces: settings.nestWorkspaces }

@@ -20,6 +20,8 @@ import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-wi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { subscribeHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 
 export function openSettingsFromShortcut(): void {
   useAppStore.getState().openSettingsPage()
@@ -209,6 +211,15 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       }
     })
   )
+
+  // A browser's settings keep a copy of its server's agent choices, which this save changed.
+  if (isPairedWebClientWindow()) {
+    unsubs.push(
+      subscribeHostAgentLaunchSettings(() => {
+        void useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+      })
+    )
+  }
 
   // Why: UI view-state is shared with mobile via ui.set; re-hydrate so mobile changes reflect live in the desktop sidebar.
   unsubs.push(
