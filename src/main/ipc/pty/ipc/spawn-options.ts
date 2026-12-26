@@ -4,7 +4,7 @@ import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
 import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
-import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */

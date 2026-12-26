@@ -15,7 +15,7 @@ import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-run
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
+import { notifyEditorExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
 import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
 
 // Tab identity, routing and disk-read helpers shared by the reload entry point and its dirty-model path.

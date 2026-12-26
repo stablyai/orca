@@ -12,7 +12,7 @@ import { placeCreatedBotInFolder } from '../folders/bot-folder-create'
 import { subscribeBotFolders } from '../folders/bot-folder-preference'
 import { readFolderLayout } from '../folders/bot-sidebar-folders'
 import { saveFolders } from '../folders/bot-folder-storage'
-import { botSidebarEntryKey } from '../bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 // “No folder” leaves no key at the top level until manual ordering starts.

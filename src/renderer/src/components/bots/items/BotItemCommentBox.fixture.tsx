@@ -7,7 +7,7 @@ import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { botRefKey } from '@/lib/bot-hosts'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BotItemCommentBox } from './BotItemCommentBox'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import type { BotItemWaitingQuestion } from './BotItemReplyingTo'

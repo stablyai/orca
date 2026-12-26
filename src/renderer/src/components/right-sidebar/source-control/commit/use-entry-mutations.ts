@@ -12,7 +12,7 @@ import {
   notifyEditorExternalFileChange,
   requestEditorFileSave,
   requestEditorSaveQuiesce
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'

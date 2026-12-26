@@ -14,7 +14,7 @@ import {
 } from '../status/journal-domain-status-inputs'
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { automationResultNoteOf } from '../../../../shared/bots/automations/bot-automation-result-note'
-import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
+import type { BotMemorySources, BotMemoryAfter } from '#shared/bots/turns/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'

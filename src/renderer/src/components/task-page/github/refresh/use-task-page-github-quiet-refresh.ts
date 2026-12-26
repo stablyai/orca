@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useRef } from 'react'
-import type { QuietRevalidateRunOwner } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+import type { QuietRevalidateRunOwner } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { advanceTaskPageQuietRevalidateScope } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-revalidate'
 export function useTaskPageGitHubQuietRefreshScope(
   groups: Pick<TaskPageGroups, 'githubMutations'>
