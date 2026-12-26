@@ -1,28 +1,42 @@
-import { Extension, getChangedRanges } from '@tiptap/core'
+import { Extension, getChangedRanges, getMarkRange } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 function swatches(doc: Node, from: number, to: number): Decoration[] {
   const result: Decoration[] = []
-  doc.nodesBetween(from, to, (node, pos) => {
-    const text = node.text
-    if (!text || !node.marks.some((mark) => mark.type.name === 'code')) {
-      return
-    }
+  let text = ''
+  let start = 0
+  let firstEnd = 0
+  const addSwatch = (): void => {
     // Only literal colors may enter the style. CSS.supports alone also accepts variables.
     if (
       /^(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\([\d.,% +\-/]+\))$/i.test(text) &&
       CSS.supports('color', text)
     ) {
       result.push(
-        Decoration.inline(pos, pos + node.nodeSize, {
+        Decoration.inline(start, firstEnd, {
           class: 'markdown-color-swatch',
           style: `--markdown-color: ${text}`
         })
       )
     }
+  }
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.text || !node.marks.some((mark) => mark.type.name === 'code')) {
+      return
+    }
+    // A link may split a single code value. Decorate only its first fragment.
+    if (text && start + text.length === pos) {
+      text += node.text
+      return
+    }
+    addSwatch()
+    text = node.text
+    start = pos
+    firstEnd = pos + node.nodeSize
   })
+  addSwatch()
   return result
 }
 
@@ -48,6 +62,10 @@ function richMarkdownColorSwatches(): Plugin<DecorationSet> {
         if (from > to) {
           return mapped
         }
+        // Include earlier linked fragments even when only the last digit changed.
+        const code = doc.type.schema.marks.code
+        from = getMarkRange(doc.resolve(from), code)?.from ?? from
+        to = getMarkRange(doc.resolve(to), code)?.to ?? to
         // find includes decorations touching the boundary, nodesBetween excludes them.
         const stale = mapped.find(from, to).filter((d) => d.from < to && d.to > from)
         return mapped.remove(stale).add(doc, swatches(doc, from, to))

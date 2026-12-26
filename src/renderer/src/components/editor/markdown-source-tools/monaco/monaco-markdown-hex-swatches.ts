@@ -1,8 +1,24 @@
 import type { editor } from 'monaco-editor'
+import { scanCodeFences } from '#shared/markdown/markdown-code-mask'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
 } from '#shared/markdown/markdown-code-span-scanner'
+
+// Keep offsets intact. A nested fence's closer can otherwise open a new top-level
+// fence in the inline scanner, hiding the next paragraph's colors.
+function maskFences(content: string): string {
+  if (!/`{3}|~{3}/.test(content)) {
+    return content
+  }
+  const parts: string[] = []
+  let pos = 0
+  for (const { start, end } of scanCodeFences(content)) {
+    parts.push(content.slice(pos, start), `${' '.repeat(end - start - 1)}\n`)
+    pos = end
+  }
+  return parts.length ? parts.join('') + content.slice(pos) : content
+}
 
 // Monaco already decorates rgb(), hsl() and bare hex. A backtick before # defeats its hex matcher.
 export function markdownHexSwatches(
@@ -15,13 +31,21 @@ export function markdownHexSwatches(
     return { decorations, rules: '' }
   }
   const rules = new Set<string>()
-  const scanner = createMarkdownCodeSpanScanner(content)
-  for (let i = content.indexOf('`'); i !== -1 && decorations.length < 500;) {
-    const start = skipMarkdownBacktickRun(content, i)
+  const prose = maskFences(content)
+  const scanner = createMarkdownCodeSpanScanner(prose)
+  for (let i = prose.indexOf('`'); i !== -1 && decorations.length < 500;) {
+    const start = skipMarkdownBacktickRun(prose, i)
     const end = scanner.findSpanEnd(i)
-    const stop = end === null ? start : end - (start - i)
-    i = content.indexOf('`', end ?? start)
-    if (stop - start > 9 || content[start] !== '#') {
+    i = prose.indexOf('`', end ?? start)
+    if (end === null || content[start] !== '#') {
+      continue
+    }
+    // The scanner can skip an escaped first backtick in the opening run.
+    let stop = end
+    while (stop > start && content[stop - 1] === '`') {
+      stop--
+    }
+    if (stop - start > 9) {
       continue
     }
     const hex = content.slice(start, stop)

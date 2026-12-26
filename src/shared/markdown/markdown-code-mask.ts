@@ -70,7 +70,7 @@ function readFenceOpening(content: string, line: string, start: number): CodeFen
 }
 
 /** One ordered scan, so the closer of a nested fence never reads as the opener of another. */
-function scanCodeFences(content: string): CodeFence[] {
+export function scanCodeFences(content: string): CodeFence[] {
   const fences: CodeFence[] = []
   let open: CodeFence | null = null
 
