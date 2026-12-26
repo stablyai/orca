@@ -130,6 +130,8 @@ export type SourceControlAgentSpawnInput = {
   literalArgIndices?: number[]
   stdinMode: 'ignore' | 'pipe'
   useCwdForNative: boolean
+  /** The run may start a browser sign-in or shared service that must outlive it. */
+  mayStartLastingProcess?: boolean
 }
 
 export type SpawnSourceControlAgent = (
@@ -144,6 +146,7 @@ export type LocalSourceControlPlanInput = {
   laneId?: string
   wslDistro?: string
   spawnAgent: SpawnSourceControlAgent
+  mayStartLastingProcess?: boolean
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }

@@ -188,7 +188,7 @@ function spawnWindowsAgent(
     env: childEnv,
     ...(input.useCwdForNative ? { cwd: input.cwd } : {})
   }
-  const job = WindowsKillOnCloseJob.create()
+  const job = input.mayStartLastingProcess ? null : WindowsKillOnCloseJob.create()
   if (!job) {
     return spawnProcess(spec)
   }
@@ -221,7 +221,8 @@ function spawnWindowsAgent(
     const rootKilled = originalKill(signal)
     return job.terminate() || rootKilled
   }
-  return job.unassigned
-    ? child
-    : Object.assign(child, { terminateProcessTree: () => job.terminate() })
+  // A root assigned after it started may have children outside the job; those need the tree walk.
+  return job.assignedBeforeRun
+    ? Object.assign(child, { terminateProcessTree: () => job.terminate() })
+    : child
 }

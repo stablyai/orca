@@ -218,6 +218,46 @@ describe.runIf(process.platform === 'win32')(
       }
     })
 
+    it('leaves a detached grandchild running when the run may start a lasting process', async () => {
+      const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-sc-job-lasting-')))
+      const grandchildScript = join(scratch, 'grandchild.cjs')
+      const parentScript = join(scratch, 'parent.cjs')
+      await writeFile(grandchildScript, GRANDCHILD_SCRIPT)
+      await writeFile(parentScript, PARENT_SPAWN_GRANDCHILD_SCRIPT)
+
+      let grandchildPid: number | undefined
+      let childPid: number | undefined
+      try {
+        const child = spawnSourceControlAgent({
+          binary: process.execPath,
+          args: [parentScript, grandchildScript, join(scratch, 'ready.pid')],
+          cwd: scratch,
+          stdinMode: 'ignore',
+          useCwdForNative: true,
+          mayStartLastingProcess: true
+        })
+        childPid = child.pid
+        let stdout = ''
+        child.stdout?.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString('utf8')
+        })
+        const exitCode = await new Promise<number | null>((resolve, reject) => {
+          child.once('error', reject)
+          child.once('close', (code) => resolve(code))
+        })
+
+        expect(exitCode).toBe(0)
+        grandchildPid = parseGrandchildPayload(stdout.trim()).grandchildPid
+        expect(isPidAlive(grandchildPid)).toBe(true)
+      } finally {
+        forceKillPid(grandchildPid)
+        forceKillPid(childPid)
+        await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(
+          () => undefined
+        )
+      }
+    })
+
     it('maps synchronous suspended-spawn ENOENT to agentBinaryNotFound in runLocalSourceControlPlan', async () => {
       const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-sc-job-enoent-')))
       try {

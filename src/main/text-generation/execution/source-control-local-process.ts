@@ -83,7 +83,8 @@ export function runLocalSourceControlPlan(
         wslDistro: distro ?? input.wslDistro,
         ...(guest ? { preparation: guest.preparation } : {}),
         stdinMode: 'pipe',
-        useCwdForNative: true
+        useCwdForNative: true,
+        mayStartLastingProcess: input.mayStartLastingProcess
       })
     } catch (error) {
       markProcessClosed()
