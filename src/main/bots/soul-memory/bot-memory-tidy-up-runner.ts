@@ -3,6 +3,7 @@
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
 import { randomUUID } from 'node:crypto'
 import { botMemoryDate } from '../../../shared/bot-memory-lines'
+import { botMemoryBudgetBytes } from '#shared/bots/soul-memory/bot-memory-budget'
 import { tidyUpSupported, type Bot } from '../../../shared/bot-types'
 import { botTidyUp, type TidyNowRefusal } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import {
@@ -253,6 +254,7 @@ export class BotTidyUpRunner {
         chats,
         today: botMemoryDate(new Date(this.deps.now())),
         pilot,
+        budgetBytes: botMemoryBudgetBytes(current),
         exempt: pilot ? salvageCandidateTest(names) : undefined,
         ...(stripChats ? { stripChats: (text) => activeReads.read(stripChats(text)) } : {})
       })

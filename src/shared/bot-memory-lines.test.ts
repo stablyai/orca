@@ -1,4 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { BotSchema, type Bot } from './bots/core/bot-record-schemas'
+import {
+  BOT_MEMORY_BUDGET_MAX_BYTES,
+  botMemoryBudgetBytes,
+  botMemoryStatusOf,
+  botMemoryUtf8Bytes,
+  isValidBotMemoryBudgetBytes,
+  parseBotMemoryBudgetBytes
+} from './bots/soul-memory/bot-memory-budget'
 import {
   addBotMemoryFact,
   applyBotMemoryChange,
@@ -6,6 +15,7 @@ import {
   parseBotMemoryFacts,
   tagBotMemoryChanges
 } from './bot-memory-lines'
+import { applyBotUpdates } from './rpc-contract/bots-params'
 
 describe('bot memory fence parsing', () => {
   it('does not treat an inline multi-backtick code span as an unclosed code fence', () => {
@@ -124,5 +134,117 @@ describe('bot memory full-width colon dates', () => {
       { line: 1, date: '2026-12-24', text: 'Spaced sample fact.', source: null },
       { line: 2, date: '2026-12-25', text: 'ASCII colon fact.', source: null }
     ])
+  })
+})
+
+describe('bot memory optional UTF-8 byte budget and config compatibility', () => {
+  const legacyBotRecord = {
+    id: 'bot-1',
+    name: 'Ranger',
+    hostId: 'local' as const,
+    folder: 'ranger',
+    folderWorkspaceId: 'fw-1',
+    agent: 'codex' as const,
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1,
+    updatedAt: 1
+  }
+
+  it('counts UTF-8 bytes including Chinese, emoji, and source marks and validates strict integer budgets', () => {
+    expect(botMemoryUtf8Bytes('')).toBe(0)
+    expect(botMemoryUtf8Bytes('- 2026-12-01 Deploy on Friday · from: Slack, Dana\n')).toBe(51)
+    expect(botMemoryUtf8Bytes('- 2026-12-02 发布窗口在周五 · from: 飞书, 张三\n')).toBe(59)
+    expect(botMemoryUtf8Bytes('- 2026-12-03 Ship 🚀 release 👨‍👩‍👧‍👦 🇨🇳\n')).toBe(66)
+
+    expect(parseBotMemoryBudgetBytes('1')).toBe(1)
+    expect(parseBotMemoryBudgetBytes(' 16000 ')).toBe(16000)
+    expect(parseBotMemoryBudgetBytes(String(BOT_MEMORY_BUDGET_MAX_BYTES))).toBe(
+      BOT_MEMORY_BUDGET_MAX_BYTES
+    )
+    for (const bad of [
+      '',
+      '0',
+      '-1',
+      '12.5',
+      '16kb',
+      '1e4',
+      String(BOT_MEMORY_BUDGET_MAX_BYTES + 1)
+    ]) {
+      expect(parseBotMemoryBudgetBytes(bad)).toBeNull()
+    }
+    expect(isValidBotMemoryBudgetBytes(0)).toBe(false)
+    expect(isValidBotMemoryBudgetBytes(Number.NaN)).toBe(false)
+  })
+
+  it('preserves legacy bots and falls back cleanly on malformed persisted budgets', () => {
+    const legacy = BotSchema.parse(legacyBotRecord)
+    expect(botMemoryBudgetBytes(legacy)).toBeNull()
+
+    for (const malformed of [0, -10, 12.5, '16000', null, BOT_MEMORY_BUDGET_MAX_BYTES + 1]) {
+      const parsed = BotSchema.safeParse({ ...legacyBotRecord, memoryBudgetBytes: malformed })
+      expect(parsed.success).toBe(true)
+      if (parsed.success) {
+        expect(botMemoryBudgetBytes(parsed.data)).toBeNull()
+      }
+    }
+
+    const withBudget = BotSchema.parse({ ...legacyBotRecord, memoryBudgetBytes: 16000 })
+    expect(botMemoryBudgetBytes(withBudget)).toBe(16000)
+    const cleared = applyBotUpdates(withBudget, { memoryBudgetBytes: null })
+    expect('memoryBudgetBytes' in cleared).toBe(false)
+    expect(botMemoryBudgetBytes(cleared)).toBeNull()
+  })
+
+  it('reports status across missing, exact boundary, and over-budget states', () => {
+    const bot: Bot = BotSchema.parse(legacyBotRecord)
+    expect(botMemoryStatusOf(bot, null)).toEqual({
+      botId: 'bot-1',
+      name: 'Ranger',
+      bytes: 0,
+      lines: 0,
+      facts: 0,
+      lineCap: 200,
+      budgetBytes: null,
+      overBudget: false,
+      overBudgetBytes: 0,
+      remainingBudgetBytes: null,
+      overLineCap: false
+    })
+
+    const zh = '- 2026-12-02 发布窗口在周五 · from: 飞书, 张三\n'
+    expect(botMemoryStatusOf({ ...bot, memoryBudgetBytes: 59 }, zh)).toEqual({
+      botId: 'bot-1',
+      name: 'Ranger',
+      bytes: 59,
+      lines: 1,
+      facts: 1,
+      lineCap: 200,
+      budgetBytes: 59,
+      overBudget: false,
+      overBudgetBytes: 0,
+      remainingBudgetBytes: 0,
+      overLineCap: false
+    })
+
+    expect(botMemoryStatusOf({ ...bot, memoryBudgetBytes: 58 }, zh)).toEqual({
+      botId: 'bot-1',
+      name: 'Ranger',
+      bytes: 59,
+      lines: 1,
+      facts: 1,
+      lineCap: 200,
+      budgetBytes: 58,
+      overBudget: true,
+      overBudgetBytes: 1,
+      remainingBudgetBytes: 0,
+      overLineCap: false
+    })
   })
 })

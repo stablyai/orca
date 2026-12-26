@@ -1,4 +1,5 @@
 import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
+import { BotMemoryBudgetBytesSchema } from '../bots/soul-memory/bot-memory-budget'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -82,6 +83,13 @@ export const BotChatReset = lazyZodSchema(() =>
 export const BotMemoryForget = lazyZodSchema(() =>
   BotChatReset.extend({
     fact: requiredString('Missing fact')
+  })
+)
+
+/** Set, clear (null), or read (omitted) a bot's optional MEMORY.md UTF-8 byte budget. */
+export const BotMemoryBudget = lazyZodSchema(() =>
+  BotChatReset.extend({
+    bytes: BotMemoryBudgetBytesSchema.nullable().optional()
   })
 )
 
@@ -195,6 +203,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
+    memoryBudgetBytes?: number | null
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
 export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
@@ -239,6 +248,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     addMembers,
     lookAround,
     tidyUp,
+    memoryBudgetBytes,
     offerAnswer,
     cancelledWait,
     lookAtRevision,
@@ -272,6 +282,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (tidyUp) {
     next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())
+  }
+  if (memoryBudgetBytes === null) {
+    delete next.memoryBudgetBytes
+  } else if (memoryBudgetBytes !== undefined) {
+    next.memoryBudgetBytes = memoryBudgetBytes
   }
   next.members = applyBotMemberUpdates(next.members, { removeMember, removeMembers, addMembers })
   // `slack` and `linear` mirror the first of their lists, for readers that know one workspace.

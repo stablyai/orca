@@ -9,6 +9,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
   'agent-wait': "--agent-wait           Add each agent row's terminal wait verdict to JSON output",
   'base-branch': '--base-branch <ref>    Base branch/ref to create the worktree from',
+  bot: '--bot <name>           Bot to act on by id or name (default: the calling chat’s bot)',
+  bytes: '--bytes <n>            Maximum size in UTF-8 bytes (positive integer)',
   command: '--command <text>       Command to run in the terminal on startup',
   comment: '--comment <text>       Comment stored in Orca metadata',
   cursor: '--cursor <n>           Line cursor from a previous read (returns only new output)',
@@ -69,6 +71,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   name: '--name <name>          Name for the new worktree or automation',
   'no-parent': '--no-parent            Force no parent lineage for unrelated work',
   'no-screenshot': '--no-screenshot       Skip screenshot capture after the operation',
+  off: '--off                  Disable the setting',
   'screenshot-format': '--screenshot-format <png|jpeg> Screenshot image format (default png)',
   'screenshot-scale':
     '--screenshot-scale <n> At most n screenshot pixels per window point; 1 drops Retina detail',

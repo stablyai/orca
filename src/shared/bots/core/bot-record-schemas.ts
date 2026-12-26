@@ -6,6 +6,7 @@ import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { BotLookAroundSchema } from '../look-around/bot-look-around'
 import { BotLaunchSchema } from '../chats/bot-launch'
+import { BotMemoryBudgetBytesSchema } from '../soul-memory/bot-memory-budget'
 import { BotTidyUpSchema } from '../soul-memory/bot-tidy-up'
 import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
@@ -251,6 +252,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),
+    /** Optional UTF-8 byte budget for MEMORY.md (including source marks); absent is off. Older hosts drop it. */
+    // A malformed value reads as unset rather than losing the whole bot.
+    memoryBudgetBytes: BotMemoryBudgetBytesSchema.optional().catch(undefined),
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
