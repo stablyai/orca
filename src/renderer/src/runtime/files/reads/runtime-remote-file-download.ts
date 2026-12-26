@@ -13,6 +13,20 @@ const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 /** Carries no message, so callers show their own "Failed to download" toast. */
 class RemoteFileChangedError extends Error {}
 
+type RemoteFileVersion = Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'>
+
+/** A file that only grew still counts as the same file, so an active log can be saved. */
+function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileVersion): boolean {
+  if (previous.size === undefined || current.size === undefined) {
+    return false
+  }
+  return (
+    current.size < previous.size ||
+    (current.size === previous.size &&
+      (current.mtime !== previous.mtime || current.ctime !== previous.ctime))
+  )
+}
+
 function remoteDownloadUpdateRequiredMessage(): string {
   return translate(
     'auto.runtime.errors.remoteDownloadUpdateRequired',
@@ -121,21 +135,20 @@ export async function streamDownloadedFile(
   let finished = false
   try {
     let offset = 0
-    let first: Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'> | undefined
+    let previous: RemoteFileVersion | undefined
     for (;;) {
       const chunk = await readChunk(offset)
-      // Each page can reopen the path. Keep only the metadata, never the first page's payload.
+      // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
       const { size, mtime, ctime } = chunk
-      first ??= { size, mtime, ctime }
+      const current = { size, mtime, ctime }
       const end = offset + chunk.bytesRead
       if (
-        size !== first.size ||
-        mtime !== first.mtime ||
-        ctime !== first.ctime ||
+        (previous && remoteFileWasReplaced(previous, current)) ||
         (size !== undefined && (end > size || (chunk.eof && end !== size)))
       ) {
         throw new RemoteFileChangedError()
       }
+      previous = current
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
