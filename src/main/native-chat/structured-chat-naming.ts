@@ -69,20 +69,23 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         firstPrompt,
         request.record.conversationName ?? '',
         request.automatic ? GENERATION_RETRY_DELAYS_MS : [],
-        () => applicable(request)
+        // Turning off the setting that asked for this run stops one that hasn't started.
+        () =>
+          applicable(request) &&
+          (!request.automatic || keepsAutomaticGeneration(deps.getSettings(), request.record))
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
         await setName(store, request.record, name)
-      } else if (request.automatic && failure(request.record.sessionId)) {
-        const current = store?.getRecord(request.record.sessionId)
-        if (current) {
-          await providerNamer.adoptOwnTitle(current)
-        }
       }
     },
     settled: (record) => {
       const current = deps.getStore()?.getRecord(record.sessionId)
+      if (current && failure(current.sessionId) && current.conversationName !== undefined) {
+        return keepsAutomaticGeneration(deps.getSettings(), current)
+          ? providerNamer.adoptOwnTitle(current).then(() => null)
+          : null
+      }
       if (
         !current ||
         current.conversationName !== undefined ||
@@ -108,7 +111,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     forget,
     refresh,
     work.hasExplicitRequest,
-    (sessionId) => failure(sessionId) !== undefined
+    work.isNaming
   )
   async function generateName(
     record: AgentSessionRecord,

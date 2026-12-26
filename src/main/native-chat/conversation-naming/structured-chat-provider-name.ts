@@ -54,7 +54,7 @@ export function createStructuredChatProviderNamer(
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void,
   hasExplicitRequest: (sessionId: string) => boolean = () => false,
-  hasFailed: (sessionId: string) => boolean = () => false
+  isNaming: (sessionId: string) => boolean = () => false
 ) {
   const fallbackContexts = new Map<string, string | null>()
   const deferredTitles = new Map<string, { context: string | null; name: string }>()
@@ -75,15 +75,19 @@ export function createStructuredChatProviderNamer(
     deps.isWorkerChat?.(record) === true ||
     Boolean(!record.providerContextBoundary && deps.workerTaskTitle(record))
 
-  // Naming on the chat's own model gives way to the agent's title once it fails; other choices don't.
-  const waitsForGeneration = (
+  /** The chat's own model names it and no run is under way: one failed, or a restart cut it off. */
+  const chatModelNamingIsOver = (
     settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
     record: AgentSessionRecord
   ): boolean =>
-    keepsAutomaticGeneration(
-      hasFailed(record.sessionId) ? { ...settings, nativeChatNameUsesChatModel: false } : settings,
-      record
-    )
+    record.conversationName !== undefined &&
+    !isNaming(record.sessionId) &&
+    !keepsAutomaticGeneration({ ...settings, nativeChatNameUsesChatModel: false }, record)
+
+  const isFirstMessageName = async (sessionId: string, name: string): Promise<boolean> =>
+    conversationNameSeed(
+      clampConversationNameFirstPrompt(await deps.readJournalFirstPrompt(sessionId))
+    ) === name
 
   const applyName = async (
     store: NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>,
@@ -121,9 +125,20 @@ export function createStructuredChatProviderNamer(
         fallbackContexts.has(sessionId) && fallbackContexts.get(sessionId) === context
       // Wait for eligible custom naming, but remember early titles in case prompt naming skips.
       if (
-        waitsForGeneration(settings, record) &&
+        keepsAutomaticGeneration(settings, record) &&
         (hasExplicitRequest(sessionId) || !allowsFallback)
       ) {
+        const { conversationName } = record
+        // A generated name stays; a stand-in for one gives way.
+        if (
+          conversationName !== undefined &&
+          !hasExplicitRequest(sessionId) &&
+          chatModelNamingIsOver(settings, record) &&
+          (conversationName === persistedProviderTitle(record) ||
+            (await isFirstMessageName(sessionId, conversationName)))
+        ) {
+          return (await applyName(store, record, normalized, conversationName)) !== null
+        }
         if (record.conversationName === undefined) {
           rememberBounded(
             deferredTitles,
@@ -150,7 +165,8 @@ export function createStructuredChatProviderNamer(
           current.conversationName === conversationName &&
           contextId(current) === context &&
           !isDisallowed(settings, current, title) &&
-          !waitsForGeneration(settings, current) &&
+          (!keepsAutomaticGeneration(settings, current) ||
+            chatModelNamingIsOver(settings, current)) &&
           !hasExplicitRequest(sessionId)
         )
       }
@@ -163,18 +179,17 @@ export function createStructuredChatProviderNamer(
       ) {
         return
       }
-      // A title refused while naming ran is only on the record; its agent does not report it again.
+      // A title refused while naming ran is only on the record. A fork's may be its source's.
       const title =
         normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId)) ??
-        (hasFailed(sessionId) ? persistedProviderTitle(record) : null)
+        (record.forkedFrom ? null : persistedProviderTitle(record))
       if (title === null || title === conversationName) {
         return
       }
       if (!cached) {
-        const prompt = clampConversationNameFirstPrompt(
-          await deps.readJournalFirstPrompt(sessionId)
-        )
-        const name = conversationNameSeed(prompt) === conversationName ? conversationName : null
+        const name = (await isFirstMessageName(sessionId, conversationName))
+          ? conversationName
+          : null
         rememberBounded(firstMessageNames, sessionId, { context, name }, FIRST_MESSAGE_NAME_ENTRIES)
         if (name === null) {
           return
