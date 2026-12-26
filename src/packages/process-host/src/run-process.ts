@@ -270,18 +270,25 @@ export function runProcess(
           clearTimeout(graceTimer)
           graceTimer = undefined
           stopAndSettle()
+        } else if (spec.startTimeoutMs !== undefined && !settled) {
+          armTimeout(spec.timeoutMs)
         }
       })
     }
 
-    const timer =
-      spec.timeoutMs === null
-        ? undefined
-        : setTimeout(() => {
-            timedOut = true
-            requestStop()
-          }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
-    timer?.unref?.()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const armTimeout = (timeoutMs: number | null = DEFAULT_PROCESS_TIMEOUT_MS): void => {
+      clearTimeout(timer)
+      timer =
+        timeoutMs === null
+          ? undefined
+          : setTimeout(() => {
+              timedOut = true
+              requestStop()
+            }, timeoutMs)
+      timer?.unref?.()
+    }
+    armTimeout((awaitingPid ? spec.startTimeoutMs : undefined) ?? spec.timeoutMs)
 
     const onAbort = (): void => requestStop()
     spec.signal?.addEventListener('abort', onAbort, { once: true })

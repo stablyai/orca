@@ -8,6 +8,7 @@ import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
+import { launchProcessSpecOnWindowsWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -37,6 +38,8 @@ export type SshResolvedConfig = {
 }
 
 const SSH_G_TIMEOUT_MS = 5000
+/** Windows launches queue on one worker, and an antivirus scan can hold a single one for over 20 s. */
+const SSH_G_START_TIMEOUT_MS = 60_000
 
 /** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
 export const SSH_G_STDIO: StdioOptions =
@@ -220,7 +223,13 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
       args,
       env,
       stdio: SSH_G_STDIO,
-      timeoutMs: SSH_G_TIMEOUT_MS
+      timeoutMs: SSH_G_TIMEOUT_MS,
+      // Every connection attempt runs this, and CreateProcessW blocks its calling thread. POSIX already launches off main.
+      ...(process.platform === 'win32' && {
+        startTimeoutMs: SSH_G_START_TIMEOUT_MS,
+        launch: (spec, outputCapture) =>
+          launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
+      })
     })
     if (result.code !== 0 || result.timedOut) {
       return null

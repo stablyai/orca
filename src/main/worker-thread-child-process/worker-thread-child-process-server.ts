@@ -65,7 +65,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           ...spec,
           ...(resolvedProgram !== undefined ? { program: resolvedProgram } : {}),
           env,
-          stdio: ['pipe', 'pipe', 'pipe']
+          stdio: ['pipe', 'pipe', spec.overlappedStderr ? 'overlapped' : 'pipe']
         },
         selection
       )

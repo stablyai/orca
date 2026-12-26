@@ -12,6 +12,8 @@ export type ProcessSpec = {
   cwd?: string
   env?: NodeJS.ProcessEnv
   timeoutMs?: number | null
+  /** Limit for a `launch` to start the child, which then gets the full `timeoutMs`. Without it, `timeoutMs` covers both. */
+  startTimeoutMs?: number
   /** Written to stdin then closed. Omit to leave stdin empty and closed. */
   input?: string | Uint8Array
   /** Cap on captured stdout/stderr; output past it is discarded. */
@@ -57,7 +59,7 @@ export type LaunchedProcess = {
 }
 
 export type PipedProcessSpec = Omit<ProcessSpec, 'stdio'> & {
-  stdio?: 'pipe' | ['pipe', 'pipe', 'pipe', ...Exclude<StdioOptions, string>]
+  stdio?: 'pipe' | ['pipe', 'pipe', 'pipe' | 'overlapped', ...Exclude<StdioOptions, string>]
 }
 
 export type PipedProcessSpawner = (spec: PipedProcessSpec) => ChildProcessWithoutNullStreams

@@ -31,6 +31,7 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
+  overlappedStderr?: true
   treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 

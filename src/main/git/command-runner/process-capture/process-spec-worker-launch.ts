@@ -25,7 +25,9 @@ function isPlainPiped(spec: ProcessSpec): boolean {
   const piped =
     stdio === undefined ||
     stdio === 'pipe' ||
-    (Array.isArray(stdio) && stdio.length === 3 && stdio.every((entry) => entry === 'pipe'))
+    (Array.isArray(stdio) &&
+      stdio.length === 3 &&
+      stdio.every((entry, fd) => entry === 'pipe' || (fd === 2 && entry === 'overlapped')))
   return piped && !spec.detached && !spec.windowsVerbatimArguments && !spec.serialization
 }
 
@@ -162,6 +164,7 @@ function launchProcessSpecOnWorker(
       args,
       cwd: spec.cwd,
       ...(spec.env !== undefined ? { env: spec.env } : {}),
+      ...(spec.stdio?.[2] === 'overlapped' ? { overlappedStderr: true as const } : {}),
       ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
     },
     host
