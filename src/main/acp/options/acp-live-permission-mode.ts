@@ -15,6 +15,13 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
+import { applyConfirmedCommandPermission } from './acp-permission-pick'
+
+export {
+  acpLatestPermissionPick,
+  acpPermissionPickVersion,
+  nextAcpPermissionPickVersion
+} from './acp-permission-pick'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
@@ -29,44 +36,14 @@ export type AcpDeferredPermissionHooks = {
   onFailed?: (mode: AgentChatPermissionMode, error: unknown) => void
 }
 
+const ACP_HANDSHAKE_MODE_TIMEOUT_MS = 30_000
+
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
 const modeWrites = new WeakMap<LivePermissionSession, Promise<void>>()
-// Monotonic pick sequence per session so stale retries cannot overwrite a newer choice.
-const pickVersions = new WeakMap<object, number>()
-// Latest picked choice per session so in-flight looser writes cannot re-enable auto-approval.
-const latestPicks = new WeakMap<object, AgentChatPermissionChoice>()
 // Agents with an unanswered mode write: it may still land, so their mode stays unknown until a restart.
 const unansweredModes = new WeakSet<object>()
 // Kept agents that refused a mode write: their mode changes only by a restart from then on.
 const refusedModes = new WeakSet<object>()
-
-export function nextAcpPermissionPickVersion(
-  session: LivePermissionSession,
-  mode?: AgentChatPermissionChoice
-): number {
-  const next = (pickVersions.get(session) ?? 0) + 1
-  pickVersions.set(session, next)
-  if (mode !== undefined) {
-    latestPicks.set(session, mode)
-    if (mode !== 'full-access' && session.permission === 'full-access') {
-      session.permission = mode
-    }
-  } else {
-    latestPicks.delete(session)
-  }
-  return next
-}
-
-export function acpPermissionPickVersion(session: LivePermissionSession): number {
-  return pickVersions.get(session) ?? 0
-}
-
-/** The latest permission choice picked for `session`, before any deferred mode write lands. */
-export function acpLatestPermissionPick(
-  session: LivePermissionSession
-): AgentChatPermissionChoice | undefined {
-  return latestPicks.get(session)
-}
 
 /** Whether `error` is a temporary mid-turn busy refusal for this agent's permission-mode write. */
 export function isAcpPermissionModeBusy(
@@ -99,7 +76,7 @@ export async function applyAcpHandshakePermissionMode(input: {
   child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
     autoUnavailableByPolicy?: boolean
   }
-  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
+  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption' | 'setMode'>
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
@@ -141,7 +118,9 @@ export async function applyAcpHandshakePermissionMode(input: {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
   const configId = options.permissionConfigId()
-  if (mode.checkAutoOffered && wanted === 'auto') {
+  const usesConfig = options.hasPermissionConfigOption()
+  const usesSessionModes = !usesConfig && options.sessionModes.has()
+  if (mode.checkAutoOffered && wanted === 'auto' && usesConfig) {
     if (
       input.allowAutoFallback &&
       isAutoPermissionOmitted(options.configOptions, configId, requested) &&
@@ -158,17 +137,31 @@ export async function applyAcpHandshakePermissionMode(input: {
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-  if (reopen && mode.reopenReportsEnforcedMode && current(options.configOptions) === requested) {
+  if (
+    reopen &&
+    mode.reopenReportsEnforcedMode &&
+    (usesSessionModes
+      ? options.sessionModes.currentModeId() === requested
+      : current(options.configOptions) === requested)
+  ) {
     return outcome()
   }
   try {
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+    if (usesSessionModes) {
       assertStarting()
-      if (current(configOptions) !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
+      await connection.setMode(requested, undefined, ACP_HANDSHAKE_MODE_TIMEOUT_MS, () => {
+        options.adoptCurrentMode(requested)
+      })
+      assertStarting()
+    } else {
+      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+        assertStarting()
+        if (current(configOptions) !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptConfigOptions(configOptions)
+      })
+    }
   } catch (error) {
     assertStarting()
     if (!reopen || !mode.reopenReportsEnforcedMode || !isAcpPermissionModeBusy(child, error)) {
@@ -255,26 +248,6 @@ export function queueAcpPermissionWrite(
   return written
 }
 
-function applyConfirmedCommandPermission(
-  session: LivePermissionSession,
-  confirmed: AgentChatPermissionChoice,
-  expectedVersion?: number
-): void {
-  const superseded =
-    expectedVersion !== undefined && acpPermissionPickVersion(session) !== expectedVersion
-  const latest = latestPicks.get(session)
-  if (
-    superseded ||
-    (confirmed === 'full-access' && latest !== undefined && latest !== 'full-access')
-  ) {
-    if (session.permission === 'full-access') {
-      session.permission = latest && latest !== 'full-access' ? latest : 'ask'
-    }
-    return
-  }
-  session.permission = confirmed
-}
-
 async function writeAcpSessionMode(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice,
@@ -297,6 +270,26 @@ async function writeAcpSessionMode(
   }
   session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
+    applyConfirmedCommandPermission(session, mode, expectedVersion)
+    return
+  }
+  const usesConfig = session.options.hasPermissionConfigOption()
+  if (!usesConfig && session.options.sessionModes.has()) {
+    try {
+      await session.connection.setMode(value, undefined, timeoutMs, () => {
+        session.options.adoptCurrentMode(value)
+      })
+    } catch (error: unknown) {
+      if (!(error instanceof AcpAgentError)) {
+        unansweredModes.add(session)
+        if (session.permission === 'full-access') {
+          session.permission = 'ask'
+        }
+      } else if (session.connection.kept && !isAcpPermissionModeBusy(session, error)) {
+        refusedModes.add(session)
+      }
+      throw error
+    }
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }

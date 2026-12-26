@@ -157,13 +157,14 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
   setModel: Conn['setModel'] = (id, m, t = null, r) =>
     leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)
+  setMode: Conn['setMode'] = (modeId, meta, timeoutMs = null, received) =>
+    leaseRpc.sendLeaseSetMode(this.invoke, this.sessionId(), modeId, meta, received, timeoutMs)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
     leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
   requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (
     this.sessionId(),
     leaseRpc.sendLeaseExtension(this.rawRequest, m, p, t)
   )
-
   // Pause only this lease's delivery queue; never stall shared stdout for sibling chats.
   pauseReading = (): void => this.events.pause()
   resumeReading = (): void => this.events.resume(() => this.leaseClosed)
@@ -171,7 +172,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     this.events.deliverNotification(this.leaseClosed, method, params, this.handleServerLost)
   handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>
     this.events.handleRequest(this.leaseClosed, this.started?.sessionId, method, params, context)
-
   close(error: Error = new AcpConnectionClosedError()): Promise<boolean> {
     if (this.closingPromise) {
       return this.closingPromise
