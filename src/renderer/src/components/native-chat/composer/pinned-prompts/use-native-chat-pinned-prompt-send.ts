@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   classifyNativeChatStructuredSubmission,
