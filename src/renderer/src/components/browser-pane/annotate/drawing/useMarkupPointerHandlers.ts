@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import type React from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { MarkupDrawingSize } from '../capture/useMarkupMode'
 import type { PendingText } from './useMarkupKeyboardShortcuts'
 import type { MarkupPoint, MarkupTool } from './markup-drawing-model'
 import {
@@ -13,7 +14,19 @@ import {
 } from './markup-gesture'
 import type { TextInkBoxMeasurer } from './markup-shape-hit-test'
 
+export function markupPointFromEvent(
+  event: { clientX: number; clientY: number },
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  capture: MarkupDrawingSize
+): MarkupPoint {
+  return {
+    x: ((event.clientX - rect.left) * capture.cssWidth) / (rect.width || capture.cssWidth),
+    y: ((event.clientY - rect.top) * capture.cssHeight) / (rect.height || capture.cssHeight)
+  }
+}
+
 export type MarkupPointerParams = {
+  capture: MarkupDrawingSize
   busy: boolean
   tool: MarkupTool
   color: string
@@ -27,6 +40,7 @@ export type MarkupPointerParams = {
 
 export function useMarkupPointerHandlers(params: MarkupPointerParams) {
   const {
+    capture,
     busy,
     tool,
     color,
@@ -44,10 +58,9 @@ export function useMarkupPointerHandlers(params: MarkupPointerParams) {
       if (!canvas) {
         return { x: 0, y: 0 }
       }
-      const rect = canvas.getBoundingClientRect()
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      return markupPointFromEvent(event, canvas.getBoundingClientRect(), capture)
     },
-    [canvasRef]
+    [canvasRef, capture]
   )
 
   const onPointerDown = useCallback(
