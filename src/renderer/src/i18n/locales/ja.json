@@ -23760,7 +23760,9 @@
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
         "settingsLink": "設定 > チャット UI > ターンのアクティビティ",
-        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。"
+        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。",
+        "behaviorSettingsLink": "設定 > チャット UI > 動作",
+        "behaviorFailed": "保存できませんでした。「設定 > チャット UI > 動作」でオフにできます。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗:",

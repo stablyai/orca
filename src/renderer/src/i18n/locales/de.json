@@ -24821,7 +24821,9 @@
       "cardKindHidden": {
         "description": "Das kannst du jederzeit hier ändern:",
         "settingsLink": "Einstellungen > Chat-Oberfläche > Durchgangsaktivität",
-        "failed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Durchgangsaktivität ausschalten."
+        "failed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Durchgangsaktivität ausschalten.",
+        "behaviorSettingsLink": "Einstellungen > Chat-Oberfläche > Verhalten",
+        "behaviorFailed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Verhalten ausschalten."
       },
       "ciResultLine": {
         "failingLead": "CI fehlgeschlagen für",

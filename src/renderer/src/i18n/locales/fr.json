@@ -24684,7 +24684,9 @@
       "cardKindHidden": {
         "description": "Vous pouvez modifier cela à tout moment dans",
         "settingsLink": "Paramètres > Interface de chat > Activité des tours",
-        "failed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Activité des tours."
+        "failed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Activité des tours.",
+        "behaviorSettingsLink": "Paramètres > Interface de chat > Comportement",
+        "behaviorFailed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Comportement."
       },
       "ciResultLine": {
         "failingLead": "CI en échec sur",
