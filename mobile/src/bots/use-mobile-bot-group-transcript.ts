@@ -75,15 +75,28 @@ function bumpEach(
   return next
 }
 
-function rosterIncludesDepartedMember(
+// Deletion removes group membership before it finishes closing sessions and removing the bot.
+// An ordinary departure leaves the bot on the host, so only recheck on a few existing polls.
+const DEPARTURE_POLLS = 3
+
+function trackDepartures(
   previous: BotGroupTranscript,
   page: BotGroupTranscript,
-  loadedBotIds: ReadonlySet<string>
+  loadedBotIds: ReadonlySet<string>,
+  departures: Map<string, number>
 ): boolean {
   const remaining = new Set(page.group.members.map((member) => member.botId))
-  return previous.group.members.some(
-    (member) => loadedBotIds.has(member.botId) && !remaining.has(member.botId)
-  )
+  for (const id of remaining) {
+    departures.delete(id)
+  }
+  let found = false
+  for (const { botId } of previous.group.members) {
+    if (loadedBotIds.has(botId) && !remaining.has(botId)) {
+      departures.set(botId, DEPARTURE_POLLS)
+      found = true
+    }
+  }
+  return found
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -160,6 +173,7 @@ export function useMobileBotGroupTranscript(
     let pendingRead = false
     let rosterLoaded = false
     let loadedBotIds: ReadonlySet<string> = new Set()
+    const departures = new Map<string, number>()
     let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
@@ -168,7 +182,8 @@ export function useMobileBotGroupTranscript(
         return
       }
       reading = true
-      const fetchRoster = includeRoster || !rosterLoaded
+      const checkDepartures = !includeRoster && departures.size > 0
+      const fetchRoster = includeRoster || !rosterLoaded || checkDepartures
       if (fetchRoster) {
         // Until this read lands, so one that fails is tried again by the next refresh.
         rosterLoaded = false
@@ -191,14 +206,24 @@ export function useMobileBotGroupTranscript(
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
+            for (const [id, polls] of departures) {
+              if (!loadedBotIds.has(id) || (checkDepartures && polls === 1)) {
+                departures.delete(id)
+              } else if (checkDepartures) {
+                departures.set(id, polls - 1)
+              }
+            }
             setBots(botsRead.bots)
           }
+          if (!relayed) {
+            return
+          }
           // A parallel roster read can finish before a deletion the transcript already reflects.
+          const departed =
+            changed && previous && trackDepartures(previous, page, loadedBotIds, departures)
           if (
-            relayed &&
-            ((!fetchRoster &&
-              page.group.members.some((member) => !loadedBotIds.has(member.botId))) ||
-              (changed && previous && rosterIncludesDepartedMember(previous, page, loadedBotIds)))
+            departed ||
+            (!fetchRoster && page.group.members.some((member) => !loadedBotIds.has(member.botId)))
           ) {
             pendingRead = true
             pendingRoster = true
