@@ -11,7 +11,7 @@ import {
 } from '../macos-permissions/macos-tcc-prompt-notice'
 import { registerRepoHandlers } from '../ipc/repos'
 import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
-import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { setWorktreeCatalogRemoteClientNotifier } from '../workspaces/catalog/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import {
@@ -23,7 +23,7 @@ import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareCodexSessionResume
-} from '../ipc/pty/host-env/types'
+} from '../pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
@@ -44,7 +44,7 @@ import type { ClaudeAccountSelectionTarget } from '../claude-accounts/selection/
 import {
   scheduleWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
-} from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+} from '../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { startLazyFolderRepoGitUpgradeWatch } from '../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
@@ -53,6 +53,7 @@ import { isPluginFramePermissionRequest } from './security/host-frame-permission
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
 let tccPromptHandlerTokenCounter = 0
@@ -92,15 +93,17 @@ export async function attachMainWindowServices(
   registerRepoHandlers(mainWindow, store, runtime)
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier({
+    workspaceChanges: runtime.workspaceChanges,
+    projects: runtime.parts.projects
+  })
   registerWorktreeHandlers(mainWindow, store, runtime, {
     onWorktreeLifecycle: options?.onWorktreeLifecycle
   })
   // Repo/settings mutations resync watchers through this window context.
   setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
     void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription').then(
-      ({ rewatchLocalRootAfterRemount }) =>
-        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+      ({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot))
     )
   })
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
@@ -131,8 +134,13 @@ export async function attachMainWindowServices(
   attachMainPtyWindow(mainWindow, {
     isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
   })
-  // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
-  registerLazyDaemonManagementHandlers()
+  // Register after PTY handlers so macOS reactivation reinstalls management IPC.
+  registerLazyDaemonManagementHandlers(ipcMain, {
+    resetFolderAccess: async (identity) =>
+      (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
+        identity
+      )
+  })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
     scheduleHistoryGc(async () => {
@@ -172,10 +180,7 @@ export async function attachMainWindowServices(
     )
   if (localPtyProviderStartupReady) {
     void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {
-      console.warn(
-        '[memory] Deferred pty-registry hydration skipped:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[memory] Deferred pty-registry hydration skipped:', errorMessage(error))
     })
   } else {
     void hydrateLocalPty()

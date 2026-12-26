@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  isAbsentFsError,
   isRoundTripSafeWslPosixPath,
   type WorktreeRootBounds
 } from './git-checkpoint-attributes-guard'
+import { createCheckpointBlobsReader, type CheckpointBlobs } from './git-checkpoint-blobs'
 import { createRestoreScratchPaths } from './git-checkpoint-core-attributes-snapshot'
 import {
   buildCheckpointEnv,
@@ -26,8 +26,15 @@ import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 export type SeededRestoreContext = {
+  commitOid: string
+  readCheckpointBlobs: () => Promise<CheckpointBlobs>
+  /** Checkpoint files the disk does not hold as captured; undefined until they were compared. */
+  unrestoredPaths?: ReadonlySet<string>
+  /** Checkpoint files the restore wrote back: those missing or changed when the rewind began. */
+  restoredPaths?: ReadonlySet<string>
   wslDistro: string | undefined
   longPaths: readonly string[]
   token: string
@@ -94,13 +101,13 @@ async function hasGitLfsDirectory(
   try {
     return (await stat(hostLfsDir)).isDirectory()
   } catch (error) {
-    if (!isAbsentFsError(error)) {
+    if (!isDefinitiveAbsence(error)) {
       return true
     }
     try {
       return (await lstat(hostLfsDir)).isSymbolicLink()
     } catch (lstatError) {
-      return !isAbsentFsError(lstatError)
+      return !isDefinitiveAbsence(lstatError)
     }
   }
 }
@@ -127,9 +134,9 @@ async function resolveWorktreeRootBounds(ctx: SeededRestoreContext): Promise<Wor
 export async function prepareSeededRestoreContext(
   target: CheckpointGitTarget,
   options: {
-    commitOid?: string
+    commitOid: string
     extraWorktreeRoots?: readonly WorktreeRootBounds[]
-  } = {}
+  }
 ): Promise<SeededRestoreContext> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const longPaths = checkpointLongPathsArgs(wslDistro)
@@ -188,6 +195,8 @@ export async function prepareSeededRestoreContext(
     })
     await liveAttrsTracker.seedFromLiveIndex()
     return {
+      commitOid: options.commitOid,
+      readCheckpointBlobs: createCheckpointBlobsReader(target, options.commitOid),
       wslDistro,
       longPaths,
       token,

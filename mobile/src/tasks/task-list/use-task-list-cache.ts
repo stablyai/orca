@@ -11,8 +11,7 @@ import {
   taskStreamSourceSignature
 } from '../repositories/hosted-repo-selection'
 import { readTaskList, taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
-import { beginStreamInFlightSource } from './stream-snapshot-sources'
-import { recordStreamSnapshotSource } from './task-stream-cache-sync'
+import { beginStreamInFlightSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
 import {
   taskLastListKey,
   taskLastListStorage,

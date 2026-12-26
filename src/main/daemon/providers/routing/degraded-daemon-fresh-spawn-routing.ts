@@ -7,9 +7,12 @@ import {
 import { HistoryReader } from '../../history/restoration/history-reader'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 
 export const DEGRADED_DAEMON_RECOVERY_RETRY_MS = 30_000
+
+export type DaemonSpawnProbeVerdict = 'healthy' | 'cannot-spawn' | 'unreachable'
 
 export class DegradedDaemonFreshSpawnRouter {
   private target: IPtyProvider
@@ -17,16 +20,16 @@ export class DegradedDaemonFreshSpawnRouter {
   private retryAfterMs = 0
   private readonly fallbackColdRestores = new ColdRestorePayloadCache()
 
-  private readonly current: IPtyProvider
+  private readonly current: DaemonPtyAdapter
   private readonly fallback: IPtyProvider
-  private readonly probeCurrent: (() => Promise<boolean>) | null
+  private readonly probeCurrent: (() => Promise<DaemonSpawnProbeVerdict>) | null
   private readonly historyPath?: string
 
   constructor(
     opts: {
-      current: IPtyProvider
+      current: DaemonPtyAdapter
       fallback: IPtyProvider
-      probeCurrentDaemonSpawn?: () => Promise<boolean>
+      probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
       historyPath?: string
     },
     private readonly sessionProviders: Map<string, IPtyProvider>
@@ -58,7 +61,8 @@ export class DegradedDaemonFreshSpawnRouter {
     if (this.target === this.current) {
       return true
     }
-    if (!this.probeCurrent) {
+    const probeCurrent = this.probeCurrent
+    if (!probeCurrent) {
       return false
     }
     if (Date.now() < this.retryAfterMs) {
@@ -67,7 +71,15 @@ export class DegradedDaemonFreshSpawnRouter {
     if (this.recovery) {
       return this.recovery
     }
-    const recovery = this.probeCurrent()
+    const recovery = probeCurrent()
+      .then(
+        async (verdict) =>
+          verdict === 'healthy' ||
+          // Counting sessions on an unreachable daemon would stall fallback terminals.
+          (verdict === 'cannot-spawn' &&
+            (await this.current.replaceIdleDaemonForFreshSpawns()) &&
+            (await probeCurrent()) === 'healthy')
+      )
       .catch(() => false)
       .then((healthy) => {
         if (healthy) {

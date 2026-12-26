@@ -6,7 +6,8 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
-import { subscribe, toolsRevision } from './bot-tools-revision'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 import {
   currentProblems,
   finishedToolList,
@@ -19,6 +20,7 @@ import {
   type CheckScope,
   type ToolList
 } from './bot-tool-reads'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Problems = Record<string, BotToolProblem>
 
@@ -69,8 +71,6 @@ const finishedView = (tools: BotTools, answer: CheckAnswer | null): BotToolsView
   problems: answer ? finishedProblems(currentProblems(answer, ownTools(tools))) : {}
 })
 
-const noSubscription = () => () => {}
-
 /** While the same reader reads again, its last list stays: none would say the bot has no tools. */
 function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
   const [kept, setKept] = useState({ reader, view })
@@ -106,7 +106,7 @@ export function useBotTools(
     [check, botId, hostId, agent, current]
   )
   const list = useSyncExternalStore(
-    passive?.subscribe ?? noSubscription,
+    passive?.subscribe ?? subscribeToNothing,
     passive?.snapshot ?? (() => undefined)
   )
   const finished = useSyncExternalStore(subscribe, passive?.answer ?? (() => null))
@@ -179,7 +179,7 @@ export function useBotTools(
           list === read.tools &&
           setView({
             status: 'error',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
       )
     }

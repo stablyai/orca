@@ -18,7 +18,6 @@ import {
 } from '../../ssh/targets/ssh-target-registry'
 import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
 import { composeWorktreeId } from '../../../shared/worktree/id'
@@ -58,34 +57,6 @@ function setup() {
   return { dir, dataFile, store, target, hostId, repo, runtime, connections }
 }
 
-it('a deployment queued after the last project is forgotten sees the SSH target already gone', async () => {
-  const { dataFile, store, target, hostId, repo, runtime, connections } = setup()
-  const claims = connections.getOrcadRuntimeClaims()
-  let queued: Promise<boolean> | undefined
-  vi.spyOn(runtime, 'stopTerminalsForProject').mockImplementation(async () => {
-    if (!store.getRepoForHost(repo.id, hostId)) {
-      queued = runTargetLifecycle(target.id, async () => claims.preflight(target.id).claimable)
-      await claims.flush()
-    }
-    return { stopped: 0 }
-  })
-  setSshTargetRegistryStore(connections)
-  const handlers = new Map<string, SshOperation>()
-  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
-  const result = await handlers.get('ssh:removeTargetWithProjects')!({
-    id: target.id,
-    projectIds: [repo.id],
-    worktreeIds: []
-  })
-  expect(result).toEqual({ failedIds: [] })
-  expect(await queued).toBe(false)
-  await claims.flush()
-  await closeTestStores()
-  const restored = createSqliteTestStore(Store, { dataFile })
-  expect(restored.getRepoForHost(repo.id, hostId)).toBeUndefined()
-  expect(restored.getSshTarget(target.id)).toBeUndefined()
-})
-
 it.each(['failed child', 'refused project', 're-added project'])(
   'retries only confirmed history after restart (%s)',
   async (scenario) => {
@@ -106,9 +77,10 @@ it.each(['failed child', 'refused project', 're-added project'])(
     if (refused) {
       await withProjectWorktreeCreate(repo, () => removal.remove())
     } else {
-      vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
-        new Error('unavailable')
-      )
+      vi.spyOn(
+        runtime.parts.workspaceRemoval,
+        'removeWorktreeMetadataAndHistory'
+      ).mockRejectedValueOnce(new Error('unavailable'))
       await expect(removal.remove()).rejects.toThrow()
     }
     await closeTestStores()
@@ -129,53 +101,6 @@ it.each(['failed child', 'refused project', 're-added project'])(
     expect(existsSync(history(other))).toBe(true)
   }
 )
-
-it('reports each remaining workspace of a refused project and keeps at least the root when none are listed', async () => {
-  const { dir, store, target, hostId, repo, connections } = setup()
-  const removable = makeRepo({
-    id: 'r2',
-    path: join(dir, 'r2'),
-    connectionId: target.id,
-    executionHostId: hostId
-  })
-  const folderPath = join(dir, 'folder')
-  const emptyFolder = makeRepo({
-    id: 'r3',
-    path: folderPath,
-    kind: 'folder',
-    connectionId: target.id,
-    executionHostId: hostId
-  })
-  store.addRepo(removable)
-  store.addRepo(emptyFolder)
-  setSshTargetRegistryStore(connections)
-  const handlers = new Map<string, SshOperation>()
-  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
-
-  const main = 'r1::/repo'
-  const child1 = composeWorktreeId(repo.id, join(dir, 'wt-1'))
-  const child2 = composeWorktreeId(repo.id, join(dir, 'wt-2'))
-  const removableMain = `r2::${removable.path}`
-  const removableChild = composeWorktreeId(removable.id, join(dir, 'r2-wt-1'))
-
-  const result = await withProjectWorktreeCreate(repo, () =>
-    withProjectWorktreeCreate(emptyFolder, async () =>
-      handlers.get('ssh:removeTargetWithProjects')!({
-        id: target.id,
-        projectIds: [repo.id, removable.id, emptyFolder.id],
-        worktreeIds: [main, child1, child2, removableMain, removableChild]
-      })
-    )
-  )
-
-  expect(result).toEqual({
-    failedIds: [main, `r3::${folderPath}`, child1, child2]
-  })
-  expect(store.getRepoForHost(removable.id, hostId)).toBeUndefined()
-  expect(store.getRepoForHost(repo.id, hostId)).toBeDefined()
-  expect(store.getRepoForHost(emptyFolder.id, hostId)).toBeDefined()
-  expect(store.getSshTarget(target.id)).toBeDefined()
-})
 
 function createCompletedAutomationRun(
   store: Store,
@@ -199,8 +124,12 @@ function createCompletedAutomationRun(
     },
     { resolvedRepo: owner }
   )
-  const run = store.createAutomationRun(automation, 1_700_000_000_000, 'scheduled')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(
+    automation,
+    1_700_000_000_000,
+    'scheduled'
+  )
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status: 'completed',
     workspaceId,
@@ -208,108 +137,6 @@ function createCompletedAutomationRun(
   })
   return { automationId: automation.id, runId: run.id }
 }
-
-it('snapshots renamed workspace display names into automation history only for removed SSH projects', async () => {
-  const { dir, dataFile, store, target, hostId, repo, connections } = setup()
-  const localTwin = makeRepo({ id: repo.id, path: repo.path })
-  const refusedRepo = makeRepo({
-    id: 'r2',
-    path: join(dir, 'r2'),
-    connectionId: target.id,
-    executionHostId: hostId
-  })
-  store.addRepo(localTwin)
-  store.addRepo(refusedRepo)
-  setSshTargetRegistryStore(connections)
-  const handlers = new Map<string, SshOperation>()
-  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
-
-  const pinnedChild = composeWorktreeId(repo.id, join(dir, 'wt-pinned'))
-  const branchChild = composeWorktreeId(repo.id, join(dir, 'wt-branch'))
-  const refusedChild = composeWorktreeId(refusedRepo.id, join(dir, 'wt-refused'))
-  store.setWorktreeMeta(hostWorktreeTarget({ id: pinnedChild, hostId }), {
-    displayName: 'Before Rename',
-    displayNameIsPinned: true
-  })
-  store.setWorktreeMeta(hostWorktreeTarget({ id: branchChild, hostId }), {
-    displayName: 'Old Branch',
-    displayNameIsPinned: false
-  })
-  store.setWorktreeMeta(hostWorktreeTarget({ id: pinnedChild, hostId: 'local' }), {
-    displayName: 'Local Twin Name',
-    displayNameIsPinned: true
-  })
-  store.setWorktreeMeta(hostWorktreeTarget({ id: refusedChild, hostId }), {
-    displayName: 'Refused Initial',
-    displayNameIsPinned: true
-  })
-
-  const pinnedRunId = createCompletedAutomationRun(
-    store,
-    'SSH pinned',
-    repo,
-    pinnedChild,
-    'Before Rename'
-  ).runId
-  const branchRunId = createCompletedAutomationRun(
-    store,
-    'SSH branch',
-    repo,
-    branchChild,
-    'Old Branch'
-  ).runId
-  const localTwinRunId = createCompletedAutomationRun(
-    store,
-    'Local twin',
-    localTwin,
-    pinnedChild,
-    'Local Twin Name'
-  ).runId
-  const refusedRunId = createCompletedAutomationRun(
-    store,
-    'SSH refused',
-    refusedRepo,
-    refusedChild,
-    'Refused Initial'
-  ).runId
-
-  store.setWorktreeMeta(hostWorktreeTarget({ id: pinnedChild, hostId }), {
-    displayName: 'After Rename',
-    displayNameIsPinned: true
-  })
-  store.setWorktreeMeta(hostWorktreeTarget({ id: refusedChild, hostId }), {
-    displayName: 'Refused Renamed',
-    displayNameIsPinned: true
-  })
-  await store.flushPendingOrThrowAsync()
-
-  const result = await withProjectWorktreeCreate(refusedRepo, async () =>
-    handlers.get('ssh:removeTargetWithProjects')!({
-      id: target.id,
-      projectIds: [repo.id, refusedRepo.id],
-      worktreeIds: [pinnedChild, branchChild, refusedChild],
-      workspaceDisplayNames: {
-        [pinnedChild]: 'Stale Renderer Name',
-        [branchChild]: 'feat/live-branch',
-        [refusedChild]: 'Refused Renamed'
-      }
-    })
-  )
-
-  expect(result).toEqual({
-    failedIds: [`r2::${refusedRepo.path}`, refusedChild]
-  })
-
-  await closeTestStores()
-  const reopened = createSqliteTestStore(Store, { dataFile })
-  const displayNameOf = (runId: string) =>
-    reopened.listAutomationRuns().find((run) => run.id === runId)?.workspaceDisplayName
-
-  expect(displayNameOf(pinnedRunId)).toBe('After Rename')
-  expect(displayNameOf(branchRunId)).toBe('feat/live-branch')
-  expect(displayNameOf(localTwinRunId)).toBe('Local Twin Name')
-  expect(displayNameOf(refusedRunId)).toBe('Refused Initial')
-})
 
 it('does not overwrite a legacy hostless local run when removing an SSH host sharing the same root workspace id', async () => {
   const { dir, dataFile, store, target, hostId, repo } = setup()

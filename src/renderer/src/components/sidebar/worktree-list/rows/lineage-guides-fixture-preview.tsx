@@ -17,7 +17,6 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   groupBy: 'repo',
   multipleProjects: false,
   groupKeyByRowKey: new Map(),
-  groupIndexByRowKey: new Map(),
   agentSendTargetWorktreeId: null,
   worktreeDragState: {
     draggingWorktreeId: null,

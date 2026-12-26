@@ -5,6 +5,7 @@ import { useAppStore } from './index'
 import { subscribeRecordEntry } from './keyed-subscriptions/record-entry-subscriptions'
 import { useAppStateView, type AppStateView } from './retained-views/app-state-view'
 import type { AppState } from './types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type AppStoreKey = Exclude<keyof AppState, keyof AppStoreActions>
 type FieldList = readonly [AppStoreKey, ...AppStoreKey[]]
@@ -25,7 +26,6 @@ type RecordField = {
 }[AppStoreKey]
 
 const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const initialState = (view: AppStateView): AppState =>
   typeof view.getInitialState === 'function' ? view.getInitialState() : view.getState()
 const isLive = (view: AppStateView): boolean => view === useAppStore
@@ -184,7 +184,11 @@ function readEntry<K extends RecordField>(
   return record && id !== null && Object.hasOwn(record, id) ? record[id] : undefined
 }
 
-const subscribeEntry = (field: RecordField, id: string, listener: () => void): (() => void) =>
+export const subscribeAppStoreEntry = <K extends RecordField>(
+  field: K,
+  id: EntryId<K>,
+  listener: () => void
+): (() => void) =>
   typeof useAppStore.subscribeKeys === 'function'
     ? subscribeRecordEntry(useAppStore, field, id, listener)
     : useAppStore.subscribe(listener)
@@ -203,7 +207,8 @@ export function useAppStoreEntry<K extends RecordField, R>(
 ): Entry<K> | R {
   const view = useAppStateView()
   const subscribe = useCallback(
-    (listener: () => void) => (id === null ? noopUnsubscribe : subscribeEntry(field, id, listener)),
+    (listener: () => void) =>
+      id === null ? noopUnsubscribe : subscribeAppStoreEntry(field, id, listener),
     [field, id]
   )
   const select = selector ?? identity

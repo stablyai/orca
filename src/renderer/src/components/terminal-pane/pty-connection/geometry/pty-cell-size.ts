@@ -6,9 +6,16 @@ import {
 } from '../../../../../../shared/terminal/pty/pty-cell-size'
 import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-webgl-attach-signal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+type PtyCellSizeSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'suppressStructuralReplayPtyResize' | 'suppressViewportClaimTerminalResize' | 'forwardPtyResize'
+  >
 
 type Measurement = {
-  session: ConnectPanePtySession
+  session: PtyCellSizeSession
   cell?: PtyCellSize
   retry?: ReturnType<typeof setTimeout>
 }
@@ -23,7 +30,7 @@ onOverrideChange(({ mode }) => {
   }
 })
 
-export function trackPtyCellSize(session: ConnectPanePtySession): () => void {
+export function trackPtyCellSize(session: PtyCellSizeSession): () => void {
   const terminal = session.pane.terminal
   const entry: Measurement = { session }
   measurements.set(terminal, entry)

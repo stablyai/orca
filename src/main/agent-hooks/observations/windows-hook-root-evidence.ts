@@ -11,6 +11,7 @@ import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { WindowsPaneConsoleMemory } from './windows-pane-console-memory'
 
 const consoleReads = new PrioritySemaphore(4)
 
@@ -75,6 +76,39 @@ function runsUnder(
   return false
 }
 
+/** Whether a process descends from one older than the pane, and so cannot have inherited its
+ *  console. False when a link is gone. */
+function startedOutsidePane(
+  rows: ReadonlyMap<number, WindowsProcessIdentityRow>,
+  process: WindowsProcessIdentityRow,
+  rootPid: number
+): boolean {
+  const paneCreated = rows.get(rootPid)?.creationTimeMs
+  let row = process
+  for (let depth = 0; paneCreated && depth <= MAX_SHELL_DEPTH; depth++) {
+    if (row.pid === rootPid || !row.creationTimeMs) {
+      return false
+    }
+    if (row.creationTimeMs < paneCreated) {
+      return true
+    }
+    const parent = rows.get(row.ppid)
+    if (!parent || (parent.creationTimeMs && parent.creationTimeMs > row.creationTimeMs)) {
+      return false
+    }
+    row = parent
+  }
+  return false
+}
+
+function isOtherAgent(
+  rows: ReadonlyMap<number, WindowsProcessIdentityRow>,
+  sender: WindowsProcessIdentityRow,
+  row: WindowsProcessIdentityRow
+): boolean {
+  return recognizeAgentProcess(row.name) !== null && !runsUnder(rows, row, sender.pid)
+}
+
 /** A shell can start a headless agent in the background while the pane's own agent holds the
  *  console, and Windows cannot say which of the two is in front. */
 function sharesConsoleWithAnotherAgent(
@@ -84,11 +118,7 @@ function sharesConsoleWithAnotherAgent(
 ): boolean {
   return [...attached].some((pid) => {
     const row = rows.get(pid)
-    return (
-      row !== undefined &&
-      recognizeAgentProcess(row.name) !== null &&
-      !runsUnder(rows, row, sender.pid)
-    )
+    return row !== undefined && isOtherAgent(rows, sender, row)
   })
 }
 
@@ -97,6 +127,7 @@ function sharesConsoleWithAnotherAgent(
 export function createWindowsHookRootEvidenceReader(
   resolveRoot: HookPaneProcessIo['resolveRoot']
 ): HookRootEvidenceReader {
+  const consoles = new WindowsPaneConsoleMemory()
   return async (request) => {
     const unproved = { verdict: 'unattached' as const }
     const unavailable = { ...unproved, unavailable: true as const }
@@ -123,12 +154,36 @@ export function createWindowsHookRootEvidenceReader(
     if (membership === 'outside') {
       return unproved
     }
+    const launchedByRoot = sender.pid === root.pid || sender.ppid === root.pid
+    const withoutProof = (attached: ReadonlySet<number>) => {
+      if (
+        !attached.has(sender.pid) ||
+        (!launchedByRoot && sharesConsoleWithAnotherAgent(rows, sender, attached))
+      ) {
+        return unproved
+      }
+      return membership === 'unknown' ? unavailable : undefined
+    }
+    const remembered = consoles.recall(
+      request.paneKey,
+      root.incarnation,
+      rows,
+      sender,
+      (row) => isOtherAgent(rows, sender, row) && !startedOutsidePane(rows, row, root.pid)
+    )
+    // Each read forks a helper from the main process. Only a proof needs a new one.
+    const repeated = remembered && withoutProof(remembered)
+    if (repeated) {
+      return repeated
+    }
     const release = await consoleReads.acquire(0, request.signal)
     let attached: ReadonlySet<number> | null
+    let startedAtMs: number
     try {
       if (request.signal?.aborted) {
         return unavailable
       }
+      startedAtMs = Date.now()
       attached = await readWindowsConsoleAttachedProcessIds(root.pid)
     } finally {
       release()
@@ -136,15 +191,10 @@ export function createWindowsHookRootEvidenceReader(
     if (!attached || request.signal?.aborted) {
       return unavailable
     }
-    if (!attached.has(sender.pid)) {
-      return unproved
-    }
-    const launchedByRoot = sender.pid === root.pid || sender.ppid === root.pid
-    if (!launchedByRoot && sharesConsoleWithAnotherAgent(rows, sender, attached)) {
-      return unproved
-    }
-    if (membership === 'unknown') {
-      return unavailable
+    consoles.remember(request.paneKey, root.incarnation, { startedAtMs, rows, sender, attached })
+    const answer = withoutProof(attached)
+    if (answer) {
+      return answer
     }
     const current = await resolveRoot(request.paneKey, request.worktreeId)
     if (!current || current === 'legacy' || current.incarnation !== root.incarnation) {

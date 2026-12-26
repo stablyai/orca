@@ -1,7 +1,7 @@
 import type {
   RuntimeTerminalClose,
   RuntimeWorktreeTerminalCloseResult
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalClose } from './terminal-format'
 import { reportCliError } from '../output/cli-error'
@@ -10,7 +10,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
-import { describeUnconfirmedCloseStop } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedCloseStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
 /** A false stop receipt is an error only when the host supplied a liveness verdict. */
 function terminalCloseFailure(close: RuntimeTerminalClose): RuntimeClientError | null {

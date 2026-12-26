@@ -4,7 +4,6 @@ import {
   PROFILE_STATE_META_PROFILE_ID,
   PROFILE_STATE_DATABASE_SCHEMA_VERSION
 } from './profile-state-database-schema'
-import '../automation-runs/profile-state-automation-runs'
 import {
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE

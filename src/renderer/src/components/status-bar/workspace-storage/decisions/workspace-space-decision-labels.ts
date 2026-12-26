@@ -9,7 +9,7 @@ function formatActiveAgents(count: number, t: Translate = translate): string {
   return t(
     'auto.components.status.bar.workspaceSpaceDecision.activeAgents',
     '{{count}} active agents',
-    { count: count, defaultValue_one: '{{count}} active agent' }
+    { count, defaultValue_one: '{{count}} active agent' }
   )
 }
 
@@ -128,6 +128,9 @@ export function getDeleteDecisionLabel(
   }
   if (worktree.status !== 'ok') {
     return worktree.error ?? getWorkspaceSpaceStatusLabel(worktree.status, t)
+  }
+  if (worktree.isFolder) {
+    return t('workspaceSpace.delete.folder', 'Folder projects are protected.')
   }
   if (worktree.isMainWorktree) {
     return t(

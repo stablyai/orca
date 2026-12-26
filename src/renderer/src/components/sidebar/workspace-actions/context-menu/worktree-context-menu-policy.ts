@@ -21,7 +21,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'

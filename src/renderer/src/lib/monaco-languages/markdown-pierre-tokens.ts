@@ -2,12 +2,7 @@ import type * as Monaco from 'monaco-editor'
 import type { LiveTokenizer } from '@pierre/highlights/core'
 import { PIERRE_TOKEN_PREFIX } from '../editor/appearance/plugin-monaco-token-rules'
 import { PIERRE_TOKEN_TO_SCOPE, ensurePierreThemes } from './markdown-monaco-theme-rules'
-import {
-  createPierreTokensProvider,
-  createPierreTokensProviderFromRuntime,
-  forEachPierreToken,
-  type PierreRuntime
-} from './pierre-token-provider'
+import { createPierreTokensProvider, forEachPierreToken } from './pierre-token-provider'
 
 type MonacoModule = {
   editor: Pick<typeof Monaco.editor, 'defineTheme'>
@@ -16,7 +11,7 @@ type MonacoModule = {
 const MARKDOWN_FALLBACK_SCOPE = `${PIERRE_TOKEN_PREFIX}text.html.markdown`
 const MARKDOWN_QUOTE_SCOPE = `${PIERRE_TOKEN_PREFIX}markup.quote`
 
-export function mapMarkdownTokenName(tokenName: string): string {
+function mapMarkdownTokenName(tokenName: string): string {
   const scope = PIERRE_TOKEN_TO_SCOPE.get(tokenName)
   return scope ? `${PIERRE_TOKEN_PREFIX}${scope}` : MARKDOWN_FALLBACK_SCOPE
 }
@@ -65,17 +60,6 @@ export function readMarkdownLineTokens(
     }
   })
   return tokens
-}
-
-export function createMarkdownTokensProviderFromRuntime(
-  runtime: PierreRuntime
-): Monaco.languages.TokensProvider {
-  return createPierreTokensProviderFromRuntime(
-    runtime,
-    'markdown',
-    mapMarkdownTokenName,
-    readMarkdownLineTokens
-  )
 }
 
 export async function createMarkdownTokensProvider(

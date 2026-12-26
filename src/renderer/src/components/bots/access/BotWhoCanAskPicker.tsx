@@ -10,9 +10,13 @@ import {
   CommandSeparator
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import { foundAsMember, type BotPeopleFound } from '../../../../../shared/bots/bot-people-found'
-import { memberSearchText } from '../../../../../shared/bots/bot-member-search-text'
+import {
+  foundAsMember,
+  type BotPeopleFound
+} from '../../../../../shared/bots/access/bot-people-found'
+import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from '../connectors/bot-connector-people'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 
@@ -56,9 +60,18 @@ export function useMemberSearch(
 const matches = (name: string, needle: string): boolean =>
   needle === '' || name.toLowerCase().includes(needle)
 
-function PersonLabel({ name, handle }: { name: string; handle?: string }): React.JSX.Element {
+function PersonLabel({
+  name,
+  handle,
+  wrap = false
+}: {
+  name: string
+  handle?: string
+  /** A group's whole name shows: its end can be all that tells it from another. */
+  wrap?: boolean
+}): React.JSX.Element {
   return (
-    <span className="min-w-0 flex-1 truncate">
+    <span className={cn('min-w-0 flex-1', wrap ? 'break-words' : 'truncate')}>
       {name}
       {handle && handle !== name ? (
         <span className="ml-1.5 text-xs text-muted-foreground">{handle}</span>
@@ -142,7 +155,11 @@ export function BotWhoCanAskPicker({
             roleColor={color ?? service.roleMeta?.(member.id)?.color}
           />
         </span>
-        <PersonLabel name={member.name || member.id} handle={handle} />
+        <PersonLabel
+          name={member.name || member.id}
+          handle={handle}
+          wrap={member.kind === 'group'}
+        />
         {member.kind === 'role' ? (
           <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
         ) : member.kind === 'group' ? (
@@ -223,7 +240,11 @@ export function BotWhoCanAskPicker({
                 muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
               />
             </span>
-            <PersonLabel name={member.name || member.id} handle={handles.get(member.id)} />
+            <PersonLabel
+              name={member.name || member.id}
+              handle={handles.get(member.id)}
+              wrap={member.kind === 'group'}
+            />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
         ))}
@@ -231,70 +252,74 @@ export function BotWhoCanAskPicker({
     ) : null
 
   return (
-    <Command shouldFilter={false}>
-      <CommandInput
-        autoFocus
-        value={query}
-        onValueChange={setQuery}
-        placeholder={service.searchPlaceholder}
-      />
-      <CommandList>
-        {selectedGroup}
-        {selectedGroup && peopleGroup ? <CommandSeparator className="mx-0" /> : null}
-        {peopleGroup}
-        {(selectedGroup || peopleGroup) && accessGroup ? (
-          <CommandSeparator className="mx-0" />
-        ) : null}
-        {accessGroup}
-      </CommandList>
-      <div className="space-y-0.5 px-3 py-2">
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
-            count: added.size + picked.length,
-            max: service.max
-          })}
-        </p>
-        {search.status === 'ready' && !search.found.complete ? (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'bots.whoCanAsk.incomplete',
-              'Not everyone is listed. Search by name to find someone.'
-            )}
-          </p>
-        ) : null}
-      </div>
-      {picked.length > 0 ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border p-2 pl-3">
-          <span className="text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.selected', '{{count}} selected', {
-              count: picked.length
+    <div className="flex min-h-0 flex-col overflow-y-auto bg-popover scrollbar-sleek">
+      <Command shouldFilter={false} className="h-auto min-h-0 overflow-visible">
+        <CommandInput
+          autoFocus
+          wrapperClassName="shrink-0"
+          value={query}
+          onValueChange={setQuery}
+          placeholder={service.searchPlaceholder}
+        />
+        {/* Keep at least a heading and one row readable on short windows; the wrapper scrolls past that. */}
+        <CommandList className="min-h-[72px]">
+          {selectedGroup}
+          {selectedGroup && peopleGroup ? <CommandSeparator className="mx-0" /> : null}
+          {peopleGroup}
+          {(selectedGroup || peopleGroup) && accessGroup ? (
+            <CommandSeparator className="mx-0" />
+          ) : null}
+          {accessGroup}
+        </CommandList>
+        <div className="shrink-0 space-y-0.5 px-3 py-2">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
+              count: added.size + picked.length,
+              max: service.max
             })}
-          </span>
-          <Button size="sm" onClick={() => onPicked(picked)}>
-            {picked.some((m) => m.kind === 'role')
-              ? picked.length === 1
-                ? t('bots.discord.whoCanAsk.addOneRole', 'Add 1 role')
-                : t('bots.discord.whoCanAsk.addSelected', 'Add {{count}}', {
-                    count: picked.length
-                  })
-              : picked.some((m) => m.kind === 'group')
-                ? picked.length === 1
-                  ? t('bots.lark.whoCanAsk.addOneGroup', 'Add 1 group')
-                  : picked.every((m) => m.kind === 'group')
-                    ? t('bots.lark.whoCanAsk.addManyGroups', 'Add {{count}} groups', {
-                        count: picked.length
-                      })
-                    : t('bots.whoCanAsk.addSelected', 'Add {{count}}', {
-                        count: picked.length
-                      })
-                : picked.length === 1
-                  ? t('bots.whoCanAsk.addOne', 'Add 1 person')
-                  : t('bots.whoCanAsk.addMany', 'Add {{count}} people', {
-                      count: picked.length
-                    })}
-          </Button>
+          </p>
+          {search.status === 'ready' && !search.found.complete ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'bots.whoCanAsk.incomplete',
+                'Not everyone is listed. Search by name to find someone.'
+              )}
+            </p>
+          ) : null}
         </div>
-      ) : null}
-    </Command>
+        {picked.length > 0 ? (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border p-2 pl-3">
+            <span className="text-xs text-muted-foreground">
+              {t('bots.whoCanAsk.selected', '{{count}} selected', {
+                count: picked.length
+              })}
+            </span>
+            <Button size="sm" onClick={() => onPicked(picked)}>
+              {picked.some((m) => m.kind === 'role')
+                ? picked.length === 1
+                  ? t('bots.discord.whoCanAsk.addOneRole', 'Add 1 role')
+                  : t('bots.discord.whoCanAsk.addSelected', 'Add {{count}}', {
+                      count: picked.length
+                    })
+                : picked.some((m) => m.kind === 'group')
+                  ? picked.length === 1
+                    ? t('bots.lark.whoCanAsk.addOneGroup', 'Add 1 group')
+                    : picked.every((m) => m.kind === 'group')
+                      ? t('bots.lark.whoCanAsk.addManyGroups', 'Add {{count}} groups', {
+                          count: picked.length
+                        })
+                      : t('bots.whoCanAsk.addSelected', 'Add {{count}}', {
+                          count: picked.length
+                        })
+                  : picked.length === 1
+                    ? t('bots.whoCanAsk.addOne', 'Add 1 person')
+                    : t('bots.whoCanAsk.addMany', 'Add {{count}} people', {
+                        count: picked.length
+                      })}
+            </Button>
+          </div>
+        ) : null}
+      </Command>
+    </div>
   )
 }

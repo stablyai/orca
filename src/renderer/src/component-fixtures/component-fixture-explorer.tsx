@@ -2,6 +2,7 @@ import '../assets/main.css'
 
 import ReactDOM from 'react-dom/client'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { applyDocumentTheme } from '../app-shell/appearance/document-theme'
 import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { useAppStore } from '../store/index'
@@ -112,7 +113,7 @@ async function renderFixture(id: string, theme: ComponentFixtureTheme): Promise<
       </ComponentFixtureFrame>
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     markComponentFixtureState('error', message)
     target.render(<pre className="p-4 text-xs text-destructive">{message}</pre>)
   }

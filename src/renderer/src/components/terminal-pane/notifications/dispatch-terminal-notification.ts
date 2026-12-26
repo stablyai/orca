@@ -22,7 +22,7 @@ import {
   isCoordinatorOnlyNews,
   withApprovalTitle
 } from '../../../../../shared/orchestration/workers/dispatched-worker-attention'
-import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/bot-spawned-agent-mute'
+import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace,
@@ -87,7 +87,7 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
-  /** Main delegated this hook to a fallback window while the owning main window is closed (D10). */
+  /** Main delegated this hook to a fallback window while the owning main window is closed. */
   ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void

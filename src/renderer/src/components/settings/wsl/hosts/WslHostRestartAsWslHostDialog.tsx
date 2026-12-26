@@ -23,12 +23,12 @@ export function WslHostRestartAsWslHostDialog({
   const t = useTranslate()
   return (
     <Dialog open={hostName !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent size="confirm" showCloseButton scrollable>
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.settings.wslHosts.restartAsWslHost.title', 'Restart as WSL host?')}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             {t(
               'auto.components.settings.wslHosts.restartAsWslHost.description',
               'Ends every terminal and agent on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host.',

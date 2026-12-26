@@ -75,7 +75,8 @@ function streamInSpan(
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+      ...(options.useConfiguredFsmonitor ? { useConfiguredFsmonitor: true } : {})
     }
     const readEnvironmentReady = pendingWslDirectGitReadEnvironment(args, gitOptions)
     if (readEnvironmentReady) {
@@ -237,12 +238,17 @@ function streamInSpan(
           }
           finish(error)
         }
-        function onClose(code: number | null): void {
+        function onClose(code: number | null, signal: NodeJS.Signals | null): void {
           if (stoppedEarly || code === 0) {
             finish(null)
             return
           }
-          finish(Object.assign(new Error(`git exited with ${code}: ${stderr}`), { code }))
+          finish(
+            Object.assign(new Error(`git exited with ${code ?? signal ?? 'unknown'}: ${stderr}`), {
+              code,
+              signal
+            })
+          )
         }
         function onAbort(): void {
           stopChild()
@@ -292,6 +298,9 @@ function streamInSpan(
       const termination = terminationState.current
       if (termination) {
         void termination.then(grant.release)
+        if (options.terminationBarrier) {
+          await termination
+        }
       } else {
         grant.release()
       }

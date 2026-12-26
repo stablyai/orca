@@ -51,17 +51,16 @@ function diffMapKeys(
   }
   const keysOf = (map: Record<string, unknown> | undefined) => (map ? Object.keys(map) : [])
   for (const key of keysOf(nextMap)) {
-    if (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) {
-      if (!onKey(key)) {
-        return false
-      }
+    if (
+      (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) &&
+      !onKey(key)
+    ) {
+      return false
     }
   }
   for (const key of keysOf(prevMap)) {
-    if (!nextMap || !Object.hasOwn(nextMap, key)) {
-      if (!onKey(key)) {
-        return false
-      }
+    if ((!nextMap || !Object.hasOwn(nextMap, key)) && !onKey(key)) {
+      return false
     }
   }
   return true

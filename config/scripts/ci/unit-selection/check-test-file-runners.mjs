@@ -9,10 +9,12 @@ import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 
+const WINDOWS_ONLY_TEST_FILE = /\.(?:windows|win32)\.test\.tsx?$/
 const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
@@ -159,7 +161,6 @@ const TS_SOURCE_TWINS = {
   '.cjs': ['.cts']
 }
 
-// Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
   const base = sourceImportPath(importer, specifier)
   if (base === null) {
@@ -261,6 +262,12 @@ function main(root) {
   })
   const sources = trackedCodeSources(root)
   const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const unlistedWindowsTests = [...sources.keys()].filter(
+    (file) => WINDOWS_ONLY_TEST_FILE.test(file) && !WINDOWS_BOUNDARY_TESTS.includes(file)
+  )
+  for (const file of unlistedWindowsTests) {
+    console.error(`No Windows job runs ${file}: add it to WINDOWS_BOUNDARY_TESTS`)
+  }
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -271,6 +278,9 @@ function main(root) {
     console.error(
       'Rename the file to a collected pattern, import it from a collected entry, or add its runner to TEST_RUNNERS in config/scripts/ci/unit-selection/check-test-file-runners.mjs.'
     )
+    return 1
+  }
+  if (unlistedWindowsTests.length > 0) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {

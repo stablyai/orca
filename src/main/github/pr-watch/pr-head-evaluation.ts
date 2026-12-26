@@ -75,17 +75,6 @@ function insertActionWithHead(db: Database.Database, action: PRChatAction, moved
   }
 }
 
-/** A verified action; its head is kept so a push superseded before the next read still reports.
- *  `movedAt` is set for a head the PR had already moved off when the push was verified. */
-export function recordPRChatAction(
-  db: Database.Database,
-  action: PRChatAction,
-  movedAt: number | null = null
-): void {
-  requireTransaction(db)
-  insertActionWithHead(db, action, movedAt)
-}
-
 /** Decided obligations: their verified actions and their progress in the row commit together. */
 export function settlePRPendingObligations(
   db: Database.Database,
@@ -94,12 +83,10 @@ export function settlePRPendingObligations(
   verified: readonly { action: PRChatAction; movedAt: number | null }[]
 ): void {
   requireTransaction(db)
-  {
-    for (const { action, movedAt } of verified) {
-      insertActionWithHead(db, action, movedAt)
-    }
-    markPRPendingObligationsDone(db, row, indices)
+  for (const { action, movedAt } of verified) {
+    insertActionWithHead(db, action, movedAt)
   }
+  markPRPendingObligationsDone(db, row, indices)
 }
 
 /**

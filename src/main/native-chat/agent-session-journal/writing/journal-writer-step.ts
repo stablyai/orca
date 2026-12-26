@@ -1,3 +1,4 @@
+import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -17,6 +18,8 @@ import type { ProviderTimelineSettlementResolution } from '../../agent-session-t
 export type JournalHistoryResolution = {
   kind: 'history-catch-up'
   expectedCursor: AgentJournalCursor
+  codexHelperQueue?: { lineage: string[]; children: string[] }
+  toolTurns?: readonly [string, string][]
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
   /** Each mutation's JSON: main posts strings, not their object graph. */
   serializedMutations: readonly string[]
@@ -29,12 +32,21 @@ export type JournalHistoryResolution = {
 /** UTF-8 bytes of `{ settlementId, mutations, expectedItems? }` as JSON, from the mutations' text. */
 export function journalHistoryResolutionBytes(
   settlementId: string,
-  serializedMutations: readonly string[],
-  expectedItems: JournalHistoryResolution['expectedItems']
+  {
+    serializedMutations,
+    expectedItems,
+    codexHelperQueue,
+    toolTurns
+  }: Pick<
+    JournalHistoryResolution,
+    'serializedMutations' | 'expectedItems' | 'toolTurns' | 'codexHelperQueue'
+  >
 ): number {
   const envelope = JSON.stringify({
     settlementId,
     mutations: [],
+    codexHelperQueue,
+    toolTurns,
     ...(expectedItems.length ? { expectedItems } : {})
   })
   let bytes = Buffer.byteLength(envelope, 'utf8') + Math.max(0, serializedMutations.length - 1)
@@ -88,16 +100,25 @@ export type JournalWriterStep =
       resolution: JournalWriterSettlementResolution
     }
 
+export type JournalRetainedOutput = {
+  revision: number
+  bytes: number
+  app?: AgentJournalMcpApp
+  refresh?: boolean
+}
+
 export type JournalStepOutcome =
   | {
       kind: 'committed'
       wrote: boolean
+      retainedOutput?: JournalRetainedOutput
       stopped?: true
     }
   | {
       kind: 'dropped'
       reason?: 'turn-settled' | 'item-settled' | 'request-pending'
       turnItemId?: string
+      retainedOutput?: JournalRetainedOutput
       stopped?: true
     }
 

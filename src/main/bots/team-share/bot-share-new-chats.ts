@@ -41,7 +41,7 @@ export async function openBotShareNewChat(
   if (running) {
     return await running
   }
-  const begun = db.beginMutationReceipt(identity)
+  const begun = db.mutationReceipts.beginMutationReceipt(identity)
   if (begun.disposition === 'completed') {
     const opened = Opened.safeParse(JSON.parse(begun.row.receipt ?? 'null'))
     if (opened.success) {
@@ -53,10 +53,16 @@ export async function openBotShareNewChat(
     try {
       sessionId = await start()
     } catch (error) {
-      db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
+      db.mutationReceipts.discardPendingMutationReceipt(
+        identity.callerFingerprint,
+        identity.requestId
+      )
       throw error
     }
-    db.completeMutationReceipt({ ...identity, receipt: JSON.stringify({ sessionId }) })
+    db.mutationReceipts.completeMutationReceipt({
+      ...identity,
+      receipt: JSON.stringify({ sessionId })
+    })
     return sessionId
   })()
   starting.set(identity.requestId, run)

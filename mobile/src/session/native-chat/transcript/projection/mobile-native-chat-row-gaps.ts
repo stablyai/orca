@@ -19,9 +19,9 @@ import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/nati
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
 import {

@@ -6,7 +6,7 @@ import { gitStatusQuery, type GitStatusRead } from '../../changes/mobile-git-sta
 
 /**
  * Review's build read of status when it holds no copy. An effect runs the build, so it is a regular
- * read that only a noted open may wake; a Retry's rebuild reads live, as the user's act (E9).
+ * read that only a noted open may wake; a Retry's rebuild reads live, as the user's act.
  */
 export function readReviewBuildStatus(
   queryClient: QueryClient,

@@ -3,7 +3,6 @@ import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { retireFailedBrowserClientPagePublication } from './browser-client-page-close'
-import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
@@ -131,7 +130,7 @@ async function startBrowserClientPage(
             workspaceId: worktree.id,
             browserProfileId,
             executionHostKey: browserNetworkExecutionHostKey(executionHost),
-            placement: placement,
+            placement,
             pairedDeviceId: caller.pairedDeviceId,
             url: 'about:blank',
             loading: url !== 'about:blank',

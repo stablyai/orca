@@ -1,6 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
@@ -17,7 +17,7 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
-import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
+import { useBotComputerLabel, useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   LarkConnectedStep,
   LarkManualFinishStep,
@@ -35,6 +35,7 @@ import { findDuplicateLarkAppError, larkAppAlreadyLinkedErrorForHost } from './l
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
+  larkHostSetupError,
   larkRegionSupportsQr,
   reduceLarkSetupStep,
   type LarkSetupStep
@@ -122,7 +123,7 @@ export function BotLarkSetupDialog(p: {
       return
     }
     if (!res.ok) {
-      return dispatch({ type: 'qr_failed', error: res.error })
+      return dispatch({ type: 'qr_failed', error: larkHostSetupError(res) })
     }
     const [ttlMs, expAt] = qrExpiryWindow(res.value)
     sessionIdRef.current = res.value.sessionId
@@ -294,9 +295,7 @@ export function BotLarkSetupDialog(p: {
         error:
           res.error === LARK_SETUP_ERR.appAlreadyLinked
             ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
-            : res.error === LARK_SETUP_ERR.apiRefused && res.detail
-              ? { code: LARK_SETUP_ERR.apiRefused, detail: res.detail }
-              : res.error
+            : larkHostSetupError(res)
       })
     }
     const v = res.value

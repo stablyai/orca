@@ -135,6 +135,7 @@ export function legacyLaunchTextUpdates(
     return updates
   }
   const published = composeAgentLaunchProfile(settings, platform)
+  const publishedEnv: Partial<Record<string, Record<string, string>>> = published.agentDefaultEnv
   const same = (left: Record<string, unknown>, right: Record<string, unknown>) =>
     Object.keys(left).length === Object.keys(right).length &&
     Object.entries(left).every(([key, value]) => value === right[key])
@@ -145,7 +146,7 @@ export function legacyLaunchTextUpdates(
       (Object.keys(updates.agentDefaultEnv).length ===
         Object.keys(published.agentDefaultEnv).length &&
         Object.entries(updates.agentDefaultEnv).every(([agent, env]) =>
-          same(env ?? {}, published.agentDefaultEnv[agent] ?? {})
+          same(env ?? {}, publishedEnv[agent] ?? {})
         )))
   ) {
     return {}

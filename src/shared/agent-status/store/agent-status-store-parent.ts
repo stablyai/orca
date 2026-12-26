@@ -6,6 +6,8 @@ import {
 import { parseAgentStatusIpcPayloadCopy } from './agent-status-store-status-codec'
 import { parseAgentStatusSubject, type AgentStatusSubject } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export type AgentStatusParentInput = {
   subject: AgentStatusSubject
@@ -23,24 +25,8 @@ declare class StoredParentRowBrand {
 /** A deep-frozen row the store hands to readers without copying. */
 export type StoredAgentStatusParentRecord = AgentStatusParentRecord & StoredParentRowBrand
 
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
-
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function isParentScopeConsistent(parent: AgentStatusParentInput): boolean {
@@ -114,7 +100,7 @@ export function parseAgentStatusParentInput(value: unknown): AgentStatusParentIn
 }
 
 export function parseAgentStatusParentRecord(value: unknown): AgentStatusParentRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }

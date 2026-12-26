@@ -10,7 +10,6 @@ import type { HooksConfig } from '../../../agent-hooks/installation/configuratio
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import '../../trust/toml/config-toml-trust'
 import {
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath

@@ -22,7 +22,7 @@ import {
   removeMissingWorktreeRegistration,
   resolveLinkedWorktreeAdminDir
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
-import { isAlreadyRemovedWorktreePath } from '../../../ipc/worktrees/removal/worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../removal/worktree-removal-filesystem'
 import { retryPendingPreparationDiscards } from './worktree-preparation-discard-retry'
 import { reclaimOrphanedPreparationDirectories } from './worktree-create-preparation-orphan-cleanup'
 

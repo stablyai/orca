@@ -4,6 +4,7 @@ import {
 } from '../../agent-hook-listener/transport/agent-hook-relay'
 import type { AgentProviderSessionKey } from '../../agent-session/lifecycle/agent-session-resume'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from './agent-status-record-keys'
 
 export const AGENT_STATUS_PROVIDER_SESSION_CHAIN_MAX = 256
 
@@ -48,18 +49,6 @@ export type AgentStatusPtyRunRecord = {
   verdict: AgentStatusRunVerdict
 }
 
-function hasExactKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
-
 function isBoundedIdentity(value: unknown, maxLength: number): value is string {
   if (
     typeof value !== 'string' ||
@@ -89,7 +78,7 @@ export function isAgentStatusExecutionId(value: unknown): value is AgentStatusEx
 function parseExecutionAttachment(value: unknown): AgentStatusExecutionAttachment | null {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['executionId']) ||
+    !hasOnlyKeys(value, ['executionId']) ||
     !isAgentStatusExecutionId(value.executionId)
   ) {
     return null
@@ -100,7 +89,7 @@ function parseExecutionAttachment(value: unknown): AgentStatusExecutionAttachmen
 export function parseAgentStatusProviderAlias(value: unknown): AgentStatusProviderAlias | null {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['provider', 'sessionKeyKind', 'providerId']) ||
+    !hasOnlyKeys(value, ['provider', 'sessionKeyKind', 'providerId']) ||
     !isAgentHookSource(value.provider) ||
     (value.sessionKeyKind !== 'session_id' && value.sessionKeyKind !== 'conversation_id') ||
     !isBoundedIdentity(value.providerId, MAX_PROVIDER_ID_LENGTH) ||
@@ -119,7 +108,7 @@ function parseProviderSession(value: unknown): AgentStatusProviderSession | null
   const hasResetBoundary = isPlainRecord(value) && Object.hasOwn(value, 'resetBoundary')
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['provider', 'sessionKeyKind', 'providerId'], ['resetBoundary']) ||
+    !hasOnlyKeys(value, ['provider', 'sessionKeyKind', 'providerId'], ['resetBoundary']) ||
     (hasResetBoundary && value.resetBoundary !== true)
   ) {
     return null
@@ -157,7 +146,7 @@ function parseProviderSessions(value: unknown): AgentStatusProviderSession[] | n
 export function parseAgentStatusPtyRunRecord(value: unknown): AgentStatusPtyRunRecord | null {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(
+    !hasOnlyKeys(
       value,
       ['runId', 'paneKey', 'attachment', 'attribution', 'providerSessions', 'role', 'verdict'],
       ['continuityOf']
@@ -192,21 +181,5 @@ export function parseAgentStatusPtyRunRecord(value: unknown): AgentStatusPtyRunR
       : {}),
     role: value.role,
     verdict: value.verdict
-  }
-}
-
-export function serializeAgentStatusPtyRunRecord(record: AgentStatusPtyRunRecord): string {
-  const parsed = parseAgentStatusPtyRunRecord(record)
-  if (!parsed) {
-    throw new Error('Invalid PTY run status record')
-  }
-  return JSON.stringify(parsed)
-}
-
-export function deserializeAgentStatusPtyRunRecord(value: string): AgentStatusPtyRunRecord | null {
-  try {
-    return parseAgentStatusPtyRunRecord(JSON.parse(value))
-  } catch {
-    return null
   }
 }

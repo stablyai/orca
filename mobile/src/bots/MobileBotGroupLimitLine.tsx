@@ -3,7 +3,7 @@ import { Text } from 'react-native'
 import {
   botGroupLimitText,
   type BotGroupLimitTurn
-} from '../../../src/shared/bots/bot-group-limit-line'
+} from '../../../src/shared/bots/groups/bot-group-limit-line'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'

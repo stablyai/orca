@@ -3,13 +3,13 @@ import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { AttentionDot } from '../AttentionDot'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { BARE_LOGO_BOX, BotLogoBare } from '../apps/BotAppRow'
 import {
   BotConnectorPageSections,
   BotConnectorRowKey,
   openBotConnectorPage
-} from './bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import {
   BotConnectorMenu,
   RowFixOrStatus,
@@ -135,7 +135,7 @@ export function BotConnectorPageRow({
           )}
         >
           {/* Every row's logo is its bare mark in one 20 px box; the page's heading keeps its tile. */}
-          <BotLogoBare.Provider value={true}>
+          <BotLogoBare.Provider value>
             {props.logo ?? (
               <span className={cn(BARE_LOGO_BOX, 'text-muted-foreground')}>{props.icon}</span>
             )}
@@ -197,7 +197,7 @@ export function BotConnectorPageRow({
       )}
       <div hidden={!shown} className={shown ? 'flex flex-col' : undefined}>
         <BotConnectorRowKey.Provider value={null}>
-          <BotConnectorPageSections.Provider value={true}>
+          <BotConnectorPageSections.Provider value>
             {props.children}
           </BotConnectorPageSections.Provider>
         </BotConnectorRowKey.Provider>

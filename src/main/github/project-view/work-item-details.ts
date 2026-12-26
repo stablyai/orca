@@ -1,4 +1,5 @@
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
@@ -27,6 +28,8 @@ type RawComment = {
   bodyHTML?: unknown
   createdAt?: string
   url?: string
+  isMinimized?: boolean
+  minimizedReason?: string | null
 }
 type RawWorkItemContent = {
   id?: string
@@ -143,7 +146,8 @@ async function mapWorkItemDetails(
       bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
-      isBot: comment.author?.__typename === 'Bot'
+      isBot: comment.author?.__typename === 'Bot',
+      ...hiddenCommentFields(comment)
     })
   }
   const participants: GitHubAssignableUser[] = []

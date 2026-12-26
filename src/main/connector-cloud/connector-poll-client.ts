@@ -20,8 +20,6 @@ import { ConnectorWakePolls } from './connector-wake-polls'
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
 const REVIEW_FEATURE: contract.ConnectorCloudFeature = 'review'
 
-export type { ConnectorPollClientOptions } from './connector-machine'
-
 export class ConnectorPollClient {
   readonly seam: ExternalConversationSeam
   private readonly host: ExternalConversationHost
@@ -234,9 +232,11 @@ export class ConnectorPollClient {
       contract.ConnectorPollResponse,
       { timeoutMs: contract.CONNECTOR_CLIENT_LIMITS.pollTimeoutMs, signal, background: true }
     )
-    // A stopped client admits nothing, even from an answer that arrived anyway.
-    if (signal.aborted) {
-      return null
+    // A final refusal stops now, whatever hello is in flight. A stopped client admits nothing, even
+    // from an answer that arrived anyway (and `halt` ignores its reason).
+    const stop = polled.ok ? null : connectorStop(polled)
+    if (signal.aborted || stop) {
+      return stop
     }
     if (!polled.ok) {
       // A hello in flight (sayChanged) may already replace this one: let it land before deciding.
@@ -254,7 +254,7 @@ export class ConnectorPollClient {
       }
       // A failed poll on the wake channel goes again after the backoff, not at the safety poll.
       this.wake.requestPoll()
-      return polled.status === 409 ? null : (connectorStop(polled) ?? this.backoff(polled))
+      return polled.status === 409 ? null : this.backoff(polled)
     }
     const answeredAt = performance.now()
     // After a long sleep or outage, a fresh snapshot restates workers the cloud may have forgotten.
@@ -314,7 +314,7 @@ export class ConnectorPollClient {
     this.helloRev = null
     this.options.events.useCloudFeatures(this.features, answer.helloRev)
     this.wake.offer(answer.wake ?? null)
-    machine.helloAnswered?.(answer)
+    machine.helloAnswered?.(answer, this.deliveries.webhookEnded)
     // A fresh watch's first event is the snapshot, which opens this hello's numbered events.
     this.watch({ rev: answer.helloRev, again, current })
     this.helloRev = answer.helloRev

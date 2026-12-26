@@ -10,6 +10,7 @@ export async function parseOrcaJournalSession(args: {
   platform: NodeJS.Platform
   signal?: AbortSignal
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }): Promise<AiVaultSession | null> {
   throwIfAiVaultScanCancelled(args.signal)
   return parseOrcaJournalSessionViaWorker({
@@ -18,6 +19,7 @@ export async function parseOrcaJournalSession(args: {
     platform: args.platform,
     fullFirstUserPrompt: shouldCaptureFullFirstUserPrompt(),
     folderWorkspacePathsById: args.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId,
     signal: args.signal
   })
 }

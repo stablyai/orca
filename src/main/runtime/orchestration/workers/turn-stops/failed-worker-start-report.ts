@@ -53,7 +53,7 @@ export function failedWorkerStartHasOutput(
     reusesTerminal(worker) &&
     !dispatch?.assignee_handle &&
     !dispatch?.assignee_orca_session_id &&
-    !db.getFederatedDispatch(worker.dispatch_id)
+    !db.federatedDispatches.getFederatedDispatch(worker.dispatch_id)
   return Boolean(worker.agent_terminal_handle || dispatch?.assignee_handle) && !unboundReuse
 }
 
@@ -65,7 +65,7 @@ export function reportFailedWorkerStart(
   restartCutReason?: string,
   options?: { warning?: string }
 ): WorkerDispatchRow {
-  const dispatch = db.getDispatchContextById(worker.dispatch_id)
+  const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
     return worker
   }
@@ -91,10 +91,10 @@ export function reportFailedWorkerStart(
       },
       settle: () => {
         if (restartCutReason) {
-          result = db.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
+          result = db.workerDispatches.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
         }
         const status = restartCutReason
-          ? db.getDispatchContextById(dispatch.id)?.status
+          ? db.dispatches.getDispatchContextById(dispatch.id)?.status
           : dispatch.status
         return status === 'failed' || status === 'circuit_broken' ? status : undefined
       }

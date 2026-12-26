@@ -7,7 +7,7 @@ import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-
 /**
  * A call's budgets: a person's call waits through a wake of the host, whatever this desktop last
  * heard of it. Before the machine's first list, or just after it stopped the host idle, nothing
- * here says the host sleeps. Waiting longer wakes nothing: whether a call may wake is its tag (E9).
+ * here says the host sleeps. Waiting longer wakes nothing: whether a call may wake is its tag.
  */
 export function relayedWslHostCallBudgets(call: {
   wake?: boolean

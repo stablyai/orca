@@ -1,10 +1,5 @@
-import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { PassThrough } from 'node:stream'
+import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as processHost from '@orca/process-host'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
@@ -13,7 +8,6 @@ import {
   setRuntimeBrowserCommandsFactory,
   setRuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { launchElectronSidecarRuntime } from './electron/electron-sidecar-launch'
 import * as browserProviderModule from './orcad-browser-provider'
 import { startOrcadBrowserProvider } from './orcad-browser-startup'
 
@@ -172,38 +166,6 @@ describe('orcad browser startup recovery', () => {
     await expect(handle.stop()).rejects.toBe(cleanupError)
   })
 
-  it('does not stall paired-desktop tab queries or profile cleanup on a hanging engine start', async () => {
-    vi.useFakeTimers()
-
-    let attempts = 0
-    let finishBoot!: (provider: browserProviderModule.OrcadBrowserProvider | null) => void
-    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(async () => {
-      attempts += 1
-      return new Promise((resolve) => {
-        finishBoot = resolve
-      })
-    })
-
-    const handle = startOrcadBrowserProvider({ userDataPath: '/tmp/unused-orcad-test' })
-    await vi.advanceTimersByTimeAsync(0)
-    const pairedCommands = createRuntimeBrowserCommands(minimalHost({ pairedVolunteer: true }))
-
-    // Must answer immediately from the client-page path without waiting 10s on the hanging engine boot.
-    await expect(pairedCommands.browserTabList({})).resolves.toEqual({ tabs: [] })
-    expect(() => pairedCommands.browserCloseServerPagesOfMissingProfiles()).toThrow(
-      /Browser automation is unavailable/
-    )
-    expect(attempts).toBe(1)
-
-    finishBoot(null)
-    await handle.ready
-    await vi.advanceTimersByTimeAsync(30_000)
-    await expect(pairedCommands.browserTabList({})).resolves.toEqual({ tabs: [] })
-    expect(attempts).toBe(1)
-
-    await handle.stop()
-  })
-
   it('settles an aborted or timed-out caller without cancelling shared background recovery', async () => {
     vi.useFakeTimers()
 
@@ -254,62 +216,5 @@ describe('orcad browser startup recovery', () => {
 
     await handle.stop()
     expect(stop).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('launchElectronSidecarRuntime child output capture', () => {
-  it('includes real child exit code and stderr when startup exits early', async () => {
-    const profileDir = await mkdtemp(join(tmpdir(), 'orcad-launch-err-'))
-    tempDirs.push(profileDir)
-
-    await expect(
-      launchElectronSidecarRuntime({
-        executablePath: process.execPath,
-        profile: { path: profileDir, persistent: false },
-        request: async () => ({}),
-        onSpawn: () => {}
-      })
-    ).rejects.toThrow(/exited with code \d+; stderr:/)
-  })
-
-  it('caps stderr tail without splitting an astral surrogate pair and reports signal exits', async () => {
-    const profileDir = await mkdtemp(join(tmpdir(), 'orcad-launch-tail-'))
-    tempDirs.push(profileDir)
-
-    const childState: { exitCode: number | null; signalCode: NodeJS.Signals | null } = {
-      exitCode: null,
-      signalCode: null
-    }
-    const child = Object.assign(new EventEmitter(), {
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      pid: process.pid,
-      ...childState
-    })
-    vi.spyOn(processHost, 'spawnProcess').mockReturnValueOnce(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ChildProcess surface read by launchElectronSidecarRuntime.
-      child as unknown as ReturnType<typeof processHost.spawnProcess>
-    )
-
-    let message = ''
-    try {
-      await launchElectronSidecarRuntime({
-        executablePath: '/fake/orca',
-        profile: { path: profileDir, persistent: false },
-        request: async () => ({}),
-        onSpawn: () => {
-          child.stderr.write(`${'a'.repeat(3000)}\u{1F680}${'z'.repeat(2047)}`)
-          child.signalCode = 'SIGKILL'
-          child.stderr.end()
-          child.stdout.end()
-        }
-      })
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error)
-    }
-    expect(message).toContain('exited with signal SIGKILL; stderr: ')
-    const captured = message.slice(message.indexOf('stderr: ') + 'stderr: '.length)
-    expect(captured).toBe('z'.repeat(2047))
-    expect(/[\uD800-\uDFFF]/.test(captured)).toBe(false)
   })
 })

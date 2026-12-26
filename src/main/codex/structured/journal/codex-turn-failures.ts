@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
@@ -49,6 +52,16 @@ function failureText(payload: unknown): string | undefined {
       : undefined
 }
 
+/** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
+const REJECTED_MODEL =
+  /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+function rejectedModel(payload: unknown): string | undefined {
+  const message = readRecord(readRecord(payload).error).message
+  const names = typeof message === 'string' ? REJECTED_MODEL.exec(message)?.groups : undefined
+  return names?.named ?? names?.missing
+}
+
 function terminalSignature(payload: unknown): TerminalSignature {
   const info = readCodexErrorInfo(payload)
   const message = readRecord(readRecord(payload).error).message
@@ -67,6 +80,7 @@ export class CodexTurnFailures {
   constructor(
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
+      model?: (threadId: string) => string | undefined
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
       /** When the frame being handled was received. */
@@ -200,8 +214,13 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     switch (info?.error ?? 'other') {
-      case 'modelNotFound':
-        return agentSessionFailureFact('modelUnavailable')
+      case 'modelNotFound': {
+        const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
+        return agentSessionFailureFact('modelUnavailable', {
+          detail: providerDiagnostic(model, 'log'),
+          modelConfirmedGone: true
+        })
+      }
       case 'serverOverloaded':
       case 'flexUnavailable':
       case 'policyCapacityUnavailable':
@@ -212,6 +231,7 @@ export class CodexTurnFailures {
           info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
         )
       case 'cyberPolicy':
+      case 'bioPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
         return agentSessionFailureFact('providerSafetyStopped')

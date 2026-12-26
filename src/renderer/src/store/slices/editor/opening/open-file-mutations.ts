@@ -1,9 +1,9 @@
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import {
   isEditDroppedOnClose,
   unmarkDroppedEdits
-} from '@/components/editor/save/flush/edits-dropped-on-close'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
@@ -21,7 +21,7 @@ import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operatio
 import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const next = { ...record }
@@ -57,8 +57,8 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
 }
 
 export function createOpenFileMutations(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'setActiveFile'
@@ -121,6 +121,7 @@ export function createOpenFileMutations(
             : s.activeFileIdByWorktree
         }
       })
+      notifyEditorFileChosen(fileId)
       const state = get()
       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
@@ -187,7 +188,11 @@ export function createOpenFileMutations(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft

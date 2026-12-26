@@ -59,7 +59,7 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 }
 
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
-export function useWindowControlsOverlay(): WindowControlsOverlayState {
+export function useWindowControlsOverlay(isFullScreen: boolean): WindowControlsOverlayState {
   const [state, setState] = useState(() =>
     resolveInitialWindowControlsOverlayState(
       readOverlay(),
@@ -87,5 +87,6 @@ export function useWindowControlsOverlay(): WindowControlsOverlayState {
       window.removeEventListener('resize', update)
     }
   }, [])
-  return state
+  // Windows draws no caption buttons in fullscreen but still reports the overlay as visible.
+  return isFullScreen && state.active ? ACTIVE_HIDDEN : state
 }

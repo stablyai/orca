@@ -43,36 +43,90 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
+type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
+
+function parentSegments(pattern: string): string[] {
+  return pattern
+    .replace(/^\/|\/+$/g, '')
+    .split('/')
+    .slice(0, -1)
+}
+
+/** Literal text around any wildcards in a segment. */
+function literalEnds(segment: string): { prefix: string; suffix: string } {
+  return {
+    prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+    suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
+  }
+}
+
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
-function namedFolders(patterns: readonly string[]): { prefix: string; suffix: string }[] {
+function namedFolders(patterns: readonly string[]): NamedFolder[] {
   return patterns
-    .filter((pattern) => !pattern.startsWith('!'))
-    .flatMap((pattern) => pattern.replace(/\/+$/, '').split('/').slice(0, -1))
-    .map((segment) => ({
-      prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-      suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
-    }))
+    .flatMap((pattern) => {
+      const folders = parentSegments(pattern)
+      // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
+      const maxDepth = pattern.includes('**') ? Infinity : folders.length
+      return folders.map((segment) => ({ ...literalEnds(segment), maxDepth }))
+    })
     .filter(({ prefix, suffix }) => prefix || suffix)
 }
 
+/** Levels a pattern such as `?/keep.txt` reaches before a segment that names a folder. */
+function leadingWildcardDepth(pattern: string): number {
+  const folders = parentSegments(pattern)
+  const end = folders.findIndex((segment) => {
+    const { prefix, suffix } = literalEnds(segment)
+    return prefix || suffix
+  })
+  return end === -1 ? folders.length : end
+}
+
+/** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
+function escapeGlobPath(path: string): string {
+  return path.replace(/\\/g, '\\\\').replace(/[*?[]/g, '[$&]')
+}
+
 /** Keeps git out of ignored folders no pattern names; searching every node_modules takes many seconds. */
-function searchScope(
+export function searchScope(
   ignored: readonly IgnoredEntry[],
   patterns: readonly string[],
   budget: number
 ): string[] {
-  const named = namedFolders(patterns)
+  const included = patterns.filter((pattern) => !pattern.startsWith('!'))
+  const named = namedFolders(included)
+  // A `**` pattern has no depth limit, so it would open every ignored folder to all the other patterns.
+  const wildcardReaches = included
+    .filter((pattern) => !pattern.includes('**'))
+    .map((pattern) => ({
+      parentDepth: leadingWildcardDepth(pattern),
+      matchDepth: parentSegments(pattern).length + 1
+    }))
   const isNamed = (path: string): boolean => {
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-    return named.some(({ prefix, suffix }) => name.startsWith(prefix) && name.endsWith(suffix))
+    const names = path.toLowerCase().split('/')
+    return named.some(({ prefix, suffix, maxDepth }) =>
+      names.some(
+        (name, index) =>
+          (index === names.length - 1 || names.length <= maxDepth) &&
+          name.startsWith(prefix) &&
+          name.endsWith(suffix)
+      )
+    )
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
   const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
-    if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
-      excludes.push(`:(exclude,glob)${path.replace(/[*?[\\]/g, '\\$&')}/**`)
+    if (!isDirectory || isNodeModules(path) || isNamed(path)) {
+      continue
     }
+    const depth = path.split('/').length
+    const matchDepth = Math.max(
+      depth,
+      ...wildcardReaches.flatMap((reach) => (depth <= reach.parentDepth ? [reach.matchDepth] : []))
+    )
+    // Git still searches the levels a wildcard parent can match, but nothing below them.
+    excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/${'*/'.repeat(matchDepth - depth)}**`)
   }
   const scope = ['--', '.']
   let remaining = budget

@@ -7,14 +7,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import {
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX
-} from '../../../../../shared/bots/bot-import'
+} from '../../../../../shared/bots/create/bot-import'
 
 export type ImportBotExport = { folder: string | null; files: string[]; reply: string }
 
@@ -140,14 +140,14 @@ export function ImportBotExportFields({
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  // The main process's clipboard: it takes the text even when the window lacks focus.
-                  void window.api.ui.writeClipboardText(BOT_IMPORT_EXPORT_PROMPT).then(
-                    () => setCopied(true),
-                    (error: unknown) =>
-                      toast.error(t('bots.import.copyFailed', 'Failed to copy message'), {
-                        description: describeClipboardWriteFailure(error)
-                      })
-                  )
+                  void copyClipboardText({
+                    text: BOT_IMPORT_EXPORT_PROMPT,
+                    failureMessage: t('bots.import.copyFailed', 'Failed to copy message')
+                  }).then((didCopy) => {
+                    if (didCopy) {
+                      setCopied(true)
+                    }
+                  })
                 }}
               >
                 {copied ? <Check /> : <Copy />}

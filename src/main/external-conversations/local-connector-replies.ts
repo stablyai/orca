@@ -243,7 +243,7 @@ export async function drainLocalReplies(
   source: string,
   page: JournalConnectorReplyRow[],
   deliver: (first: Filled, ids: string[]) => Promise<boolean>,
-  onFailure?: (error: unknown) => void,
+  onFailure?: (error: unknown, first: Filled) => void,
   afterSent?: (first: Filled, ids: string[]) => void
 ): Promise<void> {
   const groups = new Map<string, Filled[]>()
@@ -265,7 +265,7 @@ export async function drainLocalReplies(
       if (!onFailure) {
         throw error
       }
-      onFailure(error)
+      onFailure(error, group[0])
     }
   }
 }

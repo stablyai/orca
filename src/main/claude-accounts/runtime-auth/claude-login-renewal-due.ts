@@ -4,7 +4,10 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
-import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
+import {
+  readClaudeOAuthCredentials,
+  type ClaudeMcpOAuthEntry
+} from '../../rate-limits/providers/claude/claude-oauth-credentials'
 
 // Claude renews at 5 minutes left; the extra margin covers the helper run itself.
 export const CLAUDE_HELPER_RENEWAL_MARGIN_MS = 10 * 60_000
@@ -14,7 +17,12 @@ const NON_RENEWING_PROVIDER_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_V
 const UNKNOWN_LOGIN_TTL_MS = 60_000
 const MAX_LOGIN_TTL_MS = 5 * 60_000
 const RENEWAL_CACHE_LIMIT = 16
-const renewalChecks = new Map<string, { validUntil: number; due: Promise<boolean> }>()
+export type ClaudeLoginCheck = {
+  due: boolean
+  /** Missing when the saved credentials could not be read or changed during the read. */
+  mcpLogins?: readonly ClaudeMcpOAuthEntry[]
+}
+const renewalChecks = new Map<string, { validUntil: number; check: Promise<ClaudeLoginCheck> }>()
 let loginRevision = 0
 
 export function invalidateClaudeLoginRenewalChecks(): void {
@@ -53,12 +61,34 @@ export async function claudeLoginRenewalDue(
   now?: number,
   signal?: AbortSignal
 ): Promise<boolean> {
-  if (
+  return claudeRenewsStoredLogin(env) && (await checkClaudeLogin(env, now, signal)).due
+}
+
+export function claudeRenewsStoredLogin(env: NodeJS.ProcessEnv): boolean {
+  return !(
     envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
     NON_RENEWING_PROVIDER_ENV.some((name) => enabled(envValue(env, name)))
-  ) {
-    return false
-  }
+  )
+}
+
+/** The same risk for an MCP server's saved login. */
+export function claudeMcpLoginRenewalDue(
+  mcpLogins: readonly ClaudeMcpOAuthEntry[],
+  server: { name: string; url: string }
+): boolean {
+  const renewsUntil = Date.now() + CLAUDE_HELPER_RENEWAL_MARGIN_MS
+  return mcpLogins.some(
+    ({ name, url, hasRefreshToken, expiresAt = 0 }) =>
+      hasRefreshToken && name === server.name && url === server.url && expiresAt <= renewsUntil
+  )
+}
+
+/** One cached credential read answers for the Claude login and its MCP logins. */
+export async function checkClaudeLogin(
+  env: NodeJS.ProcessEnv,
+  now?: number,
+  signal?: AbortSignal
+): Promise<ClaudeLoginCheck> {
   throwIfSignalAborted(signal)
   const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
   // The child resolves ~ from its own environment, which a command override may change.
@@ -66,19 +96,25 @@ export async function claudeLoginRenewalDue(
   const key = `${configDir ?? ''}\0${home}`
   const cached = renewalChecks.get(key)
   if (cached && (now ?? Date.now()) < cached.validUntil) {
-    return waitForPromiseWithSignal(cached.due, signal)
+    return waitForPromiseWithSignal(cached.check, signal)
   }
 
   const revision = loginRevision
-  const due = readClaudeOAuthCredentials({
+  const check = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
     keychainConfigDir: configDir,
     forRenewalCheck: true
   })
     .then(
-      ({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt, unavailable }) => {
+      ({
+        hasRefreshableCredentials,
+        accessTokenExpiresAt,
+        refreshTokenExpiresAt,
+        mcpOAuthServers = [],
+        unavailable
+      }): ClaudeLoginCheck => {
         if (loginRevision !== revision) {
-          return true
+          return { due: true }
         }
         const checkedAt = now ?? Date.now()
         const renewalAt =
@@ -87,15 +123,16 @@ export async function claudeLoginRenewalDue(
             : undefined
         const refreshExpires = refreshTokenExpiresAt ?? Infinity
         if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
-          return true
+          return { due: true, ...(unavailable ? {} : { mcpLogins: mcpOAuthServers }) }
         }
-        if (!unavailable) {
-          entry.validUntil =
-            renewalAt === undefined || refreshExpires <= checkedAt
-              ? checkedAt + UNKNOWN_LOGIN_TTL_MS
-              : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
+        if (unavailable) {
+          return { due: false }
         }
-        return false
+        entry.validUntil =
+          renewalAt === undefined || refreshExpires <= checkedAt
+            ? checkedAt + UNKNOWN_LOGIN_TTL_MS
+            : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
+        return { due: false, mcpLogins: mcpOAuthServers }
       }
     )
     .finally(() => {
@@ -103,12 +140,12 @@ export async function claudeLoginRenewalDue(
         renewalChecks.delete(key)
       }
     })
-  const entry = { validUntil: Infinity, due }
+  const entry = { validUntil: Infinity, check }
   renewalChecks.delete(key)
   const oldest = renewalChecks.keys().next().value
   if (renewalChecks.size >= RENEWAL_CACHE_LIMIT && oldest !== undefined) {
     renewalChecks.delete(oldest)
   }
   renewalChecks.set(key, entry)
-  return waitForPromiseWithSignal(due, signal)
+  return waitForPromiseWithSignal(check, signal)
 }
