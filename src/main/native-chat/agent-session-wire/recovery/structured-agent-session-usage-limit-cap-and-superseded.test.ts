@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import { sendDueUsageLimitContinues } from './structured-agent-session-usage-limit-send'
 import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -136,6 +138,44 @@ describe('sendDueUsageLimitContinues restart cap', () => {
     now += 10 * 60_000
     await pass()
     expect(sent).toEqual(cold)
+  })
+
+  it('holds a due chat whose distro is stopped, without a restart slot, and sends the next one', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    holdWslDistroStopped('Stopped')
+    const chat = (id: string, workspaceId: string, wslDistro: string | null) => ({
+      ...makeRecord(id),
+      location: { ...makeRecord(id).location, workspaceId, wslDistro }
+    })
+    const records = new Map([
+      ['wsl', chat('wsl', 'repo::\\\\wsl.localhost\\Stopped\\home\\dev\\app', 'Stopped')],
+      ['windows', chat('windows', 'repo::C:\\app', null)]
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check reads only the record and the logger.
+    const reads = {
+      store: { getRecord: (id: string) => records.get(id) ?? null },
+      logger: { warn: () => {} }
+    } as unknown as Parameters<typeof usageLimitContinueHostCalls>[2]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check never uses the host.
+    const { distroAsleep } = usageLimitContinueHostCalls({} as never, () => 0, reads)
+    const restarts = new Map<string, { at: number; idleSince?: number }>()
+    const sent: string[] = []
+    const held: string[] = []
+    const cut = { resetsAt: RESET_AT }
+    try {
+      await sendDueUsageLimitContinues({
+        due: ['wsl', 'windows'].map((id, at) => ({ id, at, cut })),
+        deps: { agentBusy: () => false, hasLiveAgent: () => false, distroAsleep, now: () => 0 },
+        restarts,
+        send: async (id) => void sent.push(id),
+        onDeferred: ({ id }) => held.push(id)
+      })
+    } finally {
+      platform.mockRestore()
+    }
+    expect(sent).toEqual(['windows'])
+    expect(held).toEqual(['wsl'])
+    expect([...restarts.keys()]).toEqual(['windows'])
   })
 })
 
