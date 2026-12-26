@@ -1,3 +1,5 @@
+import { escapeRegex } from '#shared/text/regex-escaping'
+
 // FSEvents rejects all exclusions above eight paths; regex filtering covers the remaining names at every depth.
 export const MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT = 8
 
@@ -5,10 +7,6 @@ export type ParcelWatcherIgnoreOptions = {
   ignore?: string[]
   // Parcel forwards this native option despite omitting it from TS declarations (parcel-bundler/watcher#244).
   ignoreGlobs?: string[]
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 }
 
 function buildNestedDirectoryRegex(ignoreDirs: readonly string[]): string {

@@ -19,6 +19,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-group'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type NativeChatReadSessionArgs = {
   agent: AgentType
@@ -33,9 +34,6 @@ export type NativeChatReadSessionArgs = {
   beforeOffset?: number
 }
 
-const isTranscriptCursor = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
 async function readSession(args: NativeChatReadSessionArgs) {
   const { agent, sessionId } = args
   const limit = args.limit && args.limit > 0 ? Math.floor(args.limit) : DESKTOP_READ_WINDOW
@@ -47,7 +45,7 @@ async function readSession(args: NativeChatReadSessionArgs) {
     sessionId,
     transcriptPath,
     limit,
-    beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
+    beforeOffset: isNonNegativeSafeInteger(args.beforeOffset) ? args.beforeOffset : undefined,
     sourceOrder: true
   })
 }
