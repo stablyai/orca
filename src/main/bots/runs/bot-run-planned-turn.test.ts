@@ -31,6 +31,8 @@ async function deliverRunBesideMessage(
     | 'late steer'
     | 'steer after background'
     | 'repeated completion'
+    | 'steer after initial question'
+    | 'question during recheck'
 ) {
   vi.useFakeTimers()
   let clock = NOW
@@ -84,19 +86,20 @@ async function deliverRunBesideMessage(
   if (wentTo === 'own turn') {
     openOtherTurn()
   }
-  let notify = (): void => {}
+  let notify = (_turnId?: string): void => {}
+  let asking = false
   let background = wentTo === 'steer after background'
   let clear: LiveBackgroundWorkListener = () => {}
   let steered = false
   let reads = 0
   const host = {
     subscribeTurnCompletions: (listener: { emit: (event: unknown) => void }) => {
-      notify = () =>
+      notify = (turnId = 'turn-2') =>
         listener.emit({
           type: 'completion',
           completion: {
             sessionId: send.sessionId,
-            turnId: 'turn-2',
+            turnId,
             journalCursor: journal.cursor()
           }
         })
@@ -106,6 +109,27 @@ async function deliverRunBesideMessage(
     currentWork: async () => {
       // The watch already read the completed turn, but is still checking for live questions.
       reads += 1
+      if (wentTo === 'question during recheck' && reads === 1) {
+        notify('turn-1')
+      }
+      if (
+        (wentTo === 'steer after initial question' && reads === 1) ||
+        (wentTo === 'question during recheck' && reads === 2)
+      ) {
+        asking = true
+        setTimeout(() => {
+          asking = false
+          notify('turn-1')
+        }, 50)
+        setTimeout(openOtherTurn, wentTo === 'question during recheck' ? 75 : 25)
+      }
+      if (asking) {
+        return {
+          actionablePrompts: () => [
+            { turnScope: runScope, body: { kind: 'question', resolution: { state: 'pending' } } }
+          ]
+        }
+      }
       if (reads === 1 && (wentTo === 'during read' || wentTo === 'late steer')) {
         openOtherTurn()
         notify()
@@ -127,7 +151,9 @@ async function deliverRunBesideMessage(
         }, 500)
       } else if (
         !steered &&
-        (wentTo === 'late steer' || (wentTo === 'steer after background' && !background))
+        (wentTo === 'late steer' ||
+          wentTo === 'steer after initial question' ||
+          (wentTo === 'steer after background' && !background))
       ) {
         steered = true
         journal.admitPrompt(
@@ -137,7 +163,7 @@ async function deliverRunBesideMessage(
           { turn: runTurn, via: 'steer' },
           runScope
         )
-        notify()
+        notify('turn-1')
       }
       return null
     },
@@ -159,7 +185,13 @@ async function deliverRunBesideMessage(
   return { posted, status: result.status, snapshot: result.outputSnapshot?.content ?? null }
 }
 
-it.each(['own turn', 'during read', 'after read', 'repeated completion'] as const)(
+it.each([
+  'own turn',
+  'during read',
+  'after read',
+  'repeated completion',
+  'question during recheck'
+] as const)(
   "posts only the run's answer once when the other message opens its own turn: %s",
   async (wentTo) => {
     expect(await deliverRunBesideMessage(wentTo)).toEqual({
@@ -170,13 +202,16 @@ it.each(['own turn', 'during read', 'after read', 'repeated completion'] as cons
   }
 )
 
-it.each(["run's turn", 'unrecorded', 'late steer', 'steer after background'] as const)(
-  'never posts a turn another message may have joined: %s',
-  async (wentTo) => {
-    expect(await deliverRunBesideMessage(wentTo)).toEqual({
-      posted: [],
-      status: 'completed',
-      snapshot: null
-    })
-  }
-)
+it.each([
+  "run's turn",
+  'unrecorded',
+  'late steer',
+  'steer after background',
+  'steer after initial question'
+] as const)('never posts a turn another message may have joined: %s', async (wentTo) => {
+  expect(await deliverRunBesideMessage(wentTo)).toEqual({
+    posted: [],
+    status: 'completed',
+    snapshot: null
+  })
+})

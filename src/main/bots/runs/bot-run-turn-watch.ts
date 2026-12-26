@@ -11,8 +11,8 @@ import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
 } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { inspectStructuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
-import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
+import { inspectStructuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -86,11 +86,16 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
-type PlannedInputs = { itemId: string; cursor: AgentJournalCursor; others: Set<string> }
+type PlannedInputs = {
+  itemId: string
+  cursor: AgentJournalCursor
+  others: Set<string>
+  startedAt: number
+}
 type TurnRead =
   | BotTurnEnd
   | { waitingSince: AgentJournalCursor | undefined }
-  | { planned: PlannedInputs }
+  | { planned: PlannedInputs; asking: boolean }
   | null
 
 /** How the turn this send started ended. Null while it hasn't. */
@@ -156,21 +161,26 @@ async function readRunTurn(
   const verdict = readAgentJournalTurnOutcome(sent.turn)
   const cut = !verdict && chatClosedOnItsOwnTurn(send)
   const outcome = cut ? 'success' : verdict
-  // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  if (!cut && outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
-    return null
-  }
-  if (shared && outcome === 'success') {
-    if (placed.kind === 'planned' && !cut) {
+  if (outcome === 'success') {
+    const asking = !cut && (await observed.asking(sent.itemId)) !== null
+    // A question holds settlement, not the evidence tying these inputs to the run.
+    if (!cut && placed.kind === 'planned') {
       return {
+        asking,
         planned: {
           itemId: sent.itemId,
           cursor: observed.journal.cursor,
-          others: new Set([...(prior?.others ?? []), ...placed.others])
+          others: new Set([...(prior?.others ?? []), ...placed.others]),
+          startedAt: prior?.startedAt ?? performance.now()
         }
       }
     }
-    return unavailable('shared')
+    if (asking) {
+      return null
+    }
+    if (shared) {
+      return unavailable('shared')
+    }
   }
   if (!outcome) {
     return sent.turn.state === 'interrupted'
@@ -362,6 +372,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         ).catch(() => unavailable(rechecking ? 'shared' : 'unread'))
         if (end && 'planned' in end) {
           prior = end.planned
+          if (end.asking) {
+            return null
+          }
         }
         return end
       }
@@ -394,18 +407,21 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         }
       }
       // One early read on evidence, then one at the normal journal flush boundary even without a hint.
-      const recheck = async (before: number): Promise<TurnRead> => {
+      let readEarly = false
+      const recheck = async (before: number, elapsed: number): Promise<TurnRead> => {
+        remainingMs = Math.min(remainingMs, JOURNAL_WAKE.maxWaitMs - elapsed)
         journalChanged.flush(send.sessionId)
         let due = false
         const timer = setTimeout(() => {
           due = true
           wake()
-        }, JOURNAL_WAKE.flushMs)
+        }, JOURNAL_WAKE.flushMs - elapsed)
         const settle = async () => {
-          while (!ended && !due && seen() === before) {
+          while (!ended && !due && (readEarly || seen() === before)) {
             await wait()
           }
           if (!ended && !due) {
+            readEarly = true
             const next = await read()
             if (!next || (!('planned' in next) && !raced(next))) {
               return next
@@ -434,14 +450,17 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         }
         return end
       }
+      let retriedPrompt = false
       try {
         while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
-          const firstPlan = !prior
           let end = await read()
-          if (end && 'planned' in end && !ended && firstPlan) {
-            end = await recheck(before)
+          if (end && 'planned' in end && !ended) {
+            const elapsed = performance.now() - end.planned.startedAt
+            if (elapsed < JOURNAL_WAKE.flushMs) {
+              end = await recheck(before, elapsed)
+            }
           }
           // Keep the original turn pinned through the last live-work read, even after a wait.
           if (!ended && raced(end)) {
@@ -457,8 +476,26 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           } else if (end) {
             return end
           }
-          while (!ended && seen() === before) {
-            await wait()
+          const paused = !end && prior
+          let since = paused ? readAt : before
+          let retry: ReturnType<typeof setTimeout> | undefined
+          if (paused && since !== seen()) {
+            // Recheck a missed clear immediately, but don't spin on a prompt replaying its completion.
+            if (!retriedPrompt) {
+              retriedPrompt = true
+              continue
+            }
+            since = seen()
+            const left = JOURNAL_WAKE.flushMs - (performance.now() - paused.startedAt)
+            retry = setTimeout(changed, left > 0 ? left : JOURNAL_WAKE.flushMs)
+          }
+          retriedPrompt = false
+          try {
+            while (!ended && seen() === since) {
+              await wait()
+            }
+          } finally {
+            clearTimeout(retry)
           }
         }
         throw stopped()
