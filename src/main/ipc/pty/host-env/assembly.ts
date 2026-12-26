@@ -26,7 +26,7 @@ import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
-import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
+import { applyCodexPtyHomeEnv } from './codex-home'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
@@ -246,35 +246,20 @@ export function buildPtyHostEnv(
   }
 
   // Keep managed Codex home selection PTY-scoped across dev/prod instances.
-  if (opts.skipCodexHomeEnv) {
-    delete baseEnv.CODEX_HOME
-    delete baseEnv.ORCA_CODEX_HOME
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  } else if (opts.selectedCodexHomePath) {
-    baseEnv.CODEX_HOME = opts.selectedCodexHomePath
-    // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
-    baseEnv.ORCA_CODEX_HOME = opts.selectedCodexHomePath
-    const preflightCommand = resolveCodexShellLaunchPreflightCommand({
-      hooksEnabled:
-        opts.agentStatusHooksEnabled &&
-        isTuiAgentEnabled('codex', disabledTuiAgents) &&
-        (opts.isWsl || (allowLocalHook?.('codex') ?? true)),
-      isPackaged: opts.isPackaged,
-      isWsl: opts.isWsl,
-      managedHomePath: opts.selectedCodexHomePath,
-      resourcesPath: opts.resourcesPath
-    })
-    if (preflightCommand) {
-      baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT = preflightCommand
-    } else {
-      delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-    }
-  } else if (opts.stripInheritedOrcaCodexHome) {
-    stripInheritedOrcaCodexHomeOverride(baseEnv)
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  } else {
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  }
+  const codexPreflightCommand =
+    !opts.skipCodexHomeEnv && opts.selectedCodexHomePath
+      ? resolveCodexShellLaunchPreflightCommand({
+          hooksEnabled:
+            opts.agentStatusHooksEnabled &&
+            isTuiAgentEnabled('codex', disabledTuiAgents) &&
+            (opts.isWsl || (allowLocalHook?.('codex') ?? true)),
+          isPackaged: opts.isPackaged,
+          isWsl: opts.isWsl,
+          managedHomePath: opts.selectedCodexHomePath,
+          resourcesPath: opts.resourcesPath
+        })
+      : null
+  applyCodexPtyHomeEnv(baseEnv, opts, codexPreflightCommand)
 
   if (!opts.isWsl && (allowLocalHook?.('codex') ?? true)) {
     // Native panes may run Codex later by typing it; recheck hooks against any updated Codex install.

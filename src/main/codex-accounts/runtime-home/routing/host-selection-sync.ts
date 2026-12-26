@@ -9,6 +9,7 @@ import type { SharedMirrorBaseline } from '../credentials/shared-mirror-baseline
 import type { SharedRuntimeAuthFile } from '../credentials/shared-runtime-auth-file'
 import type { SystemDefaultAuthMirror } from '../credentials/system-default-auth-mirror'
 import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
+import { writeCodexHostSelectionPointer } from '../codex-profile-pointer'
 import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import type { HostAccountHistory } from './host-account-history'
 import type { HostAccountSelection } from './host-account-selection'
@@ -18,7 +19,7 @@ export class HostSelectionSync {
   constructor(
     private readonly deps: {
       store: Pick<Store, 'getSettings'>
-      layout: Pick<SharedCodexHomeLayout, 'getRuntimeAuthPath'>
+      layout: Pick<SharedCodexHomeLayout, 'getRuntimeAuthPath' | 'getHostSelectionPointerPath'>
       runtimeAuth: SharedRuntimeAuthFile
       systemAuthMirror: Pick<
         SystemDefaultAuthMirror,
@@ -54,6 +55,7 @@ export class HostSelectionSync {
     if (baseline.isSelfContainedHomeInUse) {
       baseline.leaveSelfContainedHome()
       if (selection.isSystemDefaultRealHomeSelected(launchEnv)) {
+        this.writeSelectionPointer(null)
         return
       }
     }
@@ -61,6 +63,7 @@ export class HostSelectionSync {
       if (!baseline.isSystemDefault) {
         baseline.leaveManagedMirror()
       }
+      this.writeSelectionPointer(null)
       return
     }
     const runtimeAuthExistedBeforeSync = existsSync(layout.getRuntimeAuthPath())
@@ -74,11 +77,13 @@ export class HostSelectionSync {
     if (activeAccount) {
       // Remaining accounts are WSL-local, so host synchronization only drops its baseline.
       baseline.discard()
+      this.writeSelectionPointer(null)
       return
     }
     if (normalizeCodexRuntimeSelection(settings).host) {
       selection.deselect(settings)
     }
+    this.writeSelectionPointer(null)
     // Restore snapshots only when leaving managed selection; later syncs follow current system auth.
     if (!baseline.isSystemDefault) {
       systemAuthMirror.restoreSystemDefaultSnapshot({ detectExternalLogin: true })
@@ -119,12 +124,43 @@ export class HostSelectionSync {
     const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
     if (perAccountHome) {
       this.deps.baseline.adoptSelfContainedAccount(account.id)
+      this.writeSelectionPointer(perAccountHome)
       // Link history at selection so the next launch finds it done.
       void this.deps.history.prepare(perAccountHome)
       this.deps.history.importInBackground()
       return
     }
     this.deps.selection.clear(account)
+    this.writeSelectionPointer(null)
+  }
+
+  /** Rewrites the host Codex selection pointer file without touching shared-mirror auth. */
+  syncSelectionPointer(): void {
+    const selfContainedAccount = this.deps.selection.getSelfContainedAccount()
+    if (selfContainedAccount) {
+      const resolved = this.deps.selection.resolveHome(selfContainedAccount)
+      if (resolved.kind === 'indeterminate') {
+        return
+      }
+      this.writeSelectionPointer(resolved.kind === 'owned' ? resolved.homePath : null)
+      return
+    }
+    this.writeSelectionPointer(null)
+  }
+
+  private writeSelectionPointer(selectedHomePath: string | null): void {
+    const hasHostManagedAccounts = this.deps.store
+      .getSettings()
+      .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
+    try {
+      writeCodexHostSelectionPointer(
+        this.deps.layout.getHostSelectionPointerPath(),
+        hasHostManagedAccounts,
+        selectedHomePath
+      )
+    } catch (error) {
+      console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+    }
   }
 
   trySync(): void {

@@ -97,6 +97,10 @@ export class CodexRuntimeHomeService {
     this.parts.selectionSync.sync(launchEnv)
   }
 
+  syncSelectionPointer(): void {
+    this.parts.selectionSync.syncSelectionPointer()
+  }
+
   syncActiveWslSelectionsBeforeRestart(): Promise<void> {
     return this.parts.legacyWslDrains.drainRunningDistrosBeforeRestart()
   }

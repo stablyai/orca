@@ -3,6 +3,7 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
 import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
 import {
   isHostCodexHomeForWsl,
@@ -66,6 +67,7 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
     if (env[CLAUDE_PROFILE_POINTER_ENV]) {
       addWslEnvKeys(env, [CLAUDE_PROFILE_POINTER_ENV, CLAUDE_INJECTED_CONFIG_DIR_ENV])
     }
+    delete env[CODEX_PROFILE_POINTER_ENV]
     if (env[ORCA_HERMES_STARTUP_QUERY_ENV] !== undefined) {
       // Import the custom query variable so the WSL startup wrapper can consume it.
       addWslEnvKeys(env, [ORCA_HERMES_STARTUP_QUERY_ENV])
