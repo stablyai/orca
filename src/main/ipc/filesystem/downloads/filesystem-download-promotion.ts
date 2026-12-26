@@ -31,20 +31,27 @@ export async function cleanupLocalTransferPath(filePath: string | null): Promise
   await rm(filePath, { force: true }).catch(() => {})
 }
 
+export type DownloadDestinationVersion = { fileIds: string; content: string }
+
 // No ctime: tags, chmod and sync tools change it without touching the content.
-function contentVersion({ dev, ino, size, mtimeNs }: BigIntStats): string {
-  return [dev, ino, size, mtimeNs].join(':')
+function destinationVersionOf(entry: BigIntStats, file: BigIntStats): DownloadDestinationVersion {
+  return {
+    fileIds: [entry.dev, entry.ino, file.dev, file.ino].join(':'),
+    content: [entry.size, entry.mtimeNs, file.size, file.mtimeNs].join(':')
+  }
 }
 
 /** What is at the destination now, for a symlink both the link and its target; null when the name is free. */
-export async function inspectDownloadDestination(destinationPath: string): Promise<string | null> {
+export async function inspectDownloadDestination(
+  destinationPath: string
+): Promise<DownloadDestinationVersion | null> {
   try {
     const entry = await lstat(destinationPath, { bigint: true })
     const file = entry.isSymbolicLink() ? await stat(destinationPath, { bigint: true }) : entry
     if (file.isDirectory()) {
       throw new Error('Cannot download to a directory')
     }
-    return `${contentVersion(entry)}:${contentVersion(file)}`
+    return destinationVersionOf(entry, file)
   } catch (error) {
     if (isENOENT(error)) {
       return null
@@ -81,21 +88,26 @@ async function claimDestination(tempPath: string, destinationPath: string): Prom
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
-  destinationVersion: string | null
+  destinationVersion: DownloadDestinationVersion | null
 ): Promise<void> {
   if (destinationVersion === null) {
     await claimDestination(tempPath, destinationPath)
     return
   }
 
-  if ((await inspectDownloadDestination(destinationPath)) !== destinationVersion) {
+  const current = await inspectDownloadDestination(destinationPath)
+  if (
+    current?.fileIds !== destinationVersion.fileIds ||
+    current.content !== destinationVersion.content
+  ) {
     throw new FileWriteRefusedError()
   }
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
   await rename(destinationPath, backupPath)
   try {
-    // An editor can save between the check and the move.
-    if ((await inspectDownloadDestination(backupPath)) !== destinationVersion) {
+    // An editor can save between the check and the move. FAT volumes can change a file's ID on rename.
+    const moved = await inspectDownloadDestination(backupPath)
+    if (moved?.content !== destinationVersion.content) {
       throw new FileWriteRefusedError()
     }
     await claimDestination(tempPath, destinationPath)
