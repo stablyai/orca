@@ -147,6 +147,7 @@ patchedDependencies:
   marked@17.0.6: config/patches/marked@17.0.6.patch
   micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
   micromark-extension-gfm-footnote@2.1.0: config/patches/micromark-extension-gfm-footnote@2.1.0.patch
+  micromark-extension-gfm-autolink-literal@2.1.0: config/patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
 permissions:
   agent-browser:
     skills: false

@@ -217,6 +217,7 @@ patchedDependencies:
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   marked@17.0.6: 9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d
   micromark-core-commonmark@2.0.3: f1ace51341915ceaeb035bcaf86df28bc7ce1f673ed270c5b3aea8e61e2edcbf
+  micromark-extension-gfm-autolink-literal@2.1.0: 84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7
   micromark-extension-gfm-footnote@2.1.0: 6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a
   monaco-editor@0.55.1: 285f6f8867d1efbe4ea648293a9d7cc14252cc760539ad68704723112250d015
   node-pty@1.1.0: fad5e9bdf1e009cf68cf004a1c4488964a96765b0cf0f906338b0322e298d033
@@ -13341,7 +13342,7 @@ snapshots:
       micromark-util-symbol: 2.0.1
       micromark-util-types: 2.0.2
 
-  micromark-extension-gfm-autolink-literal@2.1.0:
+  micromark-extension-gfm-autolink-literal@2.1.0(patch_hash=84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7):
     dependencies:
       micromark-util-character: 2.1.1
       micromark-util-sanitize-uri: 2.0.1
@@ -13390,7 +13391,7 @@ snapshots:
 
   micromark-extension-gfm@3.0.0:
     dependencies:
-      micromark-extension-gfm-autolink-literal: 2.1.0
+      micromark-extension-gfm-autolink-literal: 2.1.0(patch_hash=84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7)
       micromark-extension-gfm-footnote: 2.1.0(patch_hash=6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a)
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.2
