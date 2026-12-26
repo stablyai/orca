@@ -9,7 +9,7 @@ import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journ
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 
@@ -45,15 +45,23 @@ export function endedChatTurnOpener(
   return turn.userItemId ? agentJournalTurnOpener(journal, turn.userItemId) : null
 }
 
+/** `items` ready to resolve any of their turns' openers; null when their aliases can't be read. */
+export async function readEndedChatOpenerRows(
+  reads: () => Promise<Pick<AgentSessionJournalReads, 'canonicalItemIds'>>,
+  items: readonly AgentJournalRenderItem[]
+): Promise<AgentJournalTurnOpenerRows | null> {
+  return reads()
+    .then((journal) => readJournalTurnOpenerRows(journal, items))
+    .catch(() => null)
+}
+
 /** The ended turn's opener; undefined (unknown, never another turn's) when its aliases can't be read. */
 export async function readEndedChatTurnOpener(
   reads: () => Promise<Pick<AgentSessionJournalReads, 'canonicalItemIds'>>,
   items: readonly AgentJournalRenderItem[],
   turnId: string
 ): Promise<AgentJournalRenderItem | null | undefined> {
-  const rows = await reads()
-    .then((journal) => readJournalTurnOpenerRows(journal, items))
-    .catch(() => null)
+  const rows = await readEndedChatOpenerRows(reads, items)
   return rows ? endedChatTurnOpener(rows, turnId) : undefined
 }
 

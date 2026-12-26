@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { reportChatWorkerExit } from './chat-worker-provider-death'
+import { reportChatWorkerStop } from './chat-worker-provider-death'
 import { expect, it, vi } from 'vitest'
 import { worker } from './chat-worker-move.test-fixture'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
@@ -38,7 +38,7 @@ for (const waiting of [false, true]) {
         presence: 'gone',
         fence: `${id}:1`
       })
-      expect(w.db.getDispatchContextById(w.dispatch.id)?.status).toBe('dispatched')
+      expect(w.db.dispatches.getDispatchContextById(w.dispatch.id)?.status).toBe('dispatched')
       if (fault === 'failed start') {
         expect(w.bot).toHaveBeenCalledTimes(1)
         expect(w.bot.mock.calls[0][0]).not.toHaveProperty('clientMessageId')
@@ -139,7 +139,7 @@ it('keeps a worker running if its coordinator stops the dispatch before the lane
   const gate = Promise.withResolvers<void>()
   void rig.host.serialize(id, () => gate.promise)
   const pending = rig.host.moveAccount(w.input)
-  w.db.beginWorkerStop(w.dispatch.id, 'test-runtime')
+  w.db.workerStops.beginWorkerStop(w.dispatch.id, 'test-runtime')
   gate.resolve()
   expect((await pending).outcome).toBe('refused')
   expect(rig.host.agentRunning(id)).toBe(true)
@@ -196,7 +196,7 @@ it('relays a refused Continue once and keeps the paired assignment', async () =>
   await rig.settleRejected(ordinary, 'ordinary refusal')
   await Promise.all(w.escalations)
   expect(w.relay()).toMatchObject([{ kind: 'escalation' }])
-  expect(w.db.getRemoteDispatchAttachment(w.dispatch.id)?.state).toBe('ready')
+  expect(w.db.remoteAttachments.getRemoteDispatchAttachment(w.dispatch.id)?.state).toBe('ready')
 })
 
 it.each([false, true])('relays the late refusal after a deadline, queued=%s', async (waiting) => {
@@ -261,15 +261,17 @@ it('does not mail a stored loss again after reopening the database', async () =>
   w.db.close()
   const reopened = new OrchestrationDb(join(rig.root, 'worker.db'))
   try {
-    const dispatch = reopened.getDispatchContextById(w.dispatch.id)!
-    reportChatWorkerExit(
+    const dispatch = reopened.dispatches.getDispatchContextById(w.dispatch.id)!
+    reportChatWorkerStop(
       reopened,
       { kind: 'local', dispatch },
       w.handle,
       { sessionId: id, fence: 1, reason: 'interrupted' },
       { ...w.deps, getDb: () => reopened }
     )
-    expect(reopened.getUnreadRunMailbox(dispatch.run_id, 20, ['escalation'])).toEqual(mail)
+    expect(reopened.runDeliveries.getUnreadRunMailbox(dispatch.run_id, 20, ['escalation'])).toEqual(
+      mail
+    )
   } finally {
     reopened.close()
   }

@@ -53,15 +53,15 @@ export async function worker({
   const input = await snapshot()
   const db = new OrchestrationDb(durable ? join(rig.root, 'worker.db') : ':memory:')
   database = db
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'collect a report',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const task = db.createTask({ spec: 'inspect a file', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
   const dispatch = paired
     ? { id: 'remote' }
-    : db.createStartingWorkerDispatch({
+    : db.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
         taskId: task.id,
@@ -85,7 +85,7 @@ export async function worker({
     setupState: 'not_applicable' as const
   }
   if (paired) {
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId: dispatch.id,
       taskId: task.id,
       homePeerFingerprint: 'p',
@@ -98,16 +98,20 @@ export async function worker({
         payloadHash: 'h'
       }
     })
-    db.prepareRemoteAttachmentAuthority({ ...authority, terminalHandle: handle })
-    db.recordRemoteAttachmentStage({ dispatchId: dispatch.id, stage: 'ready', state: 'ready' })
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({ ...authority, terminalHandle: handle })
+    db.remoteAttachments.recordRemoteAttachmentStage({
+      dispatchId: dispatch.id,
+      stage: 'ready',
+      state: 'ready'
+    })
   } else {
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       ...authority,
       handle,
       hostScope: JSON.stringify(identity.hostScope),
       terminalOwnership: 'created'
     })
-    db.markWorkerDispatchReady(dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   }
   const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
   observeChatWorkerWorking(id, deps)
@@ -145,8 +149,12 @@ export async function worker({
     })
   }
   const relay = () =>
-    db.listFederationRelay({ dispatchId: dispatch.id, direction: 'to_home', afterSequence: 0 })
-  const mail = () => db.getUnreadRunMailbox(run.id, 20, ['escalation'])
+    db.relayReports.listFederationRelay({
+      dispatchId: dispatch.id,
+      direction: 'to_home',
+      afterSequence: 0
+    })
+  const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
   const reassign = () =>
     db.db
       .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')

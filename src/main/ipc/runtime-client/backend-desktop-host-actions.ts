@@ -5,6 +5,7 @@ import {
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -12,6 +13,8 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
@@ -39,7 +42,8 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
 ])
 
 export function setDesktopWindowHostActionHandler(
@@ -107,7 +111,15 @@ export async function handleDesktopHostAction(
     return Boolean(await hasShownVisibleWindow())
   }
   if (parsed.op === 'trash') {
-    await shell.trashItem(parsed.path)
+    try {
+      await shell.trashItem(parsed.path)
+    } catch (error) {
+      // BackendPortRpc serializes only message; preserve canonical ENOENT so repeat deletes stay idempotent.
+      if (isENOENT(error) && !/\bENOENT: no such file or directory\b/.test(errorMessage(error))) {
+        throw new Error(`ENOENT: no such file or directory, trashItem '${parsed.path}'`)
+      }
+      throw error
+    }
     return null
   }
   if (parsed.op === 'jiraGrant') {

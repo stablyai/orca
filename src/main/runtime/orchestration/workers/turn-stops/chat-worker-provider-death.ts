@@ -24,22 +24,34 @@ export function reportChatWorkerProviderDeath(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(death.sessionId, db)) {
-      if (isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatch.id)?.state)) {
+      if (isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state)) {
         deps.usageLimitStall?.release(dispatch.id)
         continue
       }
-      reportChatWorkerExit(db, { kind: 'local', dispatch }, from, death, deps, true)
+      reportChatWorkerStop(db, { kind: 'local', dispatch }, from, death, deps, true)
     }
   } catch (error) {
     console.warn('[orchestration] chat worker exit report failed', death.sessionId, error)
   }
 }
 
-export function reportChatWorkerExit(
+function interruptedChatWorker(from: string, sessionId: string, turnId: string) {
+  const fence = `interrupted:${sessionId}:${turnId}`
+  return {
+    presence: 'at-rest',
+    fence,
+    legacyStopKey: fence,
+    rest: { from, reason: 'interrupted', lastOutput: undefined }
+  } as const
+}
+
+export function reportChatWorkerStop(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   from: string,
-  death: StructuredAgentSessionIdleDeath & { moveTurn?: string },
+  stop:
+    | (StructuredAgentSessionIdleDeath & { moveTurn?: string })
+    | { sessionId: string; interruptedTurn: string },
   deps: WorkerTurnStopReportDeps,
   restartsOnMail = false
 ) {
@@ -47,24 +59,26 @@ export function reportChatWorkerExit(
   const stored = observeWorker(
     db,
     target,
-    {
-      presence: 'gone',
-      fence: death.moveTurn
-        ? `interrupted:${death.sessionId}:${death.moveTurn}`
-        : `${death.sessionId}:${death.fence}`,
-      legacyStopKey: `exit:${death.sessionId}:${death.fence}`,
-      keepUsageLimitDeadline: readUsageLimitStall(db, dispatchId) !== null,
-      gone: {
-        from,
-        reason: 'exited',
-        ...(death.reason ? { cause: death.reason } : {}),
-        ...(restartsOnMail ? { restartsOnMail: true } : {}),
-        lastOutput: undefined
-      }
-    },
+    'interruptedTurn' in stop
+      ? interruptedChatWorker(from, stop.sessionId, stop.interruptedTurn)
+      : {
+          presence: 'gone',
+          fence: stop.moveTurn
+            ? `interrupted:${stop.sessionId}:${stop.moveTurn}`
+            : `${stop.sessionId}:${stop.fence}`,
+          legacyStopKey: `exit:${stop.sessionId}:${stop.fence}`,
+          keepUsageLimitDeadline: readUsageLimitStall(db, dispatchId) !== null,
+          gone: {
+            from,
+            reason: 'exited',
+            ...(stop.reason ? { cause: stop.reason } : {}),
+            ...(restartsOnMail ? { restartsOnMail: true } : {}),
+            lastOutput: undefined
+          }
+        },
     deps
   )
-  if (stored) {
+  if (stored && !('interruptedTurn' in stop)) {
     deps.usageLimitStall?.release(dispatchId)
   }
 }
@@ -93,7 +107,12 @@ export function reportChatWorkerClosedByUser(
           options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
-          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+          gone: {
+            reason: 'lost',
+            closedBy: 'user',
+            cause: 'the user closed its chat',
+            lastOutput: undefined
+          }
         },
         deps
       )

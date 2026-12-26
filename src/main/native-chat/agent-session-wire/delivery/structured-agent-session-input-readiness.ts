@@ -1,5 +1,9 @@
+import {
+  staleUsageLimitRefusal,
+  staleUsageLimitRejection
+} from '../recovery/structured-agent-session-usage-limit-target'
 import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type { JournalWriterPublication } from '../../agent-session-journal/journal-writer-changes'
+import type { JournalWriterPublication } from '../../agent-session-journal/writing/journal-writer-changes'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -18,7 +22,7 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
@@ -59,8 +63,9 @@ export function settlePublishedRestartSelection(
   session: StructuredAgentSessionHostSession,
   publication: JournalWriterPublication
 ): void {
+  const selection = session.restartSelection
   const dispatch = publication.promptDispatches?.find(
-    (entry) => entry.clientMessageId === session.restartSelection?.messageId
+    (entry) => entry.clientMessageId === selection?.messageId
   )
   if (!dispatch) {
     return
@@ -69,6 +74,7 @@ export function settlePublishedRestartSelection(
   const cardId = dispatch.queuedMessageId ?? dispatch.clientMessageId
   if (
     dispatch.state === 'accepted' ||
+    (dispatch.state === 'unknown' && selection && 'targetAccount' in selection) ||
     (dispatch.state === 'rejected' &&
       !publication.cards.some(
         (card) => card.messageId === cardId && isUnsettledQueuedMessage(card)
@@ -78,15 +84,25 @@ export function settlePublishedRestartSelection(
   }
 }
 
-/** Readiness refused this send before handover; its rejection is final. */
+/** Readiness refused this send before handover; its rejection is final. One refused while Orca
+ *  quits stays pending instead: the next open holds it for the person. A refusal over the account
+ *  stays final even then, since a held send no longer knows which account it was for. */
 export async function rejectUnreadyInput(
   session: StructuredAgentSessionHostSession,
-  clientMessageId: string,
+  { clientMessageId }: Pick<AgentJournalSubmission, 'clientMessageId'>,
   fence: number,
-  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
-): Promise<void> {
-  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-  settleRestartSelection(session, clientMessageId)
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>,
+  quitting: boolean
+): Promise<null> {
+  if (
+    !quitting ||
+    outcome.rejection?.kind === 'accountSwitchInProgress' ||
+    outcome.rejection === staleUsageLimitRefusal
+  ) {
+    await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+    settleRestartSelection(session, clientMessageId)
+  }
+  return null
 }
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
@@ -207,10 +223,11 @@ export async function assertStructuredAgentSessionInputReady(input: {
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
-        { surface: 'rejection' }
-      )
+      ...(staleUsageLimitRejection(selection, next.clientMessageId) ??
+        agentSessionFailureWords(
+          agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+          { surface: 'rejection' }
+        ))
     })
   }
   if (waits) {

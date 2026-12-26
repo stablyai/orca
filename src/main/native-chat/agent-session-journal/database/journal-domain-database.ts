@@ -3,8 +3,8 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync } fro
 import { join } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
+import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
 import {
-  JOURNAL_BUSY_TIMEOUT_MS,
   JOURNAL_SIZE_LIMIT_BYTES,
   journalPragmaNumber,
   type OpenJournalDatabase
@@ -15,8 +15,8 @@ import {
   journalDomainDatabasePath,
   journalRunningOrcaVersion
 } from './journal-host-database'
-import { tryFoldJournalTextTails } from '../journal-text-tail'
-import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from '../journal-domain-schema'
+import { tryFoldJournalTextTails } from '../text-tail/journal-text-tail'
+import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from './journal-domain-schema'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {

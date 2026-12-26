@@ -183,35 +183,17 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   )
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
-    created = await store.createWorktree(
-      sourceWorktree.repoId,
-      forkName,
-      sourceBranch,
-      confirmedSetup.setupDecision,
-      undefined,
-      'terminal_context_menu',
-      forkDisplayName,
-      undefined,
-      undefined,
-      undefined,
-      fork.agent ?? undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    created = await store.createWorktree({
+      repoId: sourceWorktree.repoId,
+      name: forkName,
+      baseBranch: sourceBranch,
+      setupDecision: confirmedSetup.setupDecision,
+      telemetrySource: 'terminal_context_menu',
+      displayName: forkDisplayName,
+      createdWithAgent: fork.agent ?? undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
-    )
+      options: { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
+    })
   } catch (error) {
     toast.error(
       readIpcErrorDetail(error) ??

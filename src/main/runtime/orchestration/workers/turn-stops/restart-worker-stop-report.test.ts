@@ -17,12 +17,12 @@ import {
 function interruptedWorkers(count: number) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'recover work',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: 'tab_c:11111111-1111-4111-8111-111111111111'
   })
-  const task = () => db.createTask({ spec: 'work', runId: run.id }).id
+  const task = () => db.tasks.createTask({ spec: 'work', runId: run.id }).id
   const cutByLastRun = new Set<string>()
   for (let i = 0; i < count; i++) {
     const id = testOrcaSessionId(`7a1c3e55-2b8d-4f90-9c16-${String(i).padStart(12, '0')}`)
@@ -44,7 +44,13 @@ function interruptedWorkers(count: number) {
     reportUnconfirmedStart: async () => {},
     chats
   }
-  return { db, task, deps, chats, mail: () => db.getUnreadRunMailbox(run.id, 20, ['escalation']) }
+  return {
+    db,
+    task,
+    deps,
+    chats,
+    mail: () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+  }
 }
 
 function pairedChatWorker(
@@ -53,7 +59,7 @@ function pairedChatWorker(
   dispatchId: string,
   sessionId: string
 ) {
-  db.createRemoteDispatchAttachment({
+  db.remoteAttachments.createRemoteDispatchAttachment({
     dispatchId,
     taskId,
     homePeerFingerprint: 'peer',
@@ -66,7 +72,7 @@ function pairedChatWorker(
       payloadHash: 'hash'
     }
   })
-  db.prepareRemoteAttachmentAuthority({
+  db.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId,
     terminalHandle: mintStructuredWorkerHandle(),
     paneKey: mintStructuredWorkerPaneKey(sessionId),
@@ -75,7 +81,7 @@ function pairedChatWorker(
     effects: [],
     setupState: 'not_applicable'
   })
-  db.recordRemoteAttachmentStage({ dispatchId, stage: 'ready', state: 'ready' })
+  db.remoteAttachments.recordRemoteAttachmentStage({ dispatchId, stage: 'ready', state: 'ready' })
 }
 
 it('reports other local cuts while four chat opens are blocked', async () => {
@@ -155,7 +161,7 @@ it('sends a paired chat worker stored report while four other paired chat opens 
     await vi.waitFor(() => {
       expect(hungOpens).toBe(4)
       expect(
-        db.listFederationRelay({
+        db.relayReports.listFederationRelay({
           dispatchId: owedDispatch,
           direction: 'to_home',
           afterSequence: 0

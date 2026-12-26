@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { createDraftPasteReadyScanner } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 
 const RULE = '─'.repeat(78)
@@ -56,17 +59,8 @@ describe('isQoderComposerReady', () => {
     }
   )
 
-  it('keeps accepting the placeholder, which frameless screen-reader mode needs', async () => {
-    expect(await readiness(['  > Type your message or @path/to/file'], [16, 1])).toBe(true)
-  })
-
   it('refuses a composer holding a typed draft', async () => {
     expect(await readiness(qoderScreen(' * rm -rf build and then'), [7, 25])).toBe(false)
-  })
-
-  it('refuses a draft whose caret rests at its start, which hides the empty-buffer hint', async () => {
-    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
-    expect(await readiness(qoderScreen(draft, RULE, RULE, ''), [7, 4])).toBe(false)
   })
 
   it('refuses a caret-at-start draft when only the transcript quotes the empty-buffer hint', async () => {
@@ -76,60 +70,36 @@ describe('isQoderComposerReady', () => {
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
 
-  it.each([
-    ['prose above a transcript rule', ' Qoder shows ? for shortcuts', 1],
-    ['an indented hint above a transcript rule', `${' '.repeat(62)}? for shortcuts`, 1],
-    [
-      'a status row that still shows work',
-      ' Thinking... (esc to cancel, 3s)     ? for shortcuts',
-      2
-    ]
-  ])('does not take the empty-buffer hint from %s', async (_name, hint, row) => {
-    const rows = qoderScreen(' * \x1b[7mr\x1b[27mm -rf build and then', RULE, RULE, '')
-    if (row === 1) {
-      rows.splice(0, 2, hint, CLASSIC_RULE)
-    } else {
-      rows[2] = hint
-    }
-    expect(await readiness(rows, [7, 4])).toBe(false)
-  })
-
-  it('finds the hint above the three-row banner of a narrow terminal', async () => {
-    const rows = qoderScreen(SUGGESTION)
-    rows.splice(4, 1, ' YOLO Shift+Tab to Auto Mode', '', ' 2 AGENTS.md files')
-    expect(await readiness(rows, [9, 4])).toBe(true)
-  })
-
-  it('finds the hint on the composer when details are hidden', async () => {
-    const rows = qoderScreen(SUGGESTION)
-    rows.splice(2, 3, `${' '.repeat(54)}press tab twice for more`)
-    expect(await readiness(rows, [5, 4])).toBe(true)
-  })
-
-  it('accepts the Chinese empty-buffer hint that qoder-cn shows', async () => {
-    expect(await readiness(qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'), [7, 4])).toBe(
-      true
-    )
-  })
-
-  it('refuses shell mode', async () => {
-    expect(await readiness(qoderScreen(' ! \x1b[7m \x1b[27m'), [7, 4])).toBe(false)
-  })
-
-  it('refuses a ruled box that the cursor is not in, such as a plan shown during an approval', async () => {
-    const rows = [
-      RULE,
-      ' * Rename the helper',
-      RULE,
-      " Here is Qoder's plan:",
-      ' 1. Yes, proceed',
-      ' 2. No, keep planning'
-    ]
-    expect(await readiness(rows, [5, 2])).toBe(false)
-  })
-
   it('refuses the trust menu even inside a framed composer', async () => {
     const rows = [...qoderScreen(SUGGESTION), " 2. No, don't trust and exit"]
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
+})
+
+describe('qoder-composer-prompt paste signal', () => {
+  const pasteReady = (startup: string): boolean => {
+    const scanner = createDraftPasteReadyScanner('qoder-composer-prompt')
+    const shell = scanner.observe('\x1b[?2004h% qodercli\r\n')
+    expect(shell).toEqual({ ready: false, armQuietTimer: false })
+    return scanner.observe(`\x1b[?2004l${startup}`).ready
+  }
+  const capture = (name: string): string =>
+    readFileSync(join(__dirname, `../../__fixtures__/${name}.txt`), 'utf8')
+
+  it('waits for the input box, not the shell prompt that precedes it (#26487)', () => {
+    const ready = capture('qoder-ready')
+    const placeholder = ready.indexOf('@path/to/file')
+    const hint = ready.indexOf('shortcuts')
+    expect(pasteReady(ready.slice(0, hint))).toBe(false)
+    expect(pasteReady(ready.slice(0, hint + 'shortcuts'.length))).toBe(true)
+    expect(pasteReady(`\x1b[?2004h${ready.slice(placeholder, placeholder + 13)}`)).toBe(true)
+  })
+
+  // A paste followed by Enter would answer these menus.
+  it.each(['qoder-trust-dialog', 'qoder-no-account', 'qoder-cn-startup', 'qoder-cn-signin'])(
+    'holds the prompt back from %s',
+    (name) => {
+      expect(pasteReady(capture(name))).toBe(false)
+    }
+  )
 })

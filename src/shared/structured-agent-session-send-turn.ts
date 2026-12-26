@@ -122,17 +122,19 @@ function soleInput(
     }
     const at = rows.get(agentJournalSubmissionKey(other.clientMessageId))
     const scope = at === undefined ? undefined : items[at]?.turnScope
-    if (scope?.kind === 'turn') {
-      return scope.turnItemId !== turnItemId
-    }
     const settled =
       other.dispatchState === 'accepted' ||
       (other.dispatchState === 'unknown' && other.recovered === true)
-    // A settled send whose row a rewind removed went before this turn.
-    if ((at ?? -1) > turnIndex || (settled && (at === undefined || at < previousTurn))) {
+    if (
+      scope?.kind === 'turn'
+        ? scope.turnItemId !== turnItemId
+        : // A settled send whose row a rewind removed went before this turn.
+          (at ?? -1) > turnIndex || (settled && (at === undefined || at < previousTurn))
+    ) {
       return true
     }
-    const own = openedTurn(journal, other, true)
+    // A plan to send it into this turn is no proof it went there: it may have opened its own.
+    const own = openedTurn(journal, other, scope?.kind !== 'turn')
     return own !== null && own.itemId !== turnItemId
   })
 }

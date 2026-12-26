@@ -83,13 +83,13 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       drainingRef.current = true
       setDraining(true)
-      // A tab closed meanwhile took its queue with it; a late answer must not bring one back.
+      // A tab closed meanwhile took its queue with it; a late answer must not bring one back. A reopened one moved it.
       const destination = mobileNativeChatDraftDestination(target)
       let handedBack = false
       const putBack = () => {
         handedBack = true
         if (destination.active) {
-          returnMobileNativeChatOfflineSend(target, queued)
+          returnMobileNativeChatOfflineSend(destination.scope, queued)
         }
       }
       let sent = false
@@ -103,7 +103,7 @@ export function useMobileNativeChatOfflineQueue(args: {
         })
       } finally {
         // A hand-back during the send (a lost command reply) already returned it paused; keep it.
-        settleMobileNativeChatOfflineSend(target, queued.id, sent && !handedBack)
+        settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
         drainingRef.current = false
         setDraining(false)
       }

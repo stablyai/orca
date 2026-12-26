@@ -7,7 +7,7 @@ export type ThreadReadFilter = (typeof THREAD_READ_FILTER_VALUES)[number]
 export type ActivityGroupBy = (typeof ACTIVITY_GROUP_BY_VALUES)[number]
 export type ActivityInboxStatusFilter = (typeof ACTIVITY_INBOX_STATUS_FILTER_VALUES)[number]
 
-export const DEFAULT_AGENTS_READ_FILTER: ThreadReadFilter = 'all'
+export const DEFAULT_AGENTS_READ_FILTER: ThreadReadFilter = 'unread'
 export const DEFAULT_AGENTS_GROUP_BY: ActivityGroupBy = 'status'
 export const DEFAULT_ACTIVITY_INBOX_STATUS_FILTER: ActivityInboxStatusFilter = 'all'
 

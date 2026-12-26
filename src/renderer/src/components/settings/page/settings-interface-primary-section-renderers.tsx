@@ -34,6 +34,12 @@ export function renderTerminalSettingsSection(
           setScrollbackMode={model.setScrollbackMode}
           pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
           gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
+          wslAvailable={terminal.terminalWindowsShellCapabilities.wslAvailable}
+          offersWslDefaultShell={terminal.offersWslDefaultShell}
+          hasLocalWslDistro={
+            terminal.localWslSupportedPlatform &&
+            terminal.localWindowsRuntimeCapabilities.wslDistros.length > 0
+          }
           isLocalWindowsHost={terminal.localWslSupportedPlatform}
           isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
         />

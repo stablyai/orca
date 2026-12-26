@@ -5,6 +5,7 @@ import {
   PTY_SESSION_ID_SEPARATOR
 } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
@@ -17,6 +18,8 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 export type OrcadMigrationPathRewriter = {
   /** Must return anything it does not recognise as a source path unchanged. */
   path: (value: string, form: OrcadMigrationPathForm) => string
+  /** The path in a worktree id, where that differs from `path`. */
+  worktree?: (path: string) => string
 }
 
 export const IDENTITY_ORCAD_MIGRATION_PATH_REWRITER: OrcadMigrationPathRewriter = {
@@ -33,12 +36,38 @@ export function rewriteOrcadMigrationPayloadPaths(
   if (rewriter === IDENTITY_ORCAD_MIGRATION_PATH_REWRITER) {
     return copy
   }
-  for (const field of ORCAD_MIGRATION_PATH_FIELDS) {
+  rewriteOrcadMigrationFieldPaths(copy, ORCAD_MIGRATION_PATH_FIELDS, rewriter)
+  return copy
+}
+
+const SESSION_FIELD_PREFIX = 'dormantState.workspaceSession.'
+const SESSION_PATH_FIELDS = ORCAD_MIGRATION_PATH_FIELDS.flatMap((field) =>
+  field.at.startsWith(SESSION_FIELD_PREFIX)
+    ? [{ ...field, at: field.at.slice(SESSION_FIELD_PREFIX.length) }]
+    : []
+)
+
+/** Like `rewriteOrcadMigrationPayloadPaths`, for a session sent on its own. */
+export function rewriteOrcadMigrationSessionPaths(
+  session: WorkspaceSessionState,
+  rewriter: OrcadMigrationPathRewriter
+): WorkspaceSessionState {
+  const copy = structuredClone(session)
+  rewriteOrcadMigrationFieldPaths(copy, SESSION_PATH_FIELDS, rewriter)
+  return copy
+}
+
+/** Rewrites `fields` of `node` in place. */
+export function rewriteOrcadMigrationFieldPaths(
+  node: object,
+  fields: typeof ORCAD_MIGRATION_PATH_FIELDS,
+  rewriter: OrcadMigrationPathRewriter
+): void {
+  for (const field of fields) {
     const map = (value: string): string =>
       rewriteOrcadMigrationPathValue(value, field.kind, rewriter)
-    visit(copy, parseFieldLocation(field.at), map)
+    visit(node, parseFieldLocation(field.at), map)
   }
-  return copy
 }
 
 type Step =
@@ -139,7 +168,10 @@ export function rewriteOrcadMigrationWorktreeId(
   value: string,
   rewriter: OrcadMigrationPathRewriter
 ): string {
-  return rewriteWorktreeIdPath(value, (path) => rewriter.path(path, 'absolute'))
+  return rewriteWorktreeIdPath(
+    value,
+    rewriter.worktree ?? ((path) => rewriter.path(path, 'absolute'))
+  )
 }
 
 function rewriteOwnerKey(value: string, rewriter: OrcadMigrationPathRewriter): string {
