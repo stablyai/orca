@@ -170,7 +170,7 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       marker: BOT_QUIET_MARKER,
       streamingLine,
       matchesMarker,
-      isCodeLine: () => lastCodeEnd(message, start, start + line.length) > 0
+      isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
     if (cut !== -1) {
       return message.slice(0, start + cut)
