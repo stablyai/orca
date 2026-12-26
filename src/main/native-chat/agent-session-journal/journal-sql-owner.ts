@@ -198,8 +198,7 @@ export class JournalSqlOwner {
       this.workerReadySettled ||
       this.closing ||
       this.failure ||
-      this.activeWorker?.worker !== worker ||
-      ownerWorker.isPermanentJournalOpenFailure(error)
+      this.activeWorker?.worker !== worker
     ) {
       return false
     }
@@ -336,11 +335,14 @@ export class JournalSqlOwner {
       this.idle.schedule()
       return
     }
-    if (
-      response.type === 'failed' &&
-      this.releaseFailedReopen(worker, restoreJournalSqlFailure(response.error))
-    ) {
-      return
+    if (response.type === 'failed' && !this.workerReadySettled) {
+      const cause = restoreJournalSqlFailure(response.error)
+      if (
+        !ownerWorker.isPermanentJournalOpenFailure(cause) &&
+        this.releaseFailedReopen(worker, cause)
+      ) {
+        return
+      }
     }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {
       stalls: this.stalls,
